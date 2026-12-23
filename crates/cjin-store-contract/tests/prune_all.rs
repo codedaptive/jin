@@ -84,7 +84,7 @@ fn prune_all_keeps_the_newest_failure() {
 fn prune_all_removes_the_forgotten_newest_failure() {
     both(|store| {
         let id = store.save_run(&run("key", "fail", &[])).unwrap();
-        store.forget_test("a", &["key".into()]).unwrap();
+        store.forget_test("a", &["key".into()], None).unwrap();
         store.prune_all(&prune()).unwrap();
         assert_eq!(store.output_for(&id).unwrap(), None);
     });

@@ -2,6 +2,7 @@ use super::forget_keys::forget_keys;
 use super::observation_of::observation_of;
 use super::output_of::output_of;
 use super::predicates::eq;
+use super::upsert_findings::upsert_findings;
 use super::Database;
 use ccsrv_db::int_of;
 use ccsrv_db::text_of;
@@ -96,9 +97,16 @@ impl Observations for Database {
         self.save_runs_forgetting(runs, "", &[], replaced, kept)
     }
 
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.write("forget_test", |store| forget_keys(store, test, keys, &Forgetting::all()))
-            .map_err(|e| self.failure("forget_test", e))
+    fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
+        self.write("forget_test", |store| {
+            let forgotten = forget_keys(store, test, keys, &Forgetting::all())?;
+            if let Some(message) = because.filter(|_| forgotten > 0) {
+                upsert_findings(store, &[Finding::Event {
+                    kind: "forgotten", test, files: Vec::new(), message: message.into(),
+                }])?;
+            }
+            Ok(forgotten)
+        }).map_err(|e| self.failure("forget_test", e))
     }
 
     fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {

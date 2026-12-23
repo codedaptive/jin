@@ -154,7 +154,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
     let prune = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
     let cases = [
         ("save_runs", db.save_runs(&[run("new", "pass", &rows)]).map(|_| ())),
-        ("forget_test", db.forget_test("b", &["other".into()]).map(|_| ())),
+        ("forget_test", db.forget_test("b", &["other".into()], None).map(|_| ())),
         ("forget_passes", db.forget_passes(&[("a".into(), vec!["k".into()])]).map(|_| ())),
         ("save_receipt", db.save_receipt(&receipt).map(|_| ())),
         ("save_receipt_with_config", db.save_receipt_with_config(&receipt, &env, "cfg2").map(|_| ())),
@@ -179,7 +179,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("save_runs_replacing empty", "save_runs_replacing", db.save_runs_replacing(&[], &[], &[]).map(|_| ())),
         ("save_runs_replacing non-empty", "save_runs_replacing", db.save_runs_replacing(&[run("new3", "pass", &rows)], &[("a".into(), vec!["k".into()])], &[]).map(|_| ())),
         ("save_findings empty", "save_findings", db.save_findings(&[])),
-        ("forget_test empty", "forget_test", db.forget_test("b", &[]).map(|_| ())),
+        ("forget_test empty", "forget_test", db.forget_test("b", &[], None).map(|_| ())),
         ("forget_passes empty", "forget_passes", db.forget_passes(&[]).map(|_| ())),
         ("clear_pending empty", "clear_pending", db.clear_pending(&[])),
         ("update_faults empty", "update_faults", db.update_faults(&[], &BTreeMap::new()).map(|_| ())),
@@ -286,6 +286,23 @@ fn read_only_latched_writes_answer_the_held_fault() {
         }
     }
     assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
+}
+
+#[test]
+fn write_mode_latched_writes_answer_the_held_fault() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    db.save_pending("a", "original", &[]).unwrap();
+    let db = db.with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
+    let held = db.rows_of("a", "k").unwrap_err();
+    assert!(db.read_budget_passed());
+    assert!(cjin_store::Unusable::of(&held).is_some());
+    assert!(ReadOnlyRefusal::of(&held).is_none());
+    assert_eq!(db.clear_pending(&["a"]).unwrap_err(), held);
+    assert_eq!(db.save_pending("a", "replacement", &[]).unwrap_err(), held);
+    drop(db);
+    let reopened = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(reopened.pending_of(&["a".into()]).unwrap(), [("a".into(), ("original".into(), vec![]))].into());
 }
 
 #[test]

@@ -71,7 +71,7 @@ fn observation_by_id() {
                 let mut saved = run(key, outcome, &[]);
                 saved.output = output;
                 let id = db.save_run(&saved).unwrap();
-                if forget { db.forget_test("a", &[key.into()]).unwrap(); }
+                if forget { db.forget_test("a", &[key.into()], None).unwrap(); }
                 id
             } else {
                 key.into()
@@ -132,7 +132,7 @@ fn forget_only_selected_keys() {
         for (key, outcome) in [("k", "pass"), ("k", "error"), ("other", "fail")] {
             db.save_run(&run(key, outcome, &[])).unwrap();
         }
-        assert_eq!(db.forget_test("a", &["k".into()]).unwrap(), 2);
+        assert_eq!(db.forget_test("a", &["k".into()], None).unwrap(), 2);
         let kept = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[&("a".into(), "other".into())][0].outcome, "fail");

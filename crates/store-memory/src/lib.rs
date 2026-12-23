@@ -9,6 +9,9 @@ mod access_pruning_tests;
 mod execute;
 #[cfg(test)]
 mod execute_tests;
+mod lock_paced;
+#[cfg(test)]
+mod lock_paced_tests;
 mod damage;
 mod forget_keys;
 mod lose;
@@ -45,16 +48,19 @@ mod unsettled;
 mod version;
 mod deadline;
 mod with_deadline;
+mod push_findings;
 use cjin_rows::Row;
 use cjin_store::*;
 pub use damage::Damage;
 use forget_keys::forget_keys;
+use push_findings::push_findings;
 use save_into::save_into;
 use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{atomic::AtomicBool, Arc, Mutex};
 type Key = (String, String);
 type Run = (Observation, bool, String, Option<(String, i64)>, i64);
+type InvocationRow = (i64, String, String, String, i64, i64, i64, i64, i64);
 #[derive(Clone, Default)]
 struct State {
     seq: i64,
@@ -76,7 +82,7 @@ struct State {
     faults: Faults,
     pending: PendingTests,
     findings: Vec<(String, String, Option<Vec<String>>, i64)>,
-    invocations: Vec<(i64, String, String, String, i64, i64, i64, i64, i64)>,
+    invocations: Vec<InvocationRow>,
 }
 #[derive(Clone)]
 pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>);
@@ -126,8 +132,16 @@ impl Observations for Memory {
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         self.access("unsettled_among", true, |state| Ok(unsettled::unsettled(state, prefixes)))
     }
-    fn forget_test(&self, test: &str, keys: &[String]) -> Result<usize, String> {
-        self.access("forget_test", false, |state| Ok(forget_keys(state, test, keys, &Forgetting::all())))
+    fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
+        self.access("forget_test", false, |state| {
+            let mut next = state.clone();
+            let forgotten = forget_keys(&mut next, test, keys, &Forgetting::all());
+            if let Some(message) = because.filter(|_| forgotten > 0) {
+                push_findings(&mut next, &[Finding::Event { kind: "forgotten", test, files: Vec::new(), message: message.into() }]);
+            }
+            *state = next;
+            Ok(forgotten)
+        })
     }
     fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
         self.access("forget_passes", false, |state| {

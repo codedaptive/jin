@@ -1,5 +1,6 @@
 // codechi:test zut
-use super::{execute::execute, Deadline, Memory, Unusable};
+use super::execute::execute;
+use super::{Deadline, Memory, Unusable};
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 

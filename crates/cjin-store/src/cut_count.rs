@@ -9,7 +9,5 @@ pub fn cut_count(text: &str) -> Option<u64> {
 }
 
 #[cfg(test)]
-use crate::output_cut;
-#[cfg(test)]
 #[path = "cut_count_tests.rs"]
 mod tests;

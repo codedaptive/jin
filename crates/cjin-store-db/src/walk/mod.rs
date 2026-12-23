@@ -15,7 +15,7 @@ mod sweep_programs;
 mod sweep_row_hashes;
 mod sweep_rows;
 mod tally;
-mod walk;
+mod walk_state;
 
 pub(crate) use tally::Tally;
-pub(crate) use walk::Walk;
+pub(crate) use walk_state::Walk;

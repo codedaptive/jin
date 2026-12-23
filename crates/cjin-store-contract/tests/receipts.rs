@@ -63,7 +63,7 @@ fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
         db.save_runs(&[run("k", "fail", &[])]).unwrap();
         let disputed = db.save_receipt(&below).unwrap_err();
         assert!(disputed.starts_with(cjin_store::REFUSED_RECEIPT) && disputed.contains("a is disputed"), "{disputed}");
-        db.forget_test("a", &["k".into()]).unwrap();
+        db.forget_test("a", &["k".into()], None).unwrap();
         let ids = db.save_runs(&[run("k", "pass", &[])]).unwrap();
         db.save_receipt(&receipt("zone:z", "zut", "a", &ids[0], "h", &[])).unwrap();
     });
@@ -290,7 +290,7 @@ fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotte
             run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "fail", &[]) }, SavedRun { test: "c", ..run("k", "error", &[]) },
             SavedRun { test: "d", ..run("k", "fail", &[]) },
         ]).unwrap();
-        db.forget_test("d", &["k".to_string()]).unwrap();
+        db.forget_test("d", &["k".to_string()], None).unwrap();
         let names: Vec<String> = db.unsettled_among(&["".to_string()]).unwrap().into_iter().collect();
         assert_eq!(names, ["b", "c"]);
         let names: Vec<String> = db.unsettled_among(&["b".to_string(), "d".to_string()]).unwrap().into_iter().collect();

@@ -6,6 +6,9 @@ Only the stand-in has `Memory::lose`. It marks one record, without tracking shar
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `History::prune_all` | Prunes a snapshot while readers see the original. A successful prune swaps the snapshot in under a short lock. Prior writes not selected for removal survive, and a waiting write can land after the swap. | `reads_see_the_original_and_prior_writes_survive_the_swap`, `a_waiting_write_lands_after_the_swap` |
+| `History::start_call, BuildReads::build_reads` | A build lookup miss can read during a prune. A hit refreshes the build and waits like other writes. If the prune still holds at the deadline, the write latches `a prune is running`; later calls return that fault without waiting again. | `reads_see_the_original_and_prior_writes_survive_the_swap`, `execute_latches_a_prune_timeout`, `lock_checks_for_prune_completion_before_the_deadline` |
+| `History::prune_all` | A second full prune is refused while the first runs and latches `a prune is running`. | `a_second_prune_is_refused_before_the_first_finishes` |
 | `Receipts::save_receipt, receipt, receipt_for` | Saving the same receipt again keeps its ID. Exact node, level and code select the newest receipt. | `receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes` |
 | `Receipts::save_receipt, save_receipt_with_caller_env, save_receipt_with_config` | Saving again without a config digest clears the stored digest. If a caller environment name contains `=`, the store refuses the save and leaves existing data unchanged. | `plain_resave_drops_the_digest`, `caller_env_resave_drops_the_digest`, `caller_env_name_with_equals_is_refused` |
 | `Receipts::config_digest_of_receipt` | Returns the saved digest or `None` for an unknown receipt or one without a digest. | `round_trip`, `absent` |

@@ -77,7 +77,7 @@ fn removed_receipt_does_not_recover_old_caller_env() {
         let id = db.save_receipt_with_caller_env(&receipt, &env).unwrap();
         db.save_runs(&[run("k", "fail", &[])]).unwrap();
         assert_eq!(db.caller_env_of_receipt(&id).unwrap(), None);
-        db.forget_test("a", &["k".into()]).unwrap();
+        db.forget_test("a", &["k".into()], None).unwrap();
         db.save_runs(&[run("k", "pass", &[])]).unwrap();
         assert_eq!(db.save_receipt(&receipt).unwrap(), id);
         assert_eq!(db.caller_env_of_receipt(&id).unwrap(), Some(CallerEnv::new()));

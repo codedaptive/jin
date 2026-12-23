@@ -1,21 +1,17 @@
-use super::Database;
+use super::{lock_retrying::lock_retrying, Database};
 use cjin_store::Unusable;
-use std::fs::{File, TryLockError};
+use std::fs::File;
+use std::time::Duration;
 
 impl Database {
     pub(super) fn prune_lock(&self) -> Result<File, String> {
         let file = File::options().create(true).write(true).truncate(false)
             .open(self.0.path.with_extension("prune-lock"))
             .map_err(|e| self.failure("prune_all", e))?;
-        const LOCK_TRIES: usize = 10;
-        for attempt in 1..=LOCK_TRIES {
-            match file.try_lock() {
-                Ok(()) => return Ok(file),
-                Err(TryLockError::Error(e)) => return Err(self.failure("prune_all", e)),
-                Err(TryLockError::WouldBlock) if attempt == LOCK_TRIES => break,
-                Err(TryLockError::WouldBlock) => std::thread::sleep(std::time::Duration::from_millis(1)),
-            }
+        match lock_retrying(|| file.try_lock(), || std::thread::sleep(Duration::from_millis(1))) {
+            Ok(true) => Ok(file),
+            Ok(false) => Err(self.3.mark(Unusable::new(Unusable::PRUNE_RUNNING)).to_string()),
+            Err(e) => Err(self.failure("prune_all", e)),
         }
-        Err(self.3.mark(Unusable::new(Unusable::PRUNE_RUNNING)).to_string())
     }
 }

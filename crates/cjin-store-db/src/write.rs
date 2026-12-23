@@ -12,8 +12,7 @@ impl Database {
     pub(super) fn read_for_save<T>(
         &self, call: &str, block: impl FnOnce(&dyn RowStore) -> Result<T, DbError>,
     ) -> Result<T, DbError> {
-        self.refuse_read_only(call).map_err(DbError::Backend)?;
-        self.marked().map_err(DbError::Backend)?;
+        self.admit_write(call, Self::marked)?;
         self.0.read(block).map_err(|e| DbError::Backend(self.failure(call, e)))
     }
 

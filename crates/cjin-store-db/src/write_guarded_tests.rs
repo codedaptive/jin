@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test zit
 use super::open_store;
 use ccsrv_db::{DbError, OpenMode};
 use cjin_store::ReadOnlyRefusal;

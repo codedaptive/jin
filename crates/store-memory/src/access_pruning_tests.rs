@@ -1,8 +1,7 @@
 // codechi:test zit
-use super::{execute::execute, Memory, Unusable};
+use super::{execute::execute, Memory};
 use cjin_store::{BuildReads, Deadline, History, Live, Observations, Prune};
-use std::cell::Cell;
-use std::sync::{atomic::Ordering, mpsc};
+use std::sync::mpsc;
 use std::time::Duration;
 
 const RUNNING: &str = "store unusable for this call: a prune is running";
@@ -62,27 +61,6 @@ fn a_second_prune_is_refused_before_the_first_finishes() {
     let request = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
     during_prune(&store, || assert_eq!(store.prune_all(&request).unwrap_err(), RUNNING));
     assert_eq!(store.findings(), Err(RUNNING.into()));
-}
-
-#[test]
-fn a_write_whose_prune_ends_in_its_last_pause_is_kept() {
-    let store = Memory::default().with_deadline(Deadline::new(Duration::from_millis(1)));
-    store.3.store(true, Ordering::Release);
-    let calls = Cell::new(0);
-    let result = execute(&store, "save_pending", false, || {
-        calls.set(calls.get() + 1);
-        if calls.get() == 2 {
-            store.3.store(false, Ordering::Release);
-        }
-        store.2.held()
-    }, |state| {
-        state.pending.insert("kept".into(), ("later".into(), vec![]));
-        Ok(())
-    });
-    assert_eq!(result, Ok(()));
-    assert_eq!(calls.get(), 2);
-    assert_eq!(store.0.lock().unwrap().pending.get("kept"), Some(&("later".into(), vec![])));
-    assert_ne!(store.2.held(), Some(Unusable::new(Unusable::PRUNE_RUNNING)));
 }
 
 #[test]

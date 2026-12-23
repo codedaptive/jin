@@ -50,13 +50,13 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         tables.push(t("input_links", vec![C::text("scope"), C::text("owner"), C::text("key"), C::text("digest")],
             &["scope", "owner", "key"]));
     }
+    tables.push(t("test_programs", vec![C::text("test"), C::text("program")], &["test", "program"]));
+    let mut builds = vec![C::text("unit"), C::text("artifact"), C::text("reads")];
+    if version >= super::BUILD_TIME {
+        builds.push(C::text("time").nullable());
+    }
+    tables.push(t("crate_builds", builds, &["unit", "artifact"]));
     if mode == ccsrv_db::OpenMode::Write {
-        tables.push(t("test_programs", vec![C::text("test"), C::text("program")], &["test", "program"]));
-        let mut builds = vec![C::text("unit"), C::text("artifact"), C::text("reads")];
-        if version >= super::BUILD_TIME {
-            builds.push(C::text("time").nullable());
-        }
-        tables.push(t("crate_builds", builds, &["unit", "artifact"]));
         tables.push(t("last_faults", vec![C::text("test"), C::text("message")], &["test"]));
     }
     let index =

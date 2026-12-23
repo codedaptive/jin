@@ -4,6 +4,10 @@ Interface. The shared suite in `cjin-store-contract/tests/` covers `cjin-store-d
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `OpenError`, `Unusable::of` | `Newer`, `NotLocal`, `Busy` and `Unreadable` display with the tag `store unusable for this call:`. `Unusable::of` returns the reason without the tag. `Missing` and `Older` are untagged. | `display` |
+| `Deadline::check, check_save` | A read budget or save bound overrun names the operation, the cause and the limit in seconds. The reason says nothing about rerunning tests. | `check`, `check_save` |
+| `History::prune_all` | Both stores require the live folders and branches, refuse a latched handle and report counts of results, receipts and outputs removed. | `prune_all_requires_live_folders_and_branches`, `prune_all_refuses_a_latched_handle`, `prune_all_removes_unkept_records_and_reports_counts` |
+| `History::prune_after_stop` | Both stores can prune after the read budget runs out without clearing that fault. A non-budget fault prevents pruning. | `hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes`, `hotfix_stop_prune_after_stop_does_not_change_a_faulted_database` |
 | `Receipts::save_receipt, receipt, receipt_for, latest_receipt` | Saving the same receipt again keeps its ID. Exact node, level and code select the newest receipt; node and level alone the newest saved. Each file's hash and each declared outside hash survive. | `receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes` |
 | `Observations::observations_of, RegistrationIndex::registrations_of` | Only named tests contribute history, keys and durations. | `history_is_scoped_to_named_tests` |
 | `Observations::observation_of(id)` | Returns `Ok(Some(StoredObservation))` even for a forgotten observation, or `Ok(None)` for an unknown ID. `StoredOutcome` is `Result`, `Skip` or `Damaged(reason)`. | `observation_by_id` |

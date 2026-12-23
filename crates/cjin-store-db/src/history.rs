@@ -1,4 +1,5 @@
 use super::predicates::*;
+use super::upsert_findings::upsert_findings;
 use super::Database;
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::*;
@@ -85,24 +86,8 @@ impl History for Database {
         self.refuse_read_only("save_findings")?;
         self.marked()?;
         if findings.is_empty() { return Ok(()); }
-        let rows: Vec<_> = findings.iter().map(|finding| {
-            let (id, kind, test, files, message) = match finding {
-                Finding::Feedback { kind, tests, message } => {
-                    let joined = tests.join("\n");
-                    (feedback_id(kind, &joined), *kind, "", joined, message)
-                }
-                Finding::Event { kind, test, files, message } => (new_id(), *kind, *test, files.join("\n"), message),
-            };
-            values(&[("id", &id), ("kind", kind), ("test", test), ("files", &files), ("message", message)],
-                &[("time", now_ms())])
-        }).collect();
-        let key = keys(&["id"]);
-        self.write("save_findings", |store| {
-            for row in rows {
-                store.upsert("findings", row, &key).map_err(Db::kit)?;
-            }
-            Ok(())
-        }).map_err(|e| self.failure("save_findings", e))
+        self.write("save_findings", |store| upsert_findings(store, findings))
+            .map_err(|e| self.failure("save_findings", e))
     }
 
     fn save_invocation(&self, call: &Invocation) -> Result<(), String> {

@@ -94,16 +94,7 @@ impl History for Memory {
     }
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
         self.access("save_findings", false, |state| {
-            for finding in findings {
-                state.seq += 1;
-                match finding {
-                    Finding::Feedback { kind, tests, message } => {
-                        state.findings.retain(|(k, _, t, _)| k != kind || t.as_deref() != Some(*tests));
-                        state.findings.push(((*kind).into(), message.clone(), Some(tests.to_vec()), state.seq));
-                    }
-                    Finding::Event { kind, message, .. } => state.findings.push(((*kind).into(), message.clone(), None, state.seq)),
-                }
-            }
+            push_findings(state, findings);
             Ok(())
         })
     }

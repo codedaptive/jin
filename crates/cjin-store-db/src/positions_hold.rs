@@ -25,3 +25,7 @@ pub(super) fn positions_hold(
     }
     Ok(true)
 }
+
+#[cfg(test)]
+#[path = "positions_hold_tests.rs"]
+mod tests;

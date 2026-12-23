@@ -1,5 +1,6 @@
 // codechi:test zut
-use super::{cut_count, output_cut};
+use super::cut_count;
+use crate::output_cut;
 
 #[test]
 fn cut_count_reads_only_a_marker_at_the_character_boundary() {

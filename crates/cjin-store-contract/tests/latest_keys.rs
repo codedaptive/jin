@@ -117,7 +117,7 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
             db.save_run(&run("new", outcome, &[Row::new(WT, "two", "two")])).unwrap();
             db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
             if forget {
-                assert_eq!(db.forget_test("a", &["old".into(), "new".into()]).unwrap(), 2, "{case}");
+                assert_eq!(db.forget_test("a", &["old".into(), "new".into()], None).unwrap(), 2, "{case}");
             }
         }, &damage, |db| {
             assert_eq!(db.unsettled_among(&["b".into()]).unwrap(), BTreeSet::new(), "{case}: b");

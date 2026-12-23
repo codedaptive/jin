@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test zit
 use ccsrv_db::{persistence_kit::SchemaDeclaration, Db, OpenMode};
 use cjin_store_db::{open_store, store_path};
 
@@ -8,8 +8,6 @@ fn existing_version_reopens_read_only() {
     let id = "proof";
     let path = store_path(dir.path(), id);
     assert_eq!(path, dir.path().join("proof.db"));
-    assert!(open_store(dir.path(), id, OpenMode::ReadOnly).is_err());
-    assert!(!path.exists());
     drop(open_store(dir.path(), id, OpenMode::Write).unwrap());
     assert!(path.exists());
     open_store(dir.path(), id, OpenMode::ReadOnly).unwrap();

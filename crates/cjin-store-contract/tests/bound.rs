@@ -100,7 +100,7 @@ fn a_forgotten_result_on_a_deferred_code_goes_in_the_first_step() {
     let ids: Vec<_> = (0..32).map(|i| {
         db.save_run(&run(&format!("k{i:02}"), if i == 25 { "error" } else { "pass" }, &[])).unwrap()
     }).collect();
-    assert_eq!(db.forget_test("a", &["k25".into()]).unwrap(), 1);
+    assert_eq!(db.forget_test("a", &["k25".into()], None).unwrap(), 1);
     let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
         .with_deadline(Deadline::new(Duration::ZERO));
     assert_eq!(budgeted.prune(&prune()), Ok(()));
@@ -179,7 +179,7 @@ fn a_forgotten_result_goes_while_its_old_receipt_stays() {
         let id = db.save_run(&run("k1", "pass", &[])).unwrap();
         let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
         let receipt_id = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
-        db.forget_test("a", &["k1".into()]).unwrap();
+        db.forget_test("a", &["k1".into()], None).unwrap();
         for i in 2..=7 {
             db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
         }
@@ -493,7 +493,7 @@ fn releasing_a_pass_also_removes_an_unheld_forgotten_error() {
         for key in ["k3", "k4", "k5", "k6", "k7"] {
             db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
         }
-        db.forget_test("a", &["k1".into()]).unwrap();
+        db.forget_test("a", &["k1".into()], None).unwrap();
         for code in ["c2", "c3", "c4", "c5", "c6"] {
             db.save_receipt(&receipt("n", code, vec![], &[])).unwrap();
         }
@@ -641,7 +641,7 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             let pass = db.save_run(&run("k1", if kind == "forgotten" { "error" } else { "pass" }, &[])).unwrap();
             let fail = if kind == "dispute" { Some(db.save_run(&run("k1", "fail", &[])).unwrap()) } else { None };
             let old_receipt = if kind == "receipt" { Some(db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap()) } else { None };
-            if kind == "forgotten" { db.forget_test("a", &["k1".into()]).unwrap(); }
+            if kind == "forgotten" { db.forget_test("a", &["k1".into()], None).unwrap(); }
             let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
                 results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect() };
             let call = db.start_call(1, 1).unwrap();

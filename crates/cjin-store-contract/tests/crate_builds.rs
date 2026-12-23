@@ -23,6 +23,23 @@ fn time(sql: &Connection) -> Option<String> {
 }
 
 #[test]
+fn read_only_missing_build_tables_answer_empty() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", Write).unwrap());
+    Connection::open(store_path(dir.path(), "proof")).unwrap()
+        .execute_batch("DROP TABLE test_programs; DROP TABLE crate_builds;").unwrap();
+    let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    assert_eq!(db.programs("a"), Ok(std::collections::BTreeSet::new()));
+    assert_eq!(db.build_reads("unit", "artifact"), Ok(None));
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let present: i64 = sql.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('test_programs', 'crate_builds')",
+        [], |r| r.get(0)).unwrap();
+    assert_eq!(present, 0);
+}
+
+#[test]
 fn save_build_reads_stamps_utc_time_near_now() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
