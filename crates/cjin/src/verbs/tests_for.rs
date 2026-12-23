@@ -71,10 +71,9 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         if stored.is_empty() {
             return Ok((Vec::new(), 0));
         }
-        let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
-        let reads = MissingReads::new(db, call,OpenMode::ReadOnly);
+        let reads = MissingReads::new(db, call, OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
-        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, Some(&ting), 1, true);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, None, 1, true);
         let mut known = BTreeMap::new();
         let ids = stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();
         let count = ids.len();
