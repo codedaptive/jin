@@ -1086,6 +1086,11 @@ rules.
 - **`stop_line`** is always present. On exit 1 it holds the line the call ends on: the first stop the call met (for
   `proven`, its first not-proven line), the same text as the report's last line (rule 9.1). On any other exit it is
   `null`.
+- **`work_stopped`** is always present. On exit 5 it holds the call's last line, the same text as the report's: the
+  line that says the work stopped before it was done, whether the bound passed (rule 10.3), Jin was told to stop
+  (rule 10.10), a run was not kept (rule 12.2) or a receipt no longer held. On any other exit it is `null`. Exit 5 is
+  not a stop (rule 9.1), so its line is never `stop_line`, and it is not a node left to run. Each exit's ending has
+  one home: `stop_line` for exit 1, `fault` for exit 4 (rule 13.1), `work_stopped` for exit 5.
 
 [answer]
 
