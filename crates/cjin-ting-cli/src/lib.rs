@@ -5,6 +5,7 @@ mod checkpoint;
 mod cli_ting;
 mod cut_short;
 mod drop;
+mod effective_bound;
 mod ensure_index;
 mod ensure_sync;
 mod fill_slot;
@@ -59,6 +60,9 @@ mod behind_names_tests;
 
 #[cfg(test)]
 mod cut_short_tests;
+
+#[cfg(test)]
+mod effective_bound_tests;
 
 #[cfg(test)]
 mod ensure_index_tests;

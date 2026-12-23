@@ -1,4 +1,5 @@
 // codechi:test zit
+#![cfg(unix)]
 use cjin_ting::{Declaration, Ting};
 use cjin_ting_cli::CliTing;
 use std::env;
@@ -132,6 +133,7 @@ fn declared_all_places_nested_tests_in_mounted_files() {
     let answer = CliTing::new(&wrapper, &repo).declared_all(
         &["x_nested_unique_name".into(), "y_nested_unique_name".into()],
         "crates/k",
+        std::time::Instant::now() + std::time::Duration::from_secs(3600),
     );
     let raw = Command::new(&wrapper)
         .args(["grep", "--json", r"\bfn\s+(x_nested_unique_name|y_nested_unique_name)\b", "--in", "crates/k", "-p"])

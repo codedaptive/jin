@@ -1,9 +1,10 @@
 // codechi:test zit
+#![cfg(unix)]
 mod common;
 
 use cjin_ting::{NotReady, Ting, TingError};
 use cjin_ting_cli::CliTing;
-use common::{alive, script};
+use common::{alive, gone, script};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -71,6 +72,33 @@ fn later_question_is_cut_at_its_bound() {
     let ting = CliTing::new(script(dir.path(), "exec sleep 30"), dir.path())
         .with_question_bound(Duration::from_secs(1));
     assert_eq!(ting.reach(&["a.rs".into()]), Err(TingError::NotReady(NotReady::Silent(1))));
+}
+
+#[test]
+fn declared_all_and_mentioned_all_stop_at_their_end_not_the_question_bound() {
+    let mut failures = Vec::new();
+    for name in ["declared_all", "mentioned_all"] {
+        let dir = tempfile::tempdir().unwrap();
+        let pid = dir.path().join("pid");
+        let ended = dir.path().join("ended");
+        let program = script(dir.path(), &format!(
+            "echo $$ > {pid:?}\nsleep 30\ntouch {ended:?}\necho '{{\"pattern\":\"overlay\",\"filesSearched\":1,\"totalHits\":0,\"groups\":[],\"truncated\":{{\"files\":0,\"hits\":0}}}}'"
+        ));
+        let ting = CliTing::new(program, dir.path()).with_question_bound(Duration::from_secs(60));
+        let end = Instant::now() + Duration::from_secs(1);
+        let names = ["overlay".to_string()];
+        let answer = match name {
+            "declared_all" => ting.declared_all(&names, "", end).map(|_| ()),
+            _ => ting.mentioned_all(&names, "", end).map(|_| ()),
+        };
+        let pid = std::fs::read_to_string(pid);
+        let stopped = pid.as_ref().is_ok_and(|pid| gone(pid.trim()));
+        let finished = ended.exists();
+        if answer != Err(TingError::NotReady(NotReady::Silent(1))) || !stopped || finished {
+            failures.push(format!("{name}: answer {answer:?}, pid {pid:?}, stopped {stopped}, ended {finished}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

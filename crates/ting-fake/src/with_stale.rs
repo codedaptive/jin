@@ -45,11 +45,11 @@ impl Ting for WithStale {
         self.fake.declared(name)
     }
 
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
-        self.fake.declared_all(names, under)
+    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        self.fake.declared_all(names, under, end)
     }
 
-    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
-        self.fake.mentioned_all(names, under)
+    fn mentioned_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        self.fake.mentioned_all(names, under, end)
     }
 }

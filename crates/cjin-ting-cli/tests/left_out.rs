@@ -1,4 +1,5 @@
 // codechi:test zit
+#![cfg(unix)]
 use cjin_ting::{Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::collections::BTreeSet;
