@@ -1,4 +1,5 @@
 use cjin_discovery::MissingStore;
+use crate::attempt::attempt;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::cases::Listed;
 use crate::wide_reason::TING;
@@ -49,18 +50,18 @@ pub(crate) struct Run<'a> {
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
 }
 
-pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> Result<Proved, String> {
+pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), String>) {
     let started = Instant::now();
     prove_on_clock(world, ask, report, &move || started.elapsed())
 }
 
 pub fn prove_on_clock(
     world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
-) -> Result<Proved, String> {
+) -> (Proved, Result<(), String>) {
     prove_within(world, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
 }
 
-pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> Result<Proved, String> {
+pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), String>) {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let now = || bound.now();
     let missing = MissingStore::on_clock(world.store, &now);
@@ -75,8 +76,8 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let mut unlistable = false;
     let mut names = BTreeSet::new();
     let ting_ready = world.ting.ready();
-    let result = crate::with_store::with_store(world, &missing, ask, bound, report, |report, launched| {
-        let mut state = crate::attempt_state::AttemptState { launched, unlistable: &mut unlistable, left_out_names: &mut names };
+    let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, report, |report, proved| {
+        let mut state = crate::attempt_state::AttemptState { proved, unlistable: &mut unlistable, left_out_names: &mut names };
         let first = match &ting_ready {
             Err(cjin_ting::NotReady::Missing) => {
                 report.wide = Some("full set, Ting not installed".into());
@@ -106,52 +107,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         report.total_unknown = true;
         report.exit = 1;
     }
-    result
-}
-
-pub(crate) fn attempt(
-    world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
-    no_ting: bool, report: &mut Report, state: &mut crate::attempt_state::AttemptState,
-) -> Result<Proved, String> {
-    let scope = Scope::open(world, ask, no_ting, !no_ting, &mut report.findings)?;
-    let ignored = crate::ignored::stored_ignored(world)?;
-    let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
-    if !ask.include_ignored {
-        unsettled.retain(|test| !ignored.contains(test));
-    }
-    let mut run = Run {
-        left_out_names: state.left_out_names,
-        bound,
-        ignored,
-        missing,
-        world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
-        named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(), blocked_nodes: BTreeMap::new(), holds_reported: false,
-        no_receipt: BTreeSet::new(),
-        spared: BTreeMap::new(), skipped_listings: BTreeSet::new(),
-    };
-    let walked = run.walk(report).and(run.report_holds(report, false));
-    *state.launched = run.proved.launched;
-    if !run.unlistable_nodes.is_empty() {
-        *state.unlistable = true;
-        report.total_unknown = true;
-    }
-    report.remaining = report.pending.len();
-    report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
-    run.left_out_names.extend(report.left_out.iter().map(|(_, path)| path.clone()));
-    if let Err(error) = walked {
-        report.total_unknown = true;
-        if !cjin_runner::ended_by_stop(&error) || cjin_cases::ToolFault::from_text(&error).is_some() {
-            return Err(error);
-        }
-        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
-    }
-    report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
-    report.exit = cjin_report::finish::exit_code(report);
-    if report.refusal.is_some() && report.faults.is_empty() {
-        report.add_fault(cjin_cases::ToolFault::internal());
-    }
-    Ok(run.proved)
+    (proved, result)
 }
 
 impl Run<'_> {
@@ -175,7 +131,7 @@ impl Run<'_> {
         Ok(())
     }
 
-    fn walk(&mut self, report: &mut Report) -> Result<(), String> {
+    pub(crate) fn walk(&mut self, report: &mut Report) -> Result<(), String> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
         if !self.scope.no_ting && !self.scope.zones.is_empty() {

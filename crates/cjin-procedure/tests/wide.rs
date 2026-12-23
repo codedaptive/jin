@@ -64,8 +64,8 @@ fn stops_do_not_start_a_wide_proof() {
         let mut repo = Repo::new();
         repo.edit("a/src.py", "2");
         repo.ting_fails = Some((question, error));
-        let (report, result) = repo.prove("zut", None, false, false);
-        let ended = result.as_ref().is_ok_and(|proved| report.exit == expected && proved.launched == 0);
+        let (report, proved, result) = repo.prove_carried("zut", None, false, false);
+        let ended = result.is_ok() && report.exit == expected && proved.launched == 0;
         let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
         let bound_refusal = report.refusal.as_deref().is_some_and(|line| {
             line.contains("the bound passed before the first test could be launched; 0 test runs started")
@@ -119,10 +119,10 @@ fn placement_bound_keeps_the_attempt_fault() {
             repo.faulting.push("py:b".into());
         }
         repo.placement_error = Some(Other(bound.into()));
-        let (report, result) = repo.prove("zut", None, false, false);
+        let (report, proved, result) = repo.prove_carried("zut", None, false, false);
         let kept = report.faults.iter().any(|item| item.reason == "listing-timeout");
         let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
-        let ended = result.as_ref().is_ok_and(|proved| proved.launched == 0);
+        let ended = result.is_ok() && proved.launched == 0;
         let refusal = report.refusal.as_deref().is_some_and(|line| {
             line.contains("the bound passed before the first test could be launched; 0 test runs started")
         });

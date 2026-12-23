@@ -9,31 +9,31 @@ use cjin_store::History;
 
 pub(crate) fn with_store(
     world: &World, missing: &MissingStore, ask: &Ask, bound: &BoundedRows, report: &mut Report,
-    mut attempt: impl FnMut(&mut Report, &mut usize) -> Result<Proved, String>,
-) -> Result<Proved, String> {
+    mut attempt: impl FnMut(&mut Report, &mut Proved) -> Result<(), String>,
+) -> (Proved, Result<(), String>) {
     let mut retried = false;
-    let mut launched = 0;
-    let mut result = attempt(report, &mut launched);
+    let mut proved = Proved::default();
+    let mut result = attempt(report, &mut proved);
     loop {
-        if launched != 0 || !report.ran.is_empty() {
+        if proved.launched != 0 || !report.ran.is_empty() {
             prune_slow_store(world, missing, ask);
-            return after_launch(missing, report, result, launched);
+            return (proved, after_launch(missing, report, result));
         }
         if report.exit == 5 || report.faults.iter().any(|fault| fault.reason == "no-progress")
             || report.findings.iter().any(|line| crate::stopped::stopped(line))
             || result.as_ref().is_err_and(|e| crate::stopped::stopped(e)) {
-            return result;
+            return (proved, result);
         }
-        let Err(error) = store_ready(missing) else { return result };
+        let Err(error) = store_ready(missing) else { return (proved, result) };
         if !missing.read_budget_passed() {
-            return Err(error);
+            return (proved, Err(error));
         }
         if retried || !open_window(missing, bound) {
             prune_slow_store(world, missing, ask);
-            return Err(error);
+            return (proved, Err(error));
         }
         retried = true;
-        result = restart_report(report, |report| attempt(report, &mut launched));
+        result = restart_report(report, |report| attempt(report, &mut proved));
     }
 }
 
@@ -55,8 +55,8 @@ fn open_window(missing: &MissingStore, bound: &BoundedRows) -> bool {
 }
 
 fn after_launch(
-    missing: &MissingStore, report: &mut Report, mut result: Result<Proved, String>, launched: usize,
-) -> Result<Proved, String> {
+    missing: &MissingStore, report: &mut Report, mut result: Result<(), String>,
+) -> Result<(), String> {
     let Some(reason) = missing.unusable_reason() else { return result };
     let failed = report.exit == 1 || cjin_report::finish::exit_code(report) == 1;
     for text in report.findings.iter_mut().chain(result.as_mut().err()) {
@@ -67,17 +67,16 @@ fn after_launch(
     let mut cause = format!("{STORE_NOT_READY_NOT_KEPT}{reason}");
     if failed {
         report.exit = 1;
-        let proved = result.unwrap_or_else(|error| {
+        if let Err(error) = result {
             if let Some(fault) = ToolFault::from_text(&error) {
                 report.add_fault(fault);
                 report.findings.extend(ToolFault::cause(&error));
             } else {
                 report.findings.push(error);
             }
-            Proved { launched, ..Proved::default() }
-        });
+        }
         report.findings.push(cause);
-        return Ok(proved);
+        return Ok(());
     }
     report.exit = 4;
     let stop = result.as_ref().err().into_iter().flat_map(|error| error.lines())

@@ -139,8 +139,9 @@ fn missing_env_release_plan_names_selected_test_without_running() {
     repo.prove("zut", Some("a"), false, true).1.unwrap();
     repo.caller_env.push("FEATURE".into());
     repo.env.insert("FEATURE".into(), "private-value".into());
-    let (report, proved) = repo.prove("zut", Some("a"), true, false);
-    assert_eq!(proved.unwrap().launched, 0, "{}", report.text());
+    let (report, proved, result) = repo.prove_carried("zut", Some("a"), true, false);
+    result.unwrap();
+    assert_eq!(proved.launched, 0, "{}", report.text());
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(report.planned.iter().any(|line| line.contains("py:a/test_one.py::test_one")
         && line.contains("caller_env FEATURE was added")), "{}", report.text());

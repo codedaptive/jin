@@ -1,6 +1,7 @@
 mod absent_picks;
 mod answer_of;
 mod ask;
+mod attempt;
 mod attempt_state;
 mod block_listings;
 mod listing_stop;
