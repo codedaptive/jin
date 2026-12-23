@@ -30,8 +30,16 @@ fn prove_json_with_nothing_to_run_is_one_document() {
 
     let fixture = Fixture::new();
     let repo = throwaway_repo(&[("jin.toml", "levels = ['zut']\n"), ("file.txt", "one file\n")]);
-    let fake = fixture.0.join("fake-ccting-exit-one");
-    std::fs::write(&fake, "#!/bin/sh\nexit 1\n").unwrap();
+    let fake = fixture.0.join("fake-ccting-ready");
+    std::fs::write(&fake, r##"#!/bin/sh
+case "$1" in
+  --version) echo '1.0.1 (fixture)' ;;
+  status) echo '{"initialized":true,"version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
+  tests) echo '{"tests":[]}' ;;
+  affected) cat >/dev/null; echo '{"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
+  *) exit 2 ;;
+esac
+"##).unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
     let out = fixture.command().current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
         .env("CJIN_CCTING", fake).args(["prove", "--level", "zut", "--json"]).output().unwrap();
@@ -78,13 +86,15 @@ fn prove_json_with_ting_not_read_in_time_is_one_document() {
             .args(["prove", "--level", "zut", "--json"]).output().unwrap();
         let detail = format!("call {call}: stdout={:?}, stderr={:?}",
             String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert_eq!(out.status.code(), Some(0), "{detail}");
+        assert_eq!(out.status.code(), Some(4), "{detail}");
         let stdout = out.stdout.strip_suffix(b"\n").unwrap_or_else(|| panic!("missing trailing newline: {detail}"));
+        assert!(!stdout.ends_with(b"\n"), "{detail}");
         let value: serde_json::Value = serde_json::from_slice(stdout)
             .unwrap_or_else(|error| panic!("invalid JSON: {error}; {detail}"));
-        assert_eq!(value["exit"], 0, "{detail}");
-        assert!(value["wide"].as_str().is_some_and(|s| s.contains("did not read in time")), "{detail}");
-        assert!(value["size"].as_str().is_some_and(|s| s.contains("full set, Ting not used")), "{detail}");
+        assert_eq!(value["exit"], 4, "{detail}");
+        assert_eq!(value["ran"], 0, "{detail}");
+        assert_eq!(value["fault"], serde_json::json!({"reason": "ting-not-ready", "slower_path": "The same command once Ting is ready"}), "{detail}");
+        assert_eq!(value["refusal"].as_str().unwrap().lines().next(), Some("Ting not ready, nothing run: Ting's index is incomplete: ccting status did not read in time: filesNeedingReindex"), "{detail}");
     }
 }
 

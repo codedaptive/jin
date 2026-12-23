@@ -42,7 +42,7 @@ impl Bound {
         ok
     }
 
-    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, report: &mut Report) {
+    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, kept: bool, report: &mut Report) {
         if let Some(first) = self.first.get().filter(|_| launched > 0) {
             report.findings.push(format!(
                 "the first test was launched {:.1} s after the start; {launched} test runs started in this invocation.",
@@ -50,7 +50,7 @@ impl Bound {
             ));
         }
         if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
-            if let Some(line) = crate::stop_line::stop_line(self.said, stopped) {
+            if let Some(line) = crate::stop_line::stop_line(self.said, stopped, kept) {
                 report.findings.push(line);
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);

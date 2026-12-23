@@ -2,6 +2,7 @@ mod command_error;
 mod declared_now;
 mod dispatch;
 mod forget;
+mod forgot_line;
 mod held_open_said;
 #[cfg(test)]
 mod held_open_said_tests;
@@ -12,6 +13,9 @@ mod init_ceiling;
 mod init_filter;
 mod init_kept;
 mod init_known;
+mod init_left_out;
+#[cfg(test)]
+mod init_left_out_tests;
 mod init_listed;
 mod init_measure;
 mod init_own;
@@ -32,6 +36,9 @@ mod init_measure_tests;
 mod init_questions_tests;
 #[cfg(test)]
 mod init_zoned_tests;
+mod left_out_lines;
+#[cfg(test)]
+mod left_out_lines_tests;
 mod level_filter;
 #[cfg(test)]
 mod level_filter_tests;
@@ -43,8 +50,26 @@ mod problem_report;
 #[cfg(test)]
 mod problem_report_tests;
 mod proven;
+mod prune;
+mod prune_said;
+#[cfg(test)]
+mod prune_said_tests;
 mod remaining;
+mod missed;
+#[cfg(test)]
+mod missed_tests;
+mod observation_read;
 mod show;
+mod show_result;
+#[cfg(test)]
+mod show_result_tests;
+mod shown;
+mod shown_id;
+#[cfg(test)]
+mod shown_id_tests;
+mod stored_output;
+#[cfg(test)]
+mod stored_output_tests;
 mod split_uses;
 #[cfg(test)]
 mod split_uses_tests;
@@ -59,6 +84,9 @@ mod unlisted_line_tests;
 mod unplaced_gap;
 #[cfg(test)]
 mod unplaced_gap_tests;
+mod version_text;
+#[cfg(test)]
+mod version_text_tests;
 mod zone_code;
 #[cfg(test)]
 mod zone_code_tests;

@@ -1,6 +1,7 @@
 use super::init_kept::init_kept;
 use crate::context::open_context_with;
 use crate::store_call::StoreCall;
+use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_cases::TestKind;
@@ -23,7 +24,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
-    remember(&ctx, &refused, &call)?;
+    remember(&ctx, &refused, &call, &runners)?;
     if let Some(fatal) = &refused.fatal {
         return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
     }
@@ -54,7 +55,9 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
     Ok((files, failed, unplaced))
 }
 
-fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall) -> Result<(), String> {
+fn remember(
+    ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall, runners: &dyn cjin_procedure::Runners,
+) -> Result<(), String> {
     use cjin_repo::Repository as _;
     let kept = init_kept(&ctx.config.runners, refused);
     if kept.is_empty() {
@@ -65,6 +68,7 @@ fn remember(ctx: &crate::context::Context, refused: &cjin_discovery::Refused, ca
         for (source, why) in &kept {
             cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
         }
+        with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call));
         Ok(())
     })
 }

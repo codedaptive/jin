@@ -2,7 +2,10 @@
 //! The base a change is taken against when `--base` is not given (ruling 66).
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
+#[path = "support/ready_ting.rs"]
+mod ready_ting;
 
+use ready_ting::ready_ting;
 use scratch_ting::ScratchTing;
 use std::path::Path;
 use std::process::Command;
@@ -17,6 +20,7 @@ fn a_detached_head_is_no_upstream() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     let ting = ScratchTing::new();
+    ready_ting(&ting);
     std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
     git(top, &["init", "-q", "-b", "main"]);
     git(top, &["add", "-A"]);

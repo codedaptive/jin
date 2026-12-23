@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::problem_report::problem_report;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::{Ran, Report};
@@ -5,6 +6,7 @@ use cjin_report::{Ran, Report};
 #[test]
 fn errors_respect_findings_stops_and_failed_runs() {
     let stopped = cjin_runner::told_to_stop("pytest");
+    let unsaved = format!("4:{stopped}\nstore not ready, results not kept: r\ntool fault: store-not-ready; slower path: p");
     for (error, allow, failed, earlier, expected, token) in [
         ("fault", true, false, None, Err(()), "fault"),
         ("1:finding", true, false, None, Ok(1), "finding"),
@@ -12,6 +14,7 @@ fn errors_respect_findings_stops_and_failed_runs() {
         ("3:x", true, false, None, Err(()), "x"),
         (stopped.as_str(), false, false, None, Ok(5), stopped.as_str()),
         (stopped.as_str(), false, false, Some("refused"), Err(()), "refused"),
+        (unsaved.as_str(), false, false, None, Err(()), "tool fault: store-not-ready; slower path: p"),
         ("4:fault", true, true, None, Ok(1), "fault"),
     ] {
         let mut report = Report { refusal: earlier.map(str::to_owned), ..Report::default() };

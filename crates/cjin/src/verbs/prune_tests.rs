@@ -1,0 +1,17 @@
+// codechi:test zut
+use cjin_store::{Live, Prune};
+
+#[test]
+fn prune_requires_the_live_folders_and_branches() {
+    for live in [None, Some(Live { folders: vec!["repo".into()], commits: vec!["abc".into()] })] {
+        let result = super::live(Prune { versions: vec![], live: live.clone() });
+        match live {
+            None => {
+                let error = result.unwrap_err();
+                assert!(error.contains("store not ready, nothing removed: git did not name the live folders and branches"), "{error}");
+                assert_eq!(error.lines().next_back(), Some("tool fault: store-not-ready; slower path: the same command once the store is ready"));
+            }
+            Some(set) => assert_eq!(result.unwrap().live, Some(set)),
+        }
+    }
+}

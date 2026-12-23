@@ -7,7 +7,8 @@ pub(crate) const USAGE: &str = "usage: cjin <verb> [options]; cjin <verb> --help
        cjin forget <test> --because <reason>
        cjin new-test <path> --level <word> [--print]
        cjin init [--undeclared]
-       cjin show
+       cjin show [<result id>]
+       cjin prune [--json]
        cjin --version
        cjin --help";
 
@@ -67,7 +68,15 @@ Ting, and keeps to it. A line on standard error says each stage and, at least ev
                       <path>, a tab, and the line it needs; change nothing. Each line goes on the first lines of its
                       file, before any code (an attribute such as #![cfg(unix)] is code): a declaration written
                       after code is not read.",
-        "show" => "cjin show: the stored findings of this repository, oldest first.",
+        "show" => "cjin show [<result id>]: with no id, the stored findings of this repository, oldest first; with a result id a report printed, the output Jin stored with that result.",
+        "prune" => "cjin prune [--json]: applies rule 12.5 to the whole store at once, with no time limit, and runs no test;
+then compacts the store's file so it shrinks on disk. While it runs, a call that only reads the store goes on;
+a write that meets the prune's hold waits once, then stops as store-not-ready: a prune is running. Prints how many
+results, receipts and outputs it removed and the store's size before and after; a compaction refused or failed is
+said with its reason, and the space removed stays inside the file for reuse.
+  --json              the same facts as JSON.
+Exit: 0 pruned, 4 a tool fault (store-not-ready: a store it cannot open or use, or git did not name the live folders
+and branches, so nothing was removed), 5 a stop signal ended the call.",
         _ => return None,
     })
 }
