@@ -43,6 +43,34 @@ fn errors_respect_findings_stops_and_failed_runs() {
 }
 
 #[test]
+fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
+    let store = "store not ready, results not kept: the store is locked";
+    let fault = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
+    let stopped = cjin_runner::told_to_stop("the save");
+    for error in [format!("4:{store}\n{fault}"), format!("4:{store}\n{stopped}\n{fault}")] {
+        for json in [false, true] {
+            let row = format!("{error} json={json}");
+            let text = if json {
+                let report = problem_report(Report::default(), &error, true, false).unwrap();
+                assert_eq!(report.exit, 4, "{row}");
+                let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+                assert_eq!(value["exit"], 4, "{row}");
+                assert_eq!(value["fault"], serde_json::json!({
+                    "reason": "store-not-ready",
+                    "slower_path": "The same command once the store is ready; if it stays slow, cjin prune first"
+                }), "{row}");
+                report.text()
+            } else {
+                problem_report(Report::default(), &error, false, false).err().expect("text mode must return an error")
+            };
+            assert_eq!(text.lines().last(), Some(fault), "{row}\n{text}");
+            assert!(text.lines().any(|line| line == store || line == format!("cjin: {store}") || line == format!("refused: {store}")), "{row}\n{text}");
+            assert!(!text.lines().any(|line| line.contains("saved")), "{row}\n{text}");
+        }
+    }
+}
+
+#[test]
 fn a_read_only_refusal_from_core_exits_4_internal() {
     let refusal = cjin_store::ReadOnlyRefusal::new("save_inventory").to_string();
     let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
