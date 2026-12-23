@@ -212,4 +212,12 @@ impl History for Refusing<'_> {
         check_unusable!(self);
         self.0.findings()
     }
+    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
+        check_unusable!(self, "prune_all");
+        self.0.prune_all(prune)
+    }
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        check_unusable!(self, "prune_after_stop");
+        self.0.prune_after_stop(prune)
+    }
 }

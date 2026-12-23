@@ -5,7 +5,7 @@ pub(crate) fn stop_ending(reason: &str, report: &mut Report) -> bool {
         *report = Report::default();
         report.exit = 5;
         report.total_unknown = true;
-        report.not_run.push(format!("Jin was told to stop; 0 runs ended. Run the same command again to do the work. {reason}"));
+        report.stop_line = Some(format!("Jin was told to stop; 0 runs ended. Run the same command again to do the work. {reason}"));
     } else if reason.contains("was stopped at the bound") {
         *report = Report::default();
         let fault = cjin_cases::ToolFault::new("no-progress", "a longer --within, or none");

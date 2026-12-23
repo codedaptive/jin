@@ -1,8 +1,22 @@
+mod bounded_listing;
+#[cfg(test)]
+mod bounded_listing_tests;
 mod diagnosis;
+mod gone_files;
+#[cfg(test)]
+mod gone_files_tests;
 mod gone_tests;
+mod listing_why;
+#[cfg(test)]
+mod listing_why_tests;
 mod missing_store;
 mod pending_reason;
-use diagnosis::diagnosis;
+mod refuse_fatal;
+#[cfg(test)]
+mod refuse_fatal_tests;
+mod refuse_listing;
+#[cfg(test)]
+mod refuse_listing_tests;
 pub use missing_store::MissingStore;
 
 use cjin_cases::RunnerConfig;
@@ -10,8 +24,7 @@ use cjin_cases::TestCase;
 use cjin_diff::diff_rows;
 use cjin_rows::registration_key;
 use cjin_rows::Row;
-use cjin_rows::{ABSENT, WT};
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::Runner;
 use cjin_store::Store;
 #[derive(Default, Debug)]
 pub struct Refused {
@@ -19,6 +32,7 @@ pub struct Refused {
     pub faulted: Vec<(String, String)>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
+    pub whole: Vec<String>,
     pub findings: Vec<String>,
     pub fatal: Option<String>,
     pub store: Option<String>,
@@ -64,53 +78,13 @@ pub fn discover_picked<'a>(
                 None => {
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
-                        Err(ListingError::Fatal(error)) => {
-                            if error.starts_with("4:") && (cjin_runner::stop_requested()
-                                || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end)) {
-                                return Err(error);
-                            }
-                            refused.failed.push(source.clone());
-                            if let Some(message) = error.strip_prefix("4:") {
-                                refused.faulted.push((source.clone(), message.to_owned()));
+                        Err(error) => match refused.refuse_listing(error, runner, root, select(&runner.kind), db, current, picked)? {
+                            Some(listed) => {
+                                tests.extend(listed);
                                 continue;
                             }
-                            refused.messages.push(format!("{source}: {}", error.trim_start_matches("3:")));
-                            let cause = match error.strip_prefix("1:") {
-                                Some(build) => match diagnosis(gone_files(current, db, &db.inventories_of(&source)?), build.to_owned()) {
-                                    cause if cause.starts_with("1:") => cause,
-                                    cause => format!("1:{cause}"),
-                                },
-                                None => error,
-                            };
-                            refused.fatal.get_or_insert_with(|| listing_cause(cause));
-                            continue;
-                        }
-                        Err(stop @ ListingError::Pending { .. }) if stop.stopped() => {
-                            let (ListingError::Pending { message, .. } | ListingError::Fatal(message)) = stop;
-                            refused.failed.push(source.clone());
-                            refused.messages.push(format!("{source}: {message}"));
-                            refused.stopped = Some((source.clone(), message));
-                            break 'walk;
-                        }
-                        Err(ListingError::Pending { message, tests: listed, tracer_fault: true }) => {
-                            refused.messages.push(format!("{source}: {message}"));
-                            refused.tracer_faulted.push(source);
-                            tests.extend(unique_cases(&listed, runner));
-                            continue;
-                        }
-                        Err(ListingError::Pending { message, mut tests, tracer_fault: false }) => {
-                            refused.failed.push(source.clone());
-                            let stored = db.inventories_of(&source)?;
-                            let mut known = stored.clone();
-                            for folder in enclosing(root) {
-                                known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
-                            }
-                            let reason = refused.pending_reason(&source, message, gone_files(current, db, &known), picked);
-                            let gone = gone_tests::gone_tests(select(&runner.kind), runner, &stored, current)?;
-                            tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
-                            refused.pending.extend(unique_cases(&tests, runner).map(|case| (case, vec![reason.clone()])));
-                            continue;
-                        }
+                            None => break 'walk,
+                        },
                     };
                     db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
                     relisted.push(source);
@@ -123,49 +97,6 @@ pub fn discover_picked<'a>(
     }
     refused.store = missing.said();
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
-}
-
-fn unique_cases<'a>(ids: &'a [String], runner: &'a RunnerConfig) -> impl Iterator<Item = TestCase> + 'a {
-    let mut seen = std::collections::BTreeSet::new();
-    ids.iter().filter(move |id| seen.insert(*id)).filter_map(move |id| TestCase::parse(id, runner))
-}
-
-fn listing_cause(cause: String) -> String {
-    if cause.starts_with("1:") {
-        return cause;
-    }
-    let text = cause.trim_start_matches("3:");
-    if cjin_cases::ToolFault::from_text(text).is_some() {
-        format!("4:{text}")
-    } else {
-        cjin_cases::ToolFault::internal().error(text)
-    }
-}
-
-fn enclosing(root: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut at = root;
-    while !at.is_empty() {
-        at = at.rsplit_once('/').map_or("", |(up, _)| up);
-        out.push(at.to_string());
-    }
-    out
-}
-
-fn gone_files(current: &dyn Fn(&Row) -> String, db: &dyn Store, stored: &[cjin_store::StoredInventory]) -> Vec<(String, String)> {
-    let mut lines = Vec::new();
-    for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
-        if current(row) != ABSENT {
-            continue;
-        }
-        for (test, _) in db.tests_for_paths(&row.name, None).unwrap_or_default() {
-            let line = format!("{test} tests {}, which no longer exists. Delete the test or point it at the new file.", row.name);
-            if !lines.iter().any(|(_, seen)| seen == &line) {
-                lines.push((test, line));
-            }
-        }
-    }
-    lines
 }
 
 pub fn matching_inventory(

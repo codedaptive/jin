@@ -37,10 +37,16 @@ macro_rules! sparse_root_cases {
             if let Some(exit) = $exit {
                 assert_eq!(report.exit, exit, "{proved:?} {text}");
             }
+            let mut tail = text.lines().rev();
+            if report.exit == 1 {
+                let stop = tail.next().unwrap();
+                assert!(stop.contains("its tests cannot be known: the last listing of"), "{text}");
+                assert_eq!(report.stop_line.as_deref(), Some(stop), "{text}");
+                assert!(tail.next().is_some_and(|summary| summary.ends_with("exit 1")), "{text}");
+            }
             if let Some(name) = $last {
                 let line = format!("tool fault: left-out; slower path: prove in a folder that holds it: {name}");
-                let from_end = usize::from($exit == Some(1));
-                assert_eq!(text.lines().rev().nth(from_end), Some(line.as_str()), "{text}");
+                assert_eq!(tail.next(), Some(line.as_str()), "{text}");
             }
             let left_out: Vec<String> = report.left_out.iter().map(|(test, _)| test.clone()).collect();
             assert_eq!(left_out, $left_out, "{text}");

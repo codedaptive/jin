@@ -231,7 +231,18 @@ impl Scope {
         touched
     }
 
-    /// Whether `file`, declaring no level, is touched by the change (`touched_undeclared`).
+    pub(crate) fn without_level(&self, world: &World, ask: &Ask) -> Result<BTreeSet<String>, String> {
+        if ask.zone.is_some() || !cjin_nodes::undeclared_levels(&self.tree, None).is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let states = self.tree.unzoned().into_iter()
+            .filter(|file| self.touches(file) && !self.left_out.contains(*file))
+            .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file)))
+            .map(|file| (file.to_string(), self.states.file(file).to_string())).collect();
+        Ok(current_declared(world, &states)?.into_iter()
+            .filter_map(|(file, level)| (level == Declared::Undeclared).then_some(file)).collect())
+    }
+
     pub(crate) fn touches(&self, file: &str) -> bool {
         self.reach.values().any(|reach| reach.tests.contains_key(file)) || self.moved.contains(file)
             || self.changed.values().any(|c| c.files.iter().any(|f| f == file))

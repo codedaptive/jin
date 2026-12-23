@@ -143,3 +143,30 @@ fn a_new_undeclared_test_file_ting_did_not_guess_is_picked_at_its_levels() {
     }
 }
 
+#[test]
+fn an_undeclared_test_in_no_zone_with_no_level_above_the_zones_is_named_and_left_out() {
+    let mut repo = Repo::new();
+    repo.levels = Some(vec!["zut".into(), "zit".into()]);
+    repo.edit("a/src.py", "2");
+    repo.texts.insert("top/check_new.py".into(), "import top\n".into());
+    repo.states.insert("top/check_new.py".into(), "1".into());
+    repo.outcomes.insert("py:top/check_new.py::check_new".into(), "pass".into());
+    let (report, proved) = repo.prove("zit", None, false, false);
+    assert!(proved.is_ok(), "{proved:?} {}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.contains("top/check_new.py")).count(), 1, "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains("top/check_new.py") && line.contains("paths = [..., \"top/check_new.py\"]")), "{}", report.text());
+    assert!(!ran(&report).iter().any(|id| id == "py:top/check_new.py::check_new"), "{}", report.text());
+    for level in ["zut", "zit"] {
+        assert!(repo.store.latest_receipt(cjin_nodes::ROOT, level).unwrap().is_none(), "{}", report.text());
+    }
+    for (node, level) in [("zone:a", "zut"), ("zone:a", "zit")] {
+        let receipt = repo.store.latest_receipt(node, level).unwrap();
+        assert!(receipt.is_some(), "{}", report.text());
+        let receipt = receipt.unwrap();
+        assert!(!receipt.tests.iter().any(|test| test.test == "py:top/check_new.py::check_new"), "{}", report.text());
+    }
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("1 test file was left out")).count(), 1, "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.starts_with("zone:a") && line.contains("left out")), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+}
+

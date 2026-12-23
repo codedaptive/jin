@@ -44,11 +44,20 @@ fn unreadable_failure_is_picked(newest_unusable: bool) {
     let (after, proven) = repo.proven("zit", Some("a"));
     assert!(proven.is_ok(), "{proven:?}; {}", after.text());
     assert_eq!(after.exit, 1, "{}", after.text());
-    assert!(after.findings.iter().any(|finding| finding.contains("not proven") && finding.contains("zone:a")), "{}", after.text());
+    let text = after.text();
+    assert!(text.lines().last().is_some_and(|line| line.starts_with("not proven: zone:a")), "{text}");
+    assert!(text.lines().rev().nth(1).is_some_and(|line| line.ends_with("exit 1")), "{text}");
 }
 
 fn unusable_store_goes_wide(mid_call: bool) {
     let (mut repo, test) = failing_repo();
+    let stop = if mid_call {
+        let stored = repo.store.observations_of(std::slice::from_ref(&test)).unwrap();
+        let failure = stored.values().flatten().find(|obs| obs.outcome == "fail").unwrap();
+        format!("answered fail py:a/test_two.py::test_two (result {})", failure.id)
+    } else {
+        "ran fail  0.01s py:a/test_two.py::test_two".to_string()
+    };
     let reason = if mid_call { "store read deadline passed" } else { "the database was written by a newer Jin" };
     if mid_call {
         repo.unusable_at = Some(("groups_of", reason.into()));
@@ -65,7 +74,8 @@ fn unusable_store_goes_wide(mid_call: bool) {
     if let Some(size) = &report.size {
         assert!(size.contains(&token), "{text}");
     }
-    assert!(text.lines().last().is_some_and(|line| line.contains(&token)), "{text}");
+    assert_eq!(text.lines().last(), Some(stop.as_str()), "{text}");
+    assert!(text.lines().rev().nth(1).is_some_and(|line| line.contains(&token) && line.ends_with("exit 1")), "{text}");
     assert!(repo.said.lock().unwrap().iter().any(|line| line.contains(reason)), "{text}");
 }
 
@@ -136,7 +146,8 @@ fn ting_not_ready_and_whole_store_unusable_report_both_reasons() {
     assert!(report.ran.iter().any(|run| run.case.id == test && run.outcome == "fail"), "{text}");
     assert_eq!(report.exit, 1, "{text}");
     let both = "full set, Ting not used: Ting did not answer within 10 s. full set, store not used: the database was written by a newer Jin";
-    assert!(text.lines().last().is_some_and(|line| line.contains(both)), "{text}");
+    assert_eq!(text.lines().last(), Some("ran fail  0.01s py:a/test_two.py::test_two"), "{text}");
+    assert!(text.lines().rev().nth(1).is_some_and(|line| line.contains(both) && line.ends_with("exit 1")), "{text}");
     let size = report.size.as_deref().expect("size line");
     assert!(size.contains(both), "{size}");
 }

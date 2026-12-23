@@ -83,7 +83,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         ("build stop", "1:build failed: missing feature",
          "1:r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed: missing feature"),
         ("not a build failure", "build failed: missing feature",
-         "4:build failed: missing feature\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
+         "1:build failed: missing feature"),
     ] {
         let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
         let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "-".into(), &db, &|_| false).unwrap();
@@ -93,7 +93,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     }
     for (name, listed, fatal, message) in [
         ("untagged refusal", "3:listing unavailable",
-         "4:listing unavailable\ntool fault: internal; slower path: the tests run by their own tool, without Jin", "r:p: listing unavailable"),
+         "1:listing unavailable", "r:p: listing unavailable"),
         ("named fault", "3:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
          "4:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
          "r:p: cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command"),
@@ -114,7 +114,8 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
         RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
         RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
     ];
-    let error = "4:swift build was stopped at the 360 s deadline, with every process it started.";
+    let error = "4:swift build was stopped at the 360 s deadline, with every process it started.\n\
+        tool fault: listing-timeout; slower path: a longer [limits] build";
     let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(error.into())), ..Default::default() };
     let runner = Fake {
         rows: vec![Row::new(WT, "b", "1")],
@@ -126,7 +127,8 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
     );
     let (tests, listed, _, refused) = discover().unwrap();
     assert_eq!(refused.failed, ["s:a"]);
-    assert_eq!(refused.faulted, [("s:a".to_string(), "swift build was stopped at the 360 s deadline, with every process it started.".to_string())]);
+    assert_eq!(refused.faulted, [("s:a".to_string(), "swift build was stopped at the 360 s deadline, with every process it started.\n\
+        tool fault: listing-timeout; slower path: a longer [limits] build".to_string())]);
     assert!(refused.messages.is_empty());
     assert!(refused.fatal.is_none());
     assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:b/unit/lib::one"]);

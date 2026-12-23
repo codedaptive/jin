@@ -3,7 +3,7 @@ use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
 use cjin_cases::{RunnerConfig, TestCase, TestKind, TestRoot};
-use cjin_nodes::{undeclared_levels, ROOT};
+use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::Row;
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,8 +37,25 @@ impl Listed {
 }
 
 impl Run<'_> {
+    fn feedback_targets(&self, files: &BTreeSet<String>) -> BTreeMap<String, BTreeSet<String>> {
+        let mut wanted = BTreeMap::<String, BTreeSet<String>>::new();
+        for runner in &self.world.config.runners {
+            for file in files.iter().filter(|file| runner.lists(file)) {
+                let targets = wanted.entry(runner.name.clone()).or_default();
+                if matches!(runner.kind.as_str(), "pytest" | "swift") {
+                    targets.insert(file.clone());
+                } else {
+                    targets.extend(runner.roots.iter().filter(|root| cjin_cases::path_within(&root.path, file))
+                        .map(|root| root.path.clone()));
+                }
+            }
+        }
+        wanted
+    }
+
     pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
-        let mut wanted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let without_level = self.scope.without_level(self.world, self.ask)?;
+        let mut wanted = self.feedback_targets(&without_level);
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
             for (runner, _, target) in self.needed(id, picked)? {
@@ -69,10 +86,9 @@ impl Run<'_> {
                 })
             })
         };
-        let (mut tests, _, ignored, mut refused) = cjin_discovery::discover_picked(
+        let (mut tests, _, ignored, refused) = cjin_discovery::discover_picked(
             &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
         )?;
-        crate::record_broken_listings::record_broken_listings(&mut refused);
         if !refused.tracer_faulted.is_empty() {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
         }
@@ -163,21 +179,33 @@ impl Run<'_> {
                 unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        let mut quiet = 0;
-        for file in undeclared.iter().filter(|f| self.scope.admits(f, None)) {
-            if undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
-                report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
-                    above the zones, so it has no level to run at and is left out."));
-            } else if !self.scope.touches(file) {
-                quiet += 1;
-            }
-        }
+        self.note_without_level(&undeclared, &without_level, report);
+        let quiet = undeclared.iter().filter(|f| self.scope.admits(f, None) && !self.scope.touches(f)).count();
         self.scope.undeclared.extend(undeclared);
         if quiet > 0 {
             report.findings.push(format!("{quiet} test files declare no level; the change does not reach them."));
         }
         report.findings.extend(self.empty_declared());
         Ok(())
+    }
+
+    fn note_without_level(&mut self, listed: &BTreeSet<String>, candidates: &BTreeSet<String>, report: &mut Report) {
+        let mut count = 0;
+        for file in listed.intersection(candidates) {
+            if !self.named.insert(file.clone()) {
+                continue;
+            }
+            count += 1;
+            report.findings.push(format!("{file} declares no level and lies in no zone, and jin.toml's levels have no level \
+                above the zones, so it has no level to run at and is left out. Fix one of two ways: add its path to the zone \
+                whose code it tests (paths = [..., {file:?}] in that [[zone]] of jin.toml), or add a level above the zones \
+                to jin.toml's levels."));
+        }
+        match count {
+            0 => {}
+            1 => report.findings.push("1 test file was left out: it declares no level and has no level to run at.".into()),
+            n => report.findings.push(format!("{n} test files were left out: they declare no level and have no level to run at.")),
+        }
     }
 
     pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, String> {

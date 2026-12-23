@@ -18,9 +18,7 @@ impl Run<'_> {
                 if refused.stopped.is_some() {
                     continue;
                 }
-                let why = failed.then(|| {
-                    refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
-                });
+                let why = failed.then(|| refused.listing_why(&source));
                 crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;
             }
         }
