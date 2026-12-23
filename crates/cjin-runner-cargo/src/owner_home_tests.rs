@@ -1,4 +1,4 @@
-use super::OwnerHome;
+use super::owner_home;
 use std::path::Path;
 
 #[test]
@@ -11,10 +11,10 @@ fn in_meta() {
         ]
     });
     for (manifest, expected) in [
-        ("/top/app/Cargo.toml", Some(OwnerHome::Member)),
-        ("/top/tool/Cargo.toml", Some(OwnerHome::Dependency("tool-id".into()))),
+        ("/top/app/Cargo.toml", Some("app-id".into())),
+        ("/top/tool/Cargo.toml", Some("tool-id".into())),
         ("/top/other/Cargo.toml", None),
     ] {
-        assert_eq!(OwnerHome::in_meta(&meta, Path::new(manifest)), expected, "{manifest}");
+        assert_eq!(owner_home(&meta, Path::new(manifest)), expected, "{manifest}");
     }
 }

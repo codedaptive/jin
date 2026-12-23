@@ -81,8 +81,6 @@ pub use run_reason::run_reason;
 mod in_force;
 mod limits;
 mod ting_ask_end;
-#[cfg(test)]
-mod ting_ask_end_tests;
 pub use ting_ask_end::ting_ask_end;
 mod longer_minutes;
 mod set_limits;

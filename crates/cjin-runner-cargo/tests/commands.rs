@@ -18,6 +18,9 @@ mod no_clear_result;
 use command_fixture::{fixture, fixture_top, script, template, BuildTracer};
 
 #[path = "commands/started_program.rs"] mod started_program;
+#[path = "commands/listed_workspace.rs"] mod listed_workspace;
+#[path = "commands/left_out_member.rs"] mod left_out_member;
+#[path = "commands/workspace_roots.rs"] mod workspace_roots;
 #[path = "commands/artifacts.rs"]
 mod artifacts;
 #[path = "commands/build_inputs.rs"]
@@ -85,7 +88,7 @@ fn cargo_metadata_fault() {
         config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
     };
-    let command = format!("cargo metadata --format-version 1 --filter-platform x86_64-unknown-linux-gnu --manifest-path {}", top.join("a/Cargo.toml").display());
+    let command = format!("cargo metadata --format-version 1 --no-deps --manifest-path {} --locked", top.join("a/Cargo.toml").display());
     for (body, cause) in [
         ("echo 'details' >&2; echo 'error: broken' >&2; exit 3", "exited with 3: error: broken"),
         ("echo '!'", "expected value at line 1 column 1"),
@@ -108,7 +111,7 @@ fn cargo_build_start_fault() {
     }]});
     script(&top.join("rustc"), "echo 'host: test-target'");
     let cargo = top.join("cargo");
-    script(&cargo, &format!("[[ $1 == metadata ]]\necho '{metadata}'\n/bin/chmod -x \"$0\""));
+    script(&cargo, &format!("[[ $1 == metadata ]]\necho '{metadata}'\nif [[ \"$*\" == *--filter-platform* ]]; then /bin/chmod -x \"$0\"; fi"));
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
     let evaluator = Evaluator::new(&top);
     let ctx = Execution {
@@ -168,6 +171,8 @@ fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {
     fs::create_dir_all(top.join("target")).unwrap();
     fs::create_dir_all(top.join("b")).unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\n").unwrap();
+    fs::write(top.join("a/Cargo.toml"), "[package]\nname = 'alpha'\nversion = '0.1.0'\n").unwrap();
+    fs::write(top.join("b/Cargo.toml"), "[package]\nname = 'beta'\nversion = '0.1.0'\n").unwrap();
     fs::write(top.join("a/src/lib.rs"), "library").unwrap();
     fs::write(top.join("a/src/checks.rs"), "tests").unwrap();
     fs::write(top.join("a/guide.md"), "normal library").unwrap();
@@ -177,7 +182,7 @@ fn each_root_selection_builds_its_own_packages_and_never_the_workspace() {
     let binary = top.join("suite");
     let manifest = top.join("a/Cargo.toml");
     let target = json!({"name":"sample","kind":["lib"]});
-    let metadata = json!({"target_directory":top.join("target"),"packages":[
+    let metadata = json!({"workspace_root":top,"target_directory":top.join("target"),"packages":[
         {"id":"a","name":"alpha","manifest_path":manifest,"targets":[target]},
         {"id":"b","name":"beta","manifest_path":top.join("b/Cargo.toml"),"targets":[]}
     ],"resolve":{"nodes":[{"id":"a","deps":[]}]}});
@@ -255,15 +260,19 @@ esac"#,
     assert!(members.contains(&guide) && !members.contains(&checks));
     runner.prebuild_cargo(&["b".into()]);
     let calls = fs::read_to_string(top.join("calls")).unwrap();
-    let path = top.join("Cargo.toml");
-    let path = path.display();
+    let a = top.join("a/Cargo.toml");
+    let b = top.join("b/Cargo.toml");
+    let a = a.display();
+    let b = b.display();
     assert_eq!(
         calls.lines().collect::<Vec<_>>(),
         [
-            format!("metadata --format-version 1 --filter-platform test-target --manifest-path {path}"),
-            format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p a"),
-            format!("test --doc --no-fail-fast --manifest-path {path} -p alpha -- --list --format terse"),
-            format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {path} -p b"),
+            format!("metadata --format-version 1 --no-deps --manifest-path {a} --locked"),
+            format!("metadata --format-version 1 --filter-platform test-target --manifest-path {a}"),
+            format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {a} -p a"),
+            format!("test --doc --no-fail-fast --manifest-path {a} -p alpha -- --list --format terse"),
+            format!("metadata --format-version 1 --no-deps --manifest-path {b} --locked"),
+            format!("build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {b} -p b"),
         ]
     );
 }

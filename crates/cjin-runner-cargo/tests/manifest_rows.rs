@@ -74,9 +74,12 @@ fn manifest_and_config_rows_make_the_result_stale() {
         let binary = top.join("suite");
         let manifest = package.join("Cargo.toml");
         let target = json!({"name":"suite","kind":["test"],"src_path":package.join("src/lib.rs")});
-        let metadata = json!({"target_directory":top.join("target"),"packages":[
+        let mut metadata = json!({"target_directory":top.join("target"),"packages":[
             {"id":"a","name":"a","manifest_path":manifest,"targets":[target]}],
             "resolve":{"nodes":[{"id":"a","deps":[]}]}});
+        if matches!(label, "workspace at top" | "nested workspace") {
+            metadata["workspace_root"] = json!(workspace_dir);
+        }
         let artifact = json!({"reason":"compiler-artifact","package_id":"a","profile":{"test":true},
             "manifest_path":manifest,"target":target,"executable":binary});
         script(&dir.join("work/rustc"), "echo 'host: test-target'");

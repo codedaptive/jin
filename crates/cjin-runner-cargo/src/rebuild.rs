@@ -13,11 +13,10 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
 }
 
 impl Cargo<'_> {
-    pub(super) fn compile(&self, workspace: &Path, meta: &Value, packages: &[String], reason: &str)
+    pub(super) fn compile(&self, workspace: &Path, manifest: &str, meta: &Value, packages: &[String], reason: &str)
         -> Result<(String, BTreeSet<String>, super::units_untracked::UnitsUntracked), String> {
-        let manifest = workspace.join("Cargo.toml").display().to_string();
         let mut args = ["build", "--profile", "test", "--tests", "--bins", "--examples", "--keep-going",
-            "--message-format=json", "--manifest-path", &manifest].map(String::from).to_vec();
+            "--message-format=json", "--manifest-path", manifest].map(String::from).to_vec();
         if self.listing_only {
             args.retain(|arg| arg != "--examples");
         }
@@ -27,7 +26,7 @@ impl Cargo<'_> {
         if super::library::has_library(meta, packages) {
             args.push("--lib".into());
         }
-        self.compile_args(workspace, meta, args, reason)
+        self.compile_args(workspace, manifest, meta, args, reason)
     }
 
     pub(super) fn workspace_env(&self, workspace: &Path, reason: &str) -> Result<Vec<(String, String)>, String> {
@@ -36,7 +35,8 @@ impl Cargo<'_> {
         Ok(env)
     }
 
-    pub(super) fn trace_build(&self, workspace: &Path, args: &[String], reason: &str) -> Result<(Traced, bool), String> {
+    pub(super) fn trace_build(&self, workspace: &Path, args: &[String], reason: &str,
+        classify: impl FnOnce(&str) -> Option<String>) -> Result<(Traced, bool), String> {
         let (limit, bounded) = cjin_runner::build_limit();
         if bounded && limit.is_zero() {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
@@ -68,6 +68,9 @@ impl Cargo<'_> {
             ));
         }
         if trace.code != Some(0) {
+            if let Some(fault) = classify(&format!("{}\n{}", trace.why, trace.output)) {
+                return Err(fault);
+            }
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
             let prefix = cjin_runner::build_prefix(trace.code);
             return Err(format!("{prefix}Cargo build failed {}: {}", trace.why, tail.join("\n")));

@@ -232,7 +232,7 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
 }
 
 #[test]
-fn hold_refills_an_interrupted_slot() {
+fn hold_refills_an_interrupted_working_folder() {
     let dir = Sandbox::new();
     let commit = "a".repeat(40);
     let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
@@ -257,7 +257,7 @@ fn hold_refills_an_interrupted_slot() {
 
 #[cfg(unix)]
 #[test]
-fn hold_refills_after_filler_is_killed() {
+fn hold_refills_working_folder_after_filler_is_killed() {
     use std::{env, os::unix::process::ExitStatusExt, thread, time::Instant};
 
     let commit = "a".repeat(40);

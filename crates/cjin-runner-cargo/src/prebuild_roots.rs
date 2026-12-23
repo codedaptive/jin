@@ -1,4 +1,4 @@
-use super::{home::Home, workspace_meta::workspace_of, Cargo};
+use super::{home::Home, Cargo};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
@@ -9,19 +9,28 @@ impl Cargo<'_> {
             if self.builds.lock().unwrap_or_else(|e| e.into_inner()).contains_key(&owner) {
                 continue;
             }
-            match self.home_of(&owner) {
-                Ok(Home::Root) => packages.entry(workspace_of(self, &owner)).or_default().push(owner),
-                Ok(Home::Built { root, workspace, id }) => programs.entry((root, workspace)).or_default().push((owner, id)),
+            let error = match self.home_of(&owner) {
+                Ok(Home::Root) => match self.workspace_of(&owner) {
+                    Ok(workspace) => {
+                        packages.entry(workspace).or_default().push(owner);
+                        continue;
+                    }
+                    Err(error) => error,
+                },
+                Ok(Home::Built { root, workspace, id }) => {
+                    programs.entry((root, workspace)).or_default().push((owner, id));
+                    continue;
+                }
                 Ok(Home::Unknown) => {
                     self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                         "{owner}: inputs not known: no listed Cargo workspace holds it; tests that start its programs cover every tracked file (rule 11.5)."
                     ));
                     self.outside.lock().unwrap_or_else(|e| e.into_inner()).insert(owner);
+                    continue;
                 }
-                Err(error) => {
-                    self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(owner, Err(error));
-                }
-            }
+                Err(error) => error,
+            };
+            self.builds.lock().unwrap_or_else(|e| e.into_inner()).insert(owner, Err(error));
         }
         for (workspace, wanted) in packages {
             if let Err(error) = self.build_workspace(&workspace, &wanted, reason) {

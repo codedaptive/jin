@@ -1,10 +1,10 @@
 // codechi:test zut
 use super::schedule;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::TestRun;
+use cjin_runner::{RunError, TestRun};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{atomic::{AtomicBool, Ordering::SeqCst}, Mutex};
-use std::time::Duration;
+use std::sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst}, Mutex};
+use std::time::{Duration, Instant};
 
 #[test]
 fn schedule_passes_over_units_that_do_not_fit() {
@@ -61,6 +61,55 @@ fn schedule_passes_over_units_that_do_not_fit() {
 }
 
 #[test]
+fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
+    let pass = || TestRun {
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
+    };
+    let rows = [
+        ("learn round", Err(RunError::Learned(vec!["x".into()])),
+            vec![(0, vec![None, None]), (1, vec![Some("pass".to_string())])]),
+        ("later part", Err(RunError::Partial(vec![Some(pass()), None])),
+            vec![(0, vec![Some("pass".to_string())]), (0, vec![None]),
+                (1, vec![Some("pass".to_string())])]),
+    ];
+    let mut failed = Vec::new();
+    for (label, first, expected) in rows {
+        let result = std::panic::catch_unwind(|| {
+            let cases = ["a1", "a2", "b"].map(|id| TestCase {
+                id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
+            });
+            let units = [vec![&cases[0], &cases[1]], vec![&cases[2]]];
+            let limit = AtomicU64::new(10);
+            let calls = AtomicUsize::new(0);
+            let mut published = Vec::new();
+            let started = schedule(&units, 1, &BTreeSet::new(),
+                |unit| Duration::from_secs(if unit[0].id.starts_with('a') { 10 } else { 1 }),
+                |need| need.as_secs() <= limit.load(SeqCst),
+                || false,
+                |unit| {
+                    if calls.fetch_add(1, SeqCst) == 0 {
+                        limit.store(3, SeqCst);
+                        return first.clone();
+                    }
+                    Ok(unit.iter().map(|_| pass()).collect())
+                },
+                |_, _| {}, 1,
+                |index, attempts| {
+                    published.push((index, attempts.into_iter().map(|(_, result)| {
+                        result.map(|run| run.unwrap().outcome)
+                    }).collect::<Vec<_>>()));
+                    true
+                });
+            assert_eq!(started, 2, "{label}: started");
+            assert_eq!(published, expected, "{label}: published");
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn schedule_stops_launching_and_publishes_the_finished_unit() {
     let cases: Vec<_> = ["first", "second", "third"].into_iter().map(|id| TestCase {
         id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
@@ -82,4 +131,48 @@ fn schedule_stops_launching_and_publishes_the_finished_unit() {
     assert_eq!(started, 1);
     assert_eq!(*launched.lock().unwrap(), ["first"]);
     assert_eq!(published, [(0, vec![Some("pass".to_string())])]);
+}
+
+#[test]
+fn schedule_launches_no_picked_unit_after_the_gate_shut() {
+    let cases = ["a", "b"].map(|id| TestCase {
+        id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
+    });
+    let units = cases.each_ref().map(|case| vec![case]);
+    let b_entered = AtomicBool::new(false);
+    let shut = AtomicBool::new(false);
+    let wait_for = |flag: &AtomicBool| {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !flag.load(SeqCst) {
+            assert!(Instant::now() < deadline, "parallel test synchronization timed out");
+            std::thread::yield_now();
+        }
+    };
+    let launched = Mutex::new(Vec::new());
+    let mut published = Vec::new();
+    let started = schedule(&units, 2, &BTreeSet::new(),
+        |unit| Duration::from_millis(if unit[0].id == "a" { 1 } else { 2 }),
+        |need| {
+            if need == Duration::from_millis(2) && !b_entered.swap(true, SeqCst) {
+                wait_for(&shut);
+            }
+            true
+        },
+        || shut.load(SeqCst),
+        |unit| {
+            launched.lock().unwrap().push(unit[0].id.clone());
+            if unit[0].id == "a" {
+                wait_for(&b_entered);
+                shut.store(true, SeqCst);
+            }
+            Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
+                output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![] }])
+        }, |_, _| {}, 0, |index, attempts| {
+            published.push((index, attempts.into_iter().map(|(_, a)| a.map(|r| r.unwrap().outcome)).collect::<Vec<_>>()));
+            true
+        });
+    assert_eq!(started, 1);
+    assert_eq!(*launched.lock().unwrap(), ["a"]);
+    published.sort_unstable_by_key(|(index, _)| *index);
+    assert_eq!(published, [(0, vec![Some("pass".to_string())]), (1, vec![None])]);
 }

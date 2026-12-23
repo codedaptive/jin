@@ -62,7 +62,7 @@ fn refusal(message: &str, absent: bool) {
     if !absent { fs::write(&lock, b"original lock\n").unwrap(); }
     script(&top.join("rustc"), "echo 'host: test-target'");
     let error = message.replace("<LOCK>", lock.to_str().unwrap());
-    script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \" $* \" in *' --locked '*) echo '{error}' >&2; exit 101 ;; esac\necho '{{\"packages\":[],\"workspace_members\":[]}}'"));
+    script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \" $* \" in *' --no-deps '*) ;; *' --locked '*) echo '{error}' >&2; exit 101 ;; esac\necho '{{\"packages\":[],\"workspace_members\":[]}}'"));
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top);
     let tracked = ["sample/Cargo.lock".into()].into();
@@ -154,7 +154,7 @@ fn lock_flow(tracked_lock: bool, present: bool, traced_build: bool, refuse_build
     for verb in ["metadata", "build", "test"] {
         assert!(calls.lines().any(|line| line.split_whitespace().next() == Some(verb)), "{calls}");
     }
-    assert!(calls.lines().all(|line| line.split_whitespace().take_while(|arg| *arg != "--").any(|arg| arg == "--locked") == tracked_lock), "{calls}");
+    assert!(calls.lines().filter(|line| !line.split_whitespace().any(|arg| arg == "--no-deps")).all(|line| line.split_whitespace().take_while(|arg| *arg != "--").any(|arg| arg == "--locked") == tracked_lock), "{calls}");
     assert!(!runner.notes().iter().any(|note| note.contains("lock-stale")));
     assert_eq!(fs::read(&lock).ok().as_deref(), if present { Some(b"original lock\n".as_slice()) } else { None });
 }
@@ -240,6 +240,68 @@ mod clean_tracked_lock {
     rows! {
         clean_passes_locked: false,
         clean_refusal_is_lock_stale: true,
+    }
+}
+
+mod listed_root_manifest {
+    use super::command_fixture::{fixture, script};
+    use cjin_cases::{JinConfig, RunnerConfig};
+    use cjin_evaluator::Evaluator;
+    use cjin_execution::Execution;
+    use cjin_runner_cargo::Cargo;
+    use serde_json::json;
+    use std::fs;
+
+    #[test]
+    fn missing_listed_root_probes_ancestor_without_writing_lock() {
+        let Some(dir) = fixture() else { return };
+        let top = dir.join("work");
+        fs::create_dir_all(top.join("a/sub")).unwrap();
+        fs::write(top.join("a/Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+        script(&top.join("cargo"), &format!(r#"echo "$PWD|$*" >> '{}/calls'
+case " $* " in *' --locked '*) ;; *) printf 'generated' > '{}/a/Cargo.lock' ;; esac
+echo '{{"workspace_root":"{}","packages":[]}}'"#, top.display(), top.display(), top.join("a").display()));
+        let error = cjin_runner_cargo::package_roots(&top, &["a/sub".into()]).unwrap_err();
+        assert_eq!(cjin_cases::ToolFault::from_text(&error).map(|fault| fault.reason), Some("no-package".into()), "{error}");
+        let calls = fs::read_to_string(top.join("calls")).unwrap_or_default();
+        assert!(calls.starts_with(&format!("{}|metadata ", top.join("a/sub").display())), "{calls}");
+        assert!(!calls.contains("--manifest-path"), "{calls}");
+        assert!(calls.split_whitespace().any(|arg| arg == "--locked"), "{calls}");
+        assert!(!top.join("a/Cargo.lock").exists());
+    }
+
+    #[test]
+    fn prebuild_uses_listed_root_not_ancestor_workspace() {
+        let Some(dir) = fixture() else { return };
+        let top = dir.join("work");
+        fs::create_dir_all(top.join("a/src")).unwrap();
+        fs::write(top.join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+        fs::write(top.join("a/Cargo.toml"), "[package]\nname = 'a'\nversion = '0.1.0'\n[workspace]\n").unwrap();
+        fs::write(top.join("a/src/lib.rs"), "#[test] fn one() {}\n").unwrap();
+        let metadata = json!({"workspace_root":top.join("a"), "target_directory":top.join("target"),
+            "workspace_members":["a"], "packages":[{"id":"a", "name":"a",
+            "manifest_path":top.join("a/Cargo.toml"), "targets":[]}], "resolve":{"nodes":[]}});
+        script(&top.join("rustc"), "echo 'host: test-target'");
+        script(&top.join("cargo"), &format!(r#"echo "$*" >> calls
+manifest=''
+previous=''
+for arg in "$@"; do
+    if [[ "$previous" == --manifest-path ]]; then manifest="$arg"; fi
+    previous="$arg"
+done
+case " $* " in *' --locked '*) ;; *) if [[ -n "$manifest" ]]; then printf 'generated' > "${{manifest%/*}}/Cargo.lock"; fi ;; esac
+echo '{metadata}'"#));
+        let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }], ..Default::default() };
+        let evaluator = Evaluator::new(&top);
+        let tracer = tracer_fake::Fake::new([]);
+        let tracked = ["a/Cargo.toml".into(), "a/src/lib.rs".into()].into();
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        Cargo::new(ctx).prebuild_cargo(&["a".into()]);
+        let mut calls: Vec<String> = fs::read_to_string(top.join("calls")).unwrap_or_default().lines().map(str::to_owned).collect();
+        calls.extend(tracer.calls.lock().unwrap().iter().filter(|call| call.program == top.join("cargo").as_os_str()).map(|call| call.args.join(" ")));
+        assert!(!calls.is_empty());
+        assert!(calls.iter().all(|line| !line.contains(&format!("--manifest-path {}", top.join("Cargo.toml").display()))), "{calls:?}");
+        assert!(!top.join("Cargo.lock").exists());
     }
 }
 
