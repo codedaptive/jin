@@ -797,7 +797,10 @@ It is never the tool fault `internal`. A proof never waits on Ting past these bo
   nothing indexed under it is passed over, never Ting not ready and never read as a folder with no tests; its tests
   are left out as rule 4.9 says.
 - **A placement question cut short** (where a test is declared, rule 7.5) is the one later answer whose cut never
-  makes Ting not ready. Jin asks it again split as above, once, in Jin's Ting adapter. A name whose answer is still cut short is never placed from
+  makes Ting not ready. Its answer is judged name by name: each name is placed, or cut short and unplaced. Jin asks
+  it again split as above, once, in Jin's Ting adapter. A question for a single name, which cannot be split by
+  folder, is not asked again: when it is cut short, its name is cut short. So is a name in a batch the 60 seconds never
+  reached. A name whose answer is still cut short is never placed from
   what came back: its tests are tests Jin cannot place, and run as rule 7.5 says. A placement left undone only widens
   what a change reruns, while a cut-short answer to a question that picks tests could narrow it; only the second
   makes Ting not ready.
@@ -873,11 +876,7 @@ Ting's picks. It decides this once, before it launches any test, and the decisio
   test with no stored result there runs: without Ting, Jin cannot tell that the change does not reach it (rule 6.7).
   The rules that need Ting's reach (4.17, 6.4 to 6.6) do not apply. Nothing says whether code goes through an
   interface, so no zone's receipt answers for a test above the zones (rule 7.3).
-- **In what order.** First the zones that hold a changed file (every zone, when a shared zone holds one), in order,
-  and within each zone the tests whose own file is new or changed first. Then the zones visited for other reasons,
-  in `jin.toml` order, then the tests above the zones. A file run that holds tests of the first group and others
-  goes wholly into the first group. Under `--within`, the check that a run fits (rule 10.4) is made per file run, the
-  same for every group, and a file run that does not fit is named as left (exit 5).
+- **In what order.** As every run launches (rule 10.4): the tests of the change in hand first.
 - **What it is worth.** A wide run proves what a picked run proves, over more tests. Its exit code, its receipts and
   its report mean the same, and a receipt it writes answers later runs as any receipt does.
 - **What it says.** The size line before the run (rule 9.3) and the last line both say
@@ -911,7 +910,9 @@ matches. [r23]
 8.4 A declared `outside` folder stands for every file under it, at any depth, each a declared `outside` file. A file
 added to it or removed from it is a change, both between runs and while a run runs (rule 12.2). A file under two
 declared folders, or declared both on its own and under a folder, counts once. A path under it that Jin may not read
-is unreadable (rule 4.25). A file under a declared folder is named by its path under that folder, also when it is
+is unreadable (rule 4.25), a declared folder included. So is a path whose name is not valid UTF-8: Jin cannot record
+that name exactly, so it cannot show that it is unchanged. Its name is shown with the invalid bytes replaced, for the
+reader only, and never stands for it in what a result carries. A file under a declared folder is named by its path under that folder, also when it is
 reached through a linked subfolder (`ext/linkdir/x`, not where the link points), and a folder already walked is not
 walked again. [answer]
 
@@ -1419,6 +1420,17 @@ while another file that can run and fits is waiting. A test with no stored durat
 When no such file fits, the first launch of the call is still made if time remains. Otherwise work is left for the
 next call (rules 9.1, 10.3 and 10.5).
 
+Every run, picked or wide (rule 7.8), launches the tests of the change in hand first. First the zones that hold a
+changed file (every zone, when a shared zone holds one, rule 2.10), in `jin.toml` order, and within each zone the
+tests whose own file is new or changed first. Then the zones visited for other reasons, in `jin.toml` order, then the
+tests above the zones, again those whose own file is new or changed first. The order holds across the whole call,
+from one zone's launches to the next. A file run that holds tests of the first group and others goes wholly into the
+first group. Any other ordering Jin makes, such as by stored durations, moves a file run only within its group.
+When no file is changed, as in a `--full` run of an unchanged tree, nothing goes first and the order is that of the
+zones and their tests. Under `--within`, the check that a run fits is made per file run, the same for every group,
+and a file run that does not fit is named as left (exit 5). The order changes no verdict: it decides only what a
+bounded call reaches before its bound. [answer]
+
 With or without a bound, the selected tests of one test file run in one process. The exception is a Cargo command
 line too long for the platform (rule 10.9). A test is run alone only when its file's run gave no clear result for it,
 or the file is listed in `[feedback] per_case`. Such a later launch of a file's tests (a test run alone, or a further
@@ -1533,6 +1545,12 @@ and a selection of 2,000 test files. [r47, r86, r91, creator, answer]
 10.10 A stopped test leaves nothing running. When Jin stops a test, for its own limit or for `--within`, every
 process that test started is ended before Jin exits, whatever tool started it and whatever process group it put
 itself in. [r87]
+
+Jin signals only a process it can show the run started: its process id together with its start time, as a record
+Jin made during the run gives them (a read of the process table, or the trace's own record of the process). A process
+id alone proves nothing, since once the process ends the system may give the id to another program, and ending that
+program is a harm no later call can undo. A process Jin knows the run started but cannot prove in this way is never
+signalled: the call names it once, as a process the run started that may still be running. [answer]
 
 Jin stops its runs the same way when it is told to stop itself: on Ctrl-C (`SIGINT`), `SIGTERM` or `SIGHUP`, and on
 Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
@@ -1698,9 +1716,10 @@ tracer out, so that it could be traced only by taking away that protection. Jin 
 
 - **A program of the system's own,** in a folder the system protects such as `/bin` and `/usr/bin` (`cp`, `true`),
   which never loads the tracer.
-- **Entitlements the system guards,** as with `/usr/bin/ssh-keygen`, `codesign` and `dart`.
+- **Entitlements the system guards,** as with `/usr/bin/ssh-keygen` and `codesign`.
 - **The hardened runtime.** A program signed with it, which the tracer could not be injected into, such as the
-  `xcodebuild` of an Xcode beta.
+  `xcodebuild` of an Xcode beta, or Homebrew's `dart`, signed with the hardened runtime and no grant for the loader's
+  environment variables.
 - **Library validation.** A program whose signature asks the system to load only libraries signed by the same team
   or by Apple, which the tracer could not be injected into, such as an `xcodebuild` signed with that flag alone.
 
