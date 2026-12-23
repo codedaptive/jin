@@ -307,10 +307,11 @@ stays no input.
   would launch is left out when the folder does not hold its known inputs: its root or its own file is left out, or
   its stored result recorded a read of a left-out path. It is not run. `prove` and `--plan` name each such test once,
   in the text report and in `--json` alike, and say that this folder does not hold its inputs. It is not an error
-  (rule 5.9), because it was never launched. Its node gets no receipt, and the call never exits 0: it ends as the
-  tool fault `left-out` (exit 4), naming each root or path the folder lacks, with the last line
-  `tool fault: left-out; slower path: prove in a folder that holds it: <names>` (the names at the end, so the fault
-  line stays last and its reason has no spaces). The tests whose inputs the folder holds still run. A full run (rule
+  (rule 5.9), because it was never launched. Its node gets no receipt, and the call never exits 0: unless a stop
+  outranks it (rule 9.1), it is the tool fault `left-out` (exit 4), naming each root or path the folder lacks, with
+  the line `tool fault: left-out; slower path: prove in a folder that holds it: <names>` (the names at the end, so
+  its reason has no spaces). That line is the call's last only when `left-out` is the first fault the call met; else
+  it is named with the other faults, first met first, and the call ends on the first (rule 9.1). The tests whose inputs the folder holds still run. A full run (rule
   5.5) does the same. Such a test is never dropped as gone (rule 6.8): a folder that does not hold its file says
   nothing about whether the test is still there. A Cargo workspace is left out when the folder leaves out any of its
   member manifests: it is named once, with the missing member's path, and its picked tests are left out as above. It
@@ -765,8 +766,9 @@ Ting is not ready for this run when, after that wait:
   test listing), not only the first. A folder a sparse checkout leaves out (rule 4.9) is not this: see below.
 
 Then the call stops, `Ting not ready, nothing run` (rule 7.8), the tool fault `ting-not-ready` (exit 4). When the
-listing failed first, its own answer comes first (rule 9.1), with Ting not ready named after it: a failing test or
-build exits 1; otherwise the listing's fault, met first, ends the call (exit 4), with the bound named if it passed.
+listing failed first, its own answer decides how the call ends (rule 9.1), and Ting not ready is still named: a
+failing test or build exits 1, and the call ends on that stop's line with Ting not ready named before it; otherwise
+the listing's fault, met first, ends the call (exit 4), on its line, with the bound named if it passed.
 It is never the tool fault `internal`. A proof never waits on Ting past these bounds.
 
 - **No Ting installed.** When `ccting` is not installed at all (Jin finds no program to start), `prove` runs as Jin
@@ -812,7 +814,8 @@ never falls back to running every test in scope. It waits, then stops:
   decides this before it launches any test: every question the run needs from Ting is asked before the first launch,
   as the size line already needs (rule 9.3).
 - **A store that fails after tests launched.** Jin launches no further test; tests already running finish and are
-  reported. Nothing is saved and no receipt is written. A found failure still exits 1 first (rule 9.1); otherwise the
+  reported. Nothing more is saved and no receipt is written; results saved before the store failed stay saved (rule
+  12.2). A found failure still exits 1 first (rule 9.1); otherwise the
   call ends as the tool fault `store-not-ready` (exit 4) with the line `store not ready, results not kept: <reason>`.
   When the bound or a signal ended the call and the save then fails, the call names that first and still ends as
   `store-not-ready`, with `store not ready, results not kept: <reason>` last. The line that says the bound or a signal
@@ -971,7 +974,7 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 failed); being told to stop (rule 10.10) is exit 5, so a tool fault met before the signal outranks it. Every call names each tool fault it met, whatever it exits
 with. On exit 5 these are only faults it went around, since one it did not would outrank exit 5; they are named
 before the last line, which still says the work stopped before it was done (exit 5, not a stop). A call that ends in a
-stop ends on the stop's line; the faults it met are named before it, first met first. Only a call nothing stopped
+stop ends on the line of the first stop it met; the faults it met are named before it, first met first. Only a call nothing stopped
 ends on the first fault met. A root `proven` cannot list is the reason its node does not hold (rule 9.7), not a fault
 met.
 
@@ -1080,6 +1083,9 @@ rules.
   - `remaining` is the rows left to run.
   - So the rows number exactly the answered rows, plus `ran`, plus the skipped, plus `remaining`.
 - **Exit 0** has `remaining` 0 and no refusal.
+- **`stop_line`** is always present. On exit 1 it holds the line the call ends on: the first stop the call met (for
+  `proven`, its first not-proven line), the same text as the report's last line (rule 9.1). On any other exit it is
+  `null`.
 
 [answer]
 
@@ -2106,7 +2112,10 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   or saved it;
 - every result that a receipt still in the store rests on;
 - each test's newest result when it is a failure, error or dispute, whatever code or versions made it: rule 6.7 picks
-  the test by it, so removing it would let the failure go unseen.
+  the test by it, so removing it would let the failure go unseen;
+- each record Jin cannot read (rule 12.3), whether or not its key can be read, while it makes a kept result of its
+  test missing: removing it would let that older result answer. Once nothing it makes missing is kept, it decides
+  nothing and goes as any other record.
 
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead.
