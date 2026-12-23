@@ -4,7 +4,7 @@ use crate::{missing_reads::MissingReads, store_call::StoreCall, tool_fault::tool
 use crate::with_prune_context::with_prune_context;
 use ccsrv_db::OpenMode;
 use cjin_cases::ToolFault;
-use cjin_procedure::{Ask, World};
+use cjin_procedure::{Ask, Proved, World};
 use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
 use cjin_store::Store;
@@ -19,9 +19,10 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
         cjin_runner::bound_invocation(started + within);
     }
     let bound = Bound::new(args.within, started);
-    if let Err(message) = prove_inner(args, &bound, &mut report) {
+    let mut proved = Proved::default();
+    if let Err(message) = prove_inner(args, &bound, &mut report, &mut proved) {
         let past = cjin_runner::deadline().is_some_and(|end| Instant::now() >= end);
-        match super::bound_cut::bound_cut(message, past, bound.first.get().is_some()) {
+        match super::bound_cut::bound_cut(message, past, proved.launched, !report.ran.is_empty()) {
             Ok(cause) => super::work_left::work_left(&mut report, cause, args),
             Err(message) => return crate::verbs::problem(report, &message, args.json, true),
         }
@@ -30,7 +31,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 
-fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(), String> {
+fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mut Proved) -> Result<(), String> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
@@ -54,13 +55,13 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(
     let call = StoreCall::new();
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
-        prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call)
+        prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call, proved)
     })
 }
 
 fn prove_with(
     args: &ProveArgs, bound: &Bound, (base, commit): (String, Option<String>), report: &mut Report, ctx: &Context,
-    db: &(dyn Store + Sync), call: &StoreCall,
+    db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved,
 ) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
@@ -86,17 +87,19 @@ fn prove_with(
         include_ignored: args.include_ignored,
     };
     let prune = || with_prune_context(ctx, Some(&runners), |prune| crate::prune_saved::prune_saved(prune, db, call));
-    let proof = match cjin_procedure::prove_within(&world, &ask, report, &bounded) {
-        Ok(proved) => (proved, None, None),
-        Err(error) => {
-            let fault = ToolFault::from_text(&error);
-            let Some((proved, cause)) = super::store_failed::store_failed(&error, report) else {
-                if !args.plan && !report.ran.is_empty() {
-                    prune();
-                }
-                return Err(error);
-            };
-            (proved, Some(cause), fault)
+    let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, &bounded);
+    let stored = ended.as_ref().err().and_then(|error| {
+        super::store_failed::store_failed(error, report).map(|(counted, cause)| (counted, cause, ToolFault::from_text(error)))
+    });
+    let carried = super::carry::carry(proved, attempted, ended, args.plan || stored.is_some(), db, call, report);
+    let proof = match (carried, stored) {
+        (_, Some((counted, cause, fault))) => (counted, Some(cause), fault),
+        (Ok(counted), None) => (counted, None, None),
+        (Err(error), None) => {
+            if !args.plan && !report.ran.is_empty() {
+                prune();
+            }
+            return Err(error);
         }
     };
     if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof)? {
