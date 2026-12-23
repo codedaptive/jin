@@ -29,8 +29,8 @@ impl Run<'_> {
         let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
         let listing_block = |source: &str| Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)"));
         let picked = match self.decided.get(&key) {
-            Some(Decision::Holds(receipt)) => return Ok(match self.unlistable_nodes.get(id) {
-                Some((source, _)) => listing_block(source),
+            Some(Decision::Holds(receipt)) => return Ok(match self.blocked_nodes.get(id) {
+                Some(source) => listing_block(source),
                 None if self.uncovered.contains(id) => uncovered(),
                 None => Step::Holds(receipt.id()),
             }),
@@ -109,7 +109,7 @@ impl Run<'_> {
         if self.uncovered.contains(id) {
             return Ok(uncovered());
         }
-        if let Some((source, _)) = self.unlistable_nodes.get(id) {
+        if let Some(source) = self.blocked_nodes.get(id) {
             return Ok(listing_block(source));
         }
         if self.missing.unusable() {

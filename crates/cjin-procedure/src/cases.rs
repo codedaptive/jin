@@ -194,10 +194,12 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source) {
+                let failed = refused.failed.contains(&source);
+                if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source)
+                    || failed && runner.kind == "swift" {
                     continue;
                 }
-                let why = (runner.kind != "swift" && refused.failed.contains(&source)).then(|| {
+                let why = failed.then(|| {
                     refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned().unwrap_or_else(|| format!("{source}: its listing failed"))
                 });
                 crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;

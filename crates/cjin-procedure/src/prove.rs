@@ -39,6 +39,8 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
+    pub blocked_nodes: BTreeMap<String, String>,
+    pub holds_reported: bool,
     pub unlistable_nodes: BTreeMap<String, (String, String)>,
     pub uncovered: BTreeSet<String>,
     pub ignored: BTreeSet<String>,
@@ -107,9 +109,11 @@ pub(crate) fn attempt(
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: Proved::default(), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
         named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(),
+        blocked_nodes: BTreeMap::new(), holds_reported: false,
         spared: BTreeMap::new(), owed: Vec::new(), gone: BTreeSet::new(), left: BTreeMap::new(),
     };
     let walked = run.walk(report);
+    run.report_receipts(report);
     *launched = run.proved.launched;
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
@@ -212,6 +216,7 @@ impl Run<'_> {
             &present, &nodes, &|id, root| self.scope.overlaps(id, root), &|source| self.listing_failed(source),
         )?;
         for (id, (source, why)) in &self.unlistable_nodes {
+            self.blocked_nodes.insert(id.clone(), source.clone());
             if !self.failed.contains(source) {
                 report.findings.push(format!(
                     "{id}: its tests cannot be known: the last listing of {source} failed for the files it holds now ({why}). \
@@ -224,17 +229,6 @@ impl Run<'_> {
         self.check_placement()?;
         store_ready(self.missing, self.ask)?;
         self.run_nodes(&nodes, report)
-    }
-
-    fn report_receipts(&self, report: &mut Report) {
-        for key in &self.order {
-            if self.unlistable_nodes.contains_key(&key.0) {
-                continue;
-            }
-            if let Some(Decision::Holds(receipt)) = self.decided.get(key) {
-                crate::report_holds::report_holds(&key.0, &key.1, receipt, report);
-            }
-        }
     }
 
     pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {

@@ -1,5 +1,6 @@
 // codechi:test rit
 pub mod refusing;
+pub mod counting;
 mod question;
 pub use question::Question;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
@@ -238,7 +239,25 @@ impl Repo {
         })
     }
 
+    #[allow(dead_code)]
+    pub fn counted_prove(&self, level: &str, zone: Option<&str>, plan: bool) -> (Report, Result<Proved, String>, Vec<String>) {
+        let store = counting::Counting::new(&self.store);
+        let ask = Ask {
+            include_ignored: self.include_ignored,
+            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(),
+            plan, full: false, because: "asked".into(), jobs: self.jobs,
+        };
+        let mut report = Report::default();
+        let result = self.with_store(&store, |world| prove(world, &ask, &mut report));
+        (report, result, store.into_writes())
+    }
+
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
+        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window);
+        self.with_store(&refusing, act)
+    }
+
+    fn with_store<R>(&self, store: &(dyn cjin_store::Store + Sync), act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
@@ -313,8 +332,6 @@ impl Repo {
             reads_window: &self.reads_window,
             placed_on_listing: self.placed_on_listing.clone(), listed_before: self.listed.lock().unwrap().len(),
         };
-        let refusing = refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window);
-        let store: &(dyn cjin_store::Store + Sync) = &refusing;
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &runners,

@@ -1,5 +1,14 @@
 # Changelog
 
+## Jin 2.0.17
+
+Finishes 2.0.16: a node whose test root failed to list is never reported as holding. If you used Jin 2.0.16, expect
+these differences:
+
+- A node that overlaps a root whose listing failed is no longer reported as holding from an earlier receipt, even when
+  the failure surfaced after the node was decided. It stays blocked and the run exits 1.
+- A failed listing of a swift root is now remembered with its reason, as the other runners' failed listings are.
+
 ## Jin 2.0.16
 
 Two fixes for proofs that could not know a root's tests. If you used Jin 2.0.15, expect these differences:

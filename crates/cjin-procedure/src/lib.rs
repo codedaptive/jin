@@ -23,6 +23,7 @@ mod current_declared;
 mod decide;
 mod trust_receipt;
 mod report_holds;
+mod report_receipts;
 mod inventory_files;
 mod declaration;
 mod declaration_edits;
