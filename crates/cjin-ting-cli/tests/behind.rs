@@ -182,7 +182,6 @@ fn reach_answers_nothing_indexed_under_naming_the_folder() {
     let body = r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#;
     #[cfg(windows)]
     let body = r#"
-$null = [Console]::In.ReadToEnd()
 [Console]::Error.Write('nothing indexed under "crates/a"' + "`n")
 exit 1
 "#;
