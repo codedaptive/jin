@@ -39,6 +39,6 @@ pub fn test_limit(cases: usize) -> (Duration, bool) {
 }
 
 pub fn stopped_at_bound(id: &str, ran: Duration) -> String {
-    format!("{id} was stopped by the bound --within gave this invocation after {:.1} s, before it ended; it runs again on the \
-        next call. A test may take up to {} s: give a --within that leaves that much after building.", ran.as_secs_f64(), test_deadline().as_secs())
+    format!("{id} {} after {:.1} s, before it ended; it runs again on the \
+        next call. A test may take up to {} s: give a --within that leaves that much after building.", crate::BOUND_STOP, ran.as_secs_f64(), test_deadline().as_secs())
 }

@@ -20,6 +20,7 @@ use command_fixture::{fixture, fixture_top, script, template, BuildTracer};
 #[path = "commands/started_program.rs"] mod started_program;
 #[path = "commands/listed_workspace.rs"] mod listed_workspace;
 #[path = "commands/left_out_member.rs"] mod left_out_member;
+#[path = "commands/unlisted_member.rs"] mod unlisted_member;
 #[path = "commands/workspace_roots.rs"] mod workspace_roots;
 #[path = "commands/artifacts.rs"]
 mod artifacts;

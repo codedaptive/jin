@@ -1,5 +1,6 @@
 use cjin_tracer::{Traced, Tracer};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -7,7 +8,13 @@ use std::time::Duration;
 
 pub(crate) struct BuildTracer {
     pub(crate) fake: tracer_fake::Fake,
-    targets: Mutex<BTreeMap<PathBuf, PathBuf>>,
+    targets: Mutex<Targets>,
+}
+
+#[derive(Default)]
+struct Targets {
+    paths: BTreeMap<PathBuf, PathBuf>,
+    populated: BTreeSet<(PathBuf, PathBuf)>,
 }
 
 impl BuildTracer {
@@ -16,16 +23,37 @@ impl BuildTracer {
     }
 }
 
-fn populate(report: &mut Traced, target: &Path, targets: &mut BTreeMap<PathBuf, PathBuf>) {
+fn merge_folder(template: &Path, target: &Path) -> std::io::Result<()> {
+    let mut existing = Vec::new();
+    for entry in fs::read_dir(template)? {
+        let entry = entry?;
+        let destination = target.join(entry.file_name());
+        let metadata = match destination.symlink_metadata() {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        if metadata.is_dir() && entry.file_type()?.is_dir() {
+            merge_folder(&entry.path(), &destination)?;
+        }
+        existing.push(entry.file_name().into_string().unwrap());
+    }
+    let skip = existing.iter().map(String::as_str).collect::<Vec<_>>();
+    cjin_runner::clone_folder(template, target, &skip)
+}
+
+fn populate(report: &mut Traced, target: &Path, targets: &mut Targets) {
     let Some(line) = report.output.lines().next() else { return };
     let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else { return };
     let Some(binary) = message["executable"].as_str() else { return };
     let template = Path::new(binary).ancestors().nth(2).unwrap();
-    if targets.get(template).is_none_or(|dir| dir != target) {
-        cjin_runner::clone_folder(template, target, &[]).unwrap();
-        targets.insert(template.to_owned(), target.to_owned());
-        targets.insert(template.canonicalize().unwrap(), target.canonicalize().unwrap());
+    let from = template.canonicalize().unwrap();
+    let to = target.canonicalize().unwrap();
+    if template != target && from != to && targets.populated.insert((from.clone(), to.clone())) {
+        merge_folder(template, target).unwrap();
     }
+    targets.paths.insert(template.to_owned(), target.to_owned());
+    targets.paths.insert(from, to);
     report.output = report.output.replace(template.to_str().unwrap(), target.to_str().unwrap());
 }
 
@@ -39,7 +67,7 @@ impl Tracer for BuildTracer {
         }
         let path = |file: PathBuf| {
             if file == Path::new("$LAUNCHED") { return PathBuf::from(program); }
-            targets.iter().find_map(|(from, to)| file.strip_prefix(from).ok().map(|rel| to.join(rel))).unwrap_or(file)
+            targets.paths.iter().find_map(|(from, to)| file.strip_prefix(from).ok().map(|rel| to.join(rel))).unwrap_or(file)
         };
         for process in report.processes.values_mut() {
             process.image = path(std::mem::take(&mut process.image));

@@ -10,6 +10,8 @@ mod sweep_unplaced;
 pub use sweep_unplaced::sweep_unplaced;
 mod at_bound;
 pub use at_bound::at_bound;
+mod bound_stop;
+pub use bound_stop::BOUND_STOP;
 mod bounded;
 mod clone_folder;
 pub use clone_folder::clone_folder;
