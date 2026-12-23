@@ -34,6 +34,7 @@ pub(super) fn edited(
     let directory = |name: &str| parents.contains(name) && !ctx.tracked.contains(name)
         && ctx.evaluator.now(STAT, name).hash == cjin_rows::DIRECTORY;
     events.retain(|name| !outputs.contains(name) && !directory(name));
+    events.retain(|name| super::counts::counts(super::read_stat::read_stat(&ctx.evaluator.top().join(name)), started));
     inputs.iter().find_map(|row| {
         match row.kind.as_str() {
             OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
