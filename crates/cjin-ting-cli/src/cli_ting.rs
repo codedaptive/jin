@@ -39,7 +39,7 @@ impl Ting for CliTing {
     }
 
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError> {
-        self.later(|until| {
+        self.later(None, |until| {
             if changed.is_empty() {
                 return Ok(Reach::default());
             }
@@ -52,24 +52,24 @@ impl Ting for CliTing {
     }
 
     fn declared(&self, name: &str) -> Result<Vec<Declaration>, TingError> {
-        self.later(|until| {
+        self.later(None, |until| {
             parse_query(&self.run(&["query", name, "--json", "--limit", "500", "-p"], None, until)?, name)
         })
     }
 
-    fn declared_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
-        self.later(|until| self.grep_names(names, under, r"\b(fn|func)\s+", true, until))
+    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+        self.later(Some(end), |until| self.grep_names(names, under, r"\b(fn|func)\s+", true, until))
     }
 
-    fn mentioned_all(&self, names: &[String], under: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
-        self.later(|until| {
+    fn mentioned_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+        self.later(Some(end), |until| {
             let found = self.grep_names(names, under, r"\b", false, until)?;
             Ok(found.into_iter().map(|(name, at)| (name, at.into_iter().map(|d| d.path).collect())).collect())
         })
     }
 
     fn dependents(&self, files: &[String], among: &[String]) -> Result<Reach, TingError> {
-        self.later(|until| {
+        self.later(None, |until| {
             if files.is_empty() || among.is_empty() {
                 return Ok(Reach::default());
             }
@@ -92,7 +92,7 @@ impl Ting for CliTing {
 
 impl CliTing {
     fn test_listing_and_reason(&self) -> Result<(TestListing, Option<NotReady>), TingError> {
-        self.later(|until| {
+        self.later(None, |until| {
             let output = self.run(&["--version"], None, until)?;
             match too_old(&output) {
                 None => Err(TingError::Other(format!("cannot read a version from ccting --version: {:?}", output.trim()))),

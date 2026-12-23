@@ -1,4 +1,5 @@
 // codechi:test zit
+#![cfg(unix)]
 use cjin_ting::{NotReady, NotYetWhy, TestFile, Ting, TingError};
 use cjin_ting_cli::{CliTing, PAUSE};
 use std::collections::BTreeSet;
@@ -105,9 +106,10 @@ fn a_folder_ting_has_not_indexed_is_named_as_such() {
 fn a_folder_with_nothing_indexed_gives_nothing_indexed_under_for_declared_all_and_mentioned_all() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#);
+    let end = std::time::Instant::now() + Duration::from_secs(3600);
     for (name, result) in [
-        ("declared_all", ting.declared_all(&["x".into()], "crates/a").map(|_| ())),
-        ("mentioned_all", ting.mentioned_all(&["x".into()], "crates/a").map(|_| ())),
+        ("declared_all", ting.declared_all(&["x".into()], "crates/a", end).map(|_| ())),
+        ("mentioned_all", ting.mentioned_all(&["x".into()], "crates/a", end).map(|_| ())),
     ] {
         assert_eq!(result, Err(TingError::NothingIndexedUnder("crates/a".into())), "{name}");
     }

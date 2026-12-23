@@ -24,7 +24,7 @@ pub trait Ting {
     fn declared(&self, _name: &str) -> Result<Vec<Declaration>, TingError> {
         Err(TingError::Other("this Ting cannot say where a function is declared".into()))
     }
-    fn declared_all(&self, names: &[String], under: &str) -> Result<std::collections::BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, names: &[String], under: &str, _end: std::time::Instant) -> Result<std::collections::BTreeMap<String, Vec<Declaration>>, TingError> {
         let mut out = std::collections::BTreeMap::new();
         for name in names {
             let found: Vec<Declaration> = self.declared(name)?.into_iter()
@@ -33,7 +33,7 @@ pub trait Ting {
         }
         Ok(out)
     }
-    fn mentioned_all(&self, names: &[String], under: &str) -> Result<std::collections::BTreeMap<String, Vec<String>>, TingError> {
-        Ok(self.declared_all(names, under)?.into_iter().map(|(name, found)| (name, found.into_iter().map(|d| d.path).collect())).collect())
+    fn mentioned_all(&self, names: &[String], under: &str, end: std::time::Instant) -> Result<std::collections::BTreeMap<String, Vec<String>>, TingError> {
+        Ok(self.declared_all(names, under, end)?.into_iter().map(|(name, found)| (name, found.into_iter().map(|d| d.path).collect())).collect())
     }
 }

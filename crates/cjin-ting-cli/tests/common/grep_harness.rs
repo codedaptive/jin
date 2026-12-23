@@ -34,24 +34,25 @@ pub fn run_cases(cases: impl IntoIterator<Item = Case>, bound: Duration) {
                 temp.path(), case.tree, case.body, matches!(case.expected, Expected::Declarations(_)), names.len() > 1,
             );
             let ting = CliTing::new(&program, &repo).with_question_bound(bound);
+            let end = std::time::Instant::now() + Duration::from_secs(3600);
             match case.expected {
                 Expected::Mentions(paths) => {
                     let expected = BTreeMap::from([("overlay".to_string(), paths.iter().map(|p| p.to_string()).collect())]);
-                    assert_eq!(ting.mentioned_all(&names, case.under), Ok(expected));
+                    assert_eq!(ting.mentioned_all(&names, case.under, end), Ok(expected));
                 }
                 Expected::Declarations(paths) => {
                     let expected = BTreeMap::from([("overlay".to_string(), paths.iter().map(|p| Declaration {
                         path: p.to_string(), qualified: "overlay".to_string(),
                     }).collect())]);
-                    assert_eq!(ting.declared_all(&names, case.under), Ok(expected));
+                    assert_eq!(ting.declared_all(&names, case.under, end), Ok(expected));
                 }
                 Expected::CutShort(text, _) => {
-                    assert_eq!(ting.mentioned_all(&names, case.under), Err(TingError::NotReady(NotReady::CutShort(
+                    assert_eq!(ting.mentioned_all(&names, case.under, end), Err(TingError::NotReady(NotReady::CutShort(
                         text.to_string(),
                     ))), "{}", case.name);
                 }
                 Expected::Silent => {
-                    assert_eq!(ting.mentioned_all(&names, case.under), Err(TingError::NotReady(NotReady::Silent(bound.as_secs()))));
+                    assert_eq!(ting.mentioned_all(&names, case.under, end), Err(TingError::NotReady(NotReady::Silent(bound.as_secs()))));
                 }
             }
         });

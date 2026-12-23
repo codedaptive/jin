@@ -23,11 +23,11 @@ impl Ting for Unready {
         Err(TingError::NotReady(self.reason.clone()))
     }
 
-    fn declared_all(&self, _: &[String], _: &str) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
         Err(TingError::NotReady(self.reason.clone()))
     }
 
-    fn mentioned_all(&self, _: &[String], _: &str) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+    fn mentioned_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
         Err(TingError::NotReady(self.reason.clone()))
     }
 

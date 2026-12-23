@@ -28,7 +28,7 @@ esac"#,
     std::os::unix::fs::symlink(&elsewhere, repo.join("b")).unwrap();
     let answer = CliTing::new(&program, &repo)
         .with_question_bound(Duration::from_secs(60))
-        .mentioned_all(&["overlay".to_string()], "");
+        .mentioned_all(&["overlay".to_string()], "", std::time::Instant::now() + Duration::from_secs(3600));
     assert_eq!(
         answer,
         Err(TingError::NotReady(NotReady::CutShort(
