@@ -1111,7 +1111,9 @@ cjin proven --level <word> [--zone <name>] [--json]
 ```
 
 9.7 `proven` is read-only. It answers for a node at a level with step 1 of the procedure, and runs nothing. It exits
-0 when every node asked for holds by a receipt that matches its code, and 1 when one does not. [r11]
+0 when every node asked for holds by a receipt that matches its code, and 1 when one does not. A store it cannot
+read ends it as the tool fault `store-not-ready` (exit 4, rules 7.8 and 12.3). If it has already found a node that
+does not hold, it still exits 1 and names the fault before its last line (rule 9.1). [r11, answer]
 
 A node whose tests lie in a root that cannot be listed does not hold, so it is exit 1 whatever the cause. `proven`
 lists and builds nothing (rule 11.6), so a failed build, a missing tool or a listing past its deadline is never a tool
@@ -1327,6 +1329,12 @@ When a key's answer is missing because a record Jin cannot read makes it so (rul
 key's own newest, another key's newer record, or one with no readable key, the key's readable errors and disputes are
 cleared as any others: its answer is missing, so it is neither refused nor answered from the older record. "Nothing
 forgotten for it" speaks of the record that cannot be read, which is left. [answer]
+
+`forget` clears and stores its `--because` reason, the finding `show` prints (rule 9.28), in one write to the store:
+both are kept or neither is. When that write fails, nothing is forgotten, and the call ends as the tool fault
+`store-not-ready` (exit 4) with the line `store not ready, nothing forgotten: <reason>`. Its slower path is the same
+command once the store is ready (rule 7.8). A tool fault from `forget` therefore always means it changed nothing, and
+repeating the command is the way on. [answer]
 
 ### `show`
 
