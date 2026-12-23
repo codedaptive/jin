@@ -9,7 +9,17 @@ pub struct ScratchTing {
 }
 
 impl ScratchTing {
+    #[allow(dead_code)]
     pub fn new() -> Self {
+        Self::with_script(false)
+    }
+
+    #[allow(dead_code)]
+    pub fn marking() -> Self {
+        Self::with_script(true)
+    }
+
+    fn with_script(marking: bool) -> Self {
         let scratch = Self { dir: tempfile::tempdir().unwrap() };
         for folder in ["home", "ting", "jin", "bin"] {
             fs::create_dir(scratch.dir.path().join(folder)).unwrap();
@@ -21,7 +31,31 @@ impl ScratchTing {
         )).unwrap();
         #[cfg(unix)]
         fs::set_permissions(scratch.wrapper(), fs::Permissions::from_mode(0o755)).unwrap();
+        if marking {
+            scratch.mark();
+        }
         scratch
+    }
+
+    #[allow(dead_code)]
+    pub fn mark(&self) {
+        let marker = self.dir.path().join("marker").to_str().unwrap().replace('\'', "'\\''");
+        fs::write(self.wrapper(), format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{marker}'\nexit 2\n")).unwrap();
+    }
+
+    #[allow(dead_code)]
+    pub fn marker(&self) -> Option<String> {
+        fs::read_to_string(self.dir.path().join("marker")).ok()
+    }
+
+    #[allow(dead_code)]
+    pub fn jin_state(&self) -> PathBuf {
+        self.dir.path().join("jin")
+    }
+
+    #[allow(dead_code)]
+    pub fn ting_state(&self) -> PathBuf {
+        self.dir.path().join("ting")
     }
 
     pub fn wrapper(&self) -> PathBuf {
