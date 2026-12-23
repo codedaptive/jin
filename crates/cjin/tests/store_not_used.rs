@@ -53,6 +53,8 @@ esac
     };
     let initial = prove(&["--full", "--because", "x"]);
     assert_eq!(initial.status.code(), Some(0), "stdout={}\nstderr={}", String::from_utf8_lossy(&initial.stdout), String::from_utf8_lossy(&initial.stderr));
+    assert!(marker.exists(), "stdout={}\nstderr={}", String::from_utf8_lossy(&initial.stdout), String::from_utf8_lossy(&initial.stderr));
+    fs::remove_file(&marker).unwrap();
     let id = cjin_repo_git::open_repo(top).unwrap().id;
     let store = cjin_store_db::store_path(state.path(), &id);
     assert!(store.exists(), "{}", store.display());
