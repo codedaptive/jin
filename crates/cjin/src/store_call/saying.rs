@@ -7,6 +7,7 @@ impl StoreCall {
         Self {
             deadline: Deadline::new(Deadline::DEFAULT),
             refused: std::sync::Mutex::new(None),
+            reason: std::sync::Mutex::new(None),
             said: AtomicBool::new(false),
             say: Box::new(say),
         }

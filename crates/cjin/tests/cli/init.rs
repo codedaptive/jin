@@ -4,16 +4,13 @@ use crate::write::write;
 use std::path::Path;
 use std::process::{Command, Output};
 
-fn init_command(top: &Path, ting: &ScratchTing) -> Command {
-    let mut command = ting.cjin();
-    for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {
-        if let Some(value) = value {
-            command.env(var, value);
-        }
-    }
-    command.current_dir(top).env("CARGO_TARGET_DIR", top.join("target")).arg("init");
-    command
-}
+#[path = "../support/commit_all.rs"]
+mod commit_all;
+#[path = "../support/init_command.rs"]
+mod init_command;
+
+use commit_all::commit_all;
+use init_command::init_command;
 
 fn init(top: &Path, ting: &ScratchTing) -> Output {
     init_command(top, ting).output().unwrap()
@@ -215,12 +212,6 @@ fn init_reads_declared_and_unlisted_levels_from_test_files() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "tests/test_more.py\t# codechi:test rit\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("cjin init: tests/test_odd.py declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit."), "{stderr}");
-}
-
-fn commit_all(top: &Path) {
-    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
-    }
 }
 
 #[test]

@@ -1,16 +1,16 @@
 use super::StoreCall;
-use cjin_store::Unusable;
 use std::sync::atomic::Ordering;
 
 impl StoreCall {
     pub(crate) fn missing(&self, why: &str) {
+        let mut stored = self.reason.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if self.said.swap(true, Ordering::SeqCst) {
             return;
         }
-        let reason = Unusable::of(why).map_or_else(|| why.strip_prefix("4:").unwrap_or(why).to_owned(), |e| e.reason);
-        (self.say)(&format!(
-            "Jin cannot use its store for this call ({reason}): what it would answer runs fresh, and this call saves nothing to it."
-        ));
+        let reason = crate::unusable_reason::unusable_reason(why);
+        *stored = Some(reason.clone());
+        drop(stored);
+        (self.say)(&format!("Jin cannot use its store for this call ({reason}); this call saves nothing to it."));
     }
 }
 

@@ -1,13 +1,14 @@
 // codechi:test zut
-use super::*;
+use super::StoreCall;
+use cjin_store::Unusable;
 use std::sync::mpsc;
 
 #[test]
 fn missing() {
-    for (why, reason) in [
-        (format!("4:reading: {}", Unusable::new("budget")), "budget"),
-        ("4:locked".into(), "locked"),
-        ("path 4:gone".into(), "path 4:gone"),
+    for (why, expected) in [
+        (format!("4:reading: {}", Unusable::new("budget")), "Jin cannot use its store for this call (budget); this call saves nothing to it."),
+        ("4:locked".into(), "Jin cannot use its store for this call (locked); this call saves nothing to it."),
+        ("path 4:gone".into(), "Jin cannot use its store for this call (path 4:gone); this call saves nothing to it."),
     ] {
         let (send, lines) = mpsc::channel();
         let call = StoreCall::saying(move |line| send.send(line.to_owned()).unwrap());
@@ -15,8 +16,6 @@ fn missing() {
         call.missing("later");
         call.missing("last");
         assert!(call.unusable());
-        let messages: Vec<_> = lines.try_iter().collect();
-        assert_eq!(messages.len(), 1, "{why}");
-        assert!(messages[0].contains(&format!("({reason})")), "{why}");
+        assert_eq!(lines.try_iter().collect::<Vec<_>>(), [expected], "{why}");
     }
 }

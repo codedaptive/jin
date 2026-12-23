@@ -82,6 +82,8 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 }
 
+#[path = "runners_with_base.rs"]
+mod with_base;
 #[cfg(test)]
 #[path = "runners_tests.rs"]
 mod runners_tests;

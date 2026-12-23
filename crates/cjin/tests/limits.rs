@@ -2,7 +2,10 @@
 #![cfg(unix)]
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
+#[path = "support/ready_ting.rs"]
+mod ready_ting;
 
+use ready_ting::ready_ting;
 use scratch_ting::ScratchTing;
 use std::{fs, os::unix::fs::PermissionsExt, process::Command};
 
@@ -11,6 +14,7 @@ fn package_listing_uses_the_configured_build_limit() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     let ting = ScratchTing::new();
+    ready_ting(&ting);
     fs::create_dir(top.join("crates")).unwrap();
     fs::write(top.join("Cargo.toml"), "[workspace]\nmembers = [\"crates/*\"]\nresolver = \"2\"\n").unwrap();
     fs::write(top.join("jin.toml"), r#"levels = ["zut", "zit", "rit"]

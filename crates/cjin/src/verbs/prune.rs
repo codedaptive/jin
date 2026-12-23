@@ -1,0 +1,44 @@
+use super::help::USAGE;
+use super::prune_said::prune_said;
+use crate::tool_fault::tool_fault;
+use crate::with_prune_context::with_prune_context;
+use cjin_store::{History, Prune, Unusable};
+
+pub(super) fn prune(args: &[String]) -> i32 {
+    let json = match args {
+        [] => false,
+        [flag] if flag == "--json" => true,
+        _ => return super::command_error(&tool_fault(
+            "usage", "cjin prune --help", &format!("prune takes only --json.\n{USAGE}"),
+        )),
+    };
+    match prune_store(json) {
+        Ok(text) => crate::answer::answer(&text, 0),
+        Err(e) => super::problem(Default::default(), &e, json, false),
+    }
+}
+
+fn prune_store(json: bool) -> Result<String, String> {
+    let ctx = crate::context::open_context(true)?;
+    let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, ccsrv_db::OpenMode::Write)
+        .map_err(|e| not_ready(&e.to_string()))?;
+    let prune = live(with_prune_context(&ctx, None, cjin_procedure::prune_request)?)?;
+    let pruned = db.prune_all(&prune).map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?;
+    Ok(prune_said(&pruned, json))
+}
+
+fn live(prune: Prune) -> Result<Prune, String> {
+    if prune.live.is_none() {
+        return Err(not_ready("git did not name the live folders and branches, so prune cannot tell what rule 12.5 keeps"));
+    }
+    Ok(prune)
+}
+
+fn not_ready(why: &str) -> String {
+    tool_fault(cjin_cases::STORE_NOT_READY, "the same command once the store is ready",
+        &format!("store not ready, nothing removed: {why}"))
+}
+
+#[cfg(test)]
+#[path = "prune_tests.rs"]
+mod tests;

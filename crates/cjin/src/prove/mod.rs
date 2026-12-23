@@ -1,6 +1,9 @@
 mod base_from;
 #[cfg(test)]
 mod base_from_tests;
+mod base_commit;
+#[cfg(test)]
+mod base_commit_tests;
 mod bound;
 mod bound_cut;
 #[cfg(test)]
@@ -10,6 +13,8 @@ mod bound_with_stop;
 mod default_base;
 mod feedback_of;
 mod finish;
+mod finish_proof;
+mod kept;
 mod prove;
 mod prove_args;
 #[cfg(test)]
@@ -17,6 +22,9 @@ mod prove_args_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;
+mod save_lost;
+mod save_outcome;
+mod store_failed;
 mod work_left;
 #[cfg(test)]
 mod work_left_tests;

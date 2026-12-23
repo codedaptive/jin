@@ -2,35 +2,19 @@
 use super::*;
 use cjin_store::{History, Observations, SavedRun};
 
-fn forget_repo() -> (Fixture, tempfile::TempDir, String) {
-    let repo = throwaway_repo(&[
-        ("jin.toml", "levels=['zut','zit','rit']\n"),
-        ("crates/cjin/Cargo.toml", "[package]\nname = 'cjin'\nversion = '0.1.0'\n"),
-        ("crates/cjin-procedure/Cargo.toml", "[package]\nname = 'cjin-procedure'\nversion = '0.1.0'\n"),
-    ]);
-    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
-    (Fixture::new(), repo, id)
-}
+#[path = "../support/forget_repo.rs"]
+mod forget_repo;
+#[path = "../support/seed.rs"]
+mod seed;
+#[path = "../support/forget_command.rs"]
+mod forget_command;
+#[path = "../support/forget.rs"]
+mod forget;
 
-fn seed(fixture: &Fixture, id: &str, test: &str, outcomes: &[(&str, &str)], output: &str) {
-    let db = fixture.store(id);
-    for (key, outcome) in outcomes {
-        let run = SavedRun {
-            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, output, caller: "test", group: None,
-        };
-        db.save_run(&run).unwrap();
-    }
-}
-
-fn forget_command(fixture: &Fixture, repo: &std::path::Path) -> std::process::Command {
-    let mut command = fixture.command();
-    command.current_dir(repo).env("CJIN_CONFIG", repo.join("jin.toml")).arg("forget");
-    command
-}
-
-fn forget(fixture: &Fixture, repo: &std::path::Path, test: &str) -> std::process::Output {
-    forget_command(fixture, repo).args([test, "--because", "flaky machine"]).output().unwrap()
-}
+use self::forget::forget;
+use forget_command::forget_command;
+use forget_repo::forget_repo;
+use seed::seed;
 
 #[test]
 fn forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute() {
@@ -98,7 +82,7 @@ fn forget_clears_the_error_and_leaves_a_skip_beside_it() {
     seed(&fixture, &id, test, &[("k", "error"), ("other", "skipped")], "");
     let out = forget(&fixture, repo.path(), test);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observations"), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observation of"), "{out:?}");
     let left = fixture.store(&id).observations_of(&[test.to_string()]).unwrap();
     assert_eq!(left.keys().map(|(_, key)| key.as_str()).collect::<Vec<_>>(), ["other"]);
 }
@@ -209,7 +193,8 @@ fn forget_clears_a_stored_doc_test_error_prove_still_answers() {
     fs::write(repo.path().join("b/notes.txt"), "after").unwrap();
 
     let prove = || {
-        let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        let out = fixture.command().current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+            .env("CJIN_CCTING", fixture.0.join("ccting-not-installed"))
             .env("CARGO_NET_OFFLINE", "true")
             .args(["prove", "--level", "zut", "--zone", "a", "--json"]).output().unwrap();
         serde_json::from_slice::<serde_json::Value>(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"))
@@ -221,7 +206,7 @@ fn forget_clears_a_stored_doc_test_error_prove_still_answers() {
 
     let out = forget_command(&fixture, repo.path()).args([test, "--because", "build repaired"]).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observations"), "stdout: {}", String::from_utf8_lossy(&out.stdout));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observation of"), "stdout: {}", String::from_utf8_lossy(&out.stdout));
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     assert!(db.observations_of(&[test.to_string()]).unwrap().is_empty());
     drop(db);
@@ -248,7 +233,7 @@ fn forget_clears_an_error_stored_on_code_that_changed_since() {
 
     let out = forget_command(&fixture, repo.path()).args([test, "--because", "build repaired"]).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observations"), "stdout: {}", String::from_utf8_lossy(&out.stdout));
+    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observation of"), "stdout: {}", String::from_utf8_lossy(&out.stdout));
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     assert!(db.observations_of(&[test.to_string()]).unwrap().is_empty());
 }

@@ -1,0 +1,13 @@
+use crate::context::Context;
+use crate::store_call::StoreCall;
+use ccsrv_db::OpenMode;
+use cjin_store::OpenError;
+use cjin_store_db::{open_store, store_path, Database};
+
+pub(crate) fn store_opened(ctx: &Context, mode: OpenMode, call: &StoreCall) -> Result<Database, OpenError> {
+    let path = store_path(&ctx.state_folder, &ctx.repo.id);
+    if mode == OpenMode::ReadOnly && matches!(path.try_exists(), Ok(false)) {
+        return Err(OpenError::Missing(path));
+    }
+    open_store(&ctx.state_folder, &ctx.repo.id, mode).map(|db| db.with_deadline(call.deadline()))
+}

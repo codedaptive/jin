@@ -27,10 +27,16 @@ fn version_and_help_identify_the_cargo_release() {
         let output = cjin(&ting).arg(flag).output().unwrap();
         assert!(output.status.success(), "{flag}: {output:?}");
         let text = String::from_utf8(output.stdout).unwrap();
-        let mut lines = text.lines();
-        let mut header = lines.next().unwrap().split_whitespace();
-        assert_eq!(header.next(), Some("cjin"));
-        assert_eq!(header.next(), Some(env!("CARGO_PKG_VERSION")));
+        let (header, tail) = text.split_once('\n').unwrap();
+        let build = header.strip_prefix(concat!("cjin ", env!("CARGO_PKG_VERSION"), " ("))
+            .and_then(|rest| rest.strip_suffix(')'))
+            .unwrap_or_else(|| panic!("{flag}: {header}"));
+        let lower_hex = |hex: &str, len| hex.len() == len && hex.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+        match option_env!("CJIN_BUILD") {
+            Some(id) if lower_hex(id, 12) => assert_eq!(build, id, "{flag}: {header}"),
+            _ => assert!(build.strip_prefix("exe-").is_some_and(|hex| lower_hex(hex, 24)), "{flag}: {header}"),
+        }
+        let mut lines = tail.lines();
         if flag == "--help" {
             assert!(lines.any(|line| line.contains("tests-for")));
         } else {
@@ -117,7 +123,7 @@ fn r67_every_verb_explains_itself() {
     }
     let nowhere = tempfile::tempdir().unwrap();
     for (verb, part) in [("prove", "--within <time>"), ("prove", "--include-ignored"),("proven", "--zone <name>"), ("tests-for", "<file>"), ("forget", "--because"),
-        ("new-test", "--print"), ("init", "--undeclared"), ("show", "findings")] {
+        ("new-test", "--print"), ("init", "--undeclared"), ("show", "findings"), ("show", "<result id>")] {
         let out = cjin(&ting).current_dir(nowhere.path()).args([verb, "--help"]).output().unwrap();
         assert_eq!(out.status.code(), Some(0), "{verb} --help: {out:?}");
         assert!(String::from_utf8_lossy(&out.stdout).contains(part), "{verb} --help: {out:?}");

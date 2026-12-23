@@ -1,14 +1,9 @@
-use super::feedback_of::ran_feedback;
-use super::bound::Bound;
-use super::ProveArgs;
+use super::{bound::Bound, ProveArgs};
 use crate::context::{load_config, open_context_with, package_roots, Context};
-use crate::missing_reads::MissingReads;
-use crate::store_call::StoreCall;
-use crate::tool_fault::tool_fault;
-use crate::with_store::with_store;
+use crate::{missing_reads::MissingReads, store_call::StoreCall, tool_fault::tool_fault, with_store::with_store};
+use crate::with_prune_context::with_prune_context;
 use ccsrv_db::OpenMode;
-use cjin_evaluator::platform;
-use cjin_feedback::tests_per_package;
+use cjin_cases::ToolFault;
 use cjin_procedure::{Ask, World};
 use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
@@ -53,17 +48,18 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report) -> Result<(
         Some(base) => base.clone(),
         None => super::default_base::default_base(&repo.top)?,
     };
-    let config = package_roots(&repo.top, config)?;
+    let commit = super::base_commit::base_commit(args.plan, || cjin_runner::commit_of(&repo.top, &base))?;
+    let config = package_roots(&Git, &repo.top, config)?;
     let ctx = open_context_with(!args.plan, Some(config))?;
     let call = StoreCall::new();
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
-        prove_with(args, bound, base.clone(), report, &ctx, store, &call)
+        prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call)
     })
 }
 
 fn prove_with(
-    args: &ProveArgs, bound: &Bound, base: String, report: &mut Report, ctx: &Context,
+    args: &ProveArgs, bound: &Bound, (base, commit): (String, Option<String>), report: &mut Report, ctx: &Context,
     db: &(dyn Store + Sync), call: &StoreCall,
 ) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
@@ -77,37 +73,36 @@ fn prove_with(
     let reads = MissingReads::new(db, call, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write });
     let clock = move || bound.started.elapsed();
     let bounded = cjin_procedure::BoundedRows::new(&ctx.evaluator, &clock, cjin_procedure::CHECK_BUDGET);
-    let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, &ting, args.jobs, args.plan);
-    let ready = |need| bound.ready(need);
-    let fits = |need| bound.fits(need);
-    let say = |line: &str| {
-        if !call.heard(line) {
-            eprintln!("cjin: {line}");
-        }
-    };
-    let platform = platform();
+    let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, &ting, args.jobs, args.plan).with_base(commit);
     let world = World {
         top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
-        rows: &ctx.evaluator, platform: &platform, ready: &ready, fits: &fits, say: &say,
+        rows: &ctx.evaluator, platform: &cjin_evaluator::platform(),
+        ready: &|need| bound.ready(need), fits: &|need| bound.fits(need),
+        say: &|line| if !call.heard(line) { eprintln!("cjin: {line}"); },
     };
     let ask = Ask {
         level: args.level.clone(), zone: args.zone.clone(), base,
         plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
         include_ignored: args.include_ignored,
     };
-    let proved = cjin_procedure::prove_within(&world, &ask, report, &bounded)?;
-    crate::refusal_fault::refusal_fault(report);
-    if args.plan {
-        return Ok(());
+    let prune = || with_prune_context(ctx, Some(&runners), |prune| crate::prune_saved::prune_saved(prune, db, call));
+    let proof = match cjin_procedure::prove_within(&world, &ask, report, &bounded) {
+        Ok(proved) => (proved, None, None),
+        Err(error) => {
+            let fault = ToolFault::from_text(&error);
+            let Some((proved, cause)) = super::store_failed::store_failed(&error, report) else {
+                if !args.plan && !report.ran.is_empty() {
+                    prune();
+                }
+                return Err(error);
+            };
+            (proved, Some(cause), fault)
+        }
+    };
+    if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof)? {
+        prune();
     }
-    bound.close(args, proved.launched, proved.stopped, report);
-    if let Some(because) = &args.because {
-        call.or_missing(|| db.save_finding("full run", "", &[], because))?;
-    }
-    let tests: Vec<_> = report.answered.iter().map(|(case, _)| case.clone()).chain(report.ran.iter().map(|r| r.case.clone())).collect();
-    report.feedback = call.or_missing(|| ran_feedback(ctx, db, &report.ran, &tests_per_package(&tests)))?;
-    call.or_missing(|| super::finish::repeats(db, &proved.faults, report))?;
-    call.or_missing(|| super::finish::save_invocation(db, report, report.pending.len(), bound.started))
+    Ok(())
 }
 
 #[cfg(test)]

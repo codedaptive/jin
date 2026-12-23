@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::{bound::Bound, ProveArgs};
 use cjin_report::Report;
 use std::time::{Duration, Instant};
@@ -17,6 +18,24 @@ fn fits_and_ready() {
 }
 
 #[test]
+fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
+    let args = ProveArgs::parse(&["--level", "zut", "--within", "20s"].map(String::from)).unwrap();
+    let bound = Bound::new(args.within, Instant::now()).with_stop(RUNNING);
+    let need = Duration::from_secs(23);
+    assert!(bound.ready(need));
+    assert!(!bound.fits(need));
+    assert!(!bound.ready(need));
+
+    let mut report = Report { exit: 5, remaining: 1, ..Report::default() };
+    bound.close(&args, 1, 1, true, &mut report);
+    assert_eq!(report.exit, 4);
+    let refusal = report.refusal.unwrap();
+    assert!(refusal.contains("1 test runs were started, but the bound stopped 1 tests"), "{refusal}");
+    assert!(!refusal.contains("Nothing was launched"), "{refusal}");
+    assert!(refusal.ends_with("tool fault: no-progress; slower path: a longer --within, or none"), "{refusal}");
+}
+
+#[test]
 fn close() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
     for (signal, launched, ended, initial, stop_text, total_unknown, expected, stop_token) in [
@@ -33,7 +52,7 @@ fn close() {
         if stop_text {
             report.findings.push(cjin_runner::told_to_stop("git rev-parse"));
         }
-        bound.with_stop(signal).close(&args, launched, ended, &mut report);
+        bound.with_stop(signal).close(&args, launched, ended, true, &mut report);
         assert_eq!(report.exit, expected, "{stop_token:?}");
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();
@@ -50,5 +69,10 @@ fn close() {
             assert!(!lines.contains("0 tests"), "{lines}");
         }
         assert_eq!(lines.contains("repeat: cjin prove --level zut --within 1s"), expected == 5, "{lines}");
+    }
+    for (kept, ending) in [(true, "what finished is saved."), (false, "what finished is not kept.")] {
+        let mut report = Report::default();
+        Bound::new(None, Instant::now()).with_stop(STOPPED).close(&args, 2, 1, kept, &mut report);
+        assert!(report.findings.iter().any(|line| line.ends_with(ending)), "{:?}", report.findings);
     }
 }

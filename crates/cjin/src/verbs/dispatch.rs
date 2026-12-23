@@ -32,6 +32,7 @@ fn run_verb(args: &[String]) -> i32 {
         "new-test" => super::new_test::new_test(rest),
         "init" => super::init::init(rest),
         "show" => super::show::show(rest),
+        "prune" => super::prune::prune(rest),
         "version" | "--version" | "-V" => version(false),
         "help" | "--help" | "-h" => version(true),
         other => usage(&format!("unknown verb {other}."), "cjin --help"),
@@ -39,11 +40,13 @@ fn run_verb(args: &[String]) -> i32 {
 }
 
 fn version(with_usage: bool) -> i32 {
-    let mut text = format!("cjin {} ({})\n", env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD").unwrap_or("dev"));
-    if with_usage {
-        text.push_str(USAGE);
-        text.push('\n');
-    }
+    let digest = std::env::current_exe()
+        .and_then(std::fs::File::open)
+        .and_then(cjin_rows::exe_digest)
+        .ok();
+    let text = super::version_text::version_text(
+        env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD"), digest.as_deref(), with_usage,
+    );
     crate::answer::answer(&text, 0)
 }
 

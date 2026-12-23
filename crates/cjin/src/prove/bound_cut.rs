@@ -7,7 +7,7 @@ pub(super) fn bound_cut(error: String, past_bound: bool, launched: bool) -> Resu
         .filter(|(tag, _)| tag.parse::<u8>().is_ok())
         .map_or(error.as_str(), |(_, detail)| detail);
     if launched {
-        Ok(detail.to_owned())
+        Ok(detail.lines().filter(|line| !line.starts_with("tool fault:")).collect::<Vec<_>>().join("\n"))
     } else {
         Err(crate::tool_fault::tool_fault("no-progress", "a longer --within, or none", detail))
     }

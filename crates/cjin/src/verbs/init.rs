@@ -62,7 +62,12 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         done.push(format!("jin.toml listed no levels; cjin init wrote {LEVELS_LINE} at its top (ruling 63)."));
     }
     cjin_runner::set_limits(config.limits.test, config.limits.build);
-    let mut config = crate::context::package_roots(&repo.top, config)?;
+    let (kept, left_out, lines) = super::init_left_out::init_left_out(&Git, &repo.top, &config.runners)?;
+    config.runners = kept;
+    for line in lines {
+        eprintln!("cjin init: {line}");
+    }
+    let mut config = crate::context::package_roots(&Git, &repo.top, config)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
     let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();
     let builds: Vec<&str> = kinds.iter().filter_map(|kind| match *kind {
@@ -143,7 +148,6 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let zone_levels: Vec<String> = config.levels.iter().filter(|l| tree.tier_of(l).is_some_and(|t| t < top)).cloned().collect();
     survey.above = config.levels.iter().filter(|l| tree.tier_of(l) == Some(top)).cloned().collect();
     let command = if undeclared { "cjin init --undeclared" } else { "cjin init" };
-    let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault)?;

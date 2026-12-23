@@ -19,10 +19,16 @@ mod protected_note;
 #[cfg(test)]
 mod protected_note_tests;
 mod prove;
+mod prune_saved;
+#[cfg(test)]
+mod prune_saved_tests;
 mod refusal_fault;
 #[cfg(test)]
 mod refusal_fault_tests;
+mod run_with;
 mod runners;
+mod save_failed;
+mod saved;
 mod stop_exit;
 #[cfg(test)]
 mod stop_exit_tests;
@@ -32,17 +38,23 @@ mod stop_line_tests;
 mod stop_said;
 mod stop_signals;
 mod store_call;
+mod store_not_ready;
+mod store_opened;
 mod ting_refusal;
 #[cfg(test)]
 mod ting_refusal_tests;
 mod tool_fault;
 #[cfg(test)]
 mod tool_fault_tests;
+mod unusable_reason;
 mod unwritten;
 mod verbs;
 mod wait_written;
 #[cfg(test)]
 mod wait_written_tests;
+mod with_prune_context;
+#[cfg(test)]
+mod with_prune_context_tests;
 mod with_store;
 mod write_whole;
 #[cfg(test)]
@@ -52,8 +64,12 @@ use std::sync::atomic::AtomicBool;
 
 pub(crate) static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 pub(crate) static STOP_SAID: AtomicBool = AtomicBool::new(false);
+pub(crate) static SAVE_LOST: AtomicBool = AtomicBool::new(false);
 
 fn main() {
+    if std::env::var_os("CJIN_RUSTC_ROUTE").is_some() {
+        std::process::exit(cjin_runner_cargo::route_rustc(std::env::args_os().collect()));
+    }
     stop_signals::install_stop_signals();
     STARTED.get_or_init(std::time::Instant::now);
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -61,7 +77,7 @@ fn main() {
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {
-        if let Some(line) = stop_said::stop_said(0) {
+        if let Some(line) = stop_said::stop_said(0, saved::saved("", SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst))) {
             let repeat = if exit == 5 { " Repeat the same command." } else { "" };
             eprintln!("{line}{repeat}");
         }

@@ -4,6 +4,9 @@ mod config_fault_tests;
 mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
+mod package_roots;
+#[cfg(test)]
+pub(crate) mod package_roots_tests;
 mod tool_copies;
 #[cfg(test)]
 mod tool_copies_tests;
@@ -14,6 +17,7 @@ mod unknown_level_tests;
 pub(crate) use config_fault::config_fault;
 pub(crate) use default_levels::default_levels;
 pub(crate) use unknown_level::unknown_level;
+pub(crate) use package_roots::package_roots;
 use cjin_cases::JinConfig;
 use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;
@@ -45,14 +49,6 @@ pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     Ok(config)
 }
 
-pub(crate) fn package_roots(top: &Path, mut config: JinConfig) -> Result<JinConfig, String> {
-    for runner in config.runners.iter_mut().filter(|r| r.kind == "cargo") {
-        let roots: Vec<String> = runner.roots.iter().map(|r| r.path.clone()).collect();
-        runner.roots = cjin_runner_cargo::package_roots(top, &roots)?.iter().map(|r| cjin_cases::TestRoot::from(r.as_str())).collect();
-    }
-    Ok(config)
-}
-
 fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
     evaluator.with_isolation(&config.feedback.per_case).with_outside(&config.outside)
 }
@@ -66,7 +62,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
     let repo = open_repo(&cwd)?;
     let config = match config {
         Some(config) => config,
-        None => package_roots(&repo.top, load_config(&repo.top)?)?,
+        None => package_roots(&Git, &repo.top, load_config(&repo.top)?)?,
     };
     let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;

@@ -1,5 +1,6 @@
 use crate::context::open_context;
 use crate::store_call::StoreCall;
+use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_repo::Repository;
@@ -83,14 +84,21 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             if keys.is_empty() {
                 return Ok(None);
             }
-            let count = db.forget_test(test, &keys)?;
-            call.or_missing(|| db.save_finding("forgotten", test, &[], because))?;
+            let count = db.forget_test(test, &keys, Some(because)).map_err(|e| {
+                crate::store_not_ready::store_not_ready(&format!(
+                    "store not ready, nothing forgotten: {}",
+                    crate::unusable_reason::unusable_reason(&e)
+                ))
+            })?;
+            with_prune_context(&ctx, None, |prune| crate::prune_saved::prune_saved(prune, db, &call));
             Ok(Some(count))
         })
     })();
     match done {
-        Ok(None) => crate::answer::answer(&format!("{test} has no result on this tree; nothing to forget.\n"), 0),
-        Ok(Some(n)) => crate::answer::answer(&format!("forgot {n} observations of {test}.\n"), 0),
+        Ok(count) => crate::answer::answer(
+            &format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0))),
+            0,
+        ),
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }
