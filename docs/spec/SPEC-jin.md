@@ -1350,7 +1350,10 @@ cjin prune [--json]
 
 9.29 `prune` applies rule 12.5 to the whole store at once, with no time limit, and runs no test. Then it compacts the
 store's file so it shrinks on disk. Only `prune` compacts the store, after it has removed what 12.5 lets go; the prune
-each saving call makes never does. While it runs, other calls find the store not ready and stop (rule 7.8). It prints
+each saving call makes never does. While it runs, a call that only reads the store goes on. A write that meets the
+prune's hold waits once, as for a slow store, then finds the store not ready and stops (rule 7.8), with the reason
+`a prune is running`. A write the store can take while the prune runs without losing it is taken: the prune holds
+the store only as long as it must so that no write is lost. It prints
 how many results, receipts and outputs it removed and the store's size before and after, then exits 0. When
 compaction is refused or fails, it says so with the reason, and that the space removed stays inside the file for
 reuse, so the store does not grow while it lasts; this is never a fault of the prune. A store it cannot open is the
