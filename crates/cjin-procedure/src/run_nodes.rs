@@ -11,6 +11,9 @@ impl Run<'_> {
         }
         let size = self.size(report)?;
         (self.world.say)(&size);
+        if let Some(line) = self.ask.default_base.line(&self.ask.base) {
+            (self.world.say)(&line);
+        }
         report.size = Some(size);
         let mut tops = Vec::new();
         let mut blocked = Vec::new();

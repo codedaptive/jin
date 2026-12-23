@@ -4,7 +4,7 @@ pub mod refusing;
 mod question;
 pub use question::Question;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
-use cjin_procedure::{prove, Ask, Proved, Runners, World};
+use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
@@ -242,7 +242,7 @@ impl Repo {
         Ask {
             include_ignored: self.include_ignored,
             level: level.into(), zone: zone.map(String::from), base: "HEAD".into(),
-            plan, full, because: "asked".into(), jobs: self.jobs,
+            plan, full, because: "asked".into(), jobs: self.jobs, default_base: DefaultBase::None,
         }
     }
 

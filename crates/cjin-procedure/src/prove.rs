@@ -92,6 +92,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state)
     });
     crate::finish_left_out::finish_left_out(report, names);
+    report.default_base = ask.default_base.line(&ask.base);
     report.check_deadline = bound.deadline();
     report.set_aside = missing.set_aside().map(|s| (s.old, s.new));
     world.runners.finish();

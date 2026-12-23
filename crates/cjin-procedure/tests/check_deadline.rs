@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_procedure::{Ask, BoundedRows, CHECK_BUDGET};
+use cjin_procedure::{Ask, BoundedRows, DefaultBase, CHECK_BUDGET};
 use cjin_report::{CheckDeadline, Report};
 use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, PROGRAM, WT};
 use cjin_store::{Inventories, Observations, Receipt, Receipts, SavedRun};
@@ -100,6 +100,7 @@ fn prove_within_shares_one_bound_with_the_runners() {
         let ask = Ask {
             level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
             include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
+            default_base: DefaultBase::None,
         };
         let mut report = Report::default();
         cjin_procedure::prove_within(world, &ask, &mut report, &bound).1.unwrap();

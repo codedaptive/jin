@@ -26,6 +26,10 @@ mod chain_of;
 #[cfg(test)]
 mod chain_of_tests;
 mod changed_listing;
+mod default_base;
+mod default_base_line;
+#[cfg(test)]
+mod default_base_line_tests;
 mod env_changed;
 mod has_stored_result;
 #[cfg(test)]
@@ -280,6 +284,7 @@ mod bounded_rows_tests;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
+pub use default_base::DefaultBase;
 pub use bounded_rows::{BoundedRows, CHECK_BUDGET};
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
