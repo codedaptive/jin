@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::{bound::Bound, ProveArgs};
-use cjin_report::Report;
+use cjin_cases::{TestCase, TestKind};
+use cjin_report::{Ran, Report};
 use std::time::{Duration, Instant};
 
 const STOPPED: fn() -> bool = || true;
@@ -38,17 +39,27 @@ fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
 #[test]
 fn close() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
-    for (signal, launched, ended, initial, stop_text, total_unknown, expected, stop_token) in [
-        (STOPPED, 0, 0, 0, false, false, 5, Some("ended 0 runs")),
-        (STOPPED, 1, 1, 5, false, false, 5, Some("ended 1 run")),
-        (RUNNING, 0, 0, 5, false, false, 4, None),
-        (RUNNING, 1, 1, 5, false, false, 4, None),
-        (RUNNING, 0, 0, 5, true, false, 5, Some("ended 0 runs")),
-        (STOPPED, 0, 0, 5, false, true, 5, Some("ended 0 runs")),
+    for (signal, launched, ended, saved, initial, stop_text, total_unknown, expected, stop_token) in [
+        (STOPPED, 0, 0, false, 0, false, false, 5, Some("ended 0 runs")),
+        (STOPPED, 1, 1, false, 5, false, false, 5, Some("ended 1 run")),
+        (RUNNING, 0, 0, false, 5, false, false, 4, None),
+        (RUNNING, 1, 1, false, 5, false, false, 4, None),
+        (RUNNING, 1, 0, false, 5, false, false, 4, None),
+        (RUNNING, 2, 0, false, 5, false, false, 4, None),
+        (RUNNING, 1, 0, true, 5, false, false, 5, None),
+        (RUNNING, 0, 0, false, 5, true, false, 5, Some("ended 0 runs")),
+        (STOPPED, 0, 0, false, 5, false, true, 5, Some("ended 0 runs")),
     ] {
         let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2));
         assert!(!bound.fits(Duration::ZERO));
         let mut report = Report { exit: initial, remaining: usize::from(!total_unknown), total_unknown, ..Report::default() };
+        if saved {
+            report.ran.push(Ran {
+                case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
+                outcome: "pass".into(), seconds: 0.0, why_error: String::new(), result_id: String::new(),
+                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            });
+        }
         if stop_text {
             report.findings.push(cjin_runner::told_to_stop("git rev-parse"));
         }
@@ -57,6 +68,11 @@ fn close() {
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();
             assert!(refusal.ends_with("tool fault: no-progress; slower path: a longer --within, or none"), "launched={launched}: {refusal}");
+            if launched > 0 {
+                let runs = if launched == 1 && ended == 0 { "run was" } else { "runs were" };
+                assert!(refusal.contains(&format!("{launched} test {runs} started")), "{refusal}");
+                assert!(!refusal.contains("Nothing was launched"), "{refusal}");
+            }
             assert!(!refusal.starts_with("4:"));
             assert!(report.findings.is_empty());
         }

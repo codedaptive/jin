@@ -66,7 +66,8 @@ impl Bound {
 
     fn check_progress(&self, launched: usize, stopped: usize, report: &mut Report) {
         let Some(within) = self.within else { return };
-        let explanation = if launched == 0 && self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        let denied = self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some();
+        let explanation = if launched == 0 && denied {
             format!(
                 "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the bound passed before the first test could be launched. \
                  Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",
@@ -76,6 +77,13 @@ impl Bound {
             format!(
                 "--within {} s: {launched} test runs were started, but the bound stopped {stopped} tests before any test \
                  ended, so nothing was saved and the same command would stop at the same place. Give a larger --within, or none.",
+                within.as_secs()
+            )
+        } else if denied && report.ran.is_empty() {
+            let runs = if launched == 1 { "run was" } else { "runs were" };
+            format!(
+                "--within {} s: {launched} test {runs} started, but none ended with a result before the bound held back the next run, \
+                 so no test result was saved and the same command would stop at the same place. Give a larger --within, or none.",
                 within.as_secs()
             )
         } else {
