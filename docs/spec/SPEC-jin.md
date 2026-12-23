@@ -755,13 +755,14 @@ Ting is not ready for this run when, after that wait:
 - a later question of the run fails, says one of those things, answers in plain text where Jin asked for JSON, or
   gets no answer within 60 seconds;
 - a later answer Ting cuts short cannot be made whole, except a placement question's (below). Jin asks it again, split by folder (each child folder asked on its
-  own), until every answer is whole; one still cut short for a single file, or not whole within the later questions'
+  own), once, in Jin's Ting adapter, until every answer is whole; what still comes back cut short from that split is
+  final, and nothing asks it again; one still cut short for a single file, or not whole within the later questions'
   60 seconds, makes Ting not ready. The split goes on past a part it cannot split, within the same 60 seconds, so the
   call names each unreadable path once (rule 4.25); a part the window did not reach is not named, and the call says
   its list may be partial;
 - Ting says it has nothing indexed under the folder Jin asked about. That names the folder, and it is never read as a
   folder with no tests. It holds for every later question Jin asks Ting (declared, mentioned, reach, dependents, the
-  test listing), not only the first.
+  test listing), not only the first. A folder a sparse checkout leaves out (rule 4.9) is not this: see below.
 
 Then the call stops, `Ting not ready, nothing run` (rule 7.8), the tool fault `ting-not-ready` (exit 4). When the
 listing failed first, its own answer comes first (rule 9.1), with Ting not ready named after it: a failing test or
@@ -776,9 +777,11 @@ It is never the tool fault `internal`. A proof never waits on Ting past these bo
   (rule 4.9), and `prove` never asks Ting to catch up for one. Some of Ting's answers leave stale or pending files unnamed, and those do make Ting not ready, because
   Jin cannot tell whether the folder holds them: a count of such files that names none, a count larger than the files
   it names, or a list cut short (`+N more`). This holds for `init` as for `prove`: `init` neither asks Ting to catch up for a left-out
-  file nor waits on one.
+  file nor waits on one. The same holds for a folder the sparse checkout leaves out (rule 4.9): Ting saying it has
+  nothing indexed under it is passed over, never Ting not ready and never read as a folder with no tests; its tests
+  are left out as rule 4.9 says.
 - **A placement question cut short** (where a test is declared, rule 7.5) is the one later answer whose cut never
-  makes Ting not ready. Jin asks it again split as above. A name whose answer is still cut short is never placed from
+  makes Ting not ready. Jin asks it again split as above, once, in Jin's Ting adapter. A name whose answer is still cut short is never placed from
   what came back: its tests are tests Jin cannot place, and run as rule 7.5 says. A placement left undone only widens
   what a change reruns, while a cut-short answer to a question that picks tests could narrow it; only the second
   makes Ting not ready.
@@ -964,7 +967,8 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `4` | A tool fault: something Jin could not go around that says nothing about the code. The last line names the reason and the slower path (rule 13.1). Ting not ready with nothing run is the tool fault `ting-not-ready` (rule 7.7). |
 | `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), a run was not kept because a file it read or is built from changed while it ran (rule 12.2), or a receipt was not written because the code it would cover changed before it was saved, so it no longer holds. Repeat the same command. |
 
-9.1 A stop outranks a tool fault, and both outrank exit 5. Every call names each tool fault it met, whatever it exits
+9.1 A stop outranks a tool fault, and both outrank exit 5. The stop here is exit 1's (a test failed, a build
+failed); being told to stop (rule 10.10) is exit 5, so a tool fault met before the signal outranks it. Every call names each tool fault it met, whatever it exits
 with. On exit 5 these are only faults it went around, since one it did not would outrank exit 5; they are named
 before the last line, which still says the work stopped before it was done (exit 5, not a stop). A call that ends in a
 stop ends on the stop's line; the faults it met are named before it, first met first. Only a call nothing stopped
@@ -1020,7 +1024,9 @@ taken against HEAD; give --base <rev> to prove committed work`, and the report e
 Either line is printed on its own line under the size line, exactly as quoted, with no full stop, whatever was visited
 and however the run ends, and never changes the exit code (rule 13.2).
 When the call ends as a tool fault, the line comes just before the tool fault's line, which stays the last (rule
-13.1). In `--json` it is the field `default_base`, which holds the same sentence, or `null` when the change was taken
+13.1); when it met several, that is the one rule 9.1 ends the call on, the first met. A call that ends before its size
+line is printed still says the line once its base was taken by default, since the line says what the change was taken
+against; a call that ends before its base is known says none. In `--json` it is the field `default_base`, which holds the same sentence, or `null` when the change was taken
 against an upstream or a `--base` given. [r48, r93, answer, Bob]
 
 9.4 `--plan` says the same from what is known without building. A count not yet known is printed as "not yet known",
@@ -1031,7 +1037,9 @@ a kept listing says fails, tests that would fail. It ran none of them, so it mee
 would not finish anything, so it never exits 5 for what it could not know. It exits 4 only for a tool fault in its own
 work, such as a git call that cannot answer (rule 13.1), and where `prove` would stop because Ting or the store is not
 ready (rule 7.8). A changed file that no runner covers is one: rule 11.9 decides it
-from what is known before anything is built, so `--plan` meets it as `prove` does, and ends as `no-runner`. [answer]
+from what is known before anything is built, so `--plan` meets it as `prove` does, and ends as `no-runner`. So is a
+picked test whose inputs the folder does not hold: `--plan` names it as `prove` does and ends as `left-out` (rule
+4.9). [answer]
 
 9.5 `--plan` writes and creates nothing: no database, no folder, no tool link, no build. [r38]
 
@@ -1041,15 +1049,16 @@ write by Jin. The same holds for `proven` (rule 9.8). [answer]
 
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
 
-In the text report, a test answered from a stored result reads `answered <outcome> <test> (result <id>)`, and a test
-whose run saved a result names that result's id the same way, so the id can be given to `show` (rule 9.28). [answer]
+In the text report, a test answered from a stored result reads `answered <outcome> <test> (<reason>) (result <id>)`,
+the `(<reason>)` only when one was recorded (rule 4.24), and a test whose run saved a result names that result's id the
+same way, so the id can be given to `show` (rule 9.28). [answer]
 
 In `--json`, `tests` holds one row for each test the call answered from a stored result, ran, or left to run. A test
 that a receipt holds has no row: it is counted in `answered`. Other tools read this answer, so its counts keep these
 rules.
 - **A row** has `test`, `outcome`, `result_id`, `answered`, `disputed`, `seconds` and `why`, and may carry
-  `message`. A row for a test that ran in this call also has `reason`: its word (rule 4.24), or `null` where none was
-  recorded or the test was skipped.
+  `message`. A row for a test that ran in this call, or that a stored result answered, also has `reason`: its word
+  (rule 4.24), the same in both, or `null` where none was recorded or the test was skipped.
   - `why` is always present, `[]` when empty, and carries the run's why on fail and error rows. It holds short prose
     lines, one per entry, each saying what happened or what to do; never the test's output, which stays in `output`,
     bounded by rule 10.11. A pytest error row's why is the error's last line, bounded as rule 10.11 bounds a test's
@@ -1293,9 +1302,10 @@ and left, and the call exits 0; the record's code is never printed. `forget` pri
 of every record of that key it cannot read, newest first, joined by `; `: `<test>: a stored record cannot be read
 (<reason>; <reason>); nothing forgotten for it, and the next prove runs it.` [answer]
 
-When a key's newest record cannot be read, its older readable errors and disputes are cleared as any others: the
-key's answer is missing (rule 12.3), so it is neither refused nor answered from the older record. "Nothing forgotten
-for it" speaks of the record that cannot be read, which is left. [answer]
+When a key's answer is missing because a record Jin cannot read makes it so (rule 12.3), whether that record is the
+key's own newest, another key's newer record, or one with no readable key, the key's readable errors and disputes are
+cleared as any others: its answer is missing, so it is neither refused nor answered from the older record. "Nothing
+forgotten for it" speaks of the record that cannot be read, which is left. [answer]
 
 ### `show`
 
@@ -1726,7 +1736,8 @@ never absent.
   finds can decide why the root cannot be listed, and so the exit.
 - **A failed listing is kept only with the reads Jin saw it make.** A failed listing whose reads Jin did not see, or
   that ended in a tool fault (a tool that is not installed, a listing past its deadline), is used for its own call
-  and never kept. What made it fail can lie outside every file Jin could compare, so no file being the same shows that
+  and never kept. In its own call it outranks any listing Jin keeps for that root: the kept one never answers for a
+  root this call could not list. What made it fail can lie outside every file Jin could compare, so no file being the same shows that
   it still holds: kept, it would go on answering after the tool was installed.
   - **A Cargo build that fails is kept,** in `prove` and in listing. `init` builds Cargo untraced and keeps nothing.
     Jin traces Cargo's builds (rule 11.8), so it saw what the failed build read,
@@ -1784,7 +1795,14 @@ tests (rule 6.9), a test left out this way is never a test with no result, and n
 Jin never edits a repository, so where git tracks a root's `Cargo.lock`, every `cargo` call Jin makes for that root
 takes `--locked`. A lock file Cargo would have to change is the tool fault `lock-stale`, with the slower path
 `cargo update --workspace --manifest-path <root>/Cargo.toml`, then a commit of `<root>/Cargo.lock`, then the same
-command. [answer]
+command. A root's lock file that git tracks counts as tracked even when it is gone from the folder: Cargo would have to
+write it, so it is `lock-stale`. A lock file git does not track, or none, takes no `--locked`, except on
+`cargo metadata --no-deps`, which neither reads nor writes one. [answer]
+
+Jin runs `cargo` only at a root `jin.toml` lists, never in another folder of the repository. A program the repository
+builds that a test starts is built from a listed root whose dependency graph holds its package, whichever root that
+is. Where no listed root holds it, Jin does not build it: it is a program whose inputs nothing tells (rule 11.5),
+named once with `inputs not known`, and the call's exit does not change. [answer]
 
 11.8 Under Cargo, a file that a step of the build reads in the build folder is attributed to the unit of the build
 that made it, and the reader takes in that unit's inputs (rule 4.13). That holds for the output folder of another
@@ -1883,7 +1901,10 @@ build starts from what an earlier build of the repository at the same base alrea
   package from a registry or a git source, which Jin never traces (rule 11.8), is compiled through the rustc wrapper
   the caller set (`RUSTC_WRAPPER` or `CARGO_BUILD_RUSTC_WRAPPER`), such as sccache, when the caller set one. A
   compiler cache answers a compile without running the compiler, so the repository's own packages never go through
-  one: a compile that does not run reads nothing Jin could see.
+  one: a compile that does not run reads nothing Jin could see. Cargo passes a workspace member's compile through the
+  caller's wrapper too, so Jin makes itself Cargo's rustc wrapper and routes each compile: one whose crate's root
+  source file lies in the repository, and Cargo's questions to the compiler, run the compiler itself; any other goes
+  to the caller's wrapper, or to the compiler when the caller set none.
 - **A working folder for each run.** Each run builds each Cargo workspace and each Swift package (rule 11.7) in a test
   build folder of its own, its working folder. No two runs share one, so no run waits for another's build. Under
   Cargo it lies in the repository's folder of the state folder (rule 12.1). Under SwiftPM it is `.git/ccjin/<run>` of
@@ -2280,7 +2301,7 @@ The tool faults, by their reason word:
 | `unknown-level` | A verb given a level (`--level`, or `new-test`'s level) that `levels` does not list. A test file that declares such a level is not this: it runs at every level and is named (rule 3.6) | A listed level, or the word added to `levels` | 9.23, 3.6 |
 | `no-zone` | `new-test` with a zone level on a path in no zone | A path inside a zone, or the path added to a zone | 9.23 |
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
-| `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet <rev>^{commit}` exits 1, printing nothing), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
+| `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet --end-of-options <rev>^{commit}` exits 1, printing nothing; so a revision that starts with `-` is asked as a revision, never read as an option), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
