@@ -3,7 +3,7 @@ use crate::{Ran, Report};
 use cjin_cases::{TestCase, TestKind};
 
 macro_rules! fault_order_cases {
-    ($($name:ident: ($exit:expr, $stop:expr, $expected:expr)),+ $(,)?) => {
+    ($($name:ident: ($exit:expr, $stop:expr, $json_stop:tt, $json_work:tt, $expected:expr)),+ $(,)?) => {
         $(#[test]
         fn $name() {
             let mut report = Report { exit: $exit, stop_line: $stop.map(String::from), ..Report::default() };
@@ -11,22 +11,47 @@ macro_rules! fault_order_cases {
             report.add_fault(cjin_cases::ToolFault::new("usage", "cjin prove --level zut"));
             assert_eq!(report.text().lines().collect::<Vec<_>>(), $expected);
             let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
-            assert_eq!(json.get("stop_line"), Some(&serde_json::json!($stop)));
+            assert_eq!(json.get("stop_line"), Some(&serde_json::json!($json_stop)));
+            assert_eq!(json.get("work_stopped"), Some(&serde_json::json!($json_work)));
         })+
     };
 }
 
+const UNLISTABLE: &str = "zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (x). Fix what stopped it, then prove.";
+
 fault_order_cases! {
-    exit_one_with_stop: (1, Some("build failed: x"), [
+    exit_one_with_stop: (1, Some("build failed: x"), "build failed: x", null, [
         "tool fault: git; slower path: run git",
         "tool fault: usage; slower path: cjin prove --level zut",
         "0 tests: 0 answered, 0 ran, 0 remaining. exit 1",
         "build failed: x",
     ]),
-    exit_one_without_stop: (1, None::<&str>, [
+    exit_one_with_unlistable_root: (1, Some(UNLISTABLE), UNLISTABLE, null, [
         "tool fault: git; slower path: run git",
         "tool fault: usage; slower path: cjin prove --level zut",
         "0 tests: 0 answered, 0 ran, 0 remaining. exit 1",
+        UNLISTABLE,
+    ]),
+    exit_five_with_stop: (5, Some("Jin was told to stop; 0 runs ended."), null, "Jin was told to stop; 0 runs ended.", [
+        "tool fault: git; slower path: run git",
+        "tool fault: usage; slower path: cjin prove --level zut",
+        "0 tests: 0 answered, 0 ran, 0 remaining. exit 5",
+        "Jin was told to stop; 0 runs ended.",
+    ]),
+    exit_five_without_stop: (5, None::<&str>, null, null, [
+        "tool fault: git; slower path: run git",
+        "tool fault: usage; slower path: cjin prove --level zut",
+        "0 tests: 0 answered, 0 ran, 0 remaining. exit 5",
+    ]),
+    exit_four_with_stop: (4, Some("stop"), null, null, [
+        "0 tests: 0 answered, 0 ran, 0 remaining. exit 4",
+        "tool fault: usage; slower path: cjin prove --level zut",
+        "tool fault: git; slower path: run git",
+    ]),
+    exit_zero_with_stop: (0, Some("stop"), null, null, [
+        "0 tests: 0 answered, 0 ran, 0 remaining. exit 0",
+        "tool fault: usage; slower path: cjin prove --level zut",
+        "tool fault: git; slower path: run git",
     ]),
 }
 

@@ -49,4 +49,10 @@ fn current_failed_listings_block_only_overlapping_nodes() {
         let actual = unlistable_nodes(&store, &states, left_out, &empty, &runners, [id], &overlaps, &empty).unwrap();
         assert_eq!(actual, expected, "{id} {source} cleared={cleared} left_out={left_out:?}");
     }
+    let store = Memory::default();
+    remember_listing(&store, &states, "py:a", Some(&"x".repeat(20_000))).unwrap();
+    let actual = unlistable_nodes(&store, &states, &empty, &empty, &runners, [ROOT], &overlaps, &empty).unwrap();
+    assert_eq!(actual[ROOT], vec![("py:a".into(), format!(
+        "0 earlier lines (3,616 bytes) not shown\n{}", "x".repeat(16_384)
+    ))]);
 }

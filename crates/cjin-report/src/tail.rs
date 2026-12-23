@@ -3,10 +3,10 @@ use cjin_cases::ToolFault;
 
 impl Report {
     pub(crate) fn tail(&self, summary: String) -> Vec<String> {
-        let ending = std::iter::once(summary).chain(self.stop_line.iter().cloned());
-        if self.exit == 1 {
-            return self.faults.iter().map(ToolFault::line).chain(ending).collect();
+        let summary = std::iter::once(summary);
+        if matches!(self.exit, 1 | 5) {
+            return self.faults.iter().map(ToolFault::line).chain(summary).chain(self.stop_line.iter().cloned()).collect();
         }
-        ending.chain(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line)).collect()
+        summary.chain(self.faults.iter().skip(1).chain(self.faults.first()).map(ToolFault::line)).collect()
     }
 }

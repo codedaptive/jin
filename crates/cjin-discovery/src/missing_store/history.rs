@@ -1,8 +1,20 @@
 use super::MissingStore;
 use cjin_rows::Row;
-use cjin_store::{Faults, Finding, History, Invocation, PendingTests};
+use cjin_store::{Faults, Finding, History, Invocation, PendingTests, Prune, Pruned, Unusable};
+use std::sync::PoisonError;
 
 impl History for MissingStore<'_> {
+    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
+        if let Some((reason, _)) = &*self.unusable.lock().unwrap_or_else(PoisonError::into_inner) {
+            return Err(Unusable::new(reason).to_string());
+        }
+        self.inner.prune_after_stop(prune)
+    }
+
+    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
+        self.inner.prune_all(prune)
+    }
+
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         Ok(self.read(|s| s.pending_of(tests)))
     }

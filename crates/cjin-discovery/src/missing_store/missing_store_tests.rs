@@ -1,5 +1,5 @@
 use super::MissingStore;
-use cjin_store::{CallerEnv, Deadline, ReadOnlyRefusal, Receipt, Receipts, Unusable};
+use cjin_store::{CallerEnv, Deadline, History, Prune, ReadOnlyRefusal, Receipt, Receipts, Unusable};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use store_memory::Memory;
@@ -32,6 +32,28 @@ digest_rows! {
     digest_read_unusable: Duration::ZERO, |memory, store,_save| {
         assert_eq!(store.config_digest_of_receipt("id"), Ok(None));
         assert!(store.unusable());
+    }
+}
+
+#[test]
+fn prune_preserves_required_failures() {
+    for marked in [true, false] {
+        let memory = Memory::default();
+        let store = MissingStore::new(&memory);
+        let prune = Prune { versions: vec![], live: None };
+        if marked {
+            store.read::<()>(|_| Err(Unusable::new("fault").into()));
+            let result = store.prune_after_stop(&prune);
+            assert!(result.is_err(), "marked: prune_after_stop must fail");
+            assert_eq!(Unusable::of(&result.unwrap_err()).map(|e| e.reason), Some("fault".into()), "marked");
+        } else {
+            assert_eq!(
+                store.prune_all(&prune),
+                Err("prune_all: git did not name the live folders and branches; nothing removed".into()),
+                "unmarked: prune_all must pass through the error",
+            );
+            assert!(!store.unusable(), "unmarked: prune_all must not latch");
+        }
     }
 }
 

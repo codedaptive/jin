@@ -10,7 +10,7 @@ impl Run<'_> {
         for (source, why) in sources {
             blocked.entry(id.to_owned()).or_insert_with(|| source.clone());
             let finding = unlistable_finding(id, source, why);
-            if !report.findings.contains(&finding) {
+            if report.stop_line.as_ref() != Some(&finding) && !report.findings.contains(&finding) {
                 report.findings.push(finding);
             }
         }

@@ -3,7 +3,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 pub struct MissingStore<'a> {
-    inner: &'a (dyn Store + Sync),
+    pub(super) inner: &'a (dyn Store + Sync),
     pub(super) clock: Option<&'a (dyn Fn() -> Duration + Sync)>,
     pub(super) unusable: Mutex<Option<(String, Option<Duration>)>>,
     unread: Mutex<Option<String>>,

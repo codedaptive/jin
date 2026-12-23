@@ -22,7 +22,9 @@ fn proven_does_not_trust_a_receipt_over_a_stored_failure_it_left_out() {
     let (report, result) = repo.proven("zut", Some("a"));
     result.unwrap();
     assert_eq!(report.exit, 1, "proven trusted the partial receipt: {}", report.text());
-    assert!(report.findings.iter().any(|f| f.contains(&id("a/test_three.py")) && f.contains("stored fail")), "{}", report.text());
+    let stop = report.stop_line.as_deref().unwrap_or_else(|| panic!("{}", report.text()));
+    assert!(stop.contains(&id("a/test_three.py")) && stop.contains("stored fail"), "{}", report.text());
+    assert_eq!(report.text().lines().last(), Some(stop), "{}", report.text());
 }
 
 #[test]

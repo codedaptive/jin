@@ -1,4 +1,5 @@
-use super::{bound_message, result_id, CheckDeadline, Report};
+use super::{result_id, CheckDeadline, Report};
+use cjin_cases::bound_message;
 use super::{NotKept, NotKeptReason};
 use serde_json::{json, Value};
 
@@ -31,7 +32,8 @@ impl Report {
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
             "fault": self.faults.first().map(cjin_cases::ToolFault::json),
-            "stop_line": self.stop_line,
+            "stop_line": self.stop_line.as_deref().filter(|_| self.exit == 1),
+            "work_stopped": self.stop_line.as_deref().filter(|_| self.exit == 5),
             "check_deadline": self.check_deadline.as_ref().map(CheckDeadline::json),
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),

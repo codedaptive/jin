@@ -4,7 +4,10 @@ use std::collections::BTreeMap;
 mod and_more;
 #[cfg(test)]
 mod and_more_tests;
-pub use and_more::and_more;
+mod bound_message;
+#[cfg(test)]
+mod bound_message_tests;
+pub use self::{and_more::and_more, bound_message::bound_message};
 mod shown_reasons;
 #[cfg(test)]
 mod shown_reasons_tests;
@@ -23,14 +26,11 @@ mod tool_fault;
 #[cfg(test)]
 mod tool_fault_tests;
 mod zone_config;
-pub use duration::duration;
-pub use limits::Limits;
-pub use listing_settings::listing_settings;
-pub use normal_path::{normal_path, path_join, path_within};
-pub use test_module::is_test_module_file;
-pub use test_root::TestRoot;
-pub use tool_fault::ToolFault;
-pub use zone_config::ZoneConfig;
+pub use self::{
+    duration::duration, limits::Limits, listing_settings::listing_settings,
+    normal_path::{normal_path, path_join, path_within}, test_module::is_test_module_file,
+    test_root::TestRoot, tool_fault::ToolFault, zone_config::ZoneConfig,
+};
 
 /// A runner: `kind` is `pytest`, `cargo` or `swift`; `roots` are the folders it discovers tests in (for cargo, each a
 /// package; for swift, each a folder holding `Package.swift`); `program` is the interpreter for pytest (default

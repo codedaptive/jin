@@ -1,3 +1,4 @@
+// codechi:test zut
 mod merge_attempt {
     use crate::merge_attempt::merge_attempt;
     use cjin_cases::ToolFault;
@@ -27,6 +28,11 @@ mod merge_attempt {
             assert_eq!(report.refusal.as_deref(), Some(expected), "{wide:?}");
             assert_eq!(report.exit, 4, "{wide:?}");
         }
+        let met = Report { stop_line: Some("ran fail  0.01s py:t".into()), ..Report::default() };
+        let mut wide = Report { exit: 5, ..Report::default() };
+        merge_attempt(met, None, true, false, &mut wide);
+        assert_eq!(wide.exit, 1);
+        assert_eq!(wide.stop_line.as_deref(), Some("ran fail  0.01s py:t"));
         let mut fallback = Report::default();
         merge_attempt(Report { exit: 1, total_unknown: true, ..Report::default() }, None, true, true, &mut fallback);
         assert_eq!(fallback.exit, 1);
@@ -37,13 +43,16 @@ mod merge_attempt {
         let last = ToolFault::new("runner", "run manually");
         let timeout = ToolFault::new("listing-timeout", "a longer [limits] build");
         let lines = |start| (start..=60).map(|n| format!("line {n}")).collect::<Vec<_>>().join("\n");
-        for (error, wide_stop, expected) in [
-            ("1:build failed\nerror[E0425]: x", None, "build failed\nerror[E0425]: x"),
-            (format!("1:{}", lines(1)).as_str(), None, format!("10 earlier lines (71 bytes) not shown\n{}", lines(11)).as_str()),
-            ("1:build failed", Some("wide stop"), "wide stop"),
+        for (error, earlier, wide_stop, expected) in [
+            ("1:build failed\nerror[E0425]: x", None, None, "build failed\nerror[E0425]: x"),
+            (format!("1:{}", lines(1)).as_str(), None, None, format!("10 earlier lines (71 bytes) not shown\n{}", lines(11)).as_str()),
+            ("1:build failed", None, Some("wide stop"), "build failed"),
+            ("1:build failed", Some("ran fail  0.01s py:t"), None, "ran fail  0.01s py:t"),
+            ("1:build failed", None, Some("ran fail  0.01s py:t"), "build failed"),
         ] {
             let mut report = Report { exit: 5, stop_line: wide_stop.map(String::from), ..Report::default() };
-            merge_attempt(Report::default(), Some(error.into()), true, false, &mut report);
+            let met = Report { stop_line: earlier.map(String::from), ..Report::default() };
+            merge_attempt(met, Some(error.into()), true, false, &mut report);
             assert_eq!(report.exit, 1);
             assert!(report.faults.is_empty());
             assert!(report.findings.is_empty());

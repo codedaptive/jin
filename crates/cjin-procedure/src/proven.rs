@@ -61,21 +61,14 @@ fn check_receipts(
         for word in asked.iter() {
             bounded.at(id, word);
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
-            let mut why = match &receipt {
-                Some(receipt) => broken(world, receipt)?.or_else(|| {
-                    let left = crate::left_by::left_by(receipt, &now);
-                    (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))
-                }).map(|why| format!(": its receipt no longer holds ({why})")),
-                None => Some(" has no receipt for its code".to_string()),
-            };
-            if why.is_none() {
-                let changed = scope.changed.get(&(id.clone(), word.clone())).cloned().unwrap_or_default();
-                let failed = failing(world, &scope, id, word, &changed, &unsettled)?;
-                if let Some((test, outcome)) = failed.first() {
-                    let more = cjin_cases::and_more(&failed, 1).map_or_else(String::new, |m| format!(" {m}"));
-                    why = Some(format!(": {test}{more} has a stored {outcome} for the code now"));
+            let why = match check_one(world, &scope, id, word, receipt.as_ref(), &now, &unsettled) {
+                Ok(why) => why,
+                Err(error) if report.stop_line.is_some() => {
+                    crate::record_fault::record_fault(report, &error);
+                    continue;
                 }
-            }
+                Err(error) => return Err(error),
+            };
             let why = match (receipt, why) {
                 (Some(receipt), None) if receipt.complete => {
                     report.receipts.push(format!("{id} {word}: receipt {} holds (every test, {} tests).", &receipt.id()[..12], receipt.tests.len()));
@@ -90,14 +83,38 @@ fn check_receipts(
                 (_, why) => why.unwrap_or_default(),
             };
             missing += 1;
-            report.findings.push(format!("not proven: {id} {word}{why}. prove --level {word} proves it."));
+            let line = format!("not proven: {id} {word}{why}. prove --level {word} proves it.");
+            if report.stop_line.is_none() {
+                report.stop_line = Some(line);
+            } else {
+                report.findings.push(line);
+            }
         }
     }
     report.exit = i32::from(missing > 0 || !unlistable.is_empty());
     for line in unlistable {
-        if !report.findings.contains(&line) {
-            report.findings.push(line);
-        }
+        crate::listing_stop::listing_stop(report, line);
     }
     Ok(())
+}
+
+fn check_one(
+    world: &World, scope: &Scope, id: &str, word: &str, receipt: Option<&cjin_store::Receipt>,
+    now: &std::collections::BTreeMap<String, String>, unsettled: &std::collections::BTreeSet<String>,
+) -> Result<Option<String>, String> {
+    let Some(receipt) = receipt else {
+        return Ok(Some(" has no receipt for its code".into()));
+    };
+    if let Some(why) = broken(world, receipt)?.or_else(|| {
+        let left = crate::left_by::left_by(receipt, now);
+        (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))
+    }) {
+        return Ok(Some(format!(": its receipt no longer holds ({why})")));
+    }
+    let changed = scope.changed.get(&(id.to_owned(), word.to_owned())).cloned().unwrap_or_default();
+    let failed = failing(world, scope, id, word, &changed, unsettled)?;
+    Ok(failed.first().map(|(test, outcome)| {
+        let more = cjin_cases::and_more(&failed, 1).map_or_else(String::new, |m| format!(" {m}"));
+        format!(": {test}{more} has a stored {outcome} for the code now")
+    }))
 }

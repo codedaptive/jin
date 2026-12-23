@@ -55,8 +55,11 @@ impl Run<'_> {
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         report.findings.extend(stored.foreign.iter().cloned());
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
+        let answered_before = report.answered.len();
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
-        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report)?;
+        let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report);
+        report.first_stop(answered_before, ran);
+        let read = read?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
             for ran in &report.ran[ran..] {

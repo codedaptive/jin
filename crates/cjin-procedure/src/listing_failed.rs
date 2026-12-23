@@ -32,7 +32,7 @@ pub(crate) fn listing_failed(
         }
         let cleared = notes[n + 1..].iter().any(|(other, _, why)| why.is_empty() && path_within(path_of(other), path_of(at)));
         if !cleared {
-            return Ok(Some(why.to_string()));
+            return Ok(Some(cjin_cases::bound_message(why)));
         }
     }
     Ok(None)

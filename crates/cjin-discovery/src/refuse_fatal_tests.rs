@@ -1,0 +1,72 @@
+// codechi:test zit
+use crate::Refused;
+use cjin_rows::{Row, ABSENT, WT};
+use cjin_store::{Inventories, Observations, SavedRun};
+use store_memory::Memory;
+
+#[test]
+fn refuse_fatal_rows() {
+    let diagnosis = (1..=60).map(|n| format!("l{n}")).collect::<Vec<_>>().join("\n");
+    let bounded = "10 earlier lines (31 bytes) not shown\n\
+        l11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20\n\
+        l21\nl22\nl23\nl24\nl25\nl26\nl27\nl28\nl29\nl30\n\
+        l31\nl32\nl33\nl34\nl35\nl36\nl37\nl38\nl39\nl40\n\
+        l41\nl42\nl43\nl44\nl45\nl46\nl47\nl48\nl49\nl50\n\
+        l51\nl52\nl53\nl54\nl55\nl56\nl57\nl58\nl59\nl60";
+    let fault = "tool fault: tool-missing; slower path: install it";
+    let rows = [
+        ("unnamed 3:", format!("3:{diagnosis}")),
+        ("plain", diagnosis.clone()),
+        ("unnamed 4:", format!("4:{diagnosis}")),
+        ("build", format!("1:{diagnosis}")),
+        ("build_gone", format!("1:{diagnosis}")),
+        ("fault", format!("4:{diagnosis}\n{fault}")),
+    ];
+    let mut failures = Vec::new();
+    for (name, error) in rows {
+        let db = Memory::default();
+        let source = if name == "build_gone" { "r:p" } else { "py:a" };
+        if name == "build_gone" {
+            let rows = [Row::new(WT, "p/a.py", "old")];
+            db.save_inventory(source, "k", &rows, &["r:t".into()], &[]).unwrap();
+            db.save_run(&SavedRun {
+                test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+                output: "", caller: "test", group: None,
+            }).unwrap();
+        }
+        let mut refused = Refused::default();
+        if let Err(error) = refused.refuse_fatal(source.into(), error, &db, &|_| ABSENT.into()) {
+            failures.push(format!("{name}: returned error {error}"));
+            continue;
+        }
+        let checks = match name {
+            "unnamed 3:" | "plain" | "unnamed 4:" => vec![
+                ("messages", refused.messages == [format!("py:a: {bounded}")]),
+                ("whole", refused.whole == [format!("py:a: {diagnosis}")]),
+                ("fatal", refused.fatal == Some(format!("1:{bounded}"))),
+                ("faulted", refused.faulted.is_empty()),
+            ],
+            "build" => vec![
+                ("messages", refused.messages == [format!("py:a: 1:{bounded}")]),
+                ("whole", refused.whole == [format!("py:a: 1:{diagnosis}")]),
+                ("fatal", refused.fatal == Some(format!("1:{bounded}"))),
+            ],
+            "build_gone" => vec![
+                ("fatal", refused.fatal == Some(format!(
+                    "1:11 earlier lines (118 bytes) not shown\n{}", bounded.split_once('\n').unwrap().1
+                ))),
+            ],
+            "fault" => vec![
+                ("faulted", refused.faulted == [("py:a".into(), format!("{bounded}\n{fault}"))]),
+                ("messages", refused.messages.is_empty()),
+            ],
+            _ => unreachable!(),
+        };
+        for (field, passed) in checks {
+            if !passed {
+                failures.push(format!("{name}: {field} did not match; refused={refused:?}"));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

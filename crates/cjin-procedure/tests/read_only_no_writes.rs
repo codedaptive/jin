@@ -110,9 +110,10 @@ fn proven_preserves_the_answer_without_writing(state: State, exit: i32) {
         assert_eq!(report.exit, exit, "{state:?}: {}", report.text());
         if state == State::Partial {
             let receipt = before.as_ref().unwrap();
-            let line = format!("finding: not proven: zone:a zut: its receipt {} is partial: it holds 1 tests; the rest are not proven. prove --level zut proves it.", &receipt.id()[..12]);
+            let line = format!("not proven: zone:a zut: its receipt {} is partial: it holds 1 tests; the rest are not proven. prove --level zut proves it.", &receipt.id()[..12]);
             assert_eq!(receipt.tests.len(), 1, "{}", report.text());
-            assert!(report.text().lines().any(|l| l == line), "{line}\n{}", report.text());
+            assert_eq!(report.text().lines().last(), Some(line.as_str()), "{}", report.text());
+            assert!(report.text().lines().rev().nth(1).is_some_and(|l| l.ends_with("exit 1")), "{}", report.text());
         }
         let (ordinary, expected) = repo.proven("zut", Some("a"));
         assert_eq!(ordinary.exit, exit, "{state:?}: {}", ordinary.text());

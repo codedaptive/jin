@@ -14,19 +14,30 @@ mod add_slower_path_tests;
 mod slower_reason_tool_tests;
 #[cfg(test)]
 mod slower_reason_word_tests;
-mod bound_message;
 mod check_deadline;
 mod feedback;
 mod full_set;
 pub use feedback::Feedback;
 pub use check_deadline::CheckDeadline;
 pub use full_set::full_set;
-pub use bound_message::bound_message;
+use cjin_cases::bound_message;
 mod json;
 mod not_kept;
 mod tail;
 mod not_kept_reason;
 mod ran;
+mod ran_line;
+mod answer_line;
+#[cfg(test)]
+mod answer_line_tests;
+mod first_stop;
+mod failed;
+#[cfg(test)]
+mod failed_tests;
+#[cfg(test)]
+mod ran_line_tests;
+#[cfg(test)]
+mod first_stop_tests;
 mod run_why;
 pub use not_kept::NotKept;
 pub use not_kept_reason::NotKeptReason;
@@ -89,8 +100,7 @@ fn result_id(id: &str) -> Option<&str> {
 
 impl Answer {
     fn append_text(&self, case: &TestCase, lines: &mut Vec<String>) {
-        let suffix = result_id(&self.result_id).map_or_else(String::new, |id| format!(" (result {id})"));
-        lines.push(format!("answered {} {}{suffix}", self.outcome, case.id));
+        lines.push(self.line(case));
         if self.outcome != "pass" {
             lines.extend(bound_message(self.message.trim()).lines().map(|l| format!("    {l}")));
         }
@@ -102,13 +112,7 @@ impl Report {
         let mut lines: Vec<String> = self.size.iter().cloned().collect();
         let skipped = self.skipped();
         for r in self.ran.iter().filter(|r| r.outcome != "skipped") {
-            lines.push(format!(
-                "ran {:<5} {:.2}s {}{}",
-                r.outcome,
-                r.seconds,
-                r.case.id,
-                run_why::run_why(&r.why_error).map_or_else(String::new, |why| format!(" ({why})"))
-            ));
+            lines.push(r.line());
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }

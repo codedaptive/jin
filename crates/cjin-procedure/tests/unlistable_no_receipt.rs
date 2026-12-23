@@ -101,6 +101,8 @@ fn a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
     assert!(report.text().contains("stopped"), "{}", report.text());
     assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ") && line.contains(" holds")), "{}", report.text());
     assert_eq!(report.held, 0, "{}", report.text());
+    assert_eq!(report.stop_line, None, "{}", report.text());
+    assert!(report.findings.iter().any(|f| f.starts_with("zone:a: its tests cannot be known: the last listing of py:a failed")), "{}", report.text());
 }
 
 #[test]

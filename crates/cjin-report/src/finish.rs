@@ -2,8 +2,8 @@ use super::Report;
 
 pub fn exit_code(report: &Report) -> i32 {
     if report.disputed_receipt
-        || report.ran.iter().any(|r| !matches!(r.outcome.as_str(), "pass" | "skipped"))
-        || report.answered.iter().any(|(_, a)| !matches!(a.outcome.as_str(), "pass" | "skipped"))
+        || report.ran.iter().any(|r| crate::failed::failed(&r.outcome))
+        || report.answered.iter().any(|(_, a)| crate::failed::failed(&a.outcome))
     {
         1
     } else if !report.faults.is_empty() || report.refusal.is_some() {

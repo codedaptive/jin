@@ -19,10 +19,11 @@ fn stop_ending_distinguishes_stops_from_unreadiness() {
         let mut report = Report::default();
         report.not_run.push("old".into());
         assert_eq!(stop_ending(reason, &mut report), expected.is_some(), "{reason}");
-        if let Some(message) = expected {
+        assert_eq!(report.stop_line.as_deref(), expected, "{reason}");
+        if expected.is_some() {
             assert_eq!(report.exit, 5, "{reason}");
             assert!(report.total_unknown, "{reason}");
-            assert_eq!(report.not_run, [message], "{reason}");
+            assert!(report.not_run.is_empty(), "{reason}");
         } else {
             assert_eq!(report.not_run, ["old"], "{reason}");
         }

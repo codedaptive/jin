@@ -54,16 +54,27 @@ fn own_folder_reason_counts_direct_and_nested_changes_together() {
     assert_eq!(reasons, ["it is built from the files of a/data, and 2 changed files lie under it"]);
 }
 
-fn root_folder_reason(files: &[&str], listing_changed: bool, expected: &[&str]) {
+enum Change {
+    Edit,
+    Add,
+    RecordedRead,
+}
+
+fn root_folder_reason(change: Change, files: &[&str], listing_changed: bool, expected: &[&str]) {
     let mut repo = Repo::new();
     let test = "py:top/test_all.py::test_all";
     repo.listing_rows = true;
     repo.built_lists.insert(test.into(), vec![".".into()]);
     repo.ignored_files.push(".".into());
     repo.edit(".", "1");
-    for file in files {
-        repo.states.insert((*file).into(), "1".into());
-        repo.base.insert((*file).into(), "1".into());
+    if matches!(change, Change::RecordedRead) {
+        repo.reads.insert(test.into(), vec!["a/x.rs".into()]);
+    }
+    if !matches!(change, Change::Add) {
+        for file in files {
+            repo.states.insert((*file).into(), "1".into());
+            repo.base.insert((*file).into(), "1".into());
+        }
     }
     let (first, proved) = repo.prove("rit", None, false, true);
     assert!(proved.is_ok(), "{proved:?} {}", first.text());
@@ -78,29 +89,37 @@ fn root_folder_reason(files: &[&str], listing_changed: bool, expected: &[&str]) 
     let (report, proved) = repo.prove("rit", None, false, false);
     assert!(proved.is_ok(), "{proved:?} {}", report.text());
     let runs: Vec<_> = report.ran.iter().filter(|run| run.case.id == test).collect();
-    let reasons: Vec<&str> = runs.iter().flat_map(|run| run.why.iter().map(String::as_str))
+    assert_eq!(runs.len(), 1, "{}", report.text());
+    if !matches!(change, Change::Edit) {
+        assert_eq!(runs[0].why, expected, "{}", report.text());
+        return;
+    }
+    let reasons: Vec<&str> = runs[0].why.iter().map(String::as_str)
         .filter(|why| why.starts_with("it is built from the files of .,")).collect();
     assert_eq!(reasons, expected, "{}", report.text());
-    assert_eq!(runs.len(), 1, "{}", report.text());
     if !listing_changed {
         assert_eq!(runs[0].why, ["reaches zone:a, which changed"], "{}", report.text());
     }
 }
 
 macro_rules! root_folder_cases {
-    ($( $name:ident: ($files:expr, $changed:expr, $expected:expr) ),+ $(,)?) => {
+    ($( $name:ident: ($change:ident, $files:expr, $changed:expr, $expected:expr) ),+ $(,)?) => {
         $(#[test]
         fn $name() {
-            root_folder_reason($files, $changed, $expected);
+            root_folder_reason(Change::$change, $files, $changed, $expected);
         })+
     };
 }
 
 root_folder_cases! {
-    root_and_nested_listing_changed: (&["Cargo.toml", "a/x.rs"], true,
+    root_and_nested_listing_changed: (Edit, &["Cargo.toml", "a/x.rs"], true,
         &["it is built from the files of ., and 2 changed files lie under it"]),
-    root_and_nested_listing_unchanged: (&["Cargo.toml", "a/x.rs"], false, &[]),
-    nested_only_listing_changed: (&["a/x.rs", "a/sub/y.rs"], true,
+    root_and_nested_listing_unchanged: (Edit, &["Cargo.toml", "a/x.rs"], false, &[]),
+    nested_only_listing_changed: (Edit, &["a/x.rs", "a/sub/y.rs"], true,
         &["it is built from the files of ., and 2 changed files lie under it"]),
-    nested_only_listing_unchanged: (&["a/x.rs", "a/sub/y.rs"], false, &[]),
+    nested_only_listing_unchanged: (Edit, &["a/x.rs", "a/sub/y.rs"], false, &[]),
+    nested_add_new_top_folder: (Add, &["c/new.rs"], true,
+        &["it is built from the files of ., and 1 changed file lies under it"]),
+    nested_recorded_read_listing_unchanged: (RecordedRead, &["a/x.rs"], false,
+        &["reaches zone:a, which changed", "an earlier run read a/x.rs"]),
 }

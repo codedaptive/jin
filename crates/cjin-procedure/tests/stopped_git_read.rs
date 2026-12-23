@@ -9,8 +9,6 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         ("stop alone", "", 5, None, vec!["py:b"]),
         ("fault before stop", "faulting", 4, Some("py:a: a listing was stopped at the 360 s deadline, with every process it started.\n\
             tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"]),
-        ("fatal before stop", "broken", 4, Some("a does not compile\n\
-            tool fault: internal; slower path: the tests run by their own tool, without Jin"), vec!["py:a", "py:b"]),
         ("pending before stop", "failing", 5, None, vec!["py:a", "py:b"]),
     ] {
         let mut repo = Repo::new();
@@ -21,7 +19,6 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         }
         match earlier {
             "faulting" => repo.faulting.push("py:a".into()),
-            "broken" => repo.broken.push("py:a".into()),
             "failing" => repo.failing.push("py:a".into()),
             _ => {}
         }
@@ -41,6 +38,16 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
             assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["py:a/test_old.py::test_old"], "{name}");
         }
     }
+    let mut repo = Repo::new();
+    repo.broken.push("py:a".into());
+    repo.stopping.push("py:b".into());
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    let (report, proved) = repo.prove("zut", None, false, false);
+    assert_eq!(proved.unwrap_err(), "1:a does not compile");
+    assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b"]);
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a does not compile").count(), 1);
+
     let test = stand_ins::id("a/test_old.py");
     let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
     let mut repo = Repo::new();

@@ -404,7 +404,7 @@ fn proven_keeps_the_receipts_it_checked() {
     result.unwrap();
     assert!(report.receipts.iter().any(|line| line.starts_with("zone:a zut:")), "{}", report.text());
     assert!(!report.receipts.iter().any(|line| line.starts_with("zone:b zut:")), "{}", report.text());
-    assert!(report.findings.iter().any(|line| line.contains("not proven: zone:b zut")), "{}", report.text());
+    assert!(report.stop_line.as_deref().is_some_and(|line| line.starts_with("not proven: zone:b zut")), "{}", report.text());
     let deadline = report.check_deadline.as_ref().unwrap();
     assert_eq!((&*deadline.node, &*deadline.level), ("zone:b", "zut"));
     assert!(!deadline.line().contains("run fresh"));

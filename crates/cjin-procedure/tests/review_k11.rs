@@ -15,8 +15,8 @@ fn a_completeness_carried_over_is_rechecked_against_the_listing() {
     let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
     assert_eq!(receipt.tests.len(), 2, "{receipt:?}");
     let (again, _) = repo.proven("zut", Some("a"));
-    let line = format!("finding: not proven: zone:a zut: its receipt {} is partial: it holds 2 tests; the rest are not proven. prove --level zut proves it.", &receipt.id()[..12]);
-    assert!(again.text().lines().any(|l| l == line), "{line}\n{}", again.text());
+    let line = format!("not proven: zone:a zut: its receipt {} is partial: it holds 2 tests; the rest are not proven. prove --level zut proves it.", &receipt.id()[..12]);
+    assert_eq!(again.text().lines().last(), Some(line.as_str()), "{}", again.text());
     assert!(!again.receipts.iter().any(|r| r.starts_with("zone:a zut:")), "{}", again.text());
     assert_eq!(again.exit, 1, "{}", again.text());
 }

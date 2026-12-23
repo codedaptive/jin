@@ -117,4 +117,6 @@ impl History for Counting<'_> {
     record!(start_call(pid: u32, started_ms: i64) -> i64);
     record!(close_call(id: i64, holder: Option<&Holder>) -> ());
     record!(prune(request: &Prune) -> ());
+    record!(prune_all(prune: &Prune) -> Pruned);
+    record!(prune_after_stop(prune: &Prune) -> ());
 }

@@ -67,8 +67,6 @@ fn the_stored_failure_query_keeps_to_the_scope_with_the_repository_node() {
     assert!(asked.iter().any(|prefix| id("top/test_all.py").starts_with(prefix.as_str())), "{asked:?}");
 }
 
-/// Should fix: a total that is not known is never printed: with a listing that failed, the last line says the count of
-/// tests is not yet known, never a number.
 #[test]
 fn a_total_that_is_not_known_is_not_printed() {
     let mut repo = Repo::new();
@@ -76,6 +74,15 @@ fn a_total_that_is_not_known_is_not_printed() {
     repo.edit("a/src.py", "2");
     let (report, _) = repo.prove("zut", Some("a"), false, false);
     let text = report.text();
-    let summary = text.lines().rfind(|line| !line.starts_with("tool fault: ")).unwrap_or_default();
-    assert!(summary.starts_with("how many tests there are is not yet known:"), "{text}");
+    assert_eq!(report.exit, 1, "{text}");
+    let stop = report.stop_line.as_deref().expect("missing listing stop");
+    assert!(stop.contains("its tests cannot be known"), "{text}");
+    assert_eq!(text.lines().next_back(), Some(stop), "{text}");
+    let summary = text.lines().find(|line| line.starts_with("how many tests there are is not yet known:"))
+        .expect("missing unknown-total summary");
+    assert_eq!(text.lines().rev().nth(1), Some(summary), "{text}");
+    assert!(!summary.starts_with(|c: char| c.is_ascii_digit()), "{text}");
+    assert!(!text.lines().any(|line| {
+        line.split_once(" tests:").is_some_and(|(count, _)| !count.is_empty() && count.bytes().all(|b| b.is_ascii_digit()))
+    }), "{text}");
 }

@@ -2,6 +2,9 @@ mod absent_picks;
 mod answer_of;
 mod ask;
 mod block_listings;
+mod listing_stop;
+#[cfg(test)]
+mod listing_stop_tests;
 mod bounded_rows;
 mod bounded_rows_fired_at;
 #[cfg(test)]
@@ -111,9 +114,6 @@ mod ran_left_out_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
-mod record_broken_listings;
-#[cfg(test)]
-mod record_broken_listings_tests;
 mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
