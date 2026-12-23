@@ -75,7 +75,7 @@ run_integration() {
 
 run_validation() {
     [ -f "$root/tests/validation/main.rs" ] || { echo "test-one: $p has no validation target"; return 0; }
-    $cargo test --manifest-path "$root/Cargo.toml" --release --test validation $args
+    $cargo test --manifest-path "$root/Cargo.toml" --release --test validation $args $sep --test-threads=1
 }
 
 case "$rest" in

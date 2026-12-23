@@ -298,8 +298,8 @@ stat), and listing a folder. Each counts whether it succeeded or failed, and on 
 expected to find there: trying to list a left-out file is a read of that file. In the sparse folder a read of a
 left-out path fails, since nothing is on disk there, and it is still a read of that path. A left-out path is a
 left-out file, or a left-out folder: a folder that holds files git tracks, every one of them left out. A path git
-does not track is never left out, and neither is a folder that holds no file git tracks, so rule 11.8's absent path
-stays no input.
+does not track is never left out, and neither is a folder that holds no file git tracks. So a read under the build
+folder of a path that is not on disk and that git does not track stays no input (rule 11.8).
 
 - **Ting calling a left-out file stale changes nothing.** When Ting names such a file as stale or pending, that never
   makes Ting not ready for the run (rule 7.7), and Jin never asks Ting to catch up for it. A count of pending files
@@ -676,12 +676,14 @@ runners list no such tests.
 through its interface or around it. Ting's answers only make a run smaller. When Ting is not ready, a proof waits for
 it, then stops (rules 7.7 and 7.8). Jin reads a test file's `codechi:test` line, and finds where a listed test is
 declared, through the declaration library: a small library that Ting owns and Jin links, shared by both for that
-reading. Ting ships no such library yet, so the `codechi:test` line is read by Jin's own one reader until it does;
-nothing else in Jin reads that line. Beyond that line and those names, Jin parses no source code, and it builds and
+reading. Ting ships no such library yet, so the `codechi:test` line is read by Jin's own one reader until it does, and
+where a listed test is declared is asked of Ting; nothing else in Jin reads that line. Beyond that line and those names, Jin parses no source code, and it builds and
 keeps no graph or index of its own. [design, Bob, creator, answer]
 
 7.2 Declarations are read through the declaration library (rule 7.1), never through Ting's index, so Ting's state
-never changes which files declare which level. [r17, Bob, answer]
+never changes which files declare which level. This rule is about the level a file declares, its `codechi:test`
+line. Where a listed test is declared (rule 7.5) is asked of Ting until the declaration library ships, and a placement
+answer Ting cuts short is handled as rule 7.7 says. [r17, Bob, answer]
 
 7.3 Where code goes through the interface, the level above trusts the zone's receipt and reruns only when the
 interface changes. Where code goes around the interface, the receipt is not trusted for that connection: the test
@@ -706,6 +708,11 @@ test Jin cannot trace to a file is seen and its design reviewed; `init --undecla
 Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
 built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
 its target is not built from, such as a fixture, stays a recorded read. [r58, r81, Bob, answer]
+
+Under SwiftPM a test target's folder is the path SwiftPM reports for it (`swift package describe`), which is
+`Tests/<target>` only by default; Jin never takes a folder for a target by its name, as it never looks for a Cargo
+workspace itself (rule 11.7). A file belongs to the target, and folds to it, only when it lies under that folder.
+[answer]
 
 7.6 When the build tells which one file such a test is built from, the test belongs to that file: it takes that
 file's node and its declared level, and is listed, selected and run as a test of that file. This holds for Swift
@@ -763,8 +770,8 @@ Ting is not ready for this run when, after that wait:
 - a later question of the run fails, says one of those things, answers in plain text where Jin asked for JSON, or
   gets no answer within 60 seconds;
 - a later answer Ting cuts short cannot be made whole, except a placement question's (below). Jin asks it again, split by folder (each child folder asked on its
-  own), once, in Jin's Ting adapter, until every answer is whole; what still comes back cut short from that split is
-  final, and nothing asks it again; one still cut short for a single file, or not whole within the later questions'
+  own), once and one level deep, in Jin's Ting adapter; what still comes back cut short from that split is
+  final, and nothing asks it again, nor splits it further; one still cut short for a single file, or not whole within the later questions'
   60 seconds, makes Ting not ready. The split goes on past a part it cannot split, within the same 60 seconds, so the
   call names each unreadable path once (rule 4.25); a part the window did not reach is not named, and the call says
   its list may be partial;
@@ -817,8 +824,8 @@ run (rule 5.5).
   seconds altogether; one that cannot be opened, was written by a newer Jin, or failed stops at once. For Ting, Jin
   waits up to 300 seconds for Ting to be ready (rule 7.7). Neither wait goes past `--within` (rule 10.3).
 - **Then it stops, having run nothing.** If the store or Ting is still not ready, the call launches no test, writes
-  no result or receipt, and ends as a tool fault (exit 4) with the line `store not ready, nothing run: <reason>` or
-  `Ting not ready, nothing run: <reason>`. This holds for every way the store cannot be used, not only a slow one, and
+  no result or receipt, and ends as a tool fault (exit 4): the line `store not ready, nothing run: <reason>` or
+  `Ting not ready, nothing run: <reason>` names the cause, before the tool fault's last line (rule 13.1). This holds for every way the store cannot be used, not only a slow one, and
   for a Ting index that is incomplete. Its slower path is the same command once the store or Ting is ready. Jin
   decides this before it launches any test: every question the run needs from Ting is asked before the first launch,
   as the size line already needs (rule 9.3).
@@ -826,10 +833,15 @@ run (rule 5.5).
   reported. From then on nothing more is saved and no receipt is written. Results and receipts saved before the store
   failed stay saved (rule 12.2). A receipt rests only on its results (rule 4.7), so a receipt written before a later
   save failed, such as one of the call's history, is true and stands, and the report names it. A found failure still
-  exits 1 first (rule 9.1); otherwise the
-  call ends as the tool fault `store-not-ready` (exit 4) with the line `store not ready, results not kept: <reason>`.
-  When the bound or a signal ended the call and the save then fails, the call names that first and still ends as
-  `store-not-ready`, with `store not ready, results not kept: <reason>` last. The line that says the bound or a signal
+  exits 1 first (rule 9.1): the call ends on the line of its first stop, and `store not ready, results not kept:
+  <reason>`, a fault it met, is named before that line. A fault the call met before the failed save ends the call, as
+  the first fault met does (rules 9.1 and 13.1), and the failed save's line is named before it; the call still exits
+  4. Otherwise the call ends as the tool fault `store-not-ready` (exit 4): the line `store not ready, results not
+  kept: <reason>` names the cause, and the last line is the tool fault's line (rule 13.1). Any such line in the output
+  means the save failed, wherever it stands.
+  When the bound or a signal ended the call and the save then fails, the call names that first and, unless it met a
+  fault before, still ends as `store-not-ready`, with `store not ready, results not kept: <reason>` before the tool
+  fault's last line. The line that says the bound or a signal
   ended the call says what finished is saved only when the save succeeded; when it failed, it says what finished is
   not kept. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never silent.
 - **A store with no results yet is not one that cannot be used.** A first `prove` picks by the change as rule 6.7
@@ -1427,7 +1439,9 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   roots not listed, runs not started), before any fault lines, on exit 5 as on exit 4. When the cut left none, there
   is no such line. There is one such line per message. It names the work left once, in at most three kinds: tests
   left (their names, then their count), roots not listed, and runs not started (only when some run started; with
-  none, it says `0 test runs started`). [answer]
+  none, it says `0 test runs started`). The roots not listed are every root the bound left unlisted, by name, in the
+  order Jin lists roots: the one whose listing the bound cut and each it never reached. A root a failed build or a
+  tool fault left unlisted is not work the bound left: its own stop or fault line names it (rule 9.1). [answer]
 - **A bound that passes before the work starts.** When the bound passes before Jin starts the call's work, the call
   saved nothing, so it ends as `no-progress` (exit 4). Before `jin.toml` is read there is no work Jin can name, so
   there is no bound line. After it is read, the bound line names the roots the call would have walked, as roots not
@@ -1605,7 +1619,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | `prove`'s one wait for Ting to be ready | 300 seconds, never past `--within` (rules 7.7, 7.8) | The tool fault `ting-not-ready`, nothing run. |
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
 | A program's output after it has exited | 2 seconds (rule 10.12) | What was read is its whole output. |
-| A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. |
+| A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. Two calls are not this: when git does not name the live folders and branches, `prune` ends as `store-not-ready` and removes nothing (rule 9.29), and the prune a saving call makes prunes nothing and is never a fault (rule 12.5). |
 | Reading the store | 60 seconds altogether in a call, then one more window, up to 300 seconds altogether with the first (rules 7.8, 12.3) | The store is not ready for the rest of the call: the tool fault `store-not-ready` (rule 7.8). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
 | Checking stored results, receipts and listings against the folder before the first launch, a listing's walk of the folders under its root included (rule 11.6) | 60 seconds of checking altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing, for the rest of the call: its tests run fresh where they are picked, a test whose unchecked newest result is or may be a failure, error or dispute is picked (rule 6.7), no receipt answers from it (rule 12.3), and a listing not checked is made afresh. Nothing checks it later in the call; the next call checks it afresh. The run goes on. The output says once how many stored results the call had to check, how many were checked, the seconds of checking this deadline counted, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. Two readings are not part of this check and are never cut short by it: the declared `outside` files read as they are now (rule 8.2), since every check and every new result is compared against them, and a failed listing's look for gone files (rule 11.6), since it runs only after a listing failed and what it finds can decide the exit. |
@@ -1674,6 +1688,11 @@ repository. Each such file counts as a read the test made, under the rules for a
 state are passed over, rule 11.8). What else it reads, and what any process
 it starts reads, goes unobserved: no fault in the tracer, never named as one, and never a reason to hold its test.
 
+A program the repository builds is one whose file lies under a build folder: one that a build Jin ran for a listed
+root writes (rule 11.7), or build output as rule 11.8 names it (`target`, `.build`). Every other program a test starts
+is one the repository does not build. The test tool's own run, which Jin starts, is not a program a test starts: it
+is traced as this rule says.
+
 The same holds for a program the system protects from tracing. On macOS that is a program whose signature keeps the
 tracer out, so that it could be traced only by taking away that protection. Jin meets it in four forms:
 
@@ -1721,6 +1740,12 @@ This holds for every program Jin traces, the steps of a build included, and for 
   there. A later build that
   Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
   result covers what it covers as usual.
+  - A pytest run whose traced root process recorded no read of the test's own file is the same case: a trace that
+    missed that read has missed the run's reads. Its result is inputs not known and covers every file the repository
+    tracks, as above, and the run is named once as a fault in the tracer. When the tracer already names that root
+    `ReadLost`, that line names it and no second line does; the result is still inputs not known. A run whose root
+    did record its own file's read and lost others keeps the reads that were seen, as above. A root the tracer did
+    not see, such as a protected program, is not this case.
   - Such a result also carries every declared `outside` file, as an untraced run does (rule 8.5).
   - It also keeps the names in every folder of the repository. Those are found by the walk a listing keeps for the
     folders under its root (rule 11.6), with the same folders passed over. So a file or folder added anywhere makes
@@ -2059,7 +2084,9 @@ tracks (rule 11.5).
 
 A run during which a file it read or is built from changed is not kept: it may have read the file in one state and be
 stored against another. Its tests are left to run, and the next call runs them again, since what they read has
-changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21).
+changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21). A file passed over is
+not one the run read here: a lock or toolchain file git tracks is a pinned tool version (rule 11.8), so an edit to it
+while the run runs is no change, as an edit to it between calls is none (rule 4.16).
 
 A file the build tool made and writes again with the same bytes, in a build Jin ran for this run, and that nothing
 else wrote, has not changed: Cargo on macOS copies each build script's program afresh on every call. A write by
@@ -2233,10 +2260,16 @@ every record of inputs that no kept result still uses.
   cannot give it is damaged, and that result is missing (rule 12.3).
   - **When.** Cargo and Swift ask their version question from the root before any build of that root, in any call:
     a listing's build and `init`'s build included. The question is also the check that the tool is there (below).
-    A call that builds nothing for a root asks nothing for it. One answer serves the root for the whole call: Cargo's
-    `rustc -vV` gives both the versions and the host platform, and is never asked twice. pytest's versions are those
-    Jin records from inside each pytest run; pytest's header is not used, since a quiet run prints none.
-  - **Saving.** They are saved with each result the runner saves for that root, and only in a call that saves one.
+    A call that builds nothing for a root asks nothing for it, with one exception: a call that learns a Cargo root's
+    packages for its host (`cargo metadata --filter-platform`) asks `rustc -vV` from that root for the host, building
+    nothing. One answer serves the root for the whole call: Cargo's `rustc -vV` gives both the versions and the host
+    platform, and is never asked twice, so when the root builds later in the call that answer is its version question.
+    pytest's versions are those Jin records from inside each pytest run; pytest's header is not used, since a quiet run
+    prints none.
+  - **Saving.** They are saved with each result the runner saves for that root, and only in a call that saves one. A
+    result's root here is the root whose build made it: a package Jin builds from another listed root is saved with
+    that root's versions, since that root chose the toolchain. A root's results, for the removal below, are those saved
+    with its versions.
   - **No answer.** When a tool cannot be started or cannot answer at all, as when a toolchain shim names a toolchain
     that is not installed, that is `tool-failed` for that root (rule 13.1). It is never a failed build, and the build
     is not tried. An answer Jin cannot read versions from is never a fault: that call knows those versions only in
@@ -2265,7 +2298,12 @@ every record of inputs that no kept result still uses.
   - A folder is live while `git worktree list` names it and it is on disk. A commit is live while it is the tip of a
     local branch.
   - Jin asks git for these once, in the call that prunes. When git does not answer in time, that call prunes nothing,
-    and this is never a fault.
+    and this is never a fault. When the call is told to stop while it asks, git's call is among the runs it ended
+    and the call exits 5 (rule 10.10).
+  - **A saving call's prune that fails changes nothing else.** A saving call prunes only after its saves. When the
+    store refuses or fails that prune, the call says so in one line with the reason, and that is feedback (rule 13.2),
+    never a fault: what the call saved stands, its exit code is the one it had, and what the prune did not remove waits
+    for the next prune. Rule 7.8 is about saves, and none is lost here. `prune` itself is rule 9.29.
 - **A removal never gives a wrong answer.** A missing result only runs the test.
 - **What Jin keeps of the runners' listings** is bounded as results are: the listings on as many newest codes as
   results keep, and the one listing per root a live or open holder answered from or saved. A removed listing is a
@@ -2302,6 +2340,12 @@ it says nothing about the code, and a caller never treats it as a stop. [design,
 13.3 Output says only what is known, and only about this run. A count not yet known is printed as "not yet known",
 never as 0. Feedback about costly tests (slow, reading another zone, written inside a product file) names only tests
 selected in this run. [r68]
+
+Output says what a rule does. The reader of a line, a help text, a fault or a next step may have no spec at hand, so
+a rule's number never stands in for what the rule does (not `what rule 12.5 keeps` but `what the store must keep`).
+A line that already says the action or the consequence may cite the rule after it. No line uses a label of the
+team's process. The level words a `jin.toml` names (rule 2.6) are the repository's own words and are printed as
+written. [creator, answer]
 
 13.4 A test too deep gets the code slop warning, printed before any other feedback, one finding per test file:
 
@@ -2348,12 +2392,12 @@ The tool faults, by their reason word:
 | `lock-stale` | A tracked `Cargo.lock` that Cargo would have to change to build or list a root (`--locked` refused) | `cargo update --workspace --manifest-path <root>/Cargo.toml`, then commit the `Cargo.lock` of the root's workspace, then the same command | 11.7 |
 | `test-file-missing` | A test file Jin was to run was not there when it ran | The same command: the next listing drops a deleted file; if it repeats, report it | 6.8 |
 | `no-runner` | A changed Rust, Python or Swift file that no runner covers | A runner whose roots hold the file, or its folder added to a runner's `roots` | 11.9 |
-| `git` | A call to git that failed or passed its deadline | The same command once git answers | 10.13 |
+| `git` | A call to git that failed or passed its deadline. Not the question for the live folders and branches: in `prune` a failed answer is `store-not-ready` (rule 9.29), and in the prune a saving call makes it prunes nothing and is never a fault (rule 12.5) | The same command once git answers | 10.13 |
 | `output-blocked` | An answer that its reader did not take within the deadline: the reader keeps its end open and reads nothing | The same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again | 10.13 |
 | `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `prove` with an installed Ting not ready after its one wait, so nothing ran; or `init` with Ting not ready | The same command once Ting is ready; for `init`, or a `jin.toml` written by hand | 7.7, 7.8 |
-| `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first | 7.8, 12.3 |
+| `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first. For a store that is settling older results, `cjin prune` (rule 4.23) | 4.23, 7.8, 12.3 |
 | `left-out` | A picked test whose inputs the sparse folder does not hold, so its node is not proven, the output naming each root or path the folder lacks (4.9); or a changed test file the asked level cannot run (3.10) | Prove in a folder that holds it; or add its path to a zone, or declare a higher level | 4.9, 3.10 |
 | `no-ting` | `init` with Ting unable to answer at all | The command that makes Ting answer, or a `jin.toml` written by hand | 7.7 |
 | `listing-incomplete` | `init` with a runner's listing incomplete | The same command once the runner lists its tests whole, or the declarations written by hand | 9.13 |
@@ -2381,7 +2425,7 @@ The feedback, by the rule that makes it:
 | How many tests were skipped, and which | 4.23 |
 | A file the tool cannot collect, with what it printed; a listing that read a file git does not track | 11.6 |
 | `Ting cannot yet say whether <test> reaches <zone> through its interface` | 4.12 |
-| Each damaged record the store could not use, once, and why; its tests run fresh | 12.3 |
+| Each damaged record the store could not use, once, and why, and what that means for the call: in `prove`, its tests run fresh; in another verb, the record is missing as that verb says (`forget` names it and leaves it, rule 9.27; `show` names it missing, rule 9.28) | 12.3 |
 | A run not kept because a file it read or is built from changed while it ran: the file, and the tests left to run | 12.2 |
 | A change that reaches a zone's public interface | 5.3 |
 | A level with no tests holds | 5.8 |
@@ -2401,6 +2445,8 @@ The feedback, by the rule that makes it:
 | The size of the run before it starts | 9.3 |
 | A change taken against a default base for want of an upstream (the fork point from `develop`, else `HEAD`), and the option that names a base | 9.3 |
 | A slow test | 10.6 |
+| A test, or a file, unusually slow compared with its peers: its time, the peer median and the ratio | 13.7 |
+| A saving call's prune the store refused or failed, with the reason, once | 12.5 |
 | Why a call under `--within` made no progress | 10.5 |
 | A program's output held open after it exited: not read past 2 seconds; the program and the process that held it | 10.12 |
 | A tool that builds all its test targets | 11.4 |
@@ -2457,6 +2503,25 @@ and the elapsed time. It prints another at each doubling of that time, while the
 Slow feedback names a test only when its own time was measured. A share of a file's time names the file.
 
 Progress lines change no limit, result or exit code. [Bob]
+
+13.7 A test unusually slow compared with its peers gets one feedback line. It is advice only: it changes no verdict,
+receipt, limit or exit code (rule 13.2). It surfaces an outlier among the tests beside it; it does not measure how
+complex a test is, and its figures may be revised as evidence comes in.
+
+- **The rule.** A test is unusually slow compared with its peers when its time measured in this call is at least 5
+  seconds and at least 10 times the median of the times measured in this call for the other tests of its file, and at
+  least four tests of that file, it included, were measured in this call. The median of an even count is the mean of
+  its two middle times.
+- **When only a file's time is known.** The same rule applies to the files of one root: a file whose time measured in
+  this call is at least 5 seconds and at least 10 times the median of the other files of that root measured in this
+  call, with at least four files measured, it included. The line names the file (rule 13.6).
+- **The line.** `<test> is unusually slow compared with its peers: <time>, peer median <time>, <ratio> times`. When the
+  peer median is 0, the ratio is not defined and the line ends after the median.
+- **What it never uses.** No Ting, no load of the machine (rule 10.8), no stored duration and no time on its own: a
+  test that is slow but not slow beside its peers gets no line. A test past its own limit is rule 10.6's slow test,
+  not this one.
+
+[Bob]
 
 ## 14. What was removed from earlier versions
 
