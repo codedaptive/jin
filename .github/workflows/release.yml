@@ -22,7 +22,6 @@ on:
         options:
           - all
           - macos-arm64
-          - macos-x86_64
           - linux-x86_64
           - linux-arm64
           - windows-x64
@@ -42,8 +41,6 @@ jobs:
         include:
           - arch: arm64
             target: aarch64-apple-darwin
-          - arch: x86_64
-            target: x86_64-apple-darwin
     uses: ./.github/workflows/release-build.yml
     with:
       platform: macos

@@ -33,6 +33,10 @@ case "$arch" in
   x86_64|amd64)  arch="x86_64" ;;
   *) echo "cjin: unsupported architecture '$arch'." >&2; exit 1 ;;
 esac
+if [ "$os" = "macos" ] && [ "$arch" = "x86_64" ]; then
+  echo "cjin: Intel Macs are not supported; cjin for macOS runs on Apple Silicon (arm64) only." >&2
+  exit 1
+fi
 target="${os}-${arch}"
 
 sha256_file() {

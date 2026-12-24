@@ -930,7 +930,10 @@ a folder above it on its own path is listed by its name, with nothing under it. 
 
 A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
 for a path under the caller's own home folder: the one Jin was started with, never the scratch home a test runs with
-(rule 8.6). A test does not see the caller's home folder. A test that reads a file there is told where by an absolute
+(rule 8.6). When Jin was started with no home folder (`HOME` unset, empty, or not an absolute path), a `~/` path
+cannot be resolved, and Jin never guesses one, since a wrong home folder would make it hash the wrong bytes: a verb
+that needs the declared `outside` paths ends as the tool fault `no-home` (rule 13.1), naming the entry. A test does
+not see the caller's home folder. A test that reads a file there is told where by an absolute
 path or by a variable the repository names under `caller_env`, and the file is declared under `outside` so its bytes
 count. Jin never gives a test the caller's home folder: everything under it would then be an input nobody declared,
 and rule 8.1 says such a file never counts, so a result could hold while what the test read had changed. [answer]
@@ -2447,6 +2450,7 @@ The tool faults, by their reason word:
 | `no-zone` | `new-test` with a zone level on a path in no zone | A path inside a zone, or the path added to a zone | 9.23 |
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
 | `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet --end-of-options <rev>^{commit}` exits 1, printing nothing; so a revision that starts with `-` is asked as a revision, never read as an option), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
+| `no-home` | A declared `outside` path starting `~/` when Jin was started with no home folder (`HOME` unset, empty, or not an absolute path), on a verb that needs the declared `outside` paths; the output names the entry | `HOME` set to your home folder, or the path written as an absolute path, then the same command | 8.4 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
@@ -2556,7 +2560,9 @@ complex a test is, and its figures may be revised as evidence comes in.
   this call is at least 5 seconds and at least 10 times the median of the other files of that root measured in this
   call, with at least four files measured, it included. The line names the file (rule 13.6). Only files measured as
   whole runs take part, as the one judged and as its peers: a file whose tests have times of their own in this call
-  is judged by the rule above, and its time is no peer here, since it is often one test run alone.
+  is judged by the rule above, and its time is no peer here, since it is often one test run alone. A file's root is
+  the root of its runner in `jin.toml` (`roots`, rule 2.8) whose folder holds the file; when roots nest, it is the
+  deepest of them. That holds for every runner, a pytest or Swift file included, and changes no stored id.
 - **The line.** `<test> is unusually slow compared with its peers: <time>, peer median <time>, <ratio> times`. When the
   peer median is 0, the ratio is not defined and the line ends after the median. The times are printed as the report
   prints durations, and the ratio to one decimal, rounded half up (`12.4 times`). Whether a test qualifies is decided
@@ -2606,3 +2612,18 @@ on every ending, an error included: the tests it launched and stopped and the fa
 attempt the proof made inside the call (a wide restart included). The program decides the bound line, work left and
 no progress (rules 10.5 and 10.10) from what the call did, never from how it ended alone, so a call that launched
 tests and then ended on an error still counts them. [answer]
+
+15.2 **The rows source (core) to the runners and the procedure.** What a result carries from declared `outside`
+folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
+
+- **The shared walk.** The declared `outside` files and folders it gives are the call's one walk, the same answer for
+  every result, until the source is told a build ran.
+- **A fresh look.** Asked for the folders as they are now, it looks at the disk again and gives that look to compare
+  with the shared walk, to see a change while a run ran. The look never replaces the shared walk.
+- **After a build.** Told that a build Jin ran has ended, it drops what that build may have rewritten, the shared
+  walk included, so its next answer is a fresh walk.
+- **A bound.** Given an instant, no walk it makes runs past it. A walk cut short gives no listing: what rests on it
+  reads as not checked, never as a whole listing and never as unchanged.
+- **A declaration it cannot resolve.** Setting up the source fails, naming the entry, when a declared `outside` entry
+  cannot be resolved, such as a `~/` path with no home folder (rule 8.4). The caller ends the call as the tool fault
+  that rule names. [answer]

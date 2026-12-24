@@ -37,7 +37,7 @@ from the repository's own `target/` or `.build/`. Nothing Jin records is written
 
 ## Install
 
-The current release is 2.0.15. Jin runs on macOS and Linux (arm64 and x86_64) and on Windows.
+The current release is 2.0.15. Jin runs on macOS on Apple Silicon (arm64), on Linux (arm64 and x86_64) and on Windows.
 
 Jin uses [Code Chi Ting](https://github.com/codedaptive/ting) 1.0.1 or later, with the repository indexed, to choose
 the tests a change needs. `cjin init` cannot draft a zone map without it. When Ting is missing, too old or not
