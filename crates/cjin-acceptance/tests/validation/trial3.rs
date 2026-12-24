@@ -3,6 +3,9 @@
 //! kind, with what rulings 83 to 85 say must happen instead.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
+use super::real_ting::real_ting;
+use super::stand_in::stand_in;
 use std::fs;
 use std::path::PathBuf;
 
@@ -13,10 +16,8 @@ fn raw(repo: &Repo, file: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// A pytest repository: `shop/cart.py` and `count` test files under `tests/` (each one test using it), declaring zut
-/// when `declared`, and a zone `shop` holding both folders.
 fn shop(count: usize, declared: bool) -> Repo {
-    let repo = Repo::new("[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n");
+    let repo = Repo::new(&format!("[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n", on_path("python3").display()));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "shop/__init__.py", "");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");
@@ -27,22 +28,12 @@ fn shop(count: usize, declared: bool) -> Repo {
     repo
 }
 
-/// A folder holding a `git` that logs each call it is given, one line each, then runs git; and the log.
 fn counting_git(repo: &Repo) -> (PathBuf, PathBuf) {
     let dir = repo.root.parent().unwrap().join("counting-git");
-    fs::create_dir_all(&dir).unwrap();
-    let log = dir.join("calls.log");
-    let real = String::from_utf8(std::process::Command::new("/bin/sh").args(["-c", "command -v git"]).output().unwrap().stdout).unwrap();
-    fs::write(dir.join("git"), format!("#!/bin/sh\necho \"$*\" >> '{}'\nexec '{}' \"$@\"\n", log.display(), real.trim())).unwrap();
-    #[cfg(unix)]
-    use std::os::unix::fs::PermissionsExt;
-    #[cfg(unix)]
-    fs::set_permissions(dir.join("git"), fs::Permissions::from_mode(0o755)).unwrap();
+    let (_, log) = stand_in(&dir, "git", &on_path("git"), false);
     (dir, log)
 }
 
-/// Item 3 (ruling 83): with the default base before the declaration commit, the ruling-75 check reads the earlier
-/// bytes of the test files that differ in one git process, not one per file, and the plan selects nothing.
 #[test]
 fn item_3_the_declaration_check_reads_the_changed_test_files_in_one_batch() {
     let repo = shop(12, false);
@@ -57,7 +48,8 @@ fn item_3_the_declaration_check_reads_the_changed_test_files_in_one_batch() {
     repo.commit();
     repo.index();
     let (dir, log) = counting_git(&repo);
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&inherited))).unwrap();
     let plan = checked(repo.cjin(&["prove", "--level", "zut", "--plan"]).env("PATH", path).output().unwrap(), 0);
     assert!(!plan.contains("tests/test_cart"), "{plan}");
     let calls = fs::read_to_string(&log).unwrap_or_default();
@@ -127,23 +119,23 @@ fn r85_a_run_held_by_a_receipt_counts_its_tests_as_answered() {
     assert!(last.starts_with("2 tests: 2 answered (2 by receipt), 0 ran"), "{again}");
 }
 
-/// Item 2 (ruling 81): Swift Testing tests in a struct, in a file holding a `#"""` raw string, as in moot-core, where
-/// Ting indexes the tests as free functions and so cannot place them. `init` lists the package all the same, and a
-/// change the test target is built from runs them as tests of their target as a whole, the count said once.
 #[test]
 fn item_2_a_test_ting_cannot_place_does_not_stop_the_listing() {
     let repo = super::swift::package(super::swift::ZONES);
     repo.write("Tests/ShopTests/PassageTests.swift", PASSAGES);
     repo.commit();
     repo.index();
-    let init = checked(repo.cjin(&["init"]).output().unwrap(), 0);
+    let placing = repo.root.parent().unwrap().join("placing-ting");
+    let (ting, _) = stand_in(&placing, "ccting", &real_ting(), true);
+    fs::write(placing.join("hide"), "Tests/ShopTests/PassageTests.swift").unwrap();
+    let init = checked(repo.cjin(&["init"]).env("CJIN_CCTING", &ting).output().unwrap(), 0);
     assert!(!init.contains("Ting places no declaration"), "{init}");
     repo.write("Sources/Shop/Cart.swift", "import Core\n\npublic func total(_ items: [Int]) -> Int {\n    items.map { cents($0) }.reduce(0, +)\n}\n");
-    let run = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
+    let run = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).env("CJIN_CCTING", &ting).output().unwrap(), 0);
     for name in ["PassageTests/explicitFirst()", "PassageTests/sampleKept()"] {
         assert!(run.lines().any(|l| l.starts_with("ran pass") && l.contains(name)), "{name}: {run}");
     }
-    assert!(run.contains("sw:Tests/ShopTests/::ShopTests.PassageTests/explicitFirst()"), "placed by Ting after all: {run}");
+    assert!(run.contains("sw:Tests/ShopTests/::ShopTests.PassageTests/explicitFirst()"), "{run}");
     assert!(run.contains("Ting could not place 2 listed tests") && run.contains("Ting's index, not the repository"), "{run}");
 }
 

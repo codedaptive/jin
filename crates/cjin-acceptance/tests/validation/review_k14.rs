@@ -2,6 +2,7 @@
 //! The k14 review's items (REVIEW-k14.md, list one) on small repositories; each fails on the k14 code.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
 use std::fs;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
@@ -11,11 +12,11 @@ fn raw(repo: &Repo, file: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// A pytest repository: `shop/cart.py` and its zut test `tests/test_cart.py`, in zone `shop`.
 fn shop() -> Repo {
-    let repo = Repo::new(
-        "[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n",
-    );
+    let repo = Repo::new(&format!(
+        "[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n",
+        on_path("python3").display()
+    ));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "shop/__init__.py", "");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");

@@ -18,8 +18,9 @@ pub(super) struct Repo {
 
 impl Repo {
     pub fn new(config: &str) -> Self {
-        let base = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures");
-        fs::create_dir_all(&base).unwrap();
+        let base = env::temp_dir();
+        #[cfg(unix)]
+        let base = fs::canonicalize(base).unwrap();
         let home = tempfile::tempdir_in(base).unwrap();
         let root = home.path().join("repo");
         fs::create_dir(&root).unwrap();

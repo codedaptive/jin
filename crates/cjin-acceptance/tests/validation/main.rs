@@ -2,6 +2,9 @@
 //! Each case drives the installed command in its own disposable Git repository.
 
 mod fixture;
+mod on_path;
+mod stand_in;
+mod real_ting;
 mod scratch_ting;
 mod scratch_ting_call;
 mod project;

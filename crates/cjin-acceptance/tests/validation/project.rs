@@ -1,6 +1,7 @@
 // codechi:test validation
 //! The same small project expressed as a Cargo package or a pytest suite.
 
+use super::on_path::on_path;
 use super::{Python, Repo, Rust};
 
 #[derive(Clone, Copy)]
@@ -14,9 +15,10 @@ impl Language {
         match self {
             Rust => Repo::cargo(&["suite"], ""),
             Python => {
-                let repo = Repo::new(
-                    "[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['suite']\n",
-                );
+                let repo = Repo::new(&format!(
+                    "[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['suite']\n",
+                    on_path("python3").display()
+                ));
                 repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
                 repo
             }

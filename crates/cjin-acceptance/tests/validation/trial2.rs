@@ -3,6 +3,9 @@
 //! kind, with what rulings 75 to 78 say must happen instead.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
+use super::real_ting::real_ting;
+use super::stand_in::stand_in;
 use std::fs;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
@@ -23,28 +26,7 @@ fn apply(repo: &Repo, lines: &str) {
 }
 
 pub(super) fn counting_ting(repo: &Repo) -> (std::path::PathBuf, std::path::PathBuf) {
-    let dir = repo.root.parent().unwrap().join("counting");
-    fs::create_dir_all(&dir).unwrap();
-    let log = dir.join("calls.log");
-    let script = dir.join("ccting");
-    let ting = std::env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into());
-    let real = String::from_utf8(std::process::Command::new("/bin/sh").args(["-c", &format!("command -v {ting}")]).output().unwrap().stdout).unwrap();
-    let (to_log, in_dir, real) = (log.display(), dir.display(), real.trim());
-    fs::write(&script, format!(
-        "#!/bin/sh\n\
-         echo \"$1 $2 $3 $4\" >> '{to_log}'\n\
-         answer=$(mktemp '{in_dir}/answer.XXXXXX')\n\
-         '{real}' \"$@\" > \"$answer\"\n\
-         rc=$?\n\
-         echo \"answered $1 $answer\" >> '{to_log}'\n\
-         cat \"$answer\"\n\
-         exit \"$rc\"\n"
-    )).unwrap();
-    #[cfg(unix)]
-    use std::os::unix::fs::PermissionsExt;
-    #[cfg(unix)]
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
-    (script, log)
+    stand_in(&repo.root.parent().unwrap().join("counting"), "ccting", &real_ting(), true)
 }
 
 #[test]
@@ -101,12 +83,9 @@ fn item_2_an_undeclared_test_module_file_is_named_and_runs_as_a_test_file() {
     }
 }
 
-/// Item 3 (ruling 75): committing the declaration lines `init --undeclared` gives selects nothing: the next plan with
-/// the default base (the merge-base with the upstream branch, before the declarations) names no test file as new or
-/// changed.
 #[test]
 fn item_3_committing_the_declarations_selects_nothing() {
-    let repo = Repo::new("[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop']\n");
+    let repo = Repo::new(&format!("[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop']\n", on_path("python3").display()));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "shop/__init__.py", "");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");

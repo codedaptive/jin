@@ -2,6 +2,7 @@
 //! Trial 5 (TRIAL-5.md): each defect the tester met, done again on a small repository of the same kind.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
 use std::fs;
 
 fn raw(repo: &Repo, file: &str, text: &str) {
@@ -81,13 +82,9 @@ fn item_2_a_declared_file_decides_the_level_of_its_tests_ting_cannot_place() {
     assert!(zit.lines().any(|l| l.starts_with("ran pass") && l.contains("LevelTests")), "{zit}");
 }
 
-/// Item 3 (rulings 27 and 92): on ting and moot-semantics, a plan made right after an edit, before Ting's index caught
-/// up, was not refused (k17 refused it). Under ruling 92 Jin asks Ting to catch up and asks again before refusing: a
-/// plan and a proof made right after an edit, with no sync between, are answered for the code as edited, and the proof
-/// runs. A Ting still behind after the catch-up is refused (`cjin-ting-cli` behind.rs).
 #[test]
 fn item_3_a_plan_or_proof_right_after_an_edit_waits_for_ting_to_catch_up() {
-    let repo = Repo::new("[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n");
+    let repo = Repo::new(&format!("[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n", on_path("python3").display()));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "shop/__init__.py", "");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");

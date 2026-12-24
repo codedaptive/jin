@@ -3,6 +3,7 @@
 //! again on a small repository of the same kind, with what rulings 61 to 68 say must happen instead.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
 use std::fs;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
@@ -66,10 +67,9 @@ fn item_1_undeclared_lists_only_test_files_and_a_declared_helper_is_told_to_drop
     assert!(warned.contains("remove the declaration line (codechi:test zut) if this file is a helper"), "{warned}");
 }
 
-/// Item 1 (ruling 64), Python: a `conftest.py`, a fake and an `__init__.py` are never listed; the test file is.
 #[test]
 fn item_1_undeclared_never_lists_a_conftest_a_fake_or_an_init_file() {
-    let repo = Repo::new("[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n");
+    let repo = Repo::new(&format!("[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n", on_path("python3").display()));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "shop/__init__.py", "");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");
@@ -179,9 +179,12 @@ fn items_3_and_8_tests_across_zones_are_named_not_merged_and_what_a_test_is_buil
 #[test]
 fn items_6_and_7_init_writes_the_levels_and_never_changes_a_map_that_exists() {
     let repo = Repo::new("");
-    let config = "[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n\
-        [[zone]]\nname='shop'\npaths=['shop']\n";
-    raw(&repo, "jin.toml", config);
+    let config = format!(
+        "[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n\n\
+         [[zone]]\nname='shop'\npaths=['shop']\n",
+        on_path("python3").display()
+    );
+    raw(&repo, "jin.toml", &config);
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "shop/__init__.py", "");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");

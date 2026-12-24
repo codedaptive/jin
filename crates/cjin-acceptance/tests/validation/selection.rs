@@ -102,13 +102,12 @@ both!(tests_for_returns_only_the_matching_reader, |lang| {
     assert_eq!(row["result_id"], test(&first, &id)["result_id"]);
 });
 
-// A child writes the exception to stderr. The parent's assertion alone cannot identify the fault.
 both!(child_exception_survives_the_first_proof, |lang| {
     let repo = lang.repo();
     repo.write("child.py", "raise RuntimeError('child failed 36190')\n");
     lang.add(
         &repo, "child",
-        r#"let status = std::process::Command::new("/opt/homebrew/bin/python3")
+        r#"let status = std::process::Command::new("python3")
             .arg("../child.py").status().unwrap();
         assert!(status.success(), "child exit");"#,
         "import subprocess, sys\n    assert subprocess.call([sys.executable, 'child.py']) == 0, 'child exit'",

@@ -2,6 +2,7 @@
 //! The k12 review's procedure items that need git's own bytes and a real listing, through the `cjin` command.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
 use std::fs;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
@@ -22,11 +23,9 @@ fn shop(program: &str) -> Repo {
     repo
 }
 
-/// k12 review, list two (declaration_only.rs): only a verified declaration is exempt. A line that reads like one,
-/// added inside a multiline string of a declared test file, changes the test: the plan picks it.
 #[test]
 fn a_declaration_like_line_inside_a_multiline_string_is_a_change() {
-    let repo = shop("/opt/homebrew/bin/python3");
+    let repo = shop(&on_path("python3").display().to_string());
     let test = "# codechi:test zut\nfrom shop.cart import total\n\nEXPECTED = \"\"\"\nthree\n\"\"\"\n\n\ndef test_total():\n    assert EXPECTED.count(\"\\n\") == 2\n    assert total([1, 2]) == 3\n";
     raw(&repo, "tests/test_cart.py", test);
     repo.commit();
@@ -35,11 +34,9 @@ fn a_declaration_like_line_inside_a_multiline_string_is_a_change() {
     assert!(plan.contains("the tests in tests/test_cart.py"), "an edit inside a string was taken for a declaration: {plan}");
 }
 
-/// k12 review, list one (scope.rs, write.rs): a declaration that names another level moves its tests between
-/// receipts: the lower level's receipt drops them and the higher one holds them.
 #[test]
 fn a_declaration_moved_to_another_level_moves_its_tests_between_receipts() {
-    let repo = shop("/opt/homebrew/bin/python3");
+    let repo = shop(&on_path("python3").display().to_string());
     raw(&repo, "tests/test_cart.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_total():\n    assert total([1, 2]) == 3\n");
     raw(&repo, "tests/test_more.py", "# codechi:test zut\nfrom shop.cart import total\n\n\ndef test_empty():\n    assert total([]) == 0\n");
     repo.commit();

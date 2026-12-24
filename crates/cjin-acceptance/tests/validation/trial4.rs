@@ -3,6 +3,7 @@
 //! kind, with what rulings 86 to 90 say must happen instead.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
 use super::report::test;
 use std::fs;
 use std::time::{Duration, Instant};
@@ -14,13 +15,12 @@ fn raw(repo: &Repo, file: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// A pytest repository whose one zone names `shop/cart.py` and each of `count` test files on its own path, as `init`
-/// wrote dan's map, each test file declared zut and using `shop.cart`.
 fn listed_one_by_one(count: usize) -> Repo {
     let mut paths = vec!["'shop'".to_string()];
     paths.extend((0..count).map(|n| format!("'tests/test_cart{n}.py'")));
     let repo = Repo::new(&format!(
-        "[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=[{}]\n",
+        "[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=[{}]\n",
+        on_path("python3").display(),
         paths.join(", ")
     ));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
@@ -130,11 +130,9 @@ fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_r
     assert_eq!(test(&two, SLOW_B)["outcome"], "error", "{two}");
 }
 
-/// Item 5 (ruling 90): `init` on a package with its tests in their own folder, as on dan. On k14 the map named each
-/// test file ("tests/unit/test_r1.py", ...) and the split example put `dan` and its tests in two zones.
 #[test]
 fn item_5_init_names_the_folder_of_the_tests_it_places_and_the_split_keeps_them_with_their_code() {
-    let repo = Repo::new("[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n");
+    let repo = Repo::new(&format!("[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n", on_path("python3").display()));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "dan/__init__.py", "");
     raw(&repo, "dan/records.py", "def total(prices):\n    return sum(prices)\n");

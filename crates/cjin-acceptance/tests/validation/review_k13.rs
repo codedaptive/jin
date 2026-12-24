@@ -3,6 +3,7 @@
 //! indexed by Ting; each fails on the k13 code.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
 use super::review_k12_cargo::would_run;
 use std::fs;
 
@@ -13,11 +14,11 @@ fn raw(repo: &Repo, file: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// A pytest repository whose zone `shop` holds its code (`shop/cart.py`) and its tests (`tests/`).
 fn shop() -> Repo {
-    let repo = Repo::new(
-        "[[runner]]\nname='py'\nkind='pytest'\nprogram='/opt/homebrew/bin/python3'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n",
-    );
+    let repo = Repo::new(&format!(
+        "[[runner]]\nname='py'\nkind='pytest'\nprogram='{}'\nroots=['tests']\n\n[[zone]]\nname='shop'\npaths=['shop', 'tests']\n",
+        on_path("python3").display()
+    ));
     repo.write("pytest.ini", "[pytest]\naddopts = --disable-plugin-autoload --assert=plain\n");
     raw(&repo, "shop/__init__.py", "");
     raw(&repo, "shop/cart.py", "def total(prices):\n    return sum(prices)\n");
@@ -87,7 +88,7 @@ fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
     assert!(said.contains("listing failed"), "{said}");
     let plan = checked(repo.cjin(&["prove", "--plan", "--base", "HEAD"]).output().unwrap(), 0);
-    assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}");
+    assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}\ninit said: {said}");
 }
 
 /// Item 4: a declaration moved to a level that has no receipt yet moves its test: the lower level's receipt drops it
