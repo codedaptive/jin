@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{catch_up_by::CatchUpBy::{Index, Sync}, status_in_flight::status_in_flight, status_work::StatusWork::{Busy, Failed, Idle, Stale}};
+use crate::{catch_up_by::CatchUpBy::{Index, Sync}, status_in_flight::status_in_flight, status_work::StatusWork::{Busy, Failed, Idle, Stale, Unread}};
 use cjin_ting::NotYetWhy::{Building, Queued};
 use serde_json::json;
 
@@ -54,11 +54,11 @@ fn status_in_flight_answers() {
         ("old layerBuild failed", true, old_failed.to_string(), Idle),
         ("old layerBuild partial in flight", true, old_partial.to_string(), Idle),
         ("old layerBuild unknown state", true, old_unknown.to_string(), Idle),
-        ("ccting 1.1.6 mid-sync", true, mid_sync.into(), Busy(Building)),
+        ("ccting 1.1.6 mid-sync", true, mid_sync.into(), Unread),
         ("layerBuild queued place 4", true, json!({"layerBuild":{"state":"queued","queuePlace":4}}).to_string(), Busy(Queued(4))),
         ("indexBuild queued exit 75", false, json!({"indexBuild":"queued","queuePlace":3}).to_string(), Busy(Queued(3))),
         ("indexBuild building exit 75", false, json!({"indexBuild":"building","root":"/work","message":"building"}).to_string(), Busy(Building)),
-        ("indexBuild queued", true, json!({"indexBuild":"queued","root":"/work","message":"queued"}).to_string(), Busy(Building)),
+        ("indexBuild queued", true, json!({"indexBuild":"queued","root":"/work","message":"queued"}).to_string(), Unread),
         ("layerBuild queued", true, json!({"layerBuild":{"state":"queued"}}).to_string(), Busy(Building)),
         ("layerBuild running", true, json!({"layerBuild":{"state":"running"}}).to_string(), Busy(Building)),
         ("layerBuild unknown state", true, unknown_layer.to_string(), Busy(Building)),
@@ -69,11 +69,11 @@ fn status_in_flight_answers() {
         ("indexJob", true, json!({"indexJob":"rebuildingOrRemoving"}).to_string(), Busy(Building)),
         ("index indexing", true, indexing.to_string(), Busy(Building)),
         ("rebuild in progress", true, rebuilding.to_string(), Busy(Building)),
-        ("late pendingChanges", true, late.to_string(), Busy(Building)),
-        ("missing required keys", true, json!({"initialized":true,"index":{"state":"complete"}}).to_string(), Busy(Building)),
-        ("failed status", false, full.to_string(), Busy(Building)),
-        ("not json", true, "not json".into(), Busy(Building)),
-        ("array", true, "[]".into(), Busy(Building)),
+        ("late pendingChanges", true, late.to_string(), Unread),
+        ("missing required keys", true, json!({"initialized":true,"index":{"state":"complete"}}).to_string(), Unread),
+        ("failed status", false, full.to_string(), Unread),
+        ("not json", true, "not json".into(), Unread),
+        ("array", true, "[]".into(), Unread),
         ("layerBuild failed", true, failed.to_string(), Failed),
         ("index failed", true, index_failed.to_string(), Failed),
         ("full built", true, full.to_string(), Idle),
@@ -81,7 +81,7 @@ fn status_in_flight_answers() {
         ("pending changes", true, stale.to_string(), Stale(Sync)),
         ("files needing reindex", true, reindex.to_string(), Stale(Sync)),
         ("reindex recommended", true, recommended.to_string(), Stale(Index)),
-        ("late and left out", true, late_and_left_out.to_string(), Busy(Building)),
+        ("late and left out", true, late_and_left_out.to_string(), Unread),
     ];
     let mut failures = Vec::new();
     for (name, success, stdout, expected) in cases {

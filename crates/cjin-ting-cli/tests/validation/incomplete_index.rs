@@ -1,7 +1,7 @@
 // codechi:test validation
 #![cfg(unix)]
 
-use crate::real_ccting::{git, private_ccting, ScratchDaemon};
+use crate::real_ccting::{git, outside_any_index, private_ccting, ScratchDaemon};
 use cjin_ting::{NotReady, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use serde_json::Value;
@@ -115,12 +115,17 @@ fn seen(raw: &Raw) -> Seen {
 
 fn tests_incomplete_index(raw: &Raw) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(&raw.stdout) else { return false };
-    v["completeness"]["complete"] != true
+    raw.code == Some(0)
+        && v["completeness"]["complete"] != true
         && v["completeness"]["reasons"].as_array().is_some_and(|r| r.iter().any(|x| x["kind"] == "incomplete-index"))
 }
 
 fn tests_complete(raw: &Raw) -> bool {
-    serde_json::from_str::<Value>(&raw.stdout).is_ok_and(|v| v["completeness"]["complete"] == true)
+    let Ok(v) = serde_json::from_str::<Value>(&raw.stdout) else { return false };
+    let (complete, reasons) = (&v["completeness"]["complete"], &v["completeness"]["reasons"]);
+    raw.code == Some(0)
+        && v["tests"].is_array()
+        && (*complete == true || (complete.is_null() && (reasons.is_null() || reasons.as_array().is_some_and(Vec::is_empty))))
 }
 
 fn ready_fits(seen: Seen, answer: &Result<(), NotReady>) -> bool {
@@ -140,13 +145,17 @@ fn ready_fits(seen: Seen, answer: &Result<(), NotReady>) -> bool {
 fn brief(raw: &Raw) -> String {
     match serde_json::from_str::<Value>(&raw.stdout) {
         Ok(v) if v.is_object() => format!(
-            "exit {:?} index.state={} rebuild={} indexSync={} indexJob={} layer={} pending={} needing={} recommended={} complete={} reasons={}",
+            "exit {:?} index.state={} rebuild={} indexSync={} indexJob={} layer={} pending={} needing={} recommended={}",
             raw.code, v["index"]["state"], v["rebuildInProgress"], v["indexSync"]["state"], v["indexJob"],
             v["layerBuild"]["state"], v["pendingChanges"], v["index"]["filesNeedingReindex"],
-            v["index"]["reindexRecommended"], v["completeness"]["complete"], v["completeness"]["reasons"],
+            v["index"]["reindexRecommended"],
         ),
         _ => format!("exit {:?} stdout={:.200} stderr={:.200}", raw.code, raw.stdout.trim(), raw.stderr.trim()),
     }
+}
+
+fn tests_answer(raw: &Raw) -> String {
+    format!("exit {:?} stdout {} stderr {}", raw.code, raw.stdout.trim(), raw.stderr.trim())
 }
 
 fn write_crate(repo: &Path, name: &str) {
@@ -204,7 +213,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
         let after = (status(wrapper, top), tests(wrapper, top));
         let pair = (seen(&before.0), seen(&after.0));
         writeln!(log, "{} ms test_files -> {listed:?} in {took} ms; status {pair:?}; tests before {}; tests after {}",
-            ms(at), brief(&before.1), brief(&after.1)).unwrap();
+            ms(at), tests_answer(&before.1), tests_answer(&after.1)).unwrap();
         idle_seen |= pair.0 == Seen::IncompleteIdle || pair.1 == Seen::IncompleteIdle;
         if pair == (Seen::IncompleteIdle, Seen::IncompleteIdle)
             && tests_incomplete_index(&before.1)
@@ -237,7 +246,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
         let listing = tests(wrapper, top);
         let pair = (seen(&before), seen(&after));
         writeln!(log, "{} ms ready -> {answer:?} in {took} ms; status {pair:?} {}; tests {}",
-            ms(at), brief(&after), brief(&listing)).unwrap();
+            ms(at), brief(&after), tests_answer(&listing)).unwrap();
         idle_seen |= pair.0 == Seen::IncompleteIdle || pair.1 == Seen::IncompleteIdle;
         if pair.0 == pair.1 && !ready_fits(pair.0, &answer) {
             failures.push(format!("{row}: status {:?} before and after, ready answered {answer:?}: {}", pair.0, brief(&after)));
@@ -265,6 +274,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
 #[test]
 fn incomplete_idle_index_after_new_folder_and_base_move() {
     let temp = tempfile::tempdir().unwrap();
+    outside_any_index(temp.path());
     let (repo, home, state) = fixture(temp.path());
     let (wrapper, init) = private_ccting(temp.path(), &home, &state, &repo);
     let _daemon = ScratchDaemon(wrapper.clone());

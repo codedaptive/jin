@@ -7,7 +7,7 @@ use cjin_ting_cli::CliTing;
 #[cfg(unix)]
 use std::{fs, process::Command};
 #[cfg(unix)]
-#[path = "common/real_ccting.rs"]
+#[path = "common/real_ccting/mod.rs"]
 #[allow(dead_code)]
 mod real_ccting;
 #[cfg(unix)]

@@ -14,6 +14,7 @@ mod grep_batch;
 mod grep_cut;
 mod grep_names;
 mod grep_query;
+mod idle_pause;
 mod in_flight;
 mod incomplete_index;
 mod kept_on_silent;
@@ -72,6 +73,9 @@ mod ensure_sync_tests;
 
 #[cfg(test)]
 mod fill_slot_tests;
+
+#[cfg(test)]
+mod idle_pause_tests;
 
 #[cfg(test)]
 mod incomplete_index_tests;

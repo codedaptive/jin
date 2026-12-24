@@ -1,5 +1,5 @@
 use crate::{catch_up_by::CatchUpBy, old_version::old_version, parse_not_yet::parse_not_yet, parse_status::parse_status, status_gap::StatusGap, status_keys::status_keys, status_work::StatusWork};
-use cjin_ting::{NotReady, NotYetWhy::Building};
+use cjin_ting::NotReady;
 use serde_json::Value;
 
 pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
@@ -9,10 +9,10 @@ pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
     match parse_not_yet(stdout) {
         Ok(Some(why)) => return StatusWork::Busy(why),
         Ok(None) if success => {}
-        _ => return StatusWork::Busy(Building),
+        _ => return StatusWork::Unread,
     }
     let Ok(status @ Value::Object(_)) = serde_json::from_str(stdout) else {
-        return StatusWork::Busy(Building);
+        return StatusWork::Unread;
     };
     let (answer, gap) = match status_keys(&status) {
         Some(error) => (Err(error), StatusGap::Read),
@@ -25,7 +25,7 @@ pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
         } else {
             CatchUpBy::Sync
         }),
-        (_, StatusGap::Late | StatusGap::Unread) | (Err(NotReady::PlainText(_)), _) => StatusWork::Busy(Building),
+        (_, StatusGap::Late | StatusGap::Unread) | (Err(NotReady::PlainText(_)), _) => StatusWork::Unread,
         (Err(NotReady::Failed(_)), _) => StatusWork::Failed,
         _ => StatusWork::Idle,
     }

@@ -1,4 +1,4 @@
-use crate::{catch_up_by::CatchUpBy, incomplete_index::incomplete_index, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
+use crate::{catch_up_by::CatchUpBy, idle_pause::idle_pause, incomplete_index::incomplete_index, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
 use cjin_ting::{NotReady, NotYetWhy, TestListing, TingError};
 use std::process::Child;
 use std::time::Instant;
@@ -24,38 +24,45 @@ impl CliTing {
     ) -> Result<(TestListing, Option<NotReady>), TingError> {
         let ask = || self.run(&["tests", "--json", "-p"], None, until);
         let mut output = ask()?;
-        let mut caught_up = false;
+        let not_yet = |why| Err(TingError::NotYet { folder: self.top.clone(), why });
+        let mut caught_up = None;
+        let mut work_seen = false;
         loop {
             let answer = parse_tests(&output);
             if !matches!(answer, Err(TingError::NotReady(NotReady::Incomplete(_)))) || !incomplete_index(&output) {
                 return answer;
             }
-            let work = self.in_flight(until.map(|u| u + crate::PAUSE));
-            let (why, retry_now) = match work {
-                StatusWork::Stale(by) if !caught_up => {
+            let (kept, ask_again) = match self.in_flight(until.map(|u| u + crate::PAUSE)) {
+                StatusWork::Stale(by) if caught_up.is_none() => {
+                    caught_up = Some(Instant::now());
                     match by {
                         CatchUpBy::Sync => self.catch_up(&std::collections::BTreeSet::new())?,
                         CatchUpBy::Index => {
                             self.ensure_index(slot)?;
                         }
                     }
-                    caught_up = true;
-                    (NotYetWhy::Building, true)
+                    (not_yet(NotYetWhy::Building), true)
                 }
-                StatusWork::Stale(_) => (NotYetWhy::Building, false),
-                StatusWork::Busy(why) => (why, false),
-                StatusWork::Idle | StatusWork::Failed => return answer,
+                StatusWork::Stale(_) | StatusWork::Unread => {
+                    (not_yet(NotYetWhy::Building), until.is_some_and(pause_before_ask))
+                }
+                StatusWork::Busy(why) => {
+                    work_seen |= caught_up.is_some();
+                    (not_yet(why), until.is_some_and(pause_before_ask))
+                }
+                StatusWork::Idle => match idle_pause(caught_up, work_seen, Instant::now(), until) {
+                    Some(end) => (answer, pause_before_ask(end)),
+                    None => return answer,
+                },
+                StatusWork::Failed => return answer,
             };
-            if retry_now || until.is_some_and(pause_before_ask) {
-                match ask() {
-                    Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => {}
-                    result => {
-                        output = result?;
-                        continue;
-                    }
-                }
+            if !ask_again {
+                return kept;
             }
-            return Err(TingError::NotYet { folder: self.top.clone(), why });
+            output = match ask() {
+                Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => return kept,
+                result => result?,
+            };
         }
     }
 }

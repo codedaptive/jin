@@ -5,6 +5,7 @@ use cjin_ting::NotYetWhy;
 pub(crate) enum StatusWork {
     Busy(NotYetWhy),
     Stale(CatchUpBy),
+    Unread,
     Idle,
     Failed,
 }

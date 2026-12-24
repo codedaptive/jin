@@ -1,4 +1,4 @@
-use crate::real_ccting::{git, private_ccting, quoted, ScratchDaemon};
+use crate::real_ccting::{git, outside_any_index, private_ccting, quoted, ScratchDaemon};
 use cjin_ting::{NotReady, TestFile, Ting, TingError};
 use cjin_ting_cli::CliTing;
 use std::io::Write as _;
@@ -134,14 +134,7 @@ fn watch(wrapper: &Path, second: &Path, scratch: &[&Path], start: Instant) -> (S
 #[test]
 fn a_worktree_without_an_index_gets_tings_own_answer_and_jin_widens_nothing() {
     let temp = tempfile::tempdir().unwrap();
-    let canonical = fs::canonicalize(temp.path()).unwrap_or_else(|_| temp.path().to_path_buf());
-    if let Some(holder) = canonical.ancestors().skip(1).find(|folder| fs::symlink_metadata(folder.join(".ccting")).is_ok()) {
-        panic!(
-            "setup fault: the scratch folder {} sits under {}, which holds a .ccting index; set TMPDIR to a folder with no index above it",
-            temp.path().display(),
-            holder.display(),
-        );
-    }
+    let canonical = outside_any_index(temp.path());
     let scratch = [canonical.as_path(), temp.path()];
     let repo = temp.path().join("repo");
     let home = temp.path().join("home");
@@ -198,16 +191,17 @@ fn a_worktree_without_an_index_gets_tings_own_answer_and_jin_widens_nothing() {
     let files = jin2.test_files();
     let files_ms = start.elapsed().as_millis();
     let calls = fs::read_to_string(&log).unwrap_or_default();
-    let appeared = second.join(".ccting").exists();
+    let (_, final_stdout, final_status) = raw(Command::new(&wrapper).args(["status", "--json"]).arg(&second));
 
     let (_, _, version) = raw(Command::new(&wrapper).arg("--version"));
-    let outcome = if appeared {
-        "OUTCOME: Ting built or copied an index for the unindexed worktree"
-    } else {
-        "OUTCOME: Ting answered missing and stayed idle"
+    let initialized = serde_json::from_str::<serde_json::Value>(&final_stdout).ok().and_then(|answer| answer["initialized"].as_bool());
+    let outcome = match initialized {
+        Some(true) => "OUTCOME: Ting built or copied an index for the unindexed worktree",
+        Some(false) => "OUTCOME: Ting answered missing and stayed idle",
+        None => "OUTCOME: Ting's status reading named neither an index nor a missing one",
     };
     let record = format!(
-        "M18-T2 RECORD\nccting --version: {version}\n{outcome}\nstatus projectPath: {project:?}\nfirst: {} at +{first_ms} ms\nfirst calls:\n{first_calls}watch:\n{watched}last: {} at +{last_ms} ms\nfiles: {} at +{files_ms} ms\ncontrol files: {control:?}\ncalls since start:\n{calls}",
+        "M18-T2 RECORD\nccting --version: {version}\n{outcome}\nfinal status: {final_status}\nstatus projectPath: {project:?}\nfirst: {} at +{first_ms} ms\nfirst calls:\n{first_calls}watch:\n{watched}last: {} at +{last_ms} ms\nfiles: {} at +{files_ms} ms\ncontrol files: {control:?}\ncalls since start:\n{calls}",
         shown(&first),
         shown(&last),
         shown_files(&files),

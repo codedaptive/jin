@@ -62,3 +62,28 @@ fn started_verb_descendant_does_not_hold_the_callers_pipe() {
     assert!(descendant_alive, "the sleep descendant had already ended");
     assert!(verb_running, "the started verb had already exited");
 }
+
+#[cfg(unix)]
+#[test]
+fn started_verb_stdio_is_null() {
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("ccting");
+    std::fs::write(&script, "#!/bin/sh\ns=\nfor n in 0 1 2; do if [ /dev/fd/$n -ef /dev/null ]; then s=\"$s$n\"; fi; done\nprintf '%s\\n' \"$s\" > \"$2/null.txt\"\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let (mut child, mut family) = CliTing::new(script, dir.path()).start_verb("sync").unwrap();
+
+    let end = Instant::now() + Duration::from_secs(5);
+    let null_fds = loop {
+        let text = std::fs::read_to_string(dir.path().join("null.txt")).unwrap_or_default();
+        if !text.is_empty() || Instant::now() >= end {
+            break text;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    family.stop(&mut child);
+
+    assert_eq!(null_fds.trim(), "012", "the started verb's descriptors that are /dev/null");
+}
