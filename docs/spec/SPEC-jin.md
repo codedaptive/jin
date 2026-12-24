@@ -2808,3 +2808,14 @@ where a signal at the same moment as the bound counts as after it):
 - **After a stop.** It gives a moment whenever runners says Jin has been told to stop, so the two answers never
   disagree.
 - **The first one.** A later signal never moves it. [answer]
+
+15.5 **The build chain of a case (runners) to the procedure.** Every runner answers, for a test case, the rows of the
+chain rule 4.13 names, so the procedure can tell a result older than that kind of input (rule 4.13):
+
+- **The rows it records.** The rows are the same rows the runner records for that case's build, made the same way,
+  so a result recorded with them never lacks one.
+- **No chain.** A runner whose tool has no such chain says so for itself; no runner is taken to have none by default.
+- **An unknown.** A runner that cannot tell a case's chain says so, and the procedure counts that case's stored
+  results as lacking a row of it: a pass is missing and runs fresh (rule 4.13, where an unknown counts as in).
+- **The judging.** The procedure, never the runner, decides from the chain which stored results are older, in every
+  verb that judges them. [answer]
