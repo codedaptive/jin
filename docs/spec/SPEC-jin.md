@@ -1751,7 +1751,8 @@ half made, then goes on. A marker written or read without the lock is a mark und
 11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. Jin
 does not aim to stay compatible with earlier versions: it adds no alias, fallback, migration or test that exists only
 for an earlier Jin. The rules that read data an earlier Jin left (rules 4.8, 4.13, 4.23, 12.3 and 12.5) are there so
-that data never answers wrongly while it is kept, and `old-config` (rule 2.9) only names a Jin 1 file and prints how to move it. [Bob, creator]
+that data never answers wrongly while it is kept. None of them converts it: what Jin cannot read as written is missing
+(rule 12.3). `old-config` (rule 2.9) only names a Jin 1 file and prints how to move it. [Bob, creator]
 
 A listing, or the build it needs, during which a file it read or is built from changed is treated as such a run is
 under rule 12.2. It is not kept, its root is listed again at the next call, and the call exits 5. It is never a
@@ -2303,8 +2304,13 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   past that point cannot be read: the result of a test whose newest record uses it is missing, as above, and the test
   is picked. When the store is rewritten so it keeps no variable value (rule 8.6), a block of inputs or a build record
   that cannot be decoded is deleted, since it can neither be read nor kept as written. A deleted block stops the
-  reading as a missing one does; a deleted build record is a missing one (rule 11.10). Jin repairs an older store's
-  damaged input sets once, and the store records that the repair is done.
+  reading as a missing one does; a deleted build record is a missing one (rule 11.10). Jin never repairs an older
+  store's damaged input sets: a result whose input set cannot be read as written is missing, and its test runs fresh.
+- **What an earlier Jin left is read as written, or not at all.** Jin converts, upgrades and repairs none of it. A
+  derived record it cannot read as written is missing, and its test runs fresh: a result, a receipt, a listing, an
+  input set or a build record. Jin never infers a pass from such a record. The records that no run can make again
+  stand wherever Jin can read them as written, and nothing in this rule removes them: a stored dispute, failure or
+  error, a finding, and a `forget` reason. [creator]
 - **One schema number means one shape** of the store on every line of Jin: a number one line has used is never given
   another shape by another. A binary's known numbers are every number its line wrote or steps from, and it checks a
   store's number against that set, never by less-than. A binary that meets a number it does not know writes nothing
