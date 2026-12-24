@@ -1,10 +1,9 @@
 use crate::caller_env_moved::caller_env_moved;
 use crate::World;
-use cjin_rows::{Row, OUT};
 use cjin_store::Receipt;
 
 pub(crate) fn broken(world: &World, receipt: &Receipt) -> Result<Option<String>, String> {
-    if let Some((path, _)) = receipt.outside.iter().find(|(p, h)| world.rows.current(&Row::new(OUT, p.as_str(), h.as_str())) != **h) {
+    if let Some((path, _)) = receipt.outside.iter().find(|(p, h)| crate::outside_moved::outside_moved(world, p, h)) {
         return Ok(Some(format!("{path} changed")));
     }
     if let Some(why) = caller_env_moved(world, receipt)? {

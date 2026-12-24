@@ -1,7 +1,7 @@
 //! What a row the procedure adds to a result stands for now (rulings 8 and 32).
 use cjin_cases::ZoneConfig;
 use cjin_repo::FileStates;
-use cjin_rows::{Row, RowSource, ABSENT, CLAIM, NODE, STAT, WT};
+use cjin_rows::{never_equal, Row, RowSource, ABSENT, CLAIM, NODE, STAT, WT};
 
 pub fn file_now(states: &FileStates, rows: &dyn RowSource, file: &str) -> String {
     file_state(states, file, rows.now(WT, file).hash)
@@ -25,7 +25,7 @@ fn file_state(states: &FileStates, file: &str, disk: String) -> String {
 /// row is `RowSource::current`.
 pub fn row_now(states: &FileStates, rows: &dyn RowSource, row: &Row) -> String {
     let now = || rows.current(row);
-    if cjin_rows::settled(row) && now() == row.hash {
+    if cjin_rows::settled(row) && !never_equal(&row.hash) && now() == row.hash {
         return row.hash.clone();
     }
     match row.kind.as_str() {
@@ -67,9 +67,10 @@ pub fn claimed_now(states: &FileStates, rows: &dyn RowSource, zones: &[ZoneConfi
     }
 }
 
-/// Whether `rows`, a stored registration, recorded `claim`: a zone's code as the claim has it, or the claimed file at
-/// the claim's content, as Ting's claim or as a read the tracer saw. A file it never recorded does not answer.
 pub fn recorded(rows: &[Row], claim: &Row) -> bool {
+    if never_equal(&claim.hash) {
+        return false;
+    }
     if claim.kind == NODE {
         return rows.contains(claim);
     }

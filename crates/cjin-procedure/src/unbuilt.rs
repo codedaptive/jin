@@ -1,11 +1,11 @@
 use crate::scope::{within, Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
-use cjin_rows::{Row, LIST};
+use cjin_rows::{never_equal, Row, LIST};
 use std::collections::BTreeSet;
 
 pub(crate) fn unbuilt(world: &World, scope: &Scope, changed: &Changed, case: &TestCase, row: &Row, observed: &[Row]) -> bool {
-    if row.kind != LIST || observed.contains(row) {
+    if row.kind != LIST || never_equal(&row.hash) || observed.contains(row) {
         return false;
     }
     let Some(runner) = world.config.runner(&case.runner) else { return false };

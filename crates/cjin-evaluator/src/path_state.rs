@@ -3,10 +3,11 @@
 use cjin_rows::blob_id;
 use std::path::Path;
 
-use cjin_rows::{ABSENT, DIRECTORY};
+use cjin_rows::{ABSENT, DIRECTORY, UNREADABLE};
 pub(super) fn path_state(path: &Path) -> String {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return ABSENT.to_string();
+    let meta = match std::fs::metadata(path) {
+        Ok(meta) => meta,
+        Err(e) => return super::error_state::error_state(&e),
     };
     if meta.is_dir() {
         return DIRECTORY.to_string();
@@ -29,7 +30,7 @@ pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) 
 fn unreadable(meta: &std::fs::Metadata) -> String {
     let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
     let modified = modified.map_or_else(String::new, |d| format!("{}.{:09}", d.as_secs(), d.subsec_nanos()));
-    format!("unreadable:{}:{modified}", meta.len())
+    format!("{UNREADABLE}{}:{modified}", meta.len())
 }
 
 #[cfg(unix)]
