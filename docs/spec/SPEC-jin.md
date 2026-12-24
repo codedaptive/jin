@@ -362,9 +362,10 @@ where git tracks them: they decide how the compiler is called. `Cargo.lock` stay
 Cargo file above the repository's top is an input only when it is declared `outside` (rule 8.3); then it is recorded
 as any file of the chain is.
 
-- **A result older than a kind of input.** A result recorded before its runner recorded a kind of input counts as
-  having read every input of that kind: a change to any of them reaches it. Under Cargo, a result that lacks the row
-  of a `Cargo.toml` in its chain, or of a declared file of its chain, is such a result.
+- **A result older than a kind of input.** A pass recorded before its runner recorded a kind of input is missing
+  (rule 12.3): its test runs fresh. A failure, error or dispute recorded before then stays, and counts as having read
+  every input of that kind, so a change to any of them reaches it. Under Cargo, a result that lacks the row of a
+  `Cargo.toml` in its chain, or of a declared file of its chain, is such a result.
 - **An unknown counts as in.** A stored result Jin cannot place in or out of that chain counts as in it; a test with
   no stored result is not such a result (rule 6.7). Its pick reason is `Jin cannot tell whether its stored result read
   <file>, which changed`. [answer]
@@ -2239,7 +2240,8 @@ not seen, a second new one, the result of that run is kept and taken to cover ev
 without the run to learn. The output names the test once, saying that it starts a new program on every run. This is
 never exit 5 and never an error. [answer]
 
-12.3 Opening an older database drops its receipts and keeps its results. Receipts are rebuilt as work happens.
+12.3 Jin never drops or rewrites what an earlier Jin stored to fit its own form (below). A receipt or result it
+cannot read as written is missing, and is rebuilt as work happens.
 
 A record Jin cannot read in its store is missing (rule 4.20), and the slower path is to run its tests fresh. A store
 Jin cannot use as a whole (a database it cannot open, one a newer Jin wrote, one that failed, or reads past their
@@ -2299,18 +2301,26 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     since that result decides the key. `forget`, which reads every record of the test, still names it and leaves it
     (rule 9.27).
   - A store failure or deadline met anywhere in that walk is the call's `store-not-ready`, never one test's missing.
-- **Older stores.** On a store older than the indexed schema (versions 2 to 4), Jin reads the stored inputs block by
-  block in order and stops at the first missing block or the first it cannot decode. An input set that names a row
-  past that point cannot be read: the result of a test whose newest record uses it is missing, as above, and the test
-  is picked. When the store is rewritten so it keeps no variable value (rule 8.6), a block of inputs or a build record
-  that cannot be decoded is deleted, since it can neither be read nor kept as written. A deleted block stops the
-  reading as a missing one does; a deleted build record is a missing one (rule 11.10). Jin never repairs an older
-  store's damaged input sets: a result whose input set cannot be read as written is missing, and its test runs fresh.
-- **What an earlier Jin left is read as written, or not at all.** Jin converts, upgrades and repairs none of it. A
-  derived record it cannot read as written is missing, and its test runs fresh: a result, a receipt, a listing, an
-  input set or a build record. Jin never infers a pass from such a record. The records that no run can make again
-  stand wherever Jin can read them as written, and nothing in this rule removes them: a stored dispute, failure or
-  error, a finding, and a `forget` reason. [creator]
+- **What an earlier Jin left is read as written, or not at all.** Jin converts, upgrades and repairs none of it, and
+  never rewrites a record to fit its own form. A derived record it cannot read as written is missing, its test runs
+  fresh, and Jin never infers a pass from it:
+  - a pass recorded before its runner recorded a kind of input (rule 4.13);
+  - a listing kept in an earlier form, whose root is listed again (rule 10.6);
+  - a result, receipt, input set or build record in a form this Jin does not read.
+
+  Three kinds are read as written and need nothing more. A receipt written before Jin recorded commits is never the
+  one rule 6.3 compares against (rule 4.8). An old-style skip is told from an error by its kept output (rules 4.23 and
+  12.5), and an error is kept. A result with no set of tool versions has versions not known in full, so it counts as
+  made with the current ones (rule 12.5), and no row is upgraded.
+
+  The records that no run can make again stand wherever Jin can read them as written, and nothing in this rule
+  removes them: a stored dispute, failure or error, a finding, and a `forget` reason. [creator]
+- **A store set aside.** Some stores Jin could only use by changing their records: a store of schema 2 to 4, and any
+  store whose next schema step would rewrite records, not only add a table or a column. Jin leaves such a store as it
+  is, reads nothing from it, keeps its results in a new store beside it, and names the store set aside once, by its
+  path. Its derived records are rebuilt as work happens. Its disputes, failures and errors, findings and reasons stay
+  in it unchanged and are no longer read. The one change Jin makes to such a store is rule 8.6's: a variable value
+  kept in it is replaced by its digest, since a store never holds the value. [creator, answer]
 - **One schema number means one shape** of the store on every line of Jin: a number one line has used is never given
   another shape by another. A binary's known numbers are every number its line wrote or steps from, and it checks a
   store's number against that set, never by less-than. A binary that meets a number it does not know writes nothing
