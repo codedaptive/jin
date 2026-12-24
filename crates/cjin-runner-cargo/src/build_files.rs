@@ -76,7 +76,8 @@ impl BuildFiles {
     }
 
     pub(super) fn classify(&self, index: usize, unit: &Compilation, kinds: &mut BTreeMap<PathBuf, &'static str>,
-        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool) -> BTreeSet<String> {
+        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool,
+        unreadable: &mut dyn FnMut(&Path, &str) -> bool) -> BTreeSet<String> {
         let mut own = BTreeSet::new();
         let mut stems = BTreeSet::new();
         let deps = self.target.join("debug/deps");
@@ -114,7 +115,7 @@ impl BuildFiles {
             match owners {
                 _ if absent(&file) => {}
                 Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
-                Err(read) => { unknown.insert(read); }
+                Err(read) => if !unreadable(&file, kind) { unknown.insert(read); },
                 _ => {}
             }
             false

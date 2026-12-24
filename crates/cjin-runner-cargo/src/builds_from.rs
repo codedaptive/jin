@@ -10,7 +10,7 @@ impl Cargo<'_> {
         let unit = built_from_unit(root);
         let reads = |kind: &str| self.store.build_reads(store, &unit, &format!("{kind}/{target}"));
         let mut rows = reads(kind).or_else(|| if kind == "unit" { reads("bin") } else { None })?;
-        if !self.rows_current(&rows) {
+        if !cjin_runner::rows_current(self.ctx.evaluator, &rows) {
             return None;
         }
         let chain = build_level_rows(&self.ctx, root);

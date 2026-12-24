@@ -12,6 +12,7 @@ mod package_cache;
 mod record;
 mod record_of;
 mod scratch;
+mod same_manifest;
 mod stale_targets;
 mod started_line;
 mod working_place;
@@ -25,6 +26,7 @@ mod console;
 mod filter_args;
 mod holders;
 mod manifest;
+mod manifest_state;
 mod names;
 mod note_held;
 #[cfg(test)]
@@ -167,7 +169,7 @@ impl<'a> Swift<'a> {
         let (described, dump) = if self.planning {
             let text = std::fs::read_to_string(&kept).map_err(|_| format!("no description of {} is kept from a proof", shown(root)))?;
             let saved: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-            if saved["manifest"] != manifest_hash.as_str() {
+            if saved["manifest"].as_str().is_none_or(|kept| !same_manifest::same_manifest(kept, &manifest_hash)) {
                 return Err(format!("{}'s Package.swift changed since its description was kept", shown(root)));
             }
             (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
@@ -466,9 +468,7 @@ pub fn package_root(runner: &RunnerConfig, path: &str) -> Option<String> {
 }
 
 fn manifest_hash(top: &Path, root: &str) -> String {
-    std::fs::read(top.join(root).join("Package.swift"))
-        .map(|bytes| cjin_rows::program_hash(&bytes))
-        .unwrap_or_default()
+    manifest_state::manifest_state(std::fs::read(top.join(root).join("Package.swift")))
 }
 
 /// `path` (absolute) relative to `top`, when inside it.

@@ -6,7 +6,7 @@ impl Swift<'_> {
         let pins = self.ctx.evaluator.top().join(&package.root).join("Package.resolved");
         let mut record = Record {
             manifest: crate::manifest_hash(self.ctx.evaluator.top(), &package.root),
-            resolved: std::fs::read(pins).map(|bytes| cjin_rows::program_hash(&bytes)).unwrap_or_default(),
+            resolved: crate::manifest_state::manifest_state(std::fs::read(pins)),
             ..Default::default()
         };
         for target in &package.targets {

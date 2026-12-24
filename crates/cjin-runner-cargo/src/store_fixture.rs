@@ -16,7 +16,7 @@ impl RowSource for Files {
     fn private(&self, _: &Path) -> bool { unreachable!() }
     fn declared_outside(&self, _: &Path) -> bool { unreachable!() }
     fn forget(&self) { unreachable!() }
-    fn current(&self, _: &Row) -> String { unreachable!() }
+    fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }

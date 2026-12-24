@@ -50,7 +50,7 @@ impl Producer {
             rows
         };
         for row in rows.iter().chain(&self.linked) {
-            if runner.ctx.evaluator.current(row) != row.hash {
+            if !cjin_runner::rows_current(runner.ctx.evaluator, [row]) {
                 return Err(format!("stored build reads changed at {}", row.name));
             }
         }

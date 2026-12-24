@@ -21,7 +21,7 @@ fn classify_own_package_build_outputs() {
     for (kind, expected) in [(WT, BTreeSet::from([0])), (STAT, BTreeSet::new())] {
         let mut kinds = BTreeMap::from([(build.join("a-x/out/f"), kind)]);
         let mut edges = BTreeSet::new();
-        assert_eq!(files.classify(1, &units[1], &mut kinds, &mut edges, &|_| false, &|_| false), BTreeSet::new(), "{kind}");
+        assert_eq!(files.classify(1, &units[1], &mut kinds, &mut edges, &|_| false, &|_| false, &mut |_, _| false), BTreeSet::new(), "{kind}");
         assert!(kinds.is_empty(), "{kind}");
         assert_eq!(edges, expected, "{kind}");
     }
@@ -46,7 +46,7 @@ fn classify_cross_package_build_outputs() {
     let ambiguous = BuildFiles::new(&meta, &output, &units).unwrap();
     let mut reads = BTreeMap::from([(build.join("a-x/out/f"), WT)]);
     let mut edges = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
-    assert_eq!(ambiguous.classify(1, &units[1], &mut reads, &mut edges[1], &|_| false, &|_| false), BTreeSet::new());
+    assert_eq!(ambiguous.classify(1, &units[1], &mut reads, &mut edges[1], &|_| false, &|_| false, &mut |_, _| false), BTreeSet::new());
     assert_eq!(edges[1], BTreeSet::from([0, 2]));
     let rows = [vec![Row::new(WT, "a-h-input", "h")], vec![], vec![Row::new(WT, "a-j-input", "j")]];
     let inputs = combined(1, &edges, &rows);
@@ -55,23 +55,27 @@ fn classify_cross_package_build_outputs() {
 
     let files = BuildFiles::new(&meta, &output, &units[..2]).unwrap();
     let debug = build.parent().unwrap();
-    for (label, kind, name, absent, edge, gap) in [
-        ("local read", WT, "build/a-x/out/f", false, Some(0), None),
-        ("registry read", WT, "build/reg-x/out/f", false, None, None),
-        ("git read", WT, "build/gitp-x/out/f", false, None, None),
-        ("local stat", STAT, "build/a-x/out/f", false, None, None),
-        ("unproduced", WT, "build/zzz/out/f", false, None, Some("wt /nonexistent-req173/target/debug/build/zzz/out/f")),
-        ("missing stat", STAT, "git", true, None, None),
-        ("missing read", WT, "git", true, None, None),
-        ("tracked or present stat", STAT, "git", false, None, Some("stat /nonexistent-req173/target/debug/git")),
-        ("tracked or present read", WT, "git", false, None, Some("wt /nonexistent-req173/target/debug/git")),
-        ("missing list", cjin_rows::LIST, "git", true, None, None),
-        ("missing read under a produced out", WT, "build/a-x/out/f", true, None, None),
+    for (label, kind, name, absent, edge, gap, denied) in [
+        ("local read", WT, "build/a-x/out/f", false, Some(0), None, false),
+        ("registry read", WT, "build/reg-x/out/f", false, None, None, false),
+        ("git read", WT, "build/gitp-x/out/f", false, None, None, false),
+        ("local stat", STAT, "build/a-x/out/f", false, None, None, false),
+        ("unproduced", WT, "build/zzz/out/f", false, None, Some("wt /nonexistent-req173/target/debug/build/zzz/out/f"), false),
+        ("missing stat", STAT, "git", true, None, None, false),
+        ("missing read", WT, "git", true, None, None, false),
+        ("tracked or present stat", STAT, "git", false, None, Some("stat /nonexistent-req173/target/debug/git"), false),
+        ("tracked or present read", WT, "git", false, None, Some("wt /nonexistent-req173/target/debug/git"), false),
+        ("denied read", WT, "git", false, None, None, true),
+        ("missing list", cjin_rows::LIST, "git", true, None, None, false),
+        ("missing read under a produced out", WT, "build/a-x/out/f", true, None, None, false),
     ] {
         let path = debug.join(name);
         let mut kinds = BTreeMap::from([(path.clone(), kind)]);
         let mut edges = [BTreeSet::new(), BTreeSet::new()];
-        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], &|_| false, &|p| absent && p == path);
+        let mut asked = Vec::new();
+        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], &|_| false, &|p| absent && p == path,
+            &mut |p, k| { asked.push((p.to_owned(), k.to_owned())); denied && p == path });
+        assert!(!denied || asked.contains(&(path.clone(), "wt".to_owned())), "{label}");
         assert!(kinds.is_empty(), "{label}");
         assert_eq!(result, gap.into_iter().map(String::from).collect(), "{label}");
         assert_eq!(edges[1], edge.into_iter().collect(), "{label}");
@@ -97,7 +101,7 @@ fn classify_cross_package_build_outputs() {
         };
         let mut kinds = BTreeMap::from([(debug.join(info), WT), (debug.join(read), WT)]);
         let mut edges = BTreeSet::new();
-        let result = files.classify(0, &unit, &mut kinds, &mut edges, &|_| false, &|_| false);
+        let result = files.classify(0, &unit, &mut kinds, &mut edges, &|_| false, &|_| false, &mut |_, _| false);
         assert_eq!(result, gap.into_iter().map(String::from).collect(), "{read}");
         assert!(edges.is_empty() && kinds.is_empty(), "{read}");
     }

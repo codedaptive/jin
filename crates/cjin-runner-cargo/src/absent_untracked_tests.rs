@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::*;
-use cjin_rows::{ReadRows, Row, RowSource, ABSENT, STAT};
+use cjin_rows::{ReadRows, Row, RowSource, ABSENT, STAT, UNREADABLE};
 use std::{collections::BTreeMap, path::PathBuf, time::SystemTime};
 
 struct Files;
@@ -12,6 +12,7 @@ impl RowSource for Files {
         Row::new(kind, name, match name {
             "target/git" | "target/sparse" | "/outside/git" => ABSENT,
             "target/tool" => "f",
+            "target/denied" => UNREADABLE,
             _ => panic!("unexpected name: {name}"),
         })
     }
@@ -33,6 +34,7 @@ fn only_missing_untracked_paths_are_absent() {
         ("/work/target/sparse", false),
         ("/work/target/tool", false),
         ("/outside/git", true),
+        ("/work/target/denied", false),
     ] {
         assert_eq!(absent_untracked(&Files, &tracked, Path::new(path)), expected, "{path}");
     }

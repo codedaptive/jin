@@ -52,8 +52,7 @@ impl Cargo<'_> {
         };
         self.mark_outside(&case.id, &known);
         super::mark_absent_members::mark_absent_members(&mut members, &build.untracked, |name| {
-            let path = ctx.evaluator.top().join(name);
-            !ctx.evaluator.declared_outside(&path) && super::absent_untracked::absent_untracked(ctx.evaluator, ctx.tracked, &path)
+            super::member_state::member_state(ctx.evaluator, ctx.tracked, name)
         });
         members.sort();
         members.dedup();

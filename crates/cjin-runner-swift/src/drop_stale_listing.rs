@@ -5,7 +5,7 @@ impl Swift<'_> {
         let rows: Vec<_> = self.covers.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .filter(|((root, _), _)| root == &package.root)
             .flat_map(|(_, (members, _))| members.iter().cloned()).collect();
-        if !rows.iter().any(|row| self.ctx.evaluator.current(row) != row.hash) {
+        if cjin_runner::rows_current(self.ctx.evaluator, &rows) {
             return Ok(package);
         }
         self.packages.lock().unwrap_or_else(|e| e.into_inner()).remove(&package.root);

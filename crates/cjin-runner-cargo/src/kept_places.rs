@@ -43,7 +43,7 @@ impl Cargo<'_> {
             let unit = Self::placements_unit(root);
             for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
                 let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
-                if !self.rows_current(rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
+                if !cjin_runner::rows_current(self.ctx.evaluator, rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
                     continue;
                 }
                 let mut placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());

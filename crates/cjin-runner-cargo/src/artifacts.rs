@@ -106,6 +106,11 @@ impl Artifacts {
                 {
                     continue;
                 }
+                if !writes.contains(&file) && super::unreadable_read::unreadable_read(evaluator, runner.ctx.tracked, &path,
+                    trace.kinds.get(&path).copied().unwrap_or(cjin_rows::WT), trace.built)
+                {
+                    continue;
+                }
                 if !writes.contains(&file) && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
                     && super::absent_untracked::absent_untracked(evaluator, runner.ctx.tracked, &path)
                 {

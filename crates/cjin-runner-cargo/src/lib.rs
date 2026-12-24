@@ -15,7 +15,13 @@ mod rebase_dep_info;
 mod started_line;
 mod with_base;
 mod absent_untracked;
+mod untracked_state;
+mod member_state;
+mod unreadable_read;
 mod artifacts;
+#[cfg(test)]
+#[path = "artifacts_tests.rs"]
+mod artifacts_tests;
 mod forget_rebuilt;
 mod call_store;
 mod read_only;
@@ -87,7 +93,6 @@ mod kept_places;
 mod builds_from;
 mod built_from_unit;
 mod keep_built_from;
-mod rows_current;
 mod harness_graph;
 mod build_cargo;
 mod build_level_rows;

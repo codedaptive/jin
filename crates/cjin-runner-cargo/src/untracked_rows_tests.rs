@@ -28,6 +28,7 @@ fn only_untracked_worktree_files_are_named() {
         ("untracked", Row::new(WT, "local", "hash"), vec!["local"]),
         ("absent", Row::new(WT, "local", ABSENT), vec![]),
         ("directory", Row::new(WT, "local", DIRECTORY), vec![]),
+        ("unreadable", Row::new(WT, "local", "unreadable:3:1.000000000"), vec![]),
         ("stat", Row::new(STAT, "local", "hash"), vec![]),
         ("declared outside", Row::new(WT, "external", "hash"), vec![]),
     ] {

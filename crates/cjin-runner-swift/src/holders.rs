@@ -13,7 +13,7 @@ fn path(state: &Path, root: &str) -> PathBuf {
 pub(crate) fn load(state: &Path, root: &str, manifest: &str) -> BTreeMap<String, Vec<String>> {
     let Ok(text) = std::fs::read_to_string(path(state, root)) else { return BTreeMap::new() };
     let Ok(saved) = serde_json::from_str::<Value>(&text) else { return BTreeMap::new() };
-    if saved["manifest"].as_str() != Some(manifest) {
+    if saved["manifest"].as_str().is_none_or(|kept| !crate::same_manifest::same_manifest(kept, manifest)) {
         return BTreeMap::new();
     }
     let Some(map) = saved["holders"].as_object() else { return BTreeMap::new() };

@@ -77,9 +77,11 @@ impl Cargo<'_> {
                 unobserved.insert(identity);
                 continue;
             }
+            let mut denied = Vec::new();
             let unknown = files.classify(index, unit, &mut kinds, &mut edges[index],
                 &|p| evaluator.declared_outside(p),
-                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p));
+                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p),
+                &mut |p, kind| super::unreadable_read::unreadable_read(evaluator, self.ctx.tracked, p, kind, &mut denied));
             if !unknown.is_empty() {
                 gaps.insert(format!(
                     "{} reads target files Cargo did not attribute: {}",
@@ -96,6 +98,7 @@ impl Cargo<'_> {
             let reads = kinds.keys().cloned().collect();
             let inputs = self.unit_reads(&reads, &kinds);
             let mut rows = inputs.rows;
+            rows.extend(denied);
             for path in inputs.untracked {
                 rows.push(evaluator.now(WT, &path));
                 seen[index].insert(path.clone(), unit.package.clone());

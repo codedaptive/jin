@@ -6,12 +6,14 @@ use crate::call_store::fixture::with_reads;
 fn stored() {
     let message = serde_json::json!({"package_id":"app", "target":{"kind":["bin"], "name":"tool"}});
     let producer = Producer::new("app", Path::new("/work"), &message, Path::new("target/tool"), Path::new("/work"), Path::new("/work/target"));
-    for (case, reply) in [
-        ("error", Err("read failed".into())),
-        ("absent", Ok(None)),
-        ("empty rows", Ok(Some(vec![]))),
+    for (case, reply, expected) in [
+        ("error", Err("read failed".into()), Ok(None)),
+        ("absent", Ok(None), Ok(None)),
+        ("empty rows", Ok(Some(vec![])), Ok(None)),
+        ("unreadable row", Ok(Some(vec![Row::new(WT, "src/a.rs", "unreadable:")])),
+            Err("stored build reads changed at src/a.rs".to_string())),
     ] {
-        assert_eq!(with_reads(reply, |runner| producer.stored(runner, "hash")), Ok(None), "{case}");
+        assert_eq!(with_reads(reply, |runner| producer.stored(runner, "hash")), expected, "{case}");
     }
 }
 
