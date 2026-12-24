@@ -2305,7 +2305,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   never rewrites a record to fit its own form. A derived record it cannot read as written is missing, its test runs
   fresh, and Jin never infers a pass from it:
   - a pass recorded before its runner recorded a kind of input (rule 4.13);
-  - a listing kept in an earlier form, whose root is listed again (rule 10.6);
+  - a listing kept in an earlier form, whose root is listed again, since what this run saves replaces a record Jin
+    cannot read (above);
   - a result, receipt, input set or build record in a form this Jin does not read.
 
   Three kinds are read as written and need nothing more. A receipt written before Jin recorded commits is never the
@@ -2316,8 +2317,9 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   The records that no run can make again stand wherever Jin can read them as written, and nothing in this rule
   removes them: a stored dispute, failure or error, a finding, and a `forget` reason. [creator]
 - **A store set aside.** Some stores Jin could only use by changing their records: a store of schema 2 to 4, and any
-  store whose next schema step would rewrite records, not only add a table or a column. Jin leaves such a store as it
-  is, reads nothing from it, keeps its results in a new store beside it, and names the store set aside once, by its
+  store that reaches this Jin's schema only through a step that rewrites or deletes records. The whole path counts:
+  a store whose next step only adds a table, a column or an index, but whose later steps rewrite or delete records,
+  is set aside too. Jin leaves such a store as it is, reads nothing from it, keeps its results in a new store beside it, and names the store set aside once, by its
   path. Its derived records are rebuilt as work happens. Its disputes, failures and errors, findings and reasons stay
   in it unchanged and are no longer read. The one change Jin makes to such a store is rule 8.6's: a variable value
   kept in it is replaced by its digest, since a store never holds the value. [creator, answer]
