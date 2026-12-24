@@ -2124,7 +2124,9 @@ build starts from what an earlier build of the repository at the same base alrea
   with the result and in `--json` among the findings, never a tool fault: no answer rests on it, and the next call
   that finds the folder removes it. A folder Jin renamed on its way to removing it is still that folder: a later call
   that finds it in the same place removes it, once the process that renamed it is no longer alive, and names a
-  removal that fails again in the same way.
+  removal that fails again in the same way. A call that writes nothing removes nothing, so it never prints this line:
+  `--plan` (rule 9.5), `proven` (rule 9.8) and `tests-for` (rule 9.26) leave such a folder for the next call that may
+  write.
 - **Staged test programs.** The test programs a run stages in order to start them are kept in a folder of that run's
   own in the repository's folder of the state folder, beside the caches and never inside one, and are removed when
   the run ends, as its working folder is.
