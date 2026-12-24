@@ -48,6 +48,19 @@ fn fresh_stores_have_no_set_aside() {
 }
 
 #[test]
+fn memory_and_database_answer_the_same_set_aside() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = dir.path().join("proof.db");
+    let new = dir.path().join("proof.2.db");
+    drop(open_store(dir.path(), "proof", Write).unwrap());
+    mark_version(&old, 10);
+    let db = open_store(dir.path(), "proof", Write).unwrap();
+    assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
+    let memory = store_memory::Memory::default().with_set_aside(SetAside { old, new });
+    assert_eq!(memory.set_aside(), db.set_aside());
+}
+
+#[test]
 fn old_stores_are_set_aside_with_only_env_values_digested() {
     let mut failed = Vec::new();
     for number in [1, 2, 5, 6, 7, 10] {

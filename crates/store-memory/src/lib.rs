@@ -49,6 +49,9 @@ mod unsettled;
 mod version;
 mod deadline;
 mod with_deadline;
+mod with_set_aside;
+#[cfg(test)]
+mod with_set_aside_tests;
 mod push_findings;
 use cjin_rows::Row;
 use cjin_store::*;
@@ -87,11 +90,11 @@ struct State {
     invocations: Vec<InvocationRow>,
 }
 #[derive(Clone)]
-pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>);
+pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>, Option<SetAside>);
 
 impl Default for Memory {
     fn default() -> Self {
-        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default())
+        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default(), None)
     }
 }
 

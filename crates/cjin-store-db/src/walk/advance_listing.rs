@@ -9,7 +9,7 @@ impl Walk {
         let which = after.map(|last| StoragePredicate::Gt(source.clone(), TypedValue::Text(last.into())));
         let order = [OrderClause::ascending(source)];
         let rows = store.query_projected("inventory", &["source"], which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
-        let Some(row) = rows.first() else { return Ok(Some(vec!["blocks".into()])) };
+        let Some(row) = rows.first() else { return Ok(Some(vec!["orphans".into()])) };
         let root = text_of(row, "source");
         prune_listings(store, &root)?;
         Ok(Some(vec!["listings".into(), root]))

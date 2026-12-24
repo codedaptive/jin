@@ -3,6 +3,7 @@ use super::sweep_blocks::sweep_blocks;
 use super::sweep_builds::sweep_builds;
 use super::sweep_groups::sweep_groups;
 use super::sweep_history::sweep_history;
+use super::sweep_orphans::sweep_orphans;
 use super::sweep_programs::sweep_programs;
 use super::sweep_row_hashes::sweep_row_hashes;
 use super::sweep_rows::sweep_rows;
@@ -15,6 +16,7 @@ impl Walk {
         let (tail, next) = match phase {
             "tests" | "tests-again" => return self.advance_test(store, after.first(), phase == "tests-again"),
             "listings" => return self.advance_listing(store, after.first().map(String::as_str)),
+            "orphans" => (sweep_orphans(store, after)?, "blocks"),
             "blocks" => (sweep_blocks(store, after)?, "rows"),
             "rows" => (sweep_rows(store, after)?, "groups"),
             "groups" => (sweep_groups(store, after)?, "row_hashes"),

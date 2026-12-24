@@ -30,7 +30,7 @@ pub(super) fn sweep_sets(store: &dyn RowStore, mut digests: BTreeSet<String>) ->
     Ok(())
 }
 
-fn live(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
+pub(super) fn live(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
     let which = all_eq("input_rows", &[("kind", GROUP), ("name", &group.name), ("hash", &group.hash)]);
     for row in store.query("input_rows", Some(&which), &[], None, None).map_err(Db::kit)? {
         let at = among_ints("input_members", "position", &[int_of(&row, "position")]);
@@ -48,6 +48,16 @@ fn live(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
                 break;
             }
             offset += CHUNK;
+        }
+    }
+    named(store, group)
+}
+
+fn named(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
+    for table in ["paths", "registration_rows", "inventory_rows"] {
+        let which = all_eq(table, &[("kind", GROUP), ("name", &group.name), ("hash", &group.hash)]);
+        if !store.query(table, Some(&which), &[], Some(1), None).map_err(Db::kit)?.is_empty() {
+            return Ok(true);
         }
     }
     Ok(false)

@@ -11,6 +11,7 @@ mod sweep_builds;
 mod sweep_groups;
 mod sweep_history;
 mod sweep_keys;
+mod sweep_orphans;
 mod sweep_programs;
 mod sweep_row_hashes;
 mod sweep_rows;

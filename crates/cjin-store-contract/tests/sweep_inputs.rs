@@ -168,3 +168,149 @@ fn pruning_keeps_only_the_newest_twenty_invocations() {
     let kept: Vec<i64> = query.query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
     assert_eq!(kept, (6..=25).collect::<Vec<_>>());
 }
+
+fn plant_set(sql: &Connection, position: i64, row: Row) -> String {
+    let members = serde_json::to_string(&vec![usize::try_from(position).unwrap()]).unwrap();
+    let digest = cjin_rows::program_hash(members.as_bytes());
+    sql.execute("INSERT INTO input_rows VALUES (?1,?2,?3,?4)",
+        rusqlite::params![position, row.kind, row.name, row.hash]).unwrap();
+    sql.execute("INSERT INTO input_sets VALUES (?1,?2)", rusqlite::params![digest, members]).unwrap();
+    sql.execute("INSERT INTO input_members VALUES (?1,?2)", rusqlite::params![digest, position]).unwrap();
+    digest
+}
+
+#[test]
+fn pruning_removes_unlinked_input_sets_and_their_groups() {
+    both(|store| {
+        let old = [("compiler".into(), "1".into())];
+        let current = [("compiler".into(), "2".into())];
+        let rows = [Row::new(GROUP, "discarded", "h")];
+        let members = [Row::new(WT, "member", "v")];
+        store.save_runs_made_with(&[SavedRun { group: Some(("discarded", "h", &members)),
+            ..run("old", "pass", &rows) }], "cargo", &old).unwrap();
+        for key in ["new1", "new2", "new3", "new4"] {
+            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &current).unwrap();
+        }
+        assert_eq!(store.groups_of(&[("discarded".into(), "h".into())]).unwrap()[&("discarded".into(), "h".into())], members);
+        store.prune(&cjin_store::Prune { versions: vec![("cargo".into(), current.to_vec())], ..prune() }).unwrap();
+        assert_eq!(store.rows_of("a", "old").unwrap(), Vec::<Row>::new());
+        assert!(store.groups_of(&[("discarded".into(), "h".into())]).unwrap().is_empty());
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    plant_set(&sql, 1_000_000, Row::new(WT, "orphan", "h"));
+    plant_set(&sql, 1_000_001, Row::new(GROUP, "orphan-group", "h"));
+    let child = plant_set(&sql, 1_000_002, Row::new(WT, "child", "h"));
+    sql.execute("INSERT INTO input_links VALUES ('group','orphan-group','h',?1)", [&child]).unwrap();
+    let stale = plant_set(&sql, 1_000_003, Row::new(WT, "stale-child", "h"));
+    sql.execute("INSERT INTO input_links VALUES ('group','stale','h',?1)", [&stale]).unwrap();
+    let count = |table: &str| sql.query_row::<i64, _, _>(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap();
+    assert_eq!(count("input_sets"), 5);
+    assert_eq!(count("input_members"), 5);
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='stale' AND key='h'", [], |r| r.get(0)).unwrap(), 0);
+    assert_eq!(count("input_sets"), 1);
+    assert_eq!(count("input_members"), 1);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='orphan-group'", [], |r| r.get(0)).unwrap(), 0);
+    assert_eq!(store.rows_of("a", "k").unwrap(), [Row::new(WT, "kept", "h")]);
+}
+
+#[test]
+fn pruning_keeps_input_sets_named_by_results_listings_and_groups() {
+    let check = |store: &dyn Store, sql: Option<&Connection>| {
+        let rows = [Row::new(WT, "result", "r"), Row::new(GROUP, "g", "h")];
+        let members = [Row::new(WT, "member", "m")];
+        store.save_run(&SavedRun { group: Some(("g", "h", &members)), ..run("k", "pass", &rows) }).unwrap();
+        store.save_inventory("py", "listing", &[Row::new(WT, "inventory", "i")], &["test".into()], &[]).unwrap();
+        if let Some(sql) = sql {
+            let position: i64 = sql.query_row("SELECT position FROM input_rows WHERE kind='group' AND name='g' AND hash='h'", [], |r| r.get(0)).unwrap();
+            let members = serde_json::to_string(&vec![usize::try_from(position).unwrap()]).unwrap();
+            let digest = cjin_rows::program_hash(members.as_bytes());
+            sql.execute("INSERT INTO input_sets VALUES (?1,?2)", rusqlite::params![digest, members]).unwrap();
+            sql.execute("INSERT INTO input_members VALUES (?1,?2)", rusqlite::params![digest, position]).unwrap();
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets", [], |r| r.get(0)).unwrap(), 4);
+        }
+        store.prune(&prune()).unwrap();
+        if let Some(sql) = sql {
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='g' AND key='h'", [], |r| r.get(0)).unwrap(), 1);
+        }
+        assert_eq!(store.rows_of("a", "k").unwrap(), [Row::new(WT, "result", "r"), Row::new(GROUP, "g", "h")]);
+        assert_eq!(store.groups_of(&[("g".into(), "h".into())]).unwrap()[&("g".into(), "h".into())], [Row::new(WT, "member", "m")]);
+        let inventories = store.inventories_of("py").unwrap();
+        assert_eq!(inventories.len(), 1);
+        assert_eq!(inventories[0].key, "listing");
+        assert_eq!(inventories[0].rows, [Row::new(WT, "inventory", "i")]);
+        assert_eq!(inventories[0].tests, ["test"]);
+        assert!(inventories[0].ignored.is_empty());
+        if let Some(sql) = sql {
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets", [], |r| r.get(0)).unwrap(), 3);
+        }
+    };
+    both(|store| check(store, None));
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    check(&store, Some(&sql));
+}
+
+#[test]
+fn pruning_keeps_groups_named_by_legacy_input_rows() {
+    let mut failed = Vec::new();
+    for (table, insert) in [
+        ("paths", "INSERT INTO paths VALUES ('group','legacy','h','a','k')"),
+        ("registration_rows", "INSERT INTO registration_rows VALUES ('a','k','group','legacy','h')"),
+        ("inventory_rows", "INSERT INTO inventory_rows VALUES ('py','listing','group','legacy','h')"),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+            store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            let group = plant_set(&sql, 1_000_000, Row::new(WT, "member", "h"));
+            sql.execute("INSERT INTO input_links VALUES ('group','legacy','h',?1)", [&group]).unwrap();
+            let orphan = plant_set(&sql, 1_000_001, Row::new(GROUP, "legacy", "h"));
+            sql.execute(insert, []).unwrap();
+            store.prune(&prune()).unwrap();
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=?1", [&orphan], |r| r.get(0)).unwrap(), 0, "{table}");
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='legacy' AND key='h'", [], |r| r.get(0)).unwrap(), 1, "{table}");
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=?1", [&group], |r| r.get(0)).unwrap(), 1, "{table}");
+            assert_eq!(store.groups_of(&[("legacy".into(), "h".into())]).unwrap()[&("legacy".into(), "h".into())], [Row::new(WT, "member", "h")], "{table}");
+        });
+        if result.is_err() { failed.push(table); }
+    }
+    assert_eq!(failed, Vec::<&str>::new(), "legacy input rows failed");
+}
+
+#[test]
+fn pruning_resumes_orphan_sets_and_group_cascades_after_deadline() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for position in 1_000_000..1_000_450 {
+        plant_set(&sql, position, Row::new(WT, "orphan", "h"));
+    }
+    plant_set(&sql, 1_000_450, Row::new(GROUP, "first", "h"));
+    let middle = plant_set(&sql, 1_000_451, Row::new(GROUP, "second", "h"));
+    let last = plant_set(&sql, 1_000_452, Row::new(WT, "child", "h"));
+    sql.execute("INSERT INTO input_links VALUES ('group','first','h',?1)", [&middle]).unwrap();
+    sql.execute("INSERT INTO input_links VALUES ('group','second','h',?1)", [&last]).unwrap();
+    let count = |table: &str| sql.query_row::<i64, _, _>(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap();
+    assert_eq!(count("input_sets"), 454);
+    assert_eq!(count("input_members"), 454);
+    let budgeted = || open_store(dir.path(), "proof", OpenMode::Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
+    budgeted().prune(&prune()).unwrap();
+    assert_eq!(count("prune_cursor"), 1);
+    for _ in 0..100 {
+        if count("prune_cursor") == 0 { break; }
+        budgeted().prune(&prune()).unwrap();
+    }
+    assert_eq!(count("prune_cursor"), 0);
+    assert_eq!(count("input_sets"), 1);
+    assert_eq!(count("input_members"), 1);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner IN ('first','second')", [], |r| r.get(0)).unwrap(), 0);
+    assert_eq!(store.rows_of("a", "k").unwrap(), [Row::new(WT, "kept", "h")]);
+}
