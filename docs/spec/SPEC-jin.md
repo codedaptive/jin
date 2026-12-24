@@ -1515,7 +1515,9 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 - **The bound's rule only.** A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call with a
   root fault that saved nothing names both: `no-progress` among the fault lines, and the root fault, met first, as
   the last line (exit 4).
-- **A bound and a signal in one call.** Whichever came first decides how the call ends. A signal before the bound
+- **A bound and a signal in one call.** Whichever came first decides how the call ends. A signal at the same moment
+  as the bound counts as after it, so the bound came first: the bound alone would have ended that call, and exit 5
+  would promise a repeat that the same bound defeats (rule 10.3). A signal strictly before the bound
   passed makes it a call told to stop: exit 5, and no `no-progress`. A bound that passed first with nothing saved
   ends the call as `no-progress` (exit 4), with the line that says it was told to stop named before the fault lines.
   When both end a call that exits 5, the first met is the last line and the other is named before it. A bound whose
