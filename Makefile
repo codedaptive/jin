@@ -27,12 +27,23 @@ accept:
 	@CJIN_BIN="$${CARGO_TARGET_DIR:-$(CURDIR)/target}/release/cjin" $(MAKE) --no-print-directory test-one DIR=crates/cjin-acceptance GROUP=validation
 
 clean:
-	@t="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; \
+	@c="$$(cd "$(CURDIR)" && pwd -P)" || exit 2; \
+	t="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; \
 	case "$$t" in /*) ;; *) t="$(CURDIR)/$$t";; esac; \
-	case "$$t" in *"/../"*|*"/..") echo "make clean: target folder $$t is not a plain path; nothing removed" >&2; exit 2;; esac; \
-	case "$$t" in "$(CURDIR)"/?*) ;; *) echo "make clean: target folder $$t is outside this checkout; nothing removed" >&2; exit 2;; esac; \
-	$(CARGO) clean --manifest-path "$(CURDIR)/Cargo.toml" --target-dir "$$t" && \
-	$(CARGO) clean --manifest-path "$(CURDIR)/Cargo.toml" --target-dir "$(CURDIR)/crates/cjin-acceptance/target"
+	a="$(CURDIR)/crates/cjin-acceptance/target"; \
+	for pair in "$$t|target" "$$a|crates/cjin-acceptance/target"; do \
+	  f="$${pair%%|*}"; r="$${pair#*|}"; \
+	  case "$$f" in *"/./"*|*"/."|*"/../"*|*"/..") echo "make clean: $$f is not a plain path; nothing removed" >&2; exit 2;; esac; \
+	  case "$$f" in "$(CURDIR)/$$r"|"$(CURDIR)/$$r/"*) ;; *) echo "make clean: $$f is not this checkout's $$r folder; nothing removed" >&2; exit 2;; esac; \
+	  if [ -L "$$f" ]; then echo "make clean: $$f is a symlink; nothing removed" >&2; exit 2; fi; \
+	  [ -d "$$f" ] || continue; \
+	  p="$$(cd "$$f" && pwd -P)" || exit 2; \
+	  case "$$p" in "$$c/$$r"|"$$c/$$r/"*) ;; *) echo "make clean: $$f resolves to $$p, not this checkout's $$r folder; nothing removed" >&2; exit 2;; esac; \
+	done; \
+	for f in "$$t" "$$a"; do \
+	  [ -d "$$f" ] || continue; \
+	  $(CARGO) clean --manifest-path "$(CURDIR)/Cargo.toml" --target-dir "$$f" || exit 1; \
+	done
 
 ifeq ($(GROUP),unit)
 ZONE_TEST = $(CARGO) test --workspace --lib -- --skip integration::
