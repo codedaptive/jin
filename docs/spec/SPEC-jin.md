@@ -1386,7 +1386,10 @@ after the change, since a stored pass or failure answers only for the code it wa
 
 What `forget` refuses is judged by the test's own answer on this code, as `prove` would give it, never by one stored
 result alone: a pass and a failure, or a pass and an error, that disagree are a dispute (rule 4.1), and a dispute is
-cleared, its pass included. When the test's answer is not a pass or a plain failure, `forget` clears every error and
+cleared, its pass included. It judges the test against the node and level `prove` would take it at, reading declared
+levels through Ting as `prove` does. Where Ting cannot answer, `forget` neither waits for it nor ends as a tool
+fault: what it cannot place counts as reached (rule 4.13), so a stored failure there does not answer, and `forget`
+clears rather than refuses. When the test's answer is not a pass or a plain failure, `forget` clears every error and
 dispute stored for the test, on whatever code it was recorded, so the next `prove` decides afresh wherever it runs. Clearing one `prove`
 would not have used costs only a rerun. When none is stored, there is nothing to clear: `forget` says so, changes
 nothing and exits 0, so it is safe to repeat. That holds whether no result was stored or the one stored is missing
