@@ -20,4 +20,8 @@ mod missing_store_tests;
 
 pub use store::MissingStore;
 
-impl cjin_store::Store for MissingStore<'_> {}
+impl cjin_store::Store for MissingStore<'_> {
+    fn set_aside(&self) -> Option<cjin_store::SetAside> {
+        self.inner.set_aside()
+    }
+}

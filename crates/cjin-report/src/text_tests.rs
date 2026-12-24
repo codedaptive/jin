@@ -17,6 +17,27 @@ macro_rules! fault_order_cases {
     };
 }
 
+#[test]
+fn text_names_set_aside_once_in_order() {
+    let report = Report {
+        set_aside: Some(("/r/.cjin/store.db".into(), "/r/.cjin/store-2.db".into())),
+        not_run: vec!["one".into()],
+        refusal: Some("no".into()),
+        findings: vec!["found".into()],
+        ..Report::default()
+    };
+    let text = report.text();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines, [
+        "not run: one",
+        "store set aside: /r/.cjin/store.db is no longer read; results are kept in /r/.cjin/store-2.db",
+        "refused: no",
+        "finding: found",
+        "0 tests: 0 answered, 0 ran, 0 remaining. exit 0",
+    ]);
+    assert!(!Report::default().text().lines().any(|line| line.starts_with("store set aside:")));
+}
+
 const UNLISTABLE: &str = "zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (x). Fix what stopped it, then prove.";
 
 fault_order_cases! {

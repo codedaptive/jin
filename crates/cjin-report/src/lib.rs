@@ -37,6 +37,10 @@ mod ran_line_tests;
 #[cfg(test)]
 mod first_stop_tests;
 mod run_why;
+mod set_aside_line;
+#[cfg(test)]
+mod set_aside_line_tests;
+pub use set_aside_line::set_aside_line;
 pub use not_kept::NotKept;
 pub use not_kept_reason::NotKeptReason;
 pub use ran::Ran;
@@ -83,6 +87,7 @@ pub struct Report {
     pub plan: bool,
     pub total_unknown: bool,
     pub not_kept: std::collections::BTreeMap<String, NotKept>,
+    pub set_aside: Option<(std::path::PathBuf, std::path::PathBuf)>,
 }
 
 fn result_id(id: &str) -> Option<&str> {
@@ -128,6 +133,7 @@ impl Report {
             lines.push(format!("left out {name}: this folder does not hold {path}{last}"));
         }
         lines.extend(self.not_run.iter().map(|line| format!("not run: {line}")));
+        lines.extend(self.set_aside.iter().map(|(old, new)| set_aside_line(old, new)));
         if let Some(refusal) = &self.refusal {
             lines.push(format!("refused: {refusal}"));
         }

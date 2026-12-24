@@ -48,7 +48,11 @@ macro_rules! record {
     };
 }
 
-impl Store for Counting<'_> {}
+impl Store for Counting<'_> {
+    fn set_aside(&self) -> Option<SetAside> {
+        None
+    }
+}
 
 impl Receipts for Counting<'_> {
     read!(receipt(id: &str) -> Option<Receipt>);
