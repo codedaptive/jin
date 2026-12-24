@@ -1,5 +1,4 @@
 use super::inputs::{among, CHUNK};
-use super::legacy_len::LegacyLen;
 use super::predicates::eq;
 use super::usable_sets::usable_sets;
 use super::Database;
@@ -22,7 +21,7 @@ impl Database {
             }
         }
         let mut unusable = HashSet::new();
-        if self.1 >= super::links::LINKED && !best.is_empty() {
+        if !best.is_empty() {
             let mut selected = Vec::new();
             let owners: Vec<_> = best.keys().map(String::as_str).collect();
             for batch in owners.chunks(CHUNK) {
@@ -43,11 +42,7 @@ impl Database {
                 }
             }
             let digests: HashSet<_> = selected.iter().map(|(_, digest)| digest.as_str()).collect();
-            let usable = usable_sets(
-                store,
-                &digests.into_iter().collect::<Vec<_>>(),
-                (self.1 < super::INDEXED).then_some(&mut LegacyLen::default()),
-            )?;
+            let usable = usable_sets(store, &digests.into_iter().collect::<Vec<_>>())?;
             unusable.extend(selected.into_iter().filter(|(_, digest)| !usable.contains(digest)).map(|(test, _)| test));
         }
         Ok(best.into_iter().filter_map(|(test, (_, keys))| {

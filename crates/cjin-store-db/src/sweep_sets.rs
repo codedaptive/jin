@@ -7,7 +7,7 @@ use cjin_rows::{Row, GROUP};
 use std::collections::BTreeSet;
 
 pub(super) fn sweep_sets(store: &dyn RowStore, mut digests: BTreeSet<String>) -> Result<(), DbError> {
-    let mut cache = SetCache::new(true);
+    let mut cache = SetCache::default();
     while let Some(digest) = digests.pop_first() {
         if linked(store, &[&digest])? {
             continue;

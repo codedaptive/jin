@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::super::Unusable;
 use super::OpenError::*;
+use crate::SetAside;
 
 #[test]
 fn display() {
@@ -21,5 +22,18 @@ fn display() {
         assert_eq!(Unusable::of(&error.to_string()).map(|u| u.reason).as_deref(), reason);
         assert_eq!(error.to_string(), expected);
         assert_eq!(String::from(error), expected);
+    }
+}
+
+#[test]
+fn set_aside() {
+    let paths = SetAside { old: "proof.db".into(), new: "proof.2.db".into() };
+    for (error, expected) in [
+        (Unreadable("broken".into()), None),
+        (AfterSetAside { set_aside: paths.clone(), error: Box::new(Unreadable("broken".into())) }, Some(&paths)),
+    ] {
+        assert_eq!(error.set_aside(), expected);
+        assert_eq!(error.to_string(), "store unusable for this call: database error: broken");
+        assert_eq!(Unusable::of(&error.to_string()).unwrap().reason, "database error: broken");
     }
 }

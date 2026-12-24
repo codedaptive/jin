@@ -17,7 +17,6 @@ impl Database {
         let children = text(serde_json::to_string(&receipt.children))?;
         let files = text(serde_json::to_string(&receipt.files))?;
         let outside = text(serde_json::to_string(&receipt.outside))?;
-        let indexed = self.1 >= super::INDEXED;
         let saved = self.write("save_receipt", |store| {
             if let Some(why) = disputed(store, receipt)? {
                 return Ok(Err(why));
@@ -60,21 +59,16 @@ impl Database {
             let last = store.query("receipt_states", None, &order, Some(1), None).map_err(Db::kit)?;
 
             let sequence = last.first().map_or(1, |row| int_of(row, "sequence") + 1);
-            let mut ints = vec![("sequence", sequence)];
-            if indexed {
-                ints.push(("complete", i64::from(receipt.complete)));
-            }
+            let ints = [("sequence", sequence), ("complete", i64::from(receipt.complete))];
             let row = values(&[("id", &id), scope[0], scope[1], ("files", &files), ("outside", &outside)], &ints);
             store.insert("receipt_states", row).map_err(Db::kit)?;
-            if indexed {
-                for test in &receipt.tests {
-                    store.upsert("receipt_tests", values(&[("test", &test.test), ("receipt", &id)], &[]), &keys(&["test", "receipt"]))
-                        .map_err(Db::kit)?;
-                }
-                for child in &receipt.children {
-                    store.upsert("receipt_children", values(&[("child", child), ("receipt", &id)], &[]), &keys(&["child", "receipt"]))
-                        .map_err(Db::kit)?;
-                }
+            for test in &receipt.tests {
+                store.upsert("receipt_tests", values(&[("test", &test.test), ("receipt", &id)], &[]), &keys(&["test", "receipt"]))
+                    .map_err(Db::kit)?;
+            }
+            for child in &receipt.children {
+                store.upsert("receipt_children", values(&[("child", child), ("receipt", &id)], &[]), &keys(&["child", "receipt"]))
+                    .map_err(Db::kit)?;
             }
             Ok(Ok(id.clone()))
         }).map_err(|e| self.failure("save_receipt", e))?;

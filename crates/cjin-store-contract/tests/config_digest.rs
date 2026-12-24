@@ -2,11 +2,8 @@
 #[allow(dead_code)]
 mod support;
 
-use ccsrv_db::OpenMode::Write;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_store::{CallerEnv, CallerEnvValue::{Digest, Unset}, Observations, Receipts};
-use cjin_store_db::{open_store, store_path};
-use rusqlite::Connection;
 use support::{both, run};
 
 fn proof(result: &str) -> Receipt {
@@ -152,19 +149,3 @@ fn reserved_name_is_in_no_caller_env_read() {
     });
 }
 
-#[test]
-fn version_ten_upgrade_keeps_the_config_digest() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    let receipt = proof(&db.save_run(&run("k", "pass", &[])).unwrap());
-    let env: CallerEnv = [("SECRET_A".into(), Digest("hunter2-raw-value".into()))].into();
-    let id = db.save_receipt_with_config(&receipt, &env, "c0ffee11").unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
-    drop(sql);
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    let expected: CallerEnv = [("SECRET_A".into(), Digest("9c693ac051d9fc2c70e629b2eeb5d181a9abb88e6bebe7babb3030957098073a".into()))].into();
-    assert_eq!(db.config_digest_of_receipt(&id).unwrap(), Some("c0ffee11".into()));
-    assert_eq!(db.caller_env_of_receipt(&id).unwrap(), Some(expected));
-}

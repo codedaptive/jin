@@ -16,6 +16,7 @@ mod latch_mark_budget;
 #[cfg(test)] mod latch_lock_tests;
 pub use latch::Latch;
 mod open_error;
+mod open_error_set_aside;
 mod read_only_refusal;
 mod read_only_refusal_display;
 mod read_only_refusal_error;

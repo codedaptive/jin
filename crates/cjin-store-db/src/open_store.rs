@@ -1,45 +1,47 @@
-use super::{fill_row_hashes, not_a_store::not_a_store, open_error, schema::schema, store_path, upgrade, Database, VERSION};
-use ccsrv_db::persistence_kit::install_key_path_occupied;
-use ccsrv_db::{Db, DbError, OpenMode};
-use cjin_store::{Deadline, OpenError};
-use std::io::Read;
+use super::digest_set_aside::digest_set_aside;
+use super::{fate::Fate, known_schema::known_schema};
+use super::{new_store_path::new_store_path, open_at::open_at, open_error, probe::probe, store_path, Database};
+use ccsrv_db::{Db, OpenMode};
+use cjin_store::{Deadline, OpenError, SetAside};
 use std::path::Path;
 
 pub fn open_store(state: &Path, repository_id: &str, mode: OpenMode) -> Result<Database, OpenError> {
-    let path = store_path(state, repository_id);
-    let (db, version) = match Db::open(&path, &schema(mode, VERSION), mode) {
-        Err(DbError::Older { found: version @ (1..=super::ENV_DIGEST | super::BUILD_TIME), .. }) if mode == OpenMode::ReadOnly => {
-            (Db::open(&path, &schema(mode, version), mode).map_err(open_error)?, version)
+    let mut set_aside = None;
+    match (open_selected(state, repository_id, mode, &mut set_aside), set_aside) {
+        (Ok((db, version)), set_aside) => {
+            Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), mode, set_aside))
         }
-        Err(error @ DbError::Backend(_)) => return Err(backend_error(&path, mode, error)),
-        result => (result.map_err(open_error)?, VERSION),
+        (Err(error), Some(set_aside)) => Err(OpenError::AfterSetAside { set_aside, error: Box::new(error) }),
+        (Err(error), None) => Err(error),
+    }
+}
+
+fn open_selected(
+    state: &Path, repository_id: &str, mode: OpenMode, set_aside: &mut Option<SetAside>,
+) -> Result<(Db, i32), OpenError> {
+    let path = store_path(state, repository_id);
+    let found = probe(&path)?;
+    let (db, version) = match found.map(|n| (n, known_schema(n))) {
+        Some((n, Fate::Unknown)) => return Err(unknown(&path, n)),
+        Some((n, Fate::SetAside)) => {
+            let new = new_store_path(state, repository_id);
+            if mode == OpenMode::Write {
+                digest_set_aside(&path, n, &new, set_aside)?;
+            }
+            let found = probe(&new)?;
+            if let Some(n) = found.filter(|&n| known_schema(n) != Fate::Kept) {
+                return Err(unknown(&new, n));
+            }
+            open_at(&new, found, mode)?
+        }
+        _ => open_at(&path, found, mode)?,
     };
     if mode == OpenMode::Write {
-        fill_row_hashes(&db).map_err(open_error)?;
-        upgrade::index_inputs(&db).map_err(open_error)?;
         super::digest_env::digest_env(&db).map_err(open_error)?;
     }
-    Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), mode))
+    Ok((db, version))
 }
 
-fn backend_error(path: &Path, mode: OpenMode, error: DbError) -> OpenError {
-    if header(path).is_some_and(|bytes| not_a_store(&bytes)) && !path.parent().is_some_and(install_key_path_occupied) {
-        return OpenError::Unreadable(format!("{} is not a store Jin can read", path.display()));
-    }
-    let read = OpenMode::ReadOnly;
-    if mode == OpenMode::Write
-        && matches!(Db::open(path, &schema(read, VERSION), read), Err(DbError::Older { found: 12, .. }))
-    {
-        return OpenError::Unreadable(format!("{} has unknown schema 12; no Jin writes it", path.display()));
-    }
-    open_error(error)
-}
-
-fn header(path: &Path) -> Option<Vec<u8>> {
-    if !std::fs::symlink_metadata(path).ok()?.file_type().is_file() {
-        return None;
-    }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path).ok()?.take(16).read_to_end(&mut bytes).ok()?;
-    Some(bytes)
+fn unknown(path: &Path, version: i32) -> OpenError {
+    OpenError::Unreadable(format!("{} has unknown schema {version}; no Jin writes it", path.display()))
 }

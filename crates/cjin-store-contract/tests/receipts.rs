@@ -1,6 +1,6 @@
 // codechi:test zit
 mod support;
-use ccsrv_db::OpenMode::{ReadOnly, Write};
+use ccsrv_db::OpenMode::Write;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_store::{BuildReads, History, Newest, Observations, Receipts, SavedRun};
 use cjin_store_db::{open_store, store_path};
@@ -194,94 +194,6 @@ fn an_unreadable_record_is_skipped_and_replaced_on_the_same_handle() {
     }
 }
 
-#[test]
-fn version_two_changes_only_on_a_writing_open() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    let result = db.save_run(&run("key", "pass", &[])).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("DROP TABLE receipts;
-        CREATE TABLE claims(kind TEXT PRIMARY KEY, pid INTEGER, time INTEGER);
-        CREATE TABLE recordings(platform TEXT PRIMARY KEY, tests INTEGER, completed INTEGER);
-        CREATE TABLE imports(test TEXT, key TEXT, edges TEXT, PRIMARY KEY(test, key));
-        UPDATE _storagekit_migrations SET version=2 WHERE kit_id='ccjin';").unwrap();
-    let count = |query| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
-    let version = "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'";
-    let obsolete = "SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('claims','recordings','imports')";
-    let receipt = proof(&result, "hash");
-    for mode in [ReadOnly, Write] {
-        let db = open_store(dir.path(), "proof", mode).unwrap();
-        assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
-        assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
-        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap(), None);
-        if mode == ReadOnly {
-            assert_eq!(count(version), 2);
-            assert_eq!(count(obsolete), 3);
-            assert_eq!(count("SELECT count(*) FROM sqlite_master WHERE name='receipts'"), 0);
-        } else {
-            assert_eq!(count(version), support::VERSION);
-            assert_eq!(count(obsolete), 0);
-            db.save_receipt(&receipt).unwrap();
-            db.save_receipt(&receipt).unwrap();
-            assert_eq!(count("SELECT count(*) FROM receipts"), 1);
-        }
-    }
-    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
-    assert_eq!(reader.receipt(&receipt.id()).unwrap(), Some(receipt));
-}
-
-#[test]
-fn r41_opening_an_older_database_drops_its_receipts_and_keeps_its_results() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    let result = db.save_run(&run("key", "pass", &[])).unwrap();
-    let receipt = proof(&result, "hash");
-    db.save_receipt(&receipt).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=5 WHERE kit_id='ccjin';").unwrap();
-    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
-    assert_eq!(reader.receipt(&receipt.id()).unwrap(), None, "an older database's receipt was read");
-    assert_eq!(reader.latest_receipt("repo", "zut").unwrap(), None);
-    drop(reader);
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
-    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
-    let count = |table: &str| sql.query_row::<i64, _, _>(&format!("SELECT count(*) FROM {table}"), [], |row| row.get(0)).unwrap();
-    for table in ["receipts", "receipt_states", "receipt_tests", "receipt_children"] {
-        assert_eq!(count(table), 0, "{table} kept rows");
-    }
-    db.save_receipt(&receipt).unwrap();
-    assert_eq!(db.receipt(&receipt.id()).unwrap(), Some(receipt));
-}
-
-#[test]
-fn r41_receipts_are_dropped_in_the_step_that_records_the_new_version() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    let result = db.save_run(&run("key", "pass", &[])).unwrap();
-    let receipt = proof(&result, "hash");
-    db.save_receipt(&receipt).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=6 WHERE kit_id='ccjin';
-        CREATE TRIGGER interrupt BEFORE DELETE ON receipt_states BEGIN SELECT RAISE(ABORT, 'interrupted'); END;").unwrap();
-    let count = |query: &str| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
-    let version = "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'";
-    assert!(open_store(dir.path(), "proof", Write).is_err(), "the interrupted step was not refused");
-    assert_eq!(count(version), 6, "the new version was recorded without its receipts dropped");
-    assert_eq!(count("SELECT count(*) FROM receipts"), 1, "the interrupted step dropped part of the receipts");
-    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
-    assert_eq!(reader.receipt(&receipt.id()).unwrap(), None, "an older database's receipt was read");
-    drop(reader);
-    sql.execute_batch("DROP TRIGGER interrupt;").unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    assert_eq!(count(version), support::VERSION);
-    assert_eq!(count("SELECT count(*) FROM receipts"), 0);
-    assert_eq!(db.receipt(&receipt.id()).unwrap(), None);
-    assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "key".into())][0].id, result);
-}
 
 #[test]
 fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotten_that_is_not_a_pass() {

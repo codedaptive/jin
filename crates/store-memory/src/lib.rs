@@ -37,6 +37,7 @@ mod save_receipt_state;
 mod registrations;
 mod replaced;
 mod selected;
+mod set_aside;
 mod sweep;
 mod sweep_builds;
 #[cfg(test)]
@@ -94,7 +95,6 @@ impl Default for Memory {
     }
 }
 
-impl Store for Memory {}
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.save_runs_made_with(runs, "", &[])

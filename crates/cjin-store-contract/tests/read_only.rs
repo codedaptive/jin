@@ -10,7 +10,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::{types::Value, Connection, OpenFlags};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use support::{run, to_older};
+use support::run;
 
 fn content(path: &Path) -> BTreeMap<String, (Option<String>, Vec<String>)> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
@@ -216,42 +216,6 @@ fn read_only_writes_are_refused_and_change_nothing() {
     assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
 }
 
-#[test]
-fn read_only_legacy_writes_are_refused_and_reads_answer() {
-    let mut failed = Vec::new();
-    for (version, call) in [2, 3, 4].into_iter().flat_map(|version| {
-        ["save_runs", "save_inventory", "save_pending"].into_iter().map(move |call| (version, call))
-    }) {
-        let dir = tempfile::tempdir().unwrap();
-        let path = store_path(dir.path(), "proof");
-        let rows = [Row::new(WT, "x", "h")];
-        let db = open_store(dir.path(), "proof", Write).unwrap();
-        db.save_run(&run("k", "pass", &rows)).unwrap();
-        drop(db);
-        to_older(dir.path(), version, call, &[]);
-        let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
-        let before = std::fs::read(&path).unwrap();
-        let result = match call {
-            "save_runs" => db.save_runs(&[run("new", "pass", &rows)]).map(|_| ()),
-            "save_inventory" => db.save_inventory("source", "inventory", &rows, &["a".into()], &[]),
-            "save_pending" => db.save_pending("a", "pending", &rows),
-            _ => unreachable!(),
-        };
-        match result {
-            Err(error) if ReadOnlyRefusal::of(&error) == Some(ReadOnlyRefusal::new(call)) => (),
-            other => failed.push(format!("version {version}, {call}: expected read-only refusal, got {other:?}")),
-        }
-        let actual = db.rows_of("a", "k");
-        if actual != Ok(rows.to_vec()) {
-            failed.push(format!("version {version}, {call}: rows_of after refusal: {actual:?}, expected {rows:?}"));
-        }
-        drop(db);
-        if std::fs::read(&path).unwrap() != before {
-            failed.push(format!("version {version}, {call}: main bytes changed"));
-        }
-    }
-    assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));
-}
 
 #[test]
 fn read_only_latched_writes_answer_the_held_fault() {

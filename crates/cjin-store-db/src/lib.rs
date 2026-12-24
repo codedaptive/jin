@@ -61,10 +61,6 @@ mod inventories;
 mod latest_keys;
 mod latest_keys_in;
 mod latest_state_row;
-mod legacy_rows;
-mod legacy_len;
-mod legacy_len_of;
-mod legacy_len_rows;
 mod links;
 mod next_position;
 mod record;
@@ -81,35 +77,36 @@ mod registrations;
 mod remove_standing_on;
 mod schema;
 mod set_cache;
-mod repaired;
 mod unreadable_sets;
-mod upgrade;
 mod members_of;
 mod usable_sets;
 mod deadline;
 mod with_deadline;
 mod open_store;
+mod open_at;
+mod probe;
+mod backend_error;
+mod fate;
+mod known_schema;
+mod digest_set_aside;
+mod digested_rows;
+mod value_tables;
+mod set_aside;
 mod not_a_store;
 mod store_path;
+mod new_store_path;
 
 pub use open_store::open_store;
 pub use store_path::store_path;
 
-pub struct Database(Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode);
+pub struct Database(Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>);
 const VERSION: i32 = 14;
 const BUILD_WRITES: i32 = 14;
 const BUILD_TIME: i32 = 13;
 const ENV_DIGEST: i32 = 11;
-const CALLER_ENV: i32 = 10;
 const CONFIG_DIGEST: &str = "=config_digest";
-const RETENTION: i32 = 9;
-const CALLS: i32 = 8;
-const RECEIPTS: i32 = 7;
-const INDEXED: i32 = 5;
-impl cjin_store::Store for Database {}
-use ccsrv_db::{text_of, Db, DbError};
+use ccsrv_db::{Db, DbError};
 use cjin_store::{Deadline, OpenError};
-use predicates::{keys, values};
 
 fn open_error(error: DbError) -> OpenError {
     match error {
@@ -120,24 +117,6 @@ fn open_error(error: DbError) -> OpenError {
         DbError::Busy(why) => OpenError::Busy(why),
         DbError::Backend(why) => OpenError::Unreadable(why),
     }
-}
-
-fn fill_row_hashes(db: &Db) -> Result<(), DbError> {
-    let needs_index = db.read(|store| {
-        let empty = |table| store.query(table, None, &[], Some(1), None).map(|r| r.is_empty()).map_err(Db::kit);
-        Ok(empty("row_hashes")? && !empty("paths")?)
-    })?;
-    if !needs_index {
-        return Ok(());
-    }
-    db.write(|store| {
-        for row in store.query("paths", None, &[], None, None).map_err(Db::kit)? {
-            let (kind, name, hash) = (text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash"));
-            let distinct = [("kind", kind.as_str()), ("name", name.as_str()), ("hash", hash.as_str())];
-            store.upsert("row_hashes", values(&distinct, &[]), &keys(&["kind", "name", "hash"])).map_err(Db::kit)?;
-        }
-        Ok(())
-    })
 }
 
 /// Encode a snapshot without tying the row interface to a storage format.

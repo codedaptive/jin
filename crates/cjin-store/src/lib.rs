@@ -149,4 +149,8 @@ pub trait BuildReads {
     fn build_writes(&self, unit: &str) -> Result<Vec<String>, String>;
     fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String>;
 }
-pub trait Store: Receipts + BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {}
+mod set_aside;
+pub use set_aside::SetAside;
+pub trait Store: Receipts + BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {
+    fn set_aside(&self) -> Option<SetAside>;
+}

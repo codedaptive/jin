@@ -1,4 +1,4 @@
-use super::{predicates::all_eq, Database, CALLER_ENV, CONFIG_DIGEST};
+use super::{predicates::all_eq, Database, CONFIG_DIGEST};
 use ccsrv_db::{text_of, Db};
 use cjin_store::Receipts;
 
@@ -6,7 +6,7 @@ impl Database {
     pub(super) fn read_config_digest(&self, id: &str) -> Result<Option<String>, String> {
         let call = "config_digest_of_receipt";
         self.check(call, std::time::Instant::now())?;
-        if self.receipt(id)?.is_none() || self.1 < CALLER_ENV {
+        if self.receipt(id)?.is_none() {
             return Ok(None);
         }
         self.read(call, |store| {

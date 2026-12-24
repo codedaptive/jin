@@ -26,7 +26,7 @@ impl Inventories for Database {
                         inventory.rows.push(Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash")));
                     }
                 }
-                let mut sets = SetCache::new(self.1 >= super::INDEXED);
+                let mut sets = SetCache::default();
                 for (_, key, digest) in self.links_of(store, "inventory", source, None)? {
                     if let Some(inv) = by_key.get_mut(&key) {
                         if let Some(rows) = sets.rows(store, &digest)? {

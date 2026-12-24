@@ -1,4 +1,3 @@
-use super::legacy_len::LegacyLen;
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
@@ -13,7 +12,7 @@ impl Paths for Database {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
         self.read("groups_of", |store| {
                 let mut out: HashMap<(String, String), Vec<Row>> = HashMap::new();
-                let mut sets = SetCache::new(self.1 >= super::INDEXED);
+                let mut sets = SetCache::default();
                 for (name, hash) in wanted {
                     let which = all_eq("groups", &[("name", name), ("hash", hash)]);
                     for row in store.query("groups", Some(&which), &[], None, None).map_err(Db::kit)? {
@@ -53,13 +52,12 @@ impl Database {
                 let mut out = BTreeSet::new();
                 let mut seen = BTreeSet::new();
                 let mut next = vec![(kind.to_string(), name.to_string(), hash.map(str::to_string))];
-                let mut legacy = LegacyLen::default();
                 while let Some((kind, name, hash)) = next.pop() {
                     if !seen.insert((kind.clone(), name.clone(), hash.clone())) {
                         continue;
                     }
                     let built = |group: &str, key: &str| observed && cjin_rows::is_build_group(&Row::new(GROUP, group, key));
-                    for group in self.legacy_groups_holding(store, &kind, &name, hash.as_deref())? {
+                    for group in self.groups_holding(store, &kind, &name, hash.as_deref())? {
                         if !built(&group.0, &group.1) {
                             next.push((GROUP.to_string(), group.0, Some(group.1)));
                         }
@@ -69,7 +67,7 @@ impl Database {
                     for r in store.query("paths", Some(&all_eq("paths", &pairs)), &[], None, None).map_err(Db::kit)? {
                         out.insert((text_of(&r, "test"), text_of(&r, "key")));
                     }
-                    for (scope, owner, key) in self.holders(store, &kind, &name, hash.as_deref(), &mut legacy)? {
+                    for (scope, owner, key) in self.holders(store, &kind, &name, hash.as_deref())? {
                         match scope.as_str() {
                             "test" => {
                                 out.insert((owner, key));
@@ -84,7 +82,7 @@ impl Database {
             .map_err(|e| self.failure(call, e))
     }
 
-    fn legacy_groups_holding(&self, store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>)
+    fn groups_holding(&self, store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>)
         -> Result<BTreeSet<(String, String)>, DbError> {
         let mut member = vec![("kind", kind), ("member", name)];
         member.extend(hash.map(|h| ("member_hash", h)));

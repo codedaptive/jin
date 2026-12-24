@@ -1,0 +1,15 @@
+use super::{fate::Fate, BUILD_TIME, BUILD_WRITES, ENV_DIGEST};
+
+const SET_ASIDE: [i32; 10] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+pub(super) fn known_schema(version: i32) -> Fate {
+    match version {
+        ENV_DIGEST | BUILD_TIME | BUILD_WRITES => Fate::Kept,
+        _ if SET_ASIDE.contains(&version) => Fate::SetAside,
+        _ => Fate::Unknown,
+    }
+}
+
+#[cfg(test)]
+#[path = "known_schema_tests.rs"]
+mod tests;

@@ -6,7 +6,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 
 #[test]
-fn version_ten_upgrade_leaves_no_raw_env_bytes_and_vacuums_once() {
+fn version_ten_set_aside_leaves_no_raw_env_bytes_and_vacuums_once() {
     let dir = tempfile::tempdir().unwrap();
     let path = store_path(dir.path(), "proof");
     let token = "hunter2-raw-vacuum-value-";
@@ -20,15 +20,15 @@ fn version_ten_upgrade_leaves_no_raw_env_bytes_and_vacuums_once() {
     let sql = Connection::open(&path).unwrap();
     sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
     drop(sql);
-    assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value must be present before the upgrade");
+    assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value must be present before the set-aside");
 
     drop(open_store(dir.path(), "proof", Write).unwrap());
-    assert!(!std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value remains in the upgraded store file");
+    assert!(!std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value remains in the set-aside store file");
     let mut wal = path.as_os_str().to_os_string();
     wal.push("-wal");
     let wal = std::path::PathBuf::from(wal);
     if wal.exists() {
-        assert!(!std::fs::read(&wal).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value remains in the upgraded WAL");
+        assert!(!std::fs::read(&wal).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value remains in the set-aside WAL");
     }
 
     let canary = "canary-free-page-bytes-7f3a";
@@ -44,7 +44,7 @@ fn version_ten_upgrade_leaves_no_raw_env_bytes_and_vacuums_once() {
 }
 
 #[test]
-fn a_version_ten_writing_open_drops_an_undecodable_block_and_its_raw_token() {
+fn a_version_ten_set_aside_keeps_an_undecodable_block_unchanged() {
     let mut failed = Vec::new();
     for case in ["input_blocks.data", "crate_builds.reads"] {
         let dir = tempfile::tempdir().unwrap();
@@ -64,21 +64,21 @@ fn a_version_ten_writing_open_drops_an_undecodable_block_and_its_raw_token() {
         };
         sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
         drop(sql);
-        assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "{case}: raw token must be present before the upgrade");
+        assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "{case}: raw token must be present before the set-aside");
 
         let opened = open_store(dir.path(), "proof", Write);
         if let Err(error) = &opened {
             failed.push(format!("{case}: writing open must succeed: {error:?}"));
         }
         drop(opened);
-        if std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()) {
-            failed.push(format!("{case}: raw token remains in the store file"));
-        }
-        let mut wal = path.as_os_str().to_os_string();
-        wal.push("-wal");
-        let wal = std::path::PathBuf::from(wal);
-        if wal.exists() && std::fs::read(&wal).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()) {
-            failed.push(format!("{case}: raw token remains in the WAL"));
+        let sql = Connection::open(&path).unwrap();
+        let query = match case {
+            "input_blocks.data" => "SELECT data FROM input_blocks WHERE id=77",
+            _ => "SELECT reads FROM crate_builds WHERE unit='unit' AND artifact='artifact'",
+        };
+        let actual: rusqlite::Result<String> = sql.query_row(query, [], |row| row.get(0));
+        if actual.as_ref().ok() != Some(&raw) {
+            failed.push(format!("{case}: expected {raw:?}, got {actual:?}"));
         }
     }
     assert!(failed.is_empty(), "failed cases:\n{}", failed.join("\n"));

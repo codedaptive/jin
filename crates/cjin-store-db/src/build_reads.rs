@@ -50,7 +50,7 @@ impl BuildReads for Database {
     }
 
     fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
-        if self.1 < super::BUILD_WRITES {
+        if matches!(self.1, super::ENV_DIGEST | super::BUILD_TIME) {
             return Ok(Vec::new());
         }
         let which = eq("build_writes", "unit", unit);

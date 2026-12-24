@@ -51,23 +51,3 @@ pub(super) fn prune() -> Prune {
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
     SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, output: "log", caller: "test", group: None }
 }
-
-#[allow(dead_code)]
-pub(super) fn to_older(dir: &std::path::Path, version: i64, case: &str, statements: &[&str]) {
-    let sql = Connection::open(store_path(dir, "proof")).unwrap();
-    let count: i64 = sql.query_row("SELECT count(*) FROM input_blocks", [], |row| row.get(0)).unwrap();
-    assert_eq!(count, 0, "version {version}, {case}");
-    sql.execute_batch(&format!("\
-        INSERT INTO input_blocks(id, data) SELECT 0, json_group_array(json_array(kind, name, hash)) \
-        FROM (SELECT kind, name, hash FROM input_rows ORDER BY position); \
-        DROP TABLE input_members; DROP TABLE input_rows; \
-        UPDATE _storagekit_migrations SET version={version} WHERE kit_id='ccjin';"
-    )).unwrap();
-    for statement in statements {
-        assert!(sql.execute(statement, []).unwrap() > 0, "version {version}, {case}: {statement}");
-    }
-    let actual_version: i64 = sql.query_row(
-        "SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)
-    ).unwrap();
-    assert_eq!(actual_version, version, "version {version}, {case}");
-}

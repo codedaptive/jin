@@ -1,4 +1,4 @@
-use super::{predicates::eq, Database, CALLER_ENV};
+use super::{predicates::eq, Database};
 use ccsrv_db::{persistence_kit::StoragePredicate, text_of, Db};
 use cjin_rows::{Row, ENV};
 use cjin_store::{caller_env, CallerEnv, Receipts};
@@ -9,9 +9,6 @@ impl Database {
         self.check(call, std::time::Instant::now())?;
         if self.receipt(id)?.is_none() {
             return Ok(None);
-        }
-        if self.1 < CALLER_ENV {
-            return Ok(Some(CallerEnv::new()));
         }
         let stored = self.read(call, |store| {
             let which = StoragePredicate::And(vec![

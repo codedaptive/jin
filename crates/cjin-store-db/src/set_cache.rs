@@ -2,7 +2,6 @@ use super::inputs::{among_ints, CHUNK};
 use super::predicates::eq;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use super::legacy_len::LegacyLen;
 use super::members_of::members_of;
 use cjin_rows::Row;
 use cjin_store::SharedRows;
@@ -12,14 +11,9 @@ use std::collections::{BTreeSet, HashMap};
 pub(super) struct SetCache {
     sets: HashMap<String, Option<SharedRows>>,
     rows: HashMap<usize, Row>,
-    legacy: Option<LegacyLen>,
 }
 
 impl SetCache {
-    pub(super) fn new(indexed: bool) -> Self {
-        Self { legacy: (!indexed).then_some(LegacyLen::default()), ..Self::default() }
-    }
-
     pub(super) fn rows(&mut self, store: &dyn RowStore, digest: &str) -> Result<Option<SharedRows>, DbError> {
         if let Some(rows) = self.sets.get(digest) {
             return Ok(rows.clone());
@@ -34,13 +28,8 @@ impl SetCache {
             .map_err(Db::kit)?;
         let Some(set) = found.first() else { return Ok(None) };
         let Some(positions) = members_of(digest, &text_of(set, "members")) else { return Ok(None) };
-        let members: Option<Vec<Row>> = if let Some(legacy) = &mut self.legacy {
-            let rows = legacy.rows(store)?;
-            positions.iter().map(|&p| rows.get(p).cloned()).collect()
-        } else {
-            self.learn(store, &positions)?;
-            positions.iter().map(|p| self.rows.get(p).cloned()).collect()
-        };
+        self.learn(store, &positions)?;
+        let members: Option<Vec<Row>> = positions.iter().map(|p| self.rows.get(p).cloned()).collect();
         Ok(members.map(SharedRows::from))
     }
 

@@ -167,37 +167,6 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
     assert_eq!(db.rows_of("a", "retry").unwrap(), rows);
 }
 
-#[test]
-fn a_recorded_version_one_store_keeps_results_and_reverse_lookups_after_upgrade() {
-    let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", Write).unwrap());
-    // Give the fixture the exact physical rows and schema ledger used by 2.0.5 and 2.0.6.
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("DROP TABLE input_links; DROP TABLE input_sets; DROP TABLE input_blocks;
-        UPDATE _storagekit_migrations SET version=1 WHERE kit_id='ccjin';
-        INSERT INTO registrations VALUES ('a','old',42,'p',123);
-        INSERT INTO registration_rows VALUES ('a','old','wt','module','one');
-        INSERT INTO paths VALUES ('wt','module','one','a','old');
-        INSERT INTO row_hashes VALUES ('wt','module','one');
-        INSERT INTO observations VALUES ('result','a','old','pass',0,123,'cjin',0);
-        INSERT INTO outputs VALUES ('result','original');
-        INSERT INTO inventory VALUES ('py','listing','[[\"a\"],[]]',123);
-        INSERT INTO inventory_rows VALUES ('py','listing','wt','module','one');").unwrap();
-    drop(sql);
-    let rows = [Row::new(WT, "module", "one")];
-    for mode in [ReadOnly, Write, ReadOnly] {
-        let db = open_store(dir.path(), "proof", mode).unwrap();
-        assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
-        assert_eq!(db.rows_of("a", "old").unwrap(), rows);
-        assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "old".into())][0].id, "result");
-        assert_eq!(db.output_for("result").unwrap().unwrap(), "original");
-        if mode == Write {
-            db.save_run(&run("new", "pass", &[Row::new(WT, "module", "two")])).unwrap();
-        }
-        let readers = [("a".to_string(), "old".to_string())].into();
-        assert_eq!(db.tests_for_paths("module", Some("one")).unwrap(), readers);
-    }
-}
 
 #[test]
 fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
@@ -216,28 +185,6 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
     }
 }
 
-#[test]
-fn inputs_kept_in_blocks_are_indexed_on_the_first_writing_open() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    let members = [Row::new(WT, "member", "m")];
-    let rows = [Row::new(WT, "module", "one"), Row::new(cjin_rows::GROUP, "g", "v")];
-    db.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let mut read = sql.prepare("SELECT kind, name, hash FROM input_rows ORDER BY position").unwrap();
-    let triples: Vec<[String; 3]> = read.query_map([], |r| Ok([r.get(0)?, r.get(1)?, r.get(2)?])).unwrap().map(Result::unwrap).collect();
-    drop(read);
-    let block = serde_json::to_string(&triples).unwrap();
-    sql.execute("INSERT INTO input_blocks (id, data) VALUES (0, ?1)", [block]).unwrap();
-    sql.execute_batch("DELETE FROM input_rows; DELETE FROM input_members;").unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
-    let readers = [("a".to_string(), "k".to_string())].into();
-    assert_eq!(db.tests_for_paths("module", Some("one")).unwrap(), readers);
-    assert_eq!(db.tests_for_paths("member", None).unwrap(), readers);
-    assert_eq!(db.rows_of("a", "k").unwrap(), rows);
-    assert_eq!(db.groups_of(&[("g".into(), "v".into())]).unwrap()[&("g".into(), "v".into())], members);
-}
 
 #[test]
 fn oversized_store_is_pruned_only_on_request_and_remains_usable() {

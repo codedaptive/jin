@@ -1,4 +1,4 @@
-use super::{decode_states::decode_states, predicates::eq, Database, RECEIPTS};
+use super::{decode_states::decode_states, predicates::eq, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause, StoragePredicate};
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::{Receipt, States};
@@ -6,9 +6,6 @@ use cjin_store::{Receipt, States};
 impl Database {
     pub(super) fn read_receipt(&self, call: &str, which: StoragePredicate) -> Result<Option<Receipt>, String> {
         self.check(call, std::time::Instant::now())?;
-        if self.1 < RECEIPTS {
-            return Ok(None);
-        }
         let order = [OrderClause::descending(Column::new("receipts", "sequence"))];
         let rows = self.read(call, |store| {
             store.query("receipts", Some(&which), &order, Some(1), None).map_err(Db::kit)
@@ -30,7 +27,7 @@ impl Database {
             children,
             files,
             outside,
-            complete: self.1 >= super::INDEXED && int_of(state, "complete") == 1,
+            complete: int_of(state, "complete") == 1,
         }))
     }
 }
