@@ -14,3 +14,4 @@ cjin-runner = { path = "../cjin-runner" }
 [dev-dependencies]
 procio = { path = "../procio" }
 store-memory = { path = "../store-memory" }
+cjin-store-contract = { path = "../cjin-store-contract" }

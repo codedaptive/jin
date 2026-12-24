@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 
 #[derive(Clone)]
 pub(super) struct Producer {
-    unit: String,
+    pub(super) unit: String,
+    pub(super) closure: Vec<String>,
     unobserved: bool,
     primary: Option<String>,
     pub(super) program: Option<String>,
@@ -27,8 +28,10 @@ impl Producer {
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
             info.push(path.with_file_name(format!("{stem}.d")));
         }
+        let unit = super::key::key(message, top, target_dir);
         Self {
-            unit: super::key::key(message, top, target_dir),
+            closure: vec![unit.clone()],
+            unit,
             unobserved: false,
             primary: None,
             program: super::compilation::product(message).map(|(kind, name)| format!("{root}/{kind}/{name}")),
@@ -119,6 +122,8 @@ impl Artifacts {
                 }
                 if message["executable"].is_string() {
                     (producer.linked, producer.links) = runner.linked(meta, &message, &units, producer.dev, unobserved)?;
+                    producer.closure = super::closure_keys::closure_keys(&message, &units, producer.links.as_ref(),
+                        runner.ctx.evaluator.top(), Path::new(target));
                 }
                 self.add(path, producer);
             }

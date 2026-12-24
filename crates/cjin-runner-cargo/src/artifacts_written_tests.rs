@@ -1,0 +1,136 @@
+// codechi:test zit
+use crate::artifacts::Artifacts;
+use crate::products::Producer;
+use crate::Cargo;
+use cjin_cases::JinConfig;
+use cjin_execution::Execution;
+use cjin_rows::{BeforeRun, ReadRows, Recorded, Row, RowSource};
+use cjin_store::BuildReads;
+use serde_json::json;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, SystemTime};
+use store_memory::Memory;
+
+struct Disk;
+
+impl RowSource for Disk {
+    fn top(&self) -> &Path { Path::new("/work") }
+    fn now(&self, kind: &str, name: &str) -> Row {
+        let hash = match name {
+            "target/debug/out" => "c0ffee",
+            "target/debug/build/a-1/build-script-build" => "b5c41f",
+            _ => "0dd",
+        };
+        Row::new(kind, name, hash)
+    }
+    fn private(&self, _: &Path) -> bool { unreachable!() }
+    fn declared_outside(&self, _: &Path) -> bool { unreachable!() }
+    fn forget(&self) { unreachable!() }
+    fn current(&self, _: &Row) -> String { unreachable!() }
+    fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
+    fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
+        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+}
+
+fn producer(name: &str) -> Producer {
+    let path = PathBuf::from(format!("/work/target/debug/lib{name}.rlib"));
+    let message = json!({
+        "reason": "compiler-artifact", "package_id": "a 0.1.0 (path+file:///work/a)",
+        "target": {"kind": ["lib"], "name": name, "src_path": "/work/a/src/lib.rs"},
+        "profile": {"test": false}, "filenames": [path.to_string_lossy()],
+    });
+    Producer::new("a", Path::new("/work"), &message, &path, Path::new("/work"), Path::new("/work/target"))
+}
+
+#[test]
+fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
+    let out = "target/debug/out";
+    let script = "target/debug/build/a-1/build-script-build";
+    let rows: [(&str, bool, &str, &str, &str, &str, usize, Recorded<'static>); 7] = [
+        ("saved output", true, "a", out, "binary", out, 1, Recorded::Hash("c0ffee")),
+        ("not saved name", true, "a", out, "binary", "target/debug/other", 1, Recorded::Missing),
+        ("other unit's list", true, "b", out, "binary", out, 0, Recorded::Missing),
+        ("no build store", false, "a", out, "binary", out, 0, Recorded::Missing),
+        ("binary not registered", true, "a", out, "other", out, 0, Recorded::Missing),
+        ("build-script unit in the closure", true, "s", script, "binary", script, 1, Recorded::Hash("b5c41f")),
+        ("unit outside the closure", true, "b", script, "binary", script, 0, Recorded::Missing),
+    ];
+    let config = JinConfig::default();
+    let tracer = tracer_fake::Fake::new([]);
+    let tracked = BTreeSet::new();
+    let taken = SystemTime::UNIX_EPOCH;
+    let dir = tempfile::tempdir().unwrap();
+    let binary = dir.path().join("binary");
+    std::fs::write(&binary, b"binary").unwrap();
+    std::fs::write(dir.path().join("other"), b"other").unwrap();
+    let mut artifacts = Artifacts::default();
+    let mut registered = producer("a");
+    registered.closure.push(producer("s").unit);
+    artifacts.add(&binary, registered);
+    let mut failures = Vec::new();
+    for (case, reads, saved_for, saved, asked, name, count, want) in rows {
+        let memory = Memory::default();
+        memory.save_build_writes(&producer(saved_for).unit, &[saved.into()]).unwrap();
+        let ctx = Execution {
+            config: &config, tracked: &tracked, evaluator: &Disk, state: Path::new("/work/state"),
+            tracer: &tracer, tools: None, events: None,
+        };
+        let cargo = Cargo::new(ctx);
+        let cargo = if reads { cargo.with_build_reads(&memory) } else { cargo };
+        let written = artifacts.written(&cargo, &dir.path().join(asked));
+        let before = BeforeRun::new(&written, taken);
+        let got = before.recorded(name, taken + Duration::from_secs(1));
+        if written.len() != count || got != want {
+            failures.push(format!("{case}: got {got:?} from {written:?}, expected {want:?} from {count} rows"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+struct Changing(AtomicUsize);
+
+impl RowSource for Changing {
+    fn top(&self) -> &Path { Path::new("/work") }
+    fn now(&self, kind: &str, name: &str) -> Row {
+        let call = self.0.fetch_add(1, Ordering::SeqCst) + 1;
+        Row::new(kind, name, format!("h{call}"))
+    }
+    fn private(&self, _: &Path) -> bool { unreachable!() }
+    fn declared_outside(&self, _: &Path) -> bool { unreachable!() }
+    fn forget(&self) { unreachable!() }
+    fn current(&self, _: &Row) -> String { unreachable!() }
+    fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
+    fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
+        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
+    fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
+}
+
+#[test]
+fn each_call_reads_the_saved_outputs_bytes_again() {
+    let out = "target/debug/out";
+    let config = JinConfig::default();
+    let tracer = tracer_fake::Fake::new([]);
+    let tracked = BTreeSet::new();
+    let taken = SystemTime::UNIX_EPOCH;
+    let started = taken + Duration::from_secs(1);
+    let dir = tempfile::tempdir().unwrap();
+    let binary = dir.path().join("binary");
+    std::fs::write(&binary, b"binary").unwrap();
+    let mut artifacts = Artifacts::default();
+    artifacts.add(&binary, producer("a"));
+    let memory = Memory::default();
+    memory.save_build_writes(&producer("a").unit, &[out.into()]).unwrap();
+    let source = Changing(AtomicUsize::new(0));
+    let ctx = Execution {
+        config: &config, tracked: &tracked, evaluator: &source, state: Path::new("/work/state"),
+        tracer: &tracer, tools: None, events: None,
+    };
+    let cargo = Cargo::new(ctx).with_build_reads(&memory);
+    let first = artifacts.written(&cargo, &binary);
+    let second = artifacts.written(&cargo, &binary);
+    assert_eq!(BeforeRun::new(&first, taken).recorded(out, started), Recorded::Hash("h1"));
+    assert_eq!(BeforeRun::new(&second, taken).recorded(out, started), Recorded::Hash("h2"));
+}

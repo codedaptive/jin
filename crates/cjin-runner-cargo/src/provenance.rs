@@ -1,6 +1,7 @@
 use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, owner::owner, Cargo};
-use super::{build_files::BuildFiles, combined::combined, held_readers_of::held_readers_of};
+use super::{build_files::BuildFiles, combined::combined, held_readers_of::held_readers_of, unit_writes::unit_writes};
+use super::{read_save::ReadSave, save_units::save_units};
 use cjin_rows::WT;
 use cjin_tracer::Traced;
 use serde_json::Value;
@@ -25,6 +26,7 @@ impl Cargo<'_> {
                 owners.insert(pid, index);
             }
         }
+        let writes = unit_writes(&owners, trace, units.len(), evaluator.top());
         let mut paths = vec![BTreeMap::new(); units.len()];
         for (&pid, process) in &trace.processes {
             let mut parent = pid;
@@ -120,14 +122,16 @@ impl Cargo<'_> {
         if missing.is_empty() {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
             let all = seen.iter().flat_map(BTreeMap::keys).cloned().collect();
-            for (unit, hash, index) in save {
-                if let Some(rows) = kept_build_reads(index, &edges, &inputs_by_unit, &all) {
-                    self.store.save_build_reads(store, &unit, hash, &rows);
-                } else {
-                    let readers = held_readers_of(index, &edges, &seen);
-                    self.store.hold_build_reads(&unit, hash, &combined(index, &edges, &inputs_by_unit), readers);
+            let reads: Vec<_> = save.iter().map(|(unit, hash, index)| {
+                let (unit, artifact) = (unit.clone(), (*hash).clone());
+                match kept_build_reads(*index, &edges, &inputs_by_unit, &all) {
+                    Some(rows) => ReadSave::Kept { unit, artifact, rows },
+                    None => ReadSave::Held { unit, artifact, rows: combined(*index, &edges, &inputs_by_unit),
+                        readers: held_readers_of(*index, &edges, &seen) },
                 }
-            }
+            }).collect();
+            let written: Vec<_> = save.iter().map(|(unit, _, index)| (unit.clone(), writes[*index].clone())).collect();
+            save_units(&self.store, store, &reads, &written);
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }

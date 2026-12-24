@@ -8,6 +8,7 @@ use std::sync::{Mutex, OnceLock};
 pub(super) struct CallStore {
     reads: Mutex<HashMap<(String, String), Vec<Row>>>,
     readers: Mutex<HashMap<(String, String), BTreeMap<String, String>>>,
+    writes: Mutex<HashMap<String, Vec<String>>>,
     programs: Mutex<HashMap<String, BTreeSet<String>>>,
     refused: OnceLock<String>,
     unusable: AtomicBool,
@@ -63,6 +64,24 @@ impl CallStore {
         self.hold_build_reads(unit, artifact, rows, BTreeMap::new());
         if !self.read_only && !self.unusable.load(Ordering::Acquire) {
             self.missing(store.save_build_reads(unit, artifact, rows));
+        }
+    }
+
+    pub(super) fn build_writes(&self, store: &dyn BuildReads, unit: &str) -> Vec<String> {
+        let saved = self.writes.lock().unwrap_or_else(|e| e.into_inner()).get(unit).cloned();
+        if saved.is_some() || self.unusable.load(Ordering::Acquire) {
+            return saved.unwrap_or_default();
+        }
+        let Some(files) = self.missing(store.build_writes(unit)) else {
+            return Vec::new();
+        };
+        self.writes.lock().unwrap_or_else(|e| e.into_inner()).entry(unit.into()).or_insert(files).clone()
+    }
+
+    pub(super) fn save_build_writes(&self, store: &dyn BuildReads, unit: &str, files: &[String]) {
+        self.writes.lock().unwrap_or_else(|e| e.into_inner()).insert(unit.into(), files.to_vec());
+        if !self.read_only && !self.unusable.load(Ordering::Acquire) {
+            self.missing(store.save_build_writes(unit, files));
         }
     }
 
