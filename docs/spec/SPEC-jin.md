@@ -2357,6 +2357,13 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   reads nothing from it, keeps its results in a new store beside it, and names the store set aside once, by its path.
   Its derived records are rebuilt as work happens. Its disputes, failures and errors, findings and reasons stay in it
   unchanged and are no longer read. [creator, answer]
+  - **The 8.6 write.** The storage library's own record of that write comes with it, and no record that Jin or an
+    earlier Jin stored changes. A write cut short is made again by the next open, so a value may be digested twice;
+    no one reads it, and it still keeps no value. The write never passes over a value that looks like a digest, since
+    a secret can look like one.
+  - **Named once.** The open that sets the store aside names it, whatever the call then ends as, a tool fault
+    included: the line is among those named before the last (rule 9.1). A later open that finds the new store names
+    nothing. [answer]
 - **One schema number means one shape** of the store on every line of Jin: a number one line has used is never given
   another shape by another. A binary's known numbers are every number its line wrote or steps from, and it checks a
   store's number against that set, never by less-than. A binary that meets a number it does not know writes nothing
@@ -2646,6 +2653,7 @@ The feedback, by the rule that makes it:
 | Reads not observed: test tools run untraced, and programs the system protects from tracing | 11.5 |
 | A program whose inputs nothing tells: the program, `inputs not known`, and the tests whose results cover the repository | 11.5 |
 | Which commit's test build cache a run started from, or that it had none | 11.10 |
+| A folder Jin could not remove (a working folder, a staged program folder, a temporary folder or a cache it lets go): its path and the reason | 11.10 |
 | A Cargo test binary whose listing Jin could not read: the binary, the listing and the line | 11.11 |
 | A test file run still going, on standard error at 30 seconds and at each doubling | 13.6 |
 | A `prove` with no recorded end, in `show` | 12.6 |
