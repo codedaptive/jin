@@ -3,6 +3,7 @@
 use super::trial2::counting_ting;
 use super::*;
 use serde_json::Value;
+use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
@@ -140,11 +141,11 @@ fn answer(out: Output) -> Answer {
 }
 
 fn ask(repo: &Repo, verb: &str) -> Answer {
-    answer(repo.ting().arg(verb).arg("--json").arg(&repo.root).output().unwrap())
+    answer(repo.ting([OsStr::new(verb), OsStr::new("--json"), repo.root.as_os_str()]))
 }
 
 fn measure(repo: &Repo, path: &str) -> Measured {
-    let daemon = answer(repo.ting().arg("daemon").output().unwrap()).text;
+    let daemon = answer(repo.ting(["daemon"])).text;
     let tracked = git_t(repo, path);
     let start = Instant::now();
     let mut polls = 1;

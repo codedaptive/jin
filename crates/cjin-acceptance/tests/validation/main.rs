@@ -3,6 +3,7 @@
 
 mod fixture;
 mod scratch_ting;
+mod scratch_ting_call;
 mod project;
 mod report;
 

@@ -3,14 +3,15 @@
 
 use super::scratch_ting::ScratchTing;
 use std::env;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
 pub(super) struct Repo {
-    home: TempDir,
     ting: ScratchTing,
+    home: TempDir,
     pub root: PathBuf,
     pub target: PathBuf,
 }
@@ -23,7 +24,7 @@ impl Repo {
         let root = home.path().join("repo");
         fs::create_dir(&root).unwrap();
         let target = home.path().join("cargo-target");
-        let repo = Self { home, ting: ScratchTing::new(), root, target };
+        let repo = Self { ting: ScratchTing::new(), home, root, target };
         repo.git(&["init", "-b", "main"]);
         repo.git(&["config", "user.name", "Fixture"]);
         repo.git(&["config", "user.email", "fixture@example.invalid"]);
@@ -102,13 +103,17 @@ impl Repo {
         cmd
     }
 
-    pub fn ting(&self) -> Command {
-        self.ting.ting()
+    pub fn ting<I, S>(&self, args: I) -> Output
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        self.ting.call(args)
     }
 
     pub fn index(&self) {
         let verb = if self.root.join(".ccting").is_dir() { "sync" } else { "init" };
-        run(self.ting.ting().arg(verb).arg(&self.root), 0);
+        checked(self.ting([OsStr::new(verb), self.root.as_os_str()]), 0);
     }
 
     pub fn text(&self, args: &[&str], exit: i32) -> String {

@@ -1,25 +1,47 @@
 use std::env;
-use std::fs;
+use std::ffi::OsStr;
+use std::fs::{self, File};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use tempfile::TempDir;
 
 pub(super) struct ScratchTing {
     dir: TempDir,
+    program: PathBuf,
+    calls: AtomicUsize,
 }
 
 impl ScratchTing {
     pub fn new() -> Self {
-        let scratch = Self { dir: tempfile::tempdir().unwrap() };
-        for folder in ["home", "ting"] {
+        Self::with_program(env::var_os("CJIN_CCTING").map(PathBuf::from).unwrap_or_else(|| "ccting".into()))
+    }
+
+    pub fn with_program(program: PathBuf) -> Self {
+        let scratch = Self { dir: tempfile::tempdir().unwrap(), program, calls: AtomicUsize::new(0) };
+        for folder in ["home", "ting", "calls"] {
             fs::create_dir(scratch.dir.path().join(folder)).unwrap();
         }
         scratch
     }
 
-    pub fn ting(&self) -> Command {
-        let mut command = Command::new(env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into()));
+    pub fn call<I, S>(&self, args: I) -> Output
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let call = self.calls.fetch_add(1, Ordering::Relaxed);
+        let [out, err] = ["out", "err"].map(|end| self.dir.path().join("calls").join(format!("{call}.{end}")));
+        let mut cmd = self.ting();
+        cmd.args(args).stdout(File::create(&out).unwrap()).stderr(File::create(&err).unwrap());
+        let status = cmd.spawn().unwrap_or_else(|e| panic!("{cmd:?}: {e}")).wait().unwrap();
+        Output { status, stdout: fs::read(out).unwrap(), stderr: fs::read(err).unwrap() }
+    }
+
+    fn ting(&self) -> Command {
+        let mut command = Command::new(&self.program);
         self.private(&mut command);
+        command.stdin(Stdio::null());
         command
     }
 
@@ -31,7 +53,7 @@ impl ScratchTing {
 
 impl Drop for ScratchTing {
     fn drop(&mut self) {
-        let _ = self.ting().args(["daemon", "--stop"]).output();
+        let _ = self.ting().args(["daemon", "--stop"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
     }
 }
 
