@@ -45,7 +45,11 @@ fn failing_store_passes_build_reads_suite_with_a_failure_it_never_triggers() {
     cjin_store_contract::build_reads_suite(|| FailingStore::new("no-build-reads-method", String::new()));
 }
 
-impl Store for FailingStore {}
+impl Store for FailingStore {
+    fn set_aside(&self) -> Option<SetAside> {
+        None
+    }
+}
 
 impl Receipts for FailingStore {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
