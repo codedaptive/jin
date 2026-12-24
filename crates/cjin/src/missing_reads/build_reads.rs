@@ -29,6 +29,21 @@ impl BuildReads for MissingReads<'_> {
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
         write(self, |reads| reads.save_build_reads(unit, artifact, rows))
     }
+
+    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+        if self.mode == OpenMode::ReadOnly && self.written.lock().unwrap_or_else(|e| e.into_inner()).contains(unit) {
+            return self.fresh.build_writes(unit);
+        }
+        route(self, |reads| reads.build_writes(unit))
+    }
+
+    fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
+        write(self, |reads| reads.save_build_writes(unit, files))?;
+        if self.mode == OpenMode::ReadOnly {
+            self.written.lock().unwrap_or_else(|e| e.into_inner()).insert(unit.to_string());
+        }
+        Ok(())
+    }
 }
 
 fn write(source: &MissingReads<'_>, action: impl Fn(&dyn BuildReads) -> Result<(), String>) -> Result<(), String> {

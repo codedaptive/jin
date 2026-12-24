@@ -214,6 +214,7 @@ dependencies = [
  "cjin-runner-pytest",
  "cjin-runner-swift",
  "cjin-store",
+ "cjin-store-contract",
  "cjin-store-db",
  "cjin-ting",
  "cjin-ting-cli",
