@@ -14,9 +14,12 @@ pub(super) fn carry(
 ) -> Result<Proved, String> {
     proved.launched += attempted.launched;
     proved.stopped += attempted.stopped;
+    proved.listings_saved += attempted.listings_saved;
     proved.faults = attempted.faults;
     if ended.is_err() && !skip_repeats {
         call.or_missing(|| super::finish::repeats(db, &proved.faults, report))?;
     }
-    ended.map(|()| Proved { launched: proved.launched, stopped: proved.stopped, faults: proved.faults.clone() })
+    ended.map(|()| Proved {
+        launched: proved.launched, stopped: proved.stopped, listings_saved: proved.listings_saved, faults: proved.faults.clone(),
+    })
 }
