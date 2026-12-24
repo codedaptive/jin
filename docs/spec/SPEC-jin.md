@@ -2516,7 +2516,9 @@ every record of inputs that no kept result still uses.
   - **A saving call's prune that fails changes nothing else.** A saving call prunes only after its saves. When the
     store refuses or fails that prune, the call says so in one line with the reason, and that is feedback (rule 13.2),
     never a fault: what the call saved stands, its exit code is the one it had, and what the prune did not remove waits
-    for the next prune. Rule 7.8 is about saves, and none is lost here. `prune` itself is rule 9.29.
+    for the next prune. The line reads `prune not done: <reason>; what it did not remove waits for the next prune`,
+    with the reason as the store gave it, and it is among the findings in the text report and in `--json`. Rule 7.8
+    is about saves, and none is lost here. `prune` itself is rule 9.29.
 - **A removal never gives a wrong answer.** A missing result only runs the test.
 - **What Jin keeps of the runners' listings** is bounded as results are: the listings on as many newest codes as
   results keep, and the one listing per root a live or open holder answered from or saved. A removed listing is a
