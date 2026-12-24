@@ -3,14 +3,14 @@
 mod support;
 
 use ccsrv_db::OpenMode::{ReadOnly, Write};
-use cjin_store::{BuildWrites, History, ReadOnlyRefusal, RegistrationIndex};
+use cjin_store::{BuildReads, History, ReadOnlyRefusal, RegistrationIndex};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::prune;
 
 #[test]
 fn build_writes_survive_pruning_without_a_saved_run() {
-    fn check(db: &(impl BuildWrites + History)) {
+    fn check(db: &(impl BuildReads + History)) {
         db.save_build_writes("unit", &["b".into(), "a".into()]).unwrap();
         db.prune_all(&prune()).unwrap();
         assert_eq!(db.build_writes("unit"), Ok(vec!["b".into(), "a".into()]));
@@ -22,10 +22,10 @@ fn build_writes_survive_pruning_without_a_saved_run() {
 }
 
 #[test]
-fn build_writes_suite_on_both_stores() {
-    cjin_store_contract::build_writes_suite(store_memory::Memory::default);
+fn build_reads_suite_on_both_stores() {
+    cjin_store_contract::build_reads_suite(store_memory::Memory::default);
     let dirs = std::cell::RefCell::new(Vec::new());
-    cjin_store_contract::build_writes_suite(|| {
+    cjin_store_contract::build_reads_suite(|| {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", Write).unwrap();
         dirs.borrow_mut().push(dir);
@@ -38,11 +38,12 @@ fn read_only_build_writes_are_readable_but_cannot_be_replaced() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", Write).unwrap();
     db.save_build_writes("unit", &["b".into(), "a".into()]).unwrap();
+    let rows = vec![cjin_rows::Row::new("file", "a", "hash-a"), cjin_rows::Row::new("file", "b", "hash-b")];
+    db.save_build_reads("unit", "artifact", &rows).unwrap();
     drop(db);
     let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
-    assert_eq!(db.build_writes("unit"), Ok(vec!["b".into(), "a".into()]));
-    let error = db.save_build_writes("unit", &["replacement".into()]).unwrap_err();
-    assert!(ReadOnlyRefusal::of(&error).is_some());
+    assert_eq!(db.build_reads("unit", "artifact"), Ok(Some(rows)));
+    cjin_store_contract::build_reads_read_only_suite(&db, "unit", &["b".into(), "a".into()]);
     drop(db);
     let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
     assert_eq!(db.build_writes("unit"), Ok(vec!["b".into(), "a".into()]));

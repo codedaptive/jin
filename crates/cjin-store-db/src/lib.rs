@@ -51,7 +51,6 @@ mod prune_listings;
 mod prune_receipts;
 mod sweep_sets;
 mod build_reads;
-mod build_writes;
 mod disputed;
 mod feedback_id;
 mod upsert_findings;

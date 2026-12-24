@@ -1,6 +1,6 @@
 // codechi:test zit
 use super::{execute::execute, Memory};
-use cjin_store::{BuildReads, BuildWrites, Deadline, History, Live, Observations, Prune};
+use cjin_store::{BuildReads, Deadline, History, Live, Observations, Prune};
 use std::sync::mpsc;
 use std::time::Duration;
 

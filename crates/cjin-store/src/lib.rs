@@ -110,8 +110,6 @@ pub trait Paths {
 }
 mod inventories;
 pub use inventories::Inventories;
-mod build_writes;
-pub use build_writes::BuildWrites;
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;
 pub type Faults = BTreeMap<String, String>;
@@ -148,5 +146,7 @@ pub trait BuildReads {
     fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;
     fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String>;
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>;
+    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String>;
+    fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String>;
 }
 pub trait Store: Receipts + BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {}

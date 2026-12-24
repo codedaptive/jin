@@ -1,4 +1,4 @@
-use super::predicates::{all_eq, keys, values};
+use super::predicates::{all_eq, eq, keys, values};
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{text_of, Db, DbError, OpenMode};
@@ -8,7 +8,7 @@ use std::time::SystemTime;
 
 impl BuildReads for Database {
     fn programs(&self, test: &str) -> Result<std::collections::BTreeSet<String>, String> {
-        let which = super::predicates::eq("test_programs", "test", test);
+        let which = eq("test_programs", "test", test);
         self.read("programs", |store| {
             let rows = store.query("test_programs", Some(&which), &[], None, None).map_err(Db::kit)?;
             Ok(rows.iter().map(|r| text_of(r, "program")).collect())
@@ -47,5 +47,26 @@ impl BuildReads for Database {
             let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads), ("time", &now)], &[]);
             store.upsert("crate_builds", row, &keys(&["unit", "artifact"])).map(|_| ()).map_err(Db::kit)
         }).map_err(|e| self.failure("save_build_reads", e))
+    }
+
+    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+        if self.1 < super::BUILD_WRITES {
+            return Ok(Vec::new());
+        }
+        let which = eq("build_writes", "unit", unit);
+        self.read("build_writes", |store| {
+            let rows = store.query("build_writes", Some(&which), &[], Some(1), None).map_err(Db::kit)?;
+            Ok(rows.first().and_then(|r| serde_json::from_str::<Vec<String>>(&text_of(r, "files")).ok()).unwrap_or_default())
+        }).map_err(|e| self.failure("build_writes", e))
+    }
+
+    fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
+        self.refuse_read_only("save_build_writes")?;
+        self.marked()?;
+        let files = serde_json::to_string(files).map_err(|e| self.failure("save_build_writes", e))?;
+        self.write("save_build_writes", |store| {
+            store.upsert("build_writes", values(&[("unit", unit), ("files", &files)], &[]), &keys(&["unit"]))
+                .map(|_| ()).map_err(Db::kit)
+        }).map_err(|e| self.failure("save_build_writes", e))
     }
 }
