@@ -43,6 +43,7 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
         tracked: &["macro-input".into()].into(), events: None, tools: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
+    tracer_fake::settle(&dir, None);
     let result = runner.run(&case);
     match refusal {
         Some(reason) => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(reason)), "{result:?}"),
@@ -77,6 +78,7 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
     artifacts::run_fixture(|runner, case, _, _| {
         let top = fixture_top();
         let build = || {
+            command_fixture::settled();
             runner.finish_builds();
             let run = runner.run(case).unwrap();
             let mut rows = run.rows;

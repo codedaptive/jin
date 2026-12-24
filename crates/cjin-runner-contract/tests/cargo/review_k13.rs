@@ -15,6 +15,7 @@ fn two_tests_of_one_name_in_one_harness_are_never_placed_by_the_name() {
             assert_eq!(super::one(), 1);\n    }\n}\n");
         write(top, "sample/src/b.rs", "macro_rules! check {\n    ($name:ident) => {\n        #[test]\n        fn $name() {\n            \
             assert_eq!(super::two(), 2);\n        }\n    };\n}\n\npub fn two() -> i32 {\n    2\n}\n\n#[cfg(test)]\nmod tests {\n    check!(it_works);\n}\n");
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("it_works", "sample/src/a.rs")]);
@@ -37,6 +38,7 @@ fn a_test_module_of_any_name_is_known_when_tests_are_only_listed() {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[cfg(test)]\nmod checks;\n");
         write(top, "sample/src/checks.rs", "#[test]\nfn one_apart() {\n    assert_eq!(crate::one(), 1);\n}\n");
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let ting = declaring(&[("one_apart", "sample/src/checks.rs"), ("tool_apart", "sample/src/bin/tool/tool_checks.rs")]);
         let listed = |modules: &[&str], code: &[&str]| {
@@ -54,6 +56,7 @@ fn a_test_module_of_any_name_is_known_when_tests_are_only_listed() {
         write(top, "sample/src/bin/tool/main.rs", "fn main() {}\n\n#[cfg(test)]\nmod tool_checks;\n");
         write(top, "sample/src/bin/tool/tool_checks.rs", "#[test]\nfn tool_apart() {\n    assert_eq!(sample::one(), 1);\n}\n");
         ctx.evaluator.forget();
+        tracer_fake::settle(top, Some(ctx.state));
         listed(&["sample/src/checks.rs", "sample/src/bin/tool/tool_checks.rs"], &["sample/src/lib.rs", "sample/src/bin/tool/main.rs"]);
     });
 }
@@ -68,6 +71,7 @@ fn a_program_test_stored_under_its_old_id_is_placed_and_run_as_the_programs() {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[test]\nfn in_lib() {\n    assert_eq!(one(), 1);\n}\n");
         write(top, "sample/src/bin/tool.rs", "fn main() {}\n\n#[test]\nfn in_tool() {\n    assert_eq!(sample::one(), 1);\n}\n");
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("in_lib", "sample/src/lib.rs"), ("in_tool", "sample/src/bin/tool.rs")]);

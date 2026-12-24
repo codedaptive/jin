@@ -7,6 +7,7 @@ fn a_test_past_its_own_limit_is_its_error_though_its_files_run_finished() {
         let test = "import _pytest.timing as timing\n\ndef test_one():\n    real = timing.perf_counter\n    \
             timing.perf_counter = lambda: real() + 45.0\n\ndef test_two():\n    pass\n";
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let one = TestCase::parse(ID, config).unwrap();
         let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();

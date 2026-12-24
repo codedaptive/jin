@@ -25,6 +25,7 @@ fn builds_from(name: &str, test: &str, file: &str, expected: Option<bool>) {
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
         let ting = ting_fake::Fake::default();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let cargo = Cargo::new(ctx).with_build_reads(&store).with_ting(&ting);
         let found = cargo.list(config, "crates/a").unwrap_or_else(|e| panic!("{e:?}"));
         let id = found.tests.iter().find(|id| id.ends_with(&format!("::{test}")))

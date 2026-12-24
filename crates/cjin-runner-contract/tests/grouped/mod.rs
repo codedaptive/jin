@@ -27,6 +27,7 @@ fn python_retains_both_verdicts_and_the_runtime_union() {
 def test_one(): assert open('input').read() == 'ok'
 def test_bad(): assert False, 'only_bad'
 "#).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         check_group(&cjin_runner_pytest::Pytest::new(ctx), &ctx.config.runners[0], python::ID, "r:sample/test_a.py::test_bad");
     });
 }
@@ -56,6 +57,7 @@ import os
 def test_bad(): assert False, 'only_bad'
 def test_gone(): os._exit(3)
 "#).unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let gone = TestCase::parse("r:sample/test_a.py::test_gone", config).unwrap();
@@ -85,6 +87,7 @@ def ends():
 
 def test_bad(ends): assert False, 'only_bad'
 "#).unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         match cjin_runner_pytest::Pytest::new(ctx).run_file(&[&bad]) {

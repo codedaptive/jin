@@ -27,10 +27,12 @@ fn swift_missing_after_build_names_the_test_command_and_slower_path() {
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, None, 1);
     let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testT", &config).unwrap();
     runner.prepare(&[(case.clone(), vec![])], 1).unwrap();
     fs::remove_file(&program).unwrap();
+    tracer_fake::settle(&top, Some(state.as_path()));
     let scratch = fs::read_to_string(top.join("app/scratch")).unwrap();
     assert_eq!(runner.notes().iter().filter(|note| note.contains("state folder")).count(), 1);
     let xml = state.join(format!("swift-{}-0.xml", std::process::id()));

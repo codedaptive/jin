@@ -62,6 +62,7 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     let tracked = tracked.iter().map(|name| (*name).to_owned()).collect();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &tracked, events: None, tools: None };
+    tracer_fake::settle(&dir, None);
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let result = runner.run(&TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap());
     if pending {
@@ -139,6 +140,7 @@ fn finishing_the_builds_keeps_the_run_folder_and_cached_metadata() {
     let start = || Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let first = start();
+    tracer_fake::settle(&dir, None);
     first.prebuild_cargo(&["a".into()]);
     let meta = first.workspace_meta("a").unwrap();
     first.run(&case).unwrap();

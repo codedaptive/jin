@@ -55,6 +55,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
+    tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting), 1);
     let root_a = "app/Tests/ATests/A.swift";
     let id_a = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
@@ -81,6 +82,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
 
     fs::write(top.join(root_a), "changed test A\n").unwrap();
     ctx.evaluator.forget();
+    tracer_fake::settle(&top, Some(state.as_path()));
     assert_eq!(runner.builds_from(&case, root_a), Some(true));
     let runs = runner.run_file(&[&case]);
     assert_eq!(builds(), 2);
@@ -114,6 +116,7 @@ fn after_restoring_file(check: impl FnOnce(&Swift<'_>, &TestCase, &RunnerConfig,
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
+    tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting), 1);
     let id = RESTORED_ID;
     assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
@@ -128,6 +131,7 @@ fn after_restoring_file(check: impl FnOnce(&Swift<'_>, &TestCase, &RunnerConfig,
     assert_eq!(builds(), 1);
     fs::write(top.join(root), "test A\n").unwrap();
     ctx.evaluator.forget();
+    tracer_fake::settle(&top, Some(state.as_path()));
     check(&runner, &case, &runner_config, &calls);
     assert_eq!(builds(), 2);
 }
@@ -169,6 +173,7 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
+    tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting), 1);
     let calls = |command: &str| fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(command)).count();
     let first = runner.list(&runner_config, root_a).unwrap();
@@ -178,6 +183,7 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
 
     fs::write(top.join(root_b), "changed test B\n").unwrap();
     ctx.evaluator.forget();
+    tracer_fake::settle(&top, Some(state.as_path()));
     let second = runner.list(&runner_config, root_b).unwrap();
     assert_eq!(second.tests, ["r:app/Tests/BTests/B.swift::BTests.BTests/testB"]);
     assert!(!second.rows.iter().any(|row| row.name == root_a));
@@ -186,6 +192,7 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
 
     fs::write(top.join("app/Package.swift"), "changed package\n").unwrap();
     ctx.evaluator.forget();
+    tracer_fake::settle(&top, Some(state.as_path()));
     assert_eq!(runner.list(&runner_config, root_a).unwrap().tests, ["r:app/Tests/ATests/A.swift::ATests.ATests/testA"]);
     assert_eq!((calls(" test list"), ting.calls.load(Ordering::SeqCst)), (3, 3));
     assert_eq!(calls(" dump-package"), 3);

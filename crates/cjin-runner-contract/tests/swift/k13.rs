@@ -27,6 +27,7 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
     let evaluator = Evaluator::new(top).excluding(state.clone());
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
+    tracer_fake::settle(top, Some(state.as_path()));
     check(&Swift::new(ctx, Some(&ting), 1), &runner_config);
 }
 
@@ -47,6 +48,7 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
         package(&top, false, list, "exit 3\n", |runner, config| {
             if let Some(hook) = hook {
                 fs::write(top.join("fake-swift/list.sh"), hook).unwrap();
+                tracer_fake::settle(&top, Some(top.join("state").as_path()));
             }
             match (expected, runner.run(&case("ATests/testT", config))) {
                 (Expected::Unknown, Err(RunError::Unknown { message, reason: Reason::Exit(3) })) => {

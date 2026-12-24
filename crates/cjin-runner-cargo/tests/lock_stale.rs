@@ -37,6 +37,7 @@ for arg in "$@"; do
 done
 if [ "$locked" = false ]; then printf 'rewritten\n' > "${{manifest%/*}}/Cargo.lock"; fi
 echo '{meta}'"#));
+            tracer_fake::settle(&dir, None);
             assert_eq!(cjin_runner_cargo::packages(&top, &["sample".into()]).unwrap(),
                 vec![("sample".to_string(), "sample".to_string(), Vec::<String>::new())]);
             let calls = fs::read_to_string(top.join("calls")).unwrap();
@@ -63,6 +64,7 @@ fn refusal(message: &str, absent: bool) {
     script(&top.join("rustc"), "echo 'host: test-target'");
     let error = message.replace("<LOCK>", lock.to_str().unwrap());
     script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \" $* \" in *' --no-deps '*) ;; *' --locked '*) echo '{error}' >&2; exit 101 ;; esac\necho '{{\"packages\":[],\"workspace_members\":[]}}'"));
+    tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top);
     let tracked = ["sample/Cargo.lock".into()].into();
@@ -117,6 +119,7 @@ fn lock_flow(tracked_lock: bool, present: bool, traced_build: bool, refuse_build
     script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \"$1\" in metadata) echo '{meta}' ;; build) {build} ;; test) : ;; esac"));
     script(&binary, "case \"$*\" in '--list --format terse') echo 'one: test' ;; '--list --ignored --format terse') : ;; *) echo 'test one ... ok'; echo 'test result: ok. 1 passed; 0 failed' ;; esac");
     fs::write(binary.with_extension("d"), "suite: sample/src/lib.rs\n").unwrap();
+    tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top);
     let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed\n".into(), ..Default::default() }]);
@@ -210,6 +213,7 @@ mod clean_tracked_lock {
         };
         script(&top.join("rustc"), "echo 'host: test-target'");
         script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \"$1\" in metadata) echo '{meta}' ;; build) echo '{artifact}' ;; clean) {action} ;; test) : ;; esac"));
+        tracer_fake::settle(&dir, None);
         let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
         let evaluator = Evaluator::new(&top);
         let tracked = ["sample/Cargo.toml", "sample/Cargo.lock", "sample/src/lib.rs"].map(String::from).into();
@@ -261,6 +265,7 @@ mod listed_root_manifest {
         script(&top.join("cargo"), &format!(r#"echo "$PWD|$*" >> '{}/calls'
 case " $* " in *' --locked '*) ;; *) printf 'generated' > '{}/a/Cargo.lock' ;; esac
 echo '{{"workspace_root":"{}","packages":[]}}'"#, top.display(), top.display(), top.join("a").display()));
+        tracer_fake::settle(&dir, None);
         let error = cjin_runner_cargo::package_roots(&top, &["a/sub".into()]).unwrap_err();
         assert_eq!(cjin_cases::ToolFault::from_text(&error).map(|fault| fault.reason), Some("no-package".into()), "{error}");
         let calls = fs::read_to_string(top.join("calls")).unwrap_or_default();
@@ -291,6 +296,7 @@ for arg in "$@"; do
 done
 case " $* " in *' --locked '*) ;; *) if [[ -n "$manifest" ]]; then printf 'generated' > "${{manifest%/*}}/Cargo.lock"; fi ;; esac
 echo '{metadata}'"#));
+        tracer_fake::settle(&dir, None);
         let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }], ..Default::default() };
         let evaluator = Evaluator::new(&top);
         let tracer = tracer_fake::Fake::new([]);
@@ -328,6 +334,7 @@ mod prebuild_not_in_root {
             fs::write(top.join(root).join("main.rs"), "source").unwrap();
         }
         fs::write(top.join("hidden"), "tracked but unread").unwrap();
+        tracer_fake::settle(&dir, None);
         let sample_target = template(&dir,"sample");
         let owner_target = template(&dir,if row == 1 || row == 5 { "sample" } else { "b" });
         fs::create_dir_all(sample_target.join("debug")).unwrap();
@@ -353,7 +360,7 @@ mod prebuild_not_in_root {
         let b_meta = metadata("b-id", if matches!(row, 2 | 4) { vec![b.clone(), owner.clone()] } else { vec![b.clone()] });
         let owner_meta = metadata("tool-id", vec![owner]);
         script(&top.join("rustc"), "echo 'host: test-target'");
-        script(&top.join("cargo"), &format!(r#"echo "$*" >> calls
+        script(&top.join("cargo"), &format!(r#"echo "$*" >> '{calls}'
 manifest=''
 previous=''
 for arg in "$@"; do
@@ -366,7 +373,8 @@ case "$*" in
   *"{}/sample/Cargo.toml"*) echo '{sample_meta}' ;;
   *"{}/b/Cargo.toml"*) echo '{b_meta}' ;;
   *) exit 1 ;;
-esac"#, top.display(), top.display(), top.display()));
+esac"#, top.display(), top.display(), top.display(), calls = dir.join("calls").display()));
+        tracer_fake::settle(&dir, None);
         let test_artifact = json!({"reason":"compiler-artifact", "package_id":"sample-id", "profile":{"test":true},
             "manifest_path":top.join("sample/Cargo.toml"), "target":harness, "executable":suite});
         let tool_artifact = json!({"reason":"compiler-artifact", "package_id":"tool-id", "profile":{"test":false},
@@ -393,16 +401,17 @@ esac"#, top.display(), top.display(), top.display()));
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let case = TestCase::parse("r:sample/test/suite::one", &config.runners[0]).unwrap();
         runner.prebuild_selected(&[(case.clone(), Vec::new())], 1).unwrap();
-        let mut calls: Vec<String> = fs::read_to_string(top.join("calls")).unwrap_or_default().lines().map(str::to_owned).collect();
+        let mut calls: Vec<String> = fs::read_to_string(dir.join("calls")).unwrap_or_default().lines().map(str::to_owned).collect();
         calls.extend(tracer.fake.calls.lock().unwrap().iter().filter(|call| call.program == top.join("cargo").as_os_str()).map(|call| call.args.join(" ")));
         let forbidden = format!("--manifest-path {}", top.join("sample/slow/Cargo.toml").display());
         assert!(calls.iter().all(|line| !line.contains(&forbidden)), "{calls:?}");
         assert!(!top.join("sample/slow/Cargo.lock").exists());
         if row == 3 {
             assert!(calls.iter().all(|line| !line.contains("tool-id")), "{calls:?}");
+            tracer_fake::settle(&dir, None);
             let run = runner.run(&case).unwrap();
             assert_eq!(run.outcome, "pass");
-            let later = fs::read_to_string(top.join("calls")).unwrap_or_default();
+            let later = fs::read_to_string(dir.join("calls")).unwrap_or_default();
             let traced = tracer.fake.calls.lock().unwrap();
             assert!(later.lines().chain(traced.iter().filter(|call| call.program == top.join("cargo").as_os_str())
                 .map(|call| call.args.join(" ")).collect::<Vec<_>>().iter().map(String::as_str))

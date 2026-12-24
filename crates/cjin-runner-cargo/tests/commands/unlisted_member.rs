@@ -12,6 +12,7 @@ fn listed_package_its_workspace_does_not_list_is_a_failing_listing() {
     let text = format!("error: current package believes it's in a workspace when it's not:\ncurrent:   {}\nworkspace: {}\n\nthis may be fixable by adding `w/a` to the `workspace.members` array of the manifest located at: {}\nAlternatively, to keep it out of the workspace, add the package to the `workspace.exclude` array, or add an empty `[workspace]` table to the package's manifest.",
         top.join("w/a/Cargo.toml").display(), top.join("w/Cargo.toml").display(), top.join("w/Cargo.toml").display());
     script(&top.join("cargo"), &format!("[[ $1 == metadata ]]\n/bin/cat <<'CARGO_ERROR' >&2\n{text}\nCARGO_ERROR\nexit 101"));
+    tracer_fake::settle(&dir, None);
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
     let evaluator = Evaluator::new(&top);
     let ctx = Execution {

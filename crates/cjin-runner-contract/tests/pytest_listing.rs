@@ -33,6 +33,7 @@ fn list_returns_tests_and_untracked_import_row() {
         let top = ctx.evaluator.top();
         std::fs::write(top.join("sample/test_ok.py"), "import local_helper\ndef test_ok(): assert local_helper.X == 1\n").unwrap();
         std::fs::write(top.join("sample/local_helper.py"), "X = 1\n").unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
         let found = Pytest::new(ctx).list(&ctx.config.runners[0], "sample").unwrap();
         assert_eq!(found.tests, ["r:sample/test_ok.py::test_ok"]);
         assert_eq!(found.rows.iter().filter(|row| row.kind == cjin_rows::WT && row.name == "sample/local_helper.py").count(), 1, "{:?}", found.rows);
@@ -57,6 +58,7 @@ fn list_obeys_pytest_collection_rules_for_root_and_picked_files() {
         for (path, text) in files {
             std::fs::write(top.join(path), text).unwrap();
         }
+        tracer_fake::settle(top, Some(ctx.state));
         let runner = Pytest::new(ctx);
         let config = &ctx.config.runners[0];
         let cases: &[(&str, &[&str])] = &[
@@ -101,6 +103,7 @@ fn list_collected_keeps_good_tests_and_reports_broken_files() {
         let top = ctx.evaluator.top();
         std::fs::write(top.join(files[0]), "import no_such_module_xyz\n").unwrap();
         std::fs::write(top.join(files[1]), "def test_ok(): pass\n").unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
         let runner = Pytest::new(ctx);
         let config = &ctx.config.runners[0];
         let rows: &[(&str, &[&str])] = &[

@@ -30,6 +30,7 @@ fn package_roots_row(row: u8) {
         format!("echo '{metadata}'")
     };
     script(&top.join("cargo"), &format!("echo \"$PWD|$*\" >> '{}/calls'\n{answer}", top.display()));
+    tracer_fake::settle(&dir, None);
     let root = match row { 0 | 1 => "w", 2 => "p", 3 => "crates", 5 => "gone", _ => "lib" };
     let result = cjin_runner_cargo::package_roots(&top, &[root.into()]);
     let calls = fs::read_to_string(top.join("calls")).unwrap_or_default();

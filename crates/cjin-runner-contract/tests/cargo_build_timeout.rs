@@ -13,6 +13,7 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
         let root = ctx.evaluator.top().join("sample");
         fs::write(root.join("Cargo.toml"), "[package]\nname='sample'\nversion='0.1.0'\n[lib]\npath='lib.rs'\n").unwrap();
         fs::write(root.join("lib.rs"), "").unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { over_limit: true, ..Default::default() }]);
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(Execution { tracer: &tracer, ..ctx }).with_build_reads(&store);

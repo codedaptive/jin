@@ -60,6 +60,7 @@ esac"#));
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
             tracked: &["hidden".to_owned()].into(), events: None, tools: None,
         };
+        tracer_fake::settle(&dir, None);
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
         if let Some(kind) = stop {
@@ -133,6 +134,7 @@ esac"#));
             config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
             tracked: &["hidden".to_owned()].into(), events: None, tools: None,
         };
+        tracer_fake::settle(&dir, None);
         let runner = Cargo::new(ctx);
         let runner = if traced { runner.with_build_reads(&store) } else { runner };
         if listing {
@@ -186,6 +188,7 @@ fn matching_product_registers_its_inputs_and_rechecks_undeclared_reads() {
             assert!(built(&run).iter().any(|row| row.name == input), "{input}: {:?}", run.group);
         }
         fs::write(fixture_top().join("hidden"), "changed").unwrap();
+        command_fixture::settled();
         let again = runner.run(case).unwrap();
         assert!(built(&again).iter().any(|r| r.name == "hidden" && r.hash == cjin_rows::blob_id(b"changed")));
     }, |_, dir, store, unit, [a,b]| {
@@ -203,6 +206,7 @@ fn a_worktree_alias_into_target_never_becomes_a_source_row() {
         let alias = fixture_top().join("alias");
         fs::remove_file(&alias).unwrap();
         std::os::unix::fs::symlink(target, alias).unwrap();
+        command_fixture::settled();
         let run = runner.run(case).unwrap();
         assert!(!run.rows.iter().any(|r| r.name == "alias/tmp/scratch"));
     }, |_, dir, store, unit, _| {

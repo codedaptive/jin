@@ -12,6 +12,7 @@ fn left_out_workspace(root_discovery: bool) {
     let text = format!("error: failed to load manifest for workspace member `{}`\nreferenced by workspace at `{}`\n\nCaused by:\n  failed to read `{}`\n\nCaused by:\n  No such file or directory (os error 2)",
         top.join("w/b").display(), top.join("w/Cargo.toml").display(), top.join("w/b/Cargo.toml").display());
     script(&top.join("cargo"), &format!("[[ $1 == metadata ]]\nprintf '%s\\n' '{text}' >&2\nexit 101"));
+    tracer_fake::settle(&dir, None);
     let error = if root_discovery {
         cjin_runner_cargo::package_roots(&top, &["w".into()]).unwrap_err()
     } else {
@@ -65,6 +66,7 @@ case "$*" in
   'build --profile test'*) printf '%s\n' '{error}' >&2; exit 101 ;;
   *) exit 1 ;;
 esac"#));
+    tracer_fake::settle(&dir, None);
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
     let evaluator = Evaluator::new(&top);
     let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { code: Some(101), output: error, ..Default::default() }]);
@@ -128,6 +130,7 @@ case "$*" in
   'test --doc --manifest-path'*) printf '%s\n' '{error}' >&2; exit 101 ;;
   *) exit 1 ;;
 esac"#));
+    tracer_fake::settle(&dir, None);
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
     let evaluator = Evaluator::new(&top);
     let ctx = Execution {

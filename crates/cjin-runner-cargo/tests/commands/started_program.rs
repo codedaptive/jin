@@ -60,6 +60,7 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &tracked, events: None, tools: None };
     let runner = Cargo::new(ctx).with_build_reads(&store);
+    tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let run = match runner.run(&case) {

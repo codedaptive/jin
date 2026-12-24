@@ -36,6 +36,7 @@ fn traced_build_names_only_the_unattributed_read_and_runs() {
             .chain(retry.then(|| rebuild::recompiled(&fresh))).chain([Default::default()]));
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
             tracked: &["hidden".to_owned()].into(), events: None, tools: None };
+        tracer_fake::settle(&dir, None);
         let runner = Cargo::new(ctx).with_build_reads(&store);
         runner.run(&case).unwrap();
         let gaps: Vec<_> = runner.notes().into_iter().filter(|n| n.contains("did not attribute")).collect();

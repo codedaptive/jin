@@ -5,6 +5,7 @@ fn interrupted(body: &str, cause: &str) {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let test = format!("import os, sys\ndef test_one():\n    {body}\n    os._exit(0)");
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         let runner = Pytest::new(ctx);
         assert_unknown(runner.run(&case), ID);

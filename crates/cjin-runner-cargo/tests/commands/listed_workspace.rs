@@ -31,6 +31,7 @@ case "$*" in
   *"{}/w/"*) echo '{w_meta}' ;;
   *) echo '{top_meta}' ;;
 esac"#, top.display()));
+    tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(),
         roots: vec![root.into(), "w/a".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top);
@@ -70,6 +71,7 @@ fn unlisted_member_of_listed_package_workspace_builds_from_root() {
         "resolve":{"nodes":[]}});
     script(&top.join("rustc"), "echo 'host: test-target'");
     script(&top.join("cargo"), &format!("echo \"$*\" >> calls\necho '{meta}'"));
+    tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(),
         roots: vec!["pkg".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top);

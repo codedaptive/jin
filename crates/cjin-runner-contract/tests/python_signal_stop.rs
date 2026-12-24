@@ -11,20 +11,22 @@ use std::{fs, thread, time::{Duration, Instant}};
 fn python_signal_stop_keeps_only_finished_tests() {
     fixture::fixture("pytest", &["sample/test_a.py"], |ctx| {
         let top = ctx.evaluator.top();
-        fs::write(top.join("sample/test_a.py"), r#"import time
+        fs::create_dir_all(ctx.state).unwrap();
+        let marker = ctx.state.join("started");
+        fs::write(top.join("sample/test_a.py"), format!(r#"import time
 from pathlib import Path
 
 def test_one():
     pass
 
 def test_two():
-    Path(__file__).with_name('started').touch()
+    Path(r'{}').touch()
     time.sleep(60)
-"#).unwrap();
+"#, marker.display())).unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let one = TestCase::parse("r:sample/test_a.py::test_one", config).unwrap();
         let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();
-        let marker = top.join("sample/started");
         let stopper = thread::spawn(move || {
             let deadline = Instant::now() + Duration::from_secs(15);
             while !marker.exists() {

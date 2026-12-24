@@ -89,6 +89,7 @@ fn cargo_lists_and_runs_one_case() {
         let top = ctx.evaluator.top();
         prepare(top);
         generate_lock(top);
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx);
         cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());

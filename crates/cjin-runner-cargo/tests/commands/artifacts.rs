@@ -41,6 +41,7 @@ fn a_write_and_an_external_replacement_refuse_only_the_reader() {
         let replacement = dir.join("replacement");
         fs::write(&replacement, "built").unwrap();
         fs::rename(replacement, bin).unwrap();
+        command_fixture::settled();
         local(runner.run(case), "for writing");
         assert!(matches!(runner.run(case), Err(RunError::Pending { tree_changed: true, retry_on_change: None, .. })));
     }, |_, dir, _, _, _| {
