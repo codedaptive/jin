@@ -1,7 +1,11 @@
 use super::help::USAGE;
 use super::prune_said::prune_said;
+use crate::store_call::StoreCall;
+use crate::store_opened::store_opened;
 use crate::tool_fault::tool_fault;
 use crate::with_prune_context::with_prune_context;
+use ccsrv_db::OpenMode;
+use cjin_report::Report;
 use cjin_store::{History, Prune, Unusable};
 
 pub(super) fn prune(args: &[String]) -> i32 {
@@ -12,23 +16,23 @@ pub(super) fn prune(args: &[String]) -> i32 {
             "usage", "cjin prune --help", &format!("prune takes only --json.\n{USAGE}"),
         )),
     };
-    match prune_store(json) {
+    let call = if json { StoreCall::reporting() } else { StoreCall::new() };
+    match prune_store(json, &call) {
         Ok(text) => crate::answer::answer(&text, 0),
-        Err(e) => super::problem(Default::default(), &e, json, false),
+        Err(e) => super::problem(Report { set_aside: call.set_aside_to_name(), ..Default::default() }, &e, json, false),
     }
 }
 
-fn prune_store(json: bool) -> Result<String, String> {
-    prune_in(crate::context::open_context(true)?, json)
+fn prune_store(json: bool, call: &StoreCall) -> Result<String, String> {
+    prune_in(crate::context::open_context(true)?, json, call)
 }
 
-fn prune_in(ctx: crate::context::Context, json: bool) -> Result<String, String> {
+fn prune_in(ctx: crate::context::Context, json: bool, call: &StoreCall) -> Result<String, String> {
     ctx.evaluator.set_up()?;
-    let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, ccsrv_db::OpenMode::Write)
-        .map_err(|e| not_ready(&e.to_string()))?;
+    let db = store_opened(&ctx, OpenMode::Write, call).map_err(|e| not_ready(&e.to_string()))?;
     let prune = live(with_prune_context(&ctx, None, cjin_procedure::prune_request)?)?;
     let pruned = db.prune_all(&prune).map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?;
-    Ok(prune_said(&pruned, json))
+    Ok(prune_said(&pruned, json, call.set_aside_to_name()))
 }
 
 fn live(prune: Prune) -> Result<Prune, String> {

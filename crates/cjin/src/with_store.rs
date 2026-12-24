@@ -11,5 +11,5 @@ pub(crate) fn with_store<T>(
     call: &StoreCall,
     body: &mut dyn FnMut(&(dyn Store + Sync)) -> Result<T, String>,
 ) -> Result<T, String> {
-    run_with(store_opened(ctx, mode, call), call, body)
+    run_with(store_opened(ctx, mode, call), mode, call, body)
 }

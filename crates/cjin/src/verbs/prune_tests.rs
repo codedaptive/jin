@@ -1,12 +1,13 @@
 // codechi:test zut
 use cjin_store::{Live, Prune};
 use crate::context::unresolved_tests::{unresolved, unresolved_fault};
+use crate::store_call::StoreCall;
 
 #[test]
 fn prune_in_stops_for_an_unresolved_worktree() {
     let temp = tempfile::tempdir().unwrap();
     for (case, json) in [("text", false), ("json", true)] {
-        assert_eq!(super::prune_in(unresolved(temp.path()), json), Err(unresolved_fault()), "{case}");
+        assert_eq!(super::prune_in(unresolved(temp.path()), json, &StoreCall::saying(|_| panic!())), Err(unresolved_fault()), "{case}");
     }
 }
 

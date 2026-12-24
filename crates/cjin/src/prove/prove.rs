@@ -58,11 +58,13 @@ fn prove_in(
     proved: &mut Proved,
 ) -> Result<(), String> {
     ctx.evaluator.set_up()?;
-    let call = StoreCall::new();
-    with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
+    let call = if args.json { StoreCall::reporting() } else { StoreCall::new() };
+    let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
         prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call, proved)
-    })
+    });
+    report.set_aside = call.set_aside_to_name();
+    ended
 }
 
 fn prove_with(

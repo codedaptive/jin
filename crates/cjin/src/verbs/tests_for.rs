@@ -7,16 +7,19 @@ use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_nodes::Tree;
 use cjin_procedure::Declared;
+use cjin_report::Report;
 use cjin_rows::{RowSource, WT};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
     let level = args.iter().position(|a| a == "--level").map(|at| args.get(at + 1).cloned().unwrap_or_default());
     let files: Vec<_> = args.iter().enumerate()
         .filter(|(at, a)| !a.starts_with("--") && !(*at > 0 && args[at - 1] == "--level")).map(|(_, a)| a).collect();
-    match lookup(&files, level.as_deref()) {
+    let call = if json_out { StoreCall::reporting() } else { StoreCall::new() };
+    match lookup(&files, level.as_deref(), &call) {
         Ok((tests, unknown)) => {
             match unknown {
                 0 => {}
@@ -24,7 +27,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
                 n => eprintln!("{n} tests left out: their files are not known until a prove stores them."),
             }
             let text = if json_out {
-                format!("{}\n", json!({"version": 1, "tests": tests}))
+                format!("{}\n", tests_json(&tests, call.set_aside_to_name()))
             } else {
                 tests.iter().map(|t| {
                     format!(
@@ -37,22 +40,26 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
             };
             crate::answer::answer(&text, 0)
         }
-        Err(e) => super::problem(Default::default(), &e, json_out, true),
+        Err(e) => super::problem(Report { set_aside: call.set_aside_to_name(), ..Default::default() }, &e, json_out, true),
     }
 }
 
-fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize), String> {
-    lookup_in(crate::context::open_context(false)?, files, level)
+fn tests_json(tests: &[Value], set_aside: Option<(PathBuf, PathBuf)>) -> Value {
+    let set_aside = set_aside.map(|(old, new)| json!({"old": old.to_string_lossy(), "new": new.to_string_lossy()}));
+    json!({"version": 1, "tests": tests, "set_aside": set_aside})
 }
 
-fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize), String> {
+fn lookup(files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(Vec<Value>, usize), String> {
+    lookup_in(crate::context::open_context(false)?, files, level, call)
+}
+
+fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(Vec<Value>, usize), String> {
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
     if !files.is_empty() {
         ctx.evaluator.set_up()?;
     }
-    let call = StoreCall::new();
-    with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
+    with_store(&ctx, OpenMode::ReadOnly, call,&mut |db| {
         let mut stored = Vec::new();
         let mut seen = BTreeSet::new();
         for file in files {
@@ -67,7 +74,7 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>) -> Result<(Ve
             return Ok((Vec::new(), 0));
         }
         let ting = cjin_ting_cli::CliTing::from_env(&ctx.repo.top);
-        let reads = MissingReads::new(db, &call, OpenMode::ReadOnly);
+        let reads = MissingReads::new(db, call,OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
         let mut known = BTreeMap::new();
