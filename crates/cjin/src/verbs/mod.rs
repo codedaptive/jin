@@ -1,6 +1,12 @@
+mod caught;
+#[cfg(test)]
+mod caught_tests;
 mod command_error;
 mod declared_now;
 mod dispatch;
+mod first_fault_last;
+#[cfg(test)]
+mod first_fault_last_tests;
 mod forget;
 mod forgot_line;
 mod held_open_said;
@@ -45,6 +51,9 @@ mod level_filter_tests;
 mod linked_away;
 mod new_test;
 mod own_uses;
+mod panic_fault;
+#[cfg(test)]
+mod panic_fault_tests;
 mod problem;
 mod problem_report;
 #[cfg(test)]
@@ -90,6 +99,7 @@ mod version_text_tests;
 mod zone_code;
 #[cfg(test)]
 mod zone_code_tests;
+pub(crate) use caught::caught;
 pub(crate) use dispatch::dispatch;
 
 use command_error::command_error;

@@ -1,5 +1,5 @@
 use crate::tool_fault::tool_fault;
-use crate::context::open_context;
+use crate::context::{open_context, Context};
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
@@ -32,13 +32,17 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         }
     }
     let level = level.ok_or_else(|| usage("proven needs --level <word>, one of jin.toml's levels."))?;
-    let ctx = open_context(false)?;
+    proven_in(open_context(false)?, level, zone, report)
+}
+
+fn proven_in(ctx: Context, level: String, zone: Option<String>, report: &mut Report) -> Result<(), String> {
     if !ctx.config.levels.contains(&level) {
         return Err(crate::context::unknown_level(&ctx.config, &level));
     }
     if let Some(name) = zone.as_ref().filter(|name| !ctx.config.zones.iter().any(|z| z.name == **name)) {
-        return Err(usage(&format!("jin.toml declares no zone {name}.")));
+        return Err(tool_fault("usage", "cjin proven --help", &format!("jin.toml declares no zone {name}.")));
     }
+    ctx.evaluator.set_up()?;
     let call = StoreCall::new();
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
         *report = Report::default();
@@ -59,3 +63,7 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
         Ok(())
     })
 }
+
+#[cfg(test)]
+#[path = "proven_tests.rs"]
+mod tests;

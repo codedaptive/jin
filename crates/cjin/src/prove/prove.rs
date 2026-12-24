@@ -50,7 +50,14 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
     };
     let commit = super::base_commit::base_commit(args.plan, || cjin_runner::commit_of(&repo.top, &base))?;
     let config = package_roots(&Git, &repo.top, config)?;
-    let ctx = open_context_with(!args.plan, Some(config))?;
+    prove_in(open_context_with(!args.plan, Some(config))?, args, bound, (base, commit), report, proved)
+}
+
+fn prove_in(
+    ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit): (String, Option<String>), report: &mut Report,
+    proved: &mut Proved,
+) -> Result<(), String> {
+    ctx.evaluator.set_up()?;
     let call = StoreCall::new();
     with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
@@ -111,3 +118,7 @@ fn prove_with(
 #[cfg(test)]
 #[path = "bound_cut_tests.rs"]
 mod bound_cut_tests;
+
+#[cfg(test)]
+#[path = "prove_tests.rs"]
+mod tests;

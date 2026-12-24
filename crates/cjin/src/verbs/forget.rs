@@ -1,9 +1,9 @@
-use crate::context::open_context;
+use crate::context::{open_context, Context};
 use crate::store_call::StoreCall;
 use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
-use cjin_repo::Repository;
+use cjin_repo::{FileStates, Repository};
 use cjin_repo_git::Git;
 use cjin_store::{groups_for, Counted, Observation};
 use std::collections::{HashMap, HashSet};
@@ -50,50 +50,10 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             false,
         );
     };
-    let done = (|| -> Result<Option<usize>, String> {
-        let ctx = open_context(true)?;
+    let done = open_context(true).and_then(|ctx| {
         let states = Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
-        let call = StoreCall::new();
-        with_store(&ctx, OpenMode::Write, &call, &mut |db| {
-            let named = std::slice::from_ref(test);
-            let mut regs = db.registrations_of(named)?;
-            if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
-                call.newest_missing(test, "its inputs cannot be read");
-                regs.by_test.remove(test);
-            }
-            let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
-            let observations = db.observations_of(named)?;
-            let Judged { kept, held, missing } = judged(
-                test,
-                &observations,
-                cjin_procedure::holding_keys(&ctx.config, &states, &ctx.evaluator, test, &regs, &groups)
-                    .into_iter().collect(),
-                |id| db.output_for(id),
-            )?;
-            if !missing.is_empty() {
-                call.results_unreadable(test, &missing);
-            }
-            if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
-                return Err(format!(
-                    "4:{test} has a {held}. forget clears only an error or a dispute.\n\
-                     tool fault: not-forgettable; slower path: prove after the change"
-                ));
-            }
-            let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
-            keys.extend(held.into_iter().filter(|key| !keys.contains(key)).collect::<Vec<_>>());
-            if keys.is_empty() {
-                return Ok(None);
-            }
-            let count = db.forget_test(test, &keys, Some(because)).map_err(|e| {
-                crate::store_not_ready::store_not_ready(&format!(
-                    "store not ready, nothing forgotten: {}",
-                    crate::unusable_reason::unusable_reason(&e)
-                ))
-            })?;
-            with_prune_context(&ctx, None, |prune| crate::prune_saved::prune_saved(prune, db, &call));
-            Ok(Some(count))
-        })
-    })();
+        forget_in(ctx, &states, test, because)
+    });
     match done {
         Ok(count) => crate::answer::answer(
             &format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0))),
@@ -102,3 +62,54 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         Err(e) => super::problem(Default::default(), &e, false, false),
     }
 }
+
+fn forget_in(ctx: Context, states: &FileStates, test: &String, because: &String) -> Result<Option<usize>, String> {
+    let call = StoreCall::new();
+    with_store(&ctx, OpenMode::Write, &call, &mut |db| {
+        let named = std::slice::from_ref(test);
+        let mut regs = db.registrations_of(named)?;
+        if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
+            call.newest_missing(test, "its inputs cannot be read");
+            regs.by_test.remove(test);
+        }
+        if regs.by_test.contains_key(test) {
+            ctx.evaluator.set_up()?;
+        }
+        let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
+        let observations = db.observations_of(named)?;
+        let Judged { kept, held, missing } = judged(
+            test,
+            &observations,
+            cjin_procedure::holding_keys(&ctx.config, states, &ctx.evaluator, test, &regs, &groups)
+                .into_iter().collect(),
+            |id| db.output_for(id),
+        )?;
+        if !missing.is_empty() {
+            call.results_unreadable(test, &missing);
+        }
+        if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
+            return Err(format!(
+                "4:{test} has a {held}. forget clears only an error or a dispute.\n\
+                 tool fault: not-forgettable; slower path: prove after the change"
+            ));
+        }
+        let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
+        keys.extend(held.into_iter().filter(|key| !keys.contains(key)).collect::<Vec<_>>());
+        if keys.is_empty() {
+            return Ok(None);
+        }
+        ctx.evaluator.set_up()?;
+        let count = db.forget_test(test, &keys, Some(because)).map_err(|e| {
+            crate::store_not_ready::store_not_ready(&format!(
+                "store not ready, nothing forgotten: {}",
+                crate::unusable_reason::unusable_reason(&e)
+            ))
+        })?;
+        with_prune_context(&ctx, None, |prune| crate::prune_saved::prune_saved(prune, db, &call));
+        Ok(Some(count))
+    })
+}
+
+#[cfg(test)]
+#[path = "forget_tests.rs"]
+mod tests;

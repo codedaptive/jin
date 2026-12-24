@@ -56,3 +56,47 @@ fn a_read_only_refusal_from_core_exits_4_internal() {
         assert_eq!(json["fault"]["reason"], "internal", "{error}");
     }
 }
+
+#[test]
+fn text_exit_4_ends_on_the_first_fault_and_json_keeps_met_order() {
+    let refusal = "cargo:crates/a: cargo test --list passed its deadline\ntool fault: listing-timeout; slower path: A longer `[limits] build`";
+    let ting = "4:Ting not ready, nothing run: Ting's index is stale: 2 files\ntool fault: ting-not-ready; slower path: The same command once Ting is ready";
+    for (row, error, json, expected) in [
+        (
+            "text non-Ting fault",
+            "4:git rev-parse failed\ntool fault: git; slower path: The same command once git answers",
+            false,
+            [
+                "git rev-parse failed",
+                "tool fault: git; slower path: The same command once git answers",
+                "cargo:crates/a: cargo test --list passed its deadline",
+                "tool fault: listing-timeout; slower path: A longer `[limits] build`",
+            ],
+        ),
+        (
+            "json Ting stop",
+            ting,
+            true,
+            [
+                "cargo:crates/a: cargo test --list passed its deadline",
+                "tool fault: listing-timeout; slower path: A longer `[limits] build`",
+                "Ting not ready, nothing run: Ting's index is stale: 2 files",
+                "tool fault: ting-not-ready; slower path: The same command once Ting is ready",
+            ],
+        ),
+    ] {
+        let report = Report { refusal: Some(refusal.to_owned()), ..Report::default() };
+        let result = problem_report(report, error, json, true);
+        if json {
+            let report = result.unwrap_or_else(|message| panic!("{row}: expected report, got {message}"));
+            assert_eq!(report.exit, 4, "{row}");
+            assert_eq!(report.refusal.as_deref().unwrap_or("").lines().collect::<Vec<_>>(), expected, "{row}");
+        } else {
+            let message = match result {
+                Err(message) => message,
+                Ok(_) => panic!("{row}: expected text error, got report"),
+            };
+            assert_eq!(message.lines().collect::<Vec<_>>(), expected, "{row}");
+        }
+    }
+}

@@ -1,0 +1,66 @@
+use super::RowsOnce;
+use cjin_evaluator::Evaluator;
+use cjin_rows::{ReadRows, Row, RowSource};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+fn rows(once: &RowsOnce) -> &Evaluator {
+    match once.set_up() {
+        Ok(evaluator) => evaluator,
+        Err(fault) => panic!("internal: {fault}"),
+    }
+}
+
+impl RowSource for RowsOnce {
+    fn top(&self) -> &Path {
+        rows(self).top()
+    }
+
+    fn private(&self, path: &Path) -> bool {
+        rows(self).private(path)
+    }
+
+    fn is_output(&self, path: &Path, created: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>) -> bool {
+        rows(self).is_output(path, created, tracked)
+    }
+
+    fn absent_untracked(&self, tracked: &BTreeSet<String>, path: &Path) -> bool {
+        rows(self).absent_untracked(tracked, path)
+    }
+
+    fn declared_outside(&self, path: &Path) -> bool {
+        rows(self).declared_outside(path)
+    }
+
+    fn forget(&self) {
+        rows(self).forget()
+    }
+
+    fn now(&self, kind: &str, name: &str) -> Row {
+        rows(self).now(kind, name)
+    }
+
+    fn checked_now(&self, kind: &str, name: &str) -> String {
+        rows(self).checked_now(kind, name)
+    }
+
+    fn current(&self, row: &Row) -> String {
+        rows(self).current(row)
+    }
+
+    fn list_rows(&self, root: &str) -> Vec<Row> {
+        rows(self).list_rows(root)
+    }
+
+    fn rows_from_reads(
+        &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
+        tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
+    ) -> ReadRows {
+        rows(self).rows_from_reads(reads, kinds, tracked, created)
+    }
+
+    fn changed_since(&self, rows_now: &[Row], started: SystemTime) -> Option<String> {
+        rows(self).changed_since(rows_now, started)
+    }
+}

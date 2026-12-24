@@ -7,17 +7,25 @@ mod default_levels_tests;
 mod package_roots;
 #[cfg(test)]
 pub(crate) mod package_roots_tests;
+mod rows_once;
+mod rows_once_set_up;
+mod rows_once_source;
+#[cfg(test)]
+mod rows_once_tests;
 mod tool_copies;
 #[cfg(test)]
 mod tool_copies_tests;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
+#[cfg(test)]
+pub(crate) mod unresolved_tests;
 
 pub(crate) use config_fault::config_fault;
 pub(crate) use default_levels::default_levels;
 pub(crate) use unknown_level::unknown_level;
 pub(crate) use package_roots::package_roots;
+pub(crate) use rows_once::RowsOnce;
 use cjin_cases::JinConfig;
 use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;
@@ -32,7 +40,7 @@ pub(crate) struct Context {
     pub repo: cjin_repo::Repo,
     pub config: JinConfig,
     pub tracked: BTreeSet<String>,
-    pub evaluator: Evaluator,
+    pub evaluator: RowsOnce,
     pub state_folder: PathBuf,
     pub state: PathBuf,
     pub tools: Option<PathBuf>,
@@ -77,7 +85,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         .excluding(private)
         .with_left_out(&left_out);
     let tools = if write { tool_copies::tool_copies(&state) } else { None };
-    let evaluator = environments(&config, evaluator);
+    let evaluator = RowsOnce::new(environments(&config, evaluator));
     Ok(Context { repo, config, tracked, evaluator, state_folder, state, tools })
 }
 
