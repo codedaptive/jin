@@ -68,33 +68,20 @@ impl Evaluator {
     }
 
     pub(super) fn fresh(&self, row: &Row) -> String {
-        if row.kind == LIST {
-            if let Some((_, excluded)) = row.hash.split_once('/') {
-                return self.filtered_listing(&row.name, excluded);
-            }
+        if row.kind == LIST && row.hash.contains('/') {
+            return self.hashed_now(row);
         }
         let key = (row.kind.clone(), row.name.clone());
         let thread = std::thread::current().id();
         if let Some(hash) = self.cache.lock().unwrap_or_else(|e| e.into_inner()).get(&thread).and_then(|rows| rows.get(&key)) {
             return hash.clone();
         }
-        let hash = match (row.kind.as_str(), &self.commit) {
-            (WT, Some(tree)) => tree.state(&row.name),
-            (STAT, Some(tree)) => match tree.state(&row.name).as_str() {
-                "-" => "-".into(),
-                "d" => "d".into(),
-                _ => "f".into(),
-            },
-            (LIST, Some(tree)) => tree.list(&row.name),
-            (LIST, None) if self.visible.is_some() => self.visible.as_ref().map_or_else(String::new, |v| v.list(&row.name)),
-            _ => self.machine(row),
-        };
+        let hash = self.hashed_now(row);
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).entry(thread).or_default().insert(key, hash.clone());
         hash
     }
 
-    /// The hash of `row` in the worktree and on this machine.
-    fn machine(&self, row: &Row) -> String {
+    pub(super) fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
             WT => path_state(&self.top.join(&row.name)),
             OUT => path_state(Path::new(&row.name)),

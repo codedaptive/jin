@@ -147,6 +147,9 @@ mod read_window_tests;
 mod restart_report;
 #[cfg(test)]
 mod restart_report_tests;
+mod root_listings_saved;
+#[cfg(test)]
+mod root_listings_saved_tests;
 mod stop;
 mod stop_of;
 #[cfg(test)]

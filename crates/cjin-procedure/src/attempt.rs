@@ -29,6 +29,7 @@ pub(crate) fn attempt(
     };
     let walked = run.walk(report).and(run.report_holds(report, false));
     *state.proved = std::mem::take(&mut run.proved);
+    state.proved.listings_saved = crate::root_listings_saved::root_listings_saved(world.config, &missing.saved_listings());
     if !run.unlistable_nodes.is_empty() {
         *state.unlistable = true;
         report.total_unknown = true;

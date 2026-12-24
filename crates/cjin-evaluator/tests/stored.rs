@@ -94,6 +94,10 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
     std::fs::write(&created, "made").unwrap();
     let before = std::time::SystemTime::UNIX_EPOCH;
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let wt = eval.now(WT, "src/a.rs").hash;
+    let stat = eval.now(STAT, "src/a.rs").hash;
+    let list = eval.now(LIST, "src").hash;
+    let outside_hash = eval.now(OUT, &out).hash;
     let cases = [
         (WT, "src/a.rs", "", before, Some("src/a.rs")),
         (STAT, "src/a.rs", "", before, Some("src/a.rs")),
@@ -102,10 +106,10 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
         (OUT, undeclared.as_str(), "", before, None),
         (OUT, created.as_str(), ABSENT, after, Some(created.as_str())),
         (OUT, missing.as_str(), ABSENT, before, None),
-        (WT, "src/a.rs", "", after, None),
-        (STAT, "src/a.rs", "", after, None),
-        (LIST, "src", "", after, None),
-        (OUT, out.as_str(), "", after, None),
+        (WT, "src/a.rs", wt.as_str(), after, None),
+        (STAT, "src/a.rs", stat.as_str(), after, None),
+        (LIST, "src", list.as_str(), after, None),
+        (OUT, out.as_str(), outside_hash.as_str(), after, None),
         (WT, "removed-wt", "blob-id", after, Some("removed-wt")),
         (STAT, "removed-stat", "f", after, Some("removed-stat")),
         (LIST, "removed-list", "entry", after, Some("removed-list")),
@@ -115,6 +119,37 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
     for (kind, name, hash, started, expected) in cases {
         let rows = [Row::new(kind, name, hash)];
         assert_eq!(eval.changed_since(&rows, started).as_deref(), expected, "{kind} {name}");
+    }
+}
+
+#[cfg(windows)]
+#[test]
+fn changed_since_without_change_time_reads_the_bytes_and_the_write_time() {
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("src")).unwrap();
+    let names = ["src/old.rs", "src/restored.rs", "src/different.rs", "src/margin.rs"];
+    for name in names {
+        std::fs::write(tmp.path().join(name), "one").unwrap();
+    }
+    let eval = Evaluator::new(tmp.path());
+    let rows = names.map(|name| eval.now(WT, name));
+    let started = UNIX_EPOCH + Duration::from_millis(2_000_000_000_500);
+    let old = started - Duration::from_secs(1000);
+    std::fs::write(tmp.path().join(names[1]), "two").unwrap();
+    std::fs::write(tmp.path().join(names[1]), "one").unwrap();
+    std::fs::write(tmp.path().join(names[2]), "two").unwrap();
+    for (name, modified) in [
+        (names[0], old),
+        (names[1], started + Duration::from_secs(1)),
+        (names[2], old),
+        (names[3], started - Duration::from_millis(50)),
+    ] {
+        std::fs::File::options().write(true).open(tmp.path().join(name)).unwrap().set_modified(modified).unwrap();
+    }
+    for (row, expected) in rows.iter().zip([None, Some(names[1]), Some(names[2]), Some(names[3])]) {
+        assert_eq!(eval.changed_since(std::slice::from_ref(row), started).as_deref(), expected, "{}", row.name);
     }
 }
 
@@ -135,6 +170,24 @@ fn changed_since_keeps_a_path_the_sparse_folder_leaves_out() {
         assert_eq!(sparse.changed_since(&rows, after), None, "{kind} left out");
         assert_eq!(plain.changed_since(&rows, after).as_deref(), Some(name), "{kind} removed");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn changed_since_names_a_file_whose_mtime_was_set_back_during_the_run() {
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir(tmp.path().join("src")).unwrap();
+    std::fs::write(tmp.path().join("src/back.rs"), "one").unwrap();
+    let eval = Evaluator::new(tmp.path());
+    let started = SystemTime::now();
+    std::fs::File::options()
+        .write(true)
+        .open(tmp.path().join("src/back.rs"))
+        .unwrap()
+        .set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000))
+        .unwrap();
+    assert_eq!(eval.changed_since(&[Row::new(WT, "src/back.rs", "")], started).as_deref(), Some("src/back.rs"));
 }
 
 #[cfg(unix)]
