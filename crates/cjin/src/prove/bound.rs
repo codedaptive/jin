@@ -42,7 +42,7 @@ impl Bound {
         ok
     }
 
-    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, kept: bool, report: &mut Report) {
+    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, listings_saved: usize, kept: bool, report: &mut Report) {
         if let Some(first) = self.first.get().filter(|_| launched > 0) {
             report.findings.push(format!(
                 "the first test was launched {:.1} s after the start; {launched} test runs started in this invocation.",
@@ -55,7 +55,7 @@ impl Bound {
             }
             report.exit = crate::stop_exit::stop_exit(report.exit, true);
         } else if report.exit == 5 {
-            self.check_progress(launched, stopped, report);
+            self.check_progress(launched, stopped, listings_saved, report);
         }
         if report.exit == 5 {
             if let Some(line) = super::repeat_line::repeat_line(args, report) {
@@ -64,8 +64,8 @@ impl Bound {
         }
     }
 
-    fn check_progress(&self, launched: usize, stopped: usize, report: &mut Report) {
-        let Some(within) = self.within else { return };
+    fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
+        let Some(within) = self.within.filter(|_| listings_saved == 0) else { return };
         let denied = self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some();
         let explanation = if launched == 0 && denied {
             format!(

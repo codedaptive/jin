@@ -28,7 +28,7 @@ fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
     assert!(!bound.ready(need));
 
     let mut report = Report { exit: 5, remaining: 1, ..Report::default() };
-    bound.close(&args, 1, 1, true, &mut report);
+    bound.close(&args, 1, 1, 0, true, &mut report);
     assert_eq!(report.exit, 4);
     let refusal = report.refusal.unwrap();
     assert!(refusal.contains("1 test runs were started, but the bound stopped 1 tests"), "{refusal}");
@@ -39,16 +39,19 @@ fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
 #[test]
 fn close() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
-    for (signal, launched, ended, saved, initial, stop_text, total_unknown, expected, stop_token) in [
-        (STOPPED, 0, 0, false, 0, false, false, 5, Some("ended 0 runs")),
-        (STOPPED, 1, 1, false, 5, false, false, 5, Some("ended 1 run")),
-        (RUNNING, 0, 0, false, 5, false, false, 4, None),
-        (RUNNING, 1, 1, false, 5, false, false, 4, None),
-        (RUNNING, 1, 0, false, 5, false, false, 4, None),
-        (RUNNING, 2, 0, false, 5, false, false, 4, None),
-        (RUNNING, 1, 0, true, 5, false, false, 5, None),
-        (RUNNING, 0, 0, false, 5, true, false, 5, Some("ended 0 runs")),
-        (STOPPED, 0, 0, false, 5, false, true, 5, Some("ended 0 runs")),
+    for (signal, launched, ended, saved, listings, initial, stop_text, total_unknown, expected, stop_token) in [
+        (STOPPED, 0, 0, false, 0, 0, false, false, 5, Some("ended 0 runs")),
+        (STOPPED, 1, 1, false, 0, 5, false, false, 5, Some("ended 1 run")),
+        (RUNNING, 0, 0, false, 0, 5, false, false, 4, None),
+        (RUNNING, 1, 1, false, 0, 5, false, false, 4, None),
+        (RUNNING, 1, 0, false, 0, 5, false, false, 4, None),
+        (RUNNING, 2, 0, false, 0, 5, false, false, 4, None),
+        (RUNNING, 1, 0, true, 0, 5, false, false, 5, None),
+        (RUNNING, 0, 0, false, 1, 5, false, false, 5, None),
+        (RUNNING, 1, 1, false, 1, 5, false, false, 5, None),
+        (RUNNING, 1, 0, false, 1, 5, false, false, 5, None),
+        (RUNNING, 0, 0, false, 0, 5, true, false, 5, Some("ended 0 runs")),
+        (STOPPED, 0, 0, false, 0, 5, false, true, 5, Some("ended 0 runs")),
     ] {
         let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2));
         assert!(!bound.fits(Duration::ZERO));
@@ -63,7 +66,7 @@ fn close() {
         if stop_text {
             report.findings.push(cjin_runner::told_to_stop("git rev-parse"));
         }
-        bound.with_stop(signal).close(&args, launched, ended, true, &mut report);
+        bound.with_stop(signal).close(&args, launched, ended, listings, true, &mut report);
         assert_eq!(report.exit, expected, "{stop_token:?}");
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();
@@ -88,7 +91,7 @@ fn close() {
     }
     for (kept, ending) in [(true, "what finished is saved."), (false, "what finished is not kept.")] {
         let mut report = Report::default();
-        Bound::new(None, Instant::now()).with_stop(STOPPED).close(&args, 2, 1, kept, &mut report);
+        Bound::new(None, Instant::now()).with_stop(STOPPED).close(&args, 2, 1, 0, kept, &mut report);
         assert!(report.findings.iter().any(|line| line.ends_with(ending)), "{:?}", report.findings);
     }
 }

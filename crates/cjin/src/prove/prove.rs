@@ -21,8 +21,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let bound = Bound::new(args.within, started);
     let mut proved = Proved::default();
     if let Err(message) = prove_inner(args, &bound, &mut report, &mut proved) {
-        let past = cjin_runner::deadline().is_some_and(|end| Instant::now() >= end);
-        match super::bound_cut::bound_cut(message, past, proved.launched, !report.ran.is_empty()) {
+        match super::bound_cut::bound_cut(message, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0) {
             Ok(cause) => super::work_left::work_left(&mut report, cause, args),
             Err(message) => return crate::verbs::problem(report, &message, args.json, true),
         }
@@ -89,7 +88,8 @@ fn prove_with(
     let prune = || with_prune_context(ctx, Some(&runners), |prune| crate::prune_saved::prune_saved(prune, db, call));
     let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, &bounded);
     let stored = ended.as_ref().err().and_then(|error| {
-        super::store_failed::store_failed(error, report).map(|(counted, cause)| (counted, cause, ToolFault::from_text(error)))
+        super::store_failed::store_failed(error, report, proved.listings_saved + attempted.listings_saved)
+            .map(|(counted, cause)| (counted, cause, ToolFault::from_text(error)))
     });
     let carried = super::carry::carry(proved, attempted, ended, args.plan || stored.is_some(), db, call, report);
     let proof = match (carried, stored) {
