@@ -6,7 +6,7 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>, pub &'a super::ReadWindow);
+    pub &'a Option<String>, pub &'a super::ReadWindow, pub &'a Option<SetAside>);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -41,7 +41,11 @@ macro_rules! check_unusable {
     ($store:ident, $method:expr) => { $store.check($method)?; };
 }
 
-impl Store for Refusing<'_> {}
+impl Store for Refusing<'_> {
+    fn set_aside(&self) -> Option<SetAside> {
+        self.12.clone()
+    }
+}
 
 impl Refusing<'_> {
     fn saving(&self, method: &str, save: impl FnOnce(&Memory) -> Result<String, String>) -> Result<String, String> {

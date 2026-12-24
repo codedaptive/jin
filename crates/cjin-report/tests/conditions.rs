@@ -219,7 +219,7 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
-            "check_deadline": null, "stop_line": null, "work_stopped": null
+            "check_deadline": null, "stop_line": null, "work_stopped": null, "set_aside": null
         })
     );
 }

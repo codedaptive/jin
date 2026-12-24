@@ -107,6 +107,7 @@ pub struct Repo {
     pub listing_rows: bool,
     pub prepared: Mutex<Vec<usize>>,
     pub store: Memory,
+    pub set_aside: Option<cjin_store::SetAside>,
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
@@ -154,6 +155,7 @@ impl Repo {
             newest_unusable: Vec::new(),
             reads_window: ReadWindow::default(),
             store: Memory::default(),
+            set_aside: None,
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
@@ -299,7 +301,7 @@ impl Repo {
     }
 
     fn refusing(&self) -> refusing::Refusing<'_> {
-        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window)
+        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window, &self.set_aside)
     }
 
     #[allow(dead_code)]

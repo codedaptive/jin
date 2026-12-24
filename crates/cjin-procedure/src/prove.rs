@@ -13,6 +13,7 @@ use crate::select::{select, Selection};
 use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
+use cjin_store::Store;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
@@ -91,6 +92,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     });
     crate::finish_left_out::finish_left_out(report, names);
     report.check_deadline = bound.deadline();
+    report.set_aside = missing.set_aside().map(|s| (s.old, s.new));
     world.runners.finish();
     report.findings.extend(world.runners.notes());
     if let Some(line) = missing.unread_line() {

@@ -4,6 +4,18 @@ use cjin_cases::{TestKind, ToolFault};
 use serde_json::{json, Value};
 
 #[test]
+fn json_names_set_aside_or_null() {
+    let default: Value = serde_json::from_str(&Report::default().json()).unwrap();
+    assert_eq!(default.get("set_aside"), Some(&Value::Null));
+    let report = Report {
+        set_aside: Some(("/r/.cjin/store.db".into(), "/r/.cjin/store-2.db".into())),
+        ..Report::default()
+    };
+    let output: Value = serde_json::from_str(&report.json()).unwrap();
+    assert_eq!(output.get("set_aside"), Some(&json!({"old": "/r/.cjin/store.db", "new": "/r/.cjin/store-2.db"})));
+}
+
+#[test]
 fn json_cuts_reasons_and_carries_run_error() {
     let diagnosis = (1..=60).map(|n| format!("e{n}")).collect::<Vec<_>>().join("\n");
     let bounded = concat!(
