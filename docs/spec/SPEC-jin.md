@@ -782,7 +782,14 @@ Ting is not ready for this run when, after that wait:
   part Ting gives another documented way, such as its exit code saying the index is fresh, is not left out. Ting
   names what it did not read in time (`notReadInTime`), and leaves out a list that has nothing in it, such as
   `staleFiles` or `uncertainTests`. A list absent from its answer and not named there is empty, never left out. A part
-  that changes which tests are picked, such as `testLevels` or `uncertainTests`, named there makes Ting not ready;
+  that changes which tests are picked, such as `testLevels` or `uncertainTests`, named there makes Ting not ready.
+  In the readiness answer (`ccting status`) these differ within the one wait: a part left out and not named in
+  `notReadInTime`, or a form Jin does not know, is Ting not ready at once, since asking again will not change it; a
+  part named in `notReadInTime`, and a state value Jin does not know (above), are not yet, and make Ting not ready
+  only when the wait ends on them. A part Ting gives as `null` is absent, read as above: a list given as `null` is
+  empty, and a layer given as `null` is no layer. Ting saying the index it answers from belongs to another worktree
+  (`worktreeMismatch`) is an answer for another folder (above) only when it gives that part as an object; `null` or
+  absent says no such thing;
 - it counts files needing reindexing above zero. That is Ting saying its index is stale, whatever else it recommends,
   unless it names each such file and each is one a sparse folder leaves out (below);
 - a later question of the run fails, says one of those things (after any catching up the call may still give it, above),
@@ -1032,7 +1039,9 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), a run was not kept because a file it read or is built from changed while it ran (rule 12.2), or a receipt was not written because the code it would cover changed before it was saved, so it no longer holds. Repeat the same command. |
 
 9.1 A stop outranks a tool fault, and both outrank exit 5. The stop here is exit 1's (a test failed, a build
-failed); being told to stop (rule 10.10) is exit 5, so a tool fault met before the signal outranks it. Every call names each tool fault it met, whatever it exits
+failed); being told to stop (rule 10.10) is exit 5, so a tool fault met before the signal outranks it. So does a
+save of what finished that fails after the signal: it is no run Jin ended (rule 10.10), and nothing went around it,
+since what it would have kept is lost. Every call names each tool fault it met, whatever it exits
 with. On exit 5 these are only faults it went around, since one it did not would outrank exit 5; they are named
 before the last line, which still says the work stopped before it was done (exit 5, not a stop). A call that ends in a
 stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
@@ -1949,8 +1958,9 @@ reports as its workspace root. Jin never edits a repository, so where git tracks
 call Jin makes for that root takes `--locked`. A lock file Cargo would have to change is the tool fault `lock-stale`,
 with the slower path `cargo update --workspace --manifest-path <root>/Cargo.toml`, then a commit of that
 `Cargo.lock`, then the same command. A root's lock file that git tracks counts as tracked even when it is gone from the folder: Cargo would have to
-write it, so it is `lock-stale`. A lock file git does not track, or none, takes no `--locked`, except on
-`cargo metadata --no-deps`, which neither reads nor writes one. [answer]
+write it, so it is `lock-stale`. A lock file git does not track, or none, takes no `--locked`: Cargo may write one
+there, and that edits no file git tracks. `cargo metadata --no-deps` takes `--locked` whatever
+the lock file's state: it neither reads nor writes one, so the flag changes nothing there. [answer]
 
 Jin runs `cargo` only at a root `jin.toml` lists or a package such a root stands for, never in another folder of the
 repository. A program the repository
