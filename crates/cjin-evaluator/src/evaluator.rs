@@ -10,6 +10,7 @@ use std::sync::Mutex;
 pub struct Evaluator {
     pub(super) separate: BTreeSet<String>,
     pub(super) top: PathBuf,
+    pub(super) real_top: Result<PathBuf, String>,
     pub(super) private: Option<PathBuf>,
     pub(super) cache: Mutex<HashMap<std::thread::ThreadId, HashMap<(String, String), String>>>,
     pub(super) tracked: BTreeSet<String>,
@@ -22,12 +23,6 @@ pub struct Evaluator {
 }
 
 impl Evaluator {
-    pub fn new(top: &Path) -> Evaluator {
-        Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(), cache: Mutex::new(HashMap::new()),
-            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
-            left_out: BTreeSet::new(), ignored: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
-    }
-
     /// An evaluator of the worktree whose listings are taken from `visible` (git's view of its files).
     pub fn with_visible(top: &Path, visible: cjin_tree::CommitTree, tracked: &BTreeSet<String>) -> Evaluator {
         Evaluator { tracked: tracked.clone(), visible: Some(visible), ..Self::new(top) }

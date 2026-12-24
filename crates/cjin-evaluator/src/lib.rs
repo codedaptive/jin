@@ -1,10 +1,14 @@
+mod canonical;
 mod change_time;
 mod changed_without_change_time;
 mod denied_now;
 mod error_state;
 mod evaluator;
+mod evaluator_new;
+mod evaluator_set_up;
 mod has_tracked;
 mod hashed_now;
+mod is_noise;
 mod kept_since;
 mod list_state;
 mod path_state;
@@ -12,12 +16,14 @@ mod real_paths;
 mod real_paths_cached;
 mod real_paths_clear;
 mod real_paths_get;
-mod rows_from_reads;
+mod resolved;
 mod set_aside;
+mod setup_fault;
 mod source;
 mod stored;
 pub mod watch;
 pub use evaluator::Evaluator;
+pub use setup_fault::SetupFault;
 
 /// `<os>-<arch>`, as Rust names them (`macos-aarch64`).
 pub fn platform() -> String {

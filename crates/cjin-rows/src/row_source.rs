@@ -7,13 +7,7 @@ pub trait RowSource {
     fn top(&self) -> &Path;
     fn private(&self, path: &Path) -> bool;
     fn is_output(&self, path: &Path, created: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>) -> bool {
-        if created.is_empty() || !path.ancestors().any(|p| created.contains(p)) {
-            return false;
-        }
-        if !created.contains(path) && path.components().any(|c| c == std::path::Component::ParentDir) {
-            return false;
-        }
-        !path.strip_prefix(self.top()).is_ok_and(|p| tracked.contains(&p.to_string_lossy().replace('\\', "/")))
+        crate::is_output_under(&[self.top()], path, created, tracked)
     }
     fn absent_untracked(&self, tracked: &BTreeSet<String>, path: &Path) -> bool {
         let name = match path.strip_prefix(self.top()) {

@@ -1,10 +1,12 @@
 //! Evaluate the files observed before and during a command.
 use super::{
+    canonical::canonical,
     change_time::change_time,
     changed_without_change_time::changed_without_change_time,
     has_tracked::has_tracked,
+    is_noise::is_noise,
     kept_since::kept_since,
-    rows_from_reads::{canonical, is_noise},
+    resolved::resolved,
     set_aside::set_aside,
     Evaluator,
 };
@@ -15,6 +17,9 @@ use std::time::SystemTime;
 impl RowSource for Evaluator {
     fn top(&self) -> &Path {
         &self.top
+    }
+    fn is_output(&self, path: &Path, created: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>) -> bool {
+        cjin_rows::is_output_under(&[self.top.as_path(), resolved(&self.real_top, &self.top)], path, created, tracked)
     }
     /// Returns true for a path inside Jin’s own state folder.
     fn private(&self, path: &Path) -> bool {
@@ -111,11 +116,12 @@ impl RowSource for Evaluator {
             let kind = kinds.get(raw).copied().unwrap_or(WT);
             let read = canonical(raw);
             let declared = self.declared_outside(&read);
-            if !declared && (self.private(&read) || is_noise(&read, &temp, &self.top)) {
+            if !declared && (self.private(&read) || is_noise(&read, &temp, || resolved(&self.real_top, &self.top))) {
                 continue;
             }
+            let real_top = resolved(&self.real_top, &self.top);
             let output = !declared && self.is_output(&read, &owned, tracked);
-            if let Ok(rel) = read.strip_prefix(&self.top) {
+            if let Ok(rel) = read.strip_prefix(real_top) {
                 let rel = rel.to_string_lossy().replace('\\', "/");
                 if rel.is_empty() || !declared && is_build_output(&rel, tracked) {
                     continue;
