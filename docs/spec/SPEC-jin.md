@@ -2180,15 +2180,26 @@ Rustdoc's separate listing keeps its own format. [Bob]
 
 12.1 Jin keeps its results and receipts in its database: one database per repository per machine. A repository is
 known by its first commit, so its clones, worktrees and request folders on one machine share one database. Each
-repository's database sits in a folder of its own inside the state folder. The state folder is `ccjin` under
+repository's database is a file of its own in the state folder, beside the repository's folder there, which holds its
+test builds (rules 11.7 and 11.10). The state folder is `ccjin` under
 `$XDG_STATE_HOME` when that is an absolute path, else `~/.local/state/ccjin/` (`%LOCALAPPDATA%\ccjin\` on Windows).
 `CJIN_STATE_DIR`, when set and not empty, names the state folder instead. A team, or a line of a repository whose
 branches have parted, may keep a store of its own this way. Two stores share nothing: a result recorded in one never
 answers in the other. [design, answer, config, creator]
 
-A shallow clone does not hold the repository's first commit, so Jin cannot tell which folder of the state folder is
-the repository's: the one that holds its database and its test build folders (rule 11.7). A call that needs that
-folder ends as a tool fault, `shallow-clone` (rule 13.1). This is not a store Jin cannot use (rule 12.3): Jin cannot
+The database file and the repository's folder are named by the first commit's full id. On Windows, where a path is
+limited to 260 characters, both are named by the first 12 hex digits of that id instead, so the builds below the
+folder leave the build tool room for its own folders.
+- **The recorded id.** The database records the repository's full id. A database that records none is this
+  repository's: the first call that writes to it records the id, which adds a record and changes none, and a call
+  that only reads it checks nothing.
+- **The check.** Only a short name is checked, since a full id cannot belong to two repositories. When the database
+  under the short name records another first commit, neither it nor the folder beside it is this repository's, and Jin
+  uses the full-id names for both instead, so two repositories never share a store. [answer]
+
+A shallow clone does not hold the repository's first commit, so Jin cannot tell which database and folder of the
+state folder are the repository's: its database and the folder of its test builds (rule 11.7). A call that needs them
+ends as a tool fault, `shallow-clone` (rule 13.1). This is not a store Jin cannot use (rule 12.3): Jin cannot
 tell which store is its own. A call that needs neither, such as `new-test`, goes on. [answer]
 
 12.2 Results are saved as each run of a test file ends, before a retry of any of its tests (rule 5.10) and before the
@@ -2389,8 +2400,10 @@ the root is listed again where it is needed (rule 10.6), never answered from an 
 - **Calls and what they found.** The store keeps the 20 newest calls. A finding recorded before the oldest kept call
   is removed; a finding still pending, and the feedback findings (rule 13), stay until they are settled.
 - **Learned programs** of a test that has no registration left are removed.
-- **Build records** (what a unit was built from, rule 11.10) are kept while a call saved or used them within the last
-  7 days. A removed one is a missing one: the unit is built again under trace (rule 11.10), never answered from.
+- **Build records** (what a unit was built from, rule 11.10, and which files its traced build wrote, rule 12.2) are
+  kept while a call saved or used them within the last 7 days. A removed one is a missing one: the unit is built again
+  under trace (rule 11.10), never answered from, and a unit whose list of written files is missing costs one more
+  call, as its first build does (rule 12.2).
 - **Input groups.** A group of inputs is kept while a kept result or a link from another input record still names it:
   the read path follows that link, so removing the group would turn a kept result into one whose inputs are not known.
 
