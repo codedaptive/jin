@@ -137,12 +137,12 @@ fn prune_all_keeps_a_newly_saved_build_in_both_stores() {
 }
 
 #[test]
-fn writing_open_records_schema_version_thirteen() {
+fn writing_open_records_the_schema_version() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), "proof", Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |r| r.get(0)).unwrap();
-    assert_eq!(version, 13);
+    assert_eq!(version, support::VERSION);
 }
 
 #[test]

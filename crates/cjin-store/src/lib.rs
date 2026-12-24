@@ -56,6 +56,7 @@ mod failed_tests;
 mod cut_count;
 pub use cut_count::cut_count;
 mod output_cut;
+mod side;
 mod saved_outcome;
 pub use {classify_outcome::classify_outcome, failed_tests::failed_tests, output_cut::output_cut, saved_outcome::saved_outcome};
 mod observation;
@@ -109,6 +110,8 @@ pub trait Paths {
 }
 mod inventories;
 pub use inventories::Inventories;
+mod build_writes;
+pub use build_writes::BuildWrites;
 pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;
 pub type Faults = BTreeMap<String, String>;

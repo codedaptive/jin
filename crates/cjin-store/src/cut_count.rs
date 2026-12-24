@@ -1,11 +1,14 @@
+use crate::side::SIDE;
+
 pub fn cut_count(text: &str) -> Option<u64> {
-    let (start, _) = text.char_indices().nth(32_768)?;
-    let rest = text[start..].strip_prefix("\n[jin: ")?;
-    let suffix = rest.trim_start_matches(|c: char| c.is_ascii_digit());
-    if !suffix.starts_with(" characters cut]\n") {
+    let mut middle = text.chars();
+    middle.nth(SIDE - 1)?;
+    middle.nth_back(SIDE - 1)?;
+    let digits = middle.as_str().strip_prefix("\n[jin: ")?.strip_suffix(" characters cut]\n")?;
+    if digits.starts_with('+') || (digits.len() > 1 && digits.starts_with('0')) {
         return None;
     }
-    rest[..rest.len() - suffix.len()].parse().ok()
+    digits.parse().ok()
 }
 
 #[cfg(test)]
