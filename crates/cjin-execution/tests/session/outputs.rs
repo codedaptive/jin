@@ -77,7 +77,8 @@ fn another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe() 
 
 #[test]
 fn created_programs_and_temp_descendants_never_register_but_a_neighbor_does() {
-    let top = Path::new("/project");
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
     let mut trace = report();
     let root = Path::new("/private/tmp/cj-123-4");
     let child = root.join("pytest/test_case/tools/bash");
@@ -86,7 +87,7 @@ fn created_programs_and_temp_descendants_never_register_but_a_neighbor_does() {
     trace.created.extend([root.to_owned(), outside.to_owned()]);
     trace.programs = [child, outside.into(), other.into()].map(|p| (p, "hash".into())).into();
     trace.unseen.push(format!("{}/bin/echo (Protected)", root.display()));
-    let (test, _) = run(top, trace, &[], Default::default(), |_, _| {}).unwrap();
+    let (test, _) = run(&top, trace, &[], Default::default(), |_, _| {}).unwrap();
     let programs: Vec<_> = test.rows.iter().filter(|r| r.kind == cjin_rows::PROGRAM || r.kind == OUT).collect();
     assert_eq!(programs, [&Row::new(cjin_rows::PROGRAM, other.to_string_lossy(), "hash+x")]);
 }

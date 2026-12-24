@@ -7,6 +7,7 @@ pub struct Record {
     pub commit: String,
     pub manifest: String,
     pub resolved: String,
+    pub products: BTreeMap<String, Vec<String>>,
     pub targets: BTreeMap<String, Built>,
 }
 
@@ -15,7 +16,7 @@ impl Record {
         let targets: BTreeMap<_, _> = self.targets.iter().map(|(name, built)| {
             (name, json!({"module": built.module, "files": built.files}))
         }).collect();
-        json!({"commit": self.commit, "manifest": self.manifest, "resolved": self.resolved, "targets": targets}).to_string()
+        json!({"commit": self.commit, "manifest": self.manifest, "resolved": self.resolved, "products": self.products, "targets": targets}).to_string()
     }
 
     pub fn from_json(text: &str) -> Option<Self> {
@@ -28,6 +29,7 @@ impl Record {
             });
         }
         Some(Self {
+            products: serde_json::from_value(value.get("products")?.clone()).ok()?,
             commit: value["commit"].as_str()?.into(), manifest: value["manifest"].as_str()?.into(),
             resolved: value["resolved"].as_str()?.into(), targets,
         })

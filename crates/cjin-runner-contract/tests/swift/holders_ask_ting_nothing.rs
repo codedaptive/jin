@@ -40,7 +40,7 @@ fn with_runner(saved: bool, check: impl FnOnce(&Swift<'_>, &TestCase)) {
         "ATests.ATests/testA\n", "");
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let id = "r:app/Tests/ATests/::ATests.ATests/testA";
     tracer_fake::settle(&top, Some(state.as_path()));

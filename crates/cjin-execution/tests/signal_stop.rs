@@ -13,7 +13,7 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
     let counts = [1, 2];
     let tracer = Fake::new(counts.map(|_| Traced { code: None, told: true, ..Default::default() }));
     let ctx = Execution {
-        config: &Default::default(), tracer: &tracer, evaluator: &Evaluator::new(top),
+        config: &Default::default(), tracer: &tracer, evaluator: &Evaluator::new(top).set_up().unwrap(),
         state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };

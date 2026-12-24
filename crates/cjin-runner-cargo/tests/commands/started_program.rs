@@ -38,7 +38,7 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     fs::write(program.with_extension("d"), "helper: tools/helper/src/main.rs").unwrap();
     let artifact = json!({"reason":"compiler-artifact", "package_id":"helper", "profile":{"test":false},

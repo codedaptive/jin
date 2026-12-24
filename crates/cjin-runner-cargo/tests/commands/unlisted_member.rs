@@ -14,7 +14,7 @@ fn listed_package_its_workspace_does_not_list_is_a_failing_listing() {
     script(&top.join("cargo"), &format!("[[ $1 == metadata ]]\n/bin/cat <<'CARGO_ERROR' >&2\n{text}\nCARGO_ERROR\nexit 101"));
     tracer_fake::settle(&dir, None);
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,

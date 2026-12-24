@@ -92,7 +92,7 @@ fn manifest_and_config_rows_make_the_result_stale() {
             name: "r".into(), kind: "cargo".into(), roots: vec![root.into()], program: None,
         }], ..Default::default() };
         let outside = if declared { vec![path.parent().unwrap().to_string_lossy().into_owned()] } else { vec![] };
-        let evaluator = Evaluator::new(&top).with_outside(&outside);
+        let evaluator = Evaluator::new(&top).with_outside(&outside).set_up().unwrap();
         let tracer = tracer_fake::Fake::new([Default::default(), Default::default()]);
         let mut tracked = std::collections::BTreeSet::from([
             format!("{root}/Cargo.toml"), format!("{root}/src/lib.rs"),

@@ -18,7 +18,7 @@ pub(crate) fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution
     let top = tmp.path().canonicalize().unwrap();
     std::fs::create_dir(top.join("sample")).unwrap();
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     check(Execution {
         config: &config(kind),
         tracked: &tracked.iter().map(|path| path.to_string()).collect(),

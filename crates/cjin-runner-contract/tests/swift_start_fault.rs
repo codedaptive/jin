@@ -25,7 +25,7 @@ fn swift_missing_after_build_names_the_test_command_and_slower_path() {
     fs::write(top.join("fake-swift/build.sh"), "printf %s \"$4\" > scratch\n").unwrap();
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, None, 1);

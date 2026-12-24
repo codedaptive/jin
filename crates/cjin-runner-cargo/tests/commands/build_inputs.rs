@@ -50,7 +50,7 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     rebuild::cached(&store, &fresh, &fresh, |unit| {
         let mut rows = vec![evaluator.now(WT, "program-input")];
@@ -131,7 +131,7 @@ fn finishing_the_builds_keeps_the_run_folder_and_cached_metadata() {
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     rebuild::cached(&store, &fresh, &fresh, |_| vec![]);
     let tracer = BuildTracer::new([fresh.clone(), Traced::default(), fresh, Traced::default()]);

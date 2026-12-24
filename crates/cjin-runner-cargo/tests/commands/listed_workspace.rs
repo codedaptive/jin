@@ -34,7 +34,7 @@ esac"#, top.display()));
     tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(),
         roots: vec![root.into(), "w/a".into()], program: None }], ..Default::default() };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     store.learn_program("r:w/a/test/suite::one", "w/b/bin/b").unwrap();
     let tracer = tracer_fake::Fake::new((0..4).map(|_| Traced { code: Some(0), ..Default::default() }));
@@ -74,7 +74,7 @@ fn unlisted_member_of_listed_package_workspace_builds_from_root() {
     tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(),
         roots: vec!["pkg".into()], program: None }], ..Default::default() };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     store.learn_program("r:pkg/test/suite::one", "pkg/sub/bin/sub").unwrap();
     let tracer = tracer_fake::Fake::new((0..4).map(|_| Traced { code: Some(0), ..Default::default() }));

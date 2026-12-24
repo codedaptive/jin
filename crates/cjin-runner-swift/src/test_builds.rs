@@ -7,6 +7,8 @@ mod cache;
 mod started;
 #[path = "hold.rs"]
 mod hold;
+#[path = "linked.rs"]
+mod linked;
 #[path = "prune.rs"]
 mod prune;
 #[path = "place.rs"]

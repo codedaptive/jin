@@ -46,7 +46,7 @@ fn host_probe_start_fault() {
     let top = dir.join("work");
     fs::create_dir_all(&top).unwrap();
     script(&top.join("cargo"), "echo '{}'");
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
         config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
@@ -61,7 +61,7 @@ fn host_probe_answer_fault() {
     let top = dir.join("work");
     fs::create_dir_all(&top).unwrap();
     script(&top.join("cargo"), "echo '{}'");
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
         config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
@@ -84,7 +84,7 @@ fn cargo_metadata_fault() {
     let top = dir.join("work");
     fs::create_dir_all(&top).unwrap();
     script(&top.join("rustc"), "echo 'host: x86_64-unknown-linux-gnu'");
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
         config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
@@ -114,7 +114,7 @@ fn cargo_build_start_fault() {
     let cargo = top.join("cargo");
     script(&cargo, &format!("[[ $1 == metadata ]]\necho '{metadata}'\nif [[ \"$*\" == *--filter-platform* ]]; then /bin/chmod -x \"$0\"; fi"));
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
@@ -147,7 +147,7 @@ fn doctest_listing_start_fault() {
         *) exit 1 ;;
     esac"#));
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
@@ -225,7 +225,7 @@ esac"#,
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()]);
+    let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()]).set_up().unwrap();
     let tracer = tracer_fake::Fake::new([Default::default(), Default::default()]);
     let tracked = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
     let ctx = Execution {

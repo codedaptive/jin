@@ -12,7 +12,7 @@ fn run(trace: Traced, protected: &dyn Fn(&str), faulted: &dyn Fn(&str)) -> Resul
     let ctx = Execution {
         config: &Default::default(),
         tracer: &Fake::new([trace]),
-        evaluator: &Evaluator::new(top),
+        evaluator: &Evaluator::new(top).set_up().unwrap(),
         state: top,
         tools: None,
         events: Some(&|_| Default::default()),

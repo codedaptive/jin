@@ -14,7 +14,7 @@ fn traced_build_names_only_the_unattributed_read_and_runs() {
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let link = target.join("debug/deps/the_program-0123456789abcdef");
     let dylib = target.join("debug/deps/libserde_derive-fedcba9876543210.dylib");
