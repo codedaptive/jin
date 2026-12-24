@@ -366,7 +366,9 @@ a pinned version (rule 11.8). A Cargo file above the repository's top is an inpu
 - **A result older than a kind of input.** A pass recorded before its runner recorded a kind of input is missing
   (rule 12.3): its test runs fresh. A failure, error or dispute recorded before then stays, and counts as having read
   every input of that kind, so a change to any of them reaches it. Under Cargo, a result that lacks the row of a
-  `Cargo.toml` in its chain, or of a declared file of its chain, is such a result.
+  `Cargo.toml` in its chain, or of a declared file of its chain, is such a result. A file of the chain is compared
+  with the state the receipt records for it; where no receipt records it, its state when the result was recorded is
+  not known, so it counts as changed (below), and the base is never taken in its place.
 - **An unknown counts as in.** A stored result Jin cannot place in or out of that chain counts as in it; a test with
   no stored result is not such a result (rule 6.7). Its pick reason is `Jin cannot tell whether its stored result read
   <file>, which changed`. [answer]
