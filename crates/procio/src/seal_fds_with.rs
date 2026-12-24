@@ -28,6 +28,8 @@ pub fn seal_fds_with(
 ) -> &mut Command {
     #[cfg(not(unix))]
     let _ = (close_range, inherits_env);
+    #[cfg(windows)]
+    crate::windows::seal_std_handles::seal_std_handles();
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;

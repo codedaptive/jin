@@ -39,3 +39,20 @@ counts each watched run ending after the first request once in `runs_ended`. A r
 returns `Outcome::Told` without launching anything or increasing the count. The tests are
 `stop_requested_logged_tree`, `stop_requested_logged_finished`, `stop_requested_logged_second`,
 `stop_requested_logged_late`, `stop_trace::traced_run_obeys_stop` and `stop_due_at_tests`.
+
+# Sealing
+
+`seal_fds` and `seal_fds_with` seal a command before it starts, so a process it leaves running never holds
+the caller's descriptors or handles. `run`, `command_for` and cjin-runner's `held_spawn` all seal through
+them.
+
+- On Unix, the child closes every file descriptor from 3 up, except the jobserver's that `MAKEFLAGS` or
+  `CARGO_MAKEFLAGS` names for it. Where `close_range` is refused, each open descriptor is marked
+  close-on-exec instead. The tests are the rows in `tests/seal_fds.rs`:
+  `run_seals_caller_fds_from_a_detached_grandchild`, `refused_close_range_still_seals_the_listed_fds` and
+  `sealing_keeps_only_child_jobserver_fds`.
+- On Windows, the calling process's own standard input, output and error handles are marked not
+  inheritable, so no child gets them as stray handles. A child given the caller's stdio on purpose still
+  gets its own inheritable copy. The test is `tests/seal_fds_windows.rs`
+  `sealed_spawn_keeps_caller_stdout_from_a_detached_grandchild`: a grandchild that outlives the call
+  leaves the caller's stdout pipe at end of file while it still runs.

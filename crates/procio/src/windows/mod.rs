@@ -38,6 +38,8 @@ pub(crate) mod profile_env;
 pub(crate) mod read_system_times;
 #[cfg(windows)]
 pub(crate) mod resume_threads;
+#[cfg(windows)]
+pub(crate) mod seal_std_handles;
 mod system_times_busy;
 #[cfg(windows)]
 pub(crate) mod watch_job;
