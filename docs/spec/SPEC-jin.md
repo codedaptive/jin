@@ -1386,17 +1386,18 @@ after the change, since a stored pass or failure answers only for the code it wa
 
 What `forget` refuses is judged by the test's own answer on this code, as `prove` would give it, never by one stored
 result alone: a pass and a failure, or a pass and an error, that disagree are a dispute (rule 4.1), and a dispute is
-cleared, its pass included. It judges the test against the node and level `prove` would take it at, reading declared
-levels through Ting as `prove` does. Where Ting cannot answer, `forget` neither waits for it nor ends as a tool
-fault: what it cannot place counts as reached (rule 4.13), so a stored failure there does not answer, and `forget`
-clears rather than refuses. When the test's answer is not a pass or a plain failure, `forget` clears every error and
-dispute stored for the test, on whatever code it was recorded, so the next `prove` decides afresh wherever it runs. Clearing one `prove`
-would not have used costs only a rerun. When none is stored, there is nothing to clear: `forget` says so, changes
-nothing and exits 0, so it is safe to repeat. That holds whether no result was stored or the one stored is missing
-because Jin cannot read or use it (rule 12.3). `forget` clears what it can read. A record it cannot read is named
-and left, and the call exits 0; the record's code is never printed. `forget` prints one line per key, with the reason
-of every record of that key it cannot read, newest first, joined by `; `: `<test>: a stored record cannot be read
-(<reason>; <reason>); nothing forgotten for it, and the next prove runs it.` [answer]
+cleared, its pass included. It judges the test against the node and level `prove` would take it at: the level its
+file declares (rule 7.2), and for a listed test with no file, the placement answer (rule 7.5). A placement Ting
+cannot give, because it is not ready or its answer is cut short, leaves a test Jin cannot place (rule 7.7), judged as
+rule 7.5 judges one; `forget` neither waits for Ting nor ends as a tool fault. When the test's answer is not a pass
+or a plain failure, `forget` clears every error and dispute stored for the test, on whatever code it was recorded,
+so the next `prove` decides afresh wherever it runs. Clearing one `prove` would not have used costs only a rerun.
+When none is stored, there is nothing to clear: `forget` says so, changes nothing and exits 0, so it is safe to
+repeat. That holds whether no result was stored or the one stored is missing because Jin cannot read or use it (rule
+12.3). `forget` clears what it can read. A record it cannot read is named and left, and the call exits 0; the
+record's code is never printed. `forget` prints one line per key, with the reason of every record of that key it
+cannot read, newest first, joined by `; `: `<test>: a stored record cannot be read (<reason>; <reason>); nothing
+forgotten for it, and the next prove runs it.` [answer]
 
 When a key's answer is missing because a record Jin cannot read makes it so (rule 12.3), whether that record is the
 key's own newest, another key's newer record, or one with no readable key, the key's readable errors and disputes are
