@@ -710,8 +710,10 @@ listing. It belongs to its test target as a whole: it is selected when any file 
 level is the lowest level a declared test file of that target holds, so it runs in every call at that level or above
 (rule 6.1) and is never left out: when Jin cannot tell where a test is, it runs the test rather than skip it (section
 1, What makes a good test). A target that holds no declared test file gives it the level rule 3.5 gives an undeclared
-test file, so in the one case 3.5 names (in no zone, with no level above the zones) it has no level to run at and is
-named and left out, as there. `prove` says once per run how many tests it could not place, and names them, so that a
+test file, at every place rule 3.5 gives one, whatever the target's kind: a Cargo library or binary target is no
+exception, since a test Jin cannot place is not known to be written inside product code (rule 3.8). So in the one
+case 3.5 names (in no zone, with no level above the zones) it has no level to run at and is named and left out, as
+there. `prove` says once per run how many tests it could not place, and names them, so that a
 test Jin cannot trace to a file is seen and its design reviewed; `init --undeclared` names them by target (rule
 9.21). [answer]
 
@@ -1391,9 +1393,11 @@ result alone: a pass and a failure, or a pass and an error, that disagree are a 
 cleared, its pass included. It judges the test against the node and level `prove` would take it at, from the level
 its file declares (rule 7.2). It asks Ting nothing (rule 7.7), so a listed test with no file is one Jin cannot place,
 judged as rule 7.5 judges one, by its test target as a whole. A default base git cannot give is the tool fault `git`
-(rule 13.1), as in `prove`. When the test's answer is not a pass
-or a plain failure, `forget` clears every error and dispute stored for the test, on whatever code it was recorded,
-so the next `prove` decides afresh wherever it runs. Clearing one `prove` would not have used costs only a rerun.
+(rule 13.1), as in `prove`. A test `prove` would name and leave out (rules 3.5 and 7.5) has no answer on this code,
+since no receipt holds it, so it is neither a pass nor a plain failure, whatever its newest stored record. When the
+test's answer is not a pass or a plain failure, `forget` clears every error and dispute stored for the test, on
+whatever code it was recorded, so the next `prove` decides afresh wherever it runs. Clearing one `prove` would not
+have used costs only a rerun.
 When none is stored, there is nothing to clear: `forget` says so, changes nothing and exits 0, so it is safe to
 repeat. That holds whether no result was stored or the one stored is missing because Jin cannot read or use it (rule
 12.3). `forget` clears what it can read. A record it cannot read is named and left, and the call exits 0; the
@@ -2128,7 +2132,14 @@ build starts from what an earlier build of the repository at the same base alrea
   that finds it in the same place removes it, once the process that renamed it is no longer alive, and names a
   removal that fails again in the same way. A call that writes nothing removes nothing, so it never prints this line:
   `--plan` (rule 9.5), `proven` (rule 9.8) and `tests-for` (rule 9.26) leave such a folder for the next call that may
-  write.
+  write. A cache or build folder Jin cannot clear while it fills it is named in this line too, and keeps its
+  `FILLING` marker, which goes last, so it stays half made (rule 10.14): Jin never builds in it, and lets it go as it
+  lets a working folder go.
+  - **What a Swift copy must not keep is the one exception.** What was built for a target that Jin removes from a copy
+    of the cache before the build, the linked files with it (Under SwiftPM, below), is removed so that SwiftPM builds
+    it again here, and an answer rests on that. When Jin cannot remove it, the build would use what another folder
+    made, so the call ends as the tool fault `internal` (rule 13.1), its output naming the path and the reason. It is
+    never this line.
 - **Staged test programs.** The test programs a run stages in order to start them are kept in a folder of that run's
   own in the repository's folder of the state folder, beside the caches and never inside one, and are removed when
   the run ends, as its working folder is.
