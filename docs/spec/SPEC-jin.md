@@ -767,7 +767,10 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   Jin does not know is not yet, and never ready.
 - **Idle.** When Ting says it is idle and its index is still incomplete, the question is answered at once as Ting not
   ready: nothing in flight will change it. Where this call asked Ting to catch up, idle counts only once Ting has shown
-  that work in flight, or after 5 seconds.
+  that work in flight, or after 5 seconds. Shown means an answer of Ting's that names the work building, queued or
+  running. Pending changes, a recommended reindex, a status Jin could not read, read late, read in part or read only
+  as plain text, and an answer that Ting did not read in time or cannot yet tell, show nothing: each is still not yet.
+  The 5 seconds run from the call's latest sync or index ask, never from a wait that began before it.
 - **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`. A wait the
   bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
   the wait end at the same moment, it is Ting not ready.
@@ -1392,9 +1395,11 @@ What `forget` refuses is judged by the test's own answer on this code, as `prove
 result alone: a pass and a failure, or a pass and an error, that disagree are a dispute (rule 4.1), and a dispute is
 cleared, its pass included. It judges the test against the node and level `prove` would take it at, from the level
 its file declares (rule 7.2). It asks Ting nothing (rule 7.7), so a listed test with no file is one Jin cannot place,
-judged as rule 7.5 judges one, by its test target as a whole. A default base git cannot give is the tool fault `git`
-(rule 13.1), as in `prove`. A test `prove` would name and leave out (rules 3.5 and 7.5) has no answer on this code,
-since no receipt holds it, so it is neither a pass nor a plain failure, whatever its newest stored record. When the
+judged as rule 7.5 judges one, by its test target as a whole. It reads no base: the base says only what a change is
+taken against (rule 6.3), and `forget` selects nothing, while a chain file no receipt records counts as changed
+(rule 4.13). A test `prove` would name and leave out (rules 3.5 and 7.5), and a test that no runner
+`jin.toml` declares takes, which `prove` never lists or runs (rule 3.3), have no answer on this code, since no
+receipt holds them, so neither is a pass or a plain failure, whatever its newest stored record. When the
 test's answer is not a pass or a plain failure, `forget` clears every error and dispute stored for the test, on
 whatever code it was recorded, so the next `prove` decides afresh wherever it runs. Clearing one `prove` would not
 have used costs only a rerun.
