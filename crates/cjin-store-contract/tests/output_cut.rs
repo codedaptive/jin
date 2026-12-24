@@ -125,3 +125,59 @@ fn database_old_style_skip_survives_prune_whole_memory_has_no_old_rows() {
     let seen = db.observations_of(&["a".into()]).unwrap();
     assert_eq!(seen[&("a".into(), "old".into())][0].outcome, "error");
 }
+
+#[test]
+fn prune_keeps_an_already_cut_error_output() {
+    let head = "h".repeat(32768);
+    let tail = "t".repeat(32768);
+    let text = format!("{head}{}{tail}", "m".repeat(134495));
+    let expected = format!("{head}\n[jin: 134495 characters cut]\n{tail}");
+    both(|store| {
+        let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
+        store.prune(&prune()).unwrap();
+        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+        assert_eq!(cut_count(&store.output_for(&id).unwrap().unwrap()), Some(134495));
+        store.prune_all(&prune()).unwrap();
+        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+        assert_eq!(cut_count(&store.output_for(&id).unwrap().unwrap()), Some(134495));
+    });
+}
+
+#[test]
+fn pruning_does_not_reclassify_a_cut_real_error_from_its_head() {
+    let skip = "=== 1 skipped in 1s ===";
+    let passed = "=== 3 passed in 2s ===";
+    let head = format!("{skip}\n{}", "h".repeat(32768 - skip.len() - 1));
+    let tail = "t".repeat(32768);
+    let middle = format!("\n{passed}\n{}", "m".repeat(134495 - passed.len() - 2));
+    let text = format!("{head}{middle}{tail}");
+    let expected = format!("{head}\n[jin: 134495 characters cut]\n{tail}");
+    for all in [false, true] {
+        both(|store| {
+            let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
+            let key = ("a".into(), "key".into());
+            assert_eq!(store.observations_of(&["a".into()]).unwrap()[&key][0].outcome, "error");
+            assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+            if all { store.prune_all(&prune()).unwrap(); } else { store.prune(&prune()).unwrap(); }
+            assert_eq!(store.observations_of(&["a".into()]).unwrap()[&key][0].outcome, "error");
+            assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
+        });
+    }
+}
+
+#[test]
+fn database_unsettled_among_does_not_need_output_rows_memory_cannot_delete_output_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    for (test, outcome, output) in [
+        ("pass", "pass", "log"),
+        ("fail", "fail", "failure"),
+        ("error", "error", "real error"),
+        ("skip", "error", "the test was skipped when run"),
+    ] {
+        store.save_run(&SavedRun { test, output, ..run("key", outcome, &[]) }).unwrap();
+    }
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("DELETE FROM outputs", []).unwrap(), 4);
+    assert_eq!(store.unsettled_among(&["".into()]).unwrap(), ["error".into(), "fail".into()].into());
+}

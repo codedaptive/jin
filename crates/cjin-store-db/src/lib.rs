@@ -51,6 +51,7 @@ mod prune_listings;
 mod prune_receipts;
 mod sweep_sets;
 mod build_reads;
+mod build_writes;
 mod disputed;
 mod feedback_id;
 mod upsert_findings;
@@ -89,13 +90,15 @@ mod usable_sets;
 mod deadline;
 mod with_deadline;
 mod open_store;
+mod not_a_store;
 mod store_path;
 
 pub use open_store::open_store;
 pub use store_path::store_path;
 
 pub struct Database(Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode);
-const VERSION: i32 = 13;
+const VERSION: i32 = 14;
+const BUILD_WRITES: i32 = 14;
 const BUILD_TIME: i32 = 13;
 const ENV_DIGEST: i32 = 11;
 const CALLER_ENV: i32 = 10;

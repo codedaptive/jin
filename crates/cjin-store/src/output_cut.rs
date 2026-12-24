@@ -1,7 +1,7 @@
+use crate::side::SIDE;
 use std::borrow::Cow;
 
 pub fn output_cut(output: &str) -> Cow<'_, str> {
-    const SIDE: usize = 32_768;
     if output.len() <= 2 * SIDE {
         return Cow::Borrowed(output);
     }

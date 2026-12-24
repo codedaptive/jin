@@ -49,4 +49,8 @@ pub(super) fn later_steps(
             operations: vec![SchemaOperation::AddColumn { table: "crate_builds".into(), column: C::text("time").nullable() }],
         });
     }
+    if version >= super::BUILD_WRITES {
+        tables.push(t("build_writes", vec![C::text("unit"), C::text("files")], &["unit"]));
+        migrations.push(Migration { from_version: super::BUILD_TIME, to_version: super::BUILD_WRITES, operations: Vec::new() });
+    }
 }

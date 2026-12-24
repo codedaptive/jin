@@ -1,5 +1,5 @@
 // codechi:test zit
-use ccsrv_db::{persistence_kit::SchemaDeclaration, Db, OpenMode};
+use ccsrv_db::{persistence_kit::SchemaDeclaration, Db, DbError, OpenMode};
 use cjin_store_db::{open_store, store_path};
 
 #[test]
@@ -16,7 +16,12 @@ fn existing_version_reopens_read_only() {
 fn future_jin_schema_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let id = "future";
-    let schema = SchemaDeclaration::new("ccjin", 14, vec![]);
+    drop(open_store(dir.path(), "current", OpenMode::Write).unwrap());
+    let oldest = SchemaDeclaration::new("ccjin", 1, vec![]);
+    let Err(DbError::Newer { found: current, .. }) = Db::open(&store_path(dir.path(), "current"), &oldest, OpenMode::ReadOnly) else {
+        panic!("a store this Jin writes reads as newer than schema 1");
+    };
+    let schema = SchemaDeclaration::new("ccjin", current + 1, vec![]);
     drop(Db::open(&store_path(dir.path(), id), &schema, OpenMode::Write).unwrap());
     for mode in [OpenMode::Write, OpenMode::ReadOnly] {
         let message = open_store(dir.path(), id, mode).err().expect("future schema").to_string();

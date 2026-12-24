@@ -1,4 +1,5 @@
 mod build_reads;
+mod build_writes;
 mod access;
 mod access_after_stop;
 #[cfg(test)]
@@ -77,6 +78,7 @@ struct State {
     lost: BTreeSet<Key>,
     programs: HashMap<String, BTreeSet<String>>,
     builds: HashMap<Key, (Vec<Row>, String)>,
+    build_writes: HashMap<String, Vec<String>>,
     groups: HashMap<Key, Vec<Row>>,
     inventories: BTreeMap<Key, (i64, StoredInventory)>,
     faults: Faults,
