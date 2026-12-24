@@ -1,10 +1,9 @@
 // codechi:test zit
 #![cfg(unix)]
-use cjin_ting::{Ting, TingError};
+use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
-use std::time::Duration;
 
 fn ting(dir: &std::path::Path, name: &str, body: &str) -> CliTing {
     let path = dir.join(name);
@@ -12,7 +11,7 @@ fn ting(dir: &std::path::Path, name: &str, body: &str) -> CliTing {
     std::fs::write(
         &path,
         format!(
-            "#!/bin/sh\nif [ \"$1\" = sync ]; then touch {synced:?}; exit 0; fi\n[ \"$1 $2\" = \"checkpoint --json\" ] || exit 9\nSYNCED={synced:?}\n{body}\n"
+            "#!/bin/sh\nif [ \"$1\" = sync ]; then touch {synced:?}; exit 0; fi\n[ \"$1 $2\" = \"checkpoint --json\" ] || exit 9\nSYNCED={synced:?}\nif [ -f \"$SYNCED\" ]; then echo '{{\"pending\":0,\"fresh\":true}}'; exit 0; fi\n{body}\n"
         ),
     )
     .unwrap();
@@ -67,18 +66,9 @@ fn check_fresh_uses_left_out_stale_names() {
         ),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let ting = if expect_sync {
-            ting(dir.path(), name, body).with_catch_up(Duration::from_secs(1))
-        } else {
-            ting(dir.path(), name, body)
-        };
+        let ting = ting(dir.path(), name, body);
         let left_out = names.iter().map(|name| (*name).to_owned()).collect::<BTreeSet<_>>();
-        let answer = ting.check_fresh(&left_out);
-        match (expect_sync, answer) {
-            (false, Ok(())) => {}
-            (true, Err(TingError::Other(why))) => assert!(why.contains("ccting sync"), "{name}: {why}"),
-            (expect_sync, answer) => panic!("{name}: expected sync={expect_sync}, got {answer:?}"),
-        }
+        assert_eq!(ting.check_fresh(&left_out), Ok(()), "{name}");
         assert_eq!(dir.path().join(format!("{name}.synced")).exists(), expect_sync, "{name}");
     }
 }

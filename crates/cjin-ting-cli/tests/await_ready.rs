@@ -156,8 +156,10 @@ echo '{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added"
 "#);
     let until = Instant::now() + Duration::from_secs(10);
     let answer = ting.await_ready(until);
+    let returned = Instant::now();
     assert_eq!(answer, Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())));
-    assert!(Instant::now() >= until);
+    assert!(returned >= until);
+    assert!(returned <= until + Duration::from_secs(3), "returned {:?} after until", returned - until);
     common::settled(dir.path());
     assert_eq!(std::fs::read_to_string(dir.path().join("sync-calls")).unwrap().lines().count(), 1);
     assert!(std::fs::read_to_string(dir.path().join("status-after-sync")).unwrap_or_default().lines().count() >= 3);
