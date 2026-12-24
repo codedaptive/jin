@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::{Context, MissingReads, Runners};
 use ccsrv_db::OpenMode;
 use cjin_rows::{ReadRows, Row, RowSource};
@@ -52,7 +53,9 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         let ctx = Context {
             repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
             config: cjin_cases::JinConfig::default(),
-            evaluator: cjin_evaluator::Evaluator::with_visible(top, cjin_tree::CommitTree::from_paths(visible.iter()), &tracked),
+            evaluator: crate::context::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
+                top, cjin_tree::CommitTree::from_paths(visible.iter()), &tracked,
+            )),
             tracked,
             state_folder: top.join("state"),
             state: top.join("state/test"),

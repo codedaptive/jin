@@ -1,3 +1,4 @@
+use super::first_fault_last::first_fault_last;
 use crate::error_exit::error_exit;
 use crate::stop_said::stop_said;
 use cjin_report::Report;
@@ -17,14 +18,11 @@ pub(crate) fn problem_report(
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
     let kept = crate::saved::saved(error, crate::SAVE_LOST.load(Ordering::SeqCst));
     if exit == 4 {
-        let mut lines = earlier.into_iter().collect::<Vec<_>>();
-        lines.extend(stop_said(usize::from(ended), kept));
-        lines.push(message);
-        let message = lines.join("\n");
+        let stop = stop_said(usize::from(ended), kept);
         if report.exit == 4 && !json {
-            return Err(message);
+            return Err(first_fault_last(earlier, stop, message));
         }
-        report.refusal = Some(message);
+        report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));
     } else {
         report.refusal = earlier;
         report.findings.push(message);

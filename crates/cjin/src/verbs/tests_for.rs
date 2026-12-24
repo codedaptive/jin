@@ -1,5 +1,6 @@
 use super::level_filter::level_filter;
 use super::stored_place::stored_place;
+use crate::context::Context;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
@@ -41,9 +42,15 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
 }
 
 fn lookup(files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize), String> {
-    let ctx = crate::context::open_context(false)?;
+    lookup_in(crate::context::open_context(false)?, files, level)
+}
+
+fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>) -> Result<(Vec<Value>, usize), String> {
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
+    if !files.is_empty() {
+        ctx.evaluator.set_up()?;
+    }
     let call = StoreCall::new();
     with_store(&ctx, OpenMode::ReadOnly, &call, &mut |db| {
         let mut stored = Vec::new();
@@ -117,3 +124,7 @@ fn file_levels(
     levels.dedup();
     levels
 }
+
+#[cfg(test)]
+#[path = "tests_for_tests.rs"]
+mod tests;

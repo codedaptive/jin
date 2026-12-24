@@ -56,6 +56,9 @@ mod with_prune_context;
 #[cfg(test)]
 mod with_prune_context_tests;
 mod with_store;
+mod worktree_unresolved;
+#[cfg(test)]
+mod worktree_unresolved_tests;
 mod write_whole;
 #[cfg(test)]
 mod write_whole_tests;
@@ -73,7 +76,7 @@ fn main() {
     stop_signals::install_stop_signals();
     STARTED.get_or_init(std::time::Instant::now);
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let code = verbs::dispatch(&args);
+    let code = verbs::caught(|| verbs::dispatch(&args));
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {

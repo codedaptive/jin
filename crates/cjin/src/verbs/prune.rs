@@ -19,7 +19,11 @@ pub(super) fn prune(args: &[String]) -> i32 {
 }
 
 fn prune_store(json: bool) -> Result<String, String> {
-    let ctx = crate::context::open_context(true)?;
+    prune_in(crate::context::open_context(true)?, json)
+}
+
+fn prune_in(ctx: crate::context::Context, json: bool) -> Result<String, String> {
+    ctx.evaluator.set_up()?;
     let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, ccsrv_db::OpenMode::Write)
         .map_err(|e| not_ready(&e.to_string()))?;
     let prune = live(with_prune_context(&ctx, None, cjin_procedure::prune_request)?)?;

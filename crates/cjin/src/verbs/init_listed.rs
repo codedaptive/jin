@@ -1,5 +1,5 @@
 use super::init_kept::init_kept;
-use crate::context::open_context_with;
+use crate::context::{open_context_with, Context};
 use crate::store_call::StoreCall;
 use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
@@ -13,7 +13,12 @@ pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Optio
 
 pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: &cjin_cases::JinConfig)
     -> Result<(BTreeSet<String>, Vec<String>, Unplaced), String> {
-    let ctx = open_context_with(true, Some(config.clone()))?;
+    listed_in(open_context_with(true, Some(config.clone()))?, ting, known)
+}
+
+fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>)
+    -> Result<(BTreeSet<String>, Vec<String>, Unplaced), String> {
+    ctx.evaluator.set_up()?;
     let call = StoreCall::new();
     let store = store_memory::Memory::default().with_deadline(call.deadline());
     let events = |_| (Default::default(), false);
@@ -56,7 +61,7 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
 }
 
 fn remember(
-    ctx: &crate::context::Context, refused: &cjin_discovery::Refused, call: &StoreCall, runners: &dyn cjin_procedure::Runners,
+    ctx: &Context, refused: &cjin_discovery::Refused, call: &StoreCall, runners: &dyn cjin_procedure::Runners,
 ) -> Result<(), String> {
     use cjin_repo::Repository as _;
     let kept = init_kept(&ctx.config.runners, refused);
@@ -72,3 +77,7 @@ fn remember(
         Ok(())
     })
 }
+
+#[cfg(test)]
+#[path = "init_listed_tests.rs"]
+mod tests;
