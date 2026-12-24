@@ -1518,7 +1518,9 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 - **A bound and a signal in one call.** Whichever came first decides how the call ends. A signal before the bound
   passed makes it a call told to stop: exit 5, and no `no-progress`. A bound that passed first with nothing saved
   ends the call as `no-progress` (exit 4), with the line that says it was told to stop named before the fault lines.
-  When both end a call that exits 5, the first met is the last line and the other is named before it. [answer]
+  When both end a call that exits 5, the first met is the last line and the other is named before it. A bound whose
+  cut left no work (the bound line, below) ended nothing, so it does not come first here: a signal after it makes the
+  call one told to stop, exit 5, ending on its one told line, with no `no-progress` and no bound line. [answer]
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
   not listed), before any stop or fault lines, on exit 1, 4 or 5 alike. When the cut left none, there is no such
   line, and the call ends as its finished work decides. There is one such line per message. It names the work left
