@@ -22,12 +22,12 @@ pub fn accepted_unseen(entry: &str) -> Option<&str> {
     ACCEPTED_UNSEEN.contains(&name).then_some(path)
 }
 
-/// A process and the paths it used, separate from its siblings.
 #[derive(Default, Clone)]
 pub struct Process {
     pub parent: u32,
     pub image: PathBuf,
     pub paths: std::collections::BTreeMap<PathBuf, &'static str>,
+    pub writes: BTreeSet<PathBuf>,
 }
 
 #[derive(Default, Clone)]

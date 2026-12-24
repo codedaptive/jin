@@ -122,6 +122,8 @@ pub use fed::Fed;
 pub use held_open_by::held_open_by;
 pub use pipes::Pipes;
 pub use procio::Holder;
+mod resolved;
+pub use resolved::resolved;
 pub use run_bounded::run_bounded;
 pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;

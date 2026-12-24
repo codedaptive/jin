@@ -1,4 +1,5 @@
-use super::{artifacts::Artifacts, snapshot::resolved};
+use super::artifacts::Artifacts;
+use cjin_runner::resolved;
 use std::path::Path;
 
 impl Artifacts {

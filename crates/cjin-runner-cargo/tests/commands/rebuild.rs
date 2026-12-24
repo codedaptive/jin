@@ -173,6 +173,7 @@ pub(super) fn recompiled(fresh: &Traced) -> Traced {
             let name = image.file_name().unwrap();
             (i as u32 + 1, cjin_tracer::Process {
                 image: "rustc".into(), paths: [(info, WT), (top.join(name), WT), (top.join("hidden"), WT)].into(), parent: 0,
+                ..Default::default()
             })
         }).collect(),
         ..Default::default()

@@ -1,4 +1,5 @@
-use super::{Cargo, artifacts::Artifacts, snapshot::resolved};
+use super::{Cargo, artifacts::Artifacts};
+use cjin_runner::resolved;
 use serde_json::Value;
 use std::path::Path;
 

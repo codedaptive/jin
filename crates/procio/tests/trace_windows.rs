@@ -50,6 +50,9 @@ fn trace_helper() {
         Ok("child") => {
             fs::read("third.txt").unwrap();
         }
+        Ok("denied") => {
+            assert!(fs::read("denied.txt").is_err());
+        }
         other => panic!("unexpected helper mode: {other:?}"),
     }
 }
@@ -73,6 +76,25 @@ fn traces_parent_and_child_reads() {
         .into_iter().map(|name| normalized(&dir.path(name))).collect();
     assert_eq!(reads, expected);
     assert!(traced.unseen.is_empty(), "unexpected unseen processes: {:?}", traced.unseen);
+}
+
+#[test]
+fn a_refused_read_is_still_a_read() {
+    let dir = TempDir::new();
+    let path = dir.path("denied.txt");
+    fs::write(&path, "content").unwrap();
+    let expected = normalized(&path);
+    let deny = Command::new("icacls").arg(&path).args(["/deny", "*S-1-1-0:(R)"]).status().unwrap();
+    assert!(deny.success(), "icacls deny failed: {deny}");
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "trace_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("JIN_TRACE_HELPER".into(), "denied".into()));
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    let remove = Command::new("icacls").arg(&path).args(["/remove:d", "*S-1-1-0"]).status().unwrap();
+    assert!(remove.success(), "icacls remove failed: {remove}");
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    let reads: BTreeSet<_> = traced.read.iter().map(|path| normalized(path)).collect();
+    assert!(reads.contains(&expected), "{reads:?}");
 }
 
 #[test]

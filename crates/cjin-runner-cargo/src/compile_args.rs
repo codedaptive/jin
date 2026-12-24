@@ -23,6 +23,12 @@ impl Cargo<'_> {
         loop {
             let started = SystemTime::now();
             let (mut trace, unseen) = self.trace_build(workspace, &args, reason, classify)?;
+            let ended = SystemTime::now();
+            let written = cjin_execution::record_written(
+                trace.processes.values().flat_map(|process| &process.writes).map(|path| cjin_runner::resolved(path)),
+            );
+            self.made.lock().unwrap_or_else(|e| e.into_inner())
+                .extend(written.into_iter().map(|(path, record)| (path, (ended, record))));
             trace.output = crate::library::archives(&trace.output, Some(&trace))?;
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;

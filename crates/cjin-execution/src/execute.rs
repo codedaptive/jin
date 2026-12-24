@@ -13,7 +13,7 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked } = command;
+    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
     for var in &ctx.config.caller_env {
@@ -73,7 +73,7 @@ pub fn execute(
     let compiled = graph.iter().flat_map(|(_, rows)| rows);
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
-    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started));
+    let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started, rewrites.as_ref()));
     let scan_error = scans.err().map(|error| {
         if run.code.is_none() && !run.why.is_empty() {
             format!("{} before pytest could finish recording: {error}", run.why)

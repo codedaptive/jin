@@ -13,4 +13,5 @@ pub struct Command {
     pub quiet: Option<std::time::Duration>,
     pub grace: std::time::Duration,
     pub untracked: Vec<String>,
+    pub rewrites: Option<crate::Rewrites>,
 }

@@ -50,9 +50,8 @@ pub(super) fn environment(runner: &Cargo, build: &CargoBuild, reason: &str) -> R
     Ok(env)
 }
 
-/// Only Cargo itself may handle its bookkeeping. A doctest reading the same file still refuses.
 pub(super) fn bookkeeping(outputs: &super::artifacts::Artifacts, trace: &cjin_execution::TraceInputs, launched: &Path, target: &Path, path: &Path, file: &Path) -> bool {
-    if launched != super::snapshot::resolved(Path::new(&cargo())) {
+    if launched != cjin_runner::resolved(Path::new(&cargo())) {
         return false;
     }
     let debug = target.join("debug");

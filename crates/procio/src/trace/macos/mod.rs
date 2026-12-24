@@ -9,6 +9,8 @@ mod system_protects_tests;
 mod detached;
 #[cfg(target_os = "macos")]
 mod process_reads;
+#[cfg(all(test, target_os = "macos"))]
+mod process_reads_tests;
 pub(crate) mod parse_report;
 pub(crate) mod report_record;
 pub(crate) mod resolve_read;

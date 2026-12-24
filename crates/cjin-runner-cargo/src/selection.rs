@@ -40,7 +40,7 @@ impl Cargo<'_> {
                     for (label, reads) in trace.named {
                         if name == label || (label.len() >= 15 && name.starts_with(label)) {
                             for path in reads {
-                                if let Ok(local) = super::snapshot::resolved(path).strip_prefix(self.ctx.evaluator.top()) {
+                                if let Ok(local) = cjin_runner::resolved(path).strip_prefix(self.ctx.evaluator.top()) {
                                     paths.insert(local.to_string_lossy().replace('\\', "/"));
                                 }
                             }

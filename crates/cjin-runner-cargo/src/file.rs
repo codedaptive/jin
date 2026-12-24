@@ -5,6 +5,14 @@ impl Cargo<'_> {
     pub(super) fn trace(&self, cases: &[&TestCase], names: &[&str]) -> Result<Vec<TestRun>, RunError> {
         let case = cases[0];
         let ctx = &self.ctx;
+        let taken = std::time::SystemTime::now();
+        ctx.evaluator.forget();
+        let before = self.before_rows(case);
+        let modes = before.iter().filter(|row| row.kind == WT)
+            .filter_map(|row| {
+                cjin_execution::read_written(&ctx.evaluator.top().join(&row.name)).map(|written| (row.name.clone(), written.mode))
+            })
+            .collect();
         let started = begin(ctx);
         let TestKind::Cargo { root, kind, target, name } = &case.kind else {
             return Err(format!("{} is not a cargo test", case.id).into());
@@ -63,6 +71,12 @@ impl Cargo<'_> {
         let command = Command {
             program, cases: range.len(), args, cwd, env, rows, graph, quiet, grace,
             untracked: build.untracked.into_iter().collect(),
+            rewrites: Some(cjin_execution::Rewrites {
+                before: cjin_rows::BeforeRun::new(&before, taken),
+                modes,
+                made: super::made_since::made_since(&self.made.lock().unwrap_or_else(|e| e.into_inner()), started),
+                stamp: Box::new(cjin_execution::read_written),
+            }),
         };
         let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {

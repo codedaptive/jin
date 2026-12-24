@@ -2,7 +2,8 @@ use super::{producer_error::ProducerError, products::Producer, Cargo};
 use cjin_execution::TraceInputs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use super::snapshot::{resolved, stamp, Stamp};
+use super::snapshot::{stamp, Stamp};
+use cjin_runner::resolved;
 #[derive(Default)]
 pub(super) struct Artifacts {
     pub(super) unknown: BTreeMap<String, String>,

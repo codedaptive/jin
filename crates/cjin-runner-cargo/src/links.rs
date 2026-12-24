@@ -1,7 +1,7 @@
-//! What a compiled program or test harness really links: the local packages whose library its compiler read.
-use super::{build_cargo::harness_kind, cargo_graph::dependencies, compilation::Compilation, key::key, snapshot::resolved, Cargo};
+use super::{build_cargo::harness_kind, cargo_graph::dependencies, compilation::Compilation, key::key, Cargo};
 use super::root_reads::RootReads;
 use cjin_rows::Row;
+use cjin_runner::resolved;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

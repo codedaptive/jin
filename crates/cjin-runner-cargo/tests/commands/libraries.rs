@@ -25,11 +25,11 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     let mut build = rebuild::recompiled(&fresh);
     build.output.push_str(&format!("\n{message}"));
     build.processes.get_mut(&1).unwrap().paths.insert(original.clone(), WT);
-    build.processes.insert(3, Process { image: "cargo".into(), parent: 0, paths: [(original, WT)].into() });
+    build.processes.insert(3, Process { image: "cargo".into(), parent: 0, paths: [(original, WT)].into(), ..Default::default() });
     if traced {
         build.processes.insert(4, Process { image: "rustc".into(), parent: 3, paths: [
             (out.join("expand-0123456789abcdef.d"), WT), (top.join("macro-input"), WT),
-        ].into() });
+        ].into(), ..Default::default() });
     }
     let config = JinConfig {
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
@@ -105,7 +105,7 @@ fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_
             let mut build = rebuild::recompiled(a);
             for (child, path) in [(pid, "include/header.h"), (13 - pid, "clang.cfg")] {
                 build.processes.insert(child, Process {
-                    image: root.join("bin/env"), parent: 1, paths: [(root.join(path), WT)].into(),
+                    image: root.join("bin/env"), parent: 1, paths: [(root.join(path), WT)].into(), ..Default::default()
                 });
             }
             [build, Traced::default()]

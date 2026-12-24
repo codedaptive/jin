@@ -108,6 +108,67 @@ fn process_reads_keep_a_child_separate_from_its_parent() {
 
 #[cfg(unix)]
 #[test]
+fn a_refused_read_is_still_a_read() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().canonicalize().unwrap();
+    let path = dir.join("denied");
+    std::fs::write(&path, "value\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+    assert!(std::fs::File::open(&path).is_err());
+    let fake = tracer_fake::Fake::new([Traced {
+        code: Some(0), reads: [path.clone()].into(), ..Default::default()
+    }]);
+    let mut runs = Vec::new();
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let args = ["-c".into(), "{ read -r v < denied; } 2>/dev/null; true".into()];
+        let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+        runs.push(tracer.trace(OsStr::new("bash"), &args, &dir, &[], &[], Duration::from_secs(5), tools));
+    }
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+    for run in runs {
+        assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
+        assert!(run.unseen.is_empty(), "{:?}", run.unseen);
+        assert!(run.reads.contains(&path), "{:?}", run.reads);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn writes_land_only_on_the_writing_process() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path().canonicalize().unwrap();
+    let a = dir.join("a");
+    let out = dir.join("out");
+    std::fs::write(&a, "value\n").unwrap();
+    let fake = tracer_fake::Fake::new([Traced {
+        code: Some(0),
+        processes: [
+            (1, cjin_tracer::Process { parent: 0, paths: [(a.clone(), cjin_rows::WT)].into(), ..Default::default() }),
+            (2, cjin_tracer::Process {
+                parent: 1, paths: [(out.clone(), cjin_rows::WT)].into(), writes: [out.clone()].into(),
+                ..Default::default()
+            }),
+        ].into(),
+        ..Default::default()
+    }]);
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let args = ["-c".into(), "read x < a; bash -c 'echo v > out'; true".into()];
+        let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+        let run = tracer.trace(OsStr::new("bash"), &args, &dir, &[], &[], Duration::from_secs(5), tools);
+        assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
+        assert!(run.unseen.is_empty(), "{:?}", run.unseen);
+        let writers: Vec<_> = run.processes.values().filter(|process| process.writes.contains(&out)).collect();
+        assert_eq!(writers.len(), 1);
+        let parent = &run.processes[&writers[0].parent];
+        assert!(parent.paths.contains_key(&a));
+        assert!(!parent.writes.contains(&out));
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn only_successful_exclusive_creation_is_scratch() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().canonicalize().unwrap();
