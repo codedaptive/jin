@@ -356,11 +356,12 @@ test opened while it ran. What a test is built from is what the compiler read, a
 README or an unrelated file never makes a result stale. Under Cargo that includes what the build's own steps read in
 the build folder, as rule 11.8 attributes it. [r57, r69, r79, creator]
 
-Under Cargo a unit is also built from the `Cargo.toml` of each folder from its package up to the workspace top, and
-every Cargo configuration file Cargo read for the build (`.cargo/config.toml` up the same chain and in Cargo's home),
-where git tracks them: they decide how the compiler is called. `Cargo.lock` stays a pinned version (rule 11.8). A
-Cargo file above the repository's top is an input only when it is declared `outside` (rule 8.3); then it is recorded
-as any file of the chain is.
+Under Cargo a unit is also built from the `Cargo.toml` of each folder from its package up to the repository's top,
+and every Cargo configuration file Cargo reads for the build (`.cargo/config.toml` and `.cargo/config` in the folder
+Cargo is started in and in every folder above it, and in Cargo's home), where git tracks them: they decide how the
+compiler is called. A manifest above the workspace top counts as well, up to the repository's top. `Cargo.lock` stays
+a pinned version (rule 11.8). A Cargo file above the repository's top is an input only when it is declared `outside`
+(rule 8.3); then it is recorded as any file of the chain is.
 
 - **A result older than a kind of input.** A pass recorded before its runner recorded a kind of input is missing
   (rule 12.3): its test runs fresh. A failure, error or dispute recorded before then stays, and counts as having read
@@ -2363,7 +2364,15 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     like a digest, since a secret can look like one.
   - **Named once.** The open that sets the store aside names it, whatever the call then ends as, a tool fault
     included: the line is among those named before the last (rule 9.1). A later open that finds the new store names
-    nothing. [answer]
+    nothing. When that open cannot open or make the new store, for whatever reason, the call ends as the tool fault
+    `store-not-ready` (rule 13.1): it never goes on with a store that keeps nothing, since its results are to be kept
+    in the new store.
+  - **Where the line goes.** Jin prints the line once on standard error the moment the open sets the store aside,
+    before anything else the call prints, with or without `--json`. So every ending carries it, one that prints
+    nothing else included, and it counts as named before the last line even where that line is on standard output.
+    In `--json` the field `set_aside` carries it as well, in every document the call prints: it holds `old`, the path
+    of the store set aside, and `new`, the path of the new store, even one that could not be opened or made. It is
+    `null` on every other call. [answer]
 - **One schema number means one shape** of the store on every line of Jin: a number one line has used is never given
   another shape by another. A binary's known numbers are every number its line wrote or steps from, and it checks a
   store's number against that set, never by less-than. A binary that meets a number it does not know writes nothing
