@@ -1756,8 +1756,10 @@ half made, then goes on. A marker written or read without the lock is a mark und
 
 ## 11. Runners and languages
 
-11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. The
-rebuilt Jin is never narrower than Jin 1.
+11.1 A runner lists the tests of its tool and runs the ones Jin selects. Jin runs Cargo, pytest and Swift. Jin
+does not aim to stay compatible with earlier versions: it adds no alias, fallback, migration or test that exists only
+for an earlier Jin. The rules that read data an earlier Jin left (rules 4.8, 4.13, 4.23, 12.3 and 12.5) are there so
+that data never answers wrongly while it is kept, and `old-config` (rule 2.9) only names a Jin 1 file and prints how to move it. [Bob, creator]
 
 A listing, or the build it needs, during which a file it read or is built from changed is treated as such a run is
 under rule 12.2. It is not kept, its root is listed again at the next call, and the call exits 5. It is never a
