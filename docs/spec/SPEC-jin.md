@@ -2181,7 +2181,7 @@ Rustdoc's separate listing keeps its own format. [Bob]
 12.1 Jin keeps its results and receipts in its database: one database per repository per machine. A repository is
 known by its first commit, so its clones, worktrees and request folders on one machine share one database. Each
 repository's database is a file of its own in the state folder, beside the repository's folder there, which holds its
-test builds (rules 11.7 and 11.10). The state folder is `ccjin` under
+test builds (rule 11.10). The state folder is `ccjin` under
 `$XDG_STATE_HOME` when that is an absolute path, else `~/.local/state/ccjin/` (`%LOCALAPPDATA%\ccjin\` on Windows).
 `CJIN_STATE_DIR`, when set and not empty, names the state folder instead. A team, or a line of a repository whose
 branches have parted, may keep a store of its own this way. Two stores share nothing: a result recorded in one never
@@ -2198,7 +2198,7 @@ folder leave the build tool room for its own folders.
   uses the full-id names for both instead, so two repositories never share a store. [answer]
 
 A shallow clone does not hold the repository's first commit, so Jin cannot tell which database and folder of the
-state folder are the repository's: its database and the folder of its test builds (rule 11.7). A call that needs them
+state folder are the repository's: its database and the folder of its test builds (rule 11.10). A call that needs them
 ends as a tool fault, `shallow-clone` (rule 13.1). This is not a store Jin cannot use (rule 12.3): Jin cannot
 tell which store is its own. A call that needs neither, such as `new-test`, goes on. [answer]
 
@@ -2780,3 +2780,12 @@ per call answers whether a test process may start now, as rules 7.8, 10.3 and 10
 - **No after the end.** Once the bound has passed or Jin was told to stop, it answers no to every look and ask.
 - **What counts.** A yes is never given back. A run counts as started only when its test process started: a yes
   followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). [answer]
+
+15.4 **The moment of the stop (runners) to the procedure.** Runners gives the moment Jin was first told to stop (rule
+10.10), on the same clock as the call's bound (rule 10.3), so the procedure can tell which came first (rule 10.5,
+where a signal at the same moment as the bound counts as after it):
+
+- **Before a stop.** It gives no moment until Jin has been told to stop.
+- **After a stop.** It gives a moment whenever runners says Jin has been told to stop, so the two answers never
+  disagree.
+- **The first one.** A later signal never moves it. [answer]
