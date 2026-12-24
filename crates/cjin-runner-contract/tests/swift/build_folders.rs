@@ -56,7 +56,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         runner_config.program = Some(wrapper.to_string_lossy().into_owned());
         runner_config.roots = vec!["apps/sample".into()];
         let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
-        let evaluator = Evaluator::new(top).excluding(state.clone());
+        let evaluator = Evaluator::new(top).excluding(state.clone()).set_up().unwrap();
         let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
         tracer_fake::settle(top, None);
         let runner = Swift::new(ctx, Some(&ting), 2).with_base(Some("HEAD".into()));

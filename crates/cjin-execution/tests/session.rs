@@ -21,7 +21,7 @@ fn run(
     events: (BTreeSet<String>, bool),
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<(TestRun, Vec<String>), RunError> {
-    let evaluator = Evaluator::new(top);
+    let evaluator = Evaluator::new(top).set_up().unwrap();
     let tracer = Fake::new([trace]);
     let ctx = Execution {
         config: &Default::default(),

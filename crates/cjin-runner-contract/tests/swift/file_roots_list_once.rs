@@ -52,7 +52,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
         "echo \"Test Case '-[ATests.ATests testA]' passed (0.001 seconds).\"\nexit 0\n");
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
     tracer_fake::settle(&top, Some(state.as_path()));
@@ -113,7 +113,7 @@ fn after_restoring_file(check: impl FnOnce(&Swift<'_>, &TestCase, &RunnerConfig,
         "if [ ! -f ../fake-swift/changed ]; then echo changed > Tests/ATests/A.swift; touch ../fake-swift/changed; fi\necho \"Test Case '-[ATests.ATests testA]' passed (0.001 seconds).\"\nexit 0\n");
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
     tracer_fake::settle(&top, Some(state.as_path()));
@@ -170,7 +170,7 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
         "ATests.ATests/testA\nBTests.BTests/testB\n", "");
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
     tracer_fake::settle(&top, Some(state.as_path()));

@@ -25,7 +25,7 @@ pub fn check(driver: &Path) {
     let tracked = ["a/Cargo.toml".into(), "a/src/lib.rs".into(), "Package.swift".into()].into();
     let tracer = tracer_fake::Fake::new([]);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution {
         config: &config, tracked: &tracked, evaluator: &evaluator, state: &state,
         tracer: &tracer, tools: None, events: None,

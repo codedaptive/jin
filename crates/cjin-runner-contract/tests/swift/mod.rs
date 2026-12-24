@@ -2,9 +2,12 @@
 mod base_fault;
 mod build_fails;
 mod build_folders;
+mod cache_path;
+mod executable_beside_tests;
 mod fake;
 mod file_roots_list_once;
 mod holders_ask_ting_nothing;
+mod in_checkout;
 mod k12;
 mod k13;
 mod rebuild;
@@ -187,7 +190,7 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     }
     let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[
         "app/Package.resolved".to_string(), declared[0].into(), declared[1].into(),
-    ]);
+    ]).set_up().unwrap();
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
@@ -238,7 +241,7 @@ fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     }
     let tracked: std::collections::BTreeSet<String> = files.iter().map(|(f, _)| f.to_string()).collect();
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };

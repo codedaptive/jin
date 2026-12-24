@@ -66,7 +66,7 @@ fn refusal(message: &str, absent: bool) {
     script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \" $* \" in *' --no-deps '*) ;; *' --locked '*) echo '{error}' >&2; exit 101 ;; esac\necho '{{\"packages\":[],\"workspace_members\":[]}}'"));
     tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let tracked = ["sample/Cargo.lock".into()].into();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None };
     let result = Cargo::new(ctx).list(&config.runners[0], "sample");
@@ -121,7 +121,7 @@ fn lock_flow(tracked_lock: bool, present: bool, traced_build: bool, refuse_build
     fs::write(binary.with_extension("d"), "suite: sample/src/lib.rs\n").unwrap();
     tracer_fake::settle(&dir, None);
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed\n".into(), ..Default::default() }]);
     let mut tracked = ["sample/Cargo.toml".into(), "sample/src/lib.rs".into()].into_iter().collect::<std::collections::BTreeSet<String>>();
     if tracked_lock { tracked.insert("sample/Cargo.lock".into()); }
@@ -215,7 +215,7 @@ mod clean_tracked_lock {
         script(&top.join("cargo"), &format!("echo \"$*\" >> calls\ncase \"$1\" in metadata) echo '{meta}' ;; build) echo '{artifact}' ;; clean) {action} ;; test) : ;; esac"));
         tracer_fake::settle(&dir, None);
         let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
-        let evaluator = Evaluator::new(&top);
+        let evaluator = Evaluator::new(&top).set_up().unwrap();
         let tracked = ["sample/Cargo.toml", "sample/Cargo.lock", "sample/src/lib.rs"].map(String::from).into();
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None };
         let result = Cargo::new(ctx).list(&config.runners[0], "sample");
@@ -298,7 +298,7 @@ case " $* " in *' --locked '*) ;; *) if [[ -n "$manifest" ]]; then printf 'gener
 echo '{metadata}'"#));
         tracer_fake::settle(&dir, None);
         let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }], ..Default::default() };
-        let evaluator = Evaluator::new(&top);
+        let evaluator = Evaluator::new(&top).set_up().unwrap();
         let tracer = tracer_fake::Fake::new([]);
         let tracked = ["a/Cargo.toml".into(), "a/src/lib.rs".into()].into();
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
@@ -389,7 +389,7 @@ esac"#, top.display(), top.display(), top.display(), calls = dir.join("calls").d
             _ => vec!["sample".into(), "b".into()],
         };
         let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots, program: None }], ..Default::default() };
-        let evaluator = Evaluator::new(&top);
+        let evaluator = Evaluator::new(&top).set_up().unwrap();
         let store = Memory::default();
         store.learn_program("r:sample/test/suite::one", "sample/slow/bin/toolbin").unwrap();
         let replies = cached(&store, &first, &second, |_| {

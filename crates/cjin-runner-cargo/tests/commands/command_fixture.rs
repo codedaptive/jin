@@ -119,7 +119,7 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots, program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     let runs = cached(&store, &first_build, &second_build, |unit| reports(&first, &outside, &store, unit, [&first_build, &second_build]));
     let tracer = BuildTracer::new([first_build, second_build].into_iter().chain(runs));

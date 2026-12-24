@@ -60,7 +60,7 @@ fn build(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>) ->
 
 fn inspect_build<T>(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>, inspect: impl FnOnce(&Path) -> T) -> (Vec<String>, Vec<cjin_rows::Row>, T) {
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["one".into(), "two".into()], program: None }], ..Default::default() };
-    let evaluator = Evaluator::new(top);
+    let evaluator = Evaluator::new(top).set_up().unwrap();
     let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
     let ctx = Execution { config: &config, evaluator: &evaluator, state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
@@ -204,7 +204,7 @@ fn build_sweeps_dead_runs_but_keeps_live_ones_after_checkout_removal() {
 }
 
 fn evaluator_row(top: &Path, name: &str) -> cjin_rows::Row {
-    Evaluator::new(top).now(cjin_rows::WT, name)
+    Evaluator::new(top).set_up().unwrap().now(cjin_rows::WT, name)
 }
 
 fn tree(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {

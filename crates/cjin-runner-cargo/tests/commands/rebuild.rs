@@ -26,7 +26,7 @@ esac"#));
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let lost = "compiler (ReadLost)";
     let protected = ["/opt/homebrew/bin/dart", "/usr/bin/codesign"];
@@ -111,7 +111,7 @@ esac"#));
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let mut failures = Vec::new();
     let untracked = top.join("untracked-input");
@@ -212,7 +212,7 @@ fn a_worktree_alias_into_target_never_becomes_a_source_row() {
     }, |_, dir, store, unit, _| {
         let top = fixture_top();
         std::os::unix::fs::symlink(dir, top.join("alias")).unwrap();
-        let row = Evaluator::new(&top).now(WT, "alias/tmp/scratch");
+        let row = Evaluator::new(&top).set_up().unwrap().now(WT, "alias/tmp/scratch");
         store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &[row]).unwrap();
         store.learn_program("r:a/test/suite::one", "b/bin/the-program").unwrap();
         vec![artifacts::report(&dir.join("debug/the-program"))]

@@ -17,7 +17,7 @@ fn left_out_workspace(root_discovery: bool) {
         cjin_runner_cargo::package_roots(&top, &["w".into()]).unwrap_err()
     } else {
         let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
-        let evaluator = Evaluator::new(&top);
+        let evaluator = Evaluator::new(&top).set_up().unwrap();
         let ctx = Execution {
             config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
             state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
@@ -68,7 +68,7 @@ case "$*" in
 esac"#));
     tracer_fake::settle(&dir, None);
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { code: Some(101), output: error, ..Default::default() }]);
     let store = store_memory::Memory::default();
     let ctx = Execution {
@@ -132,7 +132,7 @@ case "$*" in
 esac"#));
     tracer_fake::settle(&dir, None);
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,

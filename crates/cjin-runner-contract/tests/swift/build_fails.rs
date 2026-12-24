@@ -28,7 +28,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         fs::write(top.join("fake-swift/build.sh"), body).unwrap();
         let (config, jin) = config(&["app"], &program);
         let state = top.join("state");
-        let evaluator = Evaluator::new(&top).excluding(state.clone());
+        let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
         let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(state.as_path()));

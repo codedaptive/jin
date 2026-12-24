@@ -34,7 +34,7 @@ fn a_swift_listing_stopped_at_the_bound_is_left_pending() {
     fs::write(top.join("fake-swift/list.sh"), "sleep 30\n").unwrap();
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
-    let evaluator = Evaluator::new(&top).excluding(state.clone());
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));

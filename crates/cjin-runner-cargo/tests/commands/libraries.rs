@@ -36,7 +36,7 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
         caller_env: vec!["CARGO_PROFILE_TEST_DEBUG".into()],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top);
+    let evaluator = Evaluator::new(&top).set_up().unwrap();
     let store = Memory::default();
     let tracer = BuildTracer::new([build, Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
