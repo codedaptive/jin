@@ -43,6 +43,7 @@ roots = [
     "crates/cjin-tracer-procio",
     "crates/cjin-tree",
     "crates/cjin-zonemap",
+    "crates/deny-access",
     "crates/procio",
     "crates/store-memory",
 ]
@@ -87,4 +88,4 @@ paths = ["crates/cjin", "crates/cjin-acceptance"]
 
 [[zone]]
 name = "procio"
-paths = ["crates/procio"]
+paths = ["crates/procio", "crates/deny-access"]

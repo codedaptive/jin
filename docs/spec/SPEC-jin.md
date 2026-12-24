@@ -752,9 +752,10 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   so one wait holds at most one sync, then one index. Still recommended after the index is Ting not ready. Why: that flag
   covers a framework gained or an older extraction, after which Ting can miss edges into files it has not read again,
   so its reach can come back narrower.
-- **A later question that says stale.** A call catches Ting up at most once. When the start needed no catching up,
-  a later question of the run that says files are stale or pending gets that one sync, then is asked again, inside
-  the same one wait. When the call has already caught Ting up, that answer is Ting not ready (below).
+- **A later question that needs catching up.** A call holds at most one sync, then one index, as above. A later
+  question of the run may use whichever of the two the call has not used yet, then is asked again, inside the same
+  one wait. One that says files are stale or pending gets the sync, if none was made. One that says a full reindex is
+  recommended gets the index, if none was made, even after a sync. Otherwise that answer is Ting not ready (below).
 - **Not yet.** While Ting is still building or queued, has changes pending or files needing reindexing, says it did
   not read a part in time, or cannot yet tell, `prove` asks again. Each is not yet: never a stop on the first answer,
   and never idle.
@@ -772,7 +773,10 @@ Ting is not ready for this run when, after that wait:
 
 - it does not answer within the 10 seconds, or is too old;
 - it says its index of this folder is missing, incomplete, stale, still building or queued, or still recommends a
-  full reindex;
+  full reindex. An answer for another folder, such as the nearest folder above this one that Ting has indexed, is no
+  index of this folder: it is missing, so Jin asks Ting to catch up for nothing and lists nothing from it. An answer
+  that says an index is there but names no folder leaves out a part Jin reads (below). Ting building the index of this
+  same folder is still building, which is not yet;
 - its answer leaves out a part Jin reads to judge readiness, such as which files need reindexing, or says it did not
   read that part in time, or gives a state or form Jin does not know. A part Jin does not read is never a reason. A
   part Ting gives another documented way, such as its exit code saying the index is fresh, is not left out. Ting
@@ -781,7 +785,7 @@ Ting is not ready for this run when, after that wait:
   that changes which tests are picked, such as `testLevels` or `uncertainTests`, named there makes Ting not ready;
 - it counts files needing reindexing above zero. That is Ting saying its index is stale, whatever else it recommends,
   unless it names each such file and each is one a sparse folder leaves out (below);
-- a later question of the run fails, says one of those things (after the one catch-up a call may give it, above),
+- a later question of the run fails, says one of those things (after any catching up the call may still give it, above),
   answers in plain text where Jin asked for JSON, or gets no answer within 60 seconds;
 - a later answer Ting cuts short cannot be made whole, except a placement question's (below). Jin asks it again, split by folder (each child folder asked on its
   own), once and one level deep, in Jin's Ting adapter; what still comes back cut short from that split is
@@ -1442,6 +1446,10 @@ the bound leaves, whichever is less, so the bound is overrun only by the time it
 the bound stopped is not an error: it is left to run, and the next call runs it again. When work is left, `prove`
 exits 5 with the same command to repeat. `--within` is allowed with `--full`. [r49, r61, r88]
 
+The git reads a call needs before its Ting wait (the files a sparse folder leaves out, then the tracked files) are
+made once, before that wait, and what the call says after the bound comes from them. After the bound has passed,
+Jin starts no git read, and one in flight is stopped like any other call. [answer]
+
 What the bound stopped is never a fault: a listing, a build or a call to Ting or git that the bound ended, or that
 ended at a deadline the bound cut short, is counted as work left, as rule 10.10 counts what a stop ended. Which
 deadline ended it decides this, never whether the bound had passed by the time Jin looked: a listing or build that
@@ -1488,11 +1496,14 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 - **The bound's rule only.** A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call with a
   root fault that saved nothing names both: `no-progress` among the fault lines, and the root fault, met first, as
   the last line (exit 4).
-- **The bound line.** The line that says the bound passed is printed when the cut left any work (tests unfinished,
-  roots not listed, runs not started), before any fault lines, on exit 5 as on exit 4. When the cut left none, there
-  is no such line. There is one such line per message. It names the work left once, in at most three kinds: tests
-  left (their names, then their count), roots not listed, and runs not started (only when some run started; with
-  none, it says `0 test runs started`). The roots not listed are every root the bound left unlisted, by name, in the
+- **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
+  not listed), before any fault lines, on exit 5 as on exit 4. When the cut left none, there is no such line. There is
+  one such line per message. It names the work left once, in at most two kinds: tests left (their names, then their
+  count), which holds every test the bound left unfinished, including the tests of a run it kept from starting; and
+  roots not listed. It counts no runs: a run is one file's test process (rule 10.4), and the tests left already name
+  every test such a run holds. When no test run started, it says `0 test runs started`. How many runs started is the
+  `no-progress` line's to say (above), whatever the count, so on a `no-progress` call the bound line leaves that
+  clause out and the count is said once. The roots not listed are every root the bound left unlisted, by name, in the
   order Jin lists roots: the one whose listing the bound cut and each it never reached. A root a failed build or a
   tool fault left unlisted is not work the bound left: its own stop or fault line names it (rule 9.1). [answer]
 - **A bound that passes before the work starts.** When the bound passes before Jin starts the call's work, the call
