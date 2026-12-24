@@ -17,10 +17,12 @@ impl Cargo<'_> {
         ) else {
             return Vec::new();
         };
-        let Ok(Some(inputs)) = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, &binary) else {
+        let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+        let Ok(Some(inputs)) = outputs.harness(self, &binary) else {
             return Vec::new();
         };
         rows.extend(inputs);
+        rows.extend(outputs.written(self, &binary));
         rows
     }
 }

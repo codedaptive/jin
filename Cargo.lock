@@ -319,6 +319,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
  "procio",
  "store-memory",
 ]
@@ -433,6 +434,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
@@ -456,6 +458,7 @@ dependencies = [
  "cjin-runner-pytest",
  "cjin-runner-swift",
  "cjin-store",
+ "cjin-store-contract",
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",

@@ -39,6 +39,24 @@ impl BuildReads for Counting {
         self.write("save_build_reads")?;
         self.memory.save_build_reads(unit, artifact, rows)
     }
+
+    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+        self.memory.build_writes(unit)
+    }
+
+    fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
+        self.write("save_build_writes")?;
+        self.memory.save_build_writes(unit, files)
+    }
+}
+
+#[test]
+fn counting_passes_build_reads_contract_in_write_and_read_only_modes() {
+    cjin_store_contract::build_reads_suite(Counting::default);
+    let counting = Counting { refuse: true, ..Counting::default() };
+    let saved = vec!["target/output".to_string()];
+    counting.memory.save_build_writes("unit", &saved).unwrap();
+    cjin_store_contract::build_reads_read_only_suite(&counting, "unit", &saved);
 }
 
 #[test]

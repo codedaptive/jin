@@ -7,6 +7,7 @@ use cjin_store::BuildReads;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
+use store_memory::Memory;
 
 struct Files;
 
@@ -23,13 +24,32 @@ impl RowSource for Files {
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
 }
 
-struct Store(Result<Option<Vec<Row>>, String>);
+struct Store {
+    memory: Memory,
+    reply: Option<Result<Option<Vec<Row>>, String>>,
+}
 
 impl BuildReads for Store {
-    fn programs(&self, _: &str) -> Result<BTreeSet<String>, String> { unreachable!() }
-    fn learn_program(&self, _: &str, _: &str) -> Result<(), String> { unreachable!() }
-    fn build_reads(&self, _: &str, _: &str) -> Result<Option<Vec<Row>>, String> { self.0.clone() }
-    fn save_build_reads(&self, _: &str, _: &str, _: &[Row]) -> Result<(), String> { unreachable!() }
+    fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> { self.memory.programs(test) }
+    fn learn_program(&self, test: &str, program: &str) -> Result<(), String> { self.memory.learn_program(test, program) }
+    fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
+        match &self.reply {
+            Some(reply) => reply.clone(),
+            None => self.memory.build_reads(unit, artifact),
+        }
+    }
+    fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
+        self.memory.save_build_reads(unit, artifact, rows)
+    }
+    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> { self.memory.build_writes(unit) }
+    fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
+        self.memory.save_build_writes(unit, files)
+    }
+}
+
+#[test]
+fn build_reads_contract() {
+    cjin_store_contract::build_reads_suite(|| Store { memory: Memory::default(), reply: None });
 }
 
 pub(crate) fn with_reads<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(&Cargo) -> T) -> T {
@@ -45,5 +65,5 @@ fn with_store<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(Car
         config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Files,
         state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
     };
-    check(Cargo::new(ctx).with_build_reads(&Store(reply)))
+    check(Cargo::new(ctx).with_build_reads(&Store { memory: Memory::default(), reply: Some(reply) }))
 }

@@ -18,6 +18,7 @@ cjin-store = { path = "../cjin-store" }
 cjin-tracer = { path = "../cjin-tracer" }
 runner-fake = { path = "../runner-fake" }
 store-memory = { path = "../store-memory" }
+cjin-store-contract = { path = "../cjin-store-contract" }
 cjin-ting = { path = "../cjin-ting" }
 ting-fake = { path = "../ting-fake" }
 tempfile = "3"
