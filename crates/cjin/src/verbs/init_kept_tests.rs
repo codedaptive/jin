@@ -13,6 +13,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec!["py:tests"],
             vec![],
             vec!["py:tests: listing lost its trace"],
+            vec![],
             vec!["py:tests"],
             vec![("py:other", None)],
         ),
@@ -22,6 +23,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec!["py:broken", "py:tests"],
             vec!["py:broken"],
             vec![("py:broken", "tool fault")],
+            vec![],
             vec![],
             vec![],
             vec![("py:tests", None)],
@@ -35,11 +37,13 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec!["rs:crate: build failed"],
             vec![],
             vec![],
+            vec![],
         ),
         (
             "finished cargo",
             vec![("rs", "cargo", "crate")],
             vec!["rs:crate"],
+            vec![],
             vec![],
             vec![],
             vec![],
@@ -54,6 +58,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec![],
             vec![],
             vec![],
+            vec![],
             vec![("py:tests", None)],
         ),
         (
@@ -63,6 +68,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec!["py:tests"],
             vec![],
             vec!["py:tests: collection failed"],
+            vec!["py:tests: collection failed"],
             vec![],
             vec![("py:tests", Some("py:tests: collection failed"))],
         ),
@@ -70,6 +76,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             "finished swift",
             vec![("swift", "swift", "package")],
             vec!["swift:package"],
+            vec![],
             vec![],
             vec![],
             vec![],
@@ -85,6 +92,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec!["sw:pkg: the Swift build of the tests of pkg failed"],
             vec![],
             vec![],
+            vec![],
         ),
         (
             "failed pytest roots with shared prefix",
@@ -93,8 +101,31 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec!["py:tests", "py:tests_b"],
             vec![],
             vec!["py:tests_b: B broke", "py:tests: A broke"],
+            vec!["py:tests_b: B broke", "py:tests: A broke"],
             vec![],
             vec![("py:tests", Some("py:tests: A broke")), ("py:tests_b", Some("py:tests_b: B broke"))],
+        ),
+        (
+            "failed pytest root beside a nested root",
+            vec![("py", "pytest", "tests"), ("py", "pytest", "tests:sub")],
+            vec!["py:tests", "py:tests:sub"],
+            vec!["py:tests", "py:tests:sub"],
+            vec![],
+            vec!["py:tests:sub: sub broke"],
+            vec!["py:tests:sub: sub broke"],
+            vec![],
+            vec![("py:tests", Some("py:tests: its listing failed")), ("py:tests:sub", Some("py:tests:sub: sub broke"))],
+        ),
+        (
+            "failed pytest keeps the whole text, not the bounded message",
+            vec![("py", "pytest", "tests")],
+            vec!["py:tests"],
+            vec!["py:tests"],
+            vec![],
+            vec!["py:tests: short\nthe rest of the listing"],
+            vec!["py:tests: short"],
+            vec![],
+            vec![("py:tests", Some("py:tests: short\nthe rest of the listing"))],
         ),
         (
             "unvisited pytest",
@@ -105,10 +136,11 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec![],
             vec![],
             vec![],
+            vec![],
         ),
     ];
     let mut failures = Vec::new();
-    for (name, runners, visited, failed, faulted, messages, tracer_faulted, expected) in rows {
+    for (name, runners, visited, failed, faulted, whole, messages, tracer_faulted, expected) in rows {
         let mut configs: Vec<RunnerConfig> = Vec::new();
         for (name, kind, root) in runners {
             if let Some(runner) = configs.iter_mut().find(|runner| runner.name == name && runner.kind == kind) {
@@ -127,6 +159,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             visited: visited.into_iter().map(String::from).collect(),
             failed: failed.into_iter().map(String::from).collect(),
             faulted: faulted.into_iter().map(|(source, message)| (source.into(), message.into())).collect(),
+            whole: whole.into_iter().map(String::from).collect(),
             messages: messages.into_iter().map(String::from).collect(),
             tracer_faulted: tracer_faulted.into_iter().map(String::from).collect(),
             ..Refused::default()

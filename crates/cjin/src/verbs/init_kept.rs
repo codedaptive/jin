@@ -14,10 +14,7 @@ pub(crate) fn init_kept(
                 || refused.tracer_faulted.contains(&source) || failed && runner.kind == "swift" {
                 continue;
             }
-            let why = failed.then(|| {
-                refused.messages.iter().find(|m| m.starts_with(&format!("{source}:"))).cloned()
-                    .unwrap_or_else(|| format!("{source}: its listing failed"))
-            });
+            let why = failed.then(|| refused.listing_why(&source));
             kept.push((source, why));
         }
     }
