@@ -11,7 +11,10 @@ mod rows_once;
 mod rows_once_set_up;
 mod rows_once_source;
 #[cfg(test)]
+mod rows_once_source_tests;
+#[cfg(test)]
 mod rows_once_tests;
+mod setup_failed;
 mod tool_copies;
 #[cfg(test)]
 mod tool_copies_tests;
@@ -26,6 +29,7 @@ pub(crate) use default_levels::default_levels;
 pub(crate) use unknown_level::unknown_level;
 pub(crate) use package_roots::package_roots;
 pub(crate) use rows_once::RowsOnce;
+pub(crate) use setup_failed::SetupFailed;
 use cjin_cases::JinConfig;
 use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;

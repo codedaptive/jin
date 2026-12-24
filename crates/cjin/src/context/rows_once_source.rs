@@ -8,7 +8,7 @@ use std::time::SystemTime;
 fn rows(once: &RowsOnce) -> &Evaluator {
     match once.set_up() {
         Ok(evaluator) => evaluator,
-        Err(fault) => panic!("internal: {fault}"),
+        Err(fault) => std::panic::resume_unwind(Box::new(super::SetupFailed(fault))),
     }
 }
 

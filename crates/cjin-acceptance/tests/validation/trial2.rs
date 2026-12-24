@@ -23,7 +23,7 @@ fn apply(repo: &Repo, lines: &str) {
 }
 
 /// A script that logs each call it is given, one line each, then runs Ting with it.
-fn counting_ting(repo: &Repo) -> (std::path::PathBuf, std::path::PathBuf) {
+pub(super) fn counting_ting(repo: &Repo) -> (std::path::PathBuf, std::path::PathBuf) {
     let dir = repo.root.parent().unwrap().join("counting");
     fs::create_dir_all(&dir).unwrap();
     let log = dir.join("calls.log");

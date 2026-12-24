@@ -102,6 +102,10 @@ impl Repo {
         cmd
     }
 
+    pub fn ting(&self) -> Command {
+        self.ting.ting()
+    }
+
     pub fn index(&self) {
         let verb = if self.root.join(".ccting").is_dir() { "sync" } else { "init" };
         run(self.ting.ting().arg(verb).arg(&self.root), 0);

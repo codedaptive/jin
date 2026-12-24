@@ -170,3 +170,4 @@ mod review_k14_swift;
 mod dan1;
 mod why_cap;
 mod why_folder;
+mod stale_paths;
