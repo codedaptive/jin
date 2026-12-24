@@ -5,7 +5,7 @@ use super::{
     set_aside::set_aside,
     Evaluator,
 };
-use cjin_rows::{is_build_output, left_out_read, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, WT};
+use cjin_rows::{is_build_output, left_out_read, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, UNREADABLE, WT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -47,10 +47,17 @@ impl RowSource for Evaluator {
                 OUT => self.declared_outside(Path::new(&r.name)),
                 _ => false,
             })
-            .find(|r| match std::fs::metadata(self.top.join(&r.name)) {
-                Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
-                Ok(meta) => meta.modified().is_ok_and(|t| t >= started),
-                Err(_) => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
+            .find(|r| {
+                let path = self.top.join(&r.name);
+                match std::fs::metadata(&path) {
+                    Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
+                    Ok(meta) => meta.modified().is_ok_and(|t| t >= started)
+                        || r.hash.starts_with(UNREADABLE) != super::denied_now::denied_now(&r.kind, &path),
+                    Err(e) if super::error_state::error_state(&e) == UNREADABLE => {
+                        !r.hash.starts_with(UNREADABLE) && !left_out_read(r, &self.left_out, &self.tracked)
+                    }
+                    Err(_) => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
+                }
             })
             .map(|r| r.name.clone())
     }
@@ -112,7 +119,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 let row = self.now(kind, &rel);
-                if row.kind == WT && row.hash != ABSENT && row.hash != cjin_rows::DIRECTORY && !declared && !tracked.contains(&rel) && !self.ignored.contains(&rel) {
+                if row.kind == WT && row.hash != ABSENT && row.hash != cjin_rows::DIRECTORY && !row.hash.starts_with(UNREADABLE) && !declared && !tracked.contains(&rel) && !self.ignored.contains(&rel) {
                     out.untracked.push(rel);
                     continue;
                 }

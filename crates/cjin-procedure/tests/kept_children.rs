@@ -7,7 +7,7 @@ use stand_ins::{id, Repo};
 #[test]
 fn root_does_not_keep_an_unsound_out_of_scope_zone() {
     let mut failures = Vec::new();
-    for (name, fault, kept) in [("sound", 0, true), ("newer failure", 1, false), ("broken child", 2, false)] {
+    for (name, fault, kept) in [("sound", 0, true), ("newer failure", 1, false), ("broken child", 2, false), ("unreadable child", 3, false)] {
         let result = std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
             let test = id("b/test_b.py");
@@ -18,15 +18,16 @@ fn root_does_not_keep_an_unsound_out_of_scope_zone() {
             zone.tests.clear();
             zone.children.clear();
             repo.save_receipt_now(&zone);
-            if fault == 2 {
-                repo.outside.insert("/outside/b".into(), "1".into());
+            if fault == 2 || fault == 3 {
+                let stored = if fault == 3 { "unreadable:3:1" } else { "1" };
+                repo.outside.insert("/outside/b".into(), stored.into());
                 let mut child = zone.clone();
                 child.node = "unit:b/input".into();
-                child.outside.insert("/outside/b".into(), "1".into());
+                child.outside.insert("/outside/b".into(), stored.into());
                 let child_id = repo.save_receipt_now(&child);
                 zone.children.push(child_id);
                 repo.save_receipt_now(&zone);
-                repo.outside.insert("/outside/b".into(), "2".into());
+                repo.outside.insert("/outside/b".into(), if fault == 3 { stored } else { "2" }.into());
             } else if fault == 1 {
                 let rows = [Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"]), Row::new(WT, "b/src.py", "1")];
                 repo.store.save_run(&SavedRun {

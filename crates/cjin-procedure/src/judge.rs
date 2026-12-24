@@ -1,7 +1,7 @@
 use crate::claimed::{file_checked, recorded, row_now};
 use crate::missing_env::missing_env;
 use cjin_repo::FileStates;
-use cjin_rows::{Row, RowSource, CLAIM, LIST, NODE, STAT, WT};
+use cjin_rows::{never_equal, Row, RowSource, CLAIM, LIST, NODE, STAT, WT};
 use std::collections::{HashMap, HashSet};
 
 pub(crate) struct Judge<'a> {
@@ -33,6 +33,9 @@ impl Judge<'_> {
     }
 
     fn changed(&self, row: &Row) -> bool {
+        if never_equal(&row.hash) {
+            return true;
+        }
         match row.kind.as_str() {
             CLAIM => file_checked(self.states, self.rows, &row.name) != row.hash,
             WT | STAT => row_now(self.states, self.rows, row) != row.hash,

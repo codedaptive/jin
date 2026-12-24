@@ -160,9 +160,72 @@ fn an_unreadable_declared_outside_file_remains_present() {
     std::fs::set_permissions(&file, permissions).unwrap();
     assert!(unreadable, "file must be unreadable");
     assert_ne!(row.hash, ABSENT);
+    assert!(row.hash.starts_with(cjin_rows::UNREADABLE));
     assert_eq!(first, row.hash);
     assert_eq!(second, row.hash);
     assert_eq!(changed, None);
+}
+
+#[cfg(unix)]
+#[test]
+fn unsearchable_paths_are_unreadable_and_named_once_readable_again() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let locked = tmp.path().join("locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::write(locked.join("a.rs"), "one").unwrap();
+    let permissions = std::fs::metadata(&locked).unwrap().permissions();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let unsearchable = std::fs::metadata(locked.join("a.rs")).is_err();
+    let eval = Evaluator::new(tmp.path());
+    let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let cases: Vec<_> = [(WT, "locked/a.rs"), (STAT, "locked/a.rs"), (LIST, "locked")]
+        .into_iter()
+        .map(|(kind, name)| {
+            let row = eval.now(kind, name);
+            let changed = eval.changed_since(std::slice::from_ref(&row), after);
+            (kind, row, changed)
+        })
+        .collect();
+    let filtered = eval.current(&Row::new(LIST, "locked", "x/out.bin"));
+    std::fs::set_permissions(&locked, permissions).unwrap();
+    assert!(unsearchable, "locked folder must be unsearchable");
+    assert!(filtered.starts_with(cjin_rows::UNREADABLE), "filtered LIST: {filtered:?}");
+    for (kind, row, changed) in cases {
+        assert!(row.hash.starts_with(cjin_rows::UNREADABLE), "{kind}: {:?}", row.hash);
+        assert_eq!(changed, None, "{kind}");
+        let readable = eval.changed_since(std::slice::from_ref(&row), after);
+        assert_eq!(readable.as_deref(), Some(row.name.as_str()), "{kind} readable again");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_path_that_becomes_unreadable_during_a_run_has_changed() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let open = tmp.path().join("open");
+    let plain = tmp.path().join("plain.rs");
+    std::fs::create_dir(&open).unwrap();
+    std::fs::write(open.join("b.rs"), "one").unwrap();
+    std::fs::write(&plain, "one").unwrap();
+    let eval = Evaluator::new(tmp.path());
+    let rows = [eval.now(WT, "open/b.rs"), eval.now(LIST, "open"), eval.now(WT, "plain.rs"), Row::new(WT, "open/missing.rs", ABSENT)];
+    let folder = std::fs::metadata(&open).unwrap().permissions();
+    let file = std::fs::metadata(&plain).unwrap().permissions();
+    std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o000)).unwrap();
+    std::fs::set_permissions(&plain, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let denied = std::fs::metadata(open.join("b.rs")).is_err() && std::fs::read(&plain).is_err();
+    let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+    let changed: Vec<_> = rows.iter().map(|row| (row.name.clone(), eval.changed_since(std::slice::from_ref(row), after))).collect();
+    std::fs::set_permissions(&open, folder).unwrap();
+    std::fs::set_permissions(&plain, file).unwrap();
+    assert!(denied, "open folder and plain.rs must be unreadable");
+    for (name, changed) in changed {
+        assert_eq!(changed.as_deref(), Some(name.as_str()), "{name}");
+    }
 }
 
 #[test]

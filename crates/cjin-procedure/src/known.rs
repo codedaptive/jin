@@ -34,7 +34,7 @@ impl Run<'_> {
                             continue;
                         }
                         if found.iter().flat_map(|i| &i.rows).any(|row| {
-                            (row.kind == cjin_rows::WT && row.name == *file || row.kind == cjin_rows::LIST && row.name == folder) && current(row) == row.hash
+                            (row.kind == cjin_rows::WT && row.name == *file || row.kind == cjin_rows::LIST && row.name == folder) && !cjin_rows::never_equal(&row.hash) && current(row) == row.hash
                         }) {
                             covered.insert(file.clone());
                         }

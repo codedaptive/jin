@@ -2,11 +2,12 @@ use crate::current_declared::current_declared;
 use crate::ting_error::ting_error;
 use crate::wide_reason::TING;
 use crate::declaration_edits::declaration_edits;
+use crate::outside_moved::outside_moved;
 use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_cases::ToolFault;
-use cjin_rows::{Row, ABSENT, OUT};
+use cjin_rows::ABSENT;
 use cjin_store::Receipt;
 use cjin_ting::{Reach, TestFile, TingError};
 use std::cell::RefCell;
@@ -492,11 +493,6 @@ impl Scope {
         }
         Ok(())
     }
-}
-
-/// Whether the declared outside file `path` no longer has the bytes hashed `hash`.
-fn outside_moved(world: &World, path: &str, hash: &str) -> bool {
-    world.rows.current(&Row::new(OUT, path, hash)) != hash
 }
 
 /// Whether `file` is one of `paths` or lies inside one, by whole path parts; the empty path (the top) holds every

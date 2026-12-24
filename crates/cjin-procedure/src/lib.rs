@@ -128,6 +128,7 @@ mod report_plan;
 mod report_unlistable;
 mod run_nodes;
 mod scope;
+mod outside_moved;
 mod own_folder_picks;
 mod select;
 mod size;

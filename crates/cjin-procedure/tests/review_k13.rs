@@ -77,6 +77,19 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
 }
 
 #[test]
+fn a_plan_does_not_trust_an_unreadable_inventory_row() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.outside.insert("a".into(), "unreadable:3:1".into());
+    let rows = [cjin_rows::Row::new(cjin_rows::LIST, "a", "unreadable:3:1")];
+    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "listed", &rows, &[], &[]).unwrap();
+    let (plan, proved) = repo.prove("zut", Some("a"), true, false);
+    proved.unwrap();
+    let text = plan.text();
+    assert!(text.lines().any(|l| l.starts_with("plan zone:a zut: not yet known") && l.contains("a/src.py")), "{text}");
+}
+
+#[test]
 fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let mut repo = Repo::new();
     repo.broken = vec!["py:a".into()];

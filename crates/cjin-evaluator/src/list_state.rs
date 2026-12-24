@@ -1,16 +1,18 @@
 //! A folder's member names as one hash.
 use super::{has_tracked::has_tracked, Evaluator};
-use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT};
+use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// Use the same sorted member names for ordinary listings and listings with outputs.
-fn members(dir: &Path) -> Option<BTreeSet<String>> {
-    Some(std::fs::read_dir(dir).ok()?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+fn members(dir: &Path) -> std::io::Result<BTreeSet<String>> {
+    Ok(std::fs::read_dir(dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
 }
 
 pub(super) fn list_state(dir: &Path) -> String {
-    members(dir).map_or_else(|| ABSENT.to_owned(), |names| cjin_tree::listing_hash(names.iter()))
+    match members(dir) {
+        Ok(names) => cjin_tree::listing_hash(names.iter()),
+        Err(e) => super::error_state::error_state(&e),
+    }
 }
 
 impl Evaluator {
@@ -39,7 +41,10 @@ impl Evaluator {
         let names = if let Some(tree) = self.commit.as_ref().or(self.visible.as_ref()) {
             tree.members.get(key)
         } else {
-            disk = members(&self.top.join(dir));
+            disk = match members(&self.top.join(dir)) {
+                Err(e) if super::error_state::error_state(&e) == UNREADABLE => return UNREADABLE.to_owned(),
+                listed => listed.ok(),
+            };
             disk.as_ref()
         };
         let omit: BTreeSet<_> = excluded.split('/').filter(|name| {

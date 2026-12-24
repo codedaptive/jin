@@ -1,18 +1,18 @@
 use super::*;
-use cjin_rows::{build_group, group_row, ReadRows};
+use cjin_rows::{build_group, group_row, ReadRows, OUT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-struct Rows;
+struct Rows<'a>(&'a str);
 
-impl RowSource for Rows {
+impl RowSource for Rows<'_> {
     fn top(&self) -> &Path { Path::new("/") }
     fn private(&self, _: &Path) -> bool { false }
     fn declared_outside(&self, _: &Path) -> bool { false }
     fn forget(&self) {}
-    fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "new") }
-    fn current(&self, _: &Row) -> String { "new".into() }
+    fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, self.0) }
+    fn current(&self, _: &Row) -> String { self.0.into() }
     fn list_rows(&self, _: &str) -> Vec<Row> { Vec::new() }
     fn rows_from_reads(
         &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
@@ -28,16 +28,26 @@ fn holds() {
     let read = Row::new(WT, "b/src.py", "old");
     let group = group_row(&build_group("test"), std::slice::from_ref(&read));
     let groups = HashMap::from([((group.name.clone(), group.hash.clone()), vec![read.clone()])]);
-    for (label, stored, inside, claims, expected) in [
-        ("built outside", vec![group], false, vec![], false),
-        ("read outside", vec![read.clone()], false, vec![], true),
-        ("read inside", vec![read], true, vec![], false),
-        ("missing claim", vec![], true, vec![Row::new(CLAIM, "a/src.py", "new")], false),
+    let mut failures = Vec::new();
+    for (label, stored, inside, claims, current, expected) in [
+        ("built outside", vec![group], false, vec![], "new", false),
+        ("read outside", vec![read.clone()], false, vec![], "new", true),
+        ("read inside", vec![read], true, vec![], "new", false),
+        ("missing claim", vec![], true, vec![Row::new(CLAIM, "a/src.py", "new")], "new", false),
+        ("unreadable WT", vec![Row::new(WT, "a/src.py", "unreadable:3:1700000000.000000000")], true, vec![], "unreadable:3:1700000000.000000000", false),
+        ("unreadable OUT", vec![Row::new(OUT, "/outside/file", "unreadable:3:1700000000.000000000")], true, vec![], "unreadable:3:1700000000.000000000", false),
+        ("unchecked WT", vec![Row::new(WT, "a/src.py", "unchecked")], true, vec![], "unchecked", false),
+        ("unchecked OUT", vec![Row::new(OUT, "/outside/file", "unchecked")], true, vec![], "unchecked", false),
+        ("unreadable claim read outside", vec![Row::new(WT, "b/src.py", "unreadable:3:1700000000.000000000")], false, vec![Row::new(CLAIM, "b/src.py", "unreadable:3:1700000000.000000000")], "unreadable:3:1700000000.000000000", false),
     ] {
         let judge = Judge {
-            caller_env: &[], states: &FileStates::default(), rows: &Rows,
+            caller_env: &[], states: &FileStates::default(), rows: &Rows(current),
             zone: &|_| "new".into(), inside: &|_| inside,
         };
-        assert_eq!(judge.holds(&stored, &groups, &claims, &|_, _| false), expected, "{label}");
+        let actual = judge.holds(&stored, &groups, &claims, &|_, _| false);
+        if actual != expected {
+            failures.push((label, actual, expected));
+        }
     }
+    assert!(failures.is_empty(), "{failures:?}");
 }

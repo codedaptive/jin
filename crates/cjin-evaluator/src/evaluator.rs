@@ -110,11 +110,10 @@ impl Evaluator {
     }
 }
 
-/// `f` for a file, `d` for a folder, `-` when absent.
 fn exists_as(path: &Path) -> String {
     match std::fs::metadata(path) {
         Ok(m) if m.is_dir() => "d".into(),
         Ok(_) => "f".into(),
-        Err(_) => "-".into(),
+        Err(e) => super::error_state::error_state(&e),
     }
 }

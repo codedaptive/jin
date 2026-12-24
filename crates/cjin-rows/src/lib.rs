@@ -23,6 +23,8 @@ mod left_out_read;
 pub use left_out_read::left_out_read;
 mod skip;
 pub use skip::skip;
+mod never_equal;
+pub use never_equal::never_equal;
 mod row_source;
 pub use row_source::RowSource;
 pub mod session;
@@ -91,9 +93,9 @@ impl Row {
     }
 }
 
-/// Path states for missing entries and directories.
 pub const ABSENT: &str = "-";
 pub const UNCHECKED: &str = "unchecked";
+pub const UNREADABLE: &str = "unreadable:";
 pub const DIRECTORY: &str = "d";
 
 /// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.
