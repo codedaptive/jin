@@ -2122,7 +2122,9 @@ build starts from what an earlier build of the repository at the same base alrea
 - **A removal that fails.** When Jin cannot remove a working folder, a staged program folder, a temporary folder or a
   cache it lets go, the call says so in one line with the path and the reason. That is feedback (rule 13.2), printed
   with the result and in `--json` among the findings, never a tool fault: no answer rests on it, and the next call
-  that finds the folder removes it.
+  that finds the folder removes it. A folder Jin renamed on its way to removing it is still that folder: a later call
+  that finds it in the same place removes it, once the process that renamed it is no longer alive, and names a
+  removal that fails again in the same way.
 - **Staged test programs.** The test programs a run stages in order to start them are kept in a folder of that run's
   own in the repository's folder of the state folder, beside the caches and never inside one, and are removed when
   the run ends, as its working folder is.
