@@ -419,15 +419,10 @@ pass, never a failure and never an error.
   Jin ran without asking for ignored tests was reported ignored, so it was skipped. That covers an error stored from a
   run of that one test whose summary reads `0 passed; 0 failed; 1 ignored`, since that run could hold no other test.
   It also covers a file run's error whose own line for that test reads `ignored`. An error from a run whose output
-  does not show the test itself was skipped stays an error. The store decides this once, from the whole output,
-  before any cut (rule 12.5): such an error is kept with the outcome skipped, and from then on only the stored outcome
-  is read, never the text.
-  - **Settling a store an earlier Jin wrote.** It is settled once, at its first open for writing: each stored error is
-    read whole and, where it is such a skip, kept as skipped; the store records that this was done. Until it is done
-    the store is not ready (rule 7.8), and `cjin prune` also does it. A call that only reads the store (`show`,
-    `tests-for`, `proven`) finds an unsettled store ready when it holds no stored error; otherwise it ends as the tool
-    fault `store-not-ready` (exit 4) with `the store is settling older results; the next writing call continues it`,
-    slower path `cjin prune`.
+  does not show the test itself was skipped stays an error. An error saved now is judged once, from the whole
+  output, before any cut (rule 12.5): such an error is kept with the outcome skipped. A row an earlier Jin stored is
+  judged from its kept output each time it is read, since that output is kept whole (rule 12.5); it is never
+  rewritten, and no call waits for a store to be brought up to date.
 - **A skip replaces only the passes stored for the code it ran on.** A failure, error or dispute stored for that code
   stays. A run on other code never changes what is kept for this one.
 - **A test marked as expected to fail ran, so it is no skip.** It is judged as the tool judges it. Under pytest, an
@@ -1406,11 +1401,8 @@ forgotten for it" speaks of the record that cannot be read, which is left. [answ
 `forget` clears and stores its `--because` reason, the finding `show` prints (rule 9.28), in one write to the store:
 both are kept or neither is. When that write fails, nothing is forgotten, and the call ends as the tool fault
 `store-not-ready` (exit 4) with the line `store not ready, nothing forgotten: <reason>`. Its slower path is the same
-command once the store is ready (rule 7.8). For a store still settling older results, which `forget` settles as a
-writing call and may not finish within its write deadline, the slower path is `cjin prune`, which settles it with no
-time limit (rules 4.23 and 9.29). A tool fault from `forget` therefore always means it forgot nothing: no error or dispute was cleared and no reason
-was stored. The upkeep it does on opening the store as any writing call does (settling older results, rule 4.23) is
-not its change, and may stand. Repeating the command, or `cjin prune` first for a settling store, is the way on.
+command once the store is ready (rule 7.8). A tool fault from `forget` therefore always means it forgot nothing: no
+error or dispute was cleared and no reason was stored. Repeating the command is the way on.
 [answer]
 
 ### `show`
@@ -2540,7 +2532,7 @@ The tool faults, by their reason word:
 | `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `prove` with an installed Ting not ready after its one wait, so nothing ran; or `init` with Ting not ready | The same command once Ting is ready; for `init`, or a `jin.toml` written by hand | 7.7, 7.8 |
-| `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first. For a store that is settling older results, `cjin prune` (rule 4.23) | 4.23, 7.8, 12.3 |
+| `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first | 7.8, 12.3 |
 | `left-out` | A picked test whose inputs the sparse folder does not hold, so its node is not proven, the output naming each root or path the folder lacks (4.9); or a changed test file the asked level cannot run (3.10) | Prove in a folder that holds it; or add its path to a zone, or declare a higher level | 4.9, 3.10 |
 | `no-ting` | `init` with Ting unable to answer at all | The command that makes Ting answer, or a `jin.toml` written by hand | 7.7 |
 | `listing-incomplete` | `init` with a runner's listing incomplete | The same command once the runner lists its tests whole, or the declarations written by hand | 9.13 |
