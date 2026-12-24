@@ -747,14 +747,16 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
 
 - **Catching up.** When Ting says files are pending or stale, that it has changes pending, or that files need
   reindexing, `prove` asks it once to catch up for the checkout it runs in (`ccting sync <checkout>`), then asks again
-  until it is ready. When Ting says a full reindex is recommended, `prove` asks it to rebuild its index of the checkout
+  until it is ready. Asking again is part of the one wait, by `ccting status` or `ccting checkpoint`, whichever the
+  question reads. When Ting says a full reindex is recommended, `prove` asks it to rebuild its index of the checkout
   in full (`ccting index`), and that index takes the place of any further catching up: a sync already started stands,
   so one wait holds at most one sync, then one index. Still recommended after the index is Ting not ready. Why: that flag
   covers a framework gained or an older extraction, after which Ting can miss edges into files it has not read again,
   so its reach can come back narrower.
 - **A later question that needs catching up.** A call holds at most one sync, then one index, as above. A later
   question of the run may use whichever of the two the call has not used yet, then is asked again, inside the same
-  one wait. One that says files are stale or pending gets the sync, if none was made. One that says a full reindex is
+  one wait. One that says files are stale or pending gets the sync, if the call has made neither a sync nor an index:
+  after an index no sync is made, since the index took the place of any further catching up. One that says a full reindex is
   recommended gets the index, if none was made, even after a sync. Otherwise that answer is Ting not ready (below).
 - **Not yet.** While Ting is still building or queued, has changes pending or files needing reindexing, says it did
   not read a part in time, or cannot yet tell, `prove` asks again. Each is not yet: never a stop on the first answer,
@@ -1505,6 +1507,10 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 - **The bound's rule only.** A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call with a
   root fault that saved nothing names both: `no-progress` among the fault lines, and the root fault, met first, as
   the last line (exit 4).
+- **A bound and a signal in one call.** Whichever came first decides how the call ends. A signal before the bound
+  passed makes it a call told to stop: exit 5, and no `no-progress`. A bound that passed first with nothing saved
+  ends the call as `no-progress` (exit 4), with the line that says it was told to stop named before the fault lines.
+  When both end a call that exits 5, the first met is the last line and the other is named before it. [answer]
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
   not listed), before any fault lines, on exit 5 as on exit 4. When the cut left none, there is no such line. There is
   one such line per message. It names the work left once, in at most two kinds: tests left (their names, then their
