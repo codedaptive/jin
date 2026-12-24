@@ -20,8 +20,8 @@ fn init_lists_every_fault_with_first_fault_last_and_its_reason() {
         (
             "first fault last",
             "\"tests/a\", \"tests/b\"",
-            "the pytest runner's listing failed: py:tests/a",
-            Some("the pytest runner's listing failed: py:tests/b"),
+            "the pytest runner's listing failed: py:tests/a: ",
+            Some("the pytest runner's listing failed: py:tests/b: "),
         ),
         (
             "fault reason",
