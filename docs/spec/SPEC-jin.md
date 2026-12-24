@@ -1471,7 +1471,10 @@ ended at a deadline the bound cut short, is counted as work left, as rule 10.10 
 deadline ended it decides this, never whether the bound had passed by the time Jin looked: a listing or build that
 ran its whole limit, ending before the bound's end or at the same moment, is `listing-timeout` or `build-timeout`,
 and only one whose own limit would have ended strictly after the bound's end was cut short by the bound (rule 10.6).
-A tool fault
+A placement question (where a test is declared, rule 7.5) is the one Ting call the bound ends that leaves no work of
+its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
+whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
+finished. A placement the bound cut is never by itself a reason to exit 5. A tool fault
 the call met that the bound did not cause (a tool that is not installed, a git call that failed on its own) still
 outranks exit 5 (rule 9.1), whether it came before the bound passed or after: repeating the same command would meet
 it again, so exit 5's promise does not hold. [answer]
@@ -1518,12 +1521,13 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   When both end a call that exits 5, the first met is the last line and the other is named before it. [answer]
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
   not listed), before any stop or fault lines, on exit 1, 4 or 5 alike. When the cut left none, there is no such
-  line, and the call ends as its finished work decides. There is one such line per message. It names the work left once, in at most two kinds: tests left (their names, then their
-  count), which holds every test the bound left unfinished, including the tests of a run it kept from starting; and
-  roots not listed. It counts no runs: a run is one file's test process (rule 10.4), and the tests left already name
-  every test such a run holds. When no test run started, it says `0 test runs started`. How many runs started is the
-  `no-progress` line's to say (above), whatever the count, so on a `no-progress` call the bound line leaves that
-  clause out and the count is said once. The roots not listed are every root the call would have walked that the
+  line, and the call ends as its finished work decides. There is one such line per message. It names the work left
+  once, in at most two kinds: tests left (their names, then their count), which holds every test the bound left
+  unfinished, including the tests of a run it kept from starting; and roots not listed. It counts no runs: a run is
+  one file's test process (rule 10.4), and the tests left already name every test such a run holds. When no test
+  run started, it says `0 test runs started`. How many runs started is the `no-progress` line's to say (above),
+  whatever the count, so on a `no-progress` call the bound line leaves that clause out and the count is said once.
+  The roots not listed are every root the call would have walked that the
   bound left unlisted, by name, in the order Jin lists roots: the one whose listing the bound cut and each it never
   reached. A root that holds nothing in the call's scope (rules 5.2 and 6.1) is not one the call would walk, whether
   the scope comes from `--zone` or from the zones the change touches, and it is never named. A root whose whole
