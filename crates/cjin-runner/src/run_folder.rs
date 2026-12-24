@@ -13,10 +13,11 @@ impl RunFolder {
     pub fn make(parent: &Path, prefix: &str) -> std::io::Result<RunFolder> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         fs::create_dir_all(parent)?;
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
+        let start = nanos.wrapping_add(u64::from(std::process::id()).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);
-            let name = format!("{prefix}{}-{n}-{nanos}", std::process::id());
+            let name = format!("{prefix}{}", run_name(start.wrapping_add(n)));
             if Path::new(&name).file_name() != Some(name.as_ref()) {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
@@ -43,6 +44,17 @@ impl RunFolder {
     pub fn path(&self) -> &Path {
         &self.path
     }
+}
+
+fn run_name(value: u64) -> String {
+    const DIGITS: &[u8; 36] = b"0123456789abcdefghijklmnopqrstuvwxyz";
+    let mut rest = value % 36_u64.pow(8);
+    let mut name = [b'0'; 8];
+    for slot in name.iter_mut().rev() {
+        *slot = DIGITS[(rest % 36) as usize];
+        rest /= 36;
+    }
+    name.iter().map(|&digit| char::from(digit)).collect()
 }
 
 impl Drop for RunFolder {

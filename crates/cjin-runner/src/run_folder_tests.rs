@@ -23,3 +23,30 @@ fn drop_removes_the_whole_folder() {
     drop(folder);
     assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn run_name_is_eight_base36_characters_of_the_value() {
+    for (value, expected) in [
+        (0, "00000000"),
+        (35, "0000000z"),
+        (36, "00000010"),
+        (1295, "000000zz"),
+        (2_821_109_907_455, "zzzzzzzz"),
+        (2_821_109_907_456, "00000000"),
+        (2_821_109_907_492, "00000010"),
+    ] {
+        assert_eq!(super::run_name(value), expected, "value {value}");
+    }
+
+    let values = (0..5000)
+        .chain((1..=8).flat_map(|exponent| {
+            let power = 36_u64.pow(exponent);
+            [power - 1, power, power + 1]
+        }))
+        .chain([u64::MAX - 2, u64::MAX - 1, u64::MAX]);
+    for value in values {
+        let name = super::run_name(value);
+        assert_eq!(name.len(), 8, "value {value}: {name}");
+        assert!(name.bytes().all(|byte| byte.is_ascii_digit() || byte.is_ascii_lowercase()), "value {value}: {name}");
+    }
+}
