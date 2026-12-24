@@ -1,0 +1,13 @@
+use super::Evaluator;
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
+use std::sync::Mutex;
+
+impl Evaluator {
+    pub fn new(top: &Path) -> Evaluator {
+        Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(),
+            real_top: top.canonicalize().map_err(|e| e.to_string()), cache: Mutex::new(HashMap::new()),
+            tracked: BTreeSet::new(), commit: None, visible: None, outside: Vec::new(),
+            left_out: BTreeSet::new(), ignored: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
+    }
+}

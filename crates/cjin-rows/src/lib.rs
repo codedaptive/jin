@@ -29,6 +29,8 @@ mod recorded;
 pub use recorded::Recorded;
 mod before_run;
 pub use before_run::BeforeRun;
+mod is_output_under;
+pub use is_output_under::is_output_under;
 mod row_source;
 pub use row_source::RowSource;
 pub mod session;
