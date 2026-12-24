@@ -1530,9 +1530,12 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   roots not listed. It counts no runs: a run is one file's test process (rule 10.4), and the tests left already name
   every test such a run holds. When no test run started, it says `0 test runs started`. How many runs started is the
   `no-progress` line's to say (above), whatever the count, so on a `no-progress` call the bound line leaves that
-  clause out and the count is said once. The roots not listed are every root the bound left unlisted, by name, in the
-  order Jin lists roots: the one whose listing the bound cut and each it never reached. A root a failed build or a
-  tool fault left unlisted is not work the bound left: its own stop or fault line names it (rule 9.1). [answer]
+  clause out and the count is said once. The roots not listed are every root the call would have walked that the
+  bound left unlisted, by name, in the order Jin lists roots: the one whose listing the bound cut and each it never
+  reached. A root that holds nothing in the call's scope (rules 5.2 and 6.1) is not one the call would walk, whether
+  the scope comes from `--zone` or from the zones the change touches, and it is never named. A root whose whole
+  listing this call saved is listed (rule 10.6) and is never named either. A root a failed build or a tool fault left
+  unlisted is not work the bound left: its own stop or fault line names it (rule 9.1). [answer]
 - **A bound that passes before the work starts.** When the bound passes before Jin starts the call's work, the call
   saved nothing, so it ends as `no-progress` (exit 4). Before `jin.toml` is read there is no work Jin can name, so
   there is no bound line. After it is read, the bound line names the roots the call would have walked, as roots not
@@ -1587,8 +1590,8 @@ seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10)
     settles a match only from the store and what the call already holds: a root whose match would need a runner, git
     or Ting call after the cut is not listed. Those reads end at the `--within` deadline or at the store's 60-second
     read budget (rule 12.3), whichever comes first, and a root whose match needs a read past that is not listed.
-  - A save that failed lists nothing. Every other root, of every runner, is not listed: its tests are work not done
-    (exit 5), and none of them is a fault, a `listing-timeout` or left out.
+  - A save that failed lists nothing. Every other root the call would walk (rule 10.5), of every runner, is not
+    listed: its tests are work not done (exit 5), and none of them is a fault, a `listing-timeout` or left out.
   - The call names the roots not listed, and the tests of listed roots it did not run, as work left (rule 10.5). A
     fault met before the cut outranks exit 5 (rule 9.1), and the cut is still named, before the fault lines.
 
@@ -1642,8 +1645,9 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
   names it as left running. What is still in the call's own tree at the stop is ended as above. [answer]
 - **What it keeps.** What finished is saved (rule 12.2), and no receipt is written from a run it stopped. A test it
   stopped is not an error: it is left to run, and the next call runs it again (rule 10.3).
-- **How it ends.** It says it was told to stop and how many runs it ended, and exits 5, as a call `--within` stopped:
-  the same command repeats the work. This holds whatever the verb.
+- **How it ends.** It says once, in one line, that it was told to stop and how many runs it ended, and exits 5, as a
+  call `--within` stopped: the same command repeats the work. This holds whatever the verb, and however early the
+  signal came: one message never holds two such lines.
 - **What it ended is not a fault.** A run it ended (a call to Ting or git included) is counted among the runs it
   ended, never as a tool fault or a stop. A test that finishes failing in the grace is a failure kept (rule 4.21),
   not a run it ended, so the call ends on that stop, exit 1, with the line that says it was told to stop named before
