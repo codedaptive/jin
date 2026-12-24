@@ -1,7 +1,11 @@
+mod change_time;
+mod changed_without_change_time;
 mod denied_now;
 mod error_state;
 mod evaluator;
 mod has_tracked;
+mod hashed_now;
+mod kept_since;
 mod list_state;
 mod path_state;
 mod real_paths;

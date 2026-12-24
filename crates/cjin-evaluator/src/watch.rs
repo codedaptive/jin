@@ -1,3 +1,4 @@
+use super::kept_since::kept_since;
 use super::set_aside::set_aside;
 use notify::{Event, EventHandler};
 use std::collections::{BTreeSet, BTreeMap};
@@ -10,14 +11,21 @@ use std::sync::{Arc, Mutex};
 pub struct Changes {
     root: PathBuf,
     tracked: Option<Arc<BTreeSet<String>>>,
-    changed: Arc<Mutex<BTreeMap<String, SystemTime>>>,
+    changed: Arc<Mutex<BTreeMap<String, Option<SystemTime>>>>,
     lost: Arc<AtomicBool>,
+    change_time: fn(&Path) -> Option<SystemTime>,
 }
 
 impl Changes {
     pub fn new(top: &Path) -> Result<Self, String> {
         let root = top.canonicalize().map_err(|e| format!("{}: {e}", top.display()))?;
-        Ok(Self { root, tracked: None, changed: Default::default(), lost: Default::default() })
+        Ok(Self {
+            root,
+            tracked: None,
+            changed: Default::default(),
+            lost: Default::default(),
+            change_time: crate::change_time::change_time,
+        })
     }
 
     pub fn tracking(mut self, tracked: &BTreeSet<String>) -> Self {
@@ -25,19 +33,25 @@ impl Changes {
         self
     }
 
-    /// Drains changed paths after allowing pending events to arrive. Lost events invalidate the whole proof.
+    pub fn with_change_times(mut self, read: fn(&Path) -> Option<SystemTime>) -> Self {
+        self.change_time = read;
+        self
+    }
+
     pub fn take(&self) -> (BTreeSet<String>, bool) {
         std::thread::sleep(std::time::Duration::from_millis(60));
         let set = std::mem::take(&mut *self.changed.lock().unwrap_or_else(|e| e.into_inner()));
         (set.into_keys().filter(|p| !Path::new(p).ends_with(cjin_tree::BYTECODE_CACHE)).collect(), self.lost.load(Ordering::SeqCst))
     }
 
-    /// Include cache directory events so overlapping tests can account for the parent's timestamp.
     pub fn since(&self, started: SystemTime) -> (BTreeSet<String>, bool) {
         std::thread::sleep(std::time::Duration::from_millis(60));
+        (self.kept(started), self.lost.load(Ordering::SeqCst))
+    }
+
+    fn kept(&self, started: SystemTime) -> BTreeSet<String> {
         let set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
-        let paths = set.iter().filter(|(_, time)| **time >= started).map(|(path, _)| path.clone()).collect();
-        (paths, self.lost.load(Ordering::SeqCst))
+        set.iter().filter(|(_, time)| kept_since(**time, started)).map(|(path, _)| path.clone()).collect()
     }
 }
 
@@ -50,9 +64,12 @@ impl EventHandler for Changes {
                 }
             }
             Ok(event) if !event.kind.is_access() => {
-                let mut set = self.changed.lock().unwrap_or_else(|e| e.into_inner());
-                let now = SystemTime::now();
-                set.extend(event.paths.iter().filter_map(|path| relevant(&self.root, path, self.tracked.as_deref(), true)).map(|path| (path, now)));
+                let timed: Vec<(String, Option<SystemTime>)> = event
+                    .paths
+                    .iter()
+                    .filter_map(|path| relevant(&self.root, path, self.tracked.as_deref(), true).map(|rel| (rel, (self.change_time)(path))))
+                    .collect();
+                self.changed.lock().unwrap_or_else(|e| e.into_inner()).extend(timed);
             }
             Ok(_) => {}
             Err(_) => self.lost.store(true, Ordering::SeqCst),
@@ -75,3 +92,7 @@ fn relevant(top: &Path, path: &Path, tracked: Option<&BTreeSet<String>>, include
         || (rel.split('/').any(cjin_tree::python_cache) && !(include_cache_dir && path.ends_with(cjin_tree::BYTECODE_CACHE)));
     (!noise && !rel.is_empty()).then_some(rel)
 }
+
+#[cfg(test)]
+#[path = "watch_tests.rs"]
+mod watch_tests;

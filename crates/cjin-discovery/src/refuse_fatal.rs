@@ -6,8 +6,7 @@ impl Refused {
     pub(crate) fn refuse_fatal(
         &mut self, source: String, error: String, db: &dyn Store, current: &dyn Fn(&Row) -> String,
     ) -> Result<(), String> {
-        if error.starts_with("4:") && (cjin_runner::stop_requested()
-            || cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end)) {
+        if error.starts_with("4:") && cjin_runner::stop_requested() {
             return Err(bounded_listing(&error));
         }
         self.failed.push(source.clone());

@@ -1,6 +1,9 @@
 //! Evaluate the files observed before and during a command.
 use super::{
+    change_time::change_time,
+    changed_without_change_time::changed_without_change_time,
     has_tracked::has_tracked,
+    kept_since::kept_since,
     rows_from_reads::{canonical, is_noise},
     set_aside::set_aside,
     Evaluator,
@@ -51,8 +54,11 @@ impl RowSource for Evaluator {
                 let path = self.top.join(&r.name);
                 match std::fs::metadata(&path) {
                     Ok(_) if r.kind == OUT && r.hash == ABSENT => true,
-                    Ok(meta) => meta.modified().is_ok_and(|t| t >= started)
-                        || r.hash.starts_with(UNREADABLE) != super::denied_now::denied_now(&r.kind, &path),
+                    Ok(meta) => match change_time(&path) {
+                        Some(time) => kept_since(Some(time), started)
+                            || r.hash.starts_with(UNREADABLE) != super::denied_now::denied_now(&r.kind, &path),
+                        None => changed_without_change_time(&r.hash, &self.hashed_now(r), meta.modified().ok(), started),
+                    },
                     Err(e) if super::error_state::error_state(&e) == UNREADABLE => {
                         !r.hash.starts_with(UNREADABLE) && !left_out_read(r, &self.left_out, &self.tracked)
                     }

@@ -7,6 +7,7 @@ pub struct MissingStore<'a> {
     pub(super) inner: &'a (dyn Store + Sync),
     pub(super) clock: Option<&'a (dyn Fn() -> Duration + Sync)>,
     pub(super) unusable: Mutex<Option<(String, LatchKind, Option<Duration>)>>,
+    pub(super) saved: Mutex<Vec<String>>,
     unread: Mutex<Option<String>>,
     first_call: OnceLock<Duration>,
 }
@@ -14,7 +15,7 @@ pub struct MissingStore<'a> {
 impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
         Self {
-            inner, clock: None, unusable: Mutex::new(None), unread: Mutex::new(None),
+            inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()), unread: Mutex::new(None),
             first_call: OnceLock::new(),
         }
     }
