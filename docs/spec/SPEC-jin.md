@@ -874,9 +874,10 @@ run (rule 5.5).
   means the save failed, wherever it stands.
   When the bound or a signal ended the call and the save then fails, the call names that first and, unless it met a
   fault before, still ends as `store-not-ready`, with `store not ready, results not kept: <reason>` before the tool
-  fault's last line. The line that says the bound or a signal
-  ended the call says what finished is saved only when the save succeeded; when it failed, it says what finished is
-  not kept. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never silent.
+  fault's last line. The line that says the bound or a signal ended the call (rule 10.5's bound line, or rule
+  10.10's line that says Jin was told to stop and how many runs it ended) says what finished is saved only when the
+  save succeeded; when it failed, it says what finished is not kept. A line about one run the call ended (a test run,
+  a listing, a build, or a call to Ting or git) is not that line: it keeps its own words and says neither. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never silent.
 - **A store with no results yet is not one that cannot be used.** A first `prove` picks by the change as rule 6.7
   says.
 - **Only the full run runs everything.** `prove --full --because <reason>` (rule 5.5) is the one call that runs every
@@ -934,6 +935,11 @@ files included: the repository asked for it. [r25]
 A declared `outside` file that is absent is compared as absent. Its being created is a change, as its being removed
 is, both between runs and while a run runs (rule 12.2). [answer]
 
+A declared `outside` file that is a link is compared by the bytes it reaches, so a link pointed at other equal bytes
+is no change between runs, and a link that reaches nothing is absent. While a run runs, the look at its end dates the
+link itself as well as the file it reaches (rule 12.2), so a link pointed elsewhere and back during the run is a
+change. A declared folder that is a link is kept with where it points, as any link under it is (rule 8.4). [answer]
+
 8.3 A changed declared `outside` file makes the receipt that carries it stale, even when the zone's code hash
 matches. [r23]
 
@@ -941,7 +947,9 @@ matches. [r23]
 or folder added to it or removed from it is a change, both between runs and while a run runs (rule 12.2): the folder
 is kept as the names under it, folders and links included, so an empty folder or a new link to a file already there
 is a name added. A link is kept with where it points as well as its name, so a link pointed somewhere else is a
-change even when the names under it stay the same: the bytes a test reads through it may now be another file's. A file
+change even when the names under it stay the same: the bytes a test reads through it may now be another file's. Where
+it points is a path, written in the one form below; Jin keeps each name and each target with its length in bytes, so
+no two lists of names and targets are ever kept alike, whatever bytes they hold. A file
 under two declared folders, or declared both on its own and under a folder, counts once: its
 bytes are one input, under the name reached through the fewest links, then the shortest. Jin walks each declared
 folder once per call, and again after a build it runs in the call, and every result that carries the folder uses the
@@ -1163,7 +1171,9 @@ rules.
   line that says the work stopped before it was done, whether the bound passed (rule 10.3), Jin was told to stop
   (rule 10.10), a run was not kept (rule 12.2) or a receipt no longer held. On any other exit it is `null`. Exit 5 is
   not a stop (rule 9.1), so its line is never `stop_line`, and it is not a node left to run. Each exit's ending has
-  one home: `stop_line` for exit 1, `fault` for exit 4 (rule 13.1), `work_stopped` for exit 5.
+  one home: `stop_line` for exit 1, `fault` for exit 4 (rule 13.1), `work_stopped` for exit 5. A line that says the
+  bound passed or Jin was told to stop, on a call that ends on a stop or a fault, is not that call's ending: it is in
+  `findings`, in the order the text report gives it.
 
 [answer]
 
@@ -1398,8 +1408,10 @@ both are kept or neither is. When that write fails, nothing is forgotten, and th
 `store-not-ready` (exit 4) with the line `store not ready, nothing forgotten: <reason>`. Its slower path is the same
 command once the store is ready (rule 7.8). For a store still settling older results, which `forget` settles as a
 writing call and may not finish within its write deadline, the slower path is `cjin prune`, which settles it with no
-time limit (rules 4.23 and 9.29). A tool fault from `forget` therefore always means it changed nothing, and repeating
-the command, or `cjin prune` first for a settling store, is the way on. [answer]
+time limit (rules 4.23 and 9.29). A tool fault from `forget` therefore always means it forgot nothing: no error or dispute was cleared and no reason
+was stored. The upkeep it does on opening the store as any writing call does (settling older results, rule 4.23) is
+not its change, and may stand. Repeating the command, or `cjin prune` first for a settling store, is the way on.
+[answer]
 
 ### `show`
 
@@ -1633,7 +1645,9 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
 - **How it ends.** It says it was told to stop and how many runs it ended, and exits 5, as a call `--within` stopped:
   the same command repeats the work. This holds whatever the verb.
 - **What it ended is not a fault.** A run it ended (a call to Ting or git included) is counted among the runs it
-  ended, never as a tool fault or a stop. A stop or a tool fault the call met before the signal still outranks exit 5
+  ended, never as a tool fault or a stop. A test that finishes failing in the grace is a failure kept (rule 4.21),
+  not a run it ended, so the call ends on that stop, exit 1, with the line that says it was told to stop named before
+  it. A stop or a tool fault the call met before the signal still outranks exit 5
   (rule 9.1).
 - **What ends after the signal counts as ended.** A call to Ting or git that ends after the signal was received,
   however it ends (a signal, an exit code, or an answer read within rule 10.12's grace), is counted among the runs Jin
@@ -2196,7 +2210,10 @@ anything else, or with other bytes or another mode, is a change, and Jin looks f
 mode are those Jin recorded for that file before the run started; with no such record, or one that cannot be compared
 (an unreadable state, rule 4.25), the file has changed. Which files the build writes, Jin takes from the last
 build of the same unit that it traced. It keeps that list whether or not that build's run was kept, and reads each
-file's bytes and mode from disk before the start. A file no earlier build wrote has no record, so a unit's first build
+file's bytes and mode from disk before the start. The units are those the test's program is built from in that build:
+its library and harness, the build scripts it depends on, and the programs the build makes for it to start. A unit of
+a package from a registry or a git source is none of them: Jin traces no such unit (rule 11.8), so it has no list,
+and nothing it writes is an input of the run. A file no earlier build wrote has no record, so a unit's first build
 costs one more call and never a loop.
 
 Jin knows what wrote the file by a record it takes right after each build it ran: the change time and identity of
