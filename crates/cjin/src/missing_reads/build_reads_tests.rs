@@ -29,6 +29,15 @@ impl BuildReads for Counting {
         self.saves.fetch_add(1, Relaxed);
         Ok(())
     }
+
+    fn build_writes(&self, _: &str) -> Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
+
+    fn save_build_writes(&self, _: &str, _: &[String]) -> Result<(), String> {
+        self.saves.fetch_add(1, Relaxed);
+        Ok(())
+    }
 }
 
 #[test]
@@ -39,10 +48,33 @@ fn read_only_writes_nothing() {
     let rows = vec![Row { kind: "FILE".into(), name: "a.rs".into(), hash: "abc".into() }];
     assert_eq!(reads.learn_program("test", "compiler"), Ok(()));
     assert_eq!(reads.save_build_reads("unit", "hash", &rows), Ok(()));
+    assert_eq!(reads.save_build_writes("unit", &["a.o".into()]), Ok(()));
     assert_eq!(db.learns.load(Relaxed), 0);
     assert_eq!(db.saves.load(Relaxed), 0);
     assert_eq!(reads.programs("test"), Ok(BTreeSet::from(["compiler".into()])));
     assert_eq!(reads.build_reads("unit", "hash"), Ok(Some(rows)));
+    assert_eq!(reads.build_writes("unit"), Ok(vec!["a.o".to_string()]));
+}
+
+#[test]
+fn read_only_empty_save_wins() {
+    let db = Memory::default();
+    db.save_build_writes("unit", &["old".into()]).unwrap();
+    let call = StoreCall::saying(|_| {});
+    let reads = MissingReads::new(&db, &call, OpenMode::ReadOnly);
+    assert_eq!(reads.build_writes("unit"), Ok(vec!["old".to_string()]));
+    assert_eq!(reads.save_build_writes("unit", &[]), Ok(()));
+    assert_eq!(reads.build_writes("unit"), Ok(vec![]));
+    assert_eq!(db.build_writes("unit"), Ok(vec!["old".to_string()]));
+}
+
+#[test]
+fn build_reads_contract() {
+    cjin_store_contract::build_reads_suite(|| {
+        let db: &'static Memory = Box::leak(Box::new(Memory::default()));
+        let call: &'static StoreCall = Box::leak(Box::new(StoreCall::saying(|_| {})));
+        MissingReads::new(db, call, OpenMode::Write)
+    });
 }
 
 struct Failing(String);
@@ -61,6 +93,14 @@ impl BuildReads for Failing {
     }
 
     fn save_build_reads(&self, _: &str, _: &str, _: &[Row]) -> Result<(), String> {
+        Err(self.0.clone())
+    }
+
+    fn build_writes(&self, _: &str) -> Result<Vec<String>, String> {
+        Err(self.0.clone())
+    }
+
+    fn save_build_writes(&self, _: &str, _: &[String]) -> Result<(), String> {
         Err(self.0.clone())
     }
 }

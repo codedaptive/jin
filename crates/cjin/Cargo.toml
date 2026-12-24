@@ -42,5 +42,6 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [dev-dependencies]
+cjin-store-contract = { path = "../cjin-store-contract" }
 rusqlite = "0.31"
 tempfile = "3"
