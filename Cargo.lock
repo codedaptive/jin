@@ -269,6 +269,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
  "runner-fake",
  "store-memory",
 ]
@@ -346,6 +347,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-store",
+ "cjin-store-contract",
  "cjin-ting",
  "repo-fake",
  "store-memory",

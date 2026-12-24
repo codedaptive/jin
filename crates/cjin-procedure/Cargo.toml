@@ -18,6 +18,7 @@ cjin-store = { path = "../cjin-store" }
 cjin-ting = { path = "../cjin-ting" }
 
 [dev-dependencies]
+cjin-store-contract = { path = "../cjin-store-contract" }
 repo-fake = { path = "../repo-fake" }
 store-memory = { path = "../store-memory" }
 ting-fake = { path = "../ting-fake" }
