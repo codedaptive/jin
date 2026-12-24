@@ -30,7 +30,7 @@ fn remove(dir: &Path, stale: &[(String, String)], names: &[String], top: bool) -
         if name == ".cjin-lock" || (top && matches!(name.as_ref(), "checkouts" | "repositories")) { continue; }
         let folder = entry.file_type()?.is_dir();
         if stale.iter().any(|(target, module)| built_for(&name, target, module)) || linked(&name, folder, names) {
-            if folder { fs::remove_dir_all(entry.path())?; } else { fs::remove_file(entry.path())?; }
+            if folder { procio::remove_scratch_home(&entry.path())?; } else { fs::remove_file(entry.path())?; }
         } else if folder {
             remove(&entry.path(), stale, names, false)?;
         }

@@ -111,6 +111,8 @@ mod reap;
 #[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
 mod reap_child;
 #[cfg(any(unix, windows))]
+mod remove_folder;
+#[cfg(any(unix, windows))]
 mod remove_scratch_home;
 mod request_stop;
 #[cfg(any(windows, test))]
@@ -229,6 +231,10 @@ pub use pipe_id::pipe_id;
 pub use proc_error::ProcError;
 pub use protected_folders::PROTECTED_FOLDERS;
 pub use read_kind::ReadKind;
+#[cfg(any(unix, windows))]
+pub use remove_folder::remove_folder;
+#[cfg(any(unix, windows))]
+pub use remove_scratch_home::remove_scratch_home;
 pub use request_stop::request_stop;
 pub use run::run;
 pub use run_report::RunReport;

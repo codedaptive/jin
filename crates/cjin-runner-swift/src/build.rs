@@ -10,6 +10,7 @@ impl Swift<'_> {
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
         }
+        self.builds.unpend(&package.root);
         let swift = self.swift(Some(runner));
         let (now, untracked) = self.record_of(&swift, package)?;
         let mut before = BTreeMap::new();
@@ -35,7 +36,7 @@ impl Swift<'_> {
             });
         if done.as_ref().is_ok_and(|(_, extra)| extra.is_empty())
             && self.record_of(&swift, package).is_ok_and(|(after, extra)| extra.is_empty() && after == now) {
-            self.builds.place(&package.root, &now);
+            self.builds.pend(&package.root, &now);
         }
         let tests = package.targets.iter().filter(|t| t.test).count();
         if done.is_ok() && tests > 1 {

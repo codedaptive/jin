@@ -233,6 +233,23 @@ fn prune_manifest_and_hyphenated_module_artifacts() {
 }
 
 #[test]
+fn pending_build_is_placed_when_the_builds_end() {
+    let dir = Sandbox::new();
+    git(&dir.0, &["init", "-q"]);
+    git(&dir.0, &["commit", "-q", "--allow-empty", "-m", "C"]);
+    let commit = git(&dir.0, &["rev-parse", "HEAD"]);
+    let cache = dir.0.join("swift/cache/pkg").join(&commit);
+    let builds = TestBuilds::new(&dir.0, &dir.0, Some(commit));
+    let slot = builds.hold("pkg").unwrap();
+    file(&slot, "product");
+    builds.pend("pkg", &record());
+    assert!(!cache.exists());
+    drop(builds);
+    assert!(cache.join(".cjin-origin").is_file());
+    assert!(cache.join("product").is_file());
+}
+
+#[test]
 fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let dir = Sandbox::new();
     git(&dir.0, &["init", "-q"]);

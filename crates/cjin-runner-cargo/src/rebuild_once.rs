@@ -14,6 +14,7 @@ impl Cargo<'_> {
         let meta = self.workspace_meta(&listed)?;
         let (name, _) = package_of(&meta, &manifest)
             .ok_or_else(|| format!("{root}: no package of the workspace has its manifest there"))?;
+        self.unpend_cache(&workspace);
         self.clean_packages(&workspace, &self.ctx.evaluator.top().join(listed).join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)?;
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(

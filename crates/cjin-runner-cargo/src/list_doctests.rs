@@ -9,10 +9,10 @@ pub(super) fn list_doctests(
     packages: &[(String, String)],
     meta: &Value,
     runner: &super::Cargo,
-) -> Result<Option<BTreeMap<String, Vec<String>>>, String> {
-    let Some((lib_to_root, selected)) = libraries(packages, meta) else { return Ok(None) };
+) -> Result<(Option<BTreeMap<String, Vec<String>>>, bool), String> {
+    let Some((lib_to_root, selected)) = libraries(packages, meta) else { return Ok((None, true)) };
     if lib_to_root.is_empty() {
-        return Ok(Some(BTreeMap::new()));
+        return Ok((Some(BTreeMap::new()), true));
     }
     let mut command = procio::Cmd::new(cargo());
     command.env = super::rebuild::build_env(runner, "listing-timeout")?.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
@@ -36,7 +36,7 @@ pub(super) fn list_doctests(
         if let Some(fault) = super::workspace_fault::workspace_fault(top, locked, &ended.stdout) {
             return Err(fault);
         }
-        return Ok(None);
+        return Ok((None, false));
     }
     let mut found: BTreeMap<String, Vec<String>> = lib_to_root.values().map(|r| (r.clone(), Vec::new())).collect();
     let mut current = None;
@@ -47,7 +47,7 @@ pub(super) fn list_doctests(
             found.entry(root.clone()).or_default().push(name.to_string());
         }
     }
-    Ok(Some(found))
+    Ok((Some(found), true))
 }
 
 fn libraries<'a>(packages: &'a [(String, String)], meta: &Value) -> Option<(BTreeMap<String, String>, Vec<&'a str>)> {

@@ -95,7 +95,9 @@ fn make_trace_folder() -> io::Result<PathBuf> {
         .and_then(|()| fs::write(folder.join(REPORTS).join(INTACT), []))
         .and_then(|()| fs::write(folder.join(LIBRARY), TRACER_LIBRARY));
     if let Err(error) = filled {
-        let _ = remove_scratch_home(&folder);
+        if let Err(error) = remove_scratch_home(&folder) {
+            let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
+        }
         return Err(error);
     }
     Ok(folder)

@@ -4,6 +4,7 @@ use std::path::Path;
 impl Cargo<'_> {
     pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str)
         -> Result<(), String> {
+        let was_pending = self.unpend_cache(workspace);
         if self.store.read_only {
             return Err(cjin_cases::ToolFault::internal().error(&format!(
                 "{root}: a read-only Cargo builds nothing (--plan and proven build nothing)"
@@ -27,6 +28,10 @@ impl Cargo<'_> {
         let (out, unobserved, _) = self.compile_args(workspace, &manifest, &meta, args, reason)?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted, &unobserved)
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted, &unobserved)?;
+        if was_pending {
+            self.pend_cache(workspace, target.to_owned());
+        }
+        Ok(())
     }
 }

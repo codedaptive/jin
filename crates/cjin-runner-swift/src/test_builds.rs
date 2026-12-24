@@ -11,8 +11,14 @@ mod hold;
 mod linked;
 #[path = "prune.rs"]
 mod prune;
+#[path = "pend.rs"]
+mod pend;
+#[path = "unpend.rs"]
+mod unpend;
 #[path = "place.rs"]
 mod place;
+#[path = "place_pending.rs"]
+mod place_pending;
 #[path = "cached_build.rs"]
 mod cached_build;
 #[path = "fill.rs"]
@@ -23,6 +29,7 @@ struct Slot {
     _folder: cjin_runner::RunFolder,
     started: String,
     origin: Option<Record>,
+    pending: Option<Record>,
 }
 
 pub struct TestBuilds {

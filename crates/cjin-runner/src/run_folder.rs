@@ -1,8 +1,9 @@
-use crate::{HeldLock, remove_folder};
+use crate::HeldLock;
+use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use std::{fs, io};
 
 pub struct RunFolder {
     path: PathBuf,
@@ -34,7 +35,9 @@ impl RunFolder {
                 Ok(lock) if lock_path.try_exists()? => return Ok(Self { path, _lock: lock }),
                 Ok(_) | Err(fs::TryLockError::WouldBlock) => continue,
                 Err(fs::TryLockError::Error(e)) => {
-                    remove_folder(parent, &name);
+                    if let Err(error) = procio::remove_folder(parent, &name) {
+                        let _ = writeln!(io::stderr(), "could not remove {}: {error}", path.display());
+                    }
                     return Err(e);
                 }
             }
@@ -60,7 +63,9 @@ fn run_name(value: u64) -> String {
 impl Drop for RunFolder {
     fn drop(&mut self) {
         if let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name().and_then(|n| n.to_str())) {
-            remove_folder(parent, name);
+            if let Err(error) = procio::remove_folder(parent, name) {
+                let _ = writeln!(io::stderr(), "could not remove {}: {error}", self.path.display());
+            }
         }
     }
 }

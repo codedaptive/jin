@@ -1,22 +1,16 @@
 // codechi:test zit
 #![cfg(unix)]
+mod common;
+
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::RowSource;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
-use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command, time::{Duration, UNIX_EPOCH}};
+use common::{git, rerun_with_cargo};
+use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, time::{Duration, UNIX_EPOCH}};
 use store_memory::Memory;
-
-fn git(top: &Path, args: &[&str]) -> String {
-    let out = Command::new("git").arg("-C").arg(top).args(args)
-        .env("GIT_AUTHOR_NAME", "Fixture").env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
-        .env("GIT_COMMITTER_NAME", "Fixture").env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
-        .output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    String::from_utf8(out.stdout).unwrap().trim().to_owned()
-}
 
 fn fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf, String) {
     let root = root.canonicalize().unwrap();
@@ -42,15 +36,6 @@ fn fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf, String) {
     let sha = git(&a, &["rev-parse", "HEAD"]);
     git(&a, &["worktree", "add", "--detach", b.to_str().unwrap(), &sha]);
     (a, b, state, sha)
-}
-
-fn rerun_with_cargo(test: &str) -> bool {
-    if std::env::var_os("CARGO").is_some_and(|cargo| cargo == env!("CARGO")) { return false; }
-    let out = Command::new(std::env::current_exe().unwrap()).args(["--exact", test])
-        .env("CARGO", env!("CARGO")).output().unwrap();
-    assert!(out.status.success(), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("1 passed"), "{out:?}");
-    true
 }
 
 fn build(top: &Path, state: &Path, sha: Option<&str>, store: Option<&Memory>) -> (Vec<String>, Vec<cjin_rows::Row>) {
@@ -151,14 +136,15 @@ fn build_cache_seeds_a_fresh_folder_for_the_same_checkout() {
     let (a, _, state, c1) = fixture(dir.path());
     let store = Memory::default();
     let (notes, _, (first, mtime)) = inspect_build(&a, &state, Some(&c1), Some(&store), |target| {
-        fs::write(target.join("marker"), "not cached").unwrap();
+        assert!(!state.join("cargo-cache").exists());
+        fs::write(target.join("written-after-the-build"), []).unwrap();
         (target.to_owned(), fs::metadata(artifact(target, "one")).unwrap().modified().unwrap())
     });
+    assert!(workspace_cache(&state).join(&c1).join("written-after-the-build").is_file());
     build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {c1})."));
     assert!(!first.exists());
     let (notes, _, _) = inspect_build(&a, &state, Some(&c1), Some(&store), |target| {
         assert_ne!(target, first);
-        assert!(!target.join("marker").exists());
         assert_eq!(fs::metadata(artifact(target, "one")).unwrap().modified().unwrap(), mtime);
     });
     build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {c1} (base {c1})."));

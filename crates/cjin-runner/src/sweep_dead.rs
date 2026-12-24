@@ -1,5 +1,5 @@
-use crate::{HeldLock, remove_folder};
-use std::{fs, path::Path};
+use crate::HeldLock;
+use std::{fs, io::Write, path::Path};
 
 pub fn sweep_dead(parent: &Path, prefix: &str) {
     let Ok(entries) = fs::read_dir(parent) else { return };
@@ -15,7 +15,9 @@ pub fn sweep_dead(parent: &Path, prefix: &str) {
         }
         let Ok(file) = fs::File::options().read(true).write(true).open(path) else { continue };
         if let Ok(_lock) = HeldLock::try_hold(file) {
-            remove_folder(parent, name);
+            if let Err(error) = procio::remove_folder(parent, name) {
+                let _ = writeln!(std::io::stderr(), "could not remove {}: {error}", entry.path().display());
+            }
         }
     }
 }

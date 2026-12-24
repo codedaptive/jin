@@ -5,7 +5,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-fn git(top: &Path, args: &[&str]) -> String {
+pub(super) fn git(top: &Path, args: &[&str]) -> String {
     let output = Command::new("git").current_dir(top).args(args).output().unwrap();
     assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
@@ -82,7 +82,6 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
             assert!(!top.join(&row.name).starts_with(&scratch), "{row:?}");
         }
         assert!(!scratch.to_string_lossy().contains('%'), "scratch path {scratch:?}: {calls}");
-        assert!(state.join("swift/cache/apps+ssample").join(&commit).join(".cjin-origin").is_file(), "base cache missing for {commit}");
         if index == 1 {
             assert_ne!(scratch, scratch_paths[0], "both checkouts used the same working folder");
             assert!(calls.lines().any(|line| Path::new(line).starts_with(&scratch) && (line.ends_with("/CoreTests.build") || line.ends_with("/CoreTests-p.build"))),
@@ -90,6 +89,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
             assert!(runner.notes().iter().any(|note| note.contains(&format!("started from the cache of commit {commit}"))), "{:?}", runner.notes());
         }
         drop(runner);
+        assert!(state.join("swift/cache/apps+ssample").join(&commit).join(".cjin-origin").is_file(), "base cache missing for {commit}");
         assert!(!scratch.exists());
         scratch_paths.push(scratch);
     }

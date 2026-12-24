@@ -9,7 +9,7 @@ pub fn clear_except(path: &Path, keep: &[&str]) -> io::Result<()> {
             continue;
         }
         if entry.file_type()?.is_dir() {
-            fs::remove_dir_all(entry.path())?;
+            procio::remove_scratch_home(&entry.path())?;
         } else {
             fs::remove_file(entry.path())?;
         }
