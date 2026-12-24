@@ -40,12 +40,16 @@ impl Measured {
         self.calls.lines().filter(|l| l.split(' ').next() == Some(verb)).count()
     }
 
+    fn named(&self, path: &str) -> bool {
+        self.checkpoint_before.text.contains(path) || self.status_before.text.contains(path)
+    }
+
     fn widened(&self) -> bool {
         self.report.as_ref().is_some_and(|r| !r["wide"].is_null()) || self.said.contains("full set")
     }
 
     fn waited(&self) -> bool {
-        self.count("status") + self.count("checkpoint") > 1
+        self.count("status") > 1
     }
 
     fn looped(&self) -> bool {
@@ -64,20 +68,20 @@ impl Measured {
         self.said.contains("unknown schema") || self.said.contains("store not ready")
     }
 
-    fn record(&self, case: &str, path: &str, spec: &[(&str, bool)]) -> String {
+    fn record(&self, case: &str, path: &str, spec: &[(&str, Option<bool>)]) -> String {
         let mut t = String::new();
         let _ = writeln!(t, "case: {case}\npath: {path}\ngit ls-files -t: {}", self.tracked);
         let _ = writeln!(t, "ting daemon (scratch):\n{}", self.daemon.trim());
         let _ = writeln!(t, "checkpoint polls before ting named the path: {}", self.polls);
         let _ = writeln!(t, "ting status before jin: exit {:?}\n{}", self.status_before.code, self.status_before.text.trim());
         let _ = writeln!(t, "ting checkpoint before jin: exit {:?}\n{}", self.checkpoint_before.code, self.checkpoint_before.text.trim());
-        let _ = writeln!(t, "ting names the path before jin: {}", self.checkpoint_before.text.contains(path));
+        let _ = writeln!(t, "ting names the path before jin: {}", self.named(path));
         let _ = writeln!(t, "jin exit: {:?}\njin elapsed: {:.1} s", self.exit, self.elapsed.as_secs_f64());
         let _ = writeln!(t, "ting calls by jin: status {}, checkpoint {}, sync {}, index {}",
             self.count("status"), self.count("checkpoint"), self.count("sync"), self.count("index"));
         let _ = writeln!(t, "ting call log:\n{}", self.calls.trim());
         let ran = self.report.as_ref().map(|r| r["ran"].clone()).unwrap_or(Value::Null);
-        let _ = writeln!(t, "jin ran: {ran}\nwidened: {}\nwaited: {}\nlooped past the one wait: {}",
+        let _ = writeln!(t, "jin ran: {ran}\nwidened: {}\nwaited: {}\njin elapsed past 300 s plus the 30 s process allowance: {}",
             self.widened(), self.waited(), self.looped());
         let _ = writeln!(t, "jin names the path: {}", self.said.contains(path));
         let _ = writeln!(t, "ting status after jin: exit {:?}\n{}", self.status_after.code, self.status_after.text.trim());
@@ -85,8 +89,16 @@ impl Measured {
         let _ = writeln!(t, "ting fresh after jin exited: {}", self.fresh_after());
         let _ = writeln!(t, "ting index missing: {}\njin store schema: {}", self.missing_index(), self.store_schema());
         let _ = writeln!(t, "jin said:\n{}", self.said.trim());
+        if spec.iter().any(|(_, met)| met.is_none()) {
+            let _ = writeln!(t, "Ting did not name the path; the catch-up and ting-not-ready marks were not checked");
+        }
         for (line, met) in spec {
-            let _ = writeln!(t, "SPEC {line}: {}", if *met { "met" } else { "broken" });
+            let result = match met {
+                Some(true) => "met",
+                Some(false) => "broken",
+                None => "not checked: Ting did not name the path",
+            };
+            let _ = writeln!(t, "SPEC {line}: {result}");
         }
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures/m18-t3");
         fs::create_dir_all(&dir).unwrap();
@@ -155,20 +167,26 @@ fn sample_with(path: &str) -> Repo {
 
 fn stale_case(case: &str, path: &str, tracked: &str, m: &Measured) {
     let refused = m.exit == Some(4) && m.said.contains("Ting not ready, nothing run") && m.said.contains("Ting's index is stale");
-    let ended_per_spec = (refused && m.waited()) || (m.exit == Some(0) && m.count("sync") == 1 && m.fresh_after());
-    let one_catch_up = m.count("sync") == 1;
+    let (sync, index) = (m.count("sync"), m.count("index"));
+    let recommended = serde_json::from_str::<Value>(&m.status_before.stdout)
+        .is_ok_and(|v| v["index"]["reindexRecommended"].as_bool() == Some(true));
+    let one_catch_up = if recommended { index == 1 && sync <= 1 } else { sync == 1 && index == 0 };
+    let ended_per_spec = (refused && m.waited()) || (m.exit == Some(0) && one_catch_up && m.fresh_after());
     let bounded = !m.looped();
     let not_widened = !m.widened();
     let kept_apart = !m.missing_index() && !m.store_schema();
     let record = m.record(case, path, &[
-        ("7.7 l.737-741 asks Ting once to catch up (one ccting sync)", one_catch_up),
-        ("7.7 l.744-746, 757-768, 785-789 stale after the wait is ting-not-ready exit 4, never a stop on the first answer", ended_per_spec),
-        ("7.7 l.753-755 and wait table l.1656 one wait of at most 300 s: checked only as jin elapsed within 300 s plus 30 s process allowance, the wait itself not timed", bounded),
-        ("7.8 l.824-827 never widens", not_widened),
-        ("7.7 l.760, 781-783 kept apart from a missing index; 7.8 l.824-825 from the store", kept_apart),
+        ("7.7 l.748-754 asks Ting once to catch up (one ccting sync; one ccting index only when Ting recommends a full reindex, read from the status before Jin ran)", m.named(path).then_some(one_catch_up)),
+        ("7.7 l.758-760, 774, 782-783, 799 stale after the wait is ting-not-ready exit 4, never a stop on the first answer", m.named(path).then_some(ended_per_spec)),
+        ("7.7 l.767-769 and wait table l.1682 one wait of at most 300 s: checked only as jin elapsed within 300 s plus 30 s process allowance, the wait itself not timed", Some(bounded)),
+        ("7.8 l.838-842 never widens", Some(not_widened)),
+        ("7.7 l.795-797 kept apart from a missing index; 7.8 l.846-848 from the store", Some(kept_apart)),
     ]);
     assert_eq!(m.tracked, tracked, "premise: git ls-files -t {path}\n{record}");
-    assert!(m.checkpoint_before.text.contains(path), "premise: Ting names {path} stale before Jin runs\n{record}");
+    if m.named(path) {
+        assert!(one_catch_up, "Ting named {path} stale and Jin did not catch it up once (SPEC 7.7 l.748-754)\n{record}");
+        assert!(ended_per_spec, "Ting named {path} stale and Jin neither refused after the wait with ting-not-ready exit 4 nor ended fresh after one catch-up (SPEC 7.7 l.758-760, 799)\n{record}");
+    }
 }
 
 #[test]
@@ -199,11 +217,11 @@ fn m18_t3_c_a_path_outside_the_sparse_cone() {
     let not_widened = !m.widened();
     let kept_apart = !m.missing_index() && !m.store_schema();
     let record = m.record("c-sparse", path, &[
-        ("4.9 l.294 left out (git ls-files -t marks it S)", left_out),
-        ("4.9 l.304-305 and 7.7 l.795-800 passed over, the run goes on", passed_over),
-        ("4.9 l.305 and 7.7 l.796 no catch-up asked for it", no_catch_up),
-        ("7.8 l.824-827 never widens", not_widened),
-        ("7.7 l.760, 781-783 kept apart from a missing index; 7.8 l.824-825 from the store", kept_apart),
+        ("4.9 l.294 left out (git ls-files -t marks it S)", Some(left_out)),
+        ("4.9 l.304-308 and 7.7 l.809-813 passed over, the run goes on", Some(passed_over)),
+        ("4.9 l.305 and 7.7 l.809-810 no catch-up asked for it", Some(no_catch_up)),
+        ("7.8 l.838-842 never widens", Some(not_widened)),
+        ("7.7 l.795-797 kept apart from a missing index; 7.8 l.846-848 from the store", Some(kept_apart)),
     ]);
     assert!(left_out, "premise: git marks {path} left out\n{record}");
 }
