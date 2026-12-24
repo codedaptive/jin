@@ -1,4 +1,7 @@
 //! Scripted process reports and the calls that consumed them.
+mod settle;
+pub use settle::settle;
+
 use cjin_tracer::{Traced, Tracer};
 use std::collections::VecDeque;
 use std::ffi::{OsStr, OsString};

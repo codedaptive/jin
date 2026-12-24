@@ -12,6 +12,7 @@ fn build_output_missing(recorded: bool) {
         } else {
             fs::write(&harness, "built").unwrap();
         }
+        command_fixture::settled();
         let result = runner.run(case);
         assert!(matches!(&result, Err(RunError::Pending { fault: Some(_), tracer_fault: false, retry_on_change: None, .. })), "{result:?}");
         let Err(RunError::Pending { fault: Some(fault), .. }) = result else { unreachable!() };

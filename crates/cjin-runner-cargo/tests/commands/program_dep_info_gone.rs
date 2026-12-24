@@ -17,6 +17,7 @@ fn program_dep_info_gone(restored: bool) {
         let arm = format!("case \"$*\" in\nclean\\ *) printf '%s\\n' \"$*\" >> '{}'; {restore}; exit 0 ;;\n", log.display());
         fs::write(&cargo, original.replacen("case \"$*\" in\n", &arm, 1)).unwrap();
         fs::remove_file(info).unwrap();
+        command_fixture::settled();
 
         let result = runner.run(case);
         let calls = fs::read_to_string(&log).unwrap_or_default();

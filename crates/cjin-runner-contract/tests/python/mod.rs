@@ -18,6 +18,7 @@ fn pytest_lists_and_runs_one_node() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let top = ctx.evaluator.top();
         std::fs::write(top.join("sample/test_a.py"), "def test_one():\n    assert 1 + 1 == 2\n").unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let platform = ctx.evaluator.now(cjin_rows::DECL, "platform");
         let result = check(&Pytest::new(ctx), config, ID, &[], &[], &platform);
@@ -76,6 +77,7 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
         for (path, name) in paths.iter().zip(["one", "two"]) {
             std::fs::write(top.join(path), format!("def test_{name}(): pass")).unwrap();
         }
+        tracer_fake::settle(top, Some(ctx.state));
         let mut result = Pytest::new(ctx).list(&ctx.config.runners[0], "sample").unwrap();
         result.tests.sort();
         assert_eq!(result.tests, ["r:sample/nested/test_a.py::test_two", ID]);
@@ -113,6 +115,7 @@ fn listing_keeps_inventory_and_reports_tracer_fault() {
 }
 
 fn passing(ctx: Execution, id: &str) -> TestRun {
+    tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
     let case = TestCase::parse(id, &ctx.config.runners[0]).unwrap();
     let result = Pytest::new(ctx).run(&case).unwrap();
     assert_passed(&result);

@@ -17,6 +17,7 @@ fn a_single_pytest_result_is_the_asked_tests_own_never_another_ids_or_a_count() 
         for (file, text) in RENAMING {
             std::fs::write(ctx.evaluator.top().join(file), text).unwrap();
         }
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let two = TestCase::parse("r:sample/test_a.py::test_two", &ctx.config.runners[0]).unwrap();
         match Pytest::new(ctx).run(&two) {
             Err(RunError::Pending { message, .. }) => assert!(message.contains("test_renamed"), "{message}"),
@@ -32,6 +33,7 @@ fn a_reported_pytest_failure_is_kept_beside_a_result_for_an_id_not_asked_for() {
         for (file, text) in RENAMING {
             std::fs::write(ctx.evaluator.top().join(file), text).unwrap();
         }
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let bad = TestCase::parse("r:sample/test_a.py::test_bad", config).unwrap();
         let two = TestCase::parse("r:sample/test_a.py::test_two", config).unwrap();
@@ -54,6 +56,7 @@ fn check_xfail(mark: &str, body: &str, ini: bool, expected: &str) {
         }
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"),
             format!("import pytest\n{mark}\ndef test_marked(): {body}\ndef test_pass(): pass\n")).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let marked = TestCase::parse("r:sample/test_a.py::test_marked", config).unwrap();
         let pass = TestCase::parse("r:sample/test_a.py::test_pass", config).unwrap();
@@ -135,6 +138,7 @@ fn pytest_reports_skips_in_body_setup_and_collection() {
     ] {
         fixture("pytest", &["sample/test_a.py"], |ctx| {
             std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), source).unwrap();
+            tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
             let cases: Vec<_> = names.iter().map(|name| {
                 TestCase::parse(&format!("r:sample/test_a.py::test_{name}"), &ctx.config.runners[0]).unwrap()
             }).collect();

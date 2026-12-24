@@ -8,6 +8,7 @@ fn package_roots_hands_back_the_bounds_stop_unprefixed() {
     fs::write(top.path().join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
     fs::create_dir(top.path().join("crates")).unwrap();
     fs::write(top.path().join("crates/Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+    tracer_fake::settle(top.path(), None);
     cjin_runner::bound_invocation(Instant::now());
     let error = cjin_runner_cargo::package_roots(top.path(), &["crates".to_string()]).unwrap_err();
     assert!(!error.starts_with("4:"), "{error}");

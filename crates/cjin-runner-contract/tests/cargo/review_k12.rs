@@ -70,6 +70,7 @@ fn a_library_and_a_binary_of_one_name_keep_their_own_test_ids() {
         prepare(top);
         write(top, "sample/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[test]\nfn in_lib() {\n    assert_eq!(one(), 1);\n}\n");
         write(top, "sample/src/main.rs", "fn main() {}\n\n#[test]\nfn in_bin() {\n    assert_eq!(sample::one(), 1);\n}\n");
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("in_lib", "sample/src/lib.rs"), ("in_bin", "sample/src/main.rs")]);
@@ -97,6 +98,7 @@ fn a_test_ting_cannot_place_is_listed_with_its_target_folder() {
         write(top, "sample/tests/suite/main.rs", "mod more;\n");
         write(top, "sample/tests/suite/more.rs", "#[test]\nfn in_suite() {\n    assert_eq!(sample::one(), 1);\n}\n");
         write(top, "sample/tests/single.rs", "#[test]\nfn alone() {\n    assert_eq!(sample::one(), 1);\n}\n");
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = ting_fake::Fake::default();
@@ -147,6 +149,7 @@ fn a_kept_placement_answers_only_for_the_listing_it_was_made_for() {
             write(top, "sample/src/first_tests.rs", first);
             write(top, "sample/src/second_tests.rs", second);
             ctx.evaluator.forget();
+            tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         };
         let config = &ctx.config.runners[0];
         let store = store_memory::Memory::default();
@@ -182,6 +185,7 @@ fn a_test_module_of_any_name_is_known_by_what_compiled_it() {
         write(top, "sample/src/util.rs", "pub fn one() -> i32 {\n    1\n}\n\n#[test]\nfn one_inline() {\n    assert_eq!(one(), 1);\n}\n");
         write(top, "sample/src/checks.rs", "#[test]\nfn one_apart() {\n    assert_eq!(crate::util::one(), 1);\n}\n");
         write(top, "sample/tests/uses.rs", "#[test]\nfn one_outside() {\n    assert_eq!(sample::util::one(), 1);\n}\n");
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = &ctx.config.runners[0];
         let tracked = sample_files(top);
         let ting = declaring(&[("one_inline", "sample/src/util.rs"), ("one_apart", "sample/src/checks.rs")]);

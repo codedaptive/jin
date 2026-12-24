@@ -51,6 +51,7 @@ fn read_only() {
         fixture("cargo", &tracked, |ctx| {
             prepare(ctx.evaluator.top());
             generate_lock(ctx.evaluator.top());
+            tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
             let config = &ctx.config.runners[0];
             let counting = Counting::default();
             let cargo = Cargo::new(ctx).with_build_reads(&counting);
@@ -84,6 +85,7 @@ fn refused_write() {
     fixture("cargo", &[".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input", "sample/src/lib.rs"], |ctx| {
         prepare(ctx.evaluator.top());
         generate_lock(ctx.evaluator.top());
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let store = Counting { refuse: true, ..Counting::default() };
         let cargo = Cargo::new(ctx).with_build_reads(&store);
         assert!(matches!(cargo.list(&ctx.config.runners[0], "sample"),
@@ -99,6 +101,7 @@ fn metadata_leaves_lock_absent() {
     fixture("cargo", &[], |ctx| {
         let top = ctx.evaluator.top();
         prepare(top);
+        tracer_fake::settle(top, Some(ctx.state));
         let result = Cargo::new(ctx).read_only().workspace_meta("sample");
         assert!(!top.join("sample/Cargo.lock").exists());
         assert!(result.unwrap_err().contains("--locked"));

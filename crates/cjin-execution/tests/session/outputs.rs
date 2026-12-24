@@ -36,6 +36,7 @@ fn a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit() {
     let cache = "lib/dan/__pycache__";
     let file = format!("{cache}/pool.cpython-315.pyc");
     for (first, sibling) in [(true, false), (false, false), (false, true)] {
+        tracer_fake::settle(&top, None);
         let mut trace = report();
         let mut events = BTreeSet::from(["lib/dan".into(), file.clone()]);
         if first {
@@ -66,6 +67,7 @@ fn another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe() 
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     std::fs::create_dir(top.join("pkg")).unwrap();
+    tracer_fake::settle(&top, None);
     let events = (["pkg/__pycache__".into(), "pkg".into()].into(), false);
     run(&top, report(), &[], events, |eval, cmd| {
         cmd.rows.push(eval.now(cjin_rows::STAT, "pkg"));

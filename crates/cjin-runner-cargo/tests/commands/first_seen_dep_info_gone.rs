@@ -10,6 +10,7 @@ fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
         std::fs::write(super::fixture_top().join("b/main.rs"), "changed").unwrap();
         for gone in [false, true] {
             if gone { std::fs::remove_file(outside.join("debug/the-program.d")).unwrap(); }
+            super::command_fixture::settled();
             let result = runner.run(case);
             assert!(matches!(&result, Err(RunError::Pending { fault: None, message, .. })
                 if message.contains("stored build reads changed")), "gone={gone}: {result:?}");
@@ -38,6 +39,7 @@ fn a_tracer_fault_still_learns_a_new_program_with_dep_info() {
 fn each_first_seen_program_whose_dep_info_is_gone_is_named() {
     run_fixture(|runner, case, a, b| {
         for dir in [a, b] { std::fs::remove_file(dir.join("debug/the-program.d")).unwrap(); }
+        super::command_fixture::settled();
         assert_eq!(runner.run(case).unwrap().outcome, "error");
         let notes = runner.notes();
         assert_eq!(notes.iter().filter(|n| n.contains("(inputs not known)")).count(), 2, "{notes:?}");
@@ -60,6 +62,7 @@ fn single(code: i32, output: &str, expected: &str) {
     run_fixture(|runner, case, first, _| {
         std::fs::write(super::fixture_top().join("hidden"), "unread").unwrap();
         std::fs::remove_file(first.join("debug/the-program.d")).unwrap();
+        super::command_fixture::settled();
         let initial = runner.run(case).unwrap();
         assert_eq!(initial.outcome, expected);
         covers_hidden(&initial);
@@ -88,6 +91,7 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
         let script = std::fs::read_to_string(top.join("cargo")).unwrap();
         super::script(&top.join("cargo"), &format!("{clean}\n{script}"));
         std::fs::create_dir_all(top.join("sdk/include")).unwrap();
+        super::command_fixture::settled();
         let wide = runner.run(case).unwrap();
         assert_eq!(wide.outcome, "pass");
         covers_hidden(&wide);
@@ -101,6 +105,7 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
             evaluator.forget();
             assert_ne!(evaluator.current(listing), listing.hash);
         }
+        super::command_fixture::settled();
         let precise = runner.run(case).unwrap();
         assert_eq!(precise.outcome, "pass");
         assert!(info.is_file());
@@ -124,6 +129,7 @@ fn known_program_losing_dep_info_keeps_its_result() {
             harness.display(), outside.join("debug/the-program.d").display());
         std::fs::write(super::fixture_top().join("cargo"), original.replacen("case \"$*\" in\n", &arm, 1)).unwrap();
         std::fs::remove_file(harness).unwrap();
+        super::command_fixture::settled();
         let result = runner.run(case);
         assert!(result.is_ok(), "{result:?}");
         let run = result.unwrap();

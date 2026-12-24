@@ -22,6 +22,7 @@ fn check_dependency(extra: &[&str], input: &str, rounds: usize, sources: impl Fn
     dependency_workspace(extra, |ctx| {
         sources(ctx.evaluator.top());
         generate_lock(ctx.evaluator.top());
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/app".into()], program: None }],
             ..Default::default()
@@ -133,6 +134,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         let config = &cfg.runners[0];
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(ctx).with_build_reads(&store);
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         cargo.prebuild_cargo(&["sample/other".into()]);
         let other = TestCase::parse("r:sample/other/unit/other::t", config).unwrap();
         let run = cargo.run(&other).unwrap();
@@ -141,6 +143,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         assert_eq!(*builds.compiled_dep.lock().unwrap(), [true]);
 
         fs::remove_file(top.join("sample/Package.resolved")).unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         cargo.prebuild_cargo(&["sample/app".into()]);
         let found = cargo.list(config, "sample/app").unwrap();
         let app = TestCase::parse("r:sample/app/unit/app::t", config).unwrap();
@@ -172,6 +175,7 @@ fn untracked_build_reads_are_scoped_to_the_package() {
         write(top, "sample/b/src/lib.rs", "pub const L: &str = include_str!(\"../local\");\n#[test] fn t() { assert!(!L.is_empty()); }\n");
         write(top, "sample/b/local", "local\n");
         generate_lock(ctx.evaluator.top());
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let cfg = JinConfig {
             runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample/a".into(), "sample/b".into()], program: None }],
             ..Default::default()

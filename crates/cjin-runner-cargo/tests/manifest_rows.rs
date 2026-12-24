@@ -70,6 +70,7 @@ fn manifest_and_config_rows_make_the_result_stale() {
         } else if file == "outer-manifest" {
             fs::write(&path, "[workspace]\n").unwrap();
         }
+        tracer_fake::settle(&dir, None);
         let name = if kind == OUT { path.to_string_lossy().into_owned() } else { file.to_owned() };
         let binary = top.join("suite");
         let manifest = package.join("Cargo.toml");
@@ -86,6 +87,7 @@ fn manifest_and_config_rows_make_the_result_stale() {
         script(&dir.join("work/cargo"), &format!("case \"$1 $2\" in\n  'metadata --format-version') echo '{metadata}' ;;\n  'build --profile') echo '{artifact}' ;;\n  'test --doc') exit 0 ;;\n  *) exit 1 ;;\nesac"));
         script(&binary, "exit 0");
         fs::write(binary.with_extension("d"), format!("suite: {}/src/lib.rs\n", package.display())).unwrap();
+        tracer_fake::settle(&dir, None);
         let config = JinConfig { runners: vec![RunnerConfig {
             name: "r".into(), kind: "cargo".into(), roots: vec![root.into()], program: None,
         }], ..Default::default() };

@@ -1,4 +1,4 @@
-use super::command_fixture::{fixture_top, report, run_fixture};
+use super::command_fixture::{fixture_top, report, run_fixture, settled};
 use cjin_runner::{RunError, Runner, TestRun};
 use cjin_rows::WT;
 
@@ -9,6 +9,7 @@ pub(super) fn mixed(bounded: bool) {
     run_fixture(|runner, case, first, _| {
         std::fs::write(fixture_top().join("hidden"), "unread").unwrap();
         std::fs::remove_file(first.join("debug/the-program.d")).unwrap();
+        settled();
         let mut two = case.clone();
         two.id = "r:a/test/suite::two".into();
         let cjin_cases::TestKind::Cargo { name, .. } = &mut two.kind else { panic!() };

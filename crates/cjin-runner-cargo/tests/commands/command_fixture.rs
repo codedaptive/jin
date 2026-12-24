@@ -26,6 +26,10 @@ pub(super) fn fixture_top() -> std::path::PathBuf {
     std::path::PathBuf::from(env::var_os("JIN_COMMANDS_FIXTURE").unwrap()).join("work")
 }
 
+pub(super) fn settled() {
+    tracer_fake::settle(fixture_top().parent().unwrap(), None);
+}
+
 pub(super) fn fixture() -> Option<std::path::PathBuf> {
     let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
         let tmp = tempfile::tempdir().unwrap();
@@ -126,6 +130,7 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
     };
     let mut runner = Cargo::new(ctx).with_build_reads(&store);
     let config = &config.runners[0];
+    tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
     let [first, second] = ["a", "b"].map(|root| {
         let meta = runner.workspace_meta(root).unwrap();

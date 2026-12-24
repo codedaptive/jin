@@ -5,6 +5,7 @@ use super::*;
 fn a_base_git_cannot_resolve_is_the_git_tool_fault() {
     fixture("swift", &["sample/Package.swift"], |ctx| {
         fs::write(ctx.evaluator.top().join("sample/Package.swift"), "// swift-tools-version:5.9\n").unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = ctx.config.runners[0].clone();
         let ting = ting();
         let runner = Swift::new(ctx, Some(&ting), 1).with_base(Some("HEAD".into()));

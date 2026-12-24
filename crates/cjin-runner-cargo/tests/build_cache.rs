@@ -67,6 +67,7 @@ fn inspect_build<T>(top: &Path, state: &Path, sha: Option<&str>, store: Option<&
     let mut runner = Cargo::new(ctx);
     if let Some(store) = store { runner = runner.with_build_reads(store); }
     if let Some(sha) = sha { runner = runner.with_base(Some(sha.to_owned())); }
+    tracer_fake::settle(top, None);
     runner.prebuild_cargo(&["one".into(), "two".into()]);
     let mut rows = runner.list(&config.runners[0], "one").unwrap().rows;
     rows.extend(runner.list(&config.runners[0], "two").unwrap().rows);

@@ -51,21 +51,12 @@ fn pending(result: Result<(TestRun, Vec<String>), RunError>, changed: bool) -> S
     message
 }
 
-#[cfg(unix)]
-fn past_the_margin(file: &Path) {
-    use std::os::unix::fs::MetadataExt;
-    let whole_second = std::fs::symlink_metadata(file).unwrap().ctime_nsec() == 0;
-    std::thread::sleep(std::time::Duration::from_millis(if whole_second { 2_100 } else { 150 }));
-}
-
-#[cfg(not(unix))]
-fn past_the_margin(_file: &Path) {}
-
 #[test]
 fn edit_after_begin_leaves_the_test_pending() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("x");
     std::fs::write(&file, "before").unwrap();
+    tracer_fake::settle(tmp.path(), None);
     let result = run(tmp.path(), report(), &[], Default::default(), |eval, command| {
         command.rows.push(eval.now(WT, "x"));
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -82,7 +73,7 @@ fn an_event_counts_only_when_the_file_changed_after_the_start() {
         std::fs::create_dir(top.join("sub")).unwrap();
         let file = top.join("sub/x");
         std::fs::write(&file, "before").unwrap();
-        past_the_margin(&file);
+        tracer_fake::settle(&top, None);
         let events = (["sub/x".into()].into(), false);
         let result = run(&top, report(), &[], events, |eval, command| {
             command.rows.push(eval.now(LIST, "sub"));
@@ -109,7 +100,7 @@ fn a_link_counts_when_its_target_changed_after_the_start() {
         std::fs::write(&target, "before").unwrap();
         std::fs::create_dir(top.join("sub")).unwrap();
         std::os::unix::fs::symlink("../t", top.join("sub/link")).unwrap();
-        past_the_margin(&target);
+        tracer_fake::settle(&top, None);
         let events = (["sub/link".into()].into(), false);
         let result = run(&top, report(), &[], events, |eval, command| {
             command.rows.push(eval.now(LIST, "sub"));
@@ -133,7 +124,7 @@ fn a_link_to_a_missing_target_counts() {
     let top = tmp.path().canonicalize().unwrap();
     std::fs::create_dir(top.join("sub")).unwrap();
     std::os::unix::fs::symlink("../missing", top.join("sub/link")).unwrap();
-    past_the_margin(&top.join("sub/link"));
+    tracer_fake::settle(&top, None);
     let events = (["sub/link".into()].into(), false);
     let result = run(&top, report(), &[], events, |eval, command| command.rows.push(eval.now(LIST, "sub")));
     assert!(pending(result, true).contains("sub changed while p:test ran"));

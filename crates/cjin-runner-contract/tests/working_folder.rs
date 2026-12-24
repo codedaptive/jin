@@ -55,6 +55,7 @@ fn cargo_run_folders_and_staged_programs_last_one_run() {
         let lock = Command::new(env!("CARGO")).current_dir(top)
             .args(["generate-lockfile", "--offline", "--manifest-path", "sample/Cargo.toml"]).output().unwrap();
         assert!(lock.status.success(), "{}", String::from_utf8_lossy(&lock.stderr));
+        tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let case = TestCase::parse("r:sample/unit/sample::one", config).unwrap();
         let runners = [Cargo::new(ctx), Cargo::new(ctx)];

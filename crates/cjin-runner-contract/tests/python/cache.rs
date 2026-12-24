@@ -4,6 +4,7 @@ use super::*;
 fn with_cache(check: impl FnOnce(&std::path::Path, TestRun)) {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), "def test_one(): pass").unwrap();
+        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
         let result = Pytest::new(ctx).run(&case).unwrap();
         assert_eq!(result.outcome, "pass", "{}", result.output);

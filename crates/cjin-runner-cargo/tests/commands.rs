@@ -120,6 +120,7 @@ fn cargo_build_start_fault() {
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
     };
     let runner = Cargo::new(ctx);
+    tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let result = runner.list(&config, "a");
     let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
@@ -152,6 +153,7 @@ fn doctest_listing_start_fault() {
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
     };
     let runner = Cargo::new(ctx);
+    tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let result = runner.list(&config, "a");
     let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
@@ -209,6 +211,7 @@ case "$1 $2" in
 esac"#
         ),
     );
+    tracer_fake::settle(&dir, None);
     script(
         &binary,
         r#"case "$*" in
@@ -235,6 +238,7 @@ esac"#,
         tools: None,
     };
     let runner = Cargo::new(ctx);
+    tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let found = runner.list(&config.runners[0], "a").unwrap();
     assert_eq!(found.tests, ["r:a/unit/sample::one", "r:a/doc/lib::src/lib.rs - (line 1)", "r:a/doc/lib::src/lib.rs - (line 11)"]);

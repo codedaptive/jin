@@ -15,6 +15,7 @@ fn tracked_lock(deleted: bool) {
         write(top, "sample/slow/Cargo.toml", "[package]\nname='slow'\nversion='0.1.0'\nedition='2021'\n");
         write(top, "sample/slow/src/lib.rs", "pub fn one() {}\n");
         if deleted { fs::remove_file(&lock).unwrap(); }
+        tracer_fake::settle(top, Some(ctx.state));
         let result = Cargo::new(ctx).list(&ctx.config.runners[0], "sample");
         let text = match result {
             Err(cjin_runner::ListingError::Fatal(text)) => text,

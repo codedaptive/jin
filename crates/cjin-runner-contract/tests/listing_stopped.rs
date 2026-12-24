@@ -37,6 +37,7 @@ fn a_requested_stop_interrupts_swift() {
     let evaluator = Evaluator::new(&top).excluding(state.clone());
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
+    tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting), 1);
     let start = Instant::now();
     let stop = std::thread::spawn(|| {
