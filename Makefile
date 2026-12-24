@@ -28,19 +28,25 @@ accept:
 
 clean:
 	@c="$$(cd "$(CURDIR)" && pwd -P)" || exit 2; \
+	w="$$(dirname "$$(dirname "$$c")")"; \
+	req=0; case "$$(basename "$$w")|$$(basename "$$(dirname "$$w")")" in "wo|team-"*) req=1;; esac; \
 	t="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; \
 	case "$$t" in /*) ;; *) t="$(CURDIR)/$$t";; esac; \
-	a="$(CURDIR)/crates/cjin-acceptance/target"; \
-	for pair in "$$t|target" "$$a|crates/cjin-acceptance/target"; do \
+	case "$$t" in "$(CURDIR)/cargo-target"|"$(CURDIR)/cargo-target/"*) tr=cargo-target;; *) tr=target;; esac; \
+	set -- "$$t|$$tr" "$(CURDIR)/crates/cjin-acceptance/target|crates/cjin-acceptance/target"; \
+	if [ "$$req" = 1 ] && [ "$$tr" = target ]; then set -- "$$@" "$(CURDIR)/cargo-target|cargo-target"; fi; \
+	for pair in "$$@"; do \
 	  f="$${pair%%|*}"; r="$${pair#*|}"; \
 	  case "$$f" in *"/./"*|*"/."|*"/../"*|*"/..") echo "make clean: $$f is not a plain path; nothing removed" >&2; exit 2;; esac; \
 	  case "$$f" in "$(CURDIR)/$$r"|"$(CURDIR)/$$r/"*) ;; *) echo "make clean: $$f is not this checkout's $$r folder; nothing removed" >&2; exit 2;; esac; \
+	  if [ "$$r" = cargo-target ] && [ "$$req" != 1 ]; then echo "make clean: $$f is a shared cargo-target, not a request folder's; nothing removed" >&2; exit 2; fi; \
 	  if [ -L "$$f" ]; then echo "make clean: $$f is a symlink; nothing removed" >&2; exit 2; fi; \
 	  [ -d "$$f" ] || continue; \
 	  p="$$(cd "$$f" && pwd -P)" || exit 2; \
 	  case "$$p" in "$$c/$$r"|"$$c/$$r/"*) ;; *) echo "make clean: $$f resolves to $$p, not this checkout's $$r folder; nothing removed" >&2; exit 2;; esac; \
 	done; \
-	for f in "$$t" "$$a"; do \
+	for pair in "$$@"; do \
+	  f="$${pair%%|*}"; \
 	  [ -d "$$f" ] || continue; \
 	  $(CARGO) clean --manifest-path "$(CURDIR)/Cargo.toml" --target-dir "$$f" || exit 1; \
 	done
