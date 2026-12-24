@@ -5,6 +5,7 @@ use super::*;
 use serde_json::Value;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::{Command, Output};
 use std::thread;
@@ -49,7 +50,28 @@ impl Measured {
     }
 
     fn waited(&self) -> bool {
-        self.count("status") > 1
+        self.count("checkpoint") > 1 || self.count("status") > 1
+    }
+
+    fn catch_up_order(&self) -> (bool, bool, bool) {
+        let (mut recommended, mut index_after, mut indexed, mut sync_after_index) = (false, true, false, false);
+        for line in self.calls.lines() {
+            if let Some(file) = line.strip_prefix("answered status ") {
+                recommended |= fs::read_to_string(file).ok()
+                    .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+                    .is_some_and(|v| v["index"]["reindexRecommended"].as_bool() == Some(true));
+            } else {
+                match line.split(' ').next() {
+                    Some("index") => {
+                        index_after &= recommended;
+                        indexed = true;
+                    }
+                    Some("sync") => sync_after_index |= indexed,
+                    _ => {}
+                }
+            }
+        }
+        (recommended, index_after, sync_after_index)
     }
 
     fn looped(&self) -> bool {
@@ -68,7 +90,7 @@ impl Measured {
         self.said.contains("unknown schema") || self.said.contains("store not ready")
     }
 
-    fn record(&self, case: &str, path: &str, spec: &[(&str, Option<bool>)]) -> String {
+    fn record(&self, case: &str, path: &str, spec: &[(&str, Option<bool>, &str)]) -> String {
         let mut t = String::new();
         let _ = writeln!(t, "case: {case}\npath: {path}\ngit ls-files -t: {}", self.tracked);
         let _ = writeln!(t, "ting daemon (scratch):\n{}", self.daemon.trim());
@@ -89,21 +111,18 @@ impl Measured {
         let _ = writeln!(t, "ting fresh after jin exited: {}", self.fresh_after());
         let _ = writeln!(t, "ting index missing: {}\njin store schema: {}", self.missing_index(), self.store_schema());
         let _ = writeln!(t, "jin said:\n{}", self.said.trim());
-        if spec.iter().any(|(_, met)| met.is_none()) {
-            let _ = writeln!(t, "Ting did not name the path; the catch-up and ting-not-ready marks were not checked");
-        }
-        for (line, met) in spec {
+        for (line, met, reason) in spec {
             let result = match met {
-                Some(true) => "met",
-                Some(false) => "broken",
-                None => "not checked: Ting did not name the path",
+                Some(true) => "met".to_string(),
+                Some(false) => "broken".to_string(),
+                None => format!("not checked: {reason}"),
             };
             let _ = writeln!(t, "SPEC {line}: {result}");
         }
         let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/fixtures/m18-t3");
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(format!("{case}.txt")), &t).unwrap();
-        eprintln!("{t}");
+        let _ = std::io::stdout().write_all(format!("{t}\n").as_bytes());
         t
     }
 }
@@ -166,26 +185,45 @@ fn sample_with(path: &str) -> Repo {
 }
 
 fn stale_case(case: &str, path: &str, tracked: &str, m: &Measured) {
-    let refused = m.exit == Some(4) && m.said.contains("Ting not ready, nothing run") && m.said.contains("Ting's index is stale");
+    let nothing_run = m.report.as_ref().is_some_and(|r| r["fault"]["reason"] == "ting-not-ready" && r["ran"] == 0);
+    let refused = m.exit == Some(4) && m.said.contains("Ting not ready, nothing run") && nothing_run && !m.widened();
     let (sync, index) = (m.count("sync"), m.count("index"));
-    let recommended = serde_json::from_str::<Value>(&m.status_before.stdout)
-        .is_ok_and(|v| v["index"]["reindexRecommended"].as_bool() == Some(true));
-    let one_catch_up = if recommended { index == 1 && sync <= 1 } else { sync == 1 && index == 0 };
+    let named = m.named(path);
+    let (recommended, index_after, sync_after_index) = m.catch_up_order();
+    let one_catch_up = if recommended {
+        index == 1 && sync <= 1 && index_after && !sync_after_index
+    } else {
+        sync == 1 && index == 0
+    };
     let ended_per_spec = (refused && m.waited()) || (m.exit == Some(0) && one_catch_up && m.fresh_after());
     let bounded = !m.looped();
     let not_widened = !m.widened();
-    let kept_apart = !m.missing_index() && !m.store_schema();
+    let unnamed = "Ting did not name the path";
     let record = m.record(case, path, &[
-        ("7.7 l.748-754 asks Ting once to catch up (one ccting sync; one ccting index only when Ting recommends a full reindex, read from the status before Jin ran)", m.named(path).then_some(one_catch_up)),
-        ("7.7 l.758-760, 774, 782-783, 799 stale after the wait is ting-not-ready exit 4, never a stop on the first answer", m.named(path).then_some(ended_per_spec)),
-        ("7.7 l.767-769 and wait table l.1682 one wait of at most 300 s: checked only as jin elapsed within 300 s plus 30 s process allowance, the wait itself not timed", Some(bounded)),
-        ("7.8 l.838-842 never widens", Some(not_widened)),
-        ("7.7 l.795-797 kept apart from a missing index; 7.8 l.846-848 from the store", Some(kept_apart)),
+        ("7.7 l.748-754: one ccting sync and no ccting index, when no status answer Jin received recommended a full reindex",
+            (named && !recommended).then_some(one_catch_up),
+            if named { "a status answer recommended a full reindex" } else { unnamed }),
+        ("7.7 l.750-752, 755-758: one ccting index, after the status answer that recommended it, and at most one ccting sync",
+            (named && recommended).then_some(one_catch_up),
+            if named { "no status answer Jin received recommended a full reindex" } else { unnamed }),
+        ("7.7 l.750-752, 755: no ccting sync started after the ccting index, which takes the place of any further catching up (a sync already started stands)",
+            (named && index > 0).then_some(!sync_after_index),
+            if named { "Jin asked no ccting index" } else { unnamed }),
+        ("7.7 l.759-761 not yet, never a stop on the first answer; l.772-808 Ting not ready after the wait, by status or checkpoint, for whatever Ting last said (l.772-779); l.810 the stop Ting not ready, nothing run, exit 4, the fault ting-not-ready with no test run and no wider run; or fresh after one catch-up",
+            named.then_some(ended_per_spec), unnamed),
+        ("7.7 l.768-770 and bounds row l.1702 one wait of at most 300 s: checked only as jin elapsed within 300 s plus 30 s process allowance, the wait itself not timed", Some(bounded), ""),
+        ("7.8 l.849-852 never widens", Some(not_widened), ""),
+        ("7.8 l.849-850, 857-859 kept apart from the store", Some(!m.store_schema()), ""),
     ]);
     assert_eq!(m.tracked, tracked, "premise: git ls-files -t {path}\n{record}");
-    if m.named(path) {
-        assert!(one_catch_up, "Ting named {path} stale and Jin did not catch it up once (SPEC 7.7 l.748-754)\n{record}");
-        assert!(ended_per_spec, "Ting named {path} stale and Jin neither refused after the wait with ting-not-ready exit 4 nor ended fresh after one catch-up (SPEC 7.7 l.758-760, 799)\n{record}");
+    if named {
+        let side = if recommended {
+            "a status answer recommended a full reindex, and Jin did not ask one ccting index after it with at most one ccting sync, none started after the index"
+        } else {
+            "no status answer recommended a full reindex, and Jin did not ask one ccting sync and no ccting index"
+        };
+        assert!(one_catch_up, "Ting named {path} stale and {side} (SPEC 7.7 l.748-758)\n{record}");
+        assert!(ended_per_spec, "Ting named {path} stale and Jin neither stopped after the wait with Ting not ready, nothing run, exit 4, nor ended fresh after one catch-up (SPEC 7.7 l.759-761, 772-808, 810)\n{record}");
     }
 }
 
@@ -212,16 +250,23 @@ fn m18_t3_c_a_path_outside_the_sparse_cone() {
     repo.git(&["sparse-checkout", "set", "--cone", "suite"]);
     let m = measure(&repo, path);
     let left_out = m.tracked == format!("S {path}");
-    let passed_over = m.exit == Some(0) && !m.said.contains("Ting's index is stale");
+    let apart_from_store = !m.store_schema();
+    let went_on = m.exit == Some(0) && m.report.as_ref().is_some_and(|r| r["fault"].is_null());
+    let passed_over = went_on && !m.said.contains("Ting not ready") && !m.said.contains("Ting's index is stale");
     let no_catch_up = m.count("sync") == 0 && m.count("index") == 0;
     let not_widened = !m.widened();
-    let kept_apart = !m.missing_index() && !m.store_schema();
+    let named = m.named(path);
+    let unnamed = "Ting did not name the path";
     let record = m.record("c-sparse", path, &[
-        ("4.9 l.294 left out (git ls-files -t marks it S)", Some(left_out)),
-        ("4.9 l.304-308 and 7.7 l.809-813 passed over, the run goes on", Some(passed_over)),
-        ("4.9 l.305 and 7.7 l.809-810 no catch-up asked for it", Some(no_catch_up)),
-        ("7.8 l.838-842 never widens", Some(not_widened)),
-        ("7.7 l.795-797 kept apart from a missing index; 7.8 l.846-848 from the store", Some(kept_apart)),
+        ("4.9 l.294 left out (git ls-files -t marks it S)", Some(left_out), ""),
+        ("4.9 l.304-308 and 7.7 l.820-826 passed over, the run goes on", named.then_some(passed_over), unnamed),
+        ("4.9 l.304-305 and 7.7 l.820-821 no catch-up asked for it", named.then_some(no_catch_up), unnamed),
+        ("7.8 l.849-852 never widens", Some(not_widened), ""),
+        ("7.8 l.849-850, 857-859 kept apart from the store", Some(apart_from_store), ""),
     ]);
     assert!(left_out, "premise: git marks {path} left out\n{record}");
+    if named {
+        assert!(passed_over, "Ting named the left-out {path} and Jin did not pass it over and go on (SPEC 4.9 l.304-308, 7.7 l.820-826)\n{record}");
+        assert!(no_catch_up, "Ting named the left-out {path} and Jin asked Ting to catch up for it (SPEC 4.9 l.304-305, 7.7 l.820-821)\n{record}");
+    }
 }
