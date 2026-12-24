@@ -463,7 +463,18 @@ The reason changes no outcome. [Bob, answer]
 
 4.25 A path Jin may not read is unreadable, never absent. A file whose bytes Jin may not read, or a path in a folder
 Jin may not search, has a state of its own: unreadable. A permission problem is never a removal, and Jin never reports
-it as one.
+it as one. A path that is a FIFO, a socket or a device is unreadable too, wherever Jin meets it (tracked, declared
+`outside`, or reached through a link): Jin looks at what kind of path it is, which never waits, and never opens it,
+since reading one can wait forever. A path that turns into such a kind, or out of it, has changed.
+
+A path is absent only when the system says nothing can be there: the path is not found, or a path above it is not a
+folder. Every other error Jin meets reading a path makes it unreadable: a link loop, a name too long for the system,
+an input or output error, and any error not named here.
+
+A worktree whose top folder Jin cannot resolve to its real path is one Jin cannot read. Jin could not tell which
+reads are the worktree's, and a read it cannot place would be dropped without a word. The call stops with the tool
+fault `worktree-unresolved` (rule 13.1). A verb meets this only at first need, where it sets up the rows source and
+before any test launches (rule 15.2), so a verb that never matches reads never meets it.
 
 - **It is never the same between calls.** Jin cannot show that what it cannot read is unchanged, so an unreadable
   state never compares the same, not even to an earlier unreadable state. A result, a receipt or a listing that
@@ -741,6 +752,9 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   so one wait holds at most one sync, then one index. Still recommended after the index is Ting not ready. Why: that flag
   covers a framework gained or an older extraction, after which Ting can miss edges into files it has not read again,
   so its reach can come back narrower.
+- **A later question that says stale.** A call catches Ting up at most once. When the start needed no catching up,
+  a later question of the run that says files are stale or pending gets that one sync, then is asked again, inside
+  the same one wait. When the call has already caught Ting up, that answer is Ting not ready (below).
 - **Not yet.** While Ting is still building or queued, has changes pending or files needing reindexing, says it did
   not read a part in time, or cannot yet tell, `prove` asks again. Each is not yet: never a stop on the first answer,
   and never idle.
@@ -767,8 +781,8 @@ Ting is not ready for this run when, after that wait:
   that changes which tests are picked, such as `testLevels` or `uncertainTests`, named there makes Ting not ready;
 - it counts files needing reindexing above zero. That is Ting saying its index is stale, whatever else it recommends,
   unless it names each such file and each is one a sparse folder leaves out (below);
-- a later question of the run fails, says one of those things, answers in plain text where Jin asked for JSON, or
-  gets no answer within 60 seconds;
+- a later question of the run fails, says one of those things (after the one catch-up a call may give it, above),
+  answers in plain text where Jin asked for JSON, or gets no answer within 60 seconds;
 - a later answer Ting cuts short cannot be made whole, except a placement question's (below). Jin asks it again, split by folder (each child folder asked on its
   own), once and one level deep, in Jin's Ting adapter; what still comes back cut short from that split is
   final, and nothing asks it again, nor splits it further; one still cut short for a single file, or not whole within the later questions'
@@ -920,12 +934,14 @@ bytes are one input, under the name reached through the fewest links, then the s
 folder once per call, and again after a build it runs in the call, and every result that carries the folder uses the
 latest walk, never one of its own. Whether a name changed while a run ran (rule 12.2) is seen by looking at the
 folder again when the run ends and comparing it with that walk. A path under it that Jin may not read
-is unreadable (rule 4.25), a declared folder included. So is a path whose name is not valid UTF-8: Jin cannot record
-that name exactly, so it cannot show that it is unchanged. Its name is shown with the invalid bytes escaped, for the
-reader only, so two such names are never shown alike, and the shown form never stands for it in what a result carries
-or in what Jin uses to tell two paths apart: those use its bytes. A file under a declared folder is named by its path under that folder, also when it is
+is unreadable (rule 4.25), a declared folder included. So is a path whose name is not valid UTF-8: such names are
+rare, and no result that rests on one answers at a later call. Jin writes every path's name one to one with its
+bytes: each byte that is not part of a valid UTF-8 sequence as `\x` and two lowercase hex digits (`\xff`), each
+backslash in the name as two backslashes, and everything else as it is. That one form is what the output shows and
+what a result carries, so two names are never shown or kept alike, and it reads back to the exact bytes, which are
+what Jin uses to tell two paths apart. A file under a declared folder is named by its path under that folder, also when it is
 reached through a linked subfolder (`ext/linkdir/x`, not where the link points). The names hold every path a reader
-can open, under each link that reaches it, but a folder is read from disk once in a walk. A link that leads back into
+can reach, an unreadable one included (rule 4.25), under each link that reaches it, but a folder is read from disk once in a walk. A link that leads back into
 a folder above it on its own path is listed by its name, with nothing under it. [answer]
 
 A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
@@ -1427,7 +1443,11 @@ the bound stopped is not an error: it is left to run, and the next call runs it 
 exits 5 with the same command to repeat. `--within` is allowed with `--full`. [r49, r61, r88]
 
 What the bound stopped is never a fault: a listing, a build or a call to Ting or git that the bound ended, or that
-ended at a deadline the bound cut short, is counted as work left, as rule 10.10 counts what a stop ended. A tool fault
+ended at a deadline the bound cut short, is counted as work left, as rule 10.10 counts what a stop ended. Which
+deadline ended it decides this, never whether the bound had passed by the time Jin looked: a listing or build that
+ran its whole limit, ending before the bound's end or at the same moment, is `listing-timeout` or `build-timeout`,
+and only one whose own limit would have ended strictly after the bound's end was cut short by the bound (rule 10.6).
+A tool fault
 the call met that the bound did not cause (a tool that is not installed, a git call that failed on its own) still
 outranks exit 5 (rule 9.1), whether it came before the bound passed or after: repeating the same command would meet
 it again, so exit 5's promise does not hold. [answer]
@@ -1437,7 +1457,9 @@ while another file that can run and fits is waiting. A test with no stored durat
 30 seconds for it.
 
 When no such file fits, the first launch of the call is still made if time remains. Otherwise work is left for the
-next call (rules 9.1, 10.3 and 10.5).
+next call (rules 9.1, 10.3 and 10.5). A launch is the start of a test process. A build is none, its kept answer
+included: a file whose build failed launched nothing, counts no run started, and leaves the first launch to the next
+file, while its root ends as rule 11.6 says.
 
 Every run, picked or wide (rule 7.8), launches the tests of the change in hand first. First the zones that hold a
 changed file (every zone, when a shared zone holds one, rule 2.10), in `jin.toml` order, and within each zone the
@@ -1576,6 +1598,10 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
 
 - **What it ends.** Every run in progress (a test run, a listing, a build, a call to Ting or git), with every process
   each one started, as for a test Jin stops. It launches nothing more.
+- **What Ting runs on its own.** A process a call to Ting detaches to run on its own, out of the call's own process
+  tree, is Ting's and not the call's: Ting keeps one server for each of its state folders, shared by every Ting client
+  and ending itself when idle. Jin never ends it, on a stop as when the call ends on its own (rule 10.12), and never
+  names it as left running. What is still in the call's own tree at the stop is ended as above. [answer]
 - **What it keeps.** What finished is saved (rule 12.2), and no receipt is written from a run it stopped. A test it
   stopped is not an error: it is left to run, and the next call runs it again (rule 10.3).
 - **How it ends.** It says it was told to stop and how many runs it ended, and exits 5, as a call `--within` stopped:
@@ -2126,14 +2152,38 @@ stored against another. Its tests are left to run, and the next call runs them a
 changed. The call exits 5 (rule 9.1). A failure the run reported is still kept (rule 4.21). A change to a file's
 mode or attributes during the run is a change too. A report of a write that reaches Jin after the run started, but
 that the file's change time dates before the start, is a write made before the run, not a change during it. Jin
-dates it by the change time, which no tool sets back, and allows a margin for a system that stamps times coarsely;
-a file with no change time, or one that is gone, counts as changed. A file passed over is
+dates it by the change time, which no tool sets back, and allows a margin for a system that stamps times coarsely:
+a change dated at most 100 ms before the start, or at most 2 seconds for a time stamped in whole seconds, counts
+as made during the run. A file with no change time, or one that is gone, counts as changed. On a system that gives no
+change time, such as Windows, the look at the end of a run dates a file by when it was last modified and also
+compares its bytes, read afresh, with the bytes Jin recorded for it before the run: the file has changed when it was
+modified at or after the start (as the margin allows), when its bytes differ, or when it cannot be dated or read.
+The date alone would miss a tool that sets that time back, and the bytes alone would miss a file changed and put back
+while the run read it. A file passed over is
 not one the run read here: a lock or toolchain file git tracks is a pinned tool version (rule 11.8), so an edit to it
 while the run runs is no change, as an edit to it between calls is none (rule 4.16).
 
 A file the build tool made and writes again with the same bytes, in a build Jin ran for this run, and that nothing
 else wrote, has not changed: Cargo on macOS copies each build script's program afresh on every call. A write by
-anything else, or with other bytes, is a change, and Jin looks for those first. [answer]
+anything else, or with other bytes or another mode, is a change, and Jin looks for those first. The same bytes and
+mode are those Jin recorded for that file before the run started; with no such record, or one that cannot be compared
+(an unreadable state, rule 4.25), the file has changed. Which files the build writes, Jin takes from the last
+build of the same unit that it traced. It keeps that list whether or not that build's run was kept, and reads each
+file's bytes and mode from disk before the start. A file no earlier build wrote has no record, so a unit's first build
+costs one more call and never a loop.
+
+Jin knows what wrote the file by a record it takes right after each build it ran: the change time and identity of
+each file the build wrote. Later, the file counts as the build's only while both still match that record exactly.
+- **No margin.** This compares a stamp with itself, not a time with a clock.
+- **Whole-second stamps.** Where times are stamped in whole seconds, Jin takes the record only once the clock is more
+  than 2 seconds past the stamp, so a later write cannot share it. It reads the stamp and identity at the build's end
+  and again when it takes the record; if they differ, the file has changed.
+- **No change time.** On a system that gives none, such as Windows, the record holds the modified time, and the bytes
+  are compared afresh as above.
+- **Identity on each system Jin runs on.** On Windows the identity is the volume and the file's index on it.
+- **The limit.** Jin takes the file as the build left it when the build ended. A write by anything else during that
+  build, or within the same stamp tick right after it, that leaves the bytes and mode the build wrote is not seen. A
+  write by a process of the run is seen from the trace, and every later write is seen. [answer]
 
 A result kept from a killed or stopped run is saved exactly as one from a run that ended. No receipt is written from
 a run Jin stopped (rule 10.10). A long run holds little in memory. [r51, r88, Bob]
@@ -2427,7 +2477,7 @@ The tool faults, by their reason word:
 | `bad-config` | A `jin.toml` Jin cannot accept: not TOML, a table or key rule 2.8 does not name, or a value of the wrong form; the output names the file, the table and key, and what is wrong | That line fixed, then the same command | 2.8 |
 | `tool-missing` | A runner's test tool that is not installed | The tool installed, then the same command | 11.6 |
 | `no-package` | A Swift root with no `Package.swift` at it, or a Cargo root with no package at it and none inside it that its workspace lists | The package's manifest added at the root, or the root taken out of the runner's `roots` in `jin.toml` | 11.7 |
-| `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); a build or listing that starts and fails is not this (rule 11.6); the output names the tool and the command | That command run by hand until it answers, then the same command | 11.1 |
+| `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); or a test process that could not start after the permit said yes, such as a test program Jin could not copy to run (rule 15.3); a build or listing that starts and fails is not this (rule 11.6); the output names the tool or test program and the command | That command run by hand until it answers, then the same command | 11.1 |
 | `build-timeout` | A build past its deadline | A longer `[limits] build` | 10.13 |
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
 | `record-timeout` | Jin did not record a test run within its deadline | The same command; the cause is Jin's, report it | 10.13 |
@@ -2451,6 +2501,7 @@ The tool faults, by their reason word:
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
 | `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet --end-of-options <rev>^{commit}` exits 1, printing nothing; so a revision that starts with `-` is asked as a revision, never read as an option), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
 | `no-home` | A declared `outside` path starting `~/` when Jin was started with no home folder (`HOME` unset, empty, or not an absolute path), on a verb that needs the declared `outside` paths; the output names the entry | `HOME` set to your home folder, or the path written as an absolute path, then the same command | 8.4 |
+| `worktree-unresolved` | A worktree whose top folder Jin could not resolve to its real path, on a verb that matches reads against it; the output names the folder and the error the system gave | The same command from the worktree opened by its real path | 4.25 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
@@ -2608,10 +2659,12 @@ show from the code (ADR 0064); only the promises are written here. A zone with n
 rules above.
 
 15.1 **The procedure (core) to the program (cli).** A proof hands back what the call did together with how it ended,
-on every ending, an error included: the tests it launched and stopped and the faults it met, summed over every
-attempt the proof made inside the call (a wide restart included). The program decides the bound line, work left and
-no progress (rules 10.5 and 10.10) from what the call did, never from how it ended alone, so a call that launched
-tests and then ended on an error still counts them. [answer]
+on every ending, an error included, and a call the bound or a stop cut that ends with its line (rule 10.3): the tests
+it launched and stopped, the roots whose whole listing the store took, and the faults it met, summed over every
+attempt the proof made inside the call (a wide restart included). A listing counts only once the store has taken it:
+one the store refused, a kept listing only read, and a `--plan` call count nothing. The program decides the bound
+line, work left and no progress (rules 10.5 and 10.10) from what the call did, never from how it ended alone, so a
+call that launched tests or saved a listing and then ended on an error still counts them. [answer]
 
 15.2 **The rows source (core) to the runners and the procedure.** What a result carries from declared `outside`
 folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
@@ -2626,4 +2679,19 @@ folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
   reads as not checked, never as a whole listing and never as unchanged.
 - **A declaration it cannot resolve.** Setting up the source fails, naming the entry, when a declared `outside` entry
   cannot be resolved, such as a `~/` path with no home folder (rule 8.4). The caller ends the call as the tool fault
-  that rule names. [answer]
+  that rule names. A verb sets the source up when it first needs the declared `outside` paths, so a verb that ends
+  before it needs them, such as `forget` with nothing stored, never meets this fault. [answer]
+
+15.3 **The launch permit (runners, with its guard joined by cli) to every launcher and the procedure.** One permit
+per call answers whether a test process may start now, as rules 7.8, 10.3 and 10.4 say:
+
+- **Guarded from the start.** The permit is made with the guard of rule 7.8, which says whether the store and Ting
+  checks have passed. It answers no to every look and ask until they have. No permit exists without that guard, and
+  every launcher holds this one permit.
+- **A look.** Asked only to look, as the procedure does before it prepares or builds, it says whether a run of that
+  need fits and commits nothing.
+- **An ask.** Asked by a runner right before a test process starts, after any build and any listing of the test
+  program, it checks and takes the time as one step: of asks made at once, only one can take the first launch.
+- **No after the end.** Once the bound has passed or Jin was told to stop, it answers no to every look and ask.
+- **What counts.** A yes is never given back. A run counts as started only when its test process started: a yes
+  followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). [answer]
