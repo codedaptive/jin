@@ -1388,10 +1388,10 @@ after the change, since a stored pass or failure answers only for the code it wa
 
 What `forget` refuses is judged by the test's own answer on this code, as `prove` would give it, never by one stored
 result alone: a pass and a failure, or a pass and an error, that disagree are a dispute (rule 4.1), and a dispute is
-cleared, its pass included. It judges the test against the node and level `prove` would take it at: the level its
-file declares (rule 7.2), and for a listed test with no file, the placement answer (rule 7.5). A placement Ting
-cannot give, because it is not ready or its answer is cut short, leaves a test Jin cannot place (rule 7.7), judged as
-rule 7.5 judges one; `forget` neither waits for Ting nor ends as a tool fault. When the test's answer is not a pass
+cleared, its pass included. It judges the test against the node and level `prove` would take it at, from the level
+its file declares (rule 7.2). It asks Ting nothing (rule 7.7), so a listed test with no file is one Jin cannot place,
+judged as rule 7.5 judges one, by its test target as a whole. A default base git cannot give is the tool fault `git`
+(rule 13.1), as in `prove`. When the test's answer is not a pass
 or a plain failure, `forget` clears every error and dispute stored for the test, on whatever code it was recorded,
 so the next `prove` decides afresh wherever it runs. Clearing one `prove` would not have used costs only a rerun.
 When none is stored, there is nothing to clear: `forget` says so, changes nothing and exits 0, so it is safe to
