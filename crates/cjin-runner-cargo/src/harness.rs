@@ -73,7 +73,7 @@ impl Artifacts {
                     exclusive.insert(case.id.clone());
                 }
             }
-            let dir = super::snapshot::resolved(&build.target_dir);
+            let dir = cjin_runner::resolved(&build.target_dir);
             if self.locks.get(&dir).is_some_and(Option::is_some) {
                 continue;
             }
@@ -101,7 +101,7 @@ impl Artifacts {
         }
         let binary = build.binary(root, kind, target)?;
         let missing = || Self::build_output_missing(binary, &build.target_dir);
-        if !self.files.contains_key(&super::snapshot::resolved(binary)) {
+        if !self.files.contains_key(&cjin_runner::resolved(binary)) {
             return Err(missing());
         }
         self.stage(runner, build, binary)?;

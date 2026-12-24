@@ -73,8 +73,6 @@ pub(super) fn archives(output: &str, trace: Option<&cjin_tracer::Traced>) -> Res
     Ok(text)
 }
 
-/// An rmeta names the matching archive. A host macro has no rmeta, so use
-/// Cargo's own accesses to its hashed dylib, never a directory scan.
 fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Traced>)
     -> Result<Option<(&'a Path, std::path::PathBuf)>, String> {
     let Some(files) = message["filenames"].as_array() else { return Ok(None) };
@@ -89,11 +87,11 @@ fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Tra
     let Some(published) = find(std::env::consts::DLL_SUFFIX) else { return Ok(None) };
     let Some(dir) = published.parent().filter(|p| p.ends_with("debug")) else { return Ok(None) };
     let stem = published.file_stem().and_then(|s| s.to_str()).ok_or("invalid macro name")?;
-    let dir = super::snapshot::resolved(dir);
+    let dir = cjin_runner::resolved(dir);
     let mut candidates = std::collections::BTreeSet::new();
     for process in trace.processes.values().filter(|p| p.image.file_stem().is_some_and(|s| s == "cargo")) {
         for path in process.paths.keys().filter(|p| p.extension() == published.extension()) {
-            let path = super::snapshot::resolved(path);
+            let path = cjin_runner::resolved(path);
             let Some(hash) = path.file_stem().and_then(|s| s.to_str())
                 .and_then(|s| super::compilation::suffix(s, stem)) else { continue };
             let Ok(relative) = path.strip_prefix(&dir) else { continue };

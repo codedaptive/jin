@@ -12,6 +12,9 @@ cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-tracer = { path = "../cjin-tracer" }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [dev-dependencies]
 cjin-evaluator = { path = "../cjin-evaluator" }
 tempfile = "3"

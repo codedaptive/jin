@@ -1,4 +1,5 @@
-use super::{compilation::Compilation, snapshot::resolved};
+use super::compilation::Compilation;
+use cjin_runner::resolved;
 use cjin_tracer::Process;
 
 pub(super) fn owner(units: &[Compilation], process: &Process) -> Option<usize> {

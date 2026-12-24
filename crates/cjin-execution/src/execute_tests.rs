@@ -62,7 +62,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
     let command = Command {
         program: "suite".into(), cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
-        untracked: Vec::new(),
+        untracked: Vec::new(), rewrites: None,
     };
     let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
         Ok(run) => run.why,
@@ -85,7 +85,7 @@ fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
     let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
     let command = Command {
         program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-        rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+        rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
     };
     execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}).map_err(|r| r.error).unwrap();
     let marker: Vec<_> = tracer.calls.lock().unwrap()[0].env.iter()
@@ -120,7 +120,7 @@ fn execute_carries_and_inherits_caller_env() {
             let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
             let command = Command {
                 program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
                 .map_err(|refused| refused.error).unwrap();
@@ -169,7 +169,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         let command = Command {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
-            untracked: Vec::new(),
+            untracked: Vec::new(), rewrites: None,
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) if pending => {
@@ -182,6 +182,81 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         }
     }
     assert!(mismatches.is_empty(), "{mismatches:?}");
+}
+
+#[test]
+fn execute_accepts_only_unchanged_build_rewrites() {
+    const NAME: &str = "target/debug/build/x/build-script-build";
+    let top = Path::new(if cfg!(windows) { "C:\\repo" } else { "/repo" });
+    let at = |secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+    let started = at(10);
+    let record = crate::Written { changed: at(12), identity: (1, 7), size: 5, mode: 0o644 };
+    let mut failed = Vec::new();
+    for (label, event, writer, hash, made, taken, current, accepted) in [
+        ("build's own write", false, "none", "fixed", true, 5, Some(record), true),
+        ("event", true, "none", "fixed", true, 5, Some(record), true),
+        ("mode changed from before the run", false, "none", "fixed", true, 5, Some(record), false),
+        ("no before-run mode", false, "none", "fixed", true, 5, Some(record), false),
+        ("write after the record", false, "none", "fixed", true, 5, Some(crate::Written { changed: at(14), ..record }), false),
+        ("identity changed", false, "none", "fixed", true, 5, Some(crate::Written { identity: (1, 8), ..record }), false),
+        ("size changed", false, "none", "fixed", true, 5, Some(crate::Written { size: 6, ..record }), false),
+        ("mode changed", false, "none", "fixed", true, 5, Some(crate::Written { mode: 0o600, ..record }), false),
+        ("other writer", false, "process", "fixed", true, 5, Some(record), false),
+        ("other flat writer", false, "flat", "fixed", true, 5, Some(record), false),
+        ("different bytes", false, "none", "other", true, 5, Some(record), false),
+        ("not made by build", false, "none", "fixed", false, 5, Some(record), false),
+        ("record not before start", false, "none", "fixed", true, 10, Some(record), false),
+        ("file gone now", false, "none", "fixed", true, 5, None, false),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let path = top.join(NAME);
+            let source = Source {
+                top: top.into(), reads: vec![Row::new(WT, NAME, "fixed")],
+                changed: [NAME.to_owned()].into(), ..Default::default()
+            };
+            let processes = if writer == "process" {
+                [(1, cjin_tracer::Process { writes: [path.clone()].into(), ..Default::default() })].into()
+            } else { BTreeMap::new() };
+            let writes = if writer == "flat" { [path.clone()].into() } else { BTreeSet::new() };
+            let tracer = Fake::new([Traced {
+                code: Some(0), output: "1 passed in 0.01s".into(), processes, writes, ..Default::default()
+            }]);
+            let events = |_| (if event { [NAME.to_owned()].into() } else { BTreeSet::new() }, false);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+                state: top, tracer: &tracer, tools: None, events: Some(&events),
+            };
+            let case = TestCase {
+                id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+            };
+            let command = Command {
+                program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+                graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+                rewrites: Some(crate::Rewrites {
+                    before: cjin_rows::BeforeRun::new(&[Row::new(WT, NAME, hash)], at(taken)),
+                    modes: match label {
+                        "mode changed from before the run" => [(NAME.to_owned(), 0o600)].into(),
+                        "no before-run mode" => BTreeMap::new(),
+                        _ => [(NAME.to_owned(), record.mode)].into(),
+                    },
+                    made: if made { [(path, record)].into() } else { BTreeMap::new() },
+                    stamp: Box::new(move |_| current),
+                }),
+            };
+            let result = execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
+            match result {
+                Ok(_) if accepted => {}
+                Err(refused) if !accepted => match refused.error {
+                    RunError::Pending { message, .. } => assert!(message.contains(NAME), "{label}: {message}"),
+                    error => panic!("{label}: {error:?}"),
+                },
+                Ok(_) => panic!("{label}: expected refusal"),
+                Err(refused) => panic!("{label}: {:?}", refused.error),
+            }
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 fn classify_run(
@@ -206,7 +281,7 @@ fn classify_run(
     let command = Command {
         program: "python".into(), cases, args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
-        untracked: Vec::new(),
+        untracked: Vec::new(), rewrites: None,
     };
     let notes = std::cell::RefCell::new(Vec::new());
     let faults = std::cell::RefCell::new(Vec::new());
@@ -267,7 +342,7 @@ fn execute_keeps_results_without_a_trace() {
         };
         let command = Command {
             program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
         };
         let protected = RefCell::new(Vec::new());
         let faulted = RefCell::new(Vec::new());

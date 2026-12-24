@@ -43,7 +43,7 @@ impl Compilation {
             let name = package["name"].as_str().ok_or("missing package name")?;
             let image = message["executable"].as_str().or_else(|| message["filenames"][0].as_str())
                 .ok_or("missing Cargo artifact")?;
-            let image = super::snapshot::resolved(Path::new(image));
+            let image = cjin_runner::resolved(Path::new(image));
             let hash = match std::fs::read(&image) {
                 Ok(bytes) => blob_id(&bytes),
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound && message["executable"].is_string() => continue,

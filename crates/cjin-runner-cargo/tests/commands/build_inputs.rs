@@ -38,10 +38,11 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     build.output.push_str(&format!("\n{message}\n{out}\n{foreign}"));
     let real = image.canonicalize().unwrap();
     build.processes.insert(1, Process {
-        image: "rustc".into(), paths: [(real.with_extension("d"), WT)].into(), parent: 0,
+        image: "rustc".into(), paths: [(real.with_extension("d"), WT)].into(), parent: 0, ..Default::default()
     });
     build.processes.insert(2, Process {
         image: real, paths: [(top.join("script-input"), WT), (target.join(read), WT)].into(), parent: 0,
+        ..Default::default()
     });
     if read == "debug/the-program" {
         build.processes.insert(3, Process { image: target.join(read), parent: 2, ..Default::default() });

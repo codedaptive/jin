@@ -1,4 +1,5 @@
-use super::{compilation::Compilation, snapshot::resolved};
+use super::compilation::Compilation;
+use cjin_runner::resolved;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

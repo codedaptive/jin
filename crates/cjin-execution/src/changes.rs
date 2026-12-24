@@ -11,6 +11,7 @@ pub(super) fn edited(
     outputs: &BTreeSet<String>,
     run: &cjin_tracer::Traced,
     started: SystemTime,
+    rewrites: Option<&crate::Rewrites>,
 ) -> Option<String> {
     let (mut events, lost) = ctx.events.map(|since| since(started)).unwrap_or_default();
     if lost {
@@ -43,6 +44,9 @@ pub(super) fn edited(
                 return None;
             }
             WT | STAT | LIST => {
+                if row.kind == WT && unchanged_rewrite(ctx, rewrites, row, run, started) {
+                    return None;
+                }
                 if events.contains(&row.name) || row.kind == LIST && events.iter().any(|event| parent(event) == row.name) {
                     return Some(row.name.clone());
                 }
@@ -56,7 +60,25 @@ pub(super) fn edited(
     })
 }
 
-/// Match a whole path component so that similar package names still count.
+fn unchanged_rewrite(
+    ctx: &Execution<'_>, rewrites: Option<&crate::Rewrites>, row: &Row, run: &cjin_tracer::Traced, started: SystemTime,
+) -> bool {
+    let Some(rewrites) = rewrites.filter(|rewrites| !rewrites.made.is_empty()) else { return false };
+    let path = ctx.evaluator.top().join(&row.name);
+    let real = cjin_runner::resolved(&path);
+    let Some((found, record)) = rewrites.made.get_key_value(&path).or_else(|| rewrites.made.get_key_value(&real))
+    else {
+        return false;
+    };
+    let Some(current) = (rewrites.stamp)(found.as_path()).filter(|current| current == record) else { return false };
+    if rewrites.modes.get(&row.name) != Some(&current.mode) {
+        return false;
+    }
+    let others = run.processes.values().flat_map(|process| &process.writes).chain(&run.writes)
+        .any(|write| *write == path || cjin_runner::resolved(write) == real);
+    crate::same_bytes(rewrites.before.recorded(&row.name, started), &ctx.evaluator.now(WT, &row.name).hash, others)
+}
+
 fn cache_parent(name: &str) -> Option<&str> {
     let cache = std::path::Path::new(name).ancestors().find(|p| p.ends_with(cjin_tree::BYTECODE_CACHE))?;
     Some(parent(cache.to_str()?))

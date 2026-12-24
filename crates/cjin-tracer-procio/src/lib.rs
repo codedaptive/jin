@@ -145,6 +145,7 @@ impl Tracer for Procio {
             writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
             kinds: kinds::kinds(run.kinds),
             processes: run.processes.into_iter().map(|(pid, p)| (pid, cjin_tracer::Process {
+                writes: p.paths.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
                 parent: p.parent, image: p.image, paths: kinds::kinds(p.paths),
             })).collect(),
             unseen,
