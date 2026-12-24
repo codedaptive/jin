@@ -1517,8 +1517,8 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   ends the call as `no-progress` (exit 4), with the line that says it was told to stop named before the fault lines.
   When both end a call that exits 5, the first met is the last line and the other is named before it. [answer]
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
-  not listed), before any fault lines, on exit 5 as on exit 4. When the cut left none, there is no such line. There is
-  one such line per message. It names the work left once, in at most two kinds: tests left (their names, then their
+  not listed), before any stop or fault lines, on exit 1, 4 or 5 alike. When the cut left none, there is no such
+  line, and the call ends as its finished work decides. There is one such line per message. It names the work left once, in at most two kinds: tests left (their names, then their
   count), which holds every test the bound left unfinished, including the tests of a run it kept from starting; and
   roots not listed. It counts no runs: a run is one file's test process (rule 10.4), and the tests left already name
   every test such a run holds. When no test run started, it says `0 test runs started`. How many runs started is the
@@ -1532,7 +1532,10 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 - **A bound that passes before the work starts.** When the bound passes before Jin starts the call's work, the call
   saved nothing, so it ends as `no-progress` (exit 4). Before `jin.toml` is read there is no work Jin can name, so
   there is no bound line. After it is read, the bound line names the roots the call would have walked, as roots not
-  listed. [answer]
+  listed, as far as the call knew its scope when the bound passed. With `--zone`, that is the zone's roots. Otherwise
+  it is the roots of the zones the changed files lie in, once git has named them. A zone the call would have learned
+  of only later, from Ting's reach, a declared `outside` file or a `caller_env` value (rule 6.2), is not named. Before
+  git has named the change, there is no work Jin can name either, so there is no bound line. [answer]
 
 10.6 One test has a limit of 30 seconds, or the `[limits] test` that `jin.toml` sets (rule 2.8); a file run of
 several tests has that limit for each. A test that passes its
