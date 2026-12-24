@@ -9,5 +9,7 @@ pub(crate) fn store_opened(ctx: &Context, mode: OpenMode, call: &StoreCall) -> R
     if mode == OpenMode::ReadOnly && matches!(path.try_exists(), Ok(false)) {
         return Err(OpenError::Missing(path));
     }
-    open_store(&ctx.state_folder, &ctx.repo.id, mode).map(|db| db.with_deadline(call.deadline()))
+    let opened = open_store(&ctx.state_folder, &ctx.repo.id, mode);
+    call.opened(&opened);
+    opened.map(|db| db.with_deadline(call.deadline()))
 }

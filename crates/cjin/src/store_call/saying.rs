@@ -9,6 +9,8 @@ impl StoreCall {
             refused: std::sync::Mutex::new(None),
             reason: std::sync::Mutex::new(None),
             said: AtomicBool::new(false),
+            reporting: false,
+            set_aside: std::sync::Mutex::new(None),
             say: Box::new(say),
         }
     }
