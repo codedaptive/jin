@@ -2112,8 +2112,12 @@ build starts from what an earlier build of the repository at the same base alrea
   otherwise the state folder, and the call says so once. Jin fills it from the cache below, cloned where the file
   system can clone and copied where it cannot, or leaves it empty when there is no cache.
 - **A working folder lasts one run.** When the run ends, however it ends (its tests done, a failed build, a fault or a
-  stop), Jin removes its working folder, unless it becomes the cache, below. A working folder whose run is no longer
-  alive (the process crashed or was killed) is removed by the next call of the repository that finds it.
+  stop), Jin removes its working folder. A working folder whose run is no longer alive (the process crashed or was
+  killed) is removed by the next call of the repository that finds it.
+- **A removal that fails.** When Jin cannot remove a working folder, a staged program folder, a temporary folder or a
+  cache it lets go, the call says so in one line with the path and the reason. That is feedback (rule 13.2), printed
+  with the result and in `--json` among the findings, never a tool fault: no answer rests on it, and the next call
+  that finds the folder removes it.
 - **Staged test programs.** The test programs a run stages in order to start them are kept in a folder of that run's
   own in the repository's folder of the state folder, beside the caches and never inside one, and are removed when
   the run ends, as its working folder is.
@@ -2127,10 +2131,17 @@ build starts from what an earlier build of the repository at the same base alrea
   remove it, since another folder sharing the state folder may still hold that commit; the cache leaves as the three
   most recent are kept, below. Jin learns that the commit is not here by asking git whether it exists, never from a
   failed ancestry check, so any other failure of git stays the fault `git` names.
-- **What a run may write.** A run never builds in a cache and never changes one. When its build ended without error,
-  the run was not stopped, and its base commit has no cache, Jin moves its working folder into place as that
-  commit's cache when the run ends, in place of removing it, so a cache is whole or absent. When two runs do this at
-  once, the first to move its folder into place wins, and the other removes its own. Jin keeps the three caches made
+- **What a run may write.** A run never builds in a cache and never changes one. A run places its working folder as
+  its base commit's cache, when the run ends, only when all of these hold:
+  - every build the run made ended without error, the doc tests' build included: a build that passed its limit did not
+    end without error, and may have left the folder half written;
+  - the run was not stopped, neither by a signal (rule 10.10) nor by the bound (rule 10.3), so placing a cache never
+    makes the bound overrun by more than ending what runs;
+  - its base commit has no cache.
+
+  It places a copy: it fills a temporary folder beside the caches from its working folder and renames that folder to
+  the cache in one step, so a cache is whole or absent. When two runs do this at once, the first rename wins, and the
+  other removes its own copy. The working folder then goes as every working folder does. Jin keeps the three caches made
   most recently for each workspace and package, and removes an older one when it places a new one. A run whose cache
   is removed while it clones it builds what its clone lacks.
 - **Why a receipt stays true.** Jin never takes the build tool's word that what was built elsewhere is up to date:
