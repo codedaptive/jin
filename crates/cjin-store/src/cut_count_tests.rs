@@ -12,6 +12,7 @@ fn cut_count_reads_only_the_marker_output_cut_writes() {
     for (name, text, expected) in [
         ("at boundary", marker(&head, "5", &tail), Some(5)),
         ("multibyte", marker(&wide_head, "5", &wide_tail), Some(5)),
+        ("multibyte tail one short", marker(&wide_head, "5", &"界".repeat(32_767)), None),
         ("late", marker(&"x".repeat(32_769), "5", &tail), None),
         ("no digits", marker(&head, "", &tail), None),
         ("no newline before", format!("{head}[jin: 5 characters cut]\n{tail}"), None),
