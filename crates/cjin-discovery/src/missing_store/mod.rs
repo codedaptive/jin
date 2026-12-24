@@ -1,4 +1,6 @@
 mod build_reads;
+#[cfg(test)]
+mod build_reads_tests;
 mod history;
 mod inventories;
 mod latch_kind;

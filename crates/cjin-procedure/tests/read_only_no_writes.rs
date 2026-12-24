@@ -3,7 +3,7 @@ mod stand_ins;
 
 use cjin_procedure::{Ask, World};
 use cjin_report::{Report, SlowerReason};
-use cjin_store::Receipts;
+use cjin_store::{BuildReads, Receipts};
 use stand_ins::{id, Repo};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::SeqCst;
@@ -186,6 +186,25 @@ fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
     assert!(!report.slower_paths.iter().any(|path| path.reason == SlowerReason::StoreUnusable));
     assert!(!report.text().contains("store unusable for this call"), "{}", report.text());
     assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains("store unusable for this call")));
+}
+
+#[test]
+fn counting_read_only_build_reads_contract() {
+    let memory = store_memory::Memory::default();
+    let saved = vec!["b".to_string(), "a".to_string()];
+    memory.save_build_writes("unit", &saved).unwrap();
+    cjin_store_contract::build_reads_read_only_suite(
+        &stand_ins::counting::Counting::refusing(&memory), "unit", &saved,
+    );
+}
+
+#[test]
+fn missing_store_read_only_build_reads_contract() {
+    let memory = store_memory::Memory::default();
+    let saved = vec!["b".to_string(), "a".to_string()];
+    memory.save_build_writes("unit", &saved).unwrap();
+    let refusing = stand_ins::counting::Counting::refusing(&memory);
+    cjin_store_contract::build_reads_read_only_suite(&cjin_discovery::MissingStore::new(&refusing), "unit", &saved);
 }
 
 #[test]

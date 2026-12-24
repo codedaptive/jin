@@ -65,8 +65,10 @@ impl Receipts for Counting<'_> {
 impl BuildReads for Counting<'_> {
     read!(programs(test: &str) -> BTreeSet<String>);
     read!(build_reads(unit: &str, artifact: &str) -> Option<Vec<Row>>);
+    read!(build_writes(unit: &str) -> Vec<String>);
     record!(learn_program(test: &str, program: &str) -> ());
     record!(save_build_reads(unit: &str, artifact: &str, rows: &[Row]) -> ());
+    record!(save_build_writes(unit: &str, files: &[String]) -> ());
 }
 
 impl Observations for Counting<'_> {
