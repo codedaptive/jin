@@ -2326,10 +2326,11 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 - **A store set aside.** Some stores Jin could only use by changing their records: a store of schema 2 to 4, and any
   store that reaches this Jin's schema only through a step that rewrites or deletes records. The whole path counts:
   a store whose next step only adds a table, a column or an index, but whose later steps rewrite or delete records,
-  is set aside too. Jin leaves such a store as it is, reads nothing from it, keeps its results in a new store beside it, and names the store set aside once, by its
-  path. Its derived records are rebuilt as work happens. Its disputes, failures and errors, findings and reasons stay
-  in it unchanged and are no longer read. The one change Jin makes to such a store is rule 8.6's: a variable value
-  kept in it is replaced by its digest, since a store never holds the value. [creator, answer]
+  is set aside too. Jin leaves such a store unchanged except for rule 8.6's protection of secrets: a variable value
+  kept in it is replaced by its digest, since a store never holds the value, and Jin changes nothing else in it. Jin
+  reads nothing from it, keeps its results in a new store beside it, and names the store set aside once, by its path.
+  Its derived records are rebuilt as work happens. Its disputes, failures and errors, findings and reasons stay in it
+  unchanged and are no longer read. [creator, answer]
 - **One schema number means one shape** of the store on every line of Jin: a number one line has used is never given
   another shape by another. A binary's known numbers are every number its line wrote or steps from, and it checks a
   store's number against that set, never by less-than. A binary that meets a number it does not know writes nothing
