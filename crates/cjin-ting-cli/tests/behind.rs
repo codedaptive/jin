@@ -58,9 +58,8 @@ fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
     let late = ting(dir.path(), "late", r#"if [ -f "$SYNCED" ]; then echo '{"pending":0,"fresh":true}'; else echo '{"pending":1,"fresh":false}'; exit 3; fi"#).with_catch_up(Duration::from_secs(60));
     assert!(late.check_fresh(&BTreeSet::new()).is_ok(), "{:?}", late.check_fresh(&BTreeSet::new()));
     assert!(dir.path().join("late.synced").is_file(), "Jin did not ask Ting to catch up");
-    let behind = ting(dir.path(), "behind", r#"echo '{"pending":2,"fresh":false}'; exit 3"#).with_catch_up(Duration::from_secs(5));
+    let behind = ting(dir.path(), "behind", r#"if [ -f "$SYNCED" ]; then echo '{"pending":2,"fresh":false}'; else echo '{"pending":1,"fresh":false}'; fi; exit 3"#).with_catch_up(Duration::from_secs(5));
     let refused = behind.check_fresh(&BTreeSet::new());
-    assert!(common::wait_for_file(&dir.path().join("behind.synced")), "refused without asking Ting to catch up");
     assert!(matches!(refused, Err(TingError::Other(ref why)) if why.starts_with("stale:") && why.contains("2 files pending") && why.contains("ccting sync")), "{refused:?}");
 }
 

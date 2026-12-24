@@ -5,64 +5,13 @@ use cjin_ting::Ting;
 #[cfg(unix)]
 use cjin_ting_cli::CliTing;
 #[cfg(unix)]
-use std::{env, fs, os::unix::fs::PermissionsExt, path::{Path, PathBuf}, process::Command};
-
+use std::{fs, process::Command};
 #[cfg(unix)]
-struct ScratchDaemon(PathBuf);
-
+#[path = "common/real_ccting.rs"]
+#[allow(dead_code)]
+mod real_ccting;
 #[cfg(unix)]
-impl Drop for ScratchDaemon {
-    fn drop(&mut self) {
-        let _ = Command::new(&self.0).args(["daemon", "--stop"]).output();
-    }
-}
-
-#[cfg(unix)]
-fn quoted(value: &std::ffi::OsStr) -> String {
-    format!("'{}'", value.to_str().unwrap().replace('\'', "'\\''"))
-}
-
-#[cfg(unix)]
-fn git(repo: &Path, args: &[&str]) {
-    let output = Command::new("git").current_dir(repo).args(args).output().unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-}
-
-#[cfg(unix)]
-fn toolchain_env() -> Vec<(&'static str, PathBuf)> {
-    let original_home = env::var_os("HOME").map(PathBuf::from);
-    let mut values = Vec::new();
-    for (name, built, under_home) in [
-        ("RUSTUP_HOME", option_env!("RUSTUP_HOME"), Some(".rustup")),
-        ("CARGO_HOME", option_env!("CARGO_HOME"), Some(".cargo")),
-        ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"), None),
-    ] {
-        if env::var_os(name).is_some() {
-            continue;
-        }
-        if let Some(value) = built.map(PathBuf::from).or_else(|| Some(original_home.as_ref()?.join(under_home?))) {
-            values.push((name, value));
-        }
-    }
-    values
-}
-
-#[cfg(unix)]
-fn private_ccting(temp: &Path, home: &Path, state: &Path, repo: &Path) -> (PathBuf, Command) {
-    let program = env::var_os("CJIN_CCTING").unwrap_or_else(|| "ccting".into());
-    let wrapper = temp.join("private-ccting");
-    let mut script = format!("#!/bin/sh\nexport HOME={}\nexport CCTING_STATE_DIR={}\n", quoted(home.as_os_str()), quoted(state.as_os_str()));
-    let mut init = Command::new(&program);
-    init.arg("init").arg(repo).env("HOME", home).env("CCTING_STATE_DIR", state);
-    for (name, value) in toolchain_env() {
-        script.push_str(&format!("export {name}={}\n", quoted(value.as_os_str())));
-        init.env(name, value);
-    }
-    script.push_str(&format!("exec {} \"$@\"\n", quoted(&program)));
-    fs::write(&wrapper, script).unwrap();
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
-    (wrapper, init)
-}
+use real_ccting::{git, private_ccting, ScratchDaemon};
 
 fn check_declared(found: Option<&[Declaration]>, name: &str, path: &str) -> Option<String> {
     if let Some([declaration]) = found {
@@ -126,15 +75,15 @@ fn declared_all_places_nested_tests_in_mounted_files() {
     git(&repo, &["add", "-A"]);
     git(&repo, &["commit", "-m", "fixture"]);
 
-    let (wrapper, mut init) = private_ccting(temp.path(), &home, &state, &repo);
+    let (wrapper, init) = private_ccting(temp.path(), &home, &state, &repo);
     let _daemon = ScratchDaemon(wrapper.clone());
-    let output = init.output().unwrap_or_else(|error| {
+    let (status, stderr) = init.run().unwrap_or_else(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             panic!("ccting is not installed (PATH or CJIN_CCTING)");
         }
         panic!("ccting could not index a scratch repository: {error}");
     });
-    assert!(output.status.success(), "ccting could not index a scratch repository: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(status.success(), "ccting could not index a scratch repository: {stderr}");
 
     let answer = CliTing::new(&wrapper, &repo).declared_all(
         &["x_nested_unique_name".into(), "y_nested_unique_name".into()],

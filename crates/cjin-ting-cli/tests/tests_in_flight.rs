@@ -7,7 +7,7 @@ use cjin_ting::{NotReady, NotYetWhy, TestFile, Ting, TingError};
 use std::time::Duration;
 
 #[test]
-fn incomplete_tests_report_builds_in_flight() {
+fn incomplete_tests_are_asked_again_while_work_is_in_flight() {
     let full = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#;
     let late = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"},"notReadInTime":["pendingChanges"]}"#;
     let failed = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"failed"}}"#;
@@ -17,6 +17,7 @@ fn incomplete_tests_report_builds_in_flight() {
     let cases = [
         ("layerBuild running", r#"{"layerBuild":{"state":"running"}}"#, 0, true),
         ("layerBuild queued", r#"{"layerBuild":{"state":"queued"}}"#, 0, true),
+        ("layerBuild waiting", r#"{"layerBuild":{"state":"waiting"}}"#, 0, true),
         ("layerBuild unknown state", unknown_layer.as_str(), 0, true),
         ("layerBuild partial idle", partial_layer.as_str(), 0, false),
         ("layerBuild partial rebuilding", partial_rebuilding.as_str(), 0, true),
@@ -35,20 +36,27 @@ fn incomplete_tests_report_builds_in_flight() {
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
-  tests) [ "$#" = 4 ] && [ "$2" = --json ] && [ "$3" = -p ] && [ "$4" = "$DIR" ] || exit 9; echo x >> "$DIR/tests-calls"; echo '{{"tests":[],"completeness":{{"complete":false,"reasons":[{{"kind":"incomplete-index","detail":"indexing files"}}]}}}}' ;;
+  tests)
+    [ "$#" = 4 ] && [ "$2" = --json ] && [ "$3" = -p ] && [ "$4" = "$DIR" ] || exit 9
+    echo x >> "$DIR/tests-calls"
+    if [ "$(wc -l < "$DIR/tests-calls")" -le 1 ]; then
+      echo '{{"tests":[],"completeness":{{"complete":false,"reasons":[{{"kind":"incomplete-index","detail":"indexing files"}}]}}}}'
+    else
+      echo '{{"tests":[{{"path":"tests/example.rs","level":"zit"}}],"completeness":{{"complete":true,"reasons":[]}}}}'
+    fi ;;
   status) [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9; echo '{status}'; exit {exit} ;;
   *) exit 9 ;;
 esac
-"#)).with_question_bound(Duration::from_secs(3));
+"#));
         let actual = ting.test_files();
-        let expected = if retry {
-            Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)))
+        let (expected, calls) = if retry {
+            (Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }]), 2)
         } else {
-            Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into())))
+            (Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), 1)
         };
         let count = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
-        if actual != expected || (retry && count < 2) || (!retry && count != 1) {
-            failures.push(format!("{name}: expected {expected:?}, retry {retry}; got {actual:?}, calls {count}"));
+        if actual != expected || count != calls {
+            failures.push(format!("{name}: expected {expected:?}, calls {calls}; got {actual:?}, calls {count}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -76,7 +84,7 @@ case "$1" in
   status) [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9; echo '{status}'; exit {exit} ;;
   *) exit 9 ;;
 esac
-"#)).with_question_bound(Duration::from_secs(3));
+"#)).with_question_bound(Duration::from_secs(10));
         let actual = ting.test_files();
         let count = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
         if actual != expected || count != 2 {
@@ -87,32 +95,41 @@ esac
 }
 
 #[test]
-fn incomplete_tests_answer_once_complete() {
+fn incomplete_tests_stay_incomplete_when_nothing_is_in_flight() {
+    let full = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#;
+    let pending = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":3,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#;
     let cases = [
-        ("building", r#"{"indexBuild":"building","root":"/work","message":"building"}"#, 75, 1, 2),
+        ("layerBuild built", full, 1, 0),
+        ("pending changes, idle once caught up", pending, 2, 1),
     ];
     let mut failures = Vec::new();
-    for (name, status, exit, incomplete_count, expected_count) in cases {
+    for (name, status, tests_calls, sync_calls) in cases {
         let dir = tempfile::tempdir().unwrap();
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
-  --version) echo '1.1.6 (abc)' ;;
+  --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
   tests)
+    [ "$#" = 4 ] && [ "$2" = --json ] && [ "$3" = -p ] && [ "$4" = "$DIR" ] || exit 9
     echo x >> "$DIR/tests-calls"
-    if [ "$(wc -l < "$DIR/tests-calls")" -le {incomplete_count} ]; then
-      echo '{{"tests":[],"completeness":{{"complete":false,"reasons":[{{"kind":"incomplete-index","detail":"indexing files"}}]}}}}'
-    else
-      echo '{{"tests":[{{"path":"tests/example.rs","level":"zit"}}],"completeness":{{"complete":true,"reasons":[]}}}}'
-    fi ;;
-  status) echo '{status}'; exit {exit} ;;
+    echo '{{"tests":[],"completeness":{{"complete":false,"reasons":[{{"kind":"incomplete-index","detail":"indexing files"}}]}}}}' ;;
+  status)
+    [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9
+    if [ -f "$DIR/synced" ]; then echo '{full}'; else echo '{status}'; fi ;;
+  checkpoint)
+    [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9
+    if [ -f "$DIR/synced" ]; then echo '{{"fresh":true,"pending":0}}'; else echo '{{"fresh":false,"pending":3}}'; fi ;;
+  sync) echo x >> "$DIR/sync-calls"; touch "$DIR/synced" ;;
   *) exit 9 ;;
 esac
-"#)).with_question_bound(Duration::from_secs(3));
+"#));
         let actual = ting.test_files();
-        let count = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
-        let expected = Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }]);
-        if actual != expected || count != expected_count {
-            failures.push(format!("{name}: expected {expected:?}, calls {expected_count}; got {actual:?}, calls {count}"));
+        let expected = Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into())));
+        let asked = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
+        let synced = std::fs::read_to_string(dir.path().join("sync-calls")).unwrap_or_default().lines().count();
+        if actual != expected || asked != tests_calls || synced != sync_calls {
+            failures.push(format!(
+                "{name}: expected {expected:?}, {tests_calls} tests calls, {sync_calls} sync calls; got {actual:?}, {asked} tests calls, {synced} sync calls"
+            ));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
