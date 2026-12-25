@@ -17,6 +17,36 @@ fn invoke(store: &Memory, started_ms: i64) {
 }
 
 #[test]
+fn sweep_history_cuts_findings_by_whole_ms() {
+    let cases = [
+        ("a same-ms event before an untagged oldest row stays", vec![(5, 2)], None,
+            vec![("same ms", None, (5, 1))], vec!["same ms"]),
+        ("an event an ms earlier goes", vec![(5, 2)], None,
+            vec![("earlier", None, (4, 1))], vec![]),
+        ("feedback stays", vec![(5, 2)], None,
+            vec![("feedback", Some(vec!["test"]), (4, 1))], vec!["feedback"]),
+        ("with no rows the pruning call's start cuts", vec![], Some(5),
+            vec![("earlier", None, (4, 1)), ("same ms", None, (5, 2))], vec!["same ms"]),
+    ];
+    let mut failures = Vec::new();
+    for (name, invocations, started, findings, expected) in cases {
+        let mut state = super::State::default();
+        state.invocations = invocations.into_iter().map(|key| {
+            (key, String::new(), String::new(), String::new(), 0, 0, 0, 0, 0)
+        }).collect();
+        state.findings = findings.into_iter().map(|(message, tests, key)| {
+            ("kind".into(), message.into(), tests.map(|tests| tests.into_iter().map(String::from).collect()), key)
+        }).collect();
+        super::sweep_history::sweep_history(&mut state, started);
+        let remaining: Vec<_> = state.findings.iter().map(|(_, message, _, _)| message.as_str()).collect();
+        if remaining != expected {
+            failures.push(format!("{name}: expected {expected:?}, got {remaining:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn prune_all_removes_events_from_before_the_oldest_kept_call_and_the_pruning_call() {
     let prune = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
     let later = |count: i64| (0..count).map(|i| 60_000 + i).collect::<Vec<_>>();
