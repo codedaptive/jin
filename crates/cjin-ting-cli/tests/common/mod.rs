@@ -2,7 +2,9 @@
 
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::PathBuf;
 #[cfg(unix)]
 use std::process::Stdio;
 #[cfg(windows)]
@@ -127,15 +129,21 @@ pub fn ready_status(top: &Path) -> String {
     format!(r#"{{"initialized":true,"projectPath":{},"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"built"}}}}"#, serde_json::to_string(top).unwrap())
 }
 
-pub fn stop_once_written(pid_file: PathBuf) -> std::thread::JoinHandle<String> {
+#[cfg(unix)]
+pub fn stop_once_reaped(script_pid_file: PathBuf, holder_pid_file: PathBuf) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
+        assert!(wait_for_file(&script_pid_file), "the script pid was not written");
+        let holder = Holder(std::fs::read_to_string(holder_pid_file).unwrap().trim().to_string());
+        let pid = std::fs::read_to_string(script_pid_file).unwrap().trim().to_string();
         let end = Instant::now() + Duration::from_secs(20);
-        while !pid_file.exists() {
-            assert!(Instant::now() < end, "the holder pid was not written");
-            std::thread::sleep(Duration::from_millis(20));
+        while alive(&pid) {
+            assert!(Instant::now() < end, "the script was not reaped");
+            std::thread::sleep(Duration::from_millis(10));
         }
-        std::thread::sleep(Duration::from_millis(300));
+        assert!(alive(&holder.0), "the pipe holder exited before the stop");
         cjin_runner::request_stop();
-        std::fs::read_to_string(pid_file).unwrap().trim().to_string()
+        let pid = holder.0.clone();
+        std::mem::forget(holder);
+        pid
     })
 }
