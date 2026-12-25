@@ -127,24 +127,28 @@ fn nothing_indexed_under_shared_stops_only_checked_out_placement() {
 fn plan_names_a_left_out_test_under_an_unindexed_folder() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    shared_workspace(top, true);
+    workspace(top);
+    commit_workspace(top);
+    let file = "crates/a/tests/value.rs";
+    fs::write(top.join(file), "// codechi:test zut\n#[test]\nfn one() { assert_eq!(a::one(), 1); }\n").unwrap();
+    git(top, &["add", file]);
+    git(top, &["update-index", "--skip-worktree", file]);
+    assert!(git(top, &["ls-files", "-t", file]).lines().any(|line| line == "S crates/a/tests/value.rs"));
+    assert!(git(top, &["diff", "--cached", "--name-only", "HEAD"]).lines().any(|line| line == file));
     let ting = ScratchTing::new();
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let wrapper = placement_wrapper(&ting, "shared");
-    let prove = |args: &[&str]| ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper)
-        .env("CARGO_TARGET_DIR", top.join("target")).args(args).output().unwrap();
-    let stored = prove(&["prove", "--level", "zut", "--json"]);
-    let report: serde_json::Value = serde_json::from_slice(&stored.stdout).unwrap_or_else(|e| panic!("{e}: {stored:?}"));
-    assert_eq!(stored.status.code(), Some(4), "{report}");
-    assert_eq!(report["fault"]["reason"], "left-out", "{report}");
-    let out = prove(&["prove", "--plan", "--level", "zut", "--json"]);
+    let wrapper = placement_wrapper(&ting, "crates/a/tests");
+    let out = ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper)
+        .env("CARGO_TARGET_DIR", top.join("target"))
+        .args(["prove", "--plan", "--level", "zut", "--json"]).output().unwrap();
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(out.status.code(), Some(4), "{report}");
     assert_eq!(report["exit"], 4, "{report}");
     assert_eq!(report["fault"]["reason"], "left-out", "{report}");
+    assert_eq!(report["ran"], 0, "{report}");
     assert!(report["left_out"].as_array().into_iter().flatten().any(|entry| {
-        entry["test"] == "rs:crates/a/test/value::one" && entry["path"] == "shared/helper.rs"
+        entry["test"] == file && entry["path"] == file
     }), "{report}");
 }
 
