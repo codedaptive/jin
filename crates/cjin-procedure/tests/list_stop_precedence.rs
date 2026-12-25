@@ -240,7 +240,7 @@ macro_rules! classification_without_listing_cut {
                 assert!(last.starts_with("the bound passed") && last.contains("tests left: ") && last.contains(&picked), "{text}");
                 assert!(!text.lines().any(|line| line.starts_with("Jin was told to stop")), "{text}");
             } else {
-                assert!(result.as_ref().err().is_some_and(|error| error.starts_with("4:") && error.contains("tool fault: tool-failed; slower path:")), "{result:?}: {text}");
+                assert!(result.as_ref().err().is_some_and(|error| error.starts_with(&format!("{}:", $exit)) && error.contains("tool fault: tool-failed; slower path:")), "{result:?}: {text}");
             }
         })+
     };
@@ -431,7 +431,7 @@ macro_rules! pend_after_listing_cut {
             });
             let text = report.text();
             if $early != "none" {
-                assert!(text.contains("b/late"), "{result:?}: {text}");
+                assert!(text.contains("b/late listing was stopped"), "{result:?}: {text}");
             }
             assert_eq!(report.exit, $exit, "{result:?}: {text}");
             if $early == "broken" {
