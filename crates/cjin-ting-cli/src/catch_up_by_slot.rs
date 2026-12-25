@@ -17,7 +17,7 @@ impl CliTing {
         let end = until.into_iter().chain(one_wait).min();
         match by {
             CatchUpBy::Index => {
-                if let Some(end) = end {
+                if let Some(end) = end.filter(|_| !self.indexed.load(Acquire)) {
                     self.ask_until(end, Some(end)).map_err(|error| self.stale_listing(error))?;
                 }
                 match self.ensure_index(slot)? {
