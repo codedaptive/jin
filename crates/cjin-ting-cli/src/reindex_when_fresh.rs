@@ -27,7 +27,7 @@ impl CliTing {
                     behind = true;
                     unchanged(stale)
                 }
-                Err(silent) if no_answer_state(&silent) => return Err(last.unwrap_or_else(|| unchanged(silent))),
+                Err(silent) if no_answer_state(&silent) && !matches!(silent, NotReady::NotYet(_)) => return Err(last.unwrap_or_else(|| unchanged(silent))),
                 Err(state) if self.asks_again(&state, gap, until) => unchanged(state),
                 Err(state) => return Err(unchanged(state)),
             };

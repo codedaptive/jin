@@ -13,15 +13,21 @@ impl CliTing {
         slot: &mut Option<(Child, cjin_runner::Family)>,
         left_out: &BTreeSet<String>,
     ) -> Result<bool, TingError> {
+        let one_wait = *self.call_end.lock().unwrap_or_else(|e| e.into_inner());
+        let end = until.into_iter().chain(one_wait).min();
         match by {
-            CatchUpBy::Index => match self.ensure_index(slot)? {
-                false if slot.is_none() => Err(TingError::NotReady(NotReady::Stale(REINDEX_RECOMMENDED.into()))),
-                started => Ok(started),
-            },
+            CatchUpBy::Index => {
+                if let Some(end) = end {
+                    self.ask_until(end, Some(end)).map_err(|error| self.stale_listing(error))?;
+                }
+                match self.ensure_index(slot)? {
+                    false if slot.is_none() => Err(TingError::NotReady(NotReady::Stale(REINDEX_RECOMMENDED.into()))),
+                    started => Ok(started),
+                }
+            }
             CatchUpBy::Sync => {
                 let synced = self.synced.load(Acquire);
-                let one_wait = *self.call_end.lock().unwrap_or_else(|e| e.into_inner());
-                self.catch_up(until.into_iter().chain(one_wait).min(), left_out, false).map_err(|error| self.stale_listing(error))?;
+                self.catch_up(end, left_out, false).map_err(|error| self.stale_listing(error))?;
                 Ok(!synced && self.synced.load(Acquire))
             }
         }
