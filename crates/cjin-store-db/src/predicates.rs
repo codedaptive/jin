@@ -32,19 +32,13 @@ pub(super) fn keys(columns: &[&str]) -> Vec<String> {
     columns.iter().map(|c| c.to_string()).collect()
 }
 
-/// Milliseconds since the epoch.
-pub(super) fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
-}
-
-pub(super) fn new_id() -> String { new_id_since(None) }
-
-pub(super) fn new_id_since(started_ms: Option<i64>) -> String {
+pub(super) fn new_id_since(call: Option<(i64, u32)>) -> String {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let nanos = started_ms.and_then(|ms| u128::try_from(ms).ok()).map_or_else(
+    let nanos = call.and_then(|(started_ms, _)| u128::try_from(started_ms).ok()).map_or_else(
         || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()),
         |ms| ms * 1_000_000,
     );
-    format!("{nanos:016x}-{:08x}-{n:016x}", std::process::id())
+    let pid = call.map_or_else(std::process::id, |(_, pid)| pid);
+    format!("{nanos:016x}-{pid:08x}-{n:016x}")
 }
