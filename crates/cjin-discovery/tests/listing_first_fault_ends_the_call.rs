@@ -131,3 +131,37 @@ fn picked_gone_stop_outranks_an_earlier_untagged_fault() {
     assert_eq!(refused.faulted, [("s:a".into(), "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into())]);
     assert_eq!(refused.failed, ["s:a", "s:b"]);
 }
+
+#[test]
+fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
+    struct PendingAfterStop;
+    impl Runner for PendingAfterStop {
+        fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+            match root {
+                "a" => Err(ListingError::Fatal("1:a does not compile".into())),
+                "b" => Err(ListingError::Pending { message: "boom".into(), tracer_fault: false, tests: vec![] }),
+                _ => unreachable!(),
+            }
+        }
+        fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
+        fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    }
+    let db = Memory::default();
+    let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
+    let rows = [Row::new(WT, "b/a.py", "old")];
+    db.save_inventory("s:b", "k", &rows, &["s:t".into()], &[]).unwrap();
+    db.save_run(&SavedRun {
+        test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+        output: "", caller: "test", group: None,
+    }).unwrap();
+    let (_, _, _, refused) = discover_picked(
+        &configs, &|_| &PendingAfterStop, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
+    ).unwrap();
+    assert_eq!(refused.fatal.as_deref(), Some("1:a does not compile"));
+    assert_eq!(refused.messages, [
+        "s:a: 1:a does not compile",
+        "s:b: s:t tests b/a.py, which no longer exists. Delete the test or point it at the new file.\nboom",
+        "s:b: boom",
+    ]);
+    assert_eq!(refused.failed, ["s:a", "s:b"]);
+}
