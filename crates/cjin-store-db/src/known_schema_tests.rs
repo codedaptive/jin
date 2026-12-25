@@ -18,9 +18,10 @@ fn every_schema_number_has_one_fate() {
         (11, Fate::Kept),
         (13, Fate::Kept),
         (14, Fate::Kept),
+        (15, Fate::Kept),
         (0, Fate::Unknown),
         (12, Fate::Unknown),
-        (15, Fate::Unknown),
+        (16, Fate::Unknown),
     ] {
         let actual = known_schema(version);
         if actual != expected {

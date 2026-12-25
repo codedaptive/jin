@@ -8,7 +8,7 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
-pub(super) const VERSION: i64 = 14;
+pub(super) const VERSION: i64 = 15;
 
 #[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
@@ -16,6 +16,49 @@ pub(super) fn both(check: impl Fn(&dyn Store)) {
     let dir = tempfile::tempdir().unwrap();
     check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap());
 }
+#[allow(dead_code)]
+pub(super) fn start(pid: u32, started_ms: i64, folder: &str) -> CallStart {
+    CallStart { pid, started_ms, folder: folder.into(), commit: None, kind: CallKind::Prove }
+}
+
+#[allow(dead_code)]
+pub(super) fn both_handles(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dyn Fn())) {
+    let memory = Memory::default();
+    check(&|| Box::new(memory.reopen()), &|| memory.pass_time(std::time::Duration::from_secs(3601)));
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", OpenMode::Write).unwrap());
+    check(&|| Box::new(open_store(dir.path(), "proof", OpenMode::Write).unwrap()), &|| {
+        Connection::open(store_path(dir.path(), "proof")).unwrap()
+            .execute("UPDATE holds SET id='2000-01-01T00:00:00Z' WHERE holder='call' AND what='written'", []).unwrap();
+    });
+}
+
+#[allow(dead_code)]
+pub(super) fn both_handles_timed(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dyn Fn(std::time::Duration))) {
+    let memory = Memory::default();
+    check(&|| Box::new(memory.reopen()), &|by| memory.pass_time(by));
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", OpenMode::Write).unwrap());
+    check(&|| Box::new(open_store(dir.path(), "proof", OpenMode::Write).unwrap()), &|by| {
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        let shift = format!("-{} seconds", by.as_secs());
+        assert_eq!(sql.execute("UPDATE holds SET id=strftime('%Y-%m-%dT%H:%M:%SZ', id, ?1) WHERE holder='call' AND what='written'", [&shift]).unwrap(), 1);
+        assert_eq!(sql.execute("UPDATE calls SET last_write=strftime('%Y-%m-%dT%H:%M:%SZ', last_write, ?1)", [&shift]).unwrap(), 1);
+    });
+}
+
+#[allow(dead_code)]
+pub(super) fn both_latched_handles(limit: std::time::Duration, check: impl Fn(&dyn Store, &dyn Store, Deadline)) {
+    let memory = Memory::default();
+    let deadline = Deadline::new(limit);
+    check(&memory.reopen().with_deadline(deadline.clone()), &memory.reopen(), deadline);
+    let dir = tempfile::tempdir().unwrap();
+    let deadline = Deadline::new(limit);
+    let stopped = open_store(dir.path(), "proof", OpenMode::Write).unwrap().with_deadline(deadline.clone());
+    let other = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    check(&stopped, &other, deadline);
+}
+
 #[allow(dead_code)]
 pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], check: impl Fn(&dyn Store)) {
     let memory = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {

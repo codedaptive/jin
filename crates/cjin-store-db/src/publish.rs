@@ -5,6 +5,7 @@ use super::Database;
 use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate};
 use ccsrv_db::{text_of, Db, DbError};
 use cjin_rows::Row;
+use cjin_store::Held;
 use std::collections::{HashMap, HashSet};
 
 impl Database {
@@ -13,7 +14,7 @@ impl Database {
         call: &str,
         rows_of: impl Fn() -> Vec<Row>,
         prepare: impl Fn(&mut Inputs) -> Result<T, String>,
-        save: impl Fn(&dyn RowStore, T, &[String]) -> Result<(), DbError>,
+        save: impl Fn(&dyn RowStore, T, &[String]) -> Result<Held, DbError>,
     ) -> Result<(), String> {
         self.refuse_read_only(call)?;
         let since = std::time::Instant::now();
@@ -26,12 +27,12 @@ impl Database {
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, positions, .. } = inputs;
-            let committed = self.write(call, |store| {
+            let committed = self.write_holding(call, Self::marked, |store| {
                 if !added.is_empty() && next_position(store)? != start {
-                    return Ok(false);
+                    return Ok((false, None));
                 }
                 if !super::positions_hold::positions_hold(store, start, &positions, &sets)? {
-                    return Ok(false);
+                    return Ok((false, None));
                 }
                 for (offset, row) in added.iter().enumerate() {
                     let position = (start + offset) as i64;
@@ -53,8 +54,7 @@ impl Database {
                     }
                     store.upsert("input_links", link.clone(), &keys(&["scope", "owner", "key"])).map_err(Db::kit)?;
                 }
-                save(store, prepared, &replaced)?;
-                Ok(true)
+                Ok((true, Some(save(store, prepared, &replaced)?)))
             }).map_err(|e| self.failure(call, e))?;
             if committed {
                 self.saved(call, since);

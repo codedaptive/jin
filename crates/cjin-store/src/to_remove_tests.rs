@@ -23,7 +23,8 @@ fn removes_only_expired_results_and_unused_codes() {
     let unknown = ("u", "f", "pass", false, None);
     let current = BTreeMap::from([("cargo".into(), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
-    for (case, times, rows, held, live, ids, keys, emptied) in [
+    let other_forgotten = ("y", "a", "error", true, None);
+    for (open, (case, times, rows, held, live, ids, keys, emptied)) in [
         ("legacy skip error after two results", normal, vec![pass, ("pb", "b", "pass", false, None), ("pc", "c", "pass", false, None), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("s", "f", "error", false, None)], vec![], vec![], vec!["p", "pb", "pc"], vec!["a", "b", "c"], vec!["pd"]),
         ("oldest", normal, vec![pass, newest], vec![], vec![], vec!["p"], vec!["a", "b", "c", "d"], vec![]),
         ("failure", normal, vec![fail, newest], vec![], vec![], vec!["f"], vec!["a", "b", "c", "d"], vec![]),
@@ -69,13 +70,18 @@ fn removes_only_expired_results_and_unused_codes() {
         ("newest tie empties the older pass, keeps the newest", tied, vec![pass, newest], vec!["p"], vec![], vec![], vec![], vec!["p"]),
         ("older pass on the newest code empties", normal, vec![("n1", "f", "pass", false, None), ("n2", "f", "pass", false, None)], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec!["n1"]),
         ("older skip on the newest skip code empties", normal, vec![("s1", "f", "skipped", false, None), ("s2", "f", "skipped", false, None)], vec![], vec![], vec![], vec!["a", "b", "c"], vec!["s1"]),
-    ] {
+    ].map(|row| (vec![], row)).into_iter().chain([
+        (vec!["x"], ("open forgotten", normal, vec![forgotten], vec![], vec![], vec![], vec!["b", "c", "d"], vec![])),
+        (vec!["o"], ("open older version", normal, vec![old], vec![], vec![], vec![], vec!["a", "b", "c"], vec![])),
+        (vec!["x"], ("newest tie, open forgotten", tied, vec![error, forgotten, other_forgotten], vec![], vec![], vec!["y"], vec![], vec![])),
+        (vec!["x"], ("kept dispute, open forgotten", normal, vec![pass, fail, forgotten, other_forgotten], vec!["f"], vec![], vec!["y"], vec!["b", "c", "d"], vec![])),
+    ]) {
         let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times).collect();
         let results: Vec<_> = rows.into_iter().zip(1..).map(|((id, key, outcome, forgotten, made), time)| StoredResult {
             id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
             made: made.map(|(runner, first)| (runner.into(), first)), time,
         }).collect();
-        let answer = to_remove(&codes, &results, &current, &set(held), &set(live), |id| {
+        let answer = to_remove(&codes, &results, &current, &set(held), &set(live), &set(open), |id| {
             Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
                 Err("unreadable".to_string())
             } else {
@@ -94,7 +100,7 @@ fn skip_only_codes_keep_the_two_newest() {
         .into_iter().zip(1..).map(|((id, key), time)| StoredResult {
             id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time,
         }).collect();
-    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
     assert_eq!(answer, (BTreeSet::from(["s1".into()]), BTreeSet::from(["a".into()]), BTreeSet::from(["s2".into()])));
@@ -110,7 +116,7 @@ fn skip_retention_keeps_two_results_and_discards_the_oldest_skip() {
     ].into_iter().zip(1..).map(|((id, key, outcome), time)| StoredResult {
         id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
     }).collect();
-    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
     assert_eq!(answer, (BTreeSet::from(["s0".into(), "r1".into()]), BTreeSet::from(["a".into(), "b".into()]), BTreeSet::from(["r2".into()])));

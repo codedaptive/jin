@@ -57,7 +57,8 @@ fn read_only_reads_preserve_existing_store() {
     db.save_findings(&[Finding::Feedback { kind: "slow", tests: &["a".into()], message: "feedback".into() }]).unwrap();
     db.save_finding("error", "a", &[], "finding").unwrap();
     db.save_invocation(&Invocation { caller: "c", kind: "prove", reason: "", picked: 2, answered: 0, ran: 2, refused: 0, seconds: 1 }).unwrap();
-    let call_id = db.start_call(101, 1001).unwrap();
+    db.start_call(&support::start(101, 1001, "/work")).unwrap();
+    db.hold_answered(&[], &[], &[]).unwrap();
     db.save_inventory("source", "inventory", &rows, &["a".into()], &[]).unwrap();
     db.learn_program("a", "program").unwrap();
     db.save_build_reads("unit", "artifact", &members).unwrap();
@@ -89,7 +90,7 @@ fn read_only_reads_preserve_existing_store() {
     check!("config_digest_of_receipt", db.config_digest_of_receipt(&receipt_id), Some("cfg1".into()));
     check!("pending_of", db.pending_of(&["a".into()]).map(|v| v.get("a").map(|p| p.0.clone())), Some("pending".into()));
     check!("findings", db.findings().map(|v| v.contains(&("error".into(), "finding".into()))), true);
-    check!("unclosed_calls", db.unclosed_calls().map(|v| v.into_iter().map(|c| (c.id, c.pid, c.started_ms)).collect::<Vec<_>>()), vec![(call_id, 101, 1001)]);
+    check!("unclosed_calls", db.unclosed_calls().map(|v| v.into_iter().map(|c| (c.pid, c.started_ms)).collect::<Vec<_>>()), vec![(101, 1001)]);
     check!("registrations_of", db.registrations_of(&["a".into()]).map(|v| (v.by_test.get("a").map(|keys| keys.keys().cloned().collect::<Vec<_>>()), v.duration_ms.get("a").copied())), (Some(vec!["k".to_string()]), Some(42)));
     check!("latest_keys", db.latest_keys(&["a".into()]).map(|v| v.get("a").cloned()), Some(Newest::Usable("k".into())));
     check!("rows_of", db.rows_of("a", "k"), rows.to_vec());
@@ -140,7 +141,8 @@ fn read_only_writes_are_refused_and_change_nothing() {
     db.save_pending("a", "pending", &rows).unwrap();
     db.save_pending("b", "pending", &rows).unwrap();
     db.learn_program("a", "program").unwrap();
-    let call_id = db.start_call(101, 1001).unwrap();
+    db.start_call(&support::start(101, 1001, "/work")).unwrap();
+    db.hold_answered(&[], &[], &[]).unwrap();
     drop(db);
 
     let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
@@ -164,8 +166,8 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("update_faults", db.update_faults(&[], &faults).map(|_| ())),
         ("save_findings", db.save_findings(&findings)),
         ("save_invocation", db.save_invocation(&invocation)),
-        ("start_call", db.start_call(102, 1002).map(|_| ())),
-        ("close_call", db.close_call(call_id, None)),
+        ("start_call", db.start_call(&support::start(102, 1002, "/work")).map(|_| ())),
+        ("hold_answered", db.hold_answered(&[], &[], &[])),
         ("prune", db.prune(&prune)),
         ("save_inventory", db.save_inventory("source", "inventory", &rows, &["a".into()], &[])),
         ("save_inventory_needing", db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None)),

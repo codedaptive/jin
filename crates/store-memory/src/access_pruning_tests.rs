@@ -1,6 +1,6 @@
 // codechi:test zit
 use super::{execute::execute, Memory};
-use cjin_store::{BuildReads, Deadline, History, Live, Observations, Prune};
+use cjin_store::{BuildReads, CallKind, CallStart, Deadline, History, Live, Observations, Prune};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -40,19 +40,22 @@ fn reads_see_the_original_and_prior_writes_survive_the_swap() {
 
 #[test]
 fn execute_latches_a_prune_timeout() {
-    for call in ["start_call", "build_reads", "save_build_writes"] {
+    for call in ["hold_answered", "build_reads", "save_build_writes"] {
         let store = Memory::default();
         store.save_build_reads("unit", "artifact", &[]).unwrap();
+        store.start_call(&CallStart {
+            pid: 1, started_ms: 2, folder: "/work".into(), commit: None, kind: CallKind::Prove,
+        }).unwrap();
         let store = store.with_deadline(Deadline::new(Duration::from_millis(50)));
         let first = during_prune(&store, || match call {
-            "start_call" => store.start_call(1, 2).map(|_| ()),
+            "hold_answered" => store.hold_answered(&[], &[], &[]),
             "build_reads" => store.build_reads("unit", "artifact").map(|_| ()),
             "save_build_writes" => store.save_build_writes("unit", &["out".into()]),
             other => panic!("no arm for {other}"),
         });
         assert_eq!(first, Err(RUNNING.into()), "{call}");
         assert_eq!(store.build_writes("unit"), Err(RUNNING.into()), "{call}");
-        assert_eq!(store.start_call(3, 4), Err(RUNNING.into()), "{call}");
+        assert_eq!(store.hold_answered(&[], &[], &[]), Err(RUNNING.into()), "{call}");
         assert_eq!(store.findings(), Err(RUNNING.into()), "{call}");
         assert!(store.0.lock().unwrap().calls.is_empty(), "{call}");
     }

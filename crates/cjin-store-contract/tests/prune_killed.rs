@@ -46,5 +46,7 @@ fn a_prune_killed_mid_walk_leaves_nothing_half_made_and_no_lock() {
         assert_eq!(recovered.output_for(&id).unwrap().as_deref(), Some("log"), "{id}");
     }
     assert_eq!(write().prune_all(&support::prune()).unwrap().results, 5);
-    assert!(write().start_call(1, 1).is_ok());
+    let fresh = write();
+    fresh.start_call(&support::start(1, 1, "/work")).unwrap();
+    assert!(fresh.hold_answered(&[], &[], &[]).is_ok());
 }

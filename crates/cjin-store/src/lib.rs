@@ -13,6 +13,20 @@ pub use caller_env_map::CallerEnv;
 pub use caller_env_value::CallerEnvValue;
 pub use unset::UNSET;
 mod groups_for;
+mod call_kind;
+mod call_kind_name;
+mod call_start;
+mod call_state;
+mod held;
+mod hold_times;
+mod utc;
+pub use call_kind::CallKind;
+pub use call_start::CallStart;
+pub use call_state::CallState;
+pub use held::Held;
+pub use hold_times::hold_times;
+mod known_commit;
+pub use known_commit::known_commit;
 mod holder;
 mod live;
 mod prune;
@@ -137,8 +151,9 @@ pub trait History {
     }
     fn save_invocation(&self, call: &Invocation) -> Result<(), String>;
     fn findings(&self) -> Result<Vec<(String, String)>, String>;
-    fn start_call(&self, _pid: u32, _started_ms: i64) -> Result<i64, String> { Err("start_call: this store keeps no call record".into()) }
-    fn close_call(&self, _id: i64, _holder: Option<&Holder>) -> Result<(), String> { Ok(()) }
+    fn start_call(&self, start: &CallStart) -> Result<(), String>;
+    fn close_call(&self, holder: Option<&Holder>) -> Result<(), String>;
+    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String>;
     fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String>;
     fn read_budget_passed(&self) -> bool { false }

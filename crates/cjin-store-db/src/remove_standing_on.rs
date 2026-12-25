@@ -1,13 +1,22 @@
+use super::delete_receipt::delete_receipt;
+use super::hold_row::hold_row;
+use super::live_held::live_held;
+use super::live_holders::LiveHolders;
+use super::open_calls::open_calls;
 use super::predicates::eq;
+use super::standing::standing;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{text_of, Db, DbError};
+use cjin_store::hold_times;
 use std::collections::BTreeSet;
+use std::time::SystemTime;
 
-pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str]) -> Result<(), DbError> {
+pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str], own: Option<i64>) -> Result<(), DbError> {
     let mut doomed = BTreeSet::new();
     let mut next = Vec::new();
     for test in tests {
-        for row in store.query("receipt_tests", Some(&eq("receipt_tests", "test", test)), &[], None, None).map_err(Db::kit)? {
+        let which = standing(store, "receipt_tests", "receipt", eq("receipt_tests", "test", test))?;
+        for row in store.query("receipt_tests", Some(&which), &[], None, None).map_err(Db::kit)? {
             next.push(text_of(&row, "receipt"));
         }
     }
@@ -15,12 +24,26 @@ pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str]) -> Result
         if !doomed.insert(id.clone()) {
             continue;
         }
-        for row in store.query("receipt_children", Some(&eq("receipt_children", "child", &id)), &[], None, None).map_err(Db::kit)? {
+        let which = standing(store, "receipt_children", "receipt", eq("receipt_children", "child", &id))?;
+        for row in store.query("receipt_children", Some(&which), &[], None, None).map_err(Db::kit)? {
             next.push(text_of(&row, "receipt"));
         }
     }
+    if doomed.is_empty() {
+        return Ok(());
+    }
+    let mut calls = open_calls(store, &hold_times(SystemTime::now()).1)?;
+    if let Some(own) = own {
+        calls.remove(&own.to_string());
+    }
+    let ids: Vec<_> = doomed.iter().map(String::as_str).collect();
+    let open = live_held(store, "receipt", &ids, &LiveHolders { calls, ..LiveHolders::default() })?;
     for id in &doomed {
-        super::delete_receipt::delete_receipt(store, id)?;
+        if open.contains(id) {
+            hold_row(store, "doomed", "", "receipt", id)?;
+        } else {
+            delete_receipt(store, id)?;
+        }
     }
     Ok(())
 }

@@ -1,7 +1,9 @@
 use super::{remove_standing_on, replaced, sweep, Key, State};
-use cjin_store::{failed_tests, output_cut, saved_outcome, Observation, SavedRun};
+use cjin_store::{failed_tests, output_cut, saved_outcome, Held, Observation, SavedRun};
 
-pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Vec<String> {
+pub(super) fn save_into(
+    state: &mut State, runs: &[SavedRun], runner: &str, tools: &[Key], own: Option<i64>, now: std::time::SystemTime,
+) -> (Vec<String>, Held) {
     let made = state.version(runner, tools);
     let mut ids = Vec::with_capacity(runs.len());
     let mut groups = Vec::new();
@@ -23,11 +25,7 @@ pub(super) fn save_into(state: &mut State, runs: &[SavedRun], runner: &str, tool
         state.runs.entry(key).or_default().push((obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);
     }
-    let failed = failed_tests(runs);
-    for id in remove_standing_on::remove_standing_on(&mut state.receipts, &failed) {
-        state.receipt_envs.remove(&id);
-        state.receipt_configs.remove(&id);
-    }
+    remove_standing_on::remove_standing_on(state, &failed_tests(runs), own, now);
     sweep::sweep(state, groups);
-    ids
+    (ids.clone(), Held { results: ids, ..Held::default() })
 }

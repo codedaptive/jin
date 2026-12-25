@@ -1,0 +1,61 @@
+// codechi:test zut
+use super::{prune_all, Live, Prune, State};
+use cjin_store::{Held, HeldTest, Observation, Receipt};
+use std::time::{Duration, UNIX_EPOCH};
+
+#[test]
+fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hold() {
+    let mut state = State::default();
+    let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(), vec![], vec![]).unwrap();
+    state.receipts.push(("proof".into(), receipt));
+    state.doomed.insert("proof".into());
+    state.receipt_envs.insert("proof".into(), Default::default());
+    state.receipt_configs.insert("proof".into(), "digest".into());
+    let key = ("test".into(), "code".into());
+    state.index.insert(key.clone(), (1, 1));
+    let result = Observation { id: "run".into(), outcome: "pass".into() };
+    state.runs.insert(key.clone(), vec![(result, true, String::new(), None, 1)]);
+    let held = Held { receipts: vec!["proof".into()], results: vec!["run".into()], listings: vec![] };
+    state.call_holds.insert(1, ("1970-01-01T00:00:00Z".into(), held.clone()));
+    state.call_holds.insert(2, ("1970-01-01T00:00:01Z".into(), held));
+    let live = Live { folders: vec![], commits: vec![] };
+    let request = Prune { live: Some(live.clone()), versions: vec![] };
+    for (seconds, count, kept) in [(3601, 0, true), (3602, 1, false), (3603, 0, false)] {
+        let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(seconds));
+        assert_eq!((removed.receipts, removed.results), (count, count), "{seconds}");
+        assert_eq!(state.receipts.iter().any(|(id, _)| id == "proof"), kept);
+        assert_eq!(state.doomed.contains("proof"), kept);
+        assert_eq!(state.receipt_envs.contains_key("proof"), kept);
+        assert_eq!(state.receipt_configs.contains_key("proof"), kept);
+        assert_eq!(state.runs.get(&key).is_some_and(|runs| !runs.is_empty()), kept);
+    }
+}
+
+#[test]
+fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
+    let mut state = State::default();
+    for (time, code) in [(1, "old"), (2, "middle"), (3, "latest")] {
+        let key = ("test".into(), code.into());
+        state.index.insert(key.clone(), (1, time));
+        let result = Observation { id: code.into(), outcome: "pass".into() };
+        state.runs.insert(key, vec![(result, false, String::new(), None, time)]);
+        for node in ["child", "root"] {
+            let receipt = Receipt::new(node.into(), "zut".into(), code.into(), Default::default(), Default::default(),
+                vec![], vec![]).unwrap();
+            state.receipts.push((format!("{node}-{code}"), receipt));
+        }
+    }
+    let root = Receipt::new("root".into(), "zut".into(), "deferred".into(), Default::default(), Default::default(),
+        vec![HeldTest { test: "test".into(), result: "old".into(), outcome: "pass".into() }],
+        vec![("child-old".into(), "pass".into())]).unwrap();
+    state.receipts.push(("deferred".into(), root));
+    state.doomed.insert("deferred".into());
+    let held = Held { receipts: vec!["deferred".into()], ..Held::default() };
+    state.call_holds.insert(1, ("1970-01-01T00:00:01Z".into(), held));
+    let live = Live { folders: vec![], commits: vec![] };
+    let request = Prune { live: Some(live.clone()), versions: vec![] };
+    let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(1));
+    assert_eq!((removed.results, removed.receipts), (1, 2));
+    assert_eq!(state.receipts.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(),
+        ["child-middle", "root-middle", "child-latest", "root-latest", "deferred"]);
+}

@@ -11,7 +11,7 @@ impl Walk {
         let rows = store.query_projected("inventory", &["source"], which.as_ref(), &order, Some(1), None).map_err(Db::kit)?;
         let Some(row) = rows.first() else { return Ok(Some(vec!["orphans".into()])) };
         let root = text_of(row, "source");
-        prune_listings(store, &root)?;
+        prune_listings(store, &root, &self.holders)?;
         Ok(Some(vec!["listings".into(), root]))
     }
 }

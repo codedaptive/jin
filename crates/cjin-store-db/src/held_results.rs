@@ -1,5 +1,6 @@
 use super::inputs::{among, CHUNK};
 use super::predicates::eq;
+use super::standing::standing;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{text_of, Db, DbError};
 use cjin_store::HeldTest;
@@ -7,7 +8,7 @@ use std::collections::BTreeSet;
 
 pub(super) fn held_results(store: &dyn RowStore, test: &str) -> Result<BTreeSet<String>, DbError> {
     let mut held = BTreeSet::new();
-    let which = eq("receipt_tests", "test", test);
+    let which = standing(store, "receipt_tests", "receipt", eq("receipt_tests", "test", test))?;
     let links = store.query("receipt_tests", Some(&which), &[], None, None).map_err(Db::kit)?;
     let ids: Vec<_> = links.iter().map(|row| text_of(row, "receipt")).collect();
     for chunk in ids.chunks(CHUNK) {

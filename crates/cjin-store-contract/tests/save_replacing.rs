@@ -157,7 +157,7 @@ fn failed_save_keeps_the_old() {
     let mem = Memory::default();
     mem.save_run(&run("k", "fail", &[])).unwrap();
     let mem = mem.with_deadline(Deadline::new(Duration::ZERO));
-    assert!(mem.start_call(1, 1).is_ok());
+    assert!(mem.start_call(&support::start(1, 1, "/work")).is_ok() && mem.hold_answered(&[], &[], &[]).is_ok());
     let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
     let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
     assert!(result.as_ref().err().and_then(|e| Unusable::of(e)).is_some(),

@@ -68,7 +68,8 @@ impl Inventories for Database {
             inventory.insert("time".into(), TypedValue::Int(time));
             store.delete("inventory_rows", &all_eq("inventory_rows", &[("source", source), ("key", key)])).map_err(Db::kit)?;
             store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
-            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
+            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())?;
+            Ok(Held { listings: vec![(source.into(), key.into())], ..Held::default() })
         }).map_err(|e| self.failure("save_inventory_needing", e))
     }
 }

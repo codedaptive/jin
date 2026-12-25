@@ -3,7 +3,7 @@
 mod support;
 
 use cjin_receipt::{HeldTest, Receipt};
-use cjin_store::{CallerEnv, CallerEnvValue::{Digest, Unset}, Observations, Receipts};
+use cjin_store::{CallerEnv, CallerEnvValue::{Digest, Unset}};
 use support::{both, run};
 
 fn proof(result: &str) -> Receipt {

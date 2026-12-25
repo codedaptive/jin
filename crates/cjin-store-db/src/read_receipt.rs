@@ -1,4 +1,4 @@
-use super::{decode_states::decode_states, predicates::eq, Database};
+use super::{decode_states::decode_states, predicates::eq, standing::standing, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause, StoragePredicate};
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::{Receipt, States};
@@ -8,6 +8,7 @@ impl Database {
         self.check(call, std::time::Instant::now())?;
         let order = [OrderClause::descending(Column::new("receipts", "sequence"))];
         let rows = self.read(call, |store| {
+            let which = standing(store, "receipts", "id", which)?;
             store.query("receipts", Some(&which), &order, Some(1), None).map_err(Db::kit)
         }).map_err(|e| self.failure(call, e))?;
         let Some(row) = rows.first() else { return Ok(None) };

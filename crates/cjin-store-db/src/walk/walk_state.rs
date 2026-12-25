@@ -1,11 +1,12 @@
 use super::tally::Tally;
-use std::collections::{BTreeMap, BTreeSet};
+use crate::live_holders::LiveHolders;
+use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(crate) struct Walk {
     pub(super) build_times: (String, String),
+    pub(super) hold_cutoff: String,
     pub(super) current: BTreeMap<String, i64>,
-    pub(super) folders: BTreeSet<String>,
-    pub(super) commits: BTreeSet<String>,
+    pub(super) holders: LiveHolders,
     pub(crate) tally: Tally,
 }

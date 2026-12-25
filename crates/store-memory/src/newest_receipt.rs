@@ -6,7 +6,7 @@ impl Memory {
         &self, call: &str, matches: impl Fn(&Receipt) -> bool,
     ) -> Result<Option<Receipt>, String> {
         self.access(call, true, |state| {
-            Ok(state.receipts.iter().rev().find(|(_, r)| matches(r)).map(|(_, r)| r.clone()))
+            Ok(state.standing_receipts().rev().find(|(_, r)| matches(r)).map(|(_, r)| r.clone()))
         })
     }
 }

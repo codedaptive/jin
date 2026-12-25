@@ -1,5 +1,6 @@
 use super::output_of::output_of;
 use super::predicates::{all_eq, eq};
+use super::standing::standing;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::{classify_outcome, Receipt, StoredOutcome, REFUSED_RECEIPT};
@@ -22,7 +23,8 @@ pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option
         }
     }
     for child in &receipt.children {
-        if store.count("receipts", Some(&eq("receipts", "id", child))).map_err(Db::kit)? == 0 {
+        let which = standing(store, "receipts", "id", eq("receipts", "id", child))?;
+        if store.count("receipts", Some(&which)).map_err(Db::kit)? == 0 {
             return Ok(Some(format!("{REFUSED_RECEIPT}the receipt below it, {}, no longer holds.", &child[..child.len().min(12)])));
         }
     }

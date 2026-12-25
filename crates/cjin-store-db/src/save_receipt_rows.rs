@@ -1,9 +1,10 @@
+use super::clear_doomed::clear_doomed;
 use super::disputed::disputed;
 use super::write_caller_env::write_caller_env;
 use super::{predicates::*, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause};
 use ccsrv_db::{int_of, text_of, Db};
-use cjin_store::{refused_caller_env, CallerEnv, Receipt};
+use cjin_store::{refused_caller_env, CallerEnv, Held, Receipt};
 
 impl Database {
     pub(super) fn save_receipt_rows(&self, receipt: &Receipt, env: Option<&CallerEnv>, config: Option<&str>) -> Result<String, String> {
@@ -17,10 +18,12 @@ impl Database {
         let children = text(serde_json::to_string(&receipt.children))?;
         let files = text(serde_json::to_string(&receipt.files))?;
         let outside = text(serde_json::to_string(&receipt.outside))?;
-        let saved = self.write("save_receipt", |store| {
+        let held = Held { receipts: vec![id.clone()], ..Held::default() };
+        self.write_holding("save_receipt", Self::marked, |store| {
             if let Some(why) = disputed(store, receipt)? {
-                return Ok(Err(why));
+                return Ok((Err(why), None));
             }
+            clear_doomed(store, &id)?;
             if let Some(env) = env {
                 write_caller_env(store, &id, env)?;
             }
@@ -44,7 +47,7 @@ impl Database {
                     let held = values(&[("files", &files), ("outside", &outside)], &[]);
                     store.update("receipt_states", held, &eq("receipt_states", "id", &id)).map_err(Db::kit)?;
                 }
-                return Ok(Ok(id.clone()));
+                return Ok((Ok(id.clone()), Some(held)));
             }
             let scope = [("node", receipt.node.as_str()), ("level", &receipt.level), ("code", &receipt.code)];
             let order = [OrderClause::descending(Column::new("receipts", "sequence"))];
@@ -70,9 +73,8 @@ impl Database {
                 store.upsert("receipt_children", values(&[("child", child), ("receipt", &id)], &[]), &keys(&["child", "receipt"]))
                     .map_err(Db::kit)?;
             }
-            Ok(Ok(id.clone()))
-        }).map_err(|e| self.failure("save_receipt", e))?;
-        saved
+            Ok((Ok(id.clone()), Some(held)))
+        }).map_err(|e| self.failure("save_receipt", e))?
     }
 }
 

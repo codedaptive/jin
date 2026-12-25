@@ -22,9 +22,10 @@ fn hotfix_stop_read_budget_passed_reports_only_a_budget_latch() {
                     assert!(Unusable::of(&error).is_some());
                 }
                 "save" => {
-                    store.start_call(1, 1).unwrap();
+                    store.start_call(&support::start(1, 1, "/work")).unwrap();
+                    store.hold_answered(&[], &[], &[]).unwrap();
                     let error = store.rows_of("a", "k").unwrap_err();
-                    assert_eq!(Unusable::of(&error).map(|u| u.reason), Some("start_call: a save ran past its 0 s bound".into()));
+                    assert_eq!(Unusable::of(&error).map(|u| u.reason), Some("hold_answered: a save ran past its 0 s bound".into()));
                 }
                 _ => {}
             }
@@ -70,7 +71,8 @@ fn hotfix_stop_read_window_replaces_only_a_budget_latch() {
         assert!(store.rows_of("a", "k").is_ok());
     });
     budgeted(Duration::ZERO, |store, _| {
-        store.start_call(1, 1).unwrap();
+        store.start_call(&support::start(1, 1, "/work")).unwrap();
+        store.hold_answered(&[], &[], &[]).unwrap();
         let error = store.rows_of("a", "k").unwrap_err();
         assert!(Unusable::of(&error).is_some());
         assert!(!store.read_window(hour));
@@ -99,7 +101,8 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
         assert_eq!(store.output_for(&id).unwrap(), None);
     });
     budgeted(Duration::ZERO, |store, _| {
-        store.start_call(1, 1).unwrap();
+        store.start_call(&support::start(1, 1, "/work")).unwrap();
+        store.hold_answered(&[], &[], &[]).unwrap();
         let error = store.rows_of("a", "k").unwrap_err();
         assert!(Unusable::of(&error).is_some());
         assert_eq!(store.prune_after_stop(&cjin_store::Prune { versions: vec![], live: None }).unwrap_err(), error);
@@ -118,7 +121,8 @@ fn hotfix_stop_prune_after_stop_does_not_change_a_faulted_database() {
         db.save_run(&run(key, "pass", &[])).unwrap();
     }
     let stopped = open_store(dir.path(), "proof", Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
-    stopped.start_call(1, 1).unwrap();
+    stopped.start_call(&support::start(1, 1, "/work")).unwrap();
+    stopped.hold_answered(&[], &[], &[]).unwrap();
     let error = stopped.rows_of("a", "k").unwrap_err();
     assert!(Unusable::of(&error).is_some());
     assert_eq!(stopped.prune_after_stop(&support::prune()).unwrap_err(), error);
@@ -130,8 +134,7 @@ fn hotfix_stop_prune_after_stop_does_not_change_a_faulted_database() {
 type Attempt = (&'static str, fn(&dyn Store) -> Option<String>);
 
 const SAVES: &[Attempt] = &[
-    ("start_call", |s| s.start_call(1, 1).err()),
-    ("close_call", |s| s.close_call(1, None).err()),
+    ("hold_answered", |s| { s.start_call(&support::start(1, 1, "/work")).unwrap(); s.hold_answered(&[], &[], &[]).err() }),
     ("prune", |s| s.prune(&support::prune()).err()),
     ("save_runs", |s| s.save_run(&run("k", "pass", &[])).err()),
     ("update_faults", |s| s.update_faults(&[], &Default::default()).err()),

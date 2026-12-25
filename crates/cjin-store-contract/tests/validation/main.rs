@@ -60,7 +60,8 @@ fn a_reader_open_during_prune_all_neither_faults_nor_latches_and_releases_the_lo
     let removed = db.prune_all(&support::prune()).unwrap();
     sql.execute_batch("ROLLBACK").unwrap();
     assert_eq!((removed.results, removed.outputs), (5, 6));
-    assert!(db.start_call(1, 1).is_ok());
+    db.start_call(&support::start(1, 1, "/work")).unwrap();
+    assert!(db.hold_answered(&[], &[], &[]).is_ok());
     assert_eq!((removed.vacuumed, &removed.vacuum_error), (true, &None));
     let lock = std::fs::OpenOptions::new().write(true).create(true).truncate(false)
         .open(cjin_store_db::store_path(dir.path(), "proof").with_extension("prune-lock")).unwrap();

@@ -4,15 +4,17 @@ use cjin_store::{build_times, StoredResult, to_remove};
 use std::time::SystemTime;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn prune(state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>) -> (u64, u64) {
-    let held = state.receipts.iter().flat_map(|(_, receipt)| &receipt.tests)
+pub(super) fn prune(
+    state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>, open: &BTreeSet<String>,
+) -> (u64, u64) {
+    let held = state.standing_receipts().flat_map(|(_, receipt)| &receipt.tests)
         .map(|test| test.result.clone()).collect();
     let tests: BTreeSet<_> = state.index.keys().map(|(test, _)| test.clone()).collect();
     let mut groups = Vec::new();
     let mut results = 0;
     let mut outputs = 0;
     for test in tests {
-        let (removed, emptied) = prune_test(state, &test, current, &held, live, &mut groups);
+        let (removed, emptied) = prune_test(state, &test, current, &held, live, open, &mut groups);
         results += removed;
         outputs += removed + emptied;
     }
@@ -26,7 +28,7 @@ pub(super) fn prune(state: &mut State, current: &BTreeMap<String, i64>, live: &B
 
 fn prune_test(
     state: &mut State, test: &String, current: &BTreeMap<String, i64>,
-    held: &BTreeSet<String>, live: &BTreeSet<String>, groups: &mut Vec<Key>,
+    held: &BTreeSet<String>, live: &BTreeSet<String>, open: &BTreeSet<String>, groups: &mut Vec<Key>,
 ) -> (u64, u64) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
@@ -38,7 +40,7 @@ fn prune_test(
             time: *time,
         }))
         .collect();
-    let Ok((removed, unused, emptied)) = to_remove(&codes, &results, current, held, live, |id| {
+    let Ok((removed, unused, emptied)) = to_remove(&codes, &results, current, held, live, open, |id| {
         Ok::<_, std::convert::Infallible>(Ok(selected(&state.runs, target)
             .flat_map(|(_, runs)| runs)
             .find(|(obs, ..)| obs.id == id)

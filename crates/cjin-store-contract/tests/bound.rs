@@ -119,12 +119,12 @@ fn replacing_a_deadline_keeps_the_unusable_mark() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
         .with_deadline(Deadline::new(Duration::ZERO));
-    assert!(db.start_call(1, 1).is_ok());
+    assert!(db.start_call(&support::start(1, 1, "/work")).is_ok() && db.hold_answered(&[], &[], &[]).is_ok());
     let db = db.with_deadline(Deadline::new(Deadline::DEFAULT));
     assert!(Unusable::of(&db.rows_of("a", "k").unwrap_err()).is_some(), "database");
 
     let mem = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
-    assert!(mem.start_call(1, 1).is_ok());
+    assert!(mem.start_call(&support::start(1, 1, "/work")).is_ok() && mem.hold_answered(&[], &[], &[]).is_ok());
     let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
     assert!(mem.rows_of("a", "k").err().as_deref().and_then(Unusable::of).is_some(), "memory");
 }
@@ -571,14 +571,16 @@ fn live_holder_and_newest_call_determine_retention() {
     for (kind, live, replaced) in [("folder", true, false), ("commit", true, false), ("folder", true, true), ("commit", true, true), ("folder", false, false)] {
         both(|db| {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
-            let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![] };
-            let call = db.start_call(1, 1).unwrap();
-            db.close_call(call, Some(&holder)).unwrap();
+            let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![], listings: vec![] };
+            db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
+            db.hold_answered(&[], &[], &[]).unwrap();
+            db.close_call(Some(&holder)).unwrap();
             if replaced {
                 let next = Holder { folder: if kind == "folder" { holder.folder.clone() } else { "/work/two".into() },
-                    commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![] };
-                let call = db.start_call(2, 2).unwrap();
-                db.close_call(call, Some(&next)).unwrap();
+                    commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![], listings: vec![] };
+                db.start_call(&support::start(2, 2, next.folder.to_str().unwrap())).unwrap();
+                db.hold_answered(&[], &[], &[]).unwrap();
+                db.close_call(Some(&next)).unwrap();
             }
             for key in ["k2", "k3", "k4", "k5", "k6"] { db.save_run(&run(key, "pass", &[])).unwrap(); }
             let set = Live { folders: if live && kind == "folder" { vec![holder.folder] } else { vec![] },
@@ -598,9 +600,10 @@ fn a_holder_with_no_commit_records_the_folder_only() {
     ] {
         both(|db| {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
-            let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![] };
-            let call = db.start_call(1, 1).unwrap();
-            db.close_call(call, Some(&holder)).unwrap();
+            let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![], listings: vec![] };
+            db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
+            db.hold_answered(&[], &[], &[]).unwrap();
+            db.close_call(Some(&holder)).unwrap();
             for i in 2..=7 {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
             }
@@ -643,9 +646,10 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             let old_receipt = if kind == "receipt" { Some(db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap()) } else { None };
             if kind == "forgotten" { db.forget_test("a", &["k1".into()], None).unwrap(); }
             let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
-                results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect() };
-            let call = db.start_call(1, 1).unwrap();
-            db.close_call(call, Some(&holder)).unwrap();
+                results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect(), listings: vec![] };
+            db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
+            db.hold_answered(&[], &[], &[]).unwrap();
+            db.close_call(Some(&holder)).unwrap();
             for i in 2..=7 {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
                 if kind == "receipt" { db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap(); }

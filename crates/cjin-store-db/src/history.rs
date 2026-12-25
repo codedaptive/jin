@@ -6,12 +6,25 @@ use cjin_store::*;
 use super::feedback_id::feedback_id;
 
 impl History for Database {
-    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
-        self.open_call_record(pid, started_ms)
+    fn start_call(&self, start: &CallStart) -> Result<(), String> {
+        self.refuse_read_only("start_call")?;
+        let mut state = self.call_state();
+        if *state != CallState::Untagged {
+            return Err("start_call: this handle already carries a call".into());
+        }
+        *state = CallState::Tagged(start.clone());
+        Ok(())
     }
 
-    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
-        self.close_call_record(id, holder)
+    fn close_call(&self, holder: Option<&Holder>) -> Result<(), String> { self.close_call_record(holder) }
+
+    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String> {
+        self.refuse_read_only("hold_answered")?;
+        if *self.call_state() == CallState::Untagged {
+            return Ok(());
+        }
+        let held = Held { results: results.into(), receipts: receipts.into(), listings: listings.into() };
+        self.write_holding("hold_answered", Self::unfaulted, |_| Ok(((), Some(held)))).map_err(|e| self.failure("hold_answered", e))
     }
 
     fn prune(&self, prune: &Prune) -> Result<(), String> { self.prune_walk(prune, Self::marked) }

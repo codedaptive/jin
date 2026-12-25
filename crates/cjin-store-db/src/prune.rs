@@ -1,6 +1,7 @@
 use super::held_results::held_results;
 use super::inputs::{among, among_ints, CHUNK};
 use super::live_held::live_held;
+use super::live_holders::LiveHolders;
 use super::output_of::output_of;
 use super::predicates::{all_eq, eq, values};
 use super::sweep_sets::sweep_sets;
@@ -11,17 +12,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
     store: &dyn RowStore, test: &str, current: &BTreeMap<String, i64>,
-    folders: &BTreeSet<String>, commits: &BTreeSet<String>, limit: usize, tally: &mut super::walk::Tally,
+    holders: &LiveHolders, limit: usize, tally: &mut super::walk::Tally,
 ) -> Result<bool, DbError> {
     let which = eq("registrations", "test", test);
     let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
         .iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
     let results = observations(store, test)?;
     let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
-    let live = live_held(store, "result", &ids, folders, commits)?;
+    let live = live_held(store, "result", &ids, holders)?;
+    let open = live_held(store, "result", &ids, &holders.calls_only())?;
     let held = held_results(store, test)?;
     let (mut removed, mut unused, emptied) = cjin_store::to_remove(
-        &codes, &results, current, &held, &live, |id| output_of(store, id),
+        &codes, &results, current, &held, &live, &open, |id| output_of(store, id),
     )?;
     let deferred = unused.len() > limit;
     if deferred {

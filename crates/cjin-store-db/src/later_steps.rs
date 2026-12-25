@@ -13,7 +13,6 @@ pub(super) fn later_steps(
     let index =
         |name: &str, table: &str, cols: &[&str]| IndexDeclaration::new(name, table, cols.iter().map(|c| c.to_string()).collect());
     tables.push(t("call_ids", vec![C::int("slot"), C::int("last")], &["slot"]));
-    tables.push(t("calls", vec![C::int("id"), C::int("pid"), C::int("started_ms")], &["id"]));
     tables.push(t("version_sets", vec![C::int("id"), C::text("runner"), C::text("tools")], &["id"]));
     let holds = ["holder", "name", "what", "id"];
     tables.push(t("holds", holds.map(C::text).into(), &holds));
@@ -33,4 +32,14 @@ pub(super) fn later_steps(
         tables.push(t("build_writes", vec![C::text("unit"), C::text("files")], &["unit"]));
         migrations.push(Migration { from_version: super::BUILD_TIME, to_version: super::BUILD_WRITES, operations: Vec::new() });
     }
+    let mut calls = vec![C::int("id"), C::int("pid"), C::int("started_ms")];
+    if !matches!(version, super::ENV_DIGEST | super::BUILD_TIME | super::BUILD_WRITES) {
+        let added = ["folder", "head", "kind", "last_write"].map(|name| C::text(name).nullable());
+        calls.extend(added.clone());
+        migrations.push(Migration {
+            from_version: super::BUILD_WRITES, to_version: super::CALL_HOLDS,
+            operations: added.into_iter().map(|column| SchemaOperation::AddColumn { table: "calls".into(), column }).collect(),
+        });
+    }
+    tables.push(t("calls", calls, &["id"]));
 }

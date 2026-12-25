@@ -38,7 +38,7 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
         for id in &receipts[..4] { assert!(store.receipt(id).unwrap().is_none()); }
         for id in &receipts[4..] { assert!(store.receipt(id).unwrap().is_some()); }
         assert_eq!(removed.vacuum_error, None);
-        assert!(store.start_call(1, 1).is_ok());
+        assert!(store.start_call(&support::start(1, 1, "/work")).is_ok() && store.hold_answered(&[], &[], &[]).is_ok());
         if database {
             assert!(removed.vacuumed);
             assert!(removed.bytes_after < removed.bytes_before);

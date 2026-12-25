@@ -2,7 +2,7 @@
 //! Measure whether two worktrees of one throwaway repository sharing one Jin store answer concurrently as they do one at a time; the live ccting watcher and Ting index integrity belong to the Ting team's joint run.
 
 use ccsrv_db::OpenMode;
-use cjin_store::{History, Holder, Live, Newest, Observations, Prune, RegistrationIndex, SavedRun, Unusable};
+use cjin_store::{CallKind, CallStart, History, Holder, Live, Newest, Observations, Prune, RegistrationIndex, SavedRun, Unusable};
 use cjin_store_db::{open_store, Database};
 use std::collections::BTreeMap;
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -23,7 +23,6 @@ struct Sequence<'a> {
     test: &'a str,
     top: &'a Path,
     folders: &'a [PathBuf; 2],
-    call: i64,
     first: String,
     latest: Option<Newest>,
     contended: bool,
@@ -32,7 +31,7 @@ struct Sequence<'a> {
 impl<'a> Sequence<'a> {
     fn new(state: &Path, id: &str, test: &'a str, top: &'a Path, folders: &'a [PathBuf; 2], contended: bool) -> Result<Self, String> {
         let db = open_store(state, id, OpenMode::Write).map_err(|e| format!("{test} open_store: {e}"))?;
-        Ok(Self { db, test, top, folders, call: 0, first: String::new(), latest: None, contended })
+        Ok(Self { db, test, top, folders, first: String::new(), latest: None, contended })
     }
 
     fn step(&mut self, step: usize) -> Result<(), String> {
@@ -41,7 +40,7 @@ impl<'a> Sequence<'a> {
             0 => {
                 let since = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| named("clock", e.to_string()))?;
                 let started = i64::try_from(since.as_millis()).map_err(|e| named("clock", e.to_string()))?;
-                self.call = self.db.start_call(std::process::id(), started).map_err(|e| named("start_call", e))?;
+                self.db.start_call(&CallStart { pid: std::process::id(), started_ms: started, folder: self.top.to_path_buf(), commit: None, kind: CallKind::Prove }).map_err(|e| named("start_call", e))?;
             }
             1 => {
                 for key in ["k1", "k2", "k3", "k4", "k5", "k6"] {
@@ -55,8 +54,8 @@ impl<'a> Sequence<'a> {
                 let mut latest = self.db.latest_keys(&[self.test.into()]).map_err(|e| named("latest_keys", e))?;
                 self.latest = Some(latest.remove(self.test).ok_or_else(|| named("latest_keys", "no key".into()))?);
             }
-            3 => self.db.close_call(self.call, Some(&Holder {
-                folder: self.top.to_path_buf(), commit: None, results: vec![self.first.clone()], receipts: vec![],
+            3 => self.db.close_call(Some(&Holder {
+                folder: self.top.to_path_buf(), commit: None, results: vec![self.first.clone()], receipts: vec![], listings: vec![],
             })).map_err(|e| named("close_call", e))?,
             4 => match self.db.prune_all(&Prune {
                 versions: vec![], live: Some(Live { folders: self.folders.to_vec(), commits: vec![] }),

@@ -1,4 +1,6 @@
 use super::Walk;
+use crate::open_holders::open_holders;
+use crate::remove_deferred::remove_deferred;
 use crate::version_set::version_set;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
@@ -11,6 +13,7 @@ impl Walk {
                 self.current.insert(runner.clone(), version_set(store, runner, tools)?);
             }
         }
-        Ok(())
+        self.holders.calls = open_holders(store, &self.hold_cutoff)?;
+        remove_deferred(store, &self.holders, &mut self.tally)
     }
 }

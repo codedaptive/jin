@@ -8,6 +8,7 @@ pub fn to_remove<E>(
     current: &BTreeMap<String, i64>,
     held: &BTreeSet<String>,
     live: &BTreeSet<String>,
+    open: &BTreeSet<String>,
     output: impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>), E> {
     let mut groups = BTreeMap::new();
@@ -31,10 +32,10 @@ pub fn to_remove<E>(
     });
     let (removed, unused) = match recent {
         None => (
-            results.iter().filter(|r| r.forgotten).map(|r| r.id.clone()).collect(),
+            results.iter().filter(|r| r.forgotten && !open.contains(&r.id)).map(|r| r.id.clone()).collect(),
             BTreeSet::new(),
         ),
-        Some(recent) => expired(codes, &classified, &recent, held, live),
+        Some(recent) => expired(codes, &classified, &recent, held, live, open),
     };
     let failing = still_failing(&classified, &removed, &output)?;
     let kept: Vec<_> = results.iter().filter(|r| !removed.contains(&r.id)).collect();
@@ -48,6 +49,7 @@ fn expired(
     recent: &BTreeSet<&String>,
     held: &BTreeSet<String>,
     live: &BTreeSet<String>,
+    open: &BTreeSet<String>,
 ) -> (BTreeSet<String>, BTreeSet<String>) {
     let mut unused: BTreeSet<_> = codes.iter().map(|(key, _)| key).chain(classified.keys().copied())
         .filter(|key| !recent.contains(key)).collect();
@@ -63,11 +65,13 @@ fn expired(
         let keep = |(r, older): &(&StoredResult, bool)| {
             (!older && !r.forgotten && recent.contains(key))
                 || (!r.forgotten && (newest_failure || held.contains(&r.id) || live.contains(&r.id)))
+                || open.contains(&r.id)
         };
         if rows.iter().any(keep) {
             unused.remove(key);
             if status.disputed {
-                removed.extend(rows.iter().filter(|(r, _)| r.forgotten).map(|(r, _)| r.id.clone()));
+                removed.extend(rows.iter().filter(|(r, _)| r.forgotten && !open.contains(&r.id))
+                    .map(|(r, _)| r.id.clone()));
                 continue;
             }
         }

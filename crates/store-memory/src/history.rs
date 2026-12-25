@@ -1,43 +1,60 @@
+#[path = "settle_call.rs"]
+mod settle_call;
+
 use super::*;
 
-fn prune_live(state: &mut State, request: &Prune, live: &Live) -> Result<(), String> {
-    prune_all::prune_all(state, request, live);
+fn prune_live(store: &Memory, state: &mut State, request: &Prune, live: &Live) -> Result<(), String> {
+    prune_all::prune_all(state, request, live, store.now());
     Ok(())
 }
 
 impl History for Memory {
-    fn start_call(&self, pid: u32, started_ms: i64) -> Result<i64, String> {
-        self.access("start_call", false, |state| {
-            state.seq += 1;
-            state.calls.push((state.seq, pid, started_ms));
-            if state.calls.len() > KEPT_CALLS {
-                state.calls.remove(0);
-            }
-            Ok(state.seq)
-        })
+    fn start_call(&self, start: &CallStart) -> Result<(), String> {
+        let mut tag = self.5.lock().map_err(|e| e.to_string())?;
+        if *tag != CallState::Untagged {
+            return Err("start_call: this handle already carries a call".into());
+        }
+        *tag = CallState::Tagged(start.clone());
+        Ok(())
     }
-    fn close_call(&self, id: i64, holder: Option<&Holder>) -> Result<(), String> {
-        self.access("close_call", false, |state| {
-            state.calls.retain(|call| call.0 != id);
-            if let Some(holder) = holder {
-                let record = Arc::new(holder.clone());
-                state.folders.insert(holder.folder.clone(), record.clone());
-                if let Some(commit) = &holder.commit {
-                    state.commits.insert(commit.clone(), record);
+    fn close_call(&self, holder: Option<&Holder>) -> Result<(), String> {
+        let mut tag = self.5.lock().map_err(|e| e.to_string())?;
+        if let CallState::Open(start, id) | CallState::AgedOut(start, id) = &*tag {
+            let order = (start.started_ms, start.pid, *id);
+            let proving = matches!(*tag, CallState::Open(..)) && start.kind == CallKind::Prove;
+            execute::execute(self, "close_call", false, || self.2.held(), |state| {
+                if proving {
+                    state.settle_call(order, start, holder, self.now());
                 }
-            }
+                state.call_holds.remove(id);
+                state.calls.remove(&order);
+                Ok(())
+            })?;
+        }
+        *tag = CallState::Untagged;
+        Ok(())
+    }
+    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[Key]) -> Result<(), String> {
+        let mut tag = self.5.lock().map_err(|e| e.to_string())?;
+        if *tag == CallState::Untagged {
+            return Ok(());
+        }
+        self.access_after_stop("hold_answered", |state| {
+            state.call_written(&mut tag, Held {
+                results: results.to_vec(), receipts: receipts.to_vec(), listings: listings.to_vec(),
+            }, self.now());
             Ok(())
         })
     }
     fn prune(&self, request: &Prune) -> Result<(), String> {
         let Some(live) = &request.live else { return Ok(()) };
-        self.access("prune", false, |state| prune_live(state, request, live))
+        execute::execute(self, "prune", false, || self.2.held(), |state| prune_live(self, state, request, live))
     }
     fn prune_all(&self, request: &Prune) -> Result<Pruned, String> {
         let Some(live) = &request.live else {
             return Err("prune_all: git did not name the live folders and branches; nothing removed".into());
         };
-        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live)))
+        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live, self.now())))
     }
     fn read_budget_passed(&self) -> bool {
         self.2.budget_only()
@@ -51,13 +68,13 @@ impl History for Memory {
     }
     fn prune_after_stop(&self, request: &Prune) -> Result<(), String> {
         self.access_after_stop("prune", |state| match &request.live {
-            Some(live) => prune_live(state, request, live),
+            Some(live) => prune_live(self, state, request, live),
             None => Ok(()),
         })
     }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
         self.access("unclosed_calls", true, |state| {
-            Ok(state.calls.iter().rev().map(|&(id, pid, started_ms)| OpenCall { id, pid, started_ms }).collect())
+            Ok(state.calls.keys().rev().map(|&(started_ms, pid, id)| OpenCall { id, pid, started_ms }).collect())
         })
     }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {

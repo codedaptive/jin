@@ -1,0 +1,18 @@
+use super::delete_receipt::delete_receipt;
+use super::doomed_receipts::doomed_receipts;
+use super::live_held::live_held;
+use super::live_holders::LiveHolders;
+use super::walk::Tally;
+use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::DbError;
+
+pub(crate) fn remove_deferred(store: &dyn RowStore, holders: &LiveHolders, tally: &mut Tally) -> Result<(), DbError> {
+    let deferred = doomed_receipts(store)?;
+    let ids: Vec<_> = deferred.iter().map(String::as_str).collect();
+    let open = live_held(store, "receipt", &ids, &holders.calls_only())?;
+    for id in deferred.difference(&open) {
+        delete_receipt(store, id)?;
+        tally.receipts += 1;
+    }
+    Ok(())
+}

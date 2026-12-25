@@ -1,4 +1,4 @@
-use super::{predicates::all_eq, Database};
+use super::{predicates::all_eq, standing::standing, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause, StorageRow};
 use ccsrv_db::Db;
 use std::time::Instant;
@@ -9,6 +9,7 @@ impl Database {
         let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
         let which = all_eq("receipt_states", &[("node", node), ("level", level)]);
         self.read(call, |store| {
+            let which = standing(store, "receipt_states", "id", which)?;
             store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)
         }).map(|rows| rows.into_iter().next()).map_err(|e| self.failure(call, e))
     }

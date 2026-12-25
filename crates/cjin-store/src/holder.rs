@@ -6,4 +6,5 @@ pub struct Holder {
     pub commit: Option<String>,
     pub results: Vec<String>,
     pub receipts: Vec<String>,
+    pub listings: Vec<(String, String)>,
 }

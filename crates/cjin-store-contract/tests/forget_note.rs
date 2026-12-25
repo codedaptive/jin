@@ -67,7 +67,7 @@ fn forget_test_note_latched_memory_refuses() {
     let mem = Memory::default();
     mem.save_runs(&[run("k", "error", &[])]).unwrap();
     let mem = mem.with_deadline(Deadline::new(Duration::ZERO));
-    assert!(mem.start_call(1, 1).is_ok());
+    assert!(mem.start_call(&support::start(1, 1, "/work")).is_ok() && mem.hold_answered(&[], &[], &[]).is_ok());
     let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
     let result = mem.forget_test("a", &["k".into()], Some("flaky rig"));
     assert!(result.as_ref().err().and_then(|error| Unusable::of(error)).is_some(), "got {result:?}");

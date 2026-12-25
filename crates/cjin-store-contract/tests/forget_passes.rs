@@ -62,7 +62,7 @@ fn failed_forget_keeps_all() {
     let mem = Memory::default();
     mem.save_runs(&[run("k", "pass", &[])]).unwrap();
     let mem = mem.with_deadline(Deadline::new(Duration::ZERO));
-    assert!(mem.start_call(1, 1).is_ok(), "the call must start before the deadline is restored");
+    assert!(mem.start_call(&support::start(1, 1, "/work")).is_ok() && mem.hold_answered(&[], &[], &[]).is_ok(), "the call must start before the deadline is restored");
     let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
     let result = mem.forget_passes(&[("a".into(), vec!["k".into()])]);
     let unusable = result.as_ref().err().and_then(|error| Unusable::of(error));

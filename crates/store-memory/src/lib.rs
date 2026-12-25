@@ -1,5 +1,12 @@
 mod build_reads;
 mod access;
+mod access_holding;
+mod call_written;
+mod now;
+mod pass_time;
+mod reopen;
+mod settle;
+mod state;
 mod access_after_stop;
 #[cfg(test)]
 mod access_after_stop_tests;
@@ -13,10 +20,13 @@ mod lock_paced;
 #[cfg(test)]
 mod lock_paced_tests;
 mod damage;
+mod delete_receipts;
 mod forget_keys;
 mod lose;
 mod group_keys;
 mod history;
+#[cfg(test)]
+mod history_tests;
 mod inventories;
 mod live_ids;
 mod newest;
@@ -58,43 +68,25 @@ use cjin_store::*;
 pub use damage::Damage;
 use forget_keys::forget_keys;
 use push_findings::push_findings;
-use save_into::save_into;
 use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::{atomic::AtomicBool, Arc, Mutex};
+use std::sync::{atomic::{AtomicBool, AtomicU64}, Arc, Mutex};
+use state::State;
 type Key = (String, String);
 type Run = (Observation, bool, String, Option<(String, i64)>, i64);
-type InvocationRow = (i64, String, String, String, i64, i64, i64, i64, i64);
-#[derive(Clone, Default)]
-struct State {
-    seq: i64,
-    calls: Vec<(i64, u32, i64)>,
-    receipts: Vec<(String, Receipt)>,
-    receipt_envs: HashMap<String, CallerEnv>,
-    receipt_configs: HashMap<String, String>,
-    runs: BTreeMap<Key, Vec<Run>>,
-    versions: HashMap<(String, Vec<Key>), i64>,
-    folders: HashMap<std::path::PathBuf, Arc<Holder>>,
-    commits: HashMap<String, Arc<Holder>>,
-    rows: BTreeMap<Key, SharedRows>,
-    index: BTreeMap<Key, (i64, i64)>,
-    lost: BTreeSet<Key>,
-    programs: HashMap<String, BTreeSet<String>>,
-    builds: HashMap<Key, (Vec<Row>, String)>,
-    build_writes: HashMap<String, Vec<String>>,
-    groups: HashMap<Key, Vec<Row>>,
-    inventories: BTreeMap<Key, (i64, StoredInventory)>,
-    faults: Faults,
-    pending: PendingTests,
-    findings: Vec<(String, String, Option<Vec<String>>, i64)>,
-    invocations: Vec<InvocationRow>,
-}
+type CallOrder = (i64, u32, i64);
 #[derive(Clone)]
-pub struct Memory(Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>, Option<SetAside>);
+pub struct Memory(
+    Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>, Option<SetAside>,
+    Arc<Mutex<CallState>>, Arc<AtomicU64>,
+);
 
 impl Default for Memory {
     fn default() -> Self {
-        Self(Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default(), None)
+        Self(
+            Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default(),
+            None, Default::default(), Default::default(),
+        )
     }
 }
 
@@ -103,21 +95,21 @@ impl Observations for Memory {
         self.save_runs_made_with(runs, "", &[])
     }
     fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Result<Vec<String>, String> {
-        self.access("save_runs", false, |state| Ok(save_into(state, runs, runner, tools)))
+        self.access_holding("save_runs", |state, own| Ok(save_into::save_into(state, runs, runner, tools, own, self.now())))
     }
     fn save_runs_replacing(
         &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
-        self.access("save_runs_replacing", false, |state| {
+        self.access_holding("save_runs_replacing", |state, own| {
             let mut next = state.clone();
             for (test, keys) in replaced {
                 for key in keys {
                     forget_keys(&mut next, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
                 }
             }
-            let ids = save_into(&mut next, runs, "", &[]);
+            let saved = save_into::save_into(&mut next, runs, "", &[], own, self.now());
             *state = next;
-            Ok(ids)
+            Ok(saved)
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
