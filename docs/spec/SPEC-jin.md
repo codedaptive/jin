@@ -2525,6 +2525,12 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   damaged record is a missing one, never a fault and never exit 4; a store that fails is `store-not-ready` (rule 7.8).
   - `prove` says it once per test, in its row: `result Jin cannot read (<reason>; <reason>)`, the reasons of the
     records it names joined by `; `.
+  - `proven` names each record it could not read once, in a line before its last line: `<node>: a stored record cannot
+    be read (<reason>); it is missing, so <node> is not proven.` A missing receipt is a stale one (rule 4.20), so the
+    node does not hold and `proven` exits 1, never 4 (rule 9.7). It runs nothing, so it never says tests ran fresh.
+  - A record with more than one thing wrong is still named once, with every reason it carries, each once, joined by
+    `; ` inside its parentheses, in one order that is the same on every call. Naming one would hide the rest. This
+    holds in `prove`'s row, `forget`'s line (rule 9.27) and `proven`'s line alike. [answer]
   - When no result of a test is kept, every record of it Jin cannot read is named, newest first. Readable records
     and skips older than an unreadable one are passed over. A record with no readable key is named under each key it
     makes missing, newest first, and a record named under several keys is named once.
