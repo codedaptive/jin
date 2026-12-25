@@ -2628,7 +2628,10 @@ A record that cannot say whether `forget` cleared it is missing (rule 12.3), and
 failure, error or dispute keeps it when it would keep it were it not cleared. It never displaces: the newest record
 known not to be cleared is kept by that bullet as well. It never counts toward the 2 newest codes, which needs to know
 it was not cleared. Why: removing it could lose the newest failure `forget` never cleared, while keeping it costs only
-space, since it answers nothing either way and the next `prove` that reaches its test runs it. [answer]
+space, since it answers nothing either way and the next `prove` that reaches its test runs it. Wherever else a rule
+here meets such a record, it is read as not cleared where that keeps more, so it counts as a kept result that an older
+record Jin cannot read makes missing, and as cleared where it would rank, displace another record or give one
+standing, so the results on its code are judged as if it were absent and form no dispute with it. [answer]
 
 For each node and level it keeps the receipts on the 2 newest codes they were written on, the receipts a live branch
 or folder needs now, as above, and every receipt that a kept receipt relied on (rule 4.2). A removed receipt takes its
