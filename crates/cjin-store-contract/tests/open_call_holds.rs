@@ -33,7 +33,7 @@ fn has_listing(store: &dyn Store, key: &str) -> bool {
 fn call_record_opens_only_for_a_changed_row_or_a_hold() {
     let mut failed = Vec::new();
     for (case, expected) in [
-        ("no change", 0), ("add row", 1), ("change row", 1), ("same program", 0),
+        ("no change", 0), ("add row", 1), ("change row", 1), ("remove row", 1), ("same program", 0),
         ("same build writes", 0), ("other build writes", 1), ("hold answer", 1), ("forget", 1),
     ] {
         for backend in ["memory", "database"] {
@@ -48,7 +48,7 @@ fn call_record_opens_only_for_a_changed_row_or_a_hold() {
                     String::new()
                 };
                 match case {
-                    "change row" => store.save_pending("a", "waiting", &[]).unwrap(),
+                    "change row" | "remove row" => store.save_pending("a", "waiting", &[]).unwrap(),
                     "same program" => store.learn_program("test", "program").unwrap(),
                     "same build writes" | "other build writes" => {
                         store.save_build_writes("unit", &["file-a".into(), "file-b".into()]).unwrap();
@@ -63,6 +63,7 @@ fn call_record_opens_only_for_a_changed_row_or_a_hold() {
                     "no change" => store.clear_pending(&["never-pending"]).unwrap(),
                     "add row" => store.save_pending("a", "waiting", &[]).unwrap(),
                     "change row" => store.save_pending("a", "changed", &[]).unwrap(),
+                    "remove row" => store.clear_pending(&["a"]).unwrap(),
                     "same program" => store.learn_program("test", "program").unwrap(),
                     "same build writes" => store.save_build_writes("unit", &["file-a".into(), "file-b".into()]).unwrap(),
                     "other build writes" => store.save_build_writes("unit", &["file-c".into()]).unwrap(),
