@@ -22,7 +22,7 @@ pub(crate) fn attempt(
         ignored,
         missing,
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
-        proved: std::mem::take(state.proved), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: BTreeSet::new(), unsettled,
+        proved: std::mem::take(state.proved), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: None, unsettled,
         named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(), blocked_nodes: BTreeMap::new(), holds_reported: false,
         no_receipt: BTreeSet::new(),
         spared: BTreeMap::new(), skipped_listings: BTreeSet::new(),

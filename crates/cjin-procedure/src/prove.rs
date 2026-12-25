@@ -45,7 +45,7 @@ pub(crate) struct Run<'a> {
     pub unlistable_nodes: BTreeMap<String, Vec<(String, String)>>,
     pub blocked_nodes: BTreeMap<String, String>,
     pub holds_reported: bool,
-    pub uncovered: BTreeSet<String>,
+    pub uncovered: Option<BTreeSet<String>>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
@@ -170,7 +170,7 @@ impl Run<'_> {
                 self.scope.zone_reach(self.world, &zone.id)?;
             }
         }
-        self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
+        self.uncovered = Some(crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?);
         if self.ask.plan {
             self.report_holds(report, false)?;
             report_ignored(self, report)?;
