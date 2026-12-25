@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+pub(crate) mod gone;
 mod host_cpu_counters;
 #[cfg(target_os = "macos")]
 pub(crate) mod pipe_info;

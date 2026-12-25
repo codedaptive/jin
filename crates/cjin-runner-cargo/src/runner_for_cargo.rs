@@ -38,9 +38,10 @@ impl Runner for Cargo<'_> {
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let build = self.build_with_dep_info(root, "listing-timeout")?;
-        let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests };
+        let build = self.build_with_dep_info(root, "listing-timeout")
+            .map_err(|e| super::plan_fault::plan_fault(self.store.read_only, e))?;
+        let mut listed = BinaryListings::default();
         let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
         if let Some(why) = &build.unknown {
             return Err(missing_dep_info(why.clone(), Vec::new()));

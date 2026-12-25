@@ -291,6 +291,12 @@ impl Runner for Swift<'_> {
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
+        if self.planning {
+            return Err(pending(format!(
+                "{}: listing its tests needs a build, and a call that writes nothing builds nothing, so its tests are not yet known. Next: cjin prove.",
+                shown(&package.root)
+            )));
+        }
         let (_, read) = self.build(runner, &package, "listing-timeout")?;
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
         for target in &all_tests {
@@ -325,7 +331,7 @@ impl Runner for Swift<'_> {
         if let Some(error) = failed {
             let _ = self.ting_failed.set(error);
         }
-        if !self.planning && untracked.is_empty() {
+        if untracked.is_empty() {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);
         }

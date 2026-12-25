@@ -7,6 +7,9 @@ pub(super) type Build = (BTreeMap<String, String>, Untracked);
 
 impl Swift<'_> {
     pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<Build, String> {
+        if self.planning {
+            return Err(format!("{}: its tests need a build, and a call that writes nothing builds nothing. Next: cjin prove.", shown(&package.root)));
+        }
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
         }

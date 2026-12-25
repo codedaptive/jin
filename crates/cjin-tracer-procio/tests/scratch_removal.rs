@@ -24,4 +24,8 @@ fn trace_removes_read_only_scratch_tmpdir() {
     assert_eq!(result.code, Some(0), "{} {}", result.why, result.output);
     assert!(identified, "{:?}", result.created);
     assert!(removed, "scratch folder remains: {}", scratch.display());
+    let fields: Vec<_> = scratch.file_name().unwrap().to_str().unwrap().strip_prefix("cj-").unwrap().split('-').collect();
+    assert_eq!(fields.len(), 3, "{}", scratch.display());
+    assert_eq!(fields[0], std::process::id().to_string());
+    assert_eq!(fields[1], procio::own_start().to_string());
 }

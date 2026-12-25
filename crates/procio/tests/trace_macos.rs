@@ -175,6 +175,22 @@ fn traced_run_sees_the_program_and_its_child() {
 }
 
 #[test]
+fn traced_run_names_its_trace_folder_with_process_start() {
+    let logs = TempDir::new();
+    let mut cmd = Cmd::new("/bin/sh");
+    cmd.args = vec!["-c".into(), "printf '%s\\n' \"$JIN_TRACE_DIR\"".into()];
+    let result = run_traced(&spec(cmd, &logs), &CleanRun::default());
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+    let log = fs::read_to_string(logs.path("output.log")).unwrap();
+    let reports = std::path::Path::new(log.trim());
+    let folder = reports.parent().unwrap();
+    let fields: Vec<_> = folder.file_name().unwrap().to_str().unwrap().strip_prefix("jin-trace-").unwrap().split('-').collect();
+    assert_eq!(fields.len(), 4, "{log}");
+    assert_eq!(fields[0], std::process::id().to_string());
+    assert_eq!(fields[1], procio::own_start().to_string());
+}
+
+#[test]
 fn traced_run_records_a_read_of_a_missing_file() {
     let files = TempDir::new();
     let logs = TempDir::new();

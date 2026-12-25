@@ -4,6 +4,13 @@ mod hold_copy;
 pub use hold_copy::hold_copy;
 mod run_folder;
 pub use run_folder::RunFolder;
+mod cache_name;
+#[cfg(test)]
+mod cache_name_tests;
+pub use cache_name::cache_name;
+mod is_run_name;
+#[cfg(test)]
+mod is_run_name_tests;
 mod sweep_dead;
 pub use sweep_dead::sweep_dead;
 mod sweep_unplaced;

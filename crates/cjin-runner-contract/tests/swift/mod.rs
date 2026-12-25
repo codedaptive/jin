@@ -12,6 +12,7 @@ mod in_checkout;
 mod k12;
 mod k13;
 mod listing_fails;
+mod planning;
 mod rebuild;
 mod untraced_run;
 use super::*;

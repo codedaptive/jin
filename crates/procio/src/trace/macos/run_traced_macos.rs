@@ -9,6 +9,7 @@ use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Once;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::clean_run::CleanRun;
@@ -16,9 +17,11 @@ use crate::find_program::{find_program, seen};
 use crate::is_executable::is_executable;
 use crate::kept_env::kept_env;
 use crate::measured::Measured;
+use crate::own_start::own_start;
 use crate::remove_entry::remove_entry;
 use crate::outcome::Outcome;
 use crate::run_clean_watched::run_clean_watched;
+use crate::sweep_temp::sweep_temp;
 use crate::watch_run::watch_run;
 use crate::trace::macos::parse_report::parse_report;
 use crate::trace::macos::protect_hardened::protect_hardened;
@@ -32,6 +35,7 @@ use crate::traced_run::TracedRun;
 use crate::{RunSpec, Unseen, UnseenWhy};
 
 static NEXT_TRACE: AtomicU64 = AtomicU64::new(0);
+static SWEPT: Once = Once::new();
 
 pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let folder = match make_trace_folder() {
@@ -79,9 +83,11 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
 }
 
 fn make_trace_folder() -> io::Result<PathBuf> {
+    let parent = std::env::temp_dir();
+    SWEPT.call_once(|| sweep_temp(&parent, "jin-trace-", 4));
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
-    let name = format!("jin-trace-{}-{nanos}-{}", std::process::id(), NEXT_TRACE.fetch_add(1, Ordering::Relaxed));
-    let folder = std::env::temp_dir().join(name);
+    let count = NEXT_TRACE.fetch_add(1, Ordering::Relaxed);
+    let folder = parent.join(format!("jin-trace-{}-{}-{nanos}-{count}", std::process::id(), own_start()));
     let mut builder = DirBuilder::new();
     builder.mode(0o700);
     builder.create(&folder)?;

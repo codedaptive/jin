@@ -114,6 +114,9 @@ mod harness_graph;
 mod build_cargo;
 mod build_level_rows;
 mod build_with_dep_info;
+mod plan_fault;
+#[cfg(test)]
+mod plan_fault_tests;
 mod config_chain;
 #[cfg(test)]
 mod config_chain_tests;
@@ -176,6 +179,10 @@ mod packages;
 mod metadata_fault;
 #[cfg(test)]
 mod metadata_fault_tests;
+mod lock_absent;
+mod needs_build;
+#[cfg(test)]
+mod needs_build_tests;
 mod lock_stale;
 mod lock_tracked;
 mod locked;

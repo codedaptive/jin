@@ -26,6 +26,9 @@ impl Cargo<'_> {
                 "cargo: Cargo wrote {path}, which git does not track; this run used the versions it chose."
             ));
         }
+        if let Some(why) = result.as_ref().err().and_then(|e| super::lock_absent::lock_absent(self.store.read_only, locked, e)) {
+            return Err(why);
+        }
         let meta = Arc::new(super::metadata_fault::metadata_fault(
             &format!("cargo {}", args.join(" ")),
             result.map_err(|e| super::workspace_fault::workspace_fault(top, locked, &e).unwrap_or(e)),

@@ -1,8 +1,11 @@
-use crate::Swift;
+use crate::{Swift, shown};
 use std::path::PathBuf;
 
 impl Swift<'_> {
     pub(crate) fn scratch(&self, root: &str) -> Result<PathBuf, String> {
+        if self.planning {
+            return Err(format!("{}: Swift needs a working folder, and a call that writes nothing makes no folder. Next: cjin prove.", shown(root)));
+        }
         if let Some(fault) = &self.base_fault {
             return Err(fault.clone());
         }

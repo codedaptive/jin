@@ -9,16 +9,22 @@ use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Once;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::note_removal::note_removal;
+use crate::own_start::own_start;
+use crate::sweep_temp::sweep_temp;
 
 static NEXT_HOME: AtomicU64 = AtomicU64::new(0);
+static SWEPT: Once = Once::new();
 
 pub(crate) fn make_scratch_home() -> io::Result<PathBuf> {
+    let parent = std::env::temp_dir();
+    SWEPT.call_once(|| sweep_temp(&parent, "jin-home-", 4));
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
-    let name = format!("jin-home-{}-{nanos}-{}", std::process::id(), NEXT_HOME.fetch_add(1, Ordering::Relaxed));
-    let home = std::env::temp_dir().join(name);
+    let count = NEXT_HOME.fetch_add(1, Ordering::Relaxed);
+    let home = parent.join(format!("jin-home-{}-{}-{nanos}-{count}", std::process::id(), own_start()));
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = DirBuilder::new();
     #[cfg(unix)]

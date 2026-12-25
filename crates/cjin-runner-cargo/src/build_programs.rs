@@ -6,9 +6,7 @@ impl Cargo<'_> {
         -> Result<(), String> {
         let was_pending = self.unpend_cache(workspace);
         if self.store.read_only {
-            return Err(cjin_cases::ToolFault::internal().error(&format!(
-                "{root}: a read-only Cargo builds nothing (--plan and proven build nothing)"
-            )));
+            return Err(super::needs_build::needs_build(root));
         }
         let meta = self.hold_target(root, self.workspace_meta(root)?)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);

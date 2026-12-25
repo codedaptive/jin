@@ -121,6 +121,20 @@ mod removals;
 mod remove_entry;
 #[cfg(any(unix, windows))]
 mod remove_entry_result;
+#[cfg(any(unix, windows))]
+mod old_name;
+#[cfg(any(unix, windows))]
+mod own_start;
+#[cfg(any(unix, windows))]
+mod process_start;
+#[cfg(any(unix, windows))]
+mod stale;
+#[cfg(any(unix, windows))]
+mod start;
+#[cfg(any(unix, windows))]
+mod sweep_temp;
+#[cfg(any(unix, windows))]
+mod temp_name;
 mod take_removals;
 mod request_stop;
 #[cfg(any(windows, test))]
@@ -248,6 +262,14 @@ pub use note_removal::note_removal;
 pub use remove_entry::remove_entry;
 #[cfg(any(unix, windows))]
 pub use remove_entry_result::remove_entry_result;
+#[cfg(any(unix, windows))]
+pub use old_name::old_name;
+#[cfg(any(unix, windows))]
+pub use own_start::own_start;
+#[cfg(any(unix, windows))]
+pub use stale::stale;
+#[cfg(any(unix, windows))]
+pub use sweep_temp::sweep_temp;
 pub use take_removals::take_removals;
 pub use request_stop::request_stop;
 pub use run::run;
@@ -330,6 +352,8 @@ mod kill_group_cmd_tests;
 mod machine_busy_between_tests;
 #[cfg(all(test, any(unix, windows)))]
 mod other_load_tests;
+#[cfg(all(test, any(unix, windows)))]
+mod old_name_tests;
 #[cfg(test)]
 mod output_tests;
 #[cfg(all(test, unix, not(target_os = "linux")))]
@@ -370,12 +394,16 @@ mod spawn_error_tests;
 mod spawn_reader_tests;
 #[cfg(test)]
 mod spawn_writer_tests;
+#[cfg(all(test, any(unix, windows)))]
+mod stale_tests;
 #[cfg(test)]
 mod stop_cause_now_tests;
 #[cfg(test)]
 mod stop_due_at_tests;
 #[cfg(test)]
 mod take_removals_tests;
+#[cfg(all(test, any(unix, windows)))]
+mod temp_name_tests;
 #[cfg(all(test, unix))]
 mod term_rounds_tests;
 #[cfg(all(test, unix))]
