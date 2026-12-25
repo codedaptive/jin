@@ -1,7 +1,7 @@
 // codechi:test rit
 use super::fake::{config, driver, tree, Answer};
 use super::*;
-use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{NotReady, Passage, Reach, TestFile, Ting, TingError};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -11,11 +11,11 @@ struct CountingTing {
 }
 
 impl Ting for CountingTing {
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { unreachable!() }
+    fn test_files(&self, _: &std::collections::BTreeSet<String>) -> Result<Vec<TestFile>, TingError> { unreachable!() }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { unreachable!() }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { unreachable!() }
 
-    fn declared_all(&self, names: &[String], folder: &str, _: std::time::Instant) ->Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, names: &[String], folder: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         Ok(names.iter().map(|name| {
             let file = match name.as_str() {
@@ -28,7 +28,7 @@ impl Ting for CountingTing {
             let declarations = file.into_iter().map(|path| Declaration {
                 path: path.into(), qualified: format!("{}::{name}", folder.rsplit('/').next().unwrap()),
             }).collect();
-            (name.clone(), declarations)
+            (name.clone(), Ok(declarations))
         }).collect())
     }
 }

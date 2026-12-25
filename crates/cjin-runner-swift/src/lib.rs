@@ -54,7 +54,7 @@ mod unplaced_holders;
 #[cfg(test)]
 mod stored_file_tests;
 
-pub use names::{owner_and_name, place, place_among};
+pub use names::{owner_and_name, place_among};
 pub use manifest::Place;
 pub use package::{Package, Target};
 pub use console::{said_failed, said_passed, testing_failed};
@@ -72,12 +72,14 @@ use std::sync::{Mutex, OnceLock};
 
 mod on_disk;
 mod units;
+mod with_left_out;
 use build::{Build, Untracked};
 pub use on_disk::on_disk;
 pub use units::units;
 
 pub struct Swift<'a> {
     pub ctx: Execution<'a>,
+    left_out: BTreeSet<String>,
     ting: Option<&'a (dyn Ting + Sync)>,
     ting_failed: OnceLock<TingError>,
     packages: Mutex<BTreeMap<String, Package>>,
@@ -103,7 +105,7 @@ impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>) -> Self {
         Swift {
             builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None), base_fault: None,
-            ctx, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
+            ctx, ting, left_out: BTreeSet::new(), ting_failed: OnceLock::new(), packages: Mutex::default(),
             listings: Mutex::default(), covers: Mutex::default(), placed: Mutex::default(),
             built: Mutex::default(), versions: Mutex::default(),
             notes: Mutex::default(), driver: OnceLock::new(),
@@ -334,7 +336,10 @@ impl Runner for Swift<'_> {
         if !unplaced.is_empty() {
             return Err(pending(unplaced.join("\n")));
         }
-        let (tests, new_holders, failed) = place_listed::place_listed(self.available_ting(), &runner.name, root, &targets, &ours, &self.placed);
+        let (tests, new_holders, failed) = place_listed::place_listed(
+            self.available_ting(), &runner.name, root, &targets, &ours, &self.placed,
+            &|folder| cjin_runner::left_out_folder(folder, &self.left_out, self.ctx.tracked),
+        );
         if let Some(error) = failed {
             let _ = self.ting_failed.set(error);
         }
