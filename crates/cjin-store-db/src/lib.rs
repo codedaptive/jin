@@ -105,6 +105,9 @@ mod deadline;
 mod with_deadline;
 mod open_store;
 mod open_at;
+mod recorded_first_commit;
+mod probe_first_commit;
+mod adopt_first_commit;
 mod probe;
 mod backend_error;
 mod fate;
@@ -123,7 +126,8 @@ pub use store_path::store_path;
 pub struct Database(
     Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>, std::sync::Mutex<cjin_store::CallState>,
 );
-const VERSION: i32 = 15;
+const VERSION: i32 = 16;
+const FIRST_COMMIT: i32 = 16;
 const CALL_HOLDS: i32 = 15;
 const BUILD_WRITES: i32 = 14;
 const BUILD_TIME: i32 = 13;

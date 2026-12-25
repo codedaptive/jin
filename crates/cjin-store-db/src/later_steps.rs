@@ -42,4 +42,8 @@ pub(super) fn later_steps(
         });
     }
     tables.push(t("calls", calls, &["id"]));
+    if version >= super::FIRST_COMMIT {
+        tables.push(t("store_identity", vec![C::int("slot"), C::text("first_commit")], &["slot"]));
+        migrations.push(Migration { from_version: super::CALL_HOLDS, to_version: super::FIRST_COMMIT, operations: Vec::new() });
+    }
 }
