@@ -8,10 +8,10 @@ fn errors_respect_findings_stops_and_failed_runs() {
     let stopped = cjin_runner::told_to_stop("pytest");
     let unsaved = format!("4:{stopped}\nstore not ready, results not kept: r\ntool fault: store-not-ready; slower path: p");
     for (error, allow, failed, earlier, expected, token) in [
-        ("fault", true, false, None, Err(()), "fault"),
+        ("fault", true, false, None, Err(()), "cjin: fault"),
         ("1:finding", true, false, None, Ok(1), "finding"),
-        ("1:finding", false, false, None, Err(()), "finding"),
-        ("3:x", true, false, None, Err(()), "x"),
+        ("1:finding", false, false, None, Err(()), "cjin: finding"),
+        ("3:x", true, false, None, Err(()), "cjin: x"),
         (stopped.as_str(), false, false, None, Ok(5), stopped.as_str()),
         (stopped.as_str(), false, false, Some("refused"), Err(()), "refused"),
         (unsaved.as_str(), false, false, None, Err(()), "tool fault: store-not-ready; slower path: p"),
@@ -49,7 +49,7 @@ fn a_read_only_refusal_from_core_exits_4_internal() {
     for error in [refusal.clone(), format!("4:{refusal}")] {
         let Err(text) = problem_report(Report::default(), &error, false, true) else { panic!("{error}: text gave a report") };
         assert_eq!(text.lines().last(), Some(internal), "{error}");
-        assert!(text.lines().any(|line| line == refusal), "{error}");
+        assert_eq!(text.lines().next(), Some(format!("cjin: {refusal}").as_str()), "{error}");
         let report = problem_report(Report::default(), &error, true, true).unwrap();
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["exit"], 4, "{error}");
@@ -67,7 +67,7 @@ fn text_exit_4_ends_on_the_first_fault_and_json_keeps_met_order() {
             "4:git rev-parse failed\ntool fault: git; slower path: The same command once git answers",
             false,
             [
-                "git rev-parse failed",
+                "cjin: git rev-parse failed",
                 "tool fault: git; slower path: The same command once git answers",
                 "cargo:crates/a: cargo test --list passed its deadline",
                 "tool fault: listing-timeout; slower path: A longer `[limits] build`",
@@ -97,6 +97,68 @@ fn text_exit_4_ends_on_the_first_fault_and_json_keeps_met_order() {
                 Ok(_) => panic!("{row}: expected text error, got report"),
             };
             assert_eq!(message.lines().collect::<Vec<_>>(), expected, "{row}");
+        }
+    }
+}
+
+#[test]
+fn exit_4_text_keeps_findings_before_the_call_ending() {
+    let stopped = cjin_runner::told_to_stop("pytest");
+    let unsaved = format!("4:{stopped}\nstore not ready, results not kept: r\ntool fault: store-not-ready; slower path: p");
+    let fault = "4:git rev-parse failed\ntool fault: git; slower path: retry git";
+    let earlier = "listing failed\ntool fault: listing-timeout; slower path: retry listing";
+    let default_base = "4:git merge-base HEAD @{upstream}: HEAD's upstream is origin/main, but git finds no merge-base with it. Fetch the history that joins them or give --base <revision>.\ntool fault: git; slower path: the same command with --base <revision>";
+    let findings = [
+        "could not remove /tmp/h: Operation not permitted (os error 1)",
+        "prune not done: store not ready",
+    ];
+    for (row, error, refusal, json, expected) in [
+        (
+            "earlier refusal", fault, Some(earlier), false,
+            vec![
+                "finding: could not remove /tmp/h: Operation not permitted (os error 1)",
+                "finding: prune not done: store not ready",
+                "cjin: git rev-parse failed",
+                "tool fault: git; slower path: retry git",
+                "listing failed",
+                "tool fault: listing-timeout; slower path: retry listing",
+            ],
+        ),
+        (
+            "unsaved stop", unsaved.as_str(), None, false,
+            vec![
+                "finding: could not remove /tmp/h: Operation not permitted (os error 1)",
+                "finding: prune not done: store not ready",
+                "cjin: pytest was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
+                "store not ready, results not kept: r",
+                "tool fault: store-not-ready; slower path: p",
+            ],
+        ),
+        (
+            "default base", default_base, None, false,
+            vec![
+                "finding: could not remove /tmp/h: Operation not permitted (os error 1)",
+                "finding: prune not done: store not ready",
+                "cjin: git merge-base HEAD @{upstream}: HEAD's upstream is origin/main, but git finds no merge-base with it. Fetch the history that joins them or give --base <revision>.",
+                "tool fault: git; slower path: the same command with --base <revision>",
+            ],
+        ),
+        ("json findings", fault, Some(earlier), true, vec![]),
+    ] {
+        let report = Report {
+            findings: findings.iter().map(|finding| (*finding).to_owned()).collect(),
+            refusal: refusal.map(str::to_owned),
+            ..Report::default()
+        };
+        let result = problem_report(report, error, json, false);
+        if json {
+            let report = result.unwrap_or_else(|message| panic!("{row}: expected report, got {message}"));
+            assert_eq!(report.findings, findings, "{row}");
+        } else {
+            let text = result.err().unwrap_or_else(|| panic!("{row}: expected text error"));
+            let lines: Vec<_> = text.lines().collect();
+            assert_eq!(lines, expected, "{row}");
+            assert!(lines.last().is_some_and(|line| line.starts_with("tool fault:")), "{row}");
         }
     }
 }

@@ -1,13 +1,15 @@
 use crate::context::{open_context, Context};
 use crate::store_call::StoreCall;
+use crate::with_joined_runners::with_joined_runners;
 use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_repo::{FileStates, Repository};
 use cjin_repo_git::Git;
 use cjin_report::Report;
-use cjin_store::{groups_for, Counted, Observation};
+use cjin_store::{Counted, Observation};
 use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 #[derive(Default)]
 struct Judged<'a> {
@@ -59,7 +61,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     match done {
         Ok(count) => {
             let mut text = format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0)));
-            text.extend(feedback.iter().map(|line| format!("finding: {line}\n")));
+            text.extend(feedback.iter().map(|line| super::finding_line::finding_line(line) + "\n"));
             crate::answer::answer(&text, 0)
         }
         Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false),
@@ -69,6 +71,9 @@ pub(crate) fn forget(args: &[String]) -> i32 {
 fn forget_in(
     ctx: Context, states: &FileStates, test: &str, because: &str, feedback: &mut Vec<String>,
 ) -> Result<Option<usize>, String> {
+    let started = Instant::now();
+    let clock = move || started.elapsed();
+    let events = |_| (Default::default(), false);
     let call = StoreCall::new();
     let owned = [test.to_string()];
     with_store(&ctx, OpenMode::Write, &call, &mut |db| {
@@ -78,18 +83,21 @@ fn forget_in(
             call.newest_missing(test, "its inputs cannot be read");
             regs.by_test.remove(test);
         }
+        let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), String>| {
+            with_joined_runners(&ctx, db, &call, &events, None, &clock, 1, false, None, |runners, _| body(runners))
+        };
+        let mut holding = HashSet::new();
         if regs.by_test.contains_key(test) {
             ctx.evaluator.set_up()?;
+            join(&mut |runners| {
+                holding = cjin_procedure::holding_keys(
+                    &ctx.config, &ctx.repo.top, &Git, states, &ctx.evaluator, runners, db, test,
+                )?.into_iter().collect();
+                Ok(())
+            })?;
         }
-        let groups = groups_for(db, regs.by_test.get(test).into_iter().flatten().flat_map(|(_, rows)| rows))?;
         let observations = db.observations_of(named)?;
-        let Judged { kept, held, missing } = judged(
-            test,
-            &observations,
-            cjin_procedure::holding_keys(&ctx.config, states, &ctx.evaluator, test, &regs, &groups)
-                .into_iter().collect(),
-            |id| db.output_for(id),
-        )?;
+        let Judged { kept, held, missing } = judged(test, &observations, holding, |id| db.output_for(id))?;
         if !missing.is_empty() {
             call.results_unreadable(test, &missing);
         }
@@ -112,7 +120,9 @@ fn forget_in(
             ))
         })?;
         let mut said = Report::default();
-        let pruned = with_prune_context(&ctx, None, |prune| crate::prune_saved::prune_saved(prune, db, &call, &mut said));
+        let pruned = join(&mut |runners| {
+            with_prune_context(&ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, &call, &mut said))
+        });
         feedback.extend(said.findings);
         crate::removal_findings::removal_findings(feedback);
         pruned?;

@@ -12,14 +12,14 @@ use cjin_ting_cli::CliTing;
 pub(crate) fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
     let mut report = Report::default();
-    if let Err(e) = proven_inner(args, json, &mut report) {
+    if let Err(e) = proven_inner(args, &mut report) {
         return super::problem(report, &e, json, true);
     }
     crate::named_fault::named_fault(&mut report);
     crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
 }
 
-fn proven_inner(args: &[String], json: bool, report: &mut Report) -> Result<(), String> {
+fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
     let usage = |cause: &str| tool_fault("usage", "cjin proven --help", cause);
     let (mut level, mut zone) = (None, None);
     let mut rest = args.iter();
@@ -32,10 +32,10 @@ fn proven_inner(args: &[String], json: bool, report: &mut Report) -> Result<(), 
         }
     }
     let level = level.ok_or_else(|| usage("proven needs --level <word>, one of jin.toml's levels."))?;
-    proven_in(open_context(false)?, level, zone, json, report)
+    proven_in(open_context(false)?, level, zone, report)
 }
 
-fn proven_in(ctx: Context, level: String, zone: Option<String>, json: bool, report: &mut Report) -> Result<(), String> {
+fn proven_in(ctx: Context, level: String, zone: Option<String>, report: &mut Report) -> Result<(), String> {
     if !ctx.config.levels.contains(&level) {
         return Err(crate::context::unknown_level(&ctx.config, &level));
     }
@@ -43,13 +43,13 @@ fn proven_in(ctx: Context, level: String, zone: Option<String>, json: bool, repo
         return Err(tool_fault("usage", "cjin proven --help", &format!("jin.toml declares no zone {name}.")));
     }
     ctx.evaluator.set_up()?;
-    let call = if json { StoreCall::reporting() } else { StoreCall::new() };
-    let ended = with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
+    let call = StoreCall::new();
+    with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
         *report = Report::default();
         let reads = MissingReads::new(store, &call, OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
         let ting = CliTing::from_env(&ctx.repo.top);
-        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, &ting, 1, true);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, Some(&ting), 1, true);
         let platform = cjin_evaluator::platform();
         let say = |line: &str| {
             call.heard(line);
@@ -61,9 +61,7 @@ fn proven_in(ctx: Context, level: String, zone: Option<String>, json: bool, repo
         cjin_procedure::proven(&world, &level, zone.as_deref(), report)?;
         crate::refusal_fault::refusal_fault(report);
         Ok(())
-    });
-    report.set_aside = call.set_aside_to_name();
-    ended
+    })
 }
 
 #[cfg(test)]

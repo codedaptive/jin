@@ -4,7 +4,7 @@ use cjin_report::Report;
 pub(crate) fn problem(report: Report, error: &str, json: bool, allow_finding: bool) -> i32 {
     match problem_report(report, error, json, allow_finding) {
         Err(message) => {
-            eprintln!("cjin: {message}");
+            eprintln!("{message}");
             4
         }
         Ok(report) => crate::answer::answer(

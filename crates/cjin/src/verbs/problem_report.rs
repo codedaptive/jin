@@ -1,3 +1,4 @@
+use super::finding_line::finding_line;
 use super::first_fault_last::first_fault_last;
 use crate::error_exit::error_exit;
 use crate::stop_said::stop_said;
@@ -20,7 +21,9 @@ pub(crate) fn problem_report(
     if exit == 4 {
         let stop = stop_said(usize::from(ended), kept);
         if report.exit == 4 && !json {
-            return Err(first_fault_last(earlier, stop, message));
+            let mut lines: Vec<_> = report.findings.iter().map(|finding| finding_line(finding)).collect();
+            lines.push(format!("cjin: {}", first_fault_last(earlier, stop, message)));
+            return Err(lines.join("\n"));
         }
         report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));
     } else {

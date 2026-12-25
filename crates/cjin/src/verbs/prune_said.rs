@@ -1,3 +1,4 @@
+use super::finding_line::finding_line;
 use cjin_store::Pruned;
 use serde_json::json;
 use std::path::PathBuf;
@@ -27,6 +28,6 @@ pub(super) fn prune_said(
              so the store does not grow while it lasts.\n"
         )),
     }
-    text.extend(findings.iter().map(|finding| format!("finding: {finding}\n")));
+    text.extend(findings.iter().map(|finding| finding_line(finding) + "\n"));
     text
 }
