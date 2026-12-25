@@ -29,6 +29,7 @@ mod chain_of;
 #[cfg(test)]
 mod chain_of_tests;
 mod changed_listing;
+mod classify_listed;
 mod default_base;
 mod default_base_line;
 #[cfg(test)]
