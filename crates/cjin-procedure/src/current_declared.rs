@@ -1,18 +1,22 @@
 use crate::declared_levels::declared_levels;
-use crate::{declared_level, Declared, World};
+use crate::{declared_level, Declared};
+use cjin_repo::Repository;
 use std::collections::BTreeMap;
+use std::path::Path;
 
-pub(crate) fn current_declared(world: &World, states: &BTreeMap<String, String>) -> Result<BTreeMap<String, Declared>, String> {
+pub(crate) fn current_declared(
+    repo: &dyn Repository, top: &Path, levels: &[String], states: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, Declared>, String> {
     let mut current = BTreeMap::new();
     let mut missing = BTreeMap::new();
     for (file, state) in states {
-        match std::fs::read(world.top.join(file)) {
-            Ok(bytes) => { current.insert(file.clone(), declared_level(&bytes, &world.config.levels)); }
+        match std::fs::read(top.join(file)) {
+            Ok(bytes) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
             Err(_) => { missing.insert(file.clone(), state.clone()); }
         }
     }
     if !missing.is_empty() {
-        current.extend(declared_levels(world, &missing)?);
+        current.extend(declared_levels(repo, top, levels, &missing)?);
     }
     Ok(current)
 }

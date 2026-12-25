@@ -11,6 +11,10 @@ fn repo_with_unplaced_test() -> Repo {
     repo
 }
 
+fn names_a_left_out_test(line: &str) -> bool {
+    line.replace("a test in no zone is named and left out", "").contains("left out")
+}
+
 #[test]
 fn unplaced_test_runs_at_lowest_level_after_edit() {
     let repo = repo_with_unplaced_test();
@@ -39,6 +43,22 @@ fn unplaced_test_is_named_once_and_not_left_out() {
 }
 
 #[test]
+fn unplaced_cargo_target_without_declared_tests_is_not_product_code() {
+    for (test, folder) in [("rs:a/unit/a::lost", "a/src/")] {
+        let mut repo = Repo::new();
+        repo.inline.insert(test.into(), folder.into());
+        repo.outcomes.insert(test.into(), "pass".into());
+        repo.undeclared.push("a/src/plain_tests.rs".into());
+        repo.states.insert("a/src/plain_tests.rs".into(), "2".into());
+        repo.base.insert("a/src/plain_tests.rs".into(), "1".into());
+        let (report, proved) = repo.prove("zut", Some("a"), false, false);
+        proved.unwrap();
+        assert!(report.findings.iter().any(|line| line.contains("Ting could not place") && line.contains(test)), "{}", report.text());
+        assert!(!report.findings.iter().any(|line| line.starts_with(&format!("{folder} holds "))), "{}", report.text());
+    }
+}
+
+#[test]
 fn unplaced_test_is_in_complete_receipt() {
     let repo = repo_with_unplaced_test();
     let (report, proved) = repo.prove("zut", Some("a"), false, true);
@@ -59,7 +79,7 @@ fn unplaced_test_runs_when_ting_is_not_ready() {
     proved.unwrap();
     assert!(report.wide.is_none(), "{}", report.text());
     assert_eq!(ran(&report), ["py:a/::lost", "py:a/test_one.py::test_one", "py:a/test_three.py::test_three", "py:b/test_b.py::test_b"], "{}", report.text());
-    assert!(!report.findings.iter().any(|line| line.contains("left out") || line.contains("cannot be told")), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| names_a_left_out_test(line) || line.contains("cannot be told")), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
 }
 
@@ -76,7 +96,7 @@ fn unplaced_test_runs_when_target_has_no_declared_level() {
     let findings: Vec<_> = report.findings.iter().filter(|line| line.contains("Ting could not place")).collect();
     assert_eq!(findings.len(), 1, "{}", report.text());
     assert!(findings[0].contains("py:a/sub/::lost"), "{}", report.text());
-    assert!(!report.findings.iter().any(|line| line.contains("left out")), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| names_a_left_out_test(line)), "{}", report.text());
 }
 
 #[test]
@@ -93,5 +113,5 @@ fn unplaced_test_of_an_undeclared_target_belongs_to_the_zone_and_the_repository(
     assert!(receipt.tests.iter().any(|test| test.test == "py:a/sub/::lost"), "{}", report.text());
     let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
     assert!(receipt.tests.iter().any(|test| test.test == "py:a/sub/::lost"), "{}", report.text());
-    assert!(!report.findings.iter().any(|line| line.contains("left out")), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| names_a_left_out_test(line)), "{}", report.text());
 }

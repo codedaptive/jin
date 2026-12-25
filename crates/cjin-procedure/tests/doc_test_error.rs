@@ -55,11 +55,9 @@ fn clearable_keys_includes_a_stored_error_on_holding_and_other_code() {
         }
         let (mut holding, clearable) = repo.with_world(|world| {
             let states = world.repo.file_states(world.top).unwrap();
-            let registrations = world.store.registrations_of(&[TEST.into()]).unwrap();
-            let groups = cjin_store::groups_for(world.store,
-                registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
             let observations = world.store.observations_of(&[TEST.into()]).unwrap();
-            (cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups),
+            (cjin_procedure::holding_keys(world.config, world.top, world.repo, &states, world.rows,
+                world.runners, world.store, TEST).unwrap(),
                 cjin_procedure::clearable_keys(TEST, &observations, &|id| world.store.output_for(id)).unwrap())
         });
         holding.sort();
@@ -94,10 +92,8 @@ fn holding_keys_and_prove_agree_on_a_stored_doc_test_error() {
         repo.edit("b/src.py", "2");
         let keys = repo.with_world(|world| {
             let states = world.repo.file_states(world.top).unwrap();
-            let registrations = world.store.registrations_of(&[TEST.into()]).unwrap();
-            let groups = cjin_store::groups_for(world.store,
-                registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
-            cjin_procedure::holding_keys(world.config, &states, world.rows, TEST, &registrations, &groups)
+            cjin_procedure::holding_keys(world.config, world.top, world.repo, &states, world.rows,
+                world.runners, world.store, TEST).unwrap()
         });
         assert_eq!(!keys.is_empty(), holds, "{label}: holding keys: {keys:?}");
         let (report, proved) = repo.prove("zut", Some("a"), false, false);

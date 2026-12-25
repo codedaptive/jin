@@ -57,6 +57,8 @@ fn prune_feedback_case(launch: bool, latch_after_launch: bool) {
             assert!(!report.ran.is_empty(), "{}", report.text());
         } else {
             assert_eq!(result.as_ref().err().map(String::as_str), Some("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+            assert_eq!(report.exit, 4, "{}", report.text());
+            assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
         }
         if latch_after_launch {
             assert!(repo.reads_window.failure_seen.load(Relaxed), "{}", report.text());

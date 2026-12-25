@@ -15,7 +15,7 @@ impl Run<'_> {
                     let state = scope.states.file(&file).to_string();
                     (file, state)
                 }).collect();
-                crate::current_declared::current_declared(world, &states)
+                crate::current_declared::current_declared(world.repo, world.top, &world.config.levels, &states)
             },
         )?;
         let feedback = crate::feedback_targets::feedback_targets(

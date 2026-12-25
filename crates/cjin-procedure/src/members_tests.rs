@@ -1,7 +1,7 @@
 use super::members::members;
 use crate::Runners;
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use std::collections::BTreeMap;
 
 struct StandInRunner {
@@ -23,6 +23,10 @@ impl Runner for StandInRunner {
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
         self.builds.get(&(case.id.clone(), file.to_string())).copied().flatten()
+    }
+
+    fn chain(&self, _: &TestCase) -> Chain {
+        Chain::NoChain
     }
 }
 

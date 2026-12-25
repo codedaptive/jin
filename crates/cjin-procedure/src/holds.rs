@@ -3,7 +3,7 @@ use crate::World;
 use cjin_store::Receipt;
 
 pub(crate) fn broken(world: &World, receipt: &Receipt) -> Result<Option<String>, String> {
-    if let Some((path, _)) = receipt.outside.iter().find(|(p, h)| crate::outside_moved::outside_moved(world, p, h)) {
+    if let Some((path, _)) = receipt.outside.iter().find(|(p, h)| crate::outside_moved::outside_moved(world.rows, p, h)) {
         return Ok(Some(format!("{path} changed")));
     }
     if let Some(why) = caller_env_moved(world, receipt)? {

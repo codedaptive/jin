@@ -6,7 +6,6 @@ use crate::scope::Scope;
 use crate::{Ask, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
-use cjin_store::Store;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let started = std::time::Instant::now();
@@ -29,7 +28,6 @@ pub fn proven_on_clock(
         report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
     report.check_deadline = bounded.deadline();
-    report.set_aside = missing.set_aside().map(|s| (s.old, s.new));
     if let Some(line) = missing.unread_line() {
         (world.say)(&line);
     }
@@ -39,7 +37,7 @@ pub fn proven_on_clock(
             report.findings.push(crate::nothing_run::nothing_run(&reason));
             Ok(())
         }
-        (_, result) => crate::store_ready::store_ready(&missing).and(result),
+        (_, result) => crate::store_ready_fault::store_ready_fault(&missing, report).and(result),
     }
 }
 

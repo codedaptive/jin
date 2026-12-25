@@ -18,7 +18,13 @@ mod caller_env_now;
 mod config_digest_now;
 mod config_moved;
 mod settings_moved;
+mod builds_product;
+#[cfg(test)]
+mod builds_product_tests;
 mod cases;
+mod chain_of;
+#[cfg(test)]
+mod chain_of_tests;
 mod changed_listing;
 mod env_changed;
 mod has_stored_result;
@@ -95,6 +101,9 @@ mod listing_failures;
 mod members;
 #[cfg(test)]
 mod members_tests;
+mod moved_since;
+#[cfg(test)]
+mod moved_since_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
@@ -103,9 +112,18 @@ mod note_undeclared;
 mod note_without_level;
 #[cfg(test)]
 mod note_without_level_tests;
+mod older;
+#[cfg(test)]
+mod older_tests;
+mod passed;
+#[cfg(test)]
+mod passed_tests;
 mod path_of;
 mod pick_undeclared;
 mod picked_input;
+mod places;
+#[cfg(test)]
+mod places_tests;
 mod proved;
 #[macro_use]
 mod ting_text;
@@ -114,6 +132,9 @@ mod proven;
 mod ran_left_out;
 #[cfg(test)]
 mod ran_left_out_tests;
+mod reaches;
+#[cfg(test)]
+mod reaches_tests;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
@@ -127,9 +148,15 @@ mod report_holds;
 mod report_plan;
 mod report_unlistable;
 mod run_nodes;
+mod runs_at;
+#[cfg(test)]
+mod runs_at_tests;
 mod scope;
 mod outside_moved;
 mod own_folder_picks;
+mod owner_of;
+#[cfg(test)]
+mod owner_of_tests;
 mod select;
 mod size;
 mod stored_answer;
@@ -161,6 +188,9 @@ mod store_not_ready;
 mod store_ready;
 #[cfg(test)]
 mod store_ready_tests;
+mod store_ready_fault;
+#[cfg(test)]
+mod store_ready_fault_tests;
 mod ting_not_ready;
 mod ting_result;
 mod with_store;
@@ -173,6 +203,12 @@ mod stopped_tests;
 mod stored;
 mod unbuilt;
 mod target_contains;
+mod target_level;
+#[cfg(test)]
+mod target_level_tests;
+mod target_owner;
+#[cfg(test)]
+mod target_owner_tests;
 mod ting_error;
 mod tracked_files;
 #[cfg(test)]

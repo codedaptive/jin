@@ -1,3 +1,4 @@
+use crate::builds_product::builds_product;
 use crate::{listed_as, undeclared_test_file};
 use crate::prove::Run;
 use crate::scope::{within, Scope};
@@ -130,14 +131,13 @@ impl Run<'_> {
         for case in tests {
             let Some(config) = world.config.runner(&case.runner).cloned() else { continue };
             let file = runners.runner(&config.kind).file_of(&case)?;
-            let unit = matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin");
             let mut holder = None;
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
                 holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
                 match holder.is_some() || self.scope.target_level(&file).is_some() {
                     true => FileKind::Target,
-                    false if unit => FileKind::Product,
+                    false if builds_product(&case) => FileKind::Product,
                     false => FileKind::Untold,
                 }
             } else if undeclared_test_file(
@@ -162,8 +162,11 @@ impl Run<'_> {
         if !unplaced.is_empty() {
             report.findings.push(format!(
                 "Ting could not place {} listed tests in a file: {}; each belongs to its test target as a whole, runs at the \
-                 lowest level its test files declare (or the lowest configured level if none do), and runs when any file the \
-                 target is built from changes. The cause is Ting's index, not the repository.",
+                 lowest level a declared test file of that target holds (when none does, where an undeclared test file runs: \
+                 in a zone, of that zone at the lowest level and of the repository node at the lowest level above the zones; \
+                 in no zone, of the repository node at the lowest level above the zones; when `levels` has no level above \
+                 the zones, a test in no zone is named and left out), and runs when any file the target is built from \
+                 changes. The cause is Ting's index, not the repository.",
                 unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
@@ -227,7 +230,7 @@ impl Run<'_> {
             }
         }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();
-        let selected: BTreeSet<String> = out.iter().chain(&doubtful).filter(|(l, _)| l.kind == FileKind::Product).map(|(l, _)| l.file.clone()).collect();
+        let selected: BTreeSet<String> = out.iter().chain(&doubtful).filter(|(l, _)| l.kind == FileKind::Product && !l.file.ends_with('/')).map(|(l, _)| l.file.clone()).collect();
         for file in selected {
             let count = self.listed.values().flatten().filter(|l| l.file == file && l.kind == FileKind::Product).count();
             if self.product.insert(file.clone()) {

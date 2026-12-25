@@ -21,6 +21,8 @@ macro_rules! store_not_ready_rows {
                 "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"
             )), "{}", report.text());
             assert!(report.ran.is_empty(), "{}", report.text());
+            assert_eq!(report.exit, 4, "{}", report.text());
+            assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
             assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
         })+
     };
@@ -43,6 +45,8 @@ fn slower_path_store_case(proven: bool) {
         (report, result.map(drop))
     };
     assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: store unavailable\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "proven={proven}");
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
     assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
         reason: cjin_report::SlowerReason::StoreUnusable, met: std::time::Duration::from_secs(17),
     }], "store unusable proven={proven}");
@@ -361,10 +365,8 @@ fn older_pass_behind_unusable(stored: bool, unusable: bool) {
     if unusable { repo.newest_unusable.push(test.clone()); }
     let holding = repo.with_world(|world| {
         let states = world.repo.file_states(world.top).unwrap();
-        let registrations = world.store.registrations_of(std::slice::from_ref(&test)).unwrap();
-        let groups = cjin_store::groups_for(world.store,
-            registrations.by_test.values().flatten().flat_map(|(_, rows)| rows.iter())).unwrap();
-        cjin_procedure::holding_keys(world.config, &states, world.rows, &test, &registrations, &groups)
+        cjin_procedure::holding_keys(world.config, world.top, world.repo, &states, world.rows,
+            world.runners, world.store, &test).unwrap()
     });
     assert_eq!(holding.is_empty(), unusable, "{holding:?}");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
