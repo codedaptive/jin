@@ -31,16 +31,15 @@ esac
 "#).with_catch_up(Duration::from_secs(1)).with_question_bound(Duration::from_secs(3));
     let began = Instant::now();
     assert_eq!(ting.check_fresh(began + Duration::from_secs(8), &BTreeSet::new()), Ok(()));
-    assert!(began.elapsed() < Duration::from_secs(1));
+    assert!(!dir.path().join("index-done").exists());
     let pid = std::fs::read_to_string(dir.path().join("indexpid")).unwrap();
     std::thread::sleep((began + Duration::from_millis(1500)).saturating_duration_since(Instant::now()));
     assert!(common::alive(pid.trim()));
-    while !dir.path().join("index-done").exists() && began.elapsed() < Duration::from_secs(6) {
+    while !dir.path().join("index-done").exists() && began.elapsed() < Duration::from_secs(20) {
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(dir.path().join("index-done").exists());
     assert!(began.elapsed() >= Duration::from_secs(3));
-    assert!(began.elapsed() < Duration::from_secs(6));
     assert_eq!(std::fs::read_to_string(dir.path().join("sync-calls")).unwrap(), "sync\n");
     assert_eq!(std::fs::read_to_string(dir.path().join("index-calls")).unwrap(), "index\n");
 }

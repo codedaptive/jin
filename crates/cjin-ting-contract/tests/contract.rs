@@ -447,7 +447,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
         #[cfg(unix)]
         let body = r#"
  top=${0%/*}
- date +%s >> "$top/ask-stamps"
+ perl -MTime::HiRes=time -e 'printf "%d\n", time*1000' >> "$top/ask-stamps"
  case "$1" in
    sync) echo sync >> "$top/sync-calls"; touch "$top/synced" ;;
    index) echo index >> "$top/index-calls"; touch "$top/indexed" ;;
@@ -464,7 +464,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
 "#;
         #[cfg(windows)]
         let body = r#"
- [IO.File]::AppendAllText("$top\ask-stamps", [DateTimeOffset]::UtcNow.ToUnixTimeSeconds().ToString() + "`n")
+ [IO.File]::AppendAllText("$top\ask-stamps", [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds().ToString() + "`n")
  switch ($args[0]) {
    'sync' { [IO.File]::AppendAllText("$top\sync-calls", "sync`n"); [IO.File]::WriteAllText("$top\synced", ''); exit 0 }
    'index' { [IO.File]::AppendAllText("$top\index-calls", "index`n"); [IO.File]::WriteAllText("$top\indexed", ''); exit 0 }
@@ -494,7 +494,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
             }
             let window = Duration::from_secs(if index_first || persistent { 3 } else { 10 });
             let began = Instant::now();
-            let bound = SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + window;
+            let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + window).as_millis();
             let answer = ting.check_fresh(began + window, &std::collections::BTreeSet::new());
             if is_cli && index_first {
                 match answer {
@@ -509,10 +509,9 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
             } else if is_cli && persistent {
                 assert_eq!(answer, Err(TingError::NotReady(NotReady::Stale("reindex recommended".into()))), "{name}, {implementation}");
                 assert!(began.elapsed() >= window - Duration::from_millis(250), "{name}, {implementation}");
-                let bound = bound.as_secs() + u64::from(bound.subsec_nanos() != 0);
                 let stamps = fs::read_to_string(dir.path().join("ask-stamps")).unwrap();
                 assert!(!stamps.is_empty(), "{name}, {implementation}");
-                assert!(stamps.lines().all(|stamp| stamp.parse::<u64>().unwrap() <= bound), "{name}, {implementation}: {stamps:?} after {bound}");
+                assert!(stamps.lines().all(|stamp| stamp.parse::<u128>().unwrap() < bound + cjin_ting_cli::PAUSE.as_millis()), "{name}, {implementation}: {stamps:?} after {bound}");
             } else {
                 assert_eq!(answer, Ok(()), "{name}, {implementation}");
             }

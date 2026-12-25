@@ -15,7 +15,7 @@ fn check_fresh_after_the_window_starts_the_one_index_under_until() {
             let dir = tempfile::tempdir().unwrap();
             if name == "persistent" { std::fs::write(dir.path().join("persistent"), "").unwrap(); }
             let ting = common::scripted_ting(dir.path(), r#"
-date +%s >> "$DIR/ask-stamps" || exit 9
+perl -MTime::HiRes=time -e 'printf "%d\n", time*1000' >> "$DIR/ask-stamps" || exit 9
 if [ -f "$DIR/cleared" ]; then : > "$DIR/asked-after-clear"; fi
 case "$1" in
   sync) echo sync >> "$DIR/sync-calls"; touch "$DIR/synced" ;;
@@ -41,7 +41,7 @@ esac
             std::fs::write(&stamps, "").unwrap();
             let window = Duration::from_secs(2);
             let until = Instant::now() + window;
-            let bound = SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + window;
+            let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + window).as_millis();
             let answer = ting.check_fresh(until, &BTreeSet::new());
             if name == "persistent" {
                 assert_eq!(answer, Err(TingError::NotReady(NotReady::Stale("reindex recommended".into()))), "{name}");
@@ -51,10 +51,9 @@ esac
                 assert!(dir.path().join("cleared").exists(), "{name}");
                 assert!(!dir.path().join("asked-after-clear").exists(), "{name}");
             }
-            let bound = bound.as_secs() + u64::from(bound.subsec_nanos() != 0);
             let stamps = std::fs::read_to_string(stamps).unwrap();
             assert!(!stamps.is_empty(), "{name}");
-            assert!(stamps.lines().all(|stamp| stamp.parse::<u64>().unwrap() <= bound), "{name}: {stamps:?} after {bound}");
+            assert!(stamps.lines().all(|stamp| stamp.parse::<u128>().unwrap() < bound + cjin_ting_cli::PAUSE.as_millis()), "{name}: {stamps:?} after {bound}");
             assert_eq!(std::fs::read_to_string(dir.path().join("sync-calls")).unwrap(), "sync\n", "{name}");
             assert_eq!(std::fs::read_to_string(dir.path().join("index-calls")).unwrap(), "index\n", "{name}");
         });

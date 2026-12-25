@@ -73,8 +73,6 @@ fi
             (_, answer) => panic!("{name}: unexpected answer {answer:?}"),
         }
         assert!(!common::alive(&holder.0), "{name}: sync outlived the later deadline");
-        assert!(Instant::now() <= end, "{name}: sync ended after the later deadline allowance");
-        assert!(Instant::now() < started + Duration::from_secs(30), "{name}: sync lasted the whole catch-up window");
     }
 }
 

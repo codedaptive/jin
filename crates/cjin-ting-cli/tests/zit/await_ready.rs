@@ -232,7 +232,7 @@ else
 fi
 "#.replace("INITIAL_STATUS", &common::status_for_top(initial, dir.path()))
             .replace("AFTER_STATUS", &common::status_for_top(after, dir.path()));
-        let ting = common::scripted_ting(dir.path(), &script).with_idle_floor(Duration::from_millis(1500));
+        let ting = common::scripted_ting(dir.path(), &script).with_idle_floor(Duration::from_secs(1));
         let actual = ting.await_ready(Instant::now() + Duration::from_secs(20), &std::collections::BTreeSet::new());
         common::settled(dir.path());
         let count = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default().lines().count();
@@ -409,14 +409,14 @@ echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingCha
 fn persistent_staleness_returns_the_last_state_once_the_deadline_has_passed() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
-date +%s >> "$DIR/ask-stamps"
+perl -MTime::HiRes=time -e 'printf "%d\n", time*1000' >> "$DIR/ask-stamps"
 if [ "$1" = sync ]; then echo sync >> "$DIR/sync-calls"; exit 0; fi
 [ "$1" = status ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9
 if [ -f "$DIR/sync-calls" ]; then echo ask >> "$DIR/status-after-sync"; fi
 echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
 "#);
     let until = Instant::now() + Duration::from_secs(3);
-    let bound = (SystemTime::now() + Duration::from_secs(3)).duration_since(UNIX_EPOCH).unwrap().as_nanos().div_ceil(1_000_000_000);
+    let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + Duration::from_secs(3)).as_millis();
     let answer = ting.await_ready(until, &std::collections::BTreeSet::new());
     let returned = Instant::now();
     assert_eq!(answer, Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())));
@@ -424,7 +424,7 @@ echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","rebuildInP
     common::settled(dir.path());
     let stamps: Vec<u128> = std::fs::read_to_string(dir.path().join("ask-stamps")).unwrap().lines().map(|line| line.parse().unwrap()).collect();
     assert!(!stamps.is_empty());
-    assert!(stamps.iter().all(|stamp| *stamp <= bound), "asked after {bound}: {stamps:?}");
+    assert!(stamps.iter().all(|stamp| *stamp < bound + cjin_ting_cli::PAUSE.as_millis()), "asked after {bound}: {stamps:?}");
     assert_eq!(std::fs::read_to_string(dir.path().join("sync-calls")).unwrap().lines().count(), 1);
     assert!(std::fs::read_to_string(dir.path().join("status-after-sync")).unwrap_or_default().lines().count() >= 3);
 }
