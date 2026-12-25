@@ -10,6 +10,7 @@ use std::{cell::RefCell, path::Path};
 struct Repo(Result<Option<LiveSet>, String>);
 
 impl Repository for Repo {
+    fn head(&self, _: &Path) -> Result<Option<String>, String> { Ok(None) }
     fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> { self.0.clone() }
     fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
     fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
