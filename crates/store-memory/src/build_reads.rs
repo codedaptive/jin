@@ -25,10 +25,7 @@ impl BuildReads for Memory {
     }
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
         self.access("save_build_reads", false, |state| {
-            let key = (unit.into(), artifact.into());
-            if state.builds.get(&key).map(|(saved, _)| saved.as_slice()) != Some(rows) {
-                state.builds.insert(key, (rows.to_vec(), build_times(SystemTime::now()).0));
-            }
+            state.builds.insert((unit.into(), artifact.into()), (rows.to_vec(), build_times(SystemTime::now()).0));
             Ok(())
         })
     }

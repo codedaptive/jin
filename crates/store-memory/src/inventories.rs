@@ -17,10 +17,8 @@ impl Inventories for Memory {
                 needs_features: needs_features.cloned(),
             };
             let listing = (source.into(), key.into());
-            if state.inventories.get(&listing).map(|(_, saved)| saved) != Some(&inv) {
-                state.seq += 1;
-                state.inventories.insert(listing.clone(), (state.seq, inv));
-            }
+            state.seq += 1;
+            state.inventories.insert(listing.clone(), (state.seq, inv));
             Ok(((), Held { listings: vec![listing], ..Held::default() }))
         })
     }
