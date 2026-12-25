@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_ting::{NotReady, TingError::*};
-use stand_ins::{ran, Question::*, Repo};
+use stand_ins::{in_order, ran, Question::*, Repo};
 use std::sync::atomic::Ordering::Relaxed;
 
 #[test]
@@ -82,6 +82,7 @@ fn stops_do_not_start_a_wide_proof() {
         let bound_refusal = report.refusal.is_none()
             && report.findings.iter().any(|finding| finding == &waited)
             && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
+            && in_order(&report.text(), &[&waited, "0 test runs started, and neither", "tool fault: no-progress"])
             && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"));
         if !ended || !report.ran.is_empty() || report.wide.is_some()
             || (expected == 4 && (!bound_fault || !bound_refusal)) {
@@ -104,7 +105,9 @@ fn change_bound_after_git_names_only_changed_zone_roots() {
     assert!(repo.listed.lock().unwrap().is_empty());
     assert_eq!(proved.launched, 0);
     let refusal = report.refusal.as_deref().unwrap_or("");
-    assert_eq!(refusal, "the bound passed before the first test could be launched; roots not listed: py:a, rs:a. Ting was stopped at the call's --within bound; the same command asks again");
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."]);
+    assert!(in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());
 }
 
@@ -160,8 +163,10 @@ fn placement_bound_keeps_the_attempt_fault() {
         let kept = report.faults.iter().any(|item| item.reason == "listing-timeout");
         let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
         let ended = result.is_ok() && proved.launched == 0 && proved.listings_saved == 0;
-        let refusal = report.refusal.as_deref().is_some_and(|line| {
-            line == "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1). Ting was stopped at the call's --within bound; the same command asks again"
+        let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+        let refusal = report.refusal.as_deref().is_some_and(|text| {
+            text.lines().eq([wait.as_str(), "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."])
+                && in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
                 && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
                 && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"))
         });
@@ -209,10 +214,11 @@ placement_cut_case!(bound_then_git_fault_names_cause_first, Other("gone\ntool fa
 
 placement_cut_case!(bound_then_told_keeps_the_bound_first, Other("ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()), |report: &cjin_report::Report| {
     let text = report.text();
-    let bound = text.find("refused: the bound passed").unwrap();
+    let wait = text.find("refused: the --within bound passed while Jin waited for Ting to be ready for ").unwrap();
+    let bound = text.find("\nthe bound passed").unwrap();
     let told = text.find("because Jin was told to stop").unwrap();
     let fault = text.find("tool fault: no-progress").unwrap();
-    assert!(bound < told && told < fault, "{text}");
+    assert!(wait < bound && bound < told && told < fault, "{text}");
     assert!(report.stop_line.is_none(), "{text}");
 });
 

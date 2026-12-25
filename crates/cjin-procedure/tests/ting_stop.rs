@@ -201,12 +201,19 @@ fn no_ting_question_after_launch() {
 fn ting_bound_after_launch_keeps_the_finished_run() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
-    let stop = format!("ting:{}", NotReady::StoppedAtBound);
-    repo.errors.insert(id("a/test_three.py"), cjin_runner::RunError::Fatal(stop));
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    repo.errors.insert(id("a/test_three.py"), cjin_runner::RunError::Fatal(format!("ting:{wait}")));
     let (report, result) = repo.prove("zut", Some("a"), false, true);
-    assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
-    assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"));
-    assert!(result.unwrap_err().contains("ting-not-ready"));
+    let text = report.text();
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert_eq!(ran(&report), [id("a/test_one.py")], "{text}");
+    assert!(report.faults.is_empty(), "{text}");
+    assert_eq!(report.exit, 5, "{text}");
+    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Bound), "{text}");
+    let left = "the bound passed; tests left: py:a/test_three.py::test_three (1).";
+    assert_eq!(report.stop_line.as_deref(), Some(left), "{text}");
+    assert_eq!(text.matches(&wait).count(), 1, "{text}");
+    assert!(stand_ins::in_order(&text, &[&wait, left]), "{text}");
 }
 
 #[test]

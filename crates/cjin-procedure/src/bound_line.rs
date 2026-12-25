@@ -1,3 +1,4 @@
+use crate::is_ting_wait_line::is_ting_wait_line;
 use cjin_report::{Report, ENDING_STARTS};
 
 pub(crate) fn bound_line(reason: &str, roots: &[String], launched: usize, says_none_started: bool, report: &Report) -> String {
@@ -11,7 +12,8 @@ pub(crate) fn bound_line(reason: &str, roots: &[String], launched: usize, says_n
     let when = if launched == 0 { " before the first test could be launched" } else { "" };
     let named = if parts.is_empty() { String::new() } else { format!("; {}", parts.join("; ")) };
     let [_, bound] = ENDING_STARTS;
-    format!("{bound}{when}{named}. {reason}")
+    let tail = if is_ting_wait_line(reason) { String::new() } else { format!(" {reason}") };
+    format!("{bound}{when}{named}.{tail}")
 }
 
 fn tests_left(report: &Report) -> Option<String> {

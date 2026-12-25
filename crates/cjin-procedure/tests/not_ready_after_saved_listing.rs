@@ -23,7 +23,8 @@ fn genuine_stale_after_saved_listing_is_not_a_bound_stop() {
     assert!(error.starts_with("4:"), "{error}");
     assert!(error.contains("Ting not ready"), "{error}");
     assert!(error.contains("reindex recommended"), "{error}");
-    assert!(!error.contains(&NotReady::StoppedAtBound.to_string()), "{error}");
+    assert!(!error.contains("the --within bound passed while Jin waited"), "{error}");
+    assert!(!report.text().contains("the --within bound passed while Jin waited"), "{}", report.text());
     assert!(!error.contains("no-progress"), "{error}");
     assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     assert!(report.stop_line.is_none(), "{}", report.text());

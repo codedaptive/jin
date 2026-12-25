@@ -1,8 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_ting::NotReady;
-use stand_ins::Repo;
+use stand_ins::{in_order, Repo};
 use std::time::Instant;
 
 #[test]
@@ -23,7 +22,9 @@ fn fresh_question_stopped_at_bound_stops_without_progress() {
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     assert!(!report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
     let refusal = report.refusal.as_deref().unwrap_or("");
-    assert!(refusal.contains(&NotReady::StoppedAtBound.to_string()), "{refusal}");
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."]);
+    assert!(in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert!(!refusal.contains("test runs started") && !refusal.contains("tool fault:"), "{refusal}");
     assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
     assert!(!report.text().contains("Ting not ready"), "{}", report.text());

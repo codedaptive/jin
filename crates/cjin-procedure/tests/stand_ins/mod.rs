@@ -26,6 +26,12 @@ pub fn id(file: &str) -> String {
     format!("py:{file}::{name}")
 }
 
+#[allow(dead_code)]
+pub fn in_order(text: &str, parts: &[&str]) -> bool {
+    let mut rest = text;
+    parts.iter().all(|part| rest.split_once(part).map(|(_, after)| rest = after).is_some())
+}
+
 #[derive(Default)]
 pub struct ReadWindow {
     pub recovers: Option<bool>,

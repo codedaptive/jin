@@ -1,6 +1,5 @@
 use crate::current_declared::current_declared;
 use crate::ting_error::ting_error;
-use crate::wide_reason::TING;
 use crate::declaration_edits::declaration_edits;
 use crate::outside_moved::outside_moved;
 use crate::product_place::product_place;
@@ -10,7 +9,7 @@ use cjin_repo::FileStates;
 use cjin_cases::ToolFault;
 use cjin_rows::ABSENT;
 use cjin_store::Receipt;
-use cjin_ting::{Reach, TestFile, TingError};
+use cjin_ting::{NotReady, Reach, TestFile, TingError};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -286,16 +285,17 @@ impl Scope {
     }
 
     fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, String> {
-        let mut reach = world.ting.reach(files).map_err(ting_error)?;
-        if matches!(reach.not_ready(&self.left_out), Some(cjin_ting::NotReady::Stale(_))) {
-            world.ting.check_fresh(self.until, &self.left_out).map_err(ting_error)?;
-            reach = world.ting.reach(files).map_err(ting_error)?;
+        let fail = |error: TingError| ting_error(error, world.top);
+        let mut reach = world.ting.reach(files).map_err(fail)?;
+        if matches!(reach.not_ready(&self.left_out), Some(NotReady::Stale(_))) {
+            world.ting.check_fresh(self.until, &self.left_out).map_err(fail)?;
+            reach = world.ting.reach(files).map_err(fail)?;
         }
         if let Some(reason) = reach.not_ready(&self.left_out) {
-            return Err(format!("{TING}{reason}"));
+            return Err(fail(TingError::NotReady(reason)));
         }
         if !reach.complete && reach.notes.is_empty() {
-            return Err(format!("{TING}{}", cjin_ting::NotReady::Incomplete("its answer was not complete".into())));
+            return Err(fail(TingError::NotReady(NotReady::Incomplete("its answer was not complete".into()))));
         }
         Ok(reach)
     }
@@ -408,8 +408,8 @@ impl Scope {
             return Ok(paths.clone());
         }
         let files = match world.ting.test_files(&self.left_out) {
-            Err(error @ TingError::NotReady(_)) => self.listed_past_left_out(world).ok_or_else(|| ting_error(error))?,
-            listed => listed.map_err(ting_error)?,
+            Err(error @ TingError::NotReady(_)) => self.listed_past_left_out(world).ok_or_else(|| ting_error(error, world.top))?,
+            listed => listed.map_err(|error| ting_error(error, world.top))?,
         };
         let paths: BTreeSet<String> = files.into_iter().map(|file| file.path).collect();
         *self.test_paths.borrow_mut() = Some(paths.clone());

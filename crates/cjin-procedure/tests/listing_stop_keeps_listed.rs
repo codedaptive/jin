@@ -6,6 +6,8 @@ use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::Report;
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::Paths;
+use cjin_ting::{NotReady, Passage, Reach, TestFile, Ting, TingError};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use stand_ins::Repo;
@@ -47,8 +49,30 @@ impl Runner for Interrupted<'_> {
     }
 }
 
+struct CutTing<'a> {
+    inner: &'a dyn Ting,
+    stopped: &'a AtomicBool,
+}
+
+impl Ting for CutTing<'_> {
+    fn test_files(&self, left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
+        self.inner.test_files(left_out)
+    }
+
+    fn reach(&self, changed: &[String]) -> Result<Reach, TingError> {
+        if self.stopped.load(Ordering::SeqCst) {
+            return Err(TingError::NotReady(NotReady::StoppedAtBound));
+        }
+        self.inner.reach(changed)
+    }
+
+    fn passage(&self, test: &str, paths: &[String]) -> Result<Passage, TingError> {
+        self.inner.passage(test, paths)
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Case { Listed, Stored, CutPickedId }
+enum Case { Listed, Stored, CutPickedId, CutReach }
 
 fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
     let mut repo = Repo::new();
@@ -58,6 +82,9 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         || case == Case::CutPickedId && id == "py:b/test_b.py::test_b");
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
+    if case == Case::CutReach {
+        repo.edit("a/extra.py", "2");
+    }
     if case == Case::Stored {
         repo.budget = Some(1);
         let (seed, result) = repo.prove("zut", Some("a"), false, true);
@@ -79,7 +106,9 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
     repo.with_world(|world| {
         let runners = Interrupted { inner: world.runners, stopped: AtomicBool::new(false), told };
         let fits = |_: std::time::Duration| !runners.stopped.load(Ordering::SeqCst);
-        let world = World { runners: &runners, ready: &fits, fits: &fits, ..*world };
+        let cut = CutTing { inner: world.ting, stopped: &runners.stopped };
+        let ting: &dyn Ting = if case == Case::CutReach { &cut } else { world.ting };
+        let world = World { runners: &runners, ting, ready: &fits, fits: &fits, ..*world };
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), include_ignored: false,
             plan: false, full: case != Case::CutPickedId, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
@@ -97,6 +126,13 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         }
         assert_eq!(*repo.listed.lock().unwrap(), ["py:a"]);
         assert_eq!(proved.listings_saved, 1);
+        if case == Case::CutReach {
+            let text = report.text();
+            let reason = if told { "py:b listing was stopped, with every process it started" } else { "py:b listing was stopped at the bound" };
+            assert!(text.contains(reason), "{text}");
+            assert!(!text.contains("while Jin waited for Ting"), "{text}");
+            assert_eq!(report.stop_kind, Some(if told { cjin_report::StopKind::Told } else { cjin_report::StopKind::Bound }), "{text}");
+        }
         if case == Case::CutPickedId {
             assert!(!report.findings.iter().any(|line| line.contains("no listing names it now")), "{}", report.text());
             return;
@@ -143,4 +179,6 @@ stopped_cases! {
     told_keeps_stored_answer: true => Case::Stored,
     bound_does_not_drop_cut_root_pick: false => Case::CutPickedId,
     told_does_not_drop_cut_root_pick: true => Case::CutPickedId,
+    bound_listing_stop_outlives_a_cut_reach: false => Case::CutReach,
+    told_listing_stop_outlives_a_cut_reach: true => Case::CutReach,
 }

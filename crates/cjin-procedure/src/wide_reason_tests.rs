@@ -14,8 +14,8 @@ fn reasons_without_recovery_advice() {
         (pending(Queued(3)), "Ting has the index of work queued at place 3"),
         (pending(Silent(30)), "Ting did not answer within 30 s about work"),
         (Other("invalid JSON".into()), "invalid JSON"),
-        (NotReady(cjin_ting::NotReady::StoppedAtBound), "Ting was stopped at the call's --within bound; the same command asks again"),
+        (NotReady(cjin_ting::NotReady::StoppedAtBound), "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped."),
     ] {
-        assert_eq!(wide_reason(&error), expected, "{error:?}");
+        assert_eq!(wide_reason(&error, std::path::Path::new("/tmp/repo")), expected, "{error:?}");
     }
 }

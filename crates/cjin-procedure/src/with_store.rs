@@ -1,6 +1,7 @@
 use crate::bound_call_line::bound_call_line;
 use crate::exit_one::exit_one;
 use crate::found_failure::found_failure;
+use crate::is_ting_wait_line::is_ting_wait_line;
 use crate::no_progress_met::no_progress_met;
 use crate::probe_store::probe_store;
 use crate::restart_report::restart_report;
@@ -123,7 +124,10 @@ fn named_with_stop(report: &mut Report, result: Result<(), String>, error: &str)
     }
     if !failed && report.stop_kind.is_some_and(StopKind::is_ending) {
         if let Some(line) = report.stop_line.take() {
-            report.findings.insert(0, line);
+            let bound = report.stop_kind == Some(StopKind::Bound);
+            let wait = report.findings.iter().position(|finding| bound && is_ting_wait_line(finding))
+                .map(|at| report.findings.remove(at));
+            report.findings.splice(0..0, wait.into_iter().chain([line]));
         }
     }
     Err(error.to_owned())

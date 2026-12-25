@@ -150,10 +150,10 @@ fn failed_hold_ends_store_not_ready() {
         ("before the first launch", None, false, false, false, "pass"),
         ("before the first launch, in a later node", None, false, true, false, "pass"),
         ("before the first launch, after a stored failure", None, false, true, false, "fail"),
-        ("at the cut", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one, py:a/test_three.py::test_three (2); 0 test runs started. Ting was stopped at the call's --within bound; the same command asks again"), false, false, false, "pass"),
-        ("at the cut, in a later node", Some("the bound passed before the first test could be launched; tests left: py:b/test_b.py::test_b, py:a/test_three.py::test_three (2); 0 test runs started. Ting was stopped at the call's --within bound; the same command asks again"), false, true, false, "pass"),
-        ("at the cut, then told", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one, py:a/test_three.py::test_three (2); 0 test runs started. Ting was stopped at the call's --within bound; the same command asks again"), true, false, false, "pass"),
-        ("at the cut, nothing saved", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1). Ting was stopped at the call's --within bound; the same command asks again"), false, false, true, "pass"),
+        ("at the cut", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one, py:a/test_three.py::test_three (2); 0 test runs started."), false, false, false, "pass"),
+        ("at the cut, in a later node", Some("the bound passed before the first test could be launched; tests left: py:b/test_b.py::test_b, py:a/test_three.py::test_three (2); 0 test runs started."), false, true, false, "pass"),
+        ("at the cut, then told", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one, py:a/test_three.py::test_three (2); 0 test runs started."), true, false, false, "pass"),
+        ("at the cut, nothing saved", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."), false, false, true, "pass"),
     ] {
         let outcome = std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
@@ -202,11 +202,14 @@ fn failed_hold_ends_store_not_ready() {
                 assert_eq!(text.lines().last(), Some(fault), "{name}: {text}");
             }
             assert!(!text.contains("store not ready, nothing run"), "{name}: {text}");
-            let named = report.refusal.iter().chain(&report.findings).position(|line| line.starts_with("the bound passed"));
-            assert_eq!(named, bound.map(|_| 0), "{name}: {text}");
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+            let lines: Vec<&str> = report.refusal.iter().chain(&report.findings).flat_map(|named| named.lines()).collect();
+            assert_eq!(lines.iter().position(|line| *line == wait), bound.map(|_| 0), "{name}: {text}");
+            assert_eq!(lines.iter().position(|line| line.starts_with("the bound passed")), bound.map(|_| 1), "{name}: {text}");
             if let Some(bound) = bound {
-                assert_eq!(report.refusal.iter().chain(&report.findings).next().map(String::as_str), Some(bound), "{name}: {text}");
+                assert_eq!(lines[1], bound, "{name}: {text}");
             }
+            assert_eq!(text.matches(&wait).count(), usize::from(bound.is_some()), "{name}: {text}");
             assert_eq!(report.findings.iter().any(|line| line == told_line), told, "{name}: {text}");
             assert_eq!(result, Err(format!("4:store not ready, nothing run: disk I/O error\n{fault}")), "{name}: {text}");
         });

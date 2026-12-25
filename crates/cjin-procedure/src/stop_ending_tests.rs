@@ -83,6 +83,34 @@ fn a_bound_that_cut_the_ting_wait_with_nothing_left_gives_its_reason() {
 }
 
 #[test]
+fn a_cut_ting_wait_is_named_once_on_its_own_line_before_the_bound_line() {
+    let wait = "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped.";
+    let left = "the bound passed before the first test could be launched; roots not listed: py:b.";
+    let left_saved = "the bound passed before the first test could be launched; roots not listed: py:b; 0 test runs started.";
+    for (label, kind, exit, saved, before) in [
+        ("in the refusal", None, 0, false, format!("refused: {wait}\n{left}\n")),
+        ("in the findings after a real stop", Some(StopKind::Failed), 1, false, format!("finding: {wait}\nfinding: {left}\n")),
+        ("before the stop line", None, 0, true, format!("finding: {wait}\n")),
+        ("in the findings after a kept stop", Some(StopKind::Failed), 1, true, format!("finding: {wait}\nfinding: {left_saved}\n")),
+    ] {
+        let mut report = Report { stop_line: kind.map(|_| "ran fail t".into()), stop_kind: kind, exit, ..Report::default() };
+        stop_ending(StopKind::Bound, wait, &["py:b".to_string()], 0, 0, saved, &mut report);
+        let text = report.text();
+        assert!(text.contains(&before), "{label}: {text}");
+        assert_eq!(text.matches(wait).count(), 1, "{label}: {text}");
+        assert_eq!(text.matches("the bound passed").count(), 1, "{label}: {text}");
+        if !saved {
+            let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("{label}: no {part}: {text}"));
+            assert!(at(wait) < at(left) && at(left) < at(NONE_STARTED) && at(NONE_STARTED) < at("tool fault: no-progress"), "{label}: {text}");
+        }
+        if saved && kind.is_none() {
+            assert_eq!(report.stop_line.as_deref(), Some(left_saved), "{label}");
+            assert_eq!(text.lines().last(), Some(left_saved), "{label}: {text}");
+        }
+    }
+}
+
+#[test]
 fn no_progress_that_leaves_work_after_a_real_stop_is_a_finding_only() {
     for (label, kind, line, exit) in [
         ("after failed", Some(StopKind::Failed), Some("ran fail t"), 1),

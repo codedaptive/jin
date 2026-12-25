@@ -59,7 +59,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         for zone in &zones {
             for (test, sure) in scope.zone_reach(world, zone)?.iter()
                 .filter(|(f, _)| scope.owns(id, level, f) || scope.runs_undeclared(id, level, f)) {
-                let why = match world.ting.passage(test, &scope.node(zone).paths).map_err(crate::ting_error::ting_error)? {
+                let passage = world.ting.passage(test, &scope.node(zone).paths);
+                let why = match passage.map_err(|error| crate::ting_error::ting_error(error, world.top))? {
                     Passage::Through => continue,
                     Passage::Around => format!("{test} reaches {zone} around its interface; the zone's receipt is not trusted for it."),
                     Passage::CannotSay => format!("Ting cannot yet say whether {test} reaches {zone} through its interface."),

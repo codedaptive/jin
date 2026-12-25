@@ -25,7 +25,13 @@ fn bound_after_a_saved_listing_reports_work_left() {
     assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Bound));
     assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     assert!(!report.text().contains("roots not listed"), "{}", report.text());
-    assert_eq!(report.stop_line.as_deref(), Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1); 0 test runs started. Ting was stopped at the call's --within bound; the same command asks again"), "{}", report.text());
+    let left = "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1); 0 test runs started.";
+    assert_eq!(report.stop_line.as_deref(), Some(left), "{}", report.text());
+    let wait = format!("finding: the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    let text = report.text();
+    assert_eq!(text.lines().filter(|line| *line == wait).count(), 1, "{text}");
+    assert_eq!(text.lines().last(), Some(left), "{text}");
+    assert!(stand_ins::in_order(&text, &[&wait, left]), "{text}");
     assert!(report.ran.is_empty(), "{}", report.text());
 }
 

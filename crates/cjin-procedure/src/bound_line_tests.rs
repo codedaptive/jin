@@ -15,6 +15,9 @@ fn bound_line_names_the_work_left_once() {
             "the bound passed before the first test could be launched; roots not listed: py:b; 0 test runs started. cut"),
         ("before any launch on no-progress leaves the count out", vec![], vec![], 0, false, "cut",
             "the bound passed before the first test could be launched. cut"),
+        ("a cut Ting wait is no tail", vec![], vec!["py:b".to_string()], 0, true,
+            "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped.",
+            "the bound passed before the first test could be launched; roots not listed: py:b; 0 test runs started."),
     ] {
         let report = Report { pending, ..Report::default() };
         assert_eq!(bound_line(reason, &roots, launched, says_none_started, &report), expected, "{label}");

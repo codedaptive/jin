@@ -131,7 +131,7 @@ impl Run<'_> {
         }
         for runner in &self.world.config.runners {
             let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() else { continue };
-            let error = crate::ting_error::ting_error(error);
+            let error = crate::ting_error::ting_error(error, self.world.top);
             match crate::stop_of::stop_of(&error) {
                 Some(cjin_report::StopKind::Bound) => {
                     cut.get_or_insert(error);

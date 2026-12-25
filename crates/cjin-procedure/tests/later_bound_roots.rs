@@ -21,7 +21,9 @@ fn later_bound_excludes_the_already_listed_root() {
     assert_eq!(report.exit, 4, "{}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     let refusal = report.refusal.as_deref().unwrap_or("");
-    assert_eq!(refusal, "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1). Ting was stopped at the call's --within bound; the same command asks again");
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."]);
+    assert!(stand_ins::in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());
     assert!(report.ran.is_empty(), "{}", report.text());

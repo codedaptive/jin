@@ -22,7 +22,9 @@ fn bound_call_line_names_the_work_left_unless_already_said() {
         ("a bound line in findings writes nothing",
             Report { findings: vec!["the bound passed; earlier.".into()], ..Report::default() }, roots(&["py:b"]), None),
         ("a bound line in the refusal writes nothing",
-            Report { pending, refusal: Some("the bound passed; earlier.".into()), ..Report::default() }, roots(&["py:b"]), None),
+            Report { pending: pending.clone(), refusal: Some("the bound passed; earlier.".into()), ..Report::default() }, roots(&["py:b"]), None),
+        ("a bound line after the cut wait's line in the refusal writes nothing",
+            Report { pending, refusal: Some("the wait was stopped.\nthe bound passed; earlier.".into()), ..Report::default() }, roots(&["py:b"]), None),
     ] {
         let mut report = report;
         bound_call_line(&mut report, 1, &unlisted);
