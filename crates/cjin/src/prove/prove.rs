@@ -2,7 +2,7 @@ use super::{bound::Bound, ProveArgs};
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::{store_call::StoreCall, tool_fault::tool_fault, with_store::with_store};
 use crate::with_joined_runners::with_joined_runners;
-use crate::with_prune_context::with_prune_context;
+use crate::{with_call::with_call, with_prune_context::with_prune_context};
 use ccsrv_db::OpenMode;
 use cjin_cases::ToolFault;
 use cjin_procedure::{Ask, Proved, World};
@@ -62,7 +62,13 @@ fn prove_in(
     let call = if args.json { StoreCall::reporting() } else { StoreCall::new() };
     let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report::default();
-        prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call, proved)
+        let kind = super::prove_call_kind::prove_call_kind(args.plan);
+        let head = || crate::head_commit::head_commit(&ctx.repo.top);
+        let (result, unclosed) = with_call(store, kind, &ctx.repo.top, head, |store| {
+            prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call, proved)
+        });
+        super::close_finding::close_finding(&mut report.findings, unclosed);
+        result
     });
     report.set_aside = call.set_aside_to_name();
     if !args.plan {

@@ -13,6 +13,7 @@ mod bound_with_stop;
 mod carry;
 #[cfg(test)]
 mod carry_tests;
+mod close_finding;
 mod default_base;
 mod feedback_of;
 mod finish;
@@ -22,6 +23,9 @@ mod prove;
 mod prove_args;
 #[cfg(test)]
 mod prove_args_tests;
+mod prove_call_kind;
+#[cfg(test)]
+mod prove_call_kind_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;

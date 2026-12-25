@@ -2,12 +2,14 @@ use super::init_kept::init_kept;
 use super::listed::Listed;
 use crate::context::{open_context_with, Context};
 use crate::store_call::StoreCall;
+use crate::with_call::with_call;
 use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_cases::TestKind;
 use cjin_procedure::Runners as _;
 use cjin_report::Report;
+use cjin_store::CallKind;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
 
@@ -76,13 +78,18 @@ fn remember(
     }
     let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
-        for (source, why) in &kept {
-            cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
-        }
-        let mut said = Report::default();
-        with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, &mut said))?;
-        feedback.extend(said.findings);
-        Ok(())
+        let head = || crate::head_commit::head_commit(&ctx.repo.top);
+        let (result, unclosed) = with_call(db, Some(CallKind::Init), &ctx.repo.top, head, |db| {
+            for (source, why) in &kept {
+                cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
+            }
+            let mut said = Report::default();
+            with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, &mut said))?;
+            feedback.extend(said.findings);
+            Ok(())
+        });
+        feedback.extend(unclosed);
+        result
     })
 }
 

@@ -9,6 +9,9 @@ mod error_exit_tests;
 mod git_fault;
 #[cfg(test)]
 mod git_fault_tests;
+mod head_commit;
+#[cfg(test)]
+mod head_commit_tests;
 mod internal_path;
 mod missing_reads;
 mod named_fault;
@@ -53,6 +56,9 @@ mod verbs;
 mod wait_written;
 #[cfg(test)]
 mod wait_written_tests;
+mod with_call;
+#[cfg(test)]
+mod with_call_tests;
 mod with_joined_runners;
 mod with_prune_context;
 #[cfg(test)]

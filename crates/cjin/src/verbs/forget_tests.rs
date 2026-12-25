@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test zit
 use crate::context::unresolved_tests::{unresolved, unresolved_fault};
 use ccsrv_db::OpenMode;
 use cjin_store::{Observations, RegistrationIndex, SavedRun};
@@ -10,7 +10,10 @@ fn forget_in_sets_up_rows_only_for_stored_registrations() {
         ("registration stored", true, Err(unresolved_fault())),
     ] {
         let temp = tempfile::tempdir().unwrap();
-        let ctx = unresolved(temp.path());
+        let unborn = tempfile::tempdir().unwrap();
+        assert!(std::process::Command::new("git").current_dir(unborn.path()).args(["init", "-q"]).status().unwrap().success());
+        let mut ctx = unresolved(temp.path());
+        ctx.repo.top = unborn.path().into();
         let test = String::from("example");
         if stored {
             let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).unwrap();
