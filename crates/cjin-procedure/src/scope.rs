@@ -3,6 +3,7 @@ use crate::ting_error::ting_error;
 use crate::wide_reason::TING;
 use crate::declaration_edits::declaration_edits;
 use crate::outside_moved::outside_moved;
+use crate::product_place::product_place;
 use crate::{Ask, Declared, World};
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
@@ -265,8 +266,8 @@ impl Scope {
         if file.ends_with('/') {
             return self.target_level(file).is_none() && self.runs_undeclared(id, level, file);
         }
-        self.tree.levels().first().is_some_and(|l| l == level) && !self.declared.contains_key(file)
-            && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
+        !self.declared.contains_key(file)
+            && product_place(&self.tree, file).is_some_and(|(owner, lowest)| owner == id && lowest == level)
     }
 
     /// The code hash of the node with `id`, and its files with their states.
@@ -355,7 +356,7 @@ impl Scope {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         let node = self.node(id);
-        let inside = |file: &str| id == ROOT || within(&node.paths, file);
+        let inside = crate::place_cover::place_cover(id, &node.paths);
         let (mut files, outside) = crate::moved_since::moved_since(
             receipt.as_ref(), &now, base, &inside, &|f| self.declared_only.get(f) != Some(&false), world.rows,
         );

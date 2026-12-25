@@ -47,6 +47,9 @@ mod missing_env_tests;
 mod claimed;
 #[cfg(test)]
 mod claimed_tests;
+mod claimed_files;
+#[cfg(test)]
+mod claimed_files_tests;
 mod current_declared;
 mod declaration;
 mod declaration_edits;
@@ -121,9 +124,15 @@ mod passed_tests;
 mod path_of;
 mod pick_undeclared;
 mod picked_input;
+mod place_cover;
+#[cfg(test)]
+mod place_cover_tests;
 mod places;
 #[cfg(test)]
 mod places_tests;
+mod product_place;
+#[cfg(test)]
+mod product_place_tests;
 mod proved;
 #[macro_use]
 mod ting_text;
@@ -231,6 +240,9 @@ mod sparse_paths_tests;
 mod split_roots;
 #[cfg(test)]
 mod split_roots_tests;
+mod undeclared_gate_open;
+#[cfg(test)]
+mod undeclared_gate_open_tests;
 mod undeclared_results;
 mod undeclared_test_file;
 mod unheld_files;
@@ -245,6 +257,9 @@ mod unlistable_nodes;
 #[cfg(test)]
 mod unlistable_nodes_tests;
 mod unlisted_configs;
+mod unplaced_left_out;
+#[cfg(test)]
+mod unplaced_left_out_tests;
 mod unrun_ignored;
 mod unsettled_among;
 mod unzoned_level;

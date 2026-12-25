@@ -1,11 +1,23 @@
 use super::latch_kind::LatchKind;
 use super::MissingStore;
 use cjin_rows::Row;
-use cjin_store::{Faults, Finding, History, Invocation, PendingTests, Prune, Pruned, Unusable};
+use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, PendingTests, Prune, Pruned, Unusable};
 use std::sync::PoisonError;
 use std::time::Duration;
 
 impl History for MissingStore<'_> {
+    fn start_call(&self, start: &CallStart) -> Result<(), String> {
+        self.write((), |s| s.start_call(start))
+    }
+
+    fn close_call(&self, holder: Option<&Holder>) -> Result<(), String> {
+        self.write((), |s| s.close_call(holder))
+    }
+
+    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String> {
+        self.write((), |s| s.hold_answered(results, receipts, listings))
+    }
+
     fn read_budget_passed(&self) -> bool {
         let latch = self.unusable.lock().unwrap_or_else(PoisonError::into_inner);
         !matches!(*latch, Some((_, LatchKind::Fault, _))) && self.inner.read_budget_passed()

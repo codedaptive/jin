@@ -7,7 +7,7 @@ pub(crate) fn without_level(
     left_out: &BTreeSet<String>, folders: &BTreeSet<String>, runners: &[RunnerConfig],
     read: &dyn Fn(BTreeSet<String>) -> Result<BTreeMap<String, Declared>, String>,
 ) -> Result<BTreeMap<String, Declared>, String> {
-    if zone_asked || !cjin_nodes::undeclared_levels(tree, None).is_empty() {
+    if !crate::undeclared_gate_open::undeclared_gate_open(tree, zone_asked) {
         return Ok(BTreeMap::new());
     }
     let files = tree.unzoned().into_iter()

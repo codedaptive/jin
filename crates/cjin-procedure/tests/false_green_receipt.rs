@@ -186,7 +186,7 @@ fn a_no_zone_test_with_an_unlisted_level_is_named_and_left_out() {
     assert_eq!(findings.len(), 1, "{}", report.text());
     assert!(findings[0].contains("declares level unit, which jin.toml does not list"), "{}", report.text());
     assert!(findings[0].contains("paths = [..., \"top/check_new.py\"]"), "{}", report.text());
-    assert_eq!(report.findings.iter().filter(|line| line.starts_with("1 test file was left out")).count(), 1, "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("1 test was left out")).count(), 1, "{}", report.text());
     assert!(!ran(&report).iter().any(|id| id == "py:top/check_new.py::check_new"), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
 }
@@ -202,7 +202,7 @@ fn two_no_zone_undeclared_tests_are_counted_in_one_plural_line() {
     for file in ["top/check_new.py", "top/check_other.py"] {
         assert_eq!(report.findings.iter().filter(|line| line.contains(file)).count(), 1, "{}", report.text());
     }
-    assert_eq!(report.findings.iter().filter(|line| line.starts_with("2 test files were left out")).count(), 1, "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("2 tests were left out")).count(), 1, "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
 }
 
@@ -254,7 +254,7 @@ fn an_undeclared_test_in_no_zone_with_no_level_above_the_zones_is_named_and_left
         let receipt = receipt.unwrap();
         assert!(!receipt.tests.iter().any(|test| test.test == "py:top/check_new.py::check_new"), "{}", report.text());
     }
-    assert_eq!(report.findings.iter().filter(|line| line.starts_with("1 test file was left out")).count(), 1, "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("1 test was left out")).count(), 1, "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.starts_with("zone:a") && line.contains("left out")), "{}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
 }

@@ -158,6 +158,10 @@ impl Run<'_> {
                 self.order.push((id.clone(), level.clone()));
             }
         }
+        let answering: Vec<String> = self.decided.values().filter_map(|d| match d { Decision::Holds { receipt, .. } => Some(receipt.clone()), _ => None }).collect();
+        if !self.ask.plan && !answering.is_empty() {
+            self.world.store.hold_answered(&[], &answering, &[]).map_err(|e| format!("4:{e}"))?;
+        }
         crate::store_ready::store_ready(self.missing)?;
         if !self.scope.no_ting && self.decided.iter().any(|((id, _), decision)| {
             id == ROOT && matches!(decision, Decision::Picked(_))

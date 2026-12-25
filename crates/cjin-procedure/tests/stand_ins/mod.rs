@@ -306,6 +306,13 @@ impl Repo {
         (report, result, store.into_writes())
     }
 
+    #[allow(dead_code)]
+    pub fn prove_holds(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>, Vec<(Vec<String>, Vec<String>, Vec<(String, String)>)>) {
+        let store = counting::Counting::new(&self.store);
+        let (report, result) = self.prove_with(&store, &self.ask(level, zone, false, false), &mut Proved::default());
+        (report, result, store.into_holds())
+    }
+
     fn refusing(&self) -> refusing::Refusing<'_> {
         refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window, &self.set_aside)
     }

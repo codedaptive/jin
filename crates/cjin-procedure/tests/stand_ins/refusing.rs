@@ -205,6 +205,18 @@ impl Inventories for Refusing<'_> {
 }
 
 impl History for Refusing<'_> {
+    fn start_call(&self, start: &CallStart) -> Result<(), String> {
+        check_unusable!(self);
+        self.0.start_call(start)
+    }
+    fn close_call(&self, holder: Option<&Holder>) -> Result<(), String> {
+        check_unusable!(self);
+        self.0.close_call(holder)
+    }
+    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String> {
+        check_unusable!(self);
+        self.0.hold_answered(results, receipts, listings)
+    }
     fn read_budget_passed(&self) -> bool {
         self.11.recovers.is_some() && !self.11.opened.load(std::sync::atomic::Ordering::SeqCst)
     }

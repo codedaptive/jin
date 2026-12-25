@@ -92,14 +92,18 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
         *hash = world.rows.now(OUT, path).hash;
     }
     let mut below: BTreeSet<String> = held.children.into_iter().collect();
-    if id == ROOT {
-        below.extend(kept_children(world, scope, &run.ignored)?);
-    }
+    let kept = if id == ROOT { kept_children(world, scope, &run.ignored)? } else { Vec::new() };
+    below.extend(kept.iter().cloned());
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
     receipt.complete = complete;
     match world.store.save_receipt_with_config(&receipt, &caller_env_now(world), &config_digest_now(world)) {
-        Ok(saved) => Ok(Ok(saved)),
+        Ok(saved) => {
+            if !kept.is_empty() {
+                world.store.hold_answered(&[], &kept, &[]).map_err(|e| format!("4:{e}"))?;
+            }
+            Ok(Ok(saved))
+        }
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
         Err(why) => Err(format!("4:{why}")),
     }

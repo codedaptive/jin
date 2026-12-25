@@ -16,6 +16,41 @@ fn names_a_left_out_test(line: &str) -> bool {
 }
 
 #[test]
+fn unplaced_and_undeclared_tests_in_no_zone_share_the_left_out_count() {
+    let mut repo = Repo::new();
+    repo.levels = Some(vec!["zut".into(), "zit".into()]);
+    repo.cargo_roots = vec!["".into()];
+    repo.edit("a/src.py", "2");
+    repo.texts.insert("top/check_new.py".into(), "import top\n".into());
+    repo.states.insert("top/check_new.py".into(), "1".into());
+    repo.outcomes.insert("py:top/check_new.py::check_new".into(), "pass".into());
+    repo.inline.insert("rs:/test/lost::lost".into(), "top/lost/".into());
+    repo.outcomes.insert("rs:/test/lost::lost".into(), "pass".into());
+    let (report, proved) = repo.prove("zit", None, false, true);
+    proved.unwrap();
+    assert!(report.findings.iter().any(|line| line.contains("Ting could not place") && line.contains("rs:/test/lost::lost")), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.starts_with("top/check_new.py declares no level")), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.starts_with("1 test was left out")), "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("2 tests were left out")).count(), 1, "{}", report.text());
+}
+
+#[test]
+fn zone_ask_does_not_count_unplaced_tests_in_no_zone_as_left_out() {
+    let mut repo = Repo::new();
+    repo.levels = Some(vec!["zut".into(), "zit".into()]);
+    repo.cargo_roots = vec!["".into()];
+    repo.edit("a/src.py", "2");
+    repo.inline.insert("rs:/test/lost::lost".into(), "top/lost/".into());
+    repo.outcomes.insert("rs:/test/lost::lost".into(), "pass".into());
+    let (report, proved) = repo.prove("zit", Some("a"), false, true);
+    proved.unwrap();
+    let findings: Vec<_> = report.findings.iter().filter(|line| line.contains("Ting could not place")).collect();
+    assert_eq!(findings.len(), 1, "{}", report.text());
+    assert!(findings[0].contains("rs:/test/lost::lost"), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.starts_with("1 test was left out") || line.contains("tests were left out")), "{}", report.text());
+}
+
+#[test]
 fn unplaced_test_runs_at_lowest_level_after_edit() {
     let repo = repo_with_unplaced_test();
     let (report, proved) = repo.prove("zut", Some("a"), false, false);

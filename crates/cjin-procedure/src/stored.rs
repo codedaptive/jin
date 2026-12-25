@@ -1,4 +1,4 @@
-use crate::scope::{within, Changed, Scope};
+use crate::scope::{Changed, Scope};
 use crate::{chain_of::chain_of, judge::Judge, older::Older, passed::passed, unbuilt::unbuilt, World};
 use crate::{stored_answer::stored_answer, stored_result::StoredResult};
 use cjin_cases::{TestCase, TestKind};
@@ -34,7 +34,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
     let mut pending = store.pending_of(&ids)?;
     let reach = scope.reach.get(&changed.files);
     let node = scope.node(id);
-    let inside = |path: &str| id == ROOT || within(&node.paths, path);
+    let inside = crate::place_cover::place_cover(id, &node.paths);
     let checked = |file: &str| crate::claimed::file_checked(&scope.states, world.rows, file);
     let judge = Judge {
         caller_env: &world.config.caller_env, states: &scope.states, rows: world.rows,
@@ -58,9 +58,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let newest = latest.and_then(|key| regs.by_test.get(&case.id)?.get(key));
         let mut latest_holds = false;
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
-        let mut claimed: BTreeSet<String> = reaching.into_iter().collect();
-        claimed.extend(newest_rows.iter().filter(|r| r.kind == CLAIM).map(|r| r.name.clone()));
-        claimed.extend(crate::manifest_claims::manifest_claims(&why, &changed.files).cloned());
+        let claimed = crate::claimed_files::claimed_files(reaching, &newest_rows, &changed.files,
+            &|file| crate::manifest_claims::manifest_claims(&why, file));
         let mut claims: Vec<Row> = claimed.iter().map(|f| Row::new(CLAIM, f.as_str(), checked(f))).collect();
         let unchecked = claims.iter().any(|row| row.hash == cjin_rows::UNCHECKED);
         if unchecked {

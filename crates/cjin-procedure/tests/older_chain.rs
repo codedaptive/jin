@@ -323,6 +323,37 @@ fn holding_keys_places_lacking_chain_rows() {
 }
 
 #[test]
+fn holding_keys_rejects_a_changed_root_manifest_recorded_as_a_read() {
+    let file = "a/one_tests.rs";
+    let manifest = "Cargo.toml";
+    let key = format!("{}seeded-pass", cjin_store::CARGO_EVIDENCE);
+    let mut repo = Repo::new();
+    repo.inline.insert(TEST.into(), file.into());
+    repo.declared.push((file.into(), "zut".into()));
+    repo.states.insert(file.into(), "1".into());
+    repo.base.insert(file.into(), "1".into());
+    repo.states.insert(manifest.into(), "2".into());
+    repo.base.insert(manifest.into(), "1".into());
+    repo.chains.insert(TEST.into(), Chain::Rows(vec![Row::new(WT, manifest, "2")]));
+    let rows = [Row::new(WT, file, "1"), Row::new(WT, manifest, "1")];
+    cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
+        test: TEST, key: &key, rows: &rows, duration_ms: 1, platform: "",
+        outcome: "pass", output: "", caller: "", group: None,
+    }]).unwrap();
+    let files = repo.states.iter().filter(|(path, _)| path.starts_with("a/"))
+        .map(|(path, state)| (path.clone(), state.clone())).collect();
+    let receipt = cjin_store::Receipt::new("zone:a".into(), "zut".into(), "place".into(), files,
+        Default::default(), vec![], vec![]).unwrap();
+    repo.save_receipt_now(&receipt);
+    let keys = repo.with_world(|world| {
+        let states = world.repo.file_states(world.top).unwrap();
+        cjin_procedure::holding_keys(world.config, world.top, world.repo, &states,
+            world.rows, world.runners, world.store, TEST).unwrap()
+    });
+    assert!(keys.is_empty(), "holding keys: {keys:?}");
+}
+
+#[test]
 fn unlisted_level_holds_unchanged_plain_failure() {
     let file = "a/one_tests.rs";
     let key = format!("{}unlisted-failure", cjin_store::CARGO_EVIDENCE);

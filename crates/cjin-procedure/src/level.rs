@@ -150,11 +150,12 @@ impl Run<'_> {
     fn left_out(&self, id: &str) -> (usize, usize) {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
+        let inside = crate::place_cover::place_cover(id, &self.scope.node(id).paths);
         for listed in self.listed.values().flatten().filter(|l| {
             matches!(l.kind, FileKind::Undeclared | FileKind::Untold)
                 && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
         }) {
-            if id == ROOT || crate::scope::within(&self.scope.node(id).paths, &listed.file) {
+            if inside(&listed.file) {
                 tests.insert(&listed.case.id);
                 files.insert(&listed.file);
             }
@@ -198,6 +199,10 @@ impl Run<'_> {
         stored.dropped = dropped.ids;
         spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
         stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
+        let answering: Vec<String> = stored.answered.iter().chain(&stored.spared).map(|(_, answer)| answer.result_id.clone()).collect();
+        if !answering.is_empty() {
+            self.world.store.hold_answered(&answering, &[], &[]).map_err(|e| format!("4:{e}"))?;
+        }
         Ok(stored)
     }
 

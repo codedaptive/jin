@@ -2,7 +2,7 @@
 use cjin_procedure::{prune_request, PruneContext, Runners};
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_repo::{FileStates, Files, LiveSet, Repository};
-use cjin_store::{History, Holder, Observations, SavedRun};
+use cjin_store::{CallKind, CallStart, History, Holder, Observations, SavedRun};
 use std::path::{Path, PathBuf};
 use store_memory::Memory;
 
@@ -49,8 +49,9 @@ fn newest_call_in_top_keeps_its_old_result() {
             output: "new", caller: "prove", group: None,
         }).unwrap();
     }
-    let call = store.start_call(1, 1).unwrap();
-    store.close_call(call, Some(&Holder { folder: PathBuf::from("/work/top"), commit: None, results: vec![saved.clone()], receipts: vec![] })).unwrap();
+    store.start_call(&CallStart { pid: 1, started_ms: 1, folder: "/work/top".into(), commit: None, kind: CallKind::Prove }).unwrap();
+    store.hold_answered(&[saved.clone()], &[], &[]).unwrap();
+    store.close_call(Some(&Holder { folder: PathBuf::from("/work/top"), commit: None, results: vec![saved.clone()], receipts: vec![], listings: vec![] })).unwrap();
     let request = prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &DefaultVersions }).unwrap();
     store.prune(&request).unwrap();
     assert_eq!(store.output_for(&saved).unwrap().as_deref(), Some(""));
