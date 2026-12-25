@@ -28,7 +28,7 @@ fn planning_list_keeps_stale_folders_and_makes_no_build_entries() {
         tracer_fake::settle(top, Some(ctx.state));
         let ting = ting();
         let config = &ctx.config.runners[0];
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let found = runner.list(config, "sample").unwrap_or_else(|error| panic!("initial listing: {error:?}"));
         assert!(found.tests.iter().any(|id| id == ID), "{:?}", found.tests);
         assert!(ctx.state.join("swift/described/sample.json").is_file());
@@ -43,7 +43,7 @@ fn planning_list_keeps_stale_folders_and_makes_no_build_entries() {
         fs::create_dir_all(&leftover).unwrap();
         let before_ccjin = entries(&ccjin);
         let before_build = entries(&build);
-        let runner = Swift::new(ctx, Some(&ting), 1).planning();
+        let runner = Swift::new(ctx, Some(&ting)).planning();
         let listing = runner.list(config, "sample");
         assert!(leftover.is_dir(), "planning removed {}", leftover.display());
         assert!(entries(&ccjin).is_subset(&before_ccjin), "planning added an entry under {}", ccjin.display());

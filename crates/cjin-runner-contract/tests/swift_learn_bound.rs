@@ -26,7 +26,7 @@ fn swift_learn_calls_cut_by_the_bound_remain_pending() {
         let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
         let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
         let ting = ting_fake::Fake::default();
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let message = if places {
             match cjin_runner_swift::places(&top, "app", Some(&program), &state) {
                 Err(message) => Some(message),

@@ -59,7 +59,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         let evaluator = Evaluator::new(top).excluding(state.clone()).set_up().unwrap();
         let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
         tracer_fake::settle(top, None);
-        let runner = Swift::new(ctx, Some(&ting), 2).with_base(Some("HEAD".into()));
+        let runner = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
         let found = runner.list(&runner_config, "apps/sample").unwrap_or_else(|e| panic!("Swift build and list failed: {e:?}"));
         assert!(found.tests.iter().any(|found_id| found_id == id), "{:?}", found.tests);
         let case = TestCase::parse(id, &runner_config).unwrap();

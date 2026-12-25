@@ -41,7 +41,7 @@ fn a_base_git_cannot_resolve_is_the_git_tool_fault() {
         tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = ctx.config.runners[0].clone();
         let ting = ting();
-        let runner = Swift::new(ctx, Some(&ting), 1).with_base(Some("HEAD".into()));
+        let runner = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
         let Err(ListingError::Fatal(fault)) = runner.list(&config, "sample") else {
             panic!("a base git cannot resolve was not the git tool fault")
         };
@@ -74,7 +74,7 @@ fn a_stale_swift_target_that_cannot_be_removed_is_an_internal_fault() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let first = Swift::new(ctx, Some(&ting), 1).with_base(Some("HEAD".into()));
+    let first = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
     first.list(&runner_config, "app").unwrap();
     drop(first);
     let cached = state.join("swift/cache/app").join(commit).join("arch/debug/ATests.build/object");
@@ -82,7 +82,7 @@ fn a_stale_swift_target_that_cannot_be_removed_is_an_internal_fault() {
     fs::write(top.join(source), "changed test A\n").unwrap();
     ctx.evaluator.forget();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let second = Swift::new(ctx, Some(&ting), 1).with_base(Some("HEAD".into()));
+    let second = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
     let unlock = UnlockCopies { cached, working: top.join(".git/ccjin") };
     let locked = Command::new("/usr/bin/chflags").arg("uchg").arg(&unlock.cached).status();
     let result = second.list(&runner_config, "app");

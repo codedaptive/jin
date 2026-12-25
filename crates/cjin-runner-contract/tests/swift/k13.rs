@@ -28,7 +28,7 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(top, Some(state.as_path()));
-    check(&Swift::new(ctx, Some(&ting), 1), &runner_config);
+    check(&Swift::new(ctx, Some(&ting)), &runner_config);
 }
 
 #[test]

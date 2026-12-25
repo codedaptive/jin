@@ -8,7 +8,7 @@ fn swift_reports_an_edit_after_the_build_as_pending_and_a_rebuild_fails() {
         let edited = runner.run(&case(SCALES)).unwrap_err();
         assert!(matches!(&edited, RunError::Pending { message, tree_changed: true, .. } if message.contains("changed after the Swift build")), "{edited:?}");
         tracer_fake::settle(top, Some(ctx.state));
-        let rebuilt = Swift::new(ctx, Some(ting), 1);
+        let rebuilt = Swift::new(ctx, Some(ting));
         let failing = rebuilt.run(&case(SCALES)).unwrap();
         assert_eq!(failing.outcome, "fail", "one argument failed: {}", failing.output);
         assert!(failing.output.contains("Expectation failed"), "{}", failing.output);

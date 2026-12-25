@@ -89,10 +89,10 @@ fn listed(check: impl FnOnce(Listed<'_>)) {
         let ting = ting();
         fs::write(top.join("sample/Sources/Core/Extra.swift"), "public func extra() -> Int { 1 }\n").unwrap();
         tracer_fake::settle(top, Some(ctx.state));
-        let runner = Swift::new(ctx, Some(&ting), 3);
+        let runner = Swift::new(ctx, Some(&ting));
         let case = |id: &str| TestCase::parse(id, &config).unwrap();
         let found = runner.list(&config, "sample").unwrap();
-        runner.prepare(&[(case(ID), Vec::new())], 3).unwrap();
+        runner.prepare(&[(case(ID), Vec::new())]).unwrap();
         check(Listed { ctx, runner, found, case: &case, config: &config, tracer: &tracer, ting: &ting, top, log });
     });
 }
@@ -112,7 +112,7 @@ fn r81_a_test_ting_cannot_place_is_listed_as_its_targets_and_runs() {
         ting.declarations.insert("testBad".into(), vec![resource.clone()]);
         ting.declarations.get_mut("testCents").unwrap().push(Declaration { qualified: "PriceTests::testCents".into(), ..resource });
         tracer_fake::settle(top, Some(ctx.state));
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let config = &ctx.config.runners[0];
         let found = runner.list(config, "sample").unwrap_or_else(|e| panic!("the listing was refused: {e:?}"));
         let unplaced = |name: &str| format!("r:sample/Tests/CoreTests/::CoreTests.PriceTests/{name}");
@@ -151,7 +151,7 @@ fn a_listed_id_no_test_target_explains_refuses_the_listing() {
         let ctx = Execution { config: &jin, ..ctx };
         let ting = ting();
         tracer_fake::settle(top, Some(ctx.state));
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let Err(ListingError::Pending { message, .. }) = runner.list(&config, "sample") else { panic!("an unexplained id was passed over") };
         assert!(message.contains("Ghost.GhostTests/testNothing") && message.contains("no test target"), "{message}");
     });
@@ -201,7 +201,7 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     let at = vec![Declaration { path: "app/Tests/ATests/ATests.swift".into(), qualified: "ATests::testA".into() }];
     let ting = ting_fake::Fake { declarations: [("testA".to_string(), at)].into(), ..Default::default() };
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 2);
+    let runner = Swift::new(ctx, Some(&ting));
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let result = runner.run(&case).unwrap();
     assert_passed(&result);
@@ -251,7 +251,7 @@ fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 2);
+    let runner = Swift::new(ctx, Some(&ting));
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.ATests/{name}"), &runner_config).unwrap();
     let (a, b) = (case("testA"), case("testB"));
     match runner.run_file(&[&a, &b]) {
