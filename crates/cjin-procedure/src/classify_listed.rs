@@ -51,9 +51,8 @@ impl Run<'_> {
             if unplaced_left_out(&self.scope.tree, self.ask.zone.is_some(), kind, &file) {
                 unplaced_left.insert(case.id.clone());
             }
-            let targets = configs.iter().chain(feedback_configs).filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| r.path.as_str()));
-            let Some(target) = listed_in(&case, targets) else { continue };
-            self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind, holder });
+            let Some(source) = listed_source(&case, configs, feedback_configs, &self.listed) else { continue };
+            self.listed.entry(source).or_default().push(Listed { case, file, kind, holder });
         }
         if !unplaced.is_empty() {
             report.findings.push(format!(
@@ -70,3 +69,16 @@ impl Run<'_> {
         Ok(())
     }
 }
+
+fn listed_source(
+    case: &TestCase, configs: &[RunnerConfig], feedback_configs: &[RunnerConfig], listed: &BTreeMap<String, Vec<Listed>>,
+) -> Option<String> {
+    let targets = configs.iter().chain(feedback_configs).filter(|config| config.name == case.runner)
+        .flat_map(|config| config.roots.iter().map(|root| root.path.as_str()))
+        .filter(|target| listed.contains_key(&format!("{}:{target}", case.runner)));
+    listed_in(case, targets).map(|target| format!("{}:{target}", case.runner))
+}
+
+#[cfg(test)]
+#[path = "classify_listed_tests.rs"]
+mod tests;
