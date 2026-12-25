@@ -6,5 +6,5 @@ pub(super) fn run_command_in(program: &OsStr, args: &[&str], cwd: &Path, env: &[
     if args.starts_with(&["build", "--profile"]) {
         return cjin_runner::run_build(&command, reason);
     }
-    cjin_runner::run_bounded(&command)?.output(&format!("{} {}", program.to_string_lossy(), args.join(" ")), reason)
+    cjin_runner::run_bounded(&command)?.output(&cjin_runner::command_line(&command), reason)
 }
