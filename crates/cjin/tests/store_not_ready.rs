@@ -1,5 +1,11 @@
 // codechi:test zit
 #![cfg(unix)]
+#[path = "support/scratch_ting.rs"]
+mod scratch_ting;
+#[path = "json/throwaway_repo.rs"]
+mod throwaway_repo;
+#[path = "support/build_failure.rs"]
+mod build_failure;
 
 use cjin_store::{Observations, SavedRun};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::{Command, Output}};
@@ -12,6 +18,20 @@ fn assert_close_before_not_kept(stdout: &str, unclosed: &str, not_kept: &str) {
     let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
     let positions = (findings.iter().position(|line| *line == unclosed), findings.iter().position(|line| *line == not_kept));
     assert!(matches!(positions, (Some(close), Some(not_kept)) if close < not_kept), "{stdout}");
+}
+
+#[test]
+fn build_failure_precedes_failed_save_stop() {
+    let fixture = build_failure::BuildFailure::new();
+    let output = fixture.run(true, &["--full", "--because", "repair the build"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stdout}\n{stderr}");
+    assert!(stdout.contains("Cargo build failed") && stdout.contains("fixture build failed"), "{stdout}\n{stderr}");
+    let not_kept = stdout.find("finding: store not ready, results not kept: save_invocation: database error: backend error: no such table: invocations");
+    let stop = stdout.rfind("Cargo build failed");
+    assert!(matches!((not_kept, stop), (Some(a), Some(b)) if a < b), "{stdout}\n{stderr}");
+    assert!(stdout.lines().last().is_some_and(|line| line.contains("fixture build failed")), "{stdout}\n{stderr}");
 }
 
 struct Fixture {
