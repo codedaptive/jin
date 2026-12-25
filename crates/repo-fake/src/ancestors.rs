@@ -1,6 +1,6 @@
 use crate::before_read::before_read;
 use crate::Fake;
-use cjin_repo::{FileStates, Files, LiveSet, Repository};
+use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -9,6 +9,10 @@ pub struct Ancestors(pub Fake, pub BTreeSet<String>);
 impl Repository for Ancestors {
     fn head(&self, top: &Path) -> Result<Option<String>, String> {
         self.0.head(top)
+    }
+
+    fn commit_of(&self, top: &Path, rev: &str) -> CommitAnswer {
+        self.0.commit_of(top, rev)
     }
 
     fn is_ancestor(&self, _: &Path, commit: &str) -> Result<bool, String> {
