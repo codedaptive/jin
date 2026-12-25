@@ -246,6 +246,7 @@ fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
         } else if failed {
             let report = result.unwrap_or_else(|text| panic!("{row}: exit 1 gave text {text}"));
             assert_eq!(report.exit, 1, "{row}");
+            assert!(report.findings.iter().any(|line| line == not_kept), "{row}: {:?}", report.findings);
             let text = report.text();
             let lines: Vec<_> = text.lines().collect();
             assert_eq!(lines.last(), Some(&failure), "{row}: {text}");
