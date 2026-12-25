@@ -7,31 +7,37 @@ pub(crate) fn status_keys(status: &Value, stdout: &str) -> Option<(NotReady, Sta
     if [layer, &status["indexSync"]].iter().any(|job| !job["queuePlace"].is_null() && job["queuePlace"].as_u64().is_none()) {
         return Some((unknown_form(stdout), StatusGap::Unread));
     }
-    if layer.is_null() || layer["state"] == "built" {
-        return index_work(status);
+    let without_state = [["layerBuild", "layerBuild.state"], ["indexSync", "indexSync.state"]]
+        .into_iter()
+        .filter_map(|names| state_not_text(status, names, stdout))
+        .min_by_key(|(_, gap)| *gap == StatusGap::Late);
+    if without_state.is_some() {
+        return without_state;
     }
-    Some(match layer["state"].as_str() {
-        Some("queued") => queued(layer),
-        Some("running") => (NotReady::NotYet(Building), StatusGap::Read),
-        Some("partial") => index_work(status).unwrap_or_else(|| (partial(status, layer), StatusGap::Read)),
-        Some("failed") => (NotReady::Failed(layer_text(layer, "layer build failed")), StatusGap::Read),
-        Some(_) => (NotReady::NotYet(Building), StatusGap::UnknownState),
-        None => state_not_text(status, layer, stdout),
-    })
+    match layer["state"].as_str() {
+        None | Some("built") => index_work(status),
+        Some("queued") => Some(queued(layer)),
+        Some("running") => Some((NotReady::NotYet(Building), StatusGap::Read)),
+        Some("partial") => index_work(status).or_else(|| Some((partial(status, layer), StatusGap::Read))),
+        Some("failed") => Some((NotReady::Failed(layer_text(layer, "layer build failed")), StatusGap::Read)),
+        Some(_) => Some((NotReady::NotYet(Building), StatusGap::UnknownState)),
+    }
 }
 
-fn state_not_text(status: &Value, layer: &Value, stdout: &str) -> (NotReady, StatusGap) {
-    if !layer.is_object() || !layer["state"].is_null() {
-        return (unknown_form(stdout), StatusGap::Unread);
+fn state_not_text(status: &Value, names: [&str; 2], stdout: &str) -> Option<(NotReady, StatusGap)> {
+    let [name, state_name] = names;
+    let job = &status[name];
+    if job.is_null() || job["state"].is_string() {
+        return None;
     }
-    let Some(late) = not_read_in_time(status, &["layerBuild", "layerBuild.state"]) else {
-        return (unknown_form(stdout), StatusGap::Unread);
+    if !job.is_object() || !job["state"].is_null() {
+        return Some((unknown_form(stdout), StatusGap::Unread));
+    }
+    let Some(late) = not_read_in_time(status, &names) else {
+        return Some((unknown_form(stdout), StatusGap::Unread));
     };
     let gap = if late.is_empty() { StatusGap::Unread } else { StatusGap::Late };
-    match required_fields("status", &[("layerBuild.state", late.is_empty())], &late) {
-        Err(answer) => (answer, gap),
-        Ok(()) => (unknown_form(stdout), StatusGap::Unread),
-    }
+    required_fields("status", &[(state_name, late.is_empty())], &late).err().map(|answer| (answer, gap))
 }
 
 fn partial(status: &Value, layer: &Value) -> NotReady {

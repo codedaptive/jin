@@ -100,7 +100,7 @@ fn a_top_with_a_space_and_an_ampersand_reaches_a_cmd_shim_whole() {
             "@if \"%~1\"==\"sync\" goto sync\r\n",
             "@if not \"%~1\"==\"status\" exit /b 9\r\n",
             "@if exist \"%~dp0got.txt\" goto ready\r\n",
-            "@echo {\"initialized\":true,\"index\":{\"state\":\"complete\"},\"pendingChanges\":{\"added\":1,\"modified\":0,\"removed\":0}}\r\n",
+            "@echo {\"initialized\":true,\"version\":\"1.1.2\",\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0},\"pendingChanges\":{\"added\":1,\"modified\":0,\"removed\":0}}\r\n",
             "@exit /b 0\r\n",
             ":ready\r\n",
             "@echo {\"initialized\":true,\"version\":\"1.1.2\",\"pendingChanges\":{\"added\":0,\"modified\":0,\"removed\":0},\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}}\r\n",

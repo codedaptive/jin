@@ -32,10 +32,6 @@ fn status_value(code: Option<i32>, stdout: &str, stderr: &str, gap: &mut StatusG
     if status["initialized"] == false {
         return Err(NotReady::NoIndex);
     }
-    if let Some((answer, found)) = status_keys(&status, stdout) {
-        *gap = found;
-        return Err(answer);
-    }
     Ok(status)
 }
 
@@ -44,10 +40,6 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
         *gap = found;
         unknown_form(stdout)
     };
-    match &status["version"] {
-        Value::String(_) | Value::Null => {}
-        _ => return Err(unknown(StatusGap::Unread)),
-    }
     let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
     let fields = [
         ("initialized", status["initialized"].is_null()),
@@ -59,9 +51,15 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
         ("filesNeedingReindex", status["index"]["filesNeedingReindex"].is_null()),
         ("completeness", false),
     ];
-    let late = not_read_in_time(status, &fields.map(|(name, _)| name)).ok_or_else(|| unknown(StatusGap::Unread))?;
-    if !status.is_object() || !matches!(status["initialized"], Value::Null | Value::Bool(true)) {
-        return Err(unknown(StatusGap::Unread));
+    let late = late_in_known_form(status, &fields.map(|(name, _)| name)).ok_or_else(|| unknown(StatusGap::Unread))?;
+    let required = required_fields("status", &fields, &late);
+    if fields.iter().any(|(name, absent)| *absent && !late.contains(name)) {
+        *gap = StatusGap::Unread;
+        return required;
+    }
+    if let Some((answer, found)) = status_keys(status, stdout) {
+        *gap = found;
+        return Err(answer);
     }
     index_state(status, &mut unknown)?;
     if let [Some(a), Some(m), Some(r)] = counts {
@@ -69,21 +67,21 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
             return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
         }
     }
-    if let Err(error) = required_fields("status", &fields, &late) {
-        *gap = missing_gap(&fields, &late);
-        return Err(error);
+    if required.is_err() {
+        *gap = StatusGap::Late;
+        return required;
     }
     reindex(status, || unknown(StatusGap::Unread))
 }
 
-fn missing_gap(fields: &[(&str, bool)], late: &[&str]) -> StatusGap {
-    if fields.iter().any(|&(_, absent)| absent)
-        && fields.iter().all(|(name, absent)| !absent || late.contains(name))
-    {
-        StatusGap::Late
-    } else {
-        StatusGap::Unread
+fn late_in_known_form<'a>(status: &Value, read: &[&'a str]) -> Option<Vec<&'a str>> {
+    let known = status.is_object()
+        && matches!(status["version"], Value::Null | Value::String(_))
+        && matches!(status["initialized"], Value::Null | Value::Bool(true));
+    if !known {
+        return None;
     }
+    not_read_in_time(status, read)
 }
 
 fn reindex(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {

@@ -6,6 +6,7 @@ use serde_json::json;
 fn late_fields_in_read_order() {
     for (answer, expected) in [
         (json!({}), Some(vec![])),
+        (json!({"notReadInTime": null}), Some(vec![])),
         (json!({"notReadInTime": []}), Some(vec![])),
         (json!({"notReadInTime": ["pending", "fresh"]}), Some(vec!["fresh", "pending"])),
         (json!({"notReadInTime": ["headCount", "pending"]}), Some(vec!["pending"])),

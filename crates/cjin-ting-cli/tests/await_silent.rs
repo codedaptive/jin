@@ -24,7 +24,7 @@ fn await_ready_keeps_the_last_state_when_a_re_ask_is_silent() {
 [ "$1" = status ] || exit 9
 echo x >> {:?}/status-calls
 if [ "$(wc -l < {:?}/status-calls)" -gt 1 ]; then exec sleep 30; fi
-echo '{{"initialized":true,"version":"1.1.6","layerBuild":{{"state":"queued","queuePlace":3}}}}'
+echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"queued","queuePlace":3}}}}'
 "#, dir.path(), dir.path()));
     let ting = CliTing::new(program, dir.path()).with_ready_bound(Duration::from_secs(3));
     let until = Instant::now() + Duration::from_secs(5);

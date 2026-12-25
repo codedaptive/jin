@@ -14,7 +14,7 @@ fn a_queued_layer_build_is_waited_out_then_ready() {
 [ "$1" = status ] || exit 9
 if [ ! -f "$DIR/asked" ]; then
     touch "$DIR/asked"
-    echo '{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting","layerBuild":{"state":"queued","queuePlace":163}}'
+    echo '{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"queued","queuePlace":163}}'
     exit 0
 fi
 echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}'

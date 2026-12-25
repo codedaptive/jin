@@ -110,7 +110,7 @@ fi
 if [ -f "$DIR/synced" ]; then
     echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}'
 else
-    echo '{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
+    echo '{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
 fi
 "#);
     assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(20)), Ok(()));
@@ -141,7 +141,7 @@ if [ ! -f "$DIR/synced" ]; then
 elif [ "REINDEX_CASE" = true ] && [ ! -f "$DIR/indexed" ]; then
     echo status >> "$DIR/status-after-sync"
     if [ "$(wc -l < "$DIR/status-after-sync")" -eq 1 ]; then
-        echo '{"layerBuild":{"state":"running"}}'
+        echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"running"}}'
     else
         echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0}}'
     fi
@@ -204,7 +204,7 @@ if [ -f "$DIR/indexed" ]; then
 elif [ -f "$DIR/synced" ]; then
     echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0}}'
 else
-    echo '{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
+    echo '{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
 fi
 "#);
     assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(20)), Ok(()));
@@ -245,7 +245,7 @@ if [ -f "$DIR/index-calls" ]; then echo ask >> "$DIR/status-after-index"; fi
 if [ -f "$DIR/synced" ]; then
     echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0}}'
 else
-    echo '{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
+    echo '{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
 fi
 "#);
     let until = Instant::now() + Duration::from_secs(10);
@@ -290,7 +290,7 @@ fn persistent_staleness_returns_the_last_state_once_the_deadline_has_passed() {
 if [ "$1" = sync ]; then echo sync >> "$DIR/sync-calls"; exit 0; fi
 [ "$1" = status ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9
 if [ -f "$DIR/sync-calls" ]; then echo ask >> "$DIR/status-after-sync"; fi
-echo '{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
+echo '{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
 "#);
     let until = Instant::now() + Duration::from_secs(10);
     let answer = ting.await_ready(until);

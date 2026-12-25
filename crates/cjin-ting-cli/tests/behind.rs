@@ -43,6 +43,7 @@ fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surface
         Err(TingError::NotReady(NotReady::Incomplete(r#"ccting checkpoint gave a state Jin does not know: {"pending":0,"fresh":true,"notReadInTime":"x"}"#.into())))
     );
     assert!(!dir.path().join("invalid_not_read.synced").exists());
+    assert!(ting(dir.path(), "null_not_read", r#"echo '{"pending":0,"fresh":true,"notReadInTime":null}'"#).check_fresh(&BTreeSet::new()).is_ok());
     assert!(ting(dir.path(), "late_other", r#"echo '{"pending":0,"fresh":true,"notReadInTime":["headCount"]}'"#).check_fresh(&BTreeSet::new()).is_ok());
     assert!(ting(dir.path(), "fresh", r#"echo '{"pending":0,"fresh":true}'"#).check_fresh(&BTreeSet::new()).is_ok());
     assert!(ting(dir.path(), "old", "exit 2").check_fresh(&BTreeSet::new()).is_ok());
@@ -408,7 +409,7 @@ fn plain_text_checkpoint_is_not_ready() {
 #[test]
 fn readiness_asks_once_without_sync_and_respects_its_bound() {
     for (body, expected) in [
-        (r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":2,"removed":0},"rebuildInProgress":false,"index":{"state":"complete"}}'"#, NotReady::Stale("pending changes: 0 added, 2 modified, 0 removed".into())),
+        (r#"echo '{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":2,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}'"#, NotReady::Stale("pending changes: 0 added, 2 modified, 0 removed".into())),
         ("exec sleep 30", NotReady::Silent(1)),
     ] {
         let dir = tempfile::tempdir().unwrap();

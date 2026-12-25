@@ -7,6 +7,8 @@ fn reach_answers() {
     for (text, expected) in [
         (r#"{"affectedTests":["y"],"completeness":{"complete":true,"reasons":[]}}"#,
             Ok(Reach { tests: [("y".into(), None)].into(), ..Reach::default() })),
+        (r#"{"affectedTests":["y"],"completeness":{"complete":true,"reasons":[]},"notReadInTime":null}"#,
+            Ok(Reach { tests: [("y".into(), None)].into(), ..Reach::default() })),
         (r#"{"affectedTests":["a.rs","t/b.rs"],"testLevels":{"a.rs":"zut"},"uncertainTests":["t/b.rs"],"completeness":{"complete":false,"reasons":[{"kind":"unresolved","detail":"3 references"}]},"staleFiles":["src/a.rs"]}"#,
             Ok(Reach {
                 tests: [("a.rs".into(), Some("zut".into())), ("t/b.rs".into(), None)].into(),

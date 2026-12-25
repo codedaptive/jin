@@ -47,19 +47,21 @@ fn incomplete_tests_are_asked_again_while_work_is_in_flight() {
     let partial_layer = full.replace(r#""state":"built""#, r#""state":"partial""#);
     let partial_rebuilding = partial_layer.replace(r#""rebuildInProgress":false"#, r#""rebuildInProgress":true"#);
     let cases = [
-        ("layerBuild running", r#"{"layerBuild":{"state":"running"}}"#, 0, true),
-        ("layerBuild queued", r#"{"layerBuild":{"state":"queued"}}"#, 0, true),
-        ("layerBuild waiting", r#"{"layerBuild":{"state":"waiting"}}"#, 0, true),
+        ("layerBuild running", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"running"}}"#, 0, true),
+        ("layerBuild queued", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"queued"}}"#, 0, true),
+        ("layerBuild waiting", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"waiting"}}"#, 0, true),
         ("layerBuild unknown state", unknown_layer.as_str(), 0, true),
         ("layerBuild partial idle", partial_layer.as_str(), 0, false),
         ("layerBuild partial rebuilding", partial_rebuilding.as_str(), 0, true),
-        ("indexSync running", r#"{"indexSync":{"state":"running"}}"#, 0, true),
-        ("indexSync queued", r#"{"indexSync":{"state":"queued"}}"#, 0, true),
-        ("indexJob rebuildingOrRemoving", r#"{"indexJob":"rebuildingOrRemoving"}"#, 0, true),
+        ("indexSync running", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"running"}}"#, 0, true),
+        ("indexSync queued", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"queued"}}"#, 0, true),
+        ("indexJob rebuildingOrRemoving", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexJob":"rebuildingOrRemoving"}"#, 0, true),
         ("indexBuild exit 75", r#"{"indexBuild":"building","root":"/work","message":"building"}"#, 75, true),
         ("late pendingChanges", late, 0, true),
         ("status exit 1", full, 1, true),
-        ("short status", r#"{"initialized":true,"index":{"state":"complete"}}"#, 0, true),
+        ("short status", r#"{"initialized":true,"index":{"state":"complete"}}"#, 0, false),
+        ("sync missing state", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{}}"#, 0, false),
+        ("sync late state", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{},"notReadInTime":["indexSync"]}"#, 0, true),
         ("layerBuild failed", failed, 0, false),
     ];
     let mut failures = Vec::new();
@@ -99,7 +101,7 @@ fn incomplete_tests_when_a_re_ask_runs_out() {
     let cases = [
         ("building", r#"{"indexBuild":"building","root":"/work","message":"building"}"#, 75,
             Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)))),
-        ("queued place 4", r#"{"layerBuild":{"state":"queued","queuePlace":4}}"#, 0,
+        ("queued place 4", r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"queued","queuePlace":4}}"#, 0,
             Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Queued(4))))),
     ];
     let mut failures = Vec::new();
@@ -197,7 +199,7 @@ case "$1" in
     else
       echo x >> "$DIR/status-after-sync"
       if [ "$(wc -l < "$DIR/status-after-sync")" -eq 1 ]; then
-        if [ "{show_work}" = running ]; then echo '{{"layerBuild":{{"state":"running"}}}}'; exit 0; fi
+        if [ "{show_work}" = running ]; then echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"running"}}}}'; exit 0; fi
         if [ "{show_work}" = queued ]; then echo '{{"indexBuild":"queued","root":"/work"}}'; exit 75; fi
       fi
       echo '{full}'
