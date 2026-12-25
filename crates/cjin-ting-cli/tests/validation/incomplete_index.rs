@@ -77,6 +77,9 @@ fn seen(raw: &Raw) -> Seen {
     if !v["index"]["state"].is_null() && state.is_none() {
         return Seen::Unknown;
     }
+    if ["layerBuild", "indexSync"].iter().any(|job| !v[job].is_null() && v[job]["state"].as_str().is_none()) {
+        return Seen::Unknown;
+    }
     let is_late = |name: &str| names.flatten().is_some_and(|parts| parts.iter().any(|part| part == name));
     if (!is_late("indexSync") && !is_late("indexSync.state") && matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running")))
         || (!is_late("indexJob") && v["indexJob"] == "rebuildingOrRemoving")
@@ -89,15 +92,21 @@ fn seen(raw: &Raw) -> Seen {
     if is_late("layerBuild") || is_late("layerBuild.state") {
         return Seen::Unknown;
     }
-    if !v["layerBuild"].is_null() && layer.is_none() {
-        return Seen::Unknown;
-    }
     if layer.is_some_and(|layer| !matches!(layer, "built" | "partial")) {
-        let pending = ["added", "modified", "removed"].into_iter().any(|key| v["pendingChanges"][key].as_u64().is_some_and(|n| n > 0));
-        let stale = (!is_late("pendingChanges") && pending)
-            || (!is_late("filesNeedingReindex") && v["index"]["filesNeedingReindex"].as_u64().is_some_and(|n| n > 0))
-            || (!is_late("reindexRecommended") && v["index"]["reindexRecommended"] == true);
-        return match (stale, layer) {
+        let counts = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
+        let (rebuild, recommended, files) = (&v["rebuildInProgress"], &v["index"]["reindexRecommended"], &v["index"]["filesNeedingReindex"]);
+        let left_out = [("pendingChanges", counts.contains(&None)), ("rebuildInProgress", rebuild.is_null()), ("reindexRecommended", recommended.is_null()), ("filesNeedingReindex", files.is_null())];
+        if left_out.iter().any(|(name, absent)| *absent && !is_late(name)) {
+            return Seen::Unknown;
+        }
+        let pending = !is_late("pendingChanges") && counts.iter().flatten().any(|n| *n > 0);
+        let formed = (is_late("rebuildInProgress") || rebuild.is_boolean())
+            && (is_late("reindexRecommended") || recommended.is_boolean())
+            && (is_late("filesNeedingReindex") || files.is_u64());
+        let reindex = formed
+            && ((!is_late("filesNeedingReindex") && files.as_u64().is_some_and(|n| n > 0))
+                || (!is_late("reindexRecommended") && *recommended == true));
+        return match (pending || reindex, layer) {
             (true, _) => Seen::Stale,
             (false, Some("failed")) => Seen::Failed,
             (false, _) => Seen::Building,
