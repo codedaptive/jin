@@ -1264,6 +1264,11 @@ lists and builds nothing (rule 11.6), so a failed build, a missing tool or a lis
 fault of its own. Where a kept listing says why the root cannot be listed, `proven` says so. For a partial receipt,
 `proven` names how many tests it holds, says the rest are not proven, and exits 1. [answer]
 
+`proven` never judges which runner covers a file (rule 11.9), so it asks Ting nothing (rule 7.7). It needs no such
+judgement: a node holding a changed file that no runner covers got no receipt from `prove` (rules 11.9 and 4.3), and a
+later change to any file of a zone makes its receipt stop matching (rule 4.8). So the receipt that matches is the
+answer, and `proven` never names a file as `no-runner`. [answer]
+
 9.8 `proven` writes and creates nothing: no database, no folder, no tool link, no build. It opens the store only to
 read, as rule 9.5 says. [r38, answer]
 
