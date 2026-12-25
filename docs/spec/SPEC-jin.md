@@ -2410,7 +2410,11 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   selection: where its rows name a changed file, the test is picked, as by a recorded read (rule 6.4). Having no
   result Jin can read, such a test counts as one with no stored result where rule 6.8 picks tests in a gone test's
   place, so it may be picked there.
-- **A database it cannot open, or one a newer Jin wrote,** is left as it is. Jin saves nothing to it.
+- **A database it cannot open, or one a newer Jin wrote,** is left as it is. Jin saves nothing to it. Left as it is,
+  here and wherever this section or rule 12.1 leaves a store unchanged, means its stored bytes: the database file, and
+  a write-ahead log that held records before Jin opened it, stay byte for byte as they were. The empty write-ahead
+  log and shared-memory files the storage library makes beside a database it opens only to read hold no record and
+  are no change. [answer]
 - **Reading the store has a deadline.** A call's reads of the store take at most 60 seconds altogether, then one
   more window, up to 300 seconds altogether with the first (rule 7.8). Past that, the store is one Jin cannot use for the rest of the call, and
   `prove` ends `store not ready, nothing run` (rule 7.8). A store that was only too slow to read is still pruned by
