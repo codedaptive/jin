@@ -135,18 +135,27 @@ fn a_build_saved_again_is_kept_by_its_new_time() {
 #[test]
 fn a_repeated_feedback_moves_to_the_end_of_the_findings() {
     let mut failed = Vec::new();
-    for backend in ["memory", "database"] {
-        let result = std::panic::catch_unwind(|| {
-            let dir = tempfile::tempdir().unwrap();
-            let memory = store_memory::Memory::default();
-            let database = open_store(dir.path(), "proof", "proof", Write).unwrap();
-            let store: &dyn Store = if backend == "memory" { &memory } else { &database };
-            store.save_feedback("slow", &["a".into()], "first a").unwrap();
-            store.save_feedback("slow", &["b".into()], "b").unwrap();
-            store.save_feedback("slow", &["a".into()], "first a").unwrap();
-            assert_eq!(store.findings().unwrap(), [("slow".into(), "b".into()), ("slow".into(), "first a".into())], "{backend}");
-        });
-        if result.is_err() { failed.push(backend); }
+    for case in ["feedback", "event"] {
+        for backend in ["memory", "database"] {
+            let result = std::panic::catch_unwind(|| {
+                let dir = tempfile::tempdir().unwrap();
+                let memory = store_memory::Memory::default();
+                let database = open_store(dir.path(), "proof", "proof", Write).unwrap();
+                let store: &dyn Store = if backend == "memory" { &memory } else { &database };
+                store.save_feedback("slow", &["a".into()], "first a").unwrap();
+                if case == "feedback" {
+                    store.save_feedback("slow", &["b".into()], "b").unwrap();
+                    store.save_feedback("slow", &["a".into()], "first a").unwrap();
+                    assert_eq!(store.findings().unwrap(), [("slow".into(), "b".into()), ("slow".into(), "first a".into())], "{case} {backend}");
+                } else {
+                    store.save_feedback("slow", &["a".into()], "first a").unwrap();
+                    store.save_feedback("slow", &["a".into()], "first a").unwrap();
+                    store.save_finding("error", "t", &[], "later event").unwrap();
+                    assert_eq!(store.findings().unwrap(), [("slow".into(), "first a".into()), ("error".into(), "later event".into())], "{case} {backend}");
+                }
+            });
+            if result.is_err() { failed.push(format!("{case}: {backend}")); }
+        }
     }
     assert!(failed.is_empty(), "feedback ordering cases failed: {failed:?}");
 }
