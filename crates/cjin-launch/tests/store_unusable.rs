@@ -168,6 +168,15 @@ impl History for FailingStore {
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
         self.check("findings", false)?; self.memory.findings()
     }
+    fn start_call(&self, start: &CallStart) -> Result<(), String> {
+        self.check("start_call", true)?; self.memory.start_call(start)
+    }
+    fn close_call(&self, holder: Option<&Holder>) -> Result<(), String> {
+        self.check("close_call", true)?; self.memory.close_call(holder)
+    }
+    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String> {
+        self.check("hold_answered", true)?; self.memory.hold_answered(results, receipts, listings)
+    }
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
         self.check("prune_all", true)?; self.memory.prune_all(prune)
     }
