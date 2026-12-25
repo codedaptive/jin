@@ -44,4 +44,5 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 [dev-dependencies]
 cjin-store-contract = { path = "../cjin-store-contract" }
 rusqlite = "0.31"
+scratch-procs = { path = "../scratch-procs" }
 tempfile = "3"

@@ -4,10 +4,9 @@ use std::fs::{self, File};
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use tempfile::TempDir;
 
 pub(super) struct ScratchTing {
-    dir: TempDir,
+    dir: scratch_procs::StateTemp,
     program: PathBuf,
     calls: AtomicUsize,
 }
@@ -18,8 +17,9 @@ impl ScratchTing {
     }
 
     pub fn with_program(program: PathBuf) -> Self {
-        let scratch = Self { dir: tempfile::tempdir().unwrap(), program, calls: AtomicUsize::new(0) };
-        for folder in ["home", "ting", "calls"] {
+        let dir = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
+        let scratch = Self { dir, program, calls: AtomicUsize::new(0) };
+        for folder in ["home", "calls"] {
             fs::create_dir(scratch.dir.path().join(folder)).unwrap();
         }
         scratch
@@ -47,13 +47,21 @@ impl ScratchTing {
 
     pub fn private(&self, command: &mut Command) {
         keep_toolchains(command);
-        command.env("HOME", self.dir.path().join("home")).env("CCTING_STATE_DIR", self.dir.path().join("ting"));
+        command
+            .env("HOME", self.dir.path().join("home"))
+            .env("CCTING_STATE_DIR", self.dir.state_dir())
+            .env("CCTING_DAEMON_RETRY_MS", "0");
     }
 }
 
 impl Drop for ScratchTing {
     fn drop(&mut self) {
-        let _ = self.ting().args(["daemon", "--stop"]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let quiet = || {
+            let mut command = self.ting();
+            command.stdout(Stdio::null()).stderr(Stdio::null());
+            command
+        };
+        scratch_procs::stop_daemon(quiet, &self.dir.state_dir());
     }
 }
 

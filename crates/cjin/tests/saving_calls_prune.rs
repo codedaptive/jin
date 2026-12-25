@@ -54,7 +54,7 @@ fn forget_prunes_other_tests_after_clearing_an_error() {
 
 #[test]
 fn init_prunes_after_saving_a_pytest_listing() {
-    use cjin_store::{Observations, SavedRun};
+    use cjin_store::SavedRun;
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     let state = tempfile::tempdir().unwrap();
@@ -65,7 +65,7 @@ fn init_prunes_after_saving_a_pytest_listing() {
     commit_all(top);
     assert!(ting.ting().arg("init").arg(top).status().unwrap().success());
     let repo = cjin_repo_git::open_repo(top).unwrap();
-    let db = cjin_store_db::open_store(state.path(), &repo.id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(state.path(), &repo.id, &repo.id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:tests/test_one.py::test_one";
     let ids = ["k1", "k2", "k3"].map(|key| {
         std::thread::sleep(std::time::Duration::from_millis(5));
@@ -76,6 +76,6 @@ fn init_prunes_after_saving_a_pytest_listing() {
     drop(db);
     let out = init_command(top, &ting).env("CJIN_STATE_DIR", state.path()).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let db = cjin_store_db::open_store(state.path(), &repo.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
+    let db = cjin_store_db::open_store(state.path(), &repo.id, &repo.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
     assert_eq!(ids.map(|id| db.observation_of(&id).unwrap().is_some()), [false, true, true]);
 }

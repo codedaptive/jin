@@ -19,7 +19,7 @@ macro_rules! unusable_store_cases {
                 ]);
                 let repo = cjin_repo_git::open_repo(repo_dir.path()).unwrap();
                 let path = cjin_store_db::store_path(&fixture.0, &repo.id);
-                drop(cjin_store_db::open_store(&fixture.0, &repo.id, ccsrv_db::OpenMode::Write).unwrap());
+                drop(cjin_store_db::open_store(&fixture.0, &repo.id, &repo.id, ccsrv_db::OpenMode::Write).unwrap());
                 let conn = rusqlite::Connection::open(&path).unwrap();
                 let version: i64 = conn.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id = 'ccjin'", [], |row| row.get(0)).unwrap();
                 assert_eq!(conn.execute(

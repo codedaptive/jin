@@ -2,7 +2,6 @@
 //! The Swift runner on a package: library targets Core and Shop (Shop depends on Core), a test target each declared
 //! zut in the zone of its library, and StoreTests, which uses both and is declared rit. XCTest and Swift Testing both;
 //! one XCTest test declared in an extension of its class, in a file of its own; one parameterised Swift Testing test.
-//! SwiftPM runs untraced (ruling 59) and builds every test target of the package (ruling 60), under Jin's state folder.
 use super::report::{counts, test};
 use super::*;
 
@@ -31,9 +30,8 @@ pub(super) const CHECKOUT: &str = "sw:Tests/StoreTests/CheckoutTests.swift::Stor
 pub(super) const MORE: &str = "sw:Tests/CoreTests/PriceMore.swift::CoreTests.PriceTests/testMore";
 pub(super) const SCALES: &str = "sw:Tests/ShopTests/CartTests.swift::ShopTests.scales(n:)";
 
-/// Said once per run when a Swift test ran (ruling 59), and once per package build (ruling 60).
 const UNTRACED: &str = "the Swift tests ran untraced";
-const COST: &str = "built all 3 of them (ruling 60)";
+const COST: &str = "built all 3 of them: a cost of the run";
 
 /// The test file of Shop with its parameterised test checking `check` for each argument.
 fn cart_tests(check: &str) -> String {

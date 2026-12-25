@@ -1,5 +1,11 @@
 // codechi:test zit
 #![cfg(unix)]
+#[path = "support/scratch_ting.rs"]
+mod scratch_ting;
+#[path = "json/throwaway_repo.rs"]
+mod throwaway_repo;
+#[path = "support/build_failure.rs"]
+mod build_failure;
 
 use cjin_store::{Observations, SavedRun};
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::{Command, Output}};
@@ -14,20 +20,33 @@ fn assert_close_before_not_kept(stdout: &str, unclosed: &str, not_kept: &str) {
     assert!(matches!(positions, (Some(close), Some(not_kept)) if close < not_kept), "{stdout}");
 }
 
+#[test]
+fn build_failure_precedes_failed_save_stop() {
+    let fixture = build_failure::BuildFailure::new();
+    let output = fixture.run(true, &["--full", "--because", "repair the build"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(1), "{stdout}\n{stderr}");
+    assert!(stdout.contains("Cargo build failed") && stdout.contains("fixture build failed"), "{stdout}\n{stderr}");
+    let not_kept = stdout.find("finding: store not ready, results not kept: save_invocation: database error: backend error: no such table: invocations");
+    let stop = stdout.rfind("Cargo build failed");
+    assert!(matches!((not_kept, stop), (Some(a), Some(b)) if a < b), "{stdout}\n{stderr}");
+    assert!(stdout.lines().rfind(|line| line.starts_with("finding: ")).is_some_and(|line| line.contains("fixture build failed")), "{stdout}\n{stderr}");
+}
+
 struct Fixture {
     repo: tempfile::TempDir,
-    state: tempfile::TempDir,
+    state: scratch_procs::StateTemp,
     store: PathBuf,
 }
 
 impl Fixture {
     fn new() -> Self {
         let repo = tempfile::tempdir().unwrap();
-        let state = tempfile::tempdir().unwrap();
+        let state = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
         let top = repo.path();
         fs::create_dir_all(top.join("z")).unwrap();
         fs::create_dir(state.path().join("home")).unwrap();
-        fs::create_dir(state.path().join("ting")).unwrap();
         let pytest = std::env::var_os("PATH").and_then(|path| {
             std::env::split_paths(&path).map(|dir| dir.join("pytest")).find(|file| file.is_file())
         });
@@ -57,7 +76,7 @@ esac
         }
         let id = cjin_repo_git::open_repo(top).unwrap().id;
         let store = cjin_store_db::store_path(state.path(), &id);
-        drop(cjin_store_db::open_store(state.path(), &id, ccsrv_db::OpenMode::Write).unwrap());
+        drop(cjin_store_db::open_store(state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap());
         Self { repo, state, store }
     }
 
@@ -75,7 +94,7 @@ esac
         Command::new(env!("CARGO_BIN_EXE_cjin"))
             .current_dir(self.repo.path()).env_remove("CJIN_CONFIG")
             .env("CJIN_STATE_DIR", self.state.path()).env("HOME", self.state.path().join("home"))
-            .env("CCTING_STATE_DIR", self.state.path().join("ting"))
+            .env("CCTING_STATE_DIR", self.state.path().join("ting")).env("CCTING_DAEMON_RETRY_MS", "0")
             .env("CJIN_CCTING", self.state.path().join("ccting"))
             .args(["prove", "--level", "zut"]).args(args).output().unwrap()
     }
@@ -122,7 +141,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     f.write_test("a", "def test_a():\n    pass");
     f.commit();
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
-    let db = cjin_store_db::open_store(f.state.path(), &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:z/test_a.py::test_a";
     let result = db.save_run(&SavedRun {
         test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None,
@@ -136,7 +155,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     let out = Command::new(env!("CARGO_BIN_EXE_cjin"))
         .current_dir(f.repo.path()).env_remove("CJIN_CONFIG")
         .env("CJIN_STATE_DIR", f.state.path()).env("HOME", f.state.path().join("home"))
-        .env("CCTING_STATE_DIR", f.state.path().join("ting"))
+        .env("CCTING_STATE_DIR", f.state.path().join("ting")).env("CCTING_DAEMON_RETRY_MS", "0")
         .env("CJIN_CCTING", f.state.path().join("ccting"))
         .args(["forget", test, "--because", "x"]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
@@ -144,7 +163,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
     assert!(stderr.lines().any(|line| line == "cjin: store not ready, nothing forgotten: forget_test: database error: backend error: refused by the row"), "{stderr}");
     assert_eq!(stderr.lines().last(), Some(FAULT), "{stderr}");
-    let db = cjin_store_db::open_store(f.state.path(), &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
     let rows = &observations[&(test.to_string(), "k".to_string())];
     assert_eq!(rows.len(), 1);

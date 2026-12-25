@@ -14,6 +14,7 @@ pub(crate) fn unresolved(state: &Path) -> Context {
         )),
         tracked,
         state_folder: state.into(),
+        name: "test".into(),
         state: state.join("test"),
         tools: None,
     }

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 struct Fixture {
     repo: tempfile::TempDir,
-    state: tempfile::TempDir,
+    state: scratch_procs::StateTemp,
     pid: PathBuf,
     child: Option<Child>,
 }
@@ -16,9 +16,8 @@ struct Fixture {
 impl Fixture {
     fn new(ignore_term: bool) -> Self {
         let repo = tempfile::tempdir().unwrap();
-        let state = tempfile::tempdir().unwrap();
+        let state = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
         std::fs::create_dir(state.path().join("home")).unwrap();
-        std::fs::create_dir(state.path().join("ting")).unwrap();
         let pid = state.path().join("pytest.pid");
         let ting = state.path().join("ccting");
         std::fs::write(&ting, r##"#!/bin/sh
@@ -61,6 +60,7 @@ esac
         command.current_dir(self.repo.path()).env_remove("CJIN_CONFIG").env("CJIN_STATE_DIR", self.state.path())
             .env("HOME", self.state.path().join("home"))
             .env("CCTING_STATE_DIR", self.state.path().join("ting"))
+            .env("CCTING_DAEMON_RETRY_MS", "0")
             .env("CJIN_CCTING", self.state.path().join("ccting"))
             .args(["prove", "--level", "zut", "--json"]);
         command

@@ -44,7 +44,7 @@ fn prune_in(
 
 fn live(prune: Prune) -> Result<Prune, String> {
     if prune.live.is_none() {
-        return Err(not_ready("git did not name the live folders and branches, so prune cannot tell what rule 12.5 keeps"));
+        return Err(not_ready("git did not name the live folders and branches, so prune cannot tell what the store must keep"));
     }
     Ok(prune)
 }

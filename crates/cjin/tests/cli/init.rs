@@ -8,8 +8,13 @@ use std::process::{Command, Output};
 mod commit_all;
 #[path = "../support/init_command.rs"]
 mod init_command;
+#[cfg(unix)]
+#[path = "../support/file_bytes.rs"]
+mod file_bytes;
 
 use commit_all::commit_all;
+#[cfg(unix)]
+use file_bytes::file_bytes;
 use init_command::init_command;
 
 fn init(top: &Path, ting: &ScratchTing) -> Output {
@@ -240,6 +245,71 @@ fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones(
     assert_eq!(second.status.code(), Some(0), "{}", text(&second));
     assert!(kept.starts_with(mine), "init changed the runner tables that existed: {kept}");
     assert!(!kept.contains("name = \"rs\""), "{kept}");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "src/lib.rs", "pub fn one() -> i32 { 1 }\n");
+    write(top, "tests/broken.rs", "#[test]\nfn does_not_build() {\n    let x: i32 = \"text\";\n}\n");
+    write(top, ".gitignore", ".ccting/\ntarget/\n");
+    commit_all(top);
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = init(top, &ting);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("mismatched types"), "{text}");
+    assert!(!text.contains("listing-incomplete") && !text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
+    assert!(!top.join("jin.toml").exists(), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_stops_with_exit_1_when_cargo_refuses_an_unlisted_workspace_member() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "Cargo.toml", "[workspace]\nmembers = []\nresolver = \"2\"\n");
+    write(top, "crates/a/Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "crates/a/src/lib.rs", "pub fn one() -> i32 { 1 }\n");
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n");
+    write(top, ".gitignore", ".ccting/\ntarget/\n");
+    commit_all(top);
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let before = file_bytes(top, &[".git", ".ccting"]);
+    let out = init(top, &ting);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("Cargo refuses to list a package its workspace does not list"), "{text}");
+    assert!(text.contains("believes it's in a workspace"), "{text}");
+    assert!(!text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
+    assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_ends_as_a_named_fault_when_a_cargo_root_holds_no_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "Cargo.toml", "[workspace]\nmembers = []\nresolver = \"2\"\n");
+    write(top, ".gitignore", ".ccting/\ntarget/\n");
+    commit_all(top);
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let before = file_bytes(top, &[".git", ".ccting"]);
+    let out = init(top, &ting);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(4), "{text}");
+    assert!(text.contains("tool fault: no-package;"), "{text}");
+    assert!(!top.join("jin.toml").exists(), "{text}");
+    assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
 }
 
 #[cfg(unix)]

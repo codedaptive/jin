@@ -11,7 +11,7 @@ mod throwaway_repo;
 #[test]
 fn the_route_runs_the_named_program_and_exits_with_its_code() {
     let repo = throwaway_repo::throwaway_repo(&[("jin.toml", "levels=['zut','zit','rit']\n")]);
-    let temp = tempfile::tempdir().unwrap();
+    let temp = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
     let script = temp.path().join("stand-in");
     let mut actual = Vec::new();
     for contents in [
@@ -27,6 +27,7 @@ fn the_route_runs_the_named_program_and_exits_with_its_code() {
             .env("CJIN_RUSTC_ROUTE", repo.path())
             .env("CJIN_STATE_DIR", temp.path().join("state"))
             .env("CCTING_STATE_DIR", temp.path().join("ting"))
+            .env("CCTING_DAEMON_RETRY_MS", "0")
             .env("HOME", temp.path())
             .arg(&script)
             .args(["a", "b"])
@@ -52,6 +53,7 @@ fn routed(route: &Path, temp: &Path) -> Command {
         .env("CJIN_RUSTC_ROUTE", route)
         .env("CJIN_STATE_DIR", temp.join("state"))
         .env("CCTING_STATE_DIR", temp.join("ting"))
+        .env("CCTING_DAEMON_RETRY_MS", "0")
         .env("HOME", temp);
     command
 }
@@ -65,7 +67,7 @@ fn stand_in(path: PathBuf, contents: &str) -> PathBuf {
 #[test]
 fn a_routed_program_killed_by_a_signal_exits_1() {
     let repo = throwaway_repo::throwaway_repo(&[("jin.toml", "levels=['zut','zit','rit']\n")]);
-    let temp = tempfile::tempdir().unwrap();
+    let temp = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
     let output = routed(repo.path(), temp.path())
         .arg(stand_in(temp.path().join("stand-in"), "#!/bin/sh\necho started\nkill -9 $$\n"))
         .output()
@@ -76,7 +78,7 @@ fn a_routed_program_killed_by_a_signal_exits_1() {
 #[test]
 fn a_source_under_the_route_reached_through_a_symlink_goes_to_rustc_and_one_outside_to_the_callers_wrapper() {
     let repo = throwaway_repo::throwaway_repo(&[("src/lib.rs", "")]);
-    let temp = tempfile::tempdir().unwrap();
+    let temp = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
     let link = temp.path().join("link");
     symlink(repo.path(), &link).unwrap();
     let outside = temp.path().join("outside.rs");

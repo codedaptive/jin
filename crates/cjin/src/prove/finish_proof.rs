@@ -8,7 +8,7 @@ use std::time::Instant;
 
 pub(super) fn finish_proof(
     args: &ProveArgs, bound: &Bound, report: &mut Report, ctx: &Context, db: &dyn Store, call: &StoreCall,
-    (proved, mut cause, mut fault): (Proved, Option<String>, Option<ToolFault>),
+    (proved, mut cause, mut fault, build_stop): (Proved, Option<String>, Option<ToolFault>, bool),
 ) -> Result<bool, String> {
     crate::refusal_fault::refusal_fault(report);
     let mut kept = super::kept::kept(report, cause.as_deref());
@@ -24,13 +24,17 @@ pub(super) fn finish_proof(
                 fault = ToolFault::from_text(&crate::store_not_ready::store_not_ready(&lost));
                 cause = Some(lost);
             }
+            Err(refusal) if build_stop => {
+                kept = false;
+                report.findings.extend(refusal.trim_start_matches("4:").lines().map(str::to_owned));
+            }
             Err(refusal) => {
                 close(false, report);
                 return Err(refusal);
             }
         }
     }
-    let failed = cjin_report::finish::exit_code(report) == 1;
+    let failed = build_stop || cjin_report::finish::exit_code(report) == 1;
     if !failed { close(kept, report); }
     if let Some(fault) = fault { report.add_fault(fault); }
     if let Some(cause) = cause {
@@ -56,3 +60,7 @@ fn save(
     super::finish::repeats(db, faults, report)?;
     super::finish::save_invocation(db, report, report.pending.len(), started)
 }
+
+#[cfg(test)]
+#[path = "finish_proof_tests.rs"]
+mod tests;

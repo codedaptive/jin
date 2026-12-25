@@ -12,6 +12,9 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
     let mut failed = Vec::new();
     for case in ["not installed", "no index"] {
         let result = std::panic::catch_unwind(|| {
+            #[cfg(unix)]
+            let dir = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
+            #[cfg(not(unix))]
             let dir = tempfile::tempdir().unwrap();
             let top = dir.path();
             write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\nresolver = \"2\"\n");
@@ -28,7 +31,7 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
                 std::fs::set_permissions(&ting, std::fs::Permissions::from_mode(0o755)).unwrap();
             }
             for folder in ["home", "ting", "jin"] {
-                std::fs::create_dir(top.join(folder)).unwrap();
+                std::fs::create_dir_all(top.join(folder)).unwrap();
             }
             let before = std::fs::read(top.join("jin.toml")).unwrap();
             let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
@@ -48,6 +51,7 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
             let out = command.current_dir(top).env_remove("CJIN_CONFIG")
                 .env("HOME", top.join("home"))
                 .env("CCTING_STATE_DIR", top.join("ting"))
+                .env("CCTING_DAEMON_RETRY_MS", "0")
                 .env("CJIN_STATE_DIR", top.join("jin"))
                 .env("CARGO_TARGET_DIR", top.join("target"))
                 .env("CJIN_CCTING", &ting).arg("init").output().unwrap();
