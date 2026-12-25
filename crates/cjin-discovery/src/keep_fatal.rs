@@ -8,16 +8,16 @@ impl Refused {
         let cause = listing_cause(cause);
         let fault = cause.strip_prefix("4:");
         match (self.fatal.as_deref(), fault) {
-            (Some(first), Some(text)) if first.starts_with("1:") || first.starts_with("4:") => {
+            (first, Some(text)) if first.is_some() || !self.faulted.is_empty() => {
                 self.faulted.push((source, text.to_owned()));
                 return;
             }
-            (Some(first), None) => {
+            (Some(first), _) => {
                 if let Some(text) = first.strip_prefix("4:") {
                     for (root, line, full) in held.drain(..) {
                         self.messages.retain(|m| m != &line);
                         self.whole.retain(|m| m != &full);
-                        self.faulted.push((root, text.to_owned()));
+                        self.faulted.insert(0, (root, text.to_owned()));
                     }
                     self.fatal = Some(cause);
                 }
@@ -28,7 +28,6 @@ impl Refused {
                 }
                 self.fatal = Some(cause);
             }
-            _ => {}
         }
         self.messages.push(message);
         self.whole.push(whole);
