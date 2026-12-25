@@ -1108,7 +1108,7 @@ cjin prove --level <word> --full --because "<reason>" [--zone <name>] [--include
 | --- | --- |
 | `--level <word>` | The level to prove up to, one of `levels`. Required. |
 | `--zone <name>` | One zone of `jin.toml`. |
-| `--base <rev>` | What the change is taken against where a zone has no receipt (rule 6.3). The default is the merge-base with the upstream branch. With no upstream it is the fork point from `develop`: the merge-base of `HEAD` with the branch `develop`, or with `origin/develop` when there is no local `develop`. A `develop` that shares no history with `HEAD` counts as none. With neither, it is `HEAD` (rule 9.3). |
+| `--base <rev>` | What the change is taken against where a zone has no receipt (rule 6.3). The default is the merge-base with the upstream branch. With no upstream it is the fork point from `develop`: the merge-base of `HEAD` with the branch `develop`, or with `origin/develop` when there is no usable local `develop`. A `develop` that shares no history with `HEAD` counts as none. With neither, it is `HEAD` (rule 9.3). |
 | `--plan` | Say what would run and why. Run nothing. |
 | `--full --because "<reason>"` | The full run (rule 5.5). Each needs the other. |
 | `--within <time>` | The caller's bound on this call, such as `150s`, `10m` or `1h30m` (rule 10.3). |
@@ -1137,8 +1137,10 @@ taken against HEAD; give --base <rev> to prove committed work`, and the report e
 
 Either line is printed on its own line under the size line, exactly as quoted, with no full stop, whatever was visited
 and however the run ends, and never changes the exit code (rule 13.2).
-When the call ends as a tool fault, the line comes just before the tool fault's line, which stays the last (rule
-13.1); when it met several, that is the one rule 9.1 ends the call on, the first met. A call that ends before its size
+"Ends with the same line" means the line is never after the call's ending: a call whose ending has a line of its own
+ends on that line, with this one just before it. A stop ends on its first stop line (rule 9.1, exit 1), a call whose
+work stopped on its line that says so (exit 5), and a tool fault on the tool fault's line (rule 13.1); when it met
+several faults, that is the one rule 9.1 ends the call on, the first met. A call that ends before its size
 line is printed still says the line once its base was taken by default, since the line says what the change was taken
 against; a call that ends before its base is known says none. In `--json` it is the field `default_base`, which holds the same sentence, or `null` when the change was taken
 against an upstream or a `--base` given. [r48, r93, answer, Bob]
