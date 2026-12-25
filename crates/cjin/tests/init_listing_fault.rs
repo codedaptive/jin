@@ -26,7 +26,7 @@ fn init_lists_every_fault_with_first_fault_last_and_its_reason() {
         (
             "fault reason",
             "\"tests/a\"",
-            "the pytest runner's listing failed: py:tests/a: cjin-intentionally-missing-python: cjin-intentionally-missing-python --collect-only tests/a: not installed\ntool fault: tool-missing; slower path: cjin-intentionally-missing-python installed, then the same command",
+            "the pytest runner's listing failed: py:tests/a: cjin-intentionally-missing-python: cjin-intentionally-missing-python --collect-only tests/a: not installed\ncjin: tool fault: tool-missing; slower path: cjin-intentionally-missing-python installed, then the same command",
             None,
         ),
     ] {
@@ -55,7 +55,7 @@ fn init_lists_every_fault_with_first_fault_last_and_its_reason() {
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert!(
                 stderr.lines().rev().find(|line| !line.trim().is_empty())
-                    .is_some_and(|line| line.starts_with("tool fault: tool-missing;")),
+                    .is_some_and(|line| line.starts_with("cjin: tool fault: tool-missing;")),
                 "{case}: {text}"
             );
             assert!(!text.contains("never guesses them from file names"), "{case}: {text}");
