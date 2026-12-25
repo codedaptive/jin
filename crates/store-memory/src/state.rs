@@ -5,7 +5,7 @@ use super::*;
 use std::path::PathBuf;
 
 type Settled = (CallOrder, Arc<Holder>);
-type InvocationRow = ((i64, i64), String, String, String, i64, i64, i64, i64, i64);
+type InvocationRow = (CallOrder, String,String, String, i64, i64, i64, i64, i64);
 
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct State {

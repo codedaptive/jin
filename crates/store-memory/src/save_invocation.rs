@@ -1,9 +1,10 @@
-use super::{now_ms::now_ms, State};
-use cjin_store::Invocation;
+use super::State;
+use cjin_store::{now_ms, Invocation};
 
-pub(super) fn save_invocation(state: &mut State, call: &Invocation, started: Option<i64>) {
+pub(super) fn save_invocation(state: &mut State, call: &Invocation, start: Option<(i64, u32)>) {
     state.seq += 1;
-    let key = started.map_or_else(|| (now_ms(), state.seq), |ms| (ms, 0));
+    let seq = state.seq;
+    let key = start.map_or_else(|| (now_ms(), std::process::id(), seq), |(ms, pid)| (ms, pid, seq));
     let at = state.invocations.partition_point(|row| row.0 <= key);
     state.invocations.insert(at, (
         key,
@@ -17,3 +18,7 @@ pub(super) fn save_invocation(state: &mut State, call: &Invocation, started: Opt
         call.seconds,
     ));
 }
+
+#[cfg(test)]
+#[path = "save_invocation_tests.rs"]
+mod tests;
