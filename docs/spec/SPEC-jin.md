@@ -2727,7 +2727,10 @@ it says nothing about the code, and a caller never treats it as a stop. [design,
 
 - **The exit and the last line.** The verb exits 4, and its last line is `tool fault: <reason>; slower path: <what to
   do instead>`. The reason is one word from the table below. The slower path is a command or a line to add, written
-  out in full. `--json` gives the two as `fault.reason` and `fault.slower_path`.
+  out in full. `--json` gives the two as `fault.reason` and `fault.slower_path`. In the text this line, and no other
+  line of the ending, starts with the program's name: `cjin: tool fault: <reason>; slower path: <what to do instead>`.
+  Every line before it, the default-base line (rule 9.3) and the faults named before it included, is printed as its
+  own rule quotes it, without the name.
 - **What comes before it.** The output names the cause as a fact, and never who should act (rule 1.4).
 - **One per call.** A call that meets more than one names each in its output and ends on the first it met. A stop
   outranks them all (rule 9.1).
