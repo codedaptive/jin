@@ -103,6 +103,9 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "present".into(), &db, &|_| false).unwrap();
         assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
         assert_eq!(refused.messages, [message], "{name}");
+        if name == "named fault" {
+            assert_eq!(refused.faulted, [("r:p".to_string(), "cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command".to_string())]);
+        }
     }
 }
 
