@@ -2624,6 +2624,12 @@ changes an answer. [answer]
 A dispute is kept whole while any of its results is kept: every result on its code that `forget` did not clear, the
 pass included.
 
+A record that cannot say whether `forget` cleared it is missing (rule 12.3), and the bullet for each test's newest
+failure, error or dispute keeps it when it would keep it were it not cleared. It never displaces: the newest record
+known not to be cleared is kept by that bullet as well. It never counts toward the 2 newest codes, which needs to know
+it was not cleared. Why: removing it could lose the newest failure `forget` never cleared, while keeping it costs only
+space, since it answers nothing either way and the next `prove` that reaches its test runs it. [answer]
+
 For each node and level it keeps the receipts on the 2 newest codes they were written on, the receipts a live branch
 or folder needs now, as above, and every receipt that a kept receipt relied on (rule 4.2). A removed receipt takes its
 commit records with it; written again later, it holds only the commit that save gives it. A receipt saved again while
