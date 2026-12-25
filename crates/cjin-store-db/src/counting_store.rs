@@ -22,13 +22,11 @@ fn holds(row: &StorageRow, values: &Values) -> bool {
     values.iter().all(|(column, value)| row.get(column) == Some(value))
 }
 
-fn upsert_changes(store: &dyn RowStore, table: &str, values: &Values, keys: &[String]) -> StorageResult<usize> {
+fn upsert_changes(store: &dyn RowStore, table: &str, values: &Values, keys: &[String]) -> usize {
     let key = |name: &String| Some(StoragePredicate::Eq(Column::new(table, name), values.get(name)?.clone()));
-    let Some(which) = keys.iter().map(key).collect::<Option<Vec<_>>>().filter(|which| !which.is_empty()) else {
-        return Ok(1);
-    };
-    let rows = stored(store, table, values, &StoragePredicate::And(which))?;
-    Ok(usize::from(!rows.first().is_some_and(|row| holds(row, values))))
+    let which = keys.iter().map(key).collect::<Option<Vec<_>>>().filter(|which| !which.is_empty());
+    let rows = which.and_then(|which| stored(store, table, values, &StoragePredicate::And(which)).ok());
+    usize::from(!rows.is_some_and(|rows| rows.first().is_some_and(|row| holds(row, values))))
 }
 
 impl RowStore for CountingStore<'_> {
@@ -37,14 +35,14 @@ impl RowStore for CountingStore<'_> {
     }
 
     fn upsert(&self, table: &str, values: Values, keys: &[String]) -> StorageResult<RowHandle> {
-        let changes = upsert_changes(self.store, table, &values, keys)?;
+        let changes = upsert_changes(self.store, table, &values, keys);
         counted(&self.changed, self.store.upsert(table, values, keys), |_| changes)
     }
 
     fn update(&self, table: &str, values: Values, predicate: &StoragePredicate) -> StorageResult<usize> {
-        let rows = stored(self.store, table, &values, predicate)?;
-        let changes = rows.iter().filter(|row| !holds(row, &values)).count();
-        counted(&self.changed, self.store.update(table, values, predicate), |_| changes)
+        let changes = stored(self.store, table, &values, predicate)
+            .map(|rows| rows.iter().filter(|row| !holds(row, &values)).count()).ok();
+        counted(&self.changed, self.store.update(table, values, predicate), |matched| changes.unwrap_or(*matched))
     }
 
     fn delete(&self, table: &str, predicate: &StoragePredicate) -> StorageResult<usize> {
@@ -56,7 +54,7 @@ impl RowStore for CountingStore<'_> {
     }
 
     fn upsert_sync(&self, table: &str, values: Values, keys: &[String]) -> StorageResult<RowHandle> {
-        let changes = upsert_changes(self.store, table, &values, keys)?;
+        let changes = upsert_changes(self.store, table, &values, keys);
         counted(&self.changed, self.store.upsert_sync(table, values, keys), |_| changes)
     }
 
