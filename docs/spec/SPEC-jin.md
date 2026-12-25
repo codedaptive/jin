@@ -791,7 +791,11 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   state then counts as idle does here.
 - **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`. A wait the
   bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
-  the wait end at the same moment, it is Ting not ready.
+  the wait end at the same moment, it is Ting not ready. The bound cutting the wait says so in one line before the
+  bound line, `the --within bound passed while Jin waited for Ting to be ready for <folder>; the wait was stopped.`,
+  and the call ends as rule 10.5 says for any bound: with nothing saved, which is the usual case since every
+  question the run needs from Ting comes before the first launch (rule 7.8), as the tool fault `no-progress` (exit
+  4), never exit 5; only a call that saved something first, such as a root's whole listing, exits 5.
 
 Ting is not ready for this run when, after that wait:
 
