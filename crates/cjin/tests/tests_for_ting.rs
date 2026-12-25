@@ -20,6 +20,7 @@ fn tests_for_asks_ting_nothing() {
         fs::write(repo.path().join("jin.toml"),
             "levels = [\"zut\", \"zit\"]\n[[runner]]\nname = \"rust\"\nkind = \"cargo\"\nroots = [\"sample\"]\n").unwrap();
         fs::write(repo.path().join("sample/Cargo.toml"), "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
+        fs::write(repo.path().join("sample/Cargo.lock"), "version = 3\n\n[[package]]\nname = \"sample\"\nversion = \"0.1.0\"\n").unwrap();
         fs::write(repo.path().join("sample/src/lib.rs"),
             "pub fn one() -> u8 { 1 }\n#[cfg(test)] mod tests { #[test] fn one_is_one() { assert_eq!(super::one(), 1); } }\n").unwrap();
         assert!(Command::new("git").current_dir(repo.path()).args(["add", "."]).status().unwrap().success());
