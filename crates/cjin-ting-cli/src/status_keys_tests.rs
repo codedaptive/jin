@@ -1,6 +1,6 @@
 // codechi:test zut
 use crate::{status_gap::StatusGap::{Late, Read, UnknownState, Unread}, status_keys::status_keys};
-use cjin_ting::{NotReady::{Failed, Incomplete, NotYet}, NotYetWhy::{Building, Queued}};
+use cjin_ting::{NotReady::{Failed, Incomplete, NotYet, Stale}, NotYetWhy::{Building, Queued}};
 use serde_json::json;
 
 #[test]
@@ -20,7 +20,7 @@ fn status_keys_in_priority_order() {
         (json!({"layerBuild":{}}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
         (json!({"layerBuild":{},"notReadInTime":null}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
         (json!({"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"building"}}), Some((NotYet(Building), UnknownState))),
-        (json!({"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"building"}}), Some((NotYet(Building), UnknownState))),
+        (json!({"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"building"}}), Some((Stale("pending changes: 1 added, 0 modified, 0 removed".into()), Read))),
         (json!({"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"building"},"indexJob":"rebuildingOrRemoving"}), Some((NotYet(Building), Read))),
         (json!({"indexSync":null}), None),
         (json!({"indexSync":{}}), Some((Incomplete("ccting status left out: indexSync.state".into()), Unread))),
@@ -68,9 +68,23 @@ fn status_keys_in_priority_order() {
         (json!({"indexJob":"rebuildingOrRemoving"}), Some((NotYet(Building), Read))),
         (json!({}), None),
     ] {
-        let actual = status_keys(&status, &status.to_string());
+        let actual = status_keys(&status, &status.to_string(), &[]);
         if actual != expected {
             failures.push(format!("{status}: expected {expected:?}, got {actual:?}"));
+        }
+    }
+    for (status, late, expected) in [
+        (json!({"layerBuild":{"state":"partial"}}), vec!["pendingChanges"], None),
+        (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":true}), vec!["filesNeedingReindex"], None),
+        (json!({"layerBuild":{"state":"partial"},"indexSync":{"state":"running"}}), vec!["state"], Some((NotYet(Building), Read))),
+        (json!({"indexSync":{"state":"building"},"pendingChanges":{"added":1,"modified":0,"removed":0}}), vec!["pendingChanges"], Some((NotYet(Building), UnknownState))),
+        (json!({"indexSync":{"state":"building"},"pendingChanges":{"added":1,"modified":0,"removed":0}}), vec!["state"], Some((Stale("pending changes: 1 added, 0 modified, 0 removed".into()), Read))),
+        (json!({"indexSync":{"state":"running"},"pendingChanges":{"added":1,"modified":0,"removed":0}}), vec![], Some((NotYet(Building), Read))),
+        (json!({"indexSync":{"state":"building"},"indexJob":"rebuildingOrRemoving","pendingChanges":{"added":1,"modified":0,"removed":0}}), vec![], Some((NotYet(Building), Read))),
+    ] {
+        let actual = status_keys(&status, &status.to_string(), &late);
+        if actual != expected {
+            failures.push(format!("{status}, late {late:?}: expected {expected:?}, got {actual:?}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

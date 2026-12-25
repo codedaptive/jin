@@ -32,6 +32,8 @@ fn late_status_waits_within_the_bound() {
         ("late layer then full", "layer", true, Ok(()), 2, Some(2)),
         ("unknown indexSync through bound", "sync_unknown", false, Err(NotReady::NotYet(NotYetWhy::Building)), 2, None),
         ("partial index with late pendingChanges then full", "partial_late", true, Ok(()), 2, Some(2)),
+        ("partial layer with late part then full", "layer_partial_late", true, Ok(()), 2, Some(2)),
+        ("partial layer with late part through bound", "layer_partial_late", false, Err(NotReady::Incomplete("ccting status did not read in time: filesNeedingReindex".into())), 2, None),
     ];
     let mut failures = Vec::new();
     for (name, kind, becomes_full, expected, minimum, exact) in cases {
@@ -47,6 +49,8 @@ elif [ "{kind}" = sync_unknown ]; then
     echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"indexSync":{{"state":"building"}}}}'
 elif [ "{kind}" = partial_late ]; then
     echo '{{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{{"state":"partial","reindexRecommended":false,"filesNeedingReindex":0}},"notReadInTime":["pendingChanges"]}}'
+elif [ "{kind}" = layer_partial_late ]; then
+    echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false}},"layerBuild":{{"state":"partial"}},"notReadInTime":["filesNeedingReindex"]}}'
 elif [ "{kind}" = layer_state ] || [ "{kind}" = layer ]; then
     if [ "{kind}" = layer_state ]; then late=layerBuild.state; else late=layerBuild; fi
     echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{}},"notReadInTime":["'"$late"'"]}}'

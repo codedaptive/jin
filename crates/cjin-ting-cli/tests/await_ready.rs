@@ -15,6 +15,7 @@ fn await_ready_classifies_work_and_catch_up() {
         ("unknown layer is not work", "unknown_layer", 4, 1, 0, "ready"),
         ("queued without place", "queued", 2, 0, 0, "ready"),
         ("pending after index", "index_pending", 0, 0, 1, "stale"),
+        ("pending with unknown sync state", "sync_unknown_pending", 0, 1, 0, "ready"),
     ];
     let mut failures = Vec::new();
     for (name, case, statuses, syncs, indexes, expected) in cases {
@@ -28,6 +29,10 @@ case "$1" in
 esac
 echo x >> "$DIR/status-calls"
 n=$(wc -l < "$DIR/status-calls" | tr -d ' ')
+if [ "CASE" = sync_unknown_pending ] && [ ! -f "$DIR/sync-calls" ]; then
+    echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":1,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"building"}}'
+    exit 0
+fi
 state=complete
 pending=0
 recommend=false

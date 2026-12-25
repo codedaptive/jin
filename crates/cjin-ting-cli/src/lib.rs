@@ -37,6 +37,7 @@ mod parse_status;
 mod parse_tests;
 mod path_globs;
 mod pause_before_ask;
+mod pending_stale;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
@@ -114,6 +115,9 @@ mod parse_tests_tests;
 
 #[cfg(test)]
 mod path_globs_tests;
+
+#[cfg(test)]
+mod pending_stale_tests;
 
 #[cfg(test)]
 mod preview_tests;

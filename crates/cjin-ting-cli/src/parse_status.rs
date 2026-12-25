@@ -1,4 +1,4 @@
-use crate::{not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
+use crate::{not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
 use cjin_ting::{NotReady, NotYetWhy};
 use serde_json::Value;
 
@@ -57,16 +57,11 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
         *gap = StatusGap::Unread;
         return required;
     }
-    if let Some((answer, found)) = status_keys(status, stdout) {
+    if let Some((answer, found)) = status_keys(status, stdout, &late) {
         *gap = found;
         return Err(answer);
     }
-    let pending = match counts {
-        [Some(a), Some(m), Some(r)] if [a, m, r] != [0, 0, 0] && !late.contains(&"pendingChanges") => {
-            Some(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")))
-        }
-        _ => None,
-    };
+    let pending = pending_stale(status, &late);
     if required.is_err() {
         if let Some(stale) = pending {
             return Err(stale);
