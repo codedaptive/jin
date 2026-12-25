@@ -1,5 +1,5 @@
 use crate::{calls_for_catch_up::calls_for_catch_up, not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, reindex::reindex, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
-use cjin_ting::{NotReady, NotYetWhy};
+use cjin_ting::NotReady;
 use serde_json::Value;
 
 pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> (Result<(), NotReady>, StatusGap) {
@@ -76,13 +76,14 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
 }
 
 fn catch_up_first(status: &Value, late: &[&str], answer: NotReady, gap: &mut StatusGap) -> NotReady {
-    if *gap != StatusGap::Read || !matches!(answer, NotReady::Failed(_) | NotReady::Incomplete(_)) {
+    if !matches!(*gap, StatusGap::Read | StatusGap::UnknownState) {
         return answer;
     }
     if let Some(stale) = calls_for_catch_up(status, late) {
+        *gap = StatusGap::Read;
         return stale;
     }
-    if matches!(answer, NotReady::Failed(_)) {
+    if *gap == StatusGap::Read && matches!(answer, NotReady::Failed(_)) {
         *gap = StatusGap::Settled;
     }
     answer
@@ -100,20 +101,14 @@ fn late_in_known_form<'a>(status: &Value, read: &[&'a str]) -> Option<Vec<&'a st
 
 fn index_state(status: &Value, unknown: impl FnOnce(StatusGap) -> NotReady) -> Result<(), NotReady> {
     let state = &status["index"]["state"];
-    let result = match state.as_str() {
-        Some("indexing") => Err(NotReady::NotYet(NotYetWhy::Building)),
+    match state.as_str() {
         Some("partial") => Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| "index state partial".into()))),
         Some("failed") => Err(NotReady::Failed(reasons(status).unwrap_or_else(|| "index state failed".into()))),
-        Some("complete") => Ok(()),
-        Some(_) => return Err(unknown(StatusGap::UnknownState)),
-        None if state.is_null() => Ok(()),
-        None => return Err(unknown(StatusGap::Unread)),
-    };
-    if status["rebuildInProgress"] == true {
-        return Err(NotReady::NotYet(NotYetWhy::Building));
+        Some("complete") => completeness(status),
+        Some(_) => Err(unknown(StatusGap::UnknownState)),
+        None if state.is_null() => completeness(status),
+        None => Err(unknown(StatusGap::Unread)),
     }
-    result?;
-    completeness(status)
 }
 
 fn completeness(status: &Value) -> Result<(), NotReady> {
