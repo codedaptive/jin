@@ -60,6 +60,13 @@ mod ended_tests;
 mod build_output;
 #[cfg(test)]
 mod build_output_tests;
+mod listing_output;
+#[cfg(test)]
+mod listing_output_tests;
+mod cmd;
+#[cfg(test)]
+mod cmd_tests;
+pub use cmd::cmd;
 mod build_prefix;
 #[cfg(test)]
 mod build_prefix_tests;
@@ -72,6 +79,8 @@ mod exit_signal;
 pub use exit_signal::exit_signal;
 mod run_build;
 pub use run_build::run_build;
+mod run_listing;
+pub use run_listing::run_listing;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;
