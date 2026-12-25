@@ -2443,7 +2443,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 
   The records that no run can make again stand wherever Jin can read them as written, and nothing in this rule
   removes them: a stored dispute, failure or error, a finding, and a `forget` reason. [creator]
-- **A store set aside.** Some stores Jin could only use by changing their records: a store of schema 1 to 4, and any
+- **A store set aside.** Some stores Jin could only use by changing their records: a store of schema 1 to 10, which reaches this Jin's schema only through the step into schema 11 that keeps
+  a digest in place of every kept variable value, and any
   store that reaches this Jin's schema only through a step that rewrites or deletes records. The whole path counts:
   a store whose next step only adds a table, a column or an index, but whose later steps rewrite or delete records,
   is set aside too. Jin leaves such a store unchanged except for rule 8.6's protection of secrets: a variable value
