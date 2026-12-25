@@ -1,4 +1,7 @@
 #![allow(dead_code)]
+mod file_bytes;
+#[allow(unused_imports)]
+pub use file_bytes::file_bytes;
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;

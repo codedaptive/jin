@@ -21,7 +21,7 @@ mod with_base;
 pub use record::Record;
 pub use built::Built;
 pub use test_builds::TestBuilds;
-mod command;
+mod learn;
 mod console;
 mod filter_args;
 mod holders;
@@ -37,7 +37,6 @@ mod place_listed;
 mod placed;
 mod results;
 mod run;
-mod exit_signal;
 mod finished;
 mod moved_since_build;
 mod reported;
@@ -80,7 +79,6 @@ pub struct Swift<'a> {
     covers: Mutex<BTreeMap<(String, String), (Vec<Row>, BTreeSet<String>)>>,
     placed: Mutex<placed::Placed>,
     built: Mutex<BTreeMap<String, Result<Build, String>>>,
-    jobs: AtomicUsize,
     builds: TestBuilds,
     base_fault: Option<String>,
     notes: Mutex<BTreeSet<String>>,
@@ -95,12 +93,12 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
     built from.";
 
 impl<'a> Swift<'a> {
-    pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>, jobs: usize) -> Self {
+    pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>) -> Self {
         Swift {
             builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None), base_fault: None,
             ctx, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
             listings: Mutex::default(), covers: Mutex::default(), placed: Mutex::default(),
-            built: Mutex::default(), jobs: AtomicUsize::new(jobs.max(1)),
+            built: Mutex::default(),
             notes: Mutex::default(), driver: OnceLock::new(),
             unplaced_holders: Mutex::default(), planning: false,
         }
@@ -177,8 +175,8 @@ impl<'a> Swift<'a> {
         } else {
             let scratch = self.scratch(root)?.to_string_lossy().into_owned();
             let cache = self.package_cache();
-            let described = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
-            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root), "listing-timeout")?;
+            let described = learn::learn(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root))?;
+            let dump = learn::learn(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root))?;
             (described, dump)
         };
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
@@ -195,8 +193,7 @@ impl<'a> Swift<'a> {
         Ok(package)
     }
 
-    pub fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<(), String> {
-        self.jobs.store(jobs.max(1), Ordering::Relaxed);
+    pub fn prepare(&self, cases: &[(TestCase, Vec<String>)]) -> Result<(), String> {
         let mut wanted = BTreeMap::new();
         for (case, _) in cases {
             let Some(runner) = self.ctx.config.runner(&case.runner).filter(|r| r.kind == "swift") else { continue };
@@ -290,6 +287,12 @@ impl Runner for Swift<'_> {
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
+        if self.planning {
+            return Err(pending(format!(
+                "{}: listing its tests needs a build, and a call that writes nothing builds nothing, so its tests are not yet known. Next: cjin prove.",
+                shown(&package.root)
+            )));
+        }
         let (_, read) = self.build(runner, &package, "listing-timeout")?;
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
         for target in &all_tests {
@@ -301,7 +304,7 @@ impl Runner for Swift<'_> {
         }
         let scratch = self.scratch(&package.root).map_err(pending)?;
         let listed = once(&self.listings, package.root.clone(), || self.listed_now(&swift, &scratch, &package.root))
-            .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
+            .map_err(|e| if e.starts_with("1:") || e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -324,7 +327,7 @@ impl Runner for Swift<'_> {
         if let Some(error) = failed {
             let _ = self.ting_failed.set(error);
         }
-        if !self.planning && untracked.is_empty() {
+        if untracked.is_empty() {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);
         }
@@ -457,7 +460,7 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
     }
     let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
     let scratch = scratch.join(package_name::package_name(root)).to_string_lossy().into_owned();
-    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
+    let dump = learn::learn(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
     let found = manifest::manifest(top, root, &dump)?;
     read.insert(root.to_string(), found.clone());
     Ok(found)

@@ -16,7 +16,7 @@ fn runner_notes_drain_removal_failures() {
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator,
         state: &state, tracer: &tracer, tools: None, events: None };
     let cargo = Cargo::new(ctx);
-    let swift = Swift::new(ctx, None, 1);
+    let swift = Swift::new(ctx, None);
     let cargo_notes = || cargo.notes();
     let swift_notes = || swift.notes();
     for (name, notes) in [("cargo", &cargo_notes as &dyn Fn() -> Vec<String>), ("swift", &swift_notes)] {

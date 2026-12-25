@@ -2,6 +2,9 @@
 mod creation_time;
 #[cfg(windows)]
 pub(crate) mod end_process;
+pub(crate) mod filetime_nanos;
+#[cfg(windows)]
+pub(crate) mod gone;
 #[cfg(windows)]
 pub(crate) mod job;
 #[cfg(windows)]
@@ -46,6 +49,8 @@ pub(crate) mod watch_job;
 #[cfg(windows)]
 pub(crate) mod watch_run;
 
+#[cfg(test)]
+mod filetime_nanos_tests;
 #[cfg(test)]
 mod job_cpu_time_tests;
 #[cfg(test)]

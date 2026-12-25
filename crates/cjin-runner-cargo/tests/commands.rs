@@ -90,13 +90,24 @@ fn cargo_metadata_fault() {
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
     };
     let command = format!("cargo metadata --format-version 1 --no-deps --manifest-path {} --locked", top.join("a/Cargo.toml").display());
-    for (body, cause) in [
-        ("echo 'details' >&2; echo 'error: broken' >&2; exit 3", "exited with 3: error: broken"),
-        ("echo '!'", "expected value at line 1 column 1"),
+    for (body, reason) in [
+        ("echo 'details' >&2; echo 'error: broken' >&2; exit 3", None),
+        ("echo '!'", Some("internal")),
     ] {
         script(&top.join("cargo"), &format!("[[ $1 == metadata ]]\n{body}"));
-        let result = Cargo::new(ctx).workspace_meta("a");
-        assert_eq!(result.unwrap_err(), format!("4:cargo: {command}: {cause}\ntool fault: tool-failed; slower path: {command} run by hand until it answers, then the same command"), "{body}");
+        let text = Cargo::new(ctx).workspace_meta("a").unwrap_err();
+        match reason {
+            None => {
+                assert!(text.starts_with("1:"), "{body}: {text}");
+                assert!(text.contains(&command), "{body}: {text}");
+                assert!(text.contains("error: broken"), "{body}: {text}");
+                assert!(text.contains("details"), "{body}: {text}");
+                assert!(cjin_cases::ToolFault::from_text(&text).is_none(), "{body}: {text}");
+            }
+            Some(reason) => {
+                assert_eq!(cjin_cases::ToolFault::from_text(&text).map(|fault| fault.reason), Some(reason.into()), "{body}: {text}");
+            }
+        }
     }
 }
 

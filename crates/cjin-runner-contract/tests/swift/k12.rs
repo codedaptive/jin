@@ -38,13 +38,13 @@ fn r82_a_test_is_listed_built_and_run_through_its_runner_roots_manifest_never_a_
     let at = vec![Declaration { path: "app/packages/libs/L/Tests/LTests/LTests.swift".into(), qualified: "LTests::testL".into() }];
     let ting = ting_fake::Fake { declarations: [("testL".to_string(), at)].into(), ..Default::default() };
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     let id = "r:app/packages/libs/L/Tests/LTests/LTests.swift::LTests.LTests/testL";
     let narrowed = RunnerConfig { roots: vec!["app/packages/libs/L".into()], ..runner_config.clone() };
     let found = runner.list(&narrowed, "app/packages/libs/L").unwrap_or_else(|e| panic!("{e:?}"));
     assert_eq!(found.tests, [id]);
     let case = TestCase::parse(id, &runner_config).unwrap();
-    runner.prepare(&[(case.clone(), Vec::new())], 1).unwrap();
+    runner.prepare(&[(case.clone(), Vec::new())]).unwrap();
     assert_passed(&runner.run(&case).unwrap_or_else(|e| panic!("{e:?}: {}", fs::read_to_string(&log).unwrap_or_default())));
     let calls = fs::read_to_string(&log).unwrap();
     let nested = top.join("app/packages/libs/L").display().to_string();
@@ -90,7 +90,7 @@ fn what_a_swift_target_is_built_from_leaves_out_what_it_excludes_and_follows_pro
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let result = runner.run(&case).unwrap_or_else(|e| panic!("{e:?}"));
     assert_passed(&result);
@@ -115,7 +115,7 @@ fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.{name}()"), &runner_config).unwrap();
     let (bad, gone) = (case("bad"), case("gone"));
     match runner.run_file(&[&bad, &gone]) {
@@ -141,7 +141,7 @@ fn a_swift_failure_is_kept_for_the_code_built_when_a_source_changes_during_the_r
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let before = evaluator.now(cjin_rows::WT, "app/Sources/A/A.swift");
     match runner.run_file(&[&case]) {
@@ -201,7 +201,7 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(state.as_path()));
         tracer_fake::settle(&ext, None);
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
         match (pending, runner.run_file(&[&case])) {
             (true, Err(RunError::Pending { tree_changed: true, retry_on_change: None, .. })) => {}

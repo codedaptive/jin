@@ -51,6 +51,10 @@ fn run_clean_removes_scratch_home_after_exit_or_limit() {
         let log = fs::read_to_string(dir.path("output.log")).unwrap();
         let mut lines = log.lines();
         let home = Path::new(lines.next().unwrap());
+        let fields: Vec<_> = home.file_name().unwrap().to_str().unwrap().strip_prefix("jin-home-").unwrap().split('-').collect();
+        assert_eq!(fields.len(), 4, "{name}: {log}");
+        assert_eq!(fields[0], std::process::id().to_string(), "{name}");
+        assert_eq!(fields[1], procio::own_start().to_string(), "{name}");
         assert!(home.is_absolute(), "{name}: {log}");
         let home_var = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
         assert_ne!(Some(home.as_os_str()), std::env::var_os(home_var).as_deref(), "{name}");

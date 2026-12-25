@@ -24,7 +24,7 @@ fn a_failed_rebuild_cancels_the_pending_cache_of_the_build_before_it() {
         let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(state.as_path()));
-        let runner = Swift::new(ctx, Some(&ting), 1).with_base(Some("HEAD".into()));
+        let runner = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
         runner.list(&runner_config, "app").unwrap();
         if rebuild_fails {
             fs::write(top.join(source), "broken test A\n").unwrap();

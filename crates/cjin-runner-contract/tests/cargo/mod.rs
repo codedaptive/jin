@@ -6,6 +6,7 @@ use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
 mod builds_from;
+mod list_fails;
 mod lock_stale;
 mod read_only;
 mod required_features;

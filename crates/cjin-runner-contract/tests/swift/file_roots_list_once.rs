@@ -56,7 +56,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     let root_a = "app/Tests/ATests/A.swift";
     let id_a = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
     let first = runner.list(&runner_config, root_a).unwrap();
@@ -73,7 +73,7 @@ fn one_swift_instance_lists_file_roots_of_one_target_once() {
     );
     let builds = || fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(" build --build-tests")).count();
     assert_eq!(calls(), (1, 1));
-    runner.prepare(&[], 1).unwrap();
+    runner.prepare(&[]).unwrap();
     let case = TestCase::parse(id_a, &runner_config).unwrap();
     assert!(runner.run_file(&[&case]).is_ok());
     assert_eq!(runner.list(&runner_config, root_a).unwrap().tests, [id_a]);
@@ -117,7 +117,7 @@ fn after_restoring_file(check: impl FnOnce(&Swift<'_>, &TestCase, &RunnerConfig,
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     let id = RESTORED_ID;
     assert_eq!(runner.list(&runner_config, root).unwrap().tests, [id]);
     let case = TestCase::parse(id, &runner_config).unwrap();
@@ -174,7 +174,7 @@ fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = CountingTing::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     let calls = |command: &str| fs::read_to_string(&log).unwrap().lines().filter(|line| line.contains(command)).count();
     let first = runner.list(&runner_config, root_a).unwrap();
     assert_eq!(first.tests, ["r:app/Tests/ATests/A.swift::ATests.ATests/testA"]);

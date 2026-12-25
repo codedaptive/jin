@@ -20,11 +20,21 @@ impl Cargo<'_> {
         let lock = workspace.join("Cargo.lock");
         let absent = !locked && !lock.exists();
         let result = super::run_cargo::run_cargo(&args, top, &self.target_env(&workspace), "listing-timeout");
+        let ended = std::time::SystemTime::now();
         if absent && lock.is_file() {
             let path = cjin_cases::normal_path(&lock.strip_prefix(top).unwrap_or(&lock).to_string_lossy());
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "cargo: Cargo wrote {path}, which git does not track; this run used the versions it chose."
             ));
+            self.ctx.evaluator.forget();
+            if let Some(written) = cjin_execution::read_written(&lock) {
+                let hash = self.ctx.evaluator.now(cjin_rows::WT, &path).hash;
+                self.own_locks.lock().unwrap_or_else(|e| e.into_inner())
+                    .insert(path, cjin_execution::OwnWrite { hash, mode: written.mode, ended });
+            }
+        }
+        if let Some(why) = result.as_ref().err().and_then(|e| super::lock_absent::lock_absent(self.store.read_only, locked, e)) {
+            return Err(why);
         }
         let meta = Arc::new(super::metadata_fault::metadata_fault(
             &format!("cargo {}", args.join(" ")),

@@ -6,7 +6,7 @@ fn build_returns_output_or_classified_error() {
     for (program, args, expected, detail) in [
         ("sh", &["-c", "echo built"][..], Ok("built\n"), None),
         ("sh", &["-c", "echo nope >&2; exit 1"][..], Err("1:"), Some("nope")),
-        ("sh", &["-c", "kill -9 $$"][..], Err("4:"), None),
+        ("sh", &["-c", "kill -9 $$"][..], Err("1:"), Some("signal SIGKILL")),
         ("/nonexistent/jin-no-such-build-tool", &[][..], Err("4:"), None),
     ] {
         let cmd = procio::Cmd { args: args.iter().map(Into::into).collect(), ..procio::Cmd::new(program) };

@@ -17,6 +17,7 @@ fn split_reasons() {
         #[cfg(unix)]
         (1, vec![], None, run_reason(false, None, Some(9), false), "error", None, vec![Some(Reason::Signal("SIGKILL".into()))]),
         (1, vec![], None, Reason::Limit, "error", None, vec![Some(Reason::Limit)]),
+        (1, vec!["fail"], None, Reason::Limit, "error", None, vec![Some(Reported)]),
         (1, vec!["pass"], Some(1), Reported, "fail", None, vec![Some(Unclear)]),
         (2, vec!["pass"], Some(1), Exit(1), "error", Some("quiet"), vec![Some(Reported), None]),
         (1, vec!["fail"], Some(1), Reported, "fail", None, vec![Some(Reported)]),
@@ -33,8 +34,11 @@ fn split_reasons() {
         }).collect();
         let result = split(&cases.each_ref()[..count], entries, code, run, stop);
         assert_eq!(matches!(&result, Err(RunError::Unknown { .. })), reports.is_empty() && !limit, "{code:?} {outcome}");
-        if limit {
+        if limit && reports.is_empty() {
             assert!(matches!(&result, Ok(runs) if runs[0].outcome == "error" && runs[0].why == "slow"), "{result:?}");
+        }
+        if limit && reports == ["fail"] {
+            assert!(matches!(&result, Ok(runs) if runs[0].outcome == "fail" && runs[0].why.is_empty()), "{result:?}");
         }
         let actual: Vec<_> = match result {
             Ok(runs) => {

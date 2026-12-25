@@ -23,7 +23,7 @@ fn chain() {
             kind: TestKind::Pytest { node: "x.py::t".into() },
         };
         let cargo = cjin_runner_cargo::Cargo::new(ctx);
-        let swift = cjin_runner_swift::Swift::new(ctx, None, 1);
+        let swift = cjin_runner_swift::Swift::new(ctx, None);
         let pytest = cjin_runner_pytest::Pytest::new(ctx);
         let fake = runner_fake::Fake::default();
         let cases: [(&str, &dyn Runner, &TestCase, Chain); 5] = [

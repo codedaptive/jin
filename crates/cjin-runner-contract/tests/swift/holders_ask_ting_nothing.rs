@@ -46,12 +46,12 @@ fn with_runner(saved: bool, check: impl FnOnce(&Swift<'_>, &TestCase)) {
     tracer_fake::settle(&top, Some(state.as_path()));
     if saved {
         let ting = ting_fake::Fake::default();
-        let listed = Swift::new(ctx, Some(&ting), 1).list(&runner_config, "app").unwrap();
+        let listed = Swift::new(ctx, Some(&ting)).list(&runner_config, "app").unwrap();
         assert_eq!(listed.tests, [id]);
         fs::write(top.join("fake-swift/0-describe.json"), described(r#""ATests.swift", "More.swift""#)).unwrap();
         tracer_fake::settle(&top, Some(state.as_path()));
     }
-    let runner = Swift::new(ctx, Some(&NoTing), 1);
+    let runner = Swift::new(ctx, Some(&NoTing));
     let case = TestCase::parse(id, &runner_config).unwrap();
     check(&runner, &case);
 }

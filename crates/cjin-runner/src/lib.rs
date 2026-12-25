@@ -4,6 +4,13 @@ mod hold_copy;
 pub use hold_copy::hold_copy;
 mod run_folder;
 pub use run_folder::RunFolder;
+mod cache_name;
+#[cfg(test)]
+mod cache_name_tests;
+pub use cache_name::cache_name;
+mod is_run_name;
+#[cfg(test)]
+mod is_run_name_tests;
 mod sweep_dead;
 pub use sweep_dead::sweep_dead;
 mod sweep_unplaced;
@@ -53,12 +60,31 @@ mod ended_tests;
 mod build_output;
 #[cfg(test)]
 mod build_output_tests;
+mod listing_output;
+#[cfg(test)]
+mod listing_output_tests;
+mod cmd;
+#[cfg(test)]
+mod cmd_tests;
+pub use cmd::cmd;
 mod build_prefix;
 #[cfg(test)]
 mod build_prefix_tests;
 pub use build_prefix::build_prefix;
+mod signal_name;
+#[cfg(test)]
+mod signal_name_tests;
+pub use signal_name::signal_name;
+mod exit_signal;
+pub use exit_signal::exit_signal;
+mod command_line;
+#[cfg(test)]
+mod command_line_tests;
+pub use command_line::command_line;
 mod run_build;
 pub use run_build::run_build;
+mod run_listing;
+pub use run_listing::run_listing;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;
@@ -131,7 +157,7 @@ pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;
 pub use limits::{
     bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
-    stop_requested, stopped_at_bound, test_limit, STOP_GRACE,
+    stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,
 };
 mod chain;
 mod runner;

@@ -12,7 +12,7 @@ pub fn past_limit(run: &mut crate::TestRun, own_ms: i64) {
 
 static INVOCATION_END: OnceLock<Instant> = OnceLock::new();
 
-pub use procio::{note_run_end, request_stop, runs_ended, stop_due, stop_requested, STOP_GRACE};
+pub use procio::{note_run_end, request_stop, runs_ended, stop_due, stop_requested, stop_requested_at, STOP_GRACE};
 
 pub fn bound_invocation(end: Instant) {
     let _ = INVOCATION_END.set(end);
