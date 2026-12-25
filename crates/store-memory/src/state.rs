@@ -7,7 +7,7 @@ use std::path::PathBuf;
 type Settled = (CallOrder, Arc<Holder>);
 type InvocationRow = (i64, String, String, String, i64, i64, i64, i64, i64);
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(super) struct State {
     pub(super) first_commit: Option<String>,
     pub(super) seq: i64,

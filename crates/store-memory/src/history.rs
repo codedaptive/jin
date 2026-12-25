@@ -20,8 +20,8 @@ impl History for Memory {
     fn close_call(&self, holder: Option<&Holder>) -> Result<(), String> {
         let mut tag = self.5.lock().map_err(|e| e.to_string())?;
         if let CallState::Open(start, id) | CallState::AgedOut(start, id) = &*tag {
-            let order = (start.started_ms, start.pid, *id);
-            let proving = matches!(*tag, CallState::Open(..)) && start.kind == CallKind::Prove;
+            let order = call_order(start, *id);
+            let proving = proving(&tag);
             execute::execute(self, "close_call", false, || self.2.held(), |state| {
                 if proving {
                     state.settle_call(order, start, holder, self.now());
@@ -40,9 +40,9 @@ impl History for Memory {
             return Ok(());
         }
         self.access_after_stop("hold_answered", |state| {
-            state.call_written(&mut tag, Held {
-                results: results.to_vec(), receipts: receipts.to_vec(), listings: listings.to_vec(),
-            }, self.now());
+            let held = Held { results: results.to_vec(), receipts: receipts.to_vec(), listings: listings.to_vec() };
+            let wrote = held != Held::default();
+            state.call_written(&mut tag, held, wrote, self.now());
             Ok(())
         })
     }

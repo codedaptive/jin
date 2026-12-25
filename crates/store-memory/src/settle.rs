@@ -1,4 +1,8 @@
+#[path = "clear_unknown_commit.rs"]
+pub(super) mod clear_unknown_commit;
+
 use super::{Arc, CallOrder, HashMap, Holder, State};
+use clear_unknown_commit::clear_unknown_commit;
 use std::hash::Hash;
 
 fn replace<K: Eq + Hash + Clone>(
@@ -13,9 +17,7 @@ fn replace<K: Eq + Hash + Clone>(
 impl State {
     pub(super) fn settle(&mut self, order: CallOrder, holder: &Holder) {
         let mut holder = holder.clone();
-        if cjin_store::known_commit(holder.commit.as_deref()).is_none() {
-            holder.commit = None;
-        }
+        clear_unknown_commit(&mut holder.commit);
         let holder = Arc::new(holder);
         replace(&mut self.folders, &holder.folder, order, &holder);
         if let Some(commit) = &holder.commit {
