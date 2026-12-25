@@ -135,6 +135,7 @@ mod passed;
 #[cfg(test)]
 mod passed_tests;
 mod path_of;
+mod pend_listed;
 mod pick_undeclared;
 mod picked_input;
 mod place_cover;

@@ -100,17 +100,19 @@ impl Run<'_> {
         name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
-        if let Some((_, stop)) = stopped {
-            return Err(gone.unwrap_or(stop));
+        let cut = stopped.is_some();
+        if !cut {
+            tests.extend(self.list_feedback(&feedback_configs, report));
         }
-        tests.extend(self.list_feedback(&feedback_configs, report));
         self.ignored.extend(ignored.iter().cloned());
         if self.ask.include_ignored {
             tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
         }
-        for runner in &configs {
-            for root in &runner.roots {
-                self.listed.entry(format!("{}:{}", runner.name, root.path)).or_default();
+        if !cut {
+            for runner in &configs {
+                for root in &runner.roots {
+                    self.listed.entry(format!("{}:{}", runner.name, root.path)).or_default();
+                }
             }
         }
         let mut undeclared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -162,6 +164,10 @@ impl Run<'_> {
             ));
         }
         self.note_undeclared(undeclared, &unplaced_left, &without_level, report);
+        if let Some((_, stop)) = stopped {
+            let _ = self.pend_listed(selections, report);
+            return Err(gone.unwrap_or(stop));
+        }
         report.findings.extend(self.empty_declared());
         Ok(gone)
     }
