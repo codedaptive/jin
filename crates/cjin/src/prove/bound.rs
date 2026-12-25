@@ -1,4 +1,5 @@
 use super::ProveArgs;
+use cjin_cases::NO_PROGRESS;
 use cjin_report::Report;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
@@ -42,20 +43,14 @@ impl Bound {
         ok
     }
 
-    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, listings_saved: usize, kept: bool, report: &mut Report) {
+    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
+        let at = report.findings.len();
+        let refused = !self.told(stopped, report)
+            && report.exit == 5
+            && self.check_progress(launched, stopped, listings_saved, report);
         if let Some(first) = self.first.get().filter(|_| launched > 0) {
-            report.findings.push(format!(
-                "the first test was launched {:.1} s after the start; {launched} test runs started in this invocation.",
-                first.as_secs_f64()
-            ));
-        }
-        if (self.stopped)() || report.findings.iter().any(|line| cjin_runner::ended_by_stop(line)) {
-            if let Some(line) = crate::stop_line::stop_line(self.said, stopped, kept) {
-                report.findings.push(line);
-            }
-            report.exit = crate::stop_exit::stop_exit(report.exit, true);
-        } else if report.exit == 5 {
-            self.check_progress(launched, stopped, listings_saved, report);
+            let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
+            report.findings.insert(at, first_launch(*first, launched, counted));
         }
         if report.exit == 5 {
             if let Some(line) = super::repeat_line::repeat_line(args, report) {
@@ -64,8 +59,8 @@ impl Bound {
         }
     }
 
-    fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
-        let Some(within) = self.within.filter(|_| listings_saved == 0) else { return };
+    fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) -> bool {
+        let Some(within) = self.within.filter(|_| listings_saved == 0) else { return false };
         let denied = self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some();
         let explanation = if launched == 0 && denied {
             format!(
@@ -87,10 +82,16 @@ impl Bound {
                 within.as_secs()
             )
         } else {
-            return;
+            return false;
         };
         report.exit = 4;
-        let fault = crate::tool_fault::tool_fault("no-progress", "a longer --within, or none", &explanation);
+        let fault = crate::tool_fault::tool_fault(NO_PROGRESS, "a longer --within, or none", &explanation);
         report.refusal = Some(fault.trim_start_matches("4:").to_owned());
+        true
     }
+}
+
+fn first_launch(first: Duration, launched: usize, counted: bool) -> String {
+    let count = if counted { String::new() } else { format!("; {launched} test runs started in this invocation") };
+    format!("the first test was launched {:.1} s after the start{count}.", first.as_secs_f64())
 }

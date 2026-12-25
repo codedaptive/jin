@@ -1,9 +1,6 @@
 // codechi:test rit
-use ccsrv_db::OpenMode;
 use crate::cjin_under_test::cjin_under_test;
 use crate::scratch_ting::ScratchTing;
-use cjin_store_db::{open_store, Database};
-use serde_json::Value;
 use std::{fs, path::PathBuf, process::Command};
 
 pub(super) struct Fixture(pub(super) PathBuf, ScratchTing);
@@ -28,31 +25,10 @@ impl Fixture {
         cmd.env("CJIN_CONFIG", self.0.join("jin.toml")).env("CJIN_STATE_DIR", &self.0);
         cmd
     }
-
-    pub(super) fn run(&self, repo: &std::path::Path, args: &[&str], exit: i32) -> Value {
-        let out = self.command().current_dir(repo).args(args).arg("--json").output().unwrap();
-        assert_eq!(out.status.code(), Some(exit), "{out:?}");
-        let value: Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|err| panic!("{err}: {out:?}"));
-        assert_eq!(value["exit"], exit);
-        for key in ["inventory", "answered", "ran", "remaining"] {
-            assert!(value[key].is_u64(), "{key}: {value}");
-        }
-        for key in ["tests", "feedback", "findings"] {
-            assert!(value[key].is_array(), "{key}: {value}");
-        }
-        assert!(value.get("refusal").is_some());
-        value
-    }
 }
 
 impl Drop for Fixture {
     fn drop(&mut self) {
         fs::remove_dir_all(&self.0).unwrap();
-    }
-}
-
-impl Fixture {
-    pub(super) fn store(&self, id: &str) -> Database {
-        open_store(&self.0, id, id, OpenMode::Write).unwrap()
     }
 }

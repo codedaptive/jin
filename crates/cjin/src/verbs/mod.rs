@@ -5,18 +5,26 @@ mod command_ending;
 mod command_error;
 mod declared_now;
 mod dispatch;
+mod ended_runs;
+mod error_told;
+#[cfg(test)]
+mod error_told_tests;
 mod finding_line;
 #[cfg(test)]
 mod finding_line_tests;
 mod first_fault_last;
 #[cfg(test)]
 mod first_fault_last_tests;
+mod first_met_last;
+#[cfg(test)]
+mod first_met_last_tests;
 mod forget;
 mod forgot_line;
 mod held_open_said;
 #[cfg(test)]
 mod held_open_said_tests;
 mod help;
+mod holder_levels;
 mod init;
 mod init_added;
 mod init_ceiling;
@@ -59,6 +67,9 @@ mod level_filter;
 mod level_filter_tests;
 mod linked_away;
 mod listed;
+mod needs_declaring;
+#[cfg(test)]
+mod needs_declaring_tests;
 mod new_test;
 mod own_uses;
 mod panic_fault;
@@ -86,6 +97,9 @@ mod shown;
 mod shown_id;
 #[cfg(test)]
 mod shown_id_tests;
+mod sole_holder;
+#[cfg(test)]
+mod sole_holder_tests;
 mod stored_output;
 #[cfg(test)]
 mod stored_output_tests;
@@ -97,6 +111,12 @@ mod tests_for;
 mod ting_fault;
 #[cfg(test)]
 mod ting_fault_tests;
+mod told_kept;
+#[cfg(test)]
+mod told_kept_tests;
+mod told_on_error;
+#[cfg(test)]
+mod told_on_error_tests;
 mod unlisted_line;
 #[cfg(test)]
 mod unlisted_line_tests;

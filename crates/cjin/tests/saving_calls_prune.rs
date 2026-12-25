@@ -10,6 +10,8 @@ mod write;
 #[path = "json/fixture.rs"]
 #[allow(dead_code)]
 mod fixture;
+#[path = "json/fixture_store.rs"]
+mod fixture_store;
 #[path = "json/throwaway_repo.rs"]
 mod throwaway_repo;
 #[path = "support/commit_all.rs"]

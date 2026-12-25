@@ -36,7 +36,7 @@ impl RowSource for Walk {
 struct NoTing;
 
 impl Ting for NoTing {
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { Err(TingError::Other("offline".into())) }
+    fn test_files(&self, _: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> { Err(TingError::Other("offline".into())) }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { Err(TingError::Other("offline".into())) }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { Err(TingError::Other("offline".into())) }
 }
@@ -57,6 +57,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
                 top, cjin_tree::CommitTree::from_paths(visible.iter()), &tracked,
             )),
             tracked,
+            left_out: BTreeSet::new(),
             state_folder: top.join("state"),
             name: "test".into(),
             state: top.join("state/test"),

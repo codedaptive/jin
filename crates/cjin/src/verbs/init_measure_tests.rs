@@ -8,7 +8,7 @@ use cjin_cases::{path_within, ZoneConfig};
 use cjin_ting::{Note, Passage, Reach, TestFile, Ting, TingError};
 use cjin_zonemap::{placements, Survey};
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use super::ting_fault::TingFault;
 use std::path::Path;
 
@@ -21,7 +21,7 @@ struct Counting {
 }
 
 impl Ting for Counting {
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
+    fn test_files(&self, _: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
         Ok(vec![])
     }
 

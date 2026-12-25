@@ -24,7 +24,7 @@ fn a_saving_prove_keeps_only_the_two_newest_codes() {
     fs::write(&fake, r#"#!/bin/sh
 case "$1" in
   --version) echo '1.0.1 (fixture)' ;;
-  status) echo '{"initialized":true,"version":"1.1.4","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}' ;;
+  status) echo '{"initialized":true,"projectPath":"'"$3"'","version":"1.1.4","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}' ;;
   tests) echo '{"tests":[]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;

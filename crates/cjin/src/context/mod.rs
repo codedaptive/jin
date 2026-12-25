@@ -54,6 +54,7 @@ pub(crate) struct Context {
     pub repo: cjin_repo::Repo,
     pub config: JinConfig,
     pub tracked: BTreeSet<String>,
+    pub left_out: BTreeSet<String>,
     pub evaluator: RowsOnce,
     pub state_folder: PathBuf,
     pub name: String,
@@ -87,8 +88,8 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         Some(config) => config,
         None => package_roots(&Git, &repo.top, load_config(&repo.top)?)?,
     };
-    let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(crate::git_fault::git_fault)?;
-    let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
+    let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(cjin_procedure::git_fault)?;
+    let left_out = Git.left_out_files(&repo.top).map_err(cjin_procedure::git_fault)?;
     let state_folder = state_folder()?;
     let name = repo_name(&state_folder, &repo.id);
     let state = state_folder.join(&name);
@@ -102,7 +103,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         .with_left_out(&left_out);
     let tools = if write { tool_copies::tool_copies(&state) } else { None };
     let evaluator = RowsOnce::new(environments(&config, evaluator));
-    Ok(Context { repo, config, tracked, evaluator, state_folder, name, state, tools })
+    Ok(Context { repo, config, tracked, left_out, evaluator, state_folder, name, state, tools })
 }
 
 pub(crate) fn state_folder() -> Result<PathBuf, String> {

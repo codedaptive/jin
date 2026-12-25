@@ -1,4 +1,4 @@
-use crate::stop_line::STOP_LINE_START;
+use crate::stop_line::TOLD_LINE;
 use cjin_cases::{STORE_NOT_READY_NOTHING_RUN, STORE_NOT_READY_NOT_KEPT};
 
 pub(super) fn close_finding(findings: &mut Vec<String>, unclosed: Option<String>) {
@@ -6,7 +6,7 @@ pub(super) fn close_finding(findings: &mut Vec<String>, unclosed: Option<String>
     let at = findings
         .iter()
         .position(|finding| {
-            [STORE_NOT_READY_NOT_KEPT, STORE_NOT_READY_NOTHING_RUN, STOP_LINE_START]
+            [STORE_NOT_READY_NOT_KEPT, STORE_NOT_READY_NOTHING_RUN, TOLD_LINE]
                 .iter()
                 .any(|start| finding.starts_with(start))
         })

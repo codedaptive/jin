@@ -1,9 +1,10 @@
 use super::{bound::Bound, feedback_of::ran_feedback, save_outcome::save_outcome, ProveArgs};
-use crate::{context::Context, store_call::StoreCall};
+use crate::{context::Context, ending_kept::ending_kept, store_call::StoreCall};
 use cjin_cases::ToolFault;
 use cjin_procedure::Proved;
 use cjin_report::Report;
 use cjin_store::Store;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 pub(super) fn finish_proof(
@@ -11,23 +12,23 @@ pub(super) fn finish_proof(
     (proved, mut cause, mut fault, build_stop): (Proved, Option<String>, Option<ToolFault>, bool),
 ) -> bool {
     crate::refusal_fault::refusal_fault(report);
-    let mut kept = super::kept::kept(report, cause.as_deref());
+    let mut kept = ending_kept(report, cause.is_some());
     let mut saved = false;
-    let close = |kept, report: &mut Report| bound.close(args, proved.launched, proved.stopped, proved.listings_saved, kept, report);
+    let close = |report: &mut Report| bound.close(args, proved.launched, proved.stopped, proved.listings_saved, report);
     if kept && !args.plan {
         let save = || save(args, ctx, db, report, &proved.faults, bound.started);
         match save_outcome(call.why_unusable(), save) {
             None => saved = true,
             Some(lost) => {
                 kept = false;
-                crate::SAVE_LOST.store(true, std::sync::atomic::Ordering::SeqCst);
+                crate::SAVE_LOST.store(true, Ordering::SeqCst);
                 fault = ToolFault::from_text(&crate::store_not_ready::store_not_ready(&lost));
                 cause = Some(lost);
             }
         }
     }
     let failed = build_stop || cjin_report::finish::exit_code(report) == 1;
-    if !failed { close(kept, report); }
+    if !failed { close(report); }
     if let Some(fault) = fault { report.add_fault(fault); }
     if let Some(cause) = cause {
         report.findings.extend(cause.lines().map(str::to_owned));
@@ -35,8 +36,9 @@ pub(super) fn finish_proof(
     }
     if failed {
         report.exit = 1;
-        close(kept, report);
+        close(report);
     }
+    report.complete_ending(kept, proved.launched);
     saved
 }
 

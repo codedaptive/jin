@@ -79,7 +79,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     progress.stage(&format!("reading the build units and listing the tests of {roots} runner roots ({}; nothing else is \
         built).", builds.join("; ")));
     let tagged = |e: String| if e.starts_with("1:") || e.starts_with("4:") { e } else { format!("4:{e}") };
-    let states = Git.file_states(&repo.top).map_err(crate::git_fault::git_fault)?;
+    let states = Git.file_states(&repo.top).map_err(cjin_procedure::git_fault)?;
     let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != "-").map(|(f, _)| f.clone()).collect();
     let mut survey = Survey { files, done, ..Survey::default() };
     let mut units: Vec<(String, String)> = Vec::new();
@@ -151,7 +151,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let command = if undeclared { "cjin init --undeclared" } else { "cjin init" };
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
-    let mut known = super::init_known::init_known(&ting, &fault)?;
+    let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
     let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, &config);
     super::init_feedback::init_feedback(&feedback);
     let (mut tests, failed, unplaced) = listed?;
@@ -185,6 +185,13 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }
     let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file);
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
+    let holder_levels = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
+    for (holder, declaration) in &holder_levels {
+        if let Declared::Unlisted(word) = declaration {
+            eprintln!("cjin init: {}", super::unlisted_line::unlisted_line(holder, word, &config.levels));
+        }
+    }
+    let holder_needs_line = |holder: &String| needs_line(holder) && !matches!(holder_levels.get(holder), Some(Declared::Listed(_) | Declared::Unlisted(_)));
     tests.extend(declared.keys().cloned());
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
@@ -234,16 +241,17 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let mut gaps = Vec::new();
         for file in &missing {
             if let Some(tests) = unplaced.get(file) {
-                let holders: BTreeSet<&Option<String>> = tests.iter().map(|(_, holder)| holder).collect();
-                match holders.into_iter().collect::<Vec<_>>().as_slice() {
-                    [Some(holder)] if needs_line(holder) => {
+                if !super::needs_declaring::needs_declaring(file, &unplaced, &holder_needs_line) {
+                    continue;
+                }
+                match super::sole_holder::sole_holder(tests) {
+                    Some(holder) => {
                         if let Some(marker) = cjin_procedure::comment_marker(holder) {
                             let level = proposed_level(&survey, file, placed_files.contains(file), &lowest, &zone_level, &above);
                             lines.push_str(&format!("{holder}\t{marker} codechi:test {level}\n"));
                         }
                     }
-                    [Some(_)] => {}
-                    _ => gaps.push(super::unplaced_gap::unplaced_gap(file, tests)),
+                    None => gaps.push(super::unplaced_gap::unplaced_gap(file, tests)),
                 }
                 continue;
             }
@@ -312,9 +320,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         survey.done.push(format!("{file}{declared_as} lies in no zone and uses {uses}: it is left outside the zones, a test \
             above them (codechi:test {above})."));
     }
-    if !missing.is_empty() {
+    let to_declare = missing.iter().filter(|f| super::needs_declaring::needs_declaring(f, &unplaced, &holder_needs_line)).count();
+    if to_declare > 0 {
         survey.done.push(format!("{} test files declare no level; cjin init --undeclared prints each with the line it needs \
-            (path, a tab, the line), from what it was measured to use.", missing.len()));
+            (path, a tab, the line), from what it was measured to use.", to_declare));
     }
     survey.notes.extend(notes);
     if let Some(text) = &pending {

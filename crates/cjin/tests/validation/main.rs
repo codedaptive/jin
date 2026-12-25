@@ -1,5 +1,12 @@
 // codechi:test validation
 #![cfg(unix)]
+#[path = "../support/cjin_under_test.rs"]
+mod cjin_under_test;
+#[path = "../json/fixture.rs"]
+mod fixture;
+#[path = "../json/throwaway_repo.rs"]
+mod throwaway_repo;
+mod ting_not_read_in_time;
 #[path = "../support/scratch_ting.rs"]
 mod scratch_ting;
 #[path = "../support/write.rs"]
@@ -41,7 +48,13 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
-    assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", top.canonicalize().unwrap().display());
+    let lines: Vec<&str> = value["findings"].as_array().into_iter().flatten().chain([&value["refusal"]])
+        .filter_map(serde_json::Value::as_str).flat_map(|text| text.split('\n')).collect();
+    let waited = lines.iter().position(|line| *line == wait).unwrap_or_else(|| panic!("no line is {wait:?}: {value}"));
+    if let Some(bound) = lines.iter().position(|line| line.starts_with("the bound passed")) {
+        assert!(waited < bound, "the wait line comes after the bound line: {value}");
+    }
     assert!(value.to_string().contains("0 test runs started"), "{value}");
 }
 
@@ -73,7 +86,7 @@ fn the_bound_holds_while_the_roots_are_found() {
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
     assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
-    assert!(value.to_string().contains("0 test runs were started, but no test result was saved before the bound passed."), "{value}");
+    assert!(value.to_string().contains("0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{value}");
 }
 
 #[test]
@@ -100,8 +113,9 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");
     assert_eq!(full["ran"].as_i64(), Some(2), "{full}");
-    let findings = bounded["refusal"].to_string();
-    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64()), (Some(4), Some(0)), "the bound stops the first: {bounded}\nstderr: {stderr}");
-    assert!(findings.contains("1 test runs were started, but the bound stopped 1 tests"),
-        "the first file was not launched, the second was not held back, or the call did not say why it made no progress: {bounded}\nstderr: {stderr}");
+    let findings = bounded["findings"].to_string();
+    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64(), bounded["remaining"].as_i64()), (Some(5), Some(0), Some(2)),
+        "the bound stops the first after the root's listing was saved: {bounded}\nstderr: {stderr}");
+    assert!(bounded["fault"].is_null() && findings.contains("; 1 test runs started in this invocation"),
+        "the first file was not launched or the second was not held back: {bounded}\nstderr: {stderr}");
 }

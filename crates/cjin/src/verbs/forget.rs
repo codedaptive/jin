@@ -27,7 +27,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     };
     let mut feedback = Vec::new();
     let done = open_context(true).and_then(|ctx| {
-        let states = Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
+        let states = Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
         forget_in(ctx, &states, test, because, &mut feedback)
     });
     match done {
@@ -37,12 +37,12 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             let Some(e) = stop else {
                 return crate::answer::answer(&text, 0);
             };
-            let (exit, message, ended) = crate::error_exit::error_exit(&e, false);
+            let (exit, message) = crate::error_exit::error_exit(&e, false, &[]);
             if exit != 5 {
                 return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false);
             }
-            let kept = crate::saved::saved(&e, crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst));
-            let line = crate::stop_said::stop_said(usize::from(ended), kept)
+            let lost = crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst);
+            let line = super::error_told::error_told(&e, lost, &crate::stop_said::stop_said)
                 .map_or(message, |line| crate::repeat_said::repeat_said(&line));
             crate::answer::answer(&format!("{text}{line}\n"), 5)
         }

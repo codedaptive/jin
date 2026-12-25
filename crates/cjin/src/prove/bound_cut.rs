@@ -10,11 +10,10 @@ pub(super) fn bound_cut(error: String, launched: usize, saved: bool) -> Result<S
     if saved {
         return if faults.is_empty() { Ok(said.join("\n")) } else { Err(error) };
     }
-    let runs = if launched == 1 { "run was" } else { "runs were" };
-    let named = std::iter::once(format!("{launched} test {runs} started, but no test result was saved before the bound passed."))
+    let named = std::iter::once(format!("{launched} test runs started, and neither a finished test nor the whole listing of a root was saved."))
         .chain(said.iter().map(|line| (*line).to_owned()))
         .collect::<Vec<_>>()
         .join("\n");
-    let no_progress = crate::tool_fault::tool_fault("no-progress", "a longer --within, or none", &named);
+    let no_progress = crate::tool_fault::tool_fault(cjin_cases::NO_PROGRESS, "a longer --within, or none", &named);
     Err(std::iter::once(no_progress.as_str()).chain(faults).collect::<Vec<_>>().join("\n"))
 }

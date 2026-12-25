@@ -14,6 +14,7 @@ fn prune_borrows_the_context_and_any_supplied_runners() {
             top, cjin_tree::CommitTree::from_paths(tracked.iter()), &tracked,
         )),
         tracked,
+        left_out: BTreeSet::new(),
         state_folder: top.join("state"),
         name: "test".into(),
         state: top.join("state/test"),

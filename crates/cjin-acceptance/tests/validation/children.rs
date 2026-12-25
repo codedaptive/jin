@@ -23,7 +23,7 @@ def test_nested(tmp_path):
     ting.write_text("#!/bin/sh\n"
         "case \"$1\" in\n"
         "--version) echo '1.0.1 (stand-in)' ;;\n"
-        "status) echo '{{\"initialized\":true,\"version\":\"1.1.2\",\"pendingChanges\":{{\"added\":0,\"modified\":0,\"removed\":0}},\"rebuildInProgress\":false,\"index\":{{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}}}}' ;;\n"
+        "status) echo '{{\"initialized\":true,\"projectPath\":\"'\"$3\"'\",\"version\":\"1.1.2\",\"pendingChanges\":{{\"added\":0,\"modified\":0,\"removed\":0}},\"rebuildInProgress\":false,\"index\":{{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}}}}' ;;\n"
         "tests) echo '{{\"tests\":[{{\"path\":\"tests/test_inner.py\",\"level\":\"zut\"}}]}}' ;;\n"
         "*) cat >/dev/null; echo '{{\"affectedTests\":[],\"completeness\":{{\"complete\":true,\"reasons\":[]}}}}' ;;\n"
         "esac\n")

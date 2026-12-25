@@ -1,8 +1,9 @@
-use super::{repeat_line::repeat_line, ProveArgs};
+use super::{bound::Bound, repeat_line::repeat_line, ProveArgs};
 use cjin_cases::ToolFault;
 use cjin_report::Report;
 
-pub(super) fn work_left(report: &mut Report, cause: String, args: &ProveArgs) {
+pub(super) fn work_left(report: &mut Report, cause: String, args: &ProveArgs, bound: &Bound, stopped: usize) {
+    bound.told(stopped, report);
     report.findings.push(cause);
     report.exit = cjin_report::finish::exit_code(report);
     match report.exit {
