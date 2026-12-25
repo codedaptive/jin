@@ -105,17 +105,18 @@ impl Run<'_> {
         if self.ask.include_ignored {
             tests.extend(ignored.iter().filter_map(|test| configs.iter().find_map(|runner| TestCase::parse(test, runner))));
         }
-        if !cut {
-            for runner in &configs {
-                for root in &runner.roots {
-                    self.listed.entry(format!("{}:{}", runner.name, root.path)).or_default();
+        for runner in &configs {
+            for root in &runner.roots {
+                let source = format!("{}:{}", runner.name, root.path);
+                if !cut || refused.visited.contains(&source) && !refused.failed.contains(&source) {
+                    self.listed.entry(source).or_default();
                 }
             }
         }
         self.classify_listed(tests, &configs, &feedback_configs, &without_level, report)?;
         if let Some((_, stop)) = stopped {
-            let _ = self.pend_listed(selections, report);
-            return Err(gone.unwrap_or(stop));
+            let pended = self.pend_listed(selections, report);
+            return Err(gone.or(pended.err()).unwrap_or(stop));
         }
         report.findings.extend(self.empty_declared());
         Ok(gone)
