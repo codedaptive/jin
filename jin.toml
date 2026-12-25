@@ -45,6 +45,7 @@ roots = [
     "crates/cjin-zonemap",
     "crates/deny-access",
     "crates/procio",
+    "crates/scratch-procs",
     "crates/store-memory",
 ]
 
@@ -84,7 +85,7 @@ paths = ["crates/cjin-procedure", "crates/cjin-discovery", "crates/cjin-launch",
 
 [[zone]]
 name = "cli"
-paths = ["crates/cjin", "crates/cjin-acceptance"]
+paths = ["crates/cjin", "crates/cjin-acceptance", "crates/scratch-procs"]
 
 [[zone]]
 name = "procio"
