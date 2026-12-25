@@ -23,7 +23,7 @@ impl Walk {
             "row_hashes" => (sweep_row_hashes(store, after)?, "programs"),
             "programs" => (sweep_programs(store, after)?, "builds"),
             "builds" => (sweep_builds(store, &self.build_times)?, "history"),
-            "history" => return sweep_history(store, after),
+            "history" => return sweep_history(store, after, self.started),
             _ => return self.advance_receipts(store, cursor),
         };
         Ok(Some(match tail {
