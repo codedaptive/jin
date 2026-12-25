@@ -1,3 +1,4 @@
+use super::later_time::later_time;
 use super::predicates::*;
 use super::upsert_findings::upsert_findings;
 use super::Database;
@@ -65,8 +66,9 @@ impl History for Database {
         let files = super::encode_rows(inputs).map_err(|e| self.failure("save_pending", e))?;
         self.write("save_pending", |store| {
             let id = feedback_id("pending", test);
+            let time = later_time(store, "findings", None)?;
             let row = values(&[("id", &id), ("kind", "pending"), ("test", test), ("files", &files),
-                ("message", reason)], &[("time", now_ms())]);
+                ("message", reason)], &[("time", time)]);
             store.upsert("findings", row, &keys(&["id"])).map(|_| ()).map_err(Db::kit)
         }).map_err(|e| self.failure("save_pending", e))
     }
