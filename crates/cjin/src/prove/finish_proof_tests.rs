@@ -17,7 +17,7 @@ fn finish_proof() {
         let proved = Proved { launched: 1, stopped: 1, ..Default::default() };
         let saved = super::finish_proof(
             &args, &bound, &mut report, &unresolved(temp.path()), &Memory::default(), &StoreCall::new(),
-            (proved, None, None), stop,
+            (proved, None, None, stop),
         );
         assert_eq!(saved, Ok(false), "{case}");
         assert_eq!(report.exit, exit, "{case}");

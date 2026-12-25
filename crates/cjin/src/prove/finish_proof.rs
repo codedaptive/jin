@@ -8,7 +8,7 @@ use std::time::Instant;
 
 pub(super) fn finish_proof(
     args: &ProveArgs, bound: &Bound, report: &mut Report, ctx: &Context, db: &dyn Store, call: &StoreCall,
-    (proved, mut cause, mut fault): (Proved, Option<String>, Option<ToolFault>), stop: bool,
+    (proved, mut cause, mut fault, stop): (Proved, Option<String>, Option<ToolFault>, bool),
 ) -> Result<bool, String> {
     crate::refusal_fault::refusal_fault(report);
     let mut kept = super::kept::kept(report, cause.as_deref());
