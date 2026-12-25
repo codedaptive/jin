@@ -1,4 +1,6 @@
 mod budgeted;
+mod build_tools;
+mod with_build;
 mod newest_calls;
 mod remove_call;
 mod call_fresh;
@@ -41,8 +43,7 @@ mod write_guarded;
 #[cfg(test)] mod write_guarded_tests;
 mod bounded_walk;
 mod prune_after_stop;
-#[cfg(test)]
-mod prune_after_stop_tests;
+#[cfg(test)] mod prune_after_stop_tests;
 mod prune_walk;
 mod prune_all;
 mod prune_held;
@@ -90,6 +91,8 @@ mod record;
 mod receipts;
 mod observation_of;
 mod observations;
+mod observations_where;
+mod observed;
 mod forget_keys;
 mod save_runs_forgetting;
 mod output_of;
@@ -134,6 +137,7 @@ pub use store_path::store_path;
 
 pub struct Database(
     Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>, std::sync::Mutex<cjin_store::CallState>,
+    Option<String>,
 );
 const VERSION: i32 = 17;
 const ROOTS: i32 = 17;

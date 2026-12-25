@@ -5,5 +5,5 @@ pub struct StoredResult {
     pub outcome: String,
     pub forgotten: bool,
     pub made: Option<((String, String), i64)>,
-    pub time: i64,
+    pub time: crate::RecordTime,
 }

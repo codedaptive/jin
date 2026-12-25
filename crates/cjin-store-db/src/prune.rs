@@ -2,6 +2,7 @@ use super::held_results::held_results;
 use super::inputs::{among, among_ints, CHUNK};
 use super::live_held::live_held;
 use super::live_holders::LiveHolders;
+use super::observed::newest_time;
 use super::output_of::output_of;
 use super::predicates::{all_eq, eq, values};
 use super::sweep_sets::sweep_sets;
@@ -16,7 +17,7 @@ pub(super) fn prune(
 ) -> Result<bool, DbError> {
     let which = eq("registrations", "test", test);
     let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
-        .iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
+        .iter().map(|row| (text_of(row, "key"), newest_time(row))).collect();
     let results = observations(store, test)?;
     let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
     let live = live_held(store, "result", &ids, holders)?;
@@ -71,7 +72,10 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
     for chunk in ids.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
         let which = among_ints("version_sets", "id", chunk);
         for row in store.query("version_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
-            made.insert(int_of(&row, "id"), (text_of(&row, "runner"), text_of(&row, "root")));
+            let runner = text_of(&row, "runner");
+            if !runner.is_empty() {
+                made.insert(int_of(&row, "id"), (runner, text_of(&row, "root")));
+            }
         }
     }
     Ok(rows.iter().map(|row| {
@@ -80,7 +84,7 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
             id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"),
             forgotten: int_of(row, "forgotten") != 0,
             made: made.get(&id).map(|key| (key.clone(), id)),
-            time: int_of(row, "time"),
+            time: newest_time(row),
         }
     }).collect())
 }

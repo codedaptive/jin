@@ -10,7 +10,7 @@ pub fn open_store(state: &Path, name: &str, first_commit: &str, mode: OpenMode) 
     let mut set_aside = None;
     match (open_selected(state, name, first_commit, mode, &mut set_aside), set_aside) {
         (Ok((db, version)), set_aside) => {
-            Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), mode, set_aside, Default::default()))
+            Ok(Database(db, version, Deadline::new(Deadline::DEFAULT), Default::default(), mode, set_aside, Default::default(), None))
         }
         (Err(error), Some(set_aside)) => Err(OpenError::AfterSetAside { set_aside, error: Box::new(error) }),
         (Err(error), None) => Err(error),

@@ -9,7 +9,7 @@ impl RegistrationIndex for Memory {
         })
     }
     fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
-        self.access("registrations_of", true, |state| Self::registrations_where(state, Some(tests)))
+        self.access("registrations_of", true, |state| Ok(Self::registrations_where(state, Some(tests))))
     }
     fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
         self.access("rows_of", true, |state| Ok(state.rows.get(&(test.into(), key.into())).map(|rows| rows.to_vec()).unwrap_or_default()))
@@ -43,19 +43,37 @@ impl Memory {
 }
 
 impl Memory {
-    fn registrations_where(state: &State, tests: Option<&[String]>) -> Result<Registrations, String> {
+    pub(super) fn registrations_where(state: &State, tests: Option<&[String]>) -> Registrations {
         let mut out = Registrations::default();
         for (test, (answer, duration)) in newest(state, tests) {
             out.duration_ms.insert(test.clone(), duration);
             out.latest_key.insert(test, answer);
         }
+        let mut records: HashMap<&String, Vec<_>> = HashMap::new();
+        for (id, _) in selected(&state.index, tests) {
+            let time = key_time(state, id);
+            let reason = state.lost.contains(id).then(|| {
+                out.unreadable_inputs.entry(id.0.clone()).or_default().insert(id.1.clone());
+                UNREADABLE_INPUTS.to_string()
+            });
+            if time.is_some() || reason.is_some() {
+                records.entry(&id.0).or_default().push((id.1.clone(), time, reason));
+            }
+        }
+        for (test, records) in records {
+            let missing = missing_keys(records);
+            if !missing.is_empty() {
+                out.missing.insert(test.clone(), missing);
+            }
+        }
         for (id, rows) in selected(&state.rows, tests) {
             let (test, key) = id;
-            if out.latest_key.contains_key(test) && !state.lost.contains(id) {
+            let missing = out.missing.get(test).is_some_and(|keys| keys.contains_key(key));
+            if out.latest_key.contains_key(test) && !missing {
                 out.by_test.entry(test.clone()).or_default().insert(key.clone(), rows.clone());
             }
         }
-        Ok(out)
+        out
     }
 }
 

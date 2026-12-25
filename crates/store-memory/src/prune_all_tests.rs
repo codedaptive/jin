@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::{prune_all, Live, Prune, State};
-use cjin_store::{Held, HeldTest, Observation, Receipt};
+use cjin_store::{Held, HeldTest, Observation, Receipt, RecordTime};
 use std::time::{Duration, UNIX_EPOCH};
 
 #[test]
@@ -13,7 +13,7 @@ fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hol
     state.receipt_configs.insert("proof".into(), "digest".into());
     let key = ("test".into(), "code".into());
     state.index.insert(key.clone(), (1, 1));
-    let result = Observation { id: "run".into(), outcome: "pass".into() };
+    let result = Observation { time: RecordTime::At(1), id: "run".into(), outcome: "pass".into(), cjin: None };
     state.runs.insert(key.clone(), vec![(result, true, String::new(), None, 1)]);
     let held = Held { receipts: vec!["proof".into()], results: vec!["run".into()], listings: vec![] };
     state.call_holds.insert(1, ("1970-01-01T00:00:00Z".into(), held.clone()));
@@ -37,7 +37,7 @@ fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
     for (time, code) in [(1, "old"), (2, "middle"), (3, "latest")] {
         let key = ("test".into(), code.into());
         state.index.insert(key.clone(), (1, time));
-        let result = Observation { id: code.into(), outcome: "pass".into() };
+        let result = Observation { time: RecordTime::At(time), id: code.into(), outcome: "pass".into(), cjin: None };
         state.runs.insert(key, vec![(result, false, String::new(), None, time)]);
         for node in ["child", "root"] {
             let receipt = Receipt::new(node.into(), "zut".into(), code.into(), Default::default(), Default::default(),

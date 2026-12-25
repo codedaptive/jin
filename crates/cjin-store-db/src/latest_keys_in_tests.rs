@@ -11,7 +11,7 @@ fn older_rows_cannot_break_a_tie_or_displace_a_newer_key() {
         (1, "third", vec!["third"]),
         (0, "last", vec!["third"]),
     ] {
-        consider(&mut best, time, || key.into());
+        consider(&mut best, cjin_store::RecordTime::At(time), || key.into());
         assert_eq!(best.1, expected, "{key}");
     }
 }

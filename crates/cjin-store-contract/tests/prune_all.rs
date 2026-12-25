@@ -8,7 +8,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, prune, run};
+use support::{both, prune, read, run};
 
 fn receipt(code: &str, tests: Vec<HeldTest>) -> Receipt {
     Receipt::new("node".into(), "zut".into(), code.into(), Default::default(), Default::default(), tests, vec![]).unwrap()
@@ -145,7 +145,7 @@ fn prune_all_keeps_old_uncut_skip_whole() {
     assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(text.as_str()));
     assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Skip);
     let seen = db.observations_of(&["a".into()]).unwrap();
-    assert_eq!(seen[&("a".into(), "old".into())][0].outcome, "error");
+    assert_eq!(read(&seen[&("a".into(), "old".into())])[0].outcome, "error");
 }
 
 #[test]

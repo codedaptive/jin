@@ -211,7 +211,7 @@ fn a_broken_newest_set_answers_unusable_and_unrelated_reads_and_writes_go_on() {
     assert!(db.rows_of("a", "k").unwrap().is_empty());
     let regs = db.registrations_of(&["a".into()]).unwrap();
     assert!(regs.by_test.is_empty());
-    assert_eq!(regs.latest_key, [("a".into(), Newest::Unusable)].into());
+    assert_eq!(regs.latest_key, [("a".into(), Newest::Unusable("k".into()))].into());
     assert_eq!(regs.duration_ms, [("a".into(), 42)].into());
     assert!(db.observations_of(&["other".into()]).unwrap().is_empty());
     db.save_run(&SavedRun { test: "other", ..run("new", "pass", &[]) }).unwrap();

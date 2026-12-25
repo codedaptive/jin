@@ -1,9 +1,9 @@
 use crate::group_status::GroupStatus;
-use crate::{KEPT_CODES, StoredResult};
+use crate::{KEPT_CODES, RecordTime, StoredResult};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub fn to_remove<E>(
-    codes: &[(String, i64)],
+    codes: &[(String, RecordTime)],
     results: &[StoredResult],
     current: &BTreeMap<(String, String), i64>,
     held: &BTreeSet<String>,
@@ -44,7 +44,7 @@ pub fn to_remove<E>(
 }
 
 fn expired(
-    codes: &[(String, i64)],
+    codes: &[(String, RecordTime)],
     classified: &BTreeMap<&String, (GroupStatus, Vec<(&StoredResult, bool)>)>,
     recent: &BTreeSet<&String>,
     held: &BTreeSet<String>,
@@ -96,8 +96,8 @@ fn still_failing<'a, E>(
 }
 
 fn recent_codes(
-    times: BTreeMap<&String, i64>,
-    any_boundary: i64,
+    times: BTreeMap<&String, RecordTime>,
+    any_boundary: RecordTime,
     counts: impl Fn(&String) -> bool,
 ) -> Option<BTreeSet<&String>> {
     let (results, skips): (Vec<_>, Vec<_>) = times.into_iter().partition(|(key, _)| counts(key));
@@ -108,15 +108,19 @@ fn recent_codes(
     })
 }
 
-fn retention_boundary(times: impl Iterator<Item = i64>) -> Option<i64> {
+fn retention_boundary(times: impl Iterator<Item = RecordTime>) -> Option<RecordTime> {
     let mut newest: Vec<_> = times.collect();
     newest.sort_unstable_by(|a, b| b.cmp(a));
-    if newest.len() >= 2 && newest[0] == newest[1] {
+    if newest.len() >= 2 && newest[0] == newest[1] && newest[0] != RecordTime::Unreadable {
         return None;
     }
-    Some(newest.get(KEPT_CODES - 1).copied().unwrap_or(i64::MIN))
+    Some(newest.get(KEPT_CODES - 1).copied().unwrap_or(RecordTime::At(i64::MIN)))
 }
 
 #[cfg(test)]
 #[path = "to_remove_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "to_remove_unreadable_tests.rs"]
+mod unreadable_tests;

@@ -1,8 +1,8 @@
-use crate::{Observation, SavedRun, StoredObservation};
+use crate::{Observed, SavedRun, StoredObservation};
 use std::collections::{BTreeSet, HashMap};
 
 pub trait Observations {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String>;
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String>;
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String>;
     fn output_for(&self, id: &str) -> Result<Option<String>, String>;
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String>;

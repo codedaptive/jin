@@ -1,5 +1,7 @@
 mod build_reads;
 mod age_findings;
+mod build_tools;
+mod with_build;
 mod access;
 mod access_holding;
 mod call_written;
@@ -25,8 +27,11 @@ mod group_keys;
 mod history;
 mod inventories;
 mod live_ids;
+mod key_time;
+use key_time::key_time;
 mod newest;
 mod newest_receipt;
+mod observations;
 mod observations_where;
 mod open_as;
 mod prune;
@@ -63,9 +68,7 @@ mod push_findings;
 use cjin_rows::Row;
 use cjin_store::*;
 pub use damage::Damage;
-use forget_keys::forget_keys;
 use push_findings::push_findings;
-use run_by_id::run_by_id;
 use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{atomic::{AtomicBool, AtomicU64}, Arc, Mutex};
@@ -76,75 +79,14 @@ type CallOrder = (i64, u32, i64);
 #[derive(Clone)]
 pub struct Memory(
     Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>, Option<SetAside>,
-    Arc<Mutex<CallState>>, Arc<AtomicU64>,
+    Arc<Mutex<CallState>>, Arc<AtomicU64>, Option<String>,
 );
 
 impl Default for Memory {
     fn default() -> Self {
         Self(
             Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default(),
-            None, Default::default(), Default::default(),
+            None, Default::default(), Default::default(), None,
         )
-    }
-}
-
-impl Observations for Memory {
-    fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.access_holding("save_runs", |state, own| Ok(save_into::save_into(state, runs, "", "", &[], own, self.now())))
-    }
-    fn save_runs_made_with(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
-    ) -> Result<Vec<String>, String> {
-        self.access_holding("save_runs", |state, own| {
-            Ok(save_into::save_into(state, runs, runner, root, tools, own, self.now()))
-        })
-    }
-    fn save_runs_replacing(
-        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
-        replaced: &[(String, Vec<String>)], kept: &[String],
-    ) -> Result<Vec<String>, String> {
-        self.access_holding("save_runs_replacing", |state, own| {
-            let mut next = state.clone();
-            for (test, keys) in replaced {
-                for key in keys {
-                    forget_keys(&mut next, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
-                }
-            }
-            let saved = save_into::save_into(&mut next, runs, runner, root, tools, own, self.now());
-            *state = next;
-            Ok(saved)
-        })
-    }
-    fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.access("output_for", true, |state| Ok(run_by_id(state, id).map(|(_, run)| run.2.clone())))
-    }
-    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
-        self.access("observation_of", true, |state| {
-            let Some(((test, key), (obs, _, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
-            let Ok(outcome) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
-            Ok(Some(StoredObservation { id: obs.id.clone(), test: test.clone(), key: key.clone(), time: *time, outcome }))
-        })
-    }
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Observation>>, String> {
-        self.access("observations_of", true, |state| Self::observations_where(state, Some(tests)))
-    }
-    fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
-        self.access("unsettled_among", true, |state| Ok(unsettled::unsettled(state, prefixes)))
-    }
-    fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
-        self.access("forget_test", false, |state| {
-            let mut next = state.clone();
-            let forgotten = forget_keys(&mut next, test, keys, &Forgetting::all());
-            if let Some(message) = because.filter(|_| forgotten > 0) {
-                push_findings(&mut next, &[Finding::Event { kind: "forgotten", test, files: Vec::new(), message: message.into() }]);
-            }
-            *state = next;
-            Ok(forgotten)
-        })
-    }
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.access("forget_passes", false, |state| {
-            Ok(tests.iter().map(|(test, keys)| forget_keys(state, test, keys, &Forgetting::passes())).sum())
-        })
     }
 }

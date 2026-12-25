@@ -18,7 +18,7 @@ fn a_running_prune_latches_a_write_that_times_out() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("BEGIN IMMEDIATE").unwrap();
     let seen = db.observations_of(&["a".into()]).unwrap();
-    let seed = &seen[&("a".into(), "seed".into())][0];
+    let seed = &support::read(&seen[&("a".into(), "seed".into())])[0];
     assert_eq!(seed.id, id);
     assert_eq!(seed.outcome, "pass");
     assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));

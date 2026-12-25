@@ -22,7 +22,7 @@ pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> 
     }
     let tests: Vec<_> = pending.into_iter().filter(|test| !found.contains(*test)).cloned().collect();
     found.extend(newest(state, Some(&tests)).into_iter().filter_map(|(test, (answer, _))| {
-        matches!(answer, Newest::Unusable).then_some(test)
+        matches!(answer, Newest::Unusable(_)).then_some(test)
     }));
     found
 }

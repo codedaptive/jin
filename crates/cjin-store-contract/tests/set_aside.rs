@@ -183,7 +183,7 @@ fn read_only_uses_the_new_store_without_touching_the_old_one() {
             drop(db);
             let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
             assert_eq!(db.set_aside(), None);
-            assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "new".into())][0].id, id);
+            assert_eq!(support::read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "new".into())])[0].id, id);
         });
         if result.is_err() { failed.push(format!("version {number}")); }
     }
@@ -238,12 +238,12 @@ fn kept_stores_read_in_place_and_write_at_version_seventeen() {
             let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
             assert_eq!(db.set_aside(), None);
             assert_eq!(version(&path), number);
-            assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "k".into())][0].id, id);
+            assert_eq!(support::read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "k".into())])[0].id, id);
             drop(db);
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), None);
             assert_eq!(version(&path), 17);
-            assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "k".into())][0].id, id);
+            assert_eq!(support::read(&db.observations_of(&["a".into()]).unwrap()[&("a".into(), "k".into())])[0].id, id);
             assert!(!dir.path().join("proof.2.db").exists());
         });
         if result.is_err() { failed.push(format!("version {number}")); }

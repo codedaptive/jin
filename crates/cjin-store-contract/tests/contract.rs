@@ -5,7 +5,154 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use store_memory::Memory;
 mod support;
-use support::{both, run};
+use support::{both, read, run};
+#[test]
+fn an_undecodable_row_makes_only_its_own_key_missing() {
+    for (case, reason) in [
+        ("outcome blob", "unreadable outcome"),
+        ("unknown word", "unknown outcome"),
+        ("tools not json", "unreadable tools"),
+        ("dangling set", "no version set"),
+        ("runner set tools not json", "unreadable tools"),
+        ("runner '' set with no cjin pair", "no cjin pair"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let first = db.save_run(&run("k1", "pass", &[])).unwrap();
+        let second = db.save_run(&run("k1", "fail", &[])).unwrap();
+        let other = db.save_run(&run("k2", "pass", &[])).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&first]).unwrap(), 1, "{case}");
+        assert_eq!(sql.execute("UPDATE observations SET time=20 WHERE id=?1", [&second]).unwrap(), 1, "{case}");
+        let k3_id = match case {
+            "outcome blob" => {
+                let id = db.save_run(&run("k3", "pass", &[])).unwrap();
+                assert_eq!(sql.execute("UPDATE observations SET outcome=X'00ff' WHERE id=?1", [&id]).unwrap(), 1, "{case}");
+                id
+            }
+            "unknown word" => db.save_run(&run("k3", "bogus", &[])).unwrap(),
+            "tools not json" | "dangling set" => {
+                let id = db.save_runs_made_with(
+                    &[run("k3", "pass", &[])], "", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
+                ).unwrap().pop().unwrap();
+                let damage = if case == "tools not json" {
+                    "UPDATE version_sets SET tools='not json' WHERE runner=''"
+                } else {
+                    "DELETE FROM version_sets"
+                };
+                assert_eq!(sql.execute(damage, []).unwrap(), 1, "{case}");
+                id
+            }
+            "runner set tools not json" => {
+                let id = db.save_runs_made_with(
+                    &[run("k3", "pass", &[])], "cargo", ".", &[("rustc".into(), "1".into())],
+                ).unwrap().pop().unwrap();
+                assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
+                id
+            }
+            "runner '' set with no cjin pair" => db.save_runs_made_with(
+                &[run("k3", "pass", &[])], "", "", &[("rustc".into(), "1".into())],
+            ).unwrap().pop().unwrap(),
+            _ => unreachable!(),
+        };
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        assert_eq!(observations.len(), 3, "{case}");
+        assert_eq!(observations[&("a".into(), "k3".into())],
+            Observed::Missing(MissingHistory { unread: vec![(k3_id, reason.into())], readable: vec![] }), "{case}");
+        let k1 = read(&observations[&("a".into(), "k1".into())]);
+        assert_eq!(k1.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [first.as_str(), second.as_str()], "{case}");
+        assert_eq!(k1.iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), ["pass", "fail"], "{case}");
+        let k2 = read(&observations[&("a".into(), "k2".into())]);
+        assert_eq!(k2.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [other.as_str()], "{case}");
+    }
+}
+
+#[test]
+fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
+    for (case, bad_time, k2_missing, only_key) in [
+        ("older key missing, newer key read", Some(20), false, false),
+        ("unreadable time is newest", None, true, false),
+        ("tie is not newer", Some(30), true, false),
+        ("only key", Some(20), false, true),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        let keyed = if only_key {
+            None
+        } else {
+            let k1 = db.save_run(&run("k1", "pass", &[])).unwrap();
+            let k2 = db.save_run(&run("k2", "pass", &[])).unwrap();
+            assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE id=?1", [&k1]).unwrap(), 1, "{case}");
+            assert_eq!(sql.execute("UPDATE observations SET time=30 WHERE id=?1", [&k2]).unwrap(), 1, "{case}");
+            Some((k1, k2))
+        };
+        let bad = db.save_run(&run("k3", "pass", &[])).unwrap();
+        assert_eq!(sql.execute("UPDATE observations SET time=COALESCE(?1, X'00ff'), key=X'00ff' WHERE id=?2", rusqlite::params![bad_time, bad]).unwrap(), 1, "{case}");
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let missing = |readable| Observed::Missing(MissingHistory {
+            unread: vec![(bad.clone(), "unreadable key".into())], readable,
+        });
+        let pass = |id, time| Observation { id, time: RecordTime::At(time), outcome: "pass".into(), cjin: None };
+        if let Some((k1, k2)) = keyed {
+            assert!(!observations.contains_key(&("a".into(), "".into())), "{case}");
+            assert_eq!(observations.len(), 2, "{case}");
+            assert_eq!(observations[&("a".into(), "k1".into())], missing(vec![pass(k1, 10)]), "{case}");
+            let newer = &observations[&("a".into(), "k2".into())];
+            if k2_missing {
+                assert_eq!(newer, &missing(vec![pass(k2, 30)]), "{case}");
+            } else {
+                assert_eq!(read(newer).iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [k2.as_str()], "{case}");
+            }
+        } else {
+            assert!(!db.registrations_of(&["a".into()]).unwrap().unread.contains_key("a"));
+            assert_eq!(observations.len(), 1, "{case}");
+            assert_eq!(observations[&("a".into(), "".into())], missing(vec![]), "{case}");
+        }
+    }
+}
+
+#[test]
+fn unsettled_among_offers_a_test_with_a_record_it_cannot_read() {
+    for (case, expected) in [
+        ("unreadable key", std::collections::BTreeSet::from(["a".to_string()])),
+        ("bad set", std::collections::BTreeSet::from(["a".to_string()])),
+        ("readable pass, good set", std::collections::BTreeSet::new()),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        db.save_run(&SavedRun { test: "b", ..run("k", "pass", &[]) }).unwrap();
+        match case {
+            "unreadable key" => {
+                let id = db.save_run(&run("k1", "pass", &[])).unwrap();
+                assert_eq!(sql.execute("UPDATE observations SET key=X'00ff' WHERE id=?1", [&id]).unwrap(), 1, "{case}");
+            }
+            "bad set" | "readable pass, good set" => {
+                db.save_runs_made_with(
+                    &[run("k1", "pass", &[])], "", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
+                ).unwrap();
+                if case == "bad set" {
+                    assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner=''", []).unwrap(), 1, "{case}");
+                }
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(db.unsettled_among(&["a".into(), "b".into()]).unwrap(), expected, "{case}");
+    }
+}
+
+#[test]
+fn a_failed_observations_query_is_unusable() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    db.save_run(&run("k1", "pass", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("DROP TABLE observations").unwrap();
+    let error = db.observations_of(&["a".into()]).unwrap_err();
+    assert!(Unusable::of(&error).is_some());
+}
+
 #[test]
 fn concurrent_observations_survive() {
     let dir = tempfile::tempdir().unwrap();
@@ -30,7 +177,7 @@ fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
     });
     assert_ne!(ids[0], ids[1]);
     let obs = first.observations_of(&["a".into()]).unwrap();
-    let kept = &obs[&("a".into(), "k".into())];
+    let kept = read(&obs[&("a".into(), "k".into())]);
     assert_eq!(kept.len(), 2);
     for (id, result) in ids.iter().zip(["pass", "fail"]) {
         assert!(kept.iter().any(|o| &o.id == id && o.outcome == result));
@@ -77,7 +224,7 @@ fn observation_by_id() {
                 key.into()
             };
             let actual = db.observation_of(&id);
-            let time = actual.as_ref().ok().and_then(|observation| observation.as_ref()).map_or(0, |observation| observation.time);
+            let time = actual.as_ref().ok().and_then(|observation| observation.as_ref()).map_or(RecordTime::At(0), |observation| observation.time);
             if outcome.is_some() && matches!(&actual, Ok(Some(_))) { times.push((time, actual.clone())); }
             let expected = Ok(expected.map(|outcome| StoredObservation {
                 id, test: "a".into(), key: key.into(), time, outcome,
@@ -89,7 +236,7 @@ fn observation_by_id() {
         }
         let batch: Vec<_> = ["b1", "b2", "b3", "b4"].map(|key| run(key, "pass", &[])).into();
         let read: Vec<_> = db.save_runs(&batch).unwrap().iter().map(|id| db.observation_of(id)).collect();
-        let batch_times: Vec<_> = read.iter().map(|r| r.as_ref().ok().and_then(Option::as_ref).map_or(0, |o| o.time)).collect();
+        let batch_times: Vec<_> = read.iter().map(|r| r.as_ref().ok().and_then(Option::as_ref).map_or(RecordTime::At(0), |o| o.time)).collect();
         if batch_times.windows(2).any(|pair| pair[0] >= pair[1]) {
             mismatches.borrow_mut().push(("batch time order", read[read.len() - 1].clone()));
         }
@@ -106,7 +253,7 @@ fn observation_by_id() {
         assert_eq!(sql.execute(damage, [&id]).unwrap(), 1);
         let stored_time = sql.query_row("SELECT time FROM observations WHERE id=?1", [&id], |r| r.get::<_, i64>(0)).unwrap();
         let actual = db.observation_of(&id);
-        if !matches!(&actual, Ok(Some(o)) if o.id == id && o.test == "a" && o.key == key && o.time == stored_time
+        if !matches!(&actual, Ok(Some(o)) if o.id == id && o.test == "a" && o.key == key && o.time == RecordTime::At(stored_time)
             && matches!(&o.outcome, StoredOutcome::Damaged(reason) if !reason.is_empty())) {
             mismatches.borrow_mut().push((name, actual));
         }
@@ -135,7 +282,7 @@ fn forget_only_selected_keys() {
         assert_eq!(db.forget_test("a", &["k".into()], None).unwrap(), 2);
         let kept = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(kept.len(), 1);
-        assert_eq!(kept[&("a".into(), "other".into())][0].outcome, "fail");
+        assert_eq!(read(&kept[&("a".into(), "other".into())])[0].outcome, "fail");
         assert_eq!(db.registrations_of(&["a".into()]).unwrap().by_test["a"].len(), 2);
     })
 }

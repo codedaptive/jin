@@ -1,5 +1,4 @@
 // codechi:test zit
-//! The same operations on a fresh database and a shared memory store.
 use ccsrv_db::OpenMode;
 use cjin_rows::Row;
 use cjin_store::*;
@@ -10,6 +9,13 @@ use store_memory::{Damage, Memory};
 #[allow(dead_code)]
 pub(super) const VERSION: i64 = 17;
 
+#[allow(dead_code)]
+pub(super) fn read(observed: &Observed) -> &[Observation] {
+    match observed {
+        Observed::Read(rows) => rows,
+        Observed::Missing(pairs) => panic!("missing observations: {pairs:?}"),
+    }
+}
 #[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&Memory::default());
@@ -60,7 +66,7 @@ pub(super) fn both_latched_handles(limit: std::time::Duration, check: impl Fn(&d
 }
 
 #[allow(dead_code)]
-pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], check: impl Fn(&dyn Store)) {
+pub(super) fn damaged(case: &str, mode: OpenMode, seed: impl Fn(&dyn Store), damage: &[Damage], check: impl Fn(&dyn Store)) {
     let memory = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let store = Memory::default();
         seed(&store);
@@ -83,9 +89,15 @@ pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], 
             assert!(sql.execute(statement, params![test, key]).unwrap() > 0, "{case}: database {item:?}");
         }
         drop(sql);
-        check(&open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap());
+        check(&open_store(dir.path(), "proof", "proof", mode).unwrap());
     }));
     assert!(memory.is_ok() && database.is_ok(), "{case}: memory {}, database {}", if memory.is_ok() { "pass" } else { "FAIL" }, if database.is_ok() { "pass" } else { "FAIL" });
+}
+#[allow(dead_code)]
+pub(super) fn both_built(build: Option<&str>, check: impl Fn(&dyn Store)) {
+    check(&Memory::default().with_build(build.map(str::to_string)));
+    let dir = tempfile::tempdir().unwrap();
+    check(&open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_build(build.map(str::to_string)));
 }
 #[allow(dead_code)]
 pub(super) fn prune() -> Prune {

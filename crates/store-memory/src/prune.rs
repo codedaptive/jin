@@ -1,6 +1,6 @@
 use super::{group_keys::group_keys, selected, sweep, sweep_history::sweep_history, Key, State};
 use super::sweep_builds::sweep_builds;
-use cjin_store::{build_times, StoredResult, to_remove};
+use cjin_store::{build_times, RecordTime, StoredResult, to_remove};
 use std::time::SystemTime;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -33,12 +33,12 @@ fn prune_test(
 ) -> (u64, u64) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
-        .map(|((_, key), (_, time))| (key.clone(), *time))
+        .map(|((_, key), (_, time))| (key.clone(), RecordTime::At(*time)))
         .collect();
     let results: Vec<_> = selected(&state.runs, target)
         .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made, time)| StoredResult {
             id: obs.id.clone(), key: key.clone(), outcome: obs.outcome.clone(), forgotten: *forgotten, made: made.clone(),
-            time: *time,
+            time: RecordTime::At(*time),
         }))
         .collect();
     let Ok((removed, unused, emptied)) = to_remove(&codes, &results, current, held, live, open, |id| {

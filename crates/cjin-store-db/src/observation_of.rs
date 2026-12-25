@@ -1,6 +1,7 @@
 use super::{output_of::output_of, predicates::eq};
 use ccsrv_db::persistence_kit::{RowStore, TypedValue};
-use ccsrv_db::{int_of, text_of, Db, DbError};
+use super::observed::newest_time;
+use ccsrv_db::{text_of, Db, DbError};
 use cjin_store::{classify_outcome, StoredObservation, StoredOutcome};
 
 pub(super) fn observation_of(store: &dyn RowStore, id: &str) -> Result<Option<StoredObservation>, DbError> {
@@ -25,7 +26,7 @@ pub(super) fn observation_of(store: &dyn RowStore, id: &str) -> Result<Option<St
         id: text_of(row, "id"),
         test: text_of(row, "test"),
         key: text_of(row, "key"),
-        time: int_of(row, "time"),
+        time: newest_time(row),
         outcome,
     }))
 }

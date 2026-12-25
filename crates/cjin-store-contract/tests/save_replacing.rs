@@ -2,12 +2,12 @@
 mod support;
 
 use ccsrv_db::OpenMode;
-use cjin_store::{Deadline, History, Observation, Observations, SavedRun, Unusable, SKIPPED};
+use cjin_store::{Deadline, History, Observation, Observations, RecordTime, SavedRun, Unusable, SKIPPED};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, run};
+use support::{both, read, run};
 
 #[test]
 fn replaced_in_one_write() {
@@ -19,9 +19,8 @@ fn replaced_in_one_write() {
         assert_eq!(ids.len(), 1, "one id for the saved run");
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(observations.len(), 1, "only the replaced key should remain");
-        assert_eq!(observations.get(&("a".into(), "k".into())), Some(&vec![Observation {
-            id: ids[0].clone(), outcome: "pass".into(),
-        }]), "the new pass must replace both older results");
+        assert!(matches!(read(&observations[&("a".into(), "k".into())]),
+            [Observation { id, outcome, cjin: None, time: RecordTime::At(_) }] if id == &ids[0] && outcome == "pass"), "the new pass must replace both older results");
     });
 }
 
@@ -44,9 +43,9 @@ fn other_code_untouched() {
             ("a", "other", &ids[1], "fail"),
             ("b", "k", &ids[2], "error"),
         ] {
-            assert_eq!(observations.get(&(test.into(), key.into())), Some(&vec![Observation {
-                id: id.clone(), outcome: outcome.into(),
-            }]), "unexpected results for {test}/{key}");
+            assert!(matches!(read(&observations[&(test.into(), key.into())]),
+                [Observation { id: found, outcome: result, cjin: None, time: RecordTime::At(_) }]
+                    if found == id && result == outcome), "unexpected results for {test}/{key}");
         }
     });
 }
@@ -57,7 +56,7 @@ fn kept_ids_stand_beside_a_later_replace() {
         let a = db.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         let b = db.save_runs_replacing(&[run("k", "fail", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &a).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
-        let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).map(read).into_iter().flatten().map(|o| o.id.clone()).collect();
         let mut expected = vec![a[0].clone(), b[0].clone()];
         actual.sort();
         expected.sort();
@@ -71,7 +70,7 @@ fn skip_forgets_older_pass_keeps_failure() {
         let old = db.save_runs(&[run("k", "pass", &[]), run("k", "fail", &[])]).unwrap();
         let s = db.save_runs_replacing(&[run("k", SKIPPED, &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
-        let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).map(read).into_iter().flatten().map(|o| o.id.clone()).collect();
         let mut expected = vec![old[1].clone(), s[0].clone()];
         actual.sort();
         expected.sort();
@@ -89,7 +88,7 @@ fn skip_on_one_key_keeps_its_failure_when_another_key_passes() {
             &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
         ).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
-        let mut actual: Vec<_> = observations.get(&("a".into(), "k1".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k1".into())).map(read).into_iter().flatten().map(|o| o.id.clone()).collect();
         let mut expected = vec![old[0].clone(), saved[0].clone()];
         actual.sort();
         expected.sort();
@@ -107,7 +106,7 @@ fn pass_on_one_key_forgets_its_failure_when_another_key_skips() {
             &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
         ).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
-        let mut actual: Vec<_> = observations.get(&("a".into(), "k1".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut actual: Vec<_> = observations.get(&("a".into(), "k1".into())).map(read).into_iter().flatten().map(|o| o.id.clone()).collect();
         let mut expected = vec![saved[0].clone()];
         actual.sort();
         expected.sort();
@@ -130,7 +129,7 @@ fn replaced_key_without_a_run_is_forgotten_and_unreplaced_key_stands() {
             ("k2", vec![saved[0].clone()]),
             ("k3", vec![old[1].clone()]),
         ] {
-            let mut actual: Vec<_> = observations.get(&("a".into(), key.into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+            let mut actual: Vec<_> = observations.get(&("a".into(), key.into())).map(read).into_iter().flatten().map(|o| o.id.clone()).collect();
             actual.sort();
             expected.sort();
             assert_eq!(actual, expected, "unexpected observations for {key}");
@@ -153,9 +152,8 @@ fn failed_save_keeps_the_old() {
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let observations = db.observations_of(&["a".into()]).unwrap();
     assert_eq!(observations.len(), 1, "the failed replacement must leave only the old key");
-    assert_eq!(observations.get(&("a".into(), "k".into())), Some(&vec![Observation {
-        id: old_id, outcome: "fail".into(),
-    }]), "the failed replacement must preserve the old fail and save nothing new");
+    assert!(matches!(read(&observations[&("a".into(), "k".into())]),
+        [Observation { id, outcome, cjin: None, time: RecordTime::At(_) }] if id == &old_id && outcome == "fail"), "the failed replacement must preserve the old fail and save nothing new");
 
     let mem = Memory::default();
     mem.save_run(&run("k", "fail", &[])).unwrap();

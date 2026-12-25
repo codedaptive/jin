@@ -91,8 +91,9 @@ fn read_only_reads_preserve_existing_store() {
             if actual != Ok(expected.clone()) { failed.push(format!("{}: actual {actual:?}, expected {expected:?}", $name)); }
         }};
     }
-    check!("observations_of", db.observations_of(&["a".into()]).map(|v| v.get(&("a".into(), "k".into())).cloned()),
-        Some(vec![cjin_store::Observation { id: ids[0].clone(), outcome: "pass".into() }]));
+    check!("observations_of", db.observations_of(&["a".into()]).map(|v| {
+        support::read(&v[&("a".into(), "k".into())]).iter().map(|o| (o.id.clone(), o.outcome.clone())).collect::<Vec<_>>()
+    }), vec![(ids[0].clone(), "pass".into())]);
     check!("unsettled_among", db.unsettled_among(&["b".into()]), BTreeSet::from(["b".into()]));
     check!("output_for", db.output_for(&ids[0]), Some("log".into()));
     check!("observation_of", db.observation_of(&ids[0]).map(|v| v.map(|o| (o.id, o.test, o.key))), Some((ids[0].clone(), "a".into(), "k".into())));
@@ -218,8 +219,9 @@ fn read_only_writes_are_refused_and_change_nothing() {
             if actual != Ok(expected.clone()) { failed.push(format!("{}: actual {actual:?}, expected {expected:?}", $name)); }
         }};
     }
-    check!("observations_of", db.observations_of(&["a".into()]).map(|v| v.get(&("a".into(), "k".into())).cloned()),
-        Some(vec![cjin_store::Observation { id: ids[0].clone(), outcome: "pass".into() }]));
+    check!("observations_of", db.observations_of(&["a".into()]).map(|v| {
+        support::read(&v[&("a".into(), "k".into())]).iter().map(|o| (o.id.clone(), o.outcome.clone())).collect::<Vec<_>>()
+    }), vec![(ids[0].clone(), "pass".into())]);
     check!("receipt", db.receipt(&receipt_id).map(|v| v.map(|r| r.id())), Some(receipt_id));
     check!("pending_of", db.pending_of(&["a".into()]).map(|v| v.get("a").map(|p| p.0.clone())), Some("pending".into()));
     check!("programs", db.programs("a"), BTreeSet::from(["program".into()]));

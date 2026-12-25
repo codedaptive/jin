@@ -32,7 +32,7 @@ fn damage_to_a_shared_input_makes_every_record_reading_it_missing_in_database() 
             }
             drop(sql);
             let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
-            let expected = HashMap::from([("a".into(), Newest::Unusable)]);
+            let expected = HashMap::from([("a".into(), Newest::Unusable("new".into()))]);
             assert_eq!(db.latest_keys(&["a".into()]).unwrap(), expected, "{case}: latest keys");
             let registrations = db.registrations_of(&["a".into()]).unwrap();
             assert_eq!(registrations.latest_key, expected, "{case}: registrations latest key");

@@ -1,11 +1,16 @@
 use super::{remove_standing_on, replaced, sweep, Key, State};
-use cjin_store::{failed_tests, output_cut, saved_outcome, Held, Observation, SavedRun};
+use cjin_store::{failed_tests, output_cut, saved_outcome, Held, Observation, RecordTime, SavedRun};
 
 pub(super) fn save_into(
     state: &mut State, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
     own: Option<i64>, now: std::time::SystemTime,
 ) -> (Vec<String>, Held) {
-    let made = state.version(runner, root, tools);
+    let made = if runner.is_empty() { None } else { state.version(runner, root, tools) };
+    let cjin = if runner.is_empty() {
+        tools.iter().find(|(name, _)| name == "cjin").map(|(_, build)| build)
+    } else {
+        None
+    };
     let mut ids = Vec::with_capacity(runs.len());
     let mut groups = Vec::new();
     for run in runs {
@@ -22,7 +27,7 @@ pub(super) fn save_into(
             state.groups.insert(group, members.to_vec());
         }
         let id = time.to_string();
-        let obs = Observation { id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into() };
+        let obs = Observation { time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into(), cjin: cjin.cloned() };
         state.runs.entry(key).or_default().push((obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);
     }

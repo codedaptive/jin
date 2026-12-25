@@ -1,10 +1,11 @@
 use super::predicates::*;
 use super::Database;
-use ccsrv_db::int_of;
-use ccsrv_db::text_of;
 use ccsrv_db::persistence_kit::RowStore;
-use ccsrv_db::{Db, DbError};
+use ccsrv_db::{int_of, text_of, Db, DbError};
 use super::set_cache::SetCache;
+use super::observed::key_times;
+use super::observed::record_missing;
+use super::observed::unreadable_time;
 use cjin_rows::Row;
 use cjin_store::*;
 use std::collections::{HashMap, HashSet};
@@ -22,6 +23,9 @@ impl RegistrationIndex for Database {
                     out.by_test.extend(selected.by_test);
                     out.latest_key.extend(selected.latest_key);
                     out.duration_ms.extend(selected.duration_ms);
+                    out.missing.extend(selected.missing);
+                    out.unreadable_inputs.extend(selected.unreadable_inputs);
+                    out.unread.extend(selected.unread);
                 }
                 Ok(out)
             })
@@ -39,13 +43,19 @@ impl RegistrationIndex for Database {
             .map_err(|e| self.failure("rows_of", e))
     }
 }
-
 impl Database {
-    fn registrations_where(
+    pub(super) fn registrations_where(
         &self, store: &dyn RowStore, test: &str, sets: &mut SetCache,
     ) -> Result<Registrations, DbError> {
         let mut out = Registrations::default();
         let which = |table| eq(table, "test", test);
+        let rows = super::observed::observation_rows(store, &[test])?.remove(test).unwrap_or_default();
+        let registrations = store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)?;
+        let times = key_times(&rows);
+        let (groups, unread) = super::observed::keyless(&rows, &times);
+        if !unread.is_empty() {
+            out.unread.insert(test.into(), unread);
+        }
         let mut direct: HashMap<(String, String), Vec<Row>> = HashMap::new();
         for row in store.query("registration_rows", Some(&which("registration_rows")), &[], None, None).map_err(Db::kit)? {
             let r = Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash"));
@@ -55,23 +65,37 @@ impl Database {
             out.by_test.entry(owner).or_default().insert(key, rows.into());
         }
         let gone = self.apply_links(store, test, sets, &mut out)?;
-        let mut latest: Option<(i64, Newest, Option<i64>)> = None;
-        for row in store.query("registrations", Some(&which("registrations")), &[], None, None).map_err(Db::kit)? {
+        let mut latest: Option<(RecordTime, Newest, Option<i64>)> = None;
+        let lost = super::observed::keyless_missing(&groups);
+        let mut records: Vec<_> = lost.iter().map(|key| (key.to_string(), None, Some(UNREADABLE_KEY.into()))).collect();
+        let mut cleared = HashSet::new();
+        for row in registrations {
             let pair = (text_of(&row, "test"), text_of(&row, "key"));
-            let missing = gone.contains(&pair);
+            let time = times.get(&pair.1).copied().flatten();
+            let reason = if unreadable_time(time, &row) {
+                Some(UNREADABLE_TIME)
+            } else {
+                gone.contains(&pair).then_some(UNREADABLE_INPUTS)
+            };
             let (owner, key) = pair;
+            if time.is_none() && reason.is_none() {
+                cleared.insert(key);
+                continue;
+            }
+            records.push((key.clone(), time, reason.map(String::from)));
+            let Some(time) = time else { continue };
+            let missing = reason.is_some() || lost.contains(key.as_str());
             let newest = if missing {
-                Newest::Unusable
+                Newest::Unusable(key)
             } else {
                 out.by_test.entry(owner).or_default().entry(key.clone()).or_default();
                 Newest::Usable(key)
             };
-            let time = int_of(&row, "time");
             match &mut latest {
                 Some((t, best, duration)) if time == *t => {
                     *duration = None;
-                    if missing {
-                        *best = Newest::Unusable;
+                    if missing && (best.usable().is_some() || newest.key() < best.key()) {
+                        *best = newest;
                     }
                 }
                 Some((t, ..)) if time < *t => {}
@@ -79,17 +103,18 @@ impl Database {
             }
         }
         Self::record_latest(&mut out, test, latest);
+        record_missing(&mut out, test, gone, records, &cleared);
         Ok(out)
     }
 
-    fn record_latest(out: &mut Registrations, test: &str, latest: Option<(i64, Newest, Option<i64>)>) {
+    fn record_latest(out: &mut Registrations, test: &str, latest: Option<(RecordTime, Newest, Option<i64>)>) {
         match latest {
             Some((_, newest, Some(duration))) => {
                 out.latest_key.insert(test.into(), newest);
                 out.duration_ms.insert(test.into(), duration);
             }
-            Some((_, Newest::Unusable, None)) => {
-                out.latest_key.insert(test.into(), Newest::Unusable);
+            Some((_, newest @ Newest::Unusable(_), None)) => {
+                out.latest_key.insert(test.into(), newest);
             }
             Some((_, Newest::Usable(_), None)) => {
                 out.by_test.remove(test);

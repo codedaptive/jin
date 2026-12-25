@@ -55,6 +55,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("skip error", normal, vec![pass, skipped], vec!["p"], vec![], vec!["s"], vec!["b", "c", "d"], vec![]),
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec!["b", "c", "d"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![], vec![]),
+        ("readable maximum tie", [1, i64::MAX, 3, 4, 5, i64::MAX], vec![error], vec![], vec![], vec![], vec![], vec![]),
         ("newest tie, held forgotten", tied, vec![error, forgotten], vec!["x"], vec![], vec!["x"], vec![], vec![]),
         ("newest result tie removes forgotten only", [1, 2, 3, 5, 5, 6], vec![forgotten, ("op", "a", "pass", false, Some((("cargo", "b"), 1))), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["x"], vec![], vec!["op", "pd"]),
         ("boundary tie", [1, 2, 3, 5, 5, 6], vec![pass], vec![], vec![], vec!["p"], vec!["a", "b", "c"], vec![]),
@@ -77,8 +78,8 @@ fn removes_only_expired_results_and_unused_codes() {
         (vec!["x"], ("newest tie, open forgotten", tied, vec![error, forgotten, other_forgotten], vec![], vec![], vec!["y"], vec![], vec![])),
         (vec!["x"], ("kept dispute, open forgotten", normal, vec![pass, fail, forgotten, other_forgotten], vec!["f"], vec![], vec!["y"], vec!["b", "c", "d"], vec![])),
     ]) {
-        let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times).collect();
-        let results: Vec<_> = rows.into_iter().zip(1..).map(|((id, key, outcome, forgotten, made), time)| StoredResult {
+        let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times.map(RecordTime::At)).collect();
+        let results: Vec<_> = rows.into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome, forgotten, made), time)| StoredResult {
             id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
             made: made.map(|((runner, root), first)| ((runner.into(), root.into()), first)), time,
         }).collect();
@@ -96,9 +97,9 @@ fn removes_only_expired_results_and_unused_codes() {
 #[test]
 fn skip_only_codes_keep_the_two_newest() {
     let codes: Vec<_> = ["a", "b", "c"].map(String::from)
-        .into_iter().zip(1..=3).collect();
+        .into_iter().zip((1..=3).map(RecordTime::At)).collect();
     let results: Vec<_> = [("s1", "a"), ("s2", "b"), ("s3", "c")]
-        .into_iter().zip(1..).map(|((id, key), time)| StoredResult {
+        .into_iter().zip((1..).map(RecordTime::At)).map(|((id, key), time)| StoredResult {
             id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time,
         }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
@@ -110,11 +111,11 @@ fn skip_only_codes_keep_the_two_newest() {
 #[test]
 fn skip_retention_keeps_two_results_and_discards_the_oldest_skip() {
     let codes: Vec<_> = ["a", "b", "c", "d", "e"].map(String::from)
-        .into_iter().zip(1..=5).collect();
+        .into_iter().zip((1..=5).map(RecordTime::At)).collect();
     let results: Vec<_> = [
         ("s0", "a", "skipped"), ("r1", "b", "pass"), ("r2", "c", "pass"),
         ("r3", "d", "pass"), ("s1", "e", "skipped"),
-    ].into_iter().zip(1..).map(|((id, key, outcome), time)| StoredResult {
+    ].into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome), time)| StoredResult {
         id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
     }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
