@@ -15,24 +15,31 @@ use crate::trace::linux::wait_event::WaitEvent;
 
 pub(crate) const IDLE: Duration = Duration::from_millis(1);
 
-pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) -> (Outcome, Option<Duration>) {
+pub(crate) fn watch_traced(
+    spec: &RunSpec,
+    tracer: &mut Tracer,
+    start: Instant,
+) -> (Outcome, Option<Duration>, Option<Instant>) {
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick::new(spec.hang_window);
     let mut next_tick = Duration::ZERO;
-    let stopped = loop {
+    let (stopped, seen) = loop {
         if tracer.root_end.is_some() {
-            break None;
+            break (None, Some(Instant::now()));
         }
         let step = tracer.step(WNOHANG);
+        if tracer.root_end.is_some() {
+            break (None, Some(Instant::now()));
+        }
         if step == Step::NoTracees {
-            break None;
+            break (None, None);
         }
         if start.elapsed() >= next_tick {
             let read_from = start.elapsed();
             let rows = read_process_table();
             let (cause, elapsed) = tick.sample(spec, &program, tracer.root as u32, rows, read_from, start);
             if cause.is_some() {
-                break cause;
+                break (cause, None);
             }
             next_tick = elapsed + spec.tick;
         }
@@ -55,5 +62,5 @@ pub(crate) fn watch_traced(spec: &RunSpec, tracer: &mut Tracer, start: Instant) 
     if ended_after_stop {
         crate::note_run_end();
     }
-    (outcome, cpu)
+    (outcome, cpu, seen)
 }

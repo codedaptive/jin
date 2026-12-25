@@ -50,7 +50,6 @@ impl Cargo<'_> {
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = self.workspace_env(workspace)?;
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
-        let seen = std::time::Instant::now();
         if trace.refused {
             return Err(cjin_runner::refused_by_stop("the Cargo build"));
         }
@@ -60,7 +59,7 @@ impl Cargo<'_> {
         if trace.over_limit {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
         }
-        if cjin_runner::past_bound(seen, cjin_runner::deadline()) {
+        if trace.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(cjin_runner::cut_text("the Cargo build"));
         }
         let unseen = !trace.unseen.is_empty();

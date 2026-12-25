@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 pub(crate) fn place_listed(
     ting: Option<&dyn Ting>, runner_name: &str, root: &str, targets: &[Target], ours: &[(&str, &Target)],
-    placed: &Mutex<Placed>,
+    placed: &Mutex<Placed>, left_out: &dyn Fn(&str) -> bool,
 ) -> (Vec<String>, BTreeMap<String, Vec<String>>, Option<TingError>) {
     let mut found = BTreeMap::new();
     let failed = ting.and_then(|ting| {
@@ -18,10 +18,12 @@ pub(crate) fn place_listed(
             }
             match crate::once::once(placed, (target.folder.clone(), names.clone()), || {
                 ting.declared_all(&names.into_iter().collect::<Vec<_>>(), &target.folder, cjin_runner::ting_ask_end())
+                    .and_then(|answer| cjin_runner::ting_failed_name(&answer).map_or(Ok(answer), Err))
             }) {
                 Ok(answer) => {
                     found.insert(target.name.as_str(), answer);
                 }
+                Err(error) if cjin_runner::ting_passed_over(&error, left_out) => continue,
                 Err(error) => return Some(error),
             }
         }
@@ -32,8 +34,8 @@ pub(crate) fn place_listed(
     let in_scope = |path: &str| path_within(root, path) || path_within(path, root);
     for &(id, target) in ours {
         let name = owner_and_name(&target.module, id).map(|(_, name)| name).unwrap_or_default();
-        let declared: Vec<Declaration> = found.get(target.name.as_str()).and_then(|f| f.get(&name)).into_iter().flatten()
-            .filter(|d| target.declares(&d.path)).cloned().collect();
+        let declared: Vec<Declaration> = found.get(target.name.as_str()).and_then(|f| f.get(&name)).and_then(|r| r.as_ref().ok())
+            .into_iter().flatten().filter(|d| target.declares(&d.path)).cloned().collect();
         match place_among(&declared, &target.module, id, &target.folder) {
             Ok(file) if in_scope(&file) => tests.push(format!("{runner_name}:{file}::{id}")),
             Err(_) if in_scope(&target.folder) => {

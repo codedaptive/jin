@@ -3,7 +3,7 @@ use cjin_tracer::{Traced, Tracer};
 use cjin_tracer_procio::Procio;
 use std::path::Path;
 use std::ffi::OsStr;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn check(tracer: &dyn Tracer, dir: &Path, input: &str, expected: &str) -> Traced {
     let path = dir.join(input);
@@ -32,7 +32,11 @@ fn returns_exit_output_and_opened_path() {
         ..Default::default()
     };
     check(&tracer_fake::Fake::new([result]), &dir, "input", "value");
-    check(&Procio, &dir, "input", "value");
+    let before = Instant::now();
+    let real = check(&Procio, &dir, "input", "value");
+    let after = Instant::now();
+    let seen = real.seen.expect("the root exit was not seen");
+    assert!((before..=after).contains(&seen));
 }
 
 #[test]

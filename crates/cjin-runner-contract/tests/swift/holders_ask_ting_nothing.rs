@@ -9,14 +9,14 @@ struct NoTing;
 
 impl Ting for NoTing {
     fn ready(&self) -> Result<(), NotReady> { panic!("Ting was asked") }
-    fn check_fresh(&self, _: &std::collections::BTreeSet<String>) -> Result<(), TingError> { panic!("Ting was asked") }
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> { panic!("Ting was asked") }
+    fn check_fresh(&self, _: std::time::Instant, _: &std::collections::BTreeSet<String>) -> Result<(), TingError> { panic!("Ting was asked") }
+    fn test_files(&self, _: &std::collections::BTreeSet<String>) -> Result<Vec<TestFile>, TingError> { panic!("Ting was asked") }
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { panic!("Ting was asked") }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { panic!("Ting was asked") }
     fn dependents(&self, _: &[String], _: &[String]) -> Result<Reach, TingError> { panic!("Ting was asked") }
-    fn declared(&self, _: &str) -> Result<Vec<Declaration>, TingError> { panic!("Ting was asked") }
-    fn declared_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> { panic!("Ting was asked") }
-    fn mentioned_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> { panic!("Ting was asked") }
+    fn declared(&self, _: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> { panic!("Ting was asked") }
+    fn declared_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> { panic!("Ting was asked") }
+    fn mentioned_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<String>, NotReady>>, TingError> { panic!("Ting was asked") }
 }
 
 fn described(sources: &str) -> String {

@@ -2,7 +2,7 @@
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 mod protected_program;
 #[cfg(test)]
@@ -44,6 +44,7 @@ pub struct Traced {
     pub quiet: bool,
     pub output: String,
     pub wall: Duration,
+    pub seen: Option<Instant>,
     pub created: BTreeSet<PathBuf>,
     pub writes: BTreeSet<PathBuf>,
     pub reads: BTreeSet<PathBuf>,
