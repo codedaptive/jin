@@ -1,5 +1,6 @@
 use super::feedback_id::feedback_id;
 use super::predicates::{keys, new_id_since, values};
+use super::upsert_stamped::upsert_stamped;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{Db, DbError};
 use cjin_store::{now_ms, Finding};
@@ -18,7 +19,10 @@ pub(super) fn upsert_findings(store: &dyn RowStore, findings: &[Finding]) -> Res
             &[("id", &id), ("kind", kind), ("test", test), ("files", &files), ("message", message)],
             &[("time", now_ms())],
         );
-        store.upsert("findings", row, &key).map_err(Db::kit)?;
+        match finding {
+            Finding::Feedback { .. } => { upsert_stamped(store, "findings", row, &key, "time")?; }
+            Finding::Event { .. } => { store.upsert("findings", row, &key).map_err(Db::kit)?; }
+        }
     }
     Ok(())
 }
