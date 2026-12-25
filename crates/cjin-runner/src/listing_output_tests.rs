@@ -21,6 +21,7 @@ fn listing_output_tags_a_failure_and_leaves_a_stop_untagged() {
             stderr: stderr.to_owned(),
             limit: Duration::from_secs(5),
             bounded,
+            cut: false,
             held: false,
             stop: stopped.then_some(crate::StopKind::Ended),
         };

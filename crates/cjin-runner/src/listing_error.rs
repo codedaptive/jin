@@ -5,4 +5,3 @@ pub enum ListingError {
 }
 
 mod from_string;
-mod stopped;

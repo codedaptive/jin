@@ -5,7 +5,7 @@ use std::time::Duration;
 #[test]
 fn distinguishes_build_and_listing_bounds_from_other_stops() {
     let ended = |bounded| Ended {
-        status: None, bounded, stdout: String::new(), stderr: String::new(),
+        status: None, bounded, cut: false, stdout: String::new(), stderr: String::new(),
         limit: Duration::from_secs(5), held: false, stop: None,
     }.output("x", "build-timeout").unwrap_err();
     let rows = [

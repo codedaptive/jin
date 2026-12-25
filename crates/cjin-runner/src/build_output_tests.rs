@@ -19,6 +19,7 @@ fn build_output_classifies_the_process_outcome() {
             stderr: String::new(),
             limit: Duration::from_secs(5),
             bounded,
+            cut: false,
             held: false,
             stop: stopped.then_some(crate::StopKind::Ended),
         };
