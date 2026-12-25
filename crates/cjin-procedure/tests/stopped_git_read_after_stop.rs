@@ -25,12 +25,12 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
     let mut tracked = failing("files", STOPPED);
     tracked.sparse = vec!["b/src.py".into()];
     let rows = [
-        ("scope file_states", failing("file_states", STOPPED), "zut", STOPPED),
-        ("scope file_states_at", failing("file_states_at", STOPPED), "zut", STOPPED),
-        ("scope left_out_files", failing("left_out_files", STOPPED), "zut", STOPPED),
-        ("tracked_files", tracked, "zut", STOPPED),
-        ("declaration_edits", edited, "zut", STOPPED),
-        ("declared_levels", level_move, "zit", STOPPED),
+        ("scope file_states", failing("file_states", STOPPED), "zut", false),
+        ("scope file_states_at", failing("file_states_at", STOPPED), "zut", false),
+        ("scope left_out_files", failing("left_out_files", STOPPED), "zut", true),
+        ("tracked_files", tracked, "zut", true),
+        ("declaration_edits", edited, "zut", false),
+        ("declared_levels", level_move, "zit", false),
     ];
     let mut wrong = Vec::new();
     for (site, error, fault, exit) in [
@@ -62,11 +62,21 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
         }
     }
     cjin_runner::request_stop();
-    for (site, repo, level, expected) in rows {
+    for (site, repo, level, told_ending) in rows {
         let (report, proved) = repo.prove(level, None, false, false);
-        let error = proved.err();
-        if error.as_deref() != Some(expected) {
-            wrong.push(format!("{site}: {error:?}; {}", report.text()));
+        let text = report.text();
+        let matches = if told_ending {
+            proved.is_ok() && report.exit == 5
+                && report.stop_kind == Some(cjin_report::StopKind::Told)
+                && report.refusal.is_none()
+                && text.matches("Jin was told to stop; 1 run ended.").count() == 1
+                && text.matches(STOPPED).count() == 1
+                && !text.contains("tool fault:")
+        } else {
+            proved.as_ref().err().map(String::as_str) == Some(STOPPED)
+        };
+        if !matches {
+            wrong.push(format!("{site}: {proved:?}; exit {}; {text}", report.exit));
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
