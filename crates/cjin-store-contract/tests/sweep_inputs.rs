@@ -22,7 +22,7 @@ fn pruning_removes_dead_group_link_sharing_a_kept_result_set() {
     };
     both(check);
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     check(&store);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let count: i64 = sql.query_row(
@@ -35,7 +35,7 @@ fn pruning_removes_dead_group_link_sharing_a_kept_result_set() {
 #[test]
 fn built_from_ignores_legacy_rows_shadowed_by_group_link_database_only_as_memory_keeps_no_legacy_groups() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let rows = [Row::new(GROUP, "g", "v")];
     let members = [Row::new(WT, "member", "m")];
     store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();

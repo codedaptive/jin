@@ -40,7 +40,7 @@ fn call_record_opens_only_for_a_changed_row_or_a_hold() {
             let result = std::panic::catch_unwind(|| {
                 let dir = tempfile::tempdir().unwrap();
                 let memory = store_memory::Memory::default();
-                let database = open_store(dir.path(), "proof", Write).unwrap();
+                let database = open_store(dir.path(), "proof", "proof", Write).unwrap();
                 let store: &dyn Store = if backend == "memory" { &memory } else { &database };
                 let id = if matches!(case, "hold answer" | "forget") {
                     store.save_run(&run("k", "pass", &[])).unwrap()
