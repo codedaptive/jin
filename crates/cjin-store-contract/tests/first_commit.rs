@@ -96,6 +96,37 @@ fn version_sixteen_read_only_refuses_another_repository() {
 }
 
 #[test]
+fn newer_schema_refuses_another_repository_without_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), SHORT, A, Write).unwrap());
+    let path = store_path(dir.path(), SHORT);
+    let sql = Connection::open(&path).unwrap();
+    assert_eq!(sql.execute("UPDATE _storagekit_migrations SET version=18 WHERE kit_id='ccjin'", []).unwrap(), 1);
+    drop(sql);
+    let mut failed = Vec::new();
+    for (label, mode) in [("write", Write), ("read-only", ReadOnly)] {
+        let result = std::panic::catch_unwind(|| {
+            let before = files_in(dir.path());
+            let error = match open_store(dir.path(), SHORT, B, mode) {
+                Err(error) => error,
+                Ok(_) => panic!("{label} accepted another repository"),
+            };
+            assert_stored_files_unchanged(&before, &files_in(dir.path()), label);
+            assert_eq!(error, OpenError::NotThisRepository {
+                path: path.clone(), recorded: A.into(), asked: B.into(),
+            }, "{label}");
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    let error = match open_store(dir.path(), SHORT, A, ReadOnly) {
+        Err(error) => error,
+        Ok(_) => panic!("read-only accepted a newer schema"),
+    };
+    assert_eq!(error, OpenError::Newer { path, found: 18, ours: 17 });
+    assert!(failed.is_empty(), "mismatched repository cases failed: {failed:?}");
+}
+
+#[test]
 fn first_write_adopts_an_idless_store() {
     let memory = Memory::default().open_as(SHORT, C).unwrap();
     let dir = tempfile::tempdir().unwrap();
