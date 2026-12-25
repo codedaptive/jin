@@ -141,3 +141,40 @@ fn listed_picks_still_run_beside_an_unlistable_root() {
     assert_eq!(report.exit, 1, "{}", report.text());
     assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
 }
+
+#[test]
+fn a_fatal_fault_listing_still_runs_the_listed_roots() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.broken.push("4:py:a".into());
+    repo.edit("a/src.py", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(result.is_ok(), "{result:?}; {}", report.text());
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
+    assert!(report.refusal.as_deref().is_some_and(|refusal| refusal.contains("listing-timeout")), "{}", report.text());
+    assert_ne!(report.exit, 0, "{}", report.text());
+}
+
+#[test]
+fn a_gone_test_under_a_failed_build_still_runs_the_listed_roots() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.broken.push("1:py:a".into());
+    let test = stand_ins::id("a/test_old.py");
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
+    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
+    cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+        output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
+    let error = result.err().unwrap_or_default();
+    assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "{error}");
+}
