@@ -36,18 +36,17 @@ fn build_failure_precedes_failed_save_stop() {
 
 struct Fixture {
     repo: tempfile::TempDir,
-    state: tempfile::TempDir,
+    state: scratch_procs::StateTemp,
     store: PathBuf,
 }
 
 impl Fixture {
     fn new() -> Self {
         let repo = tempfile::tempdir().unwrap();
-        let state = tempfile::tempdir().unwrap();
+        let state = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
         let top = repo.path();
         fs::create_dir_all(top.join("z")).unwrap();
         fs::create_dir(state.path().join("home")).unwrap();
-        fs::create_dir(state.path().join("ting")).unwrap();
         let pytest = std::env::var_os("PATH").and_then(|path| {
             std::env::split_paths(&path).map(|dir| dir.join("pytest")).find(|file| file.is_file())
         });
@@ -95,7 +94,7 @@ esac
         Command::new(env!("CARGO_BIN_EXE_cjin"))
             .current_dir(self.repo.path()).env_remove("CJIN_CONFIG")
             .env("CJIN_STATE_DIR", self.state.path()).env("HOME", self.state.path().join("home"))
-            .env("CCTING_STATE_DIR", self.state.path().join("ting"))
+            .env("CCTING_STATE_DIR", self.state.path().join("ting")).env("CCTING_DAEMON_RETRY_MS", "0")
             .env("CJIN_CCTING", self.state.path().join("ccting"))
             .args(["prove", "--level", "zut"]).args(args).output().unwrap()
     }
@@ -156,7 +155,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     let out = Command::new(env!("CARGO_BIN_EXE_cjin"))
         .current_dir(f.repo.path()).env_remove("CJIN_CONFIG")
         .env("CJIN_STATE_DIR", f.state.path()).env("HOME", f.state.path().join("home"))
-        .env("CCTING_STATE_DIR", f.state.path().join("ting"))
+        .env("CCTING_STATE_DIR", f.state.path().join("ting")).env("CCTING_DAEMON_RETRY_MS", "0")
         .env("CJIN_CCTING", f.state.path().join("ccting"))
         .args(["forget", test, "--because", "x"]).output().unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);

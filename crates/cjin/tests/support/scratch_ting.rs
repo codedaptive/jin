@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 pub struct ScratchTing {
-    dir: tempfile::TempDir,
+    dir: scratch_procs::StateTemp,
 }
 
 impl ScratchTing {
@@ -20,14 +20,14 @@ impl ScratchTing {
     }
 
     fn with_script(marking: bool) -> Self {
-        let scratch = Self { dir: tempfile::tempdir().unwrap() };
-        for folder in ["home", "ting", "jin", "bin"] {
+        let scratch = Self { dir: scratch_procs::StateTemp::new(tempfile::tempdir().unwrap()) };
+        for folder in ["home", "jin", "bin"] {
             fs::create_dir(scratch.dir.path().join(folder)).unwrap();
         }
         let root = scratch.dir.path().to_str().unwrap().replace('\'', "'\\''");
         let real = std::env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into()).replace('\'', "'\\''");
         fs::write(scratch.wrapper(), format!(
-            "#!/bin/sh\nHOME='{root}/home' CCTING_STATE_DIR='{root}/ting' exec '{real}' \"$@\"\n"
+            "#!/bin/sh\nHOME='{root}/home' CCTING_STATE_DIR='{root}/ting' CCTING_DAEMON_RETRY_MS=0 exec '{real}' \"$@\"\n"
         )).unwrap();
         #[cfg(unix)]
         fs::set_permissions(scratch.wrapper(), fs::Permissions::from_mode(0o755)).unwrap();
@@ -70,7 +70,7 @@ impl ScratchTing {
         let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
         command.env("CJIN_CCTING", self.wrapper()).env("CJIN_STATE_DIR", self.dir.path().join("jin")).env_remove("CJIN_CONFIG");
         keep_toolchains(&mut command);
-        command.env("HOME", self.dir.path().join("home"));
+        command.env("HOME", self.dir.path().join("home")).env("CCTING_DAEMON_RETRY_MS", "0");
         command
     }
 }
@@ -94,6 +94,6 @@ fn keep_toolchains(command: &mut Command) {
 
 impl Drop for ScratchTing {
     fn drop(&mut self) {
-        let _ = self.ting().args(["daemon", "--stop"]).output();
+        scratch_procs::stop_daemon(|| self.ting(), &self.dir.state_dir());
     }
 }

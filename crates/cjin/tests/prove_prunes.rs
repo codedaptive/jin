@@ -13,7 +13,7 @@ use std::{fs, os::unix::fs::PermissionsExt, process::Command, time::Duration};
 fn a_saving_prove_keeps_only_the_two_newest_codes() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    let state = tempfile::tempdir().unwrap();
+    let state = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
     let ting = ScratchTing::new();
     fs::create_dir(top.join("z")).unwrap();
     fs::write(top.join("jin.toml"), "levels = ['zut', 'zit', 'rit']\n[[runner]]\nname = 'py'\nkind = 'pytest'\nroots = ['z']\n[[zone]]\nname = 'z'\npaths = ['z']\n").unwrap();
@@ -48,7 +48,7 @@ esac
     drop(store);
 
     let prove = |args: &[&str]| ting.cjin().current_dir(top).env("CJIN_CCTING", &fake).env("CJIN_STATE_DIR", state.path())
-        .env("CCTING_STATE_DIR", state.path().join("ting"))
+        .env("CCTING_STATE_DIR", state.path().join("ting")).env("CCTING_DAEMON_RETRY_MS", "0")
         .args(["prove", "--level", "zut"]).args(args).arg("--json").output().unwrap();
     let plan = prove(&["--plan"]);
     assert_eq!(plan.status.code(), Some(0), "{plan:?}");

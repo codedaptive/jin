@@ -10,9 +10,8 @@ fn write_context_leaves_no_homebrew_links_in_tools() {
     assert!(Path::new("/opt/homebrew/bin/bash").is_file(), "Homebrew bash is required for this test");
     let repo = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
-    let env = tempfile::tempdir().unwrap();
+    let env = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
     std::fs::create_dir(env.path().join("home")).unwrap();
-    std::fs::create_dir(env.path().join("ting")).unwrap();
     std::fs::create_dir(repo.path().join("z")).unwrap();
     std::fs::write(repo.path().join("jin.toml"),
         "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = \"python3\"\nroots = [\"z\"]\n\n[[zone]]\nname = \"z\"\npaths = [\"z\"]\n").unwrap();
@@ -32,6 +31,7 @@ fn write_context_leaves_no_homebrew_links_in_tools() {
             .env("CJIN_STATE_DIR", state.path())
             .env("HOME", env.path().join("home"))
             .env("CCTING_STATE_DIR", env.path().join("ting"))
+            .env("CCTING_DAEMON_RETRY_MS", "0")
             .args(["forget", "some_test", "--because", "reason"])
             .output().unwrap()
     };
