@@ -17,6 +17,13 @@ pub(super) fn edited(
     if lost {
         return Some(LOST.into());
     }
+    let own = |name: &str| {
+        let rewrites = rewrites?;
+        let record = rewrites.locks.get(name)?;
+        let mode = (rewrites.stamp)(&ctx.evaluator.top().join(name)).map(|written| written.mode);
+        crate::own_write_unchanged(record, started, &ctx.evaluator.now(WT, name).hash, mode)
+    };
+    events.retain(|name| own(name).is_none());
     let mut parents: BTreeSet<_> = outputs.iter().map(|name| parent(name).to_owned()).collect();
     for path in run.created.iter().chain(&run.writes) {
         if let Ok(rel) = path.strip_prefix(ctx.evaluator.top()) {
@@ -44,6 +51,11 @@ pub(super) fn edited(
                 return None;
             }
             WT | STAT | LIST => {
+                if row.kind != LIST {
+                    if let Some(same) = own(&row.name) {
+                        return (!same).then(|| row.name.clone());
+                    }
+                }
                 if row.kind == WT && unchanged_rewrite(ctx, rewrites, row, run, started) {
                     return None;
                 }

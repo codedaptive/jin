@@ -15,6 +15,7 @@ pub(crate) struct Source {
     untracked: Vec<String>,
     reads: Vec<Row>,
     env: BTreeMap<String, String>,
+    files: BTreeMap<String, String>,
     changed: BTreeSet<String>,
 }
 
@@ -26,6 +27,7 @@ impl RowSource for Source {
     fn now(&self, kind: &str, name: &str) -> Row {
         let hash = match kind {
             cjin_rows::ENV => self.env.get(name).map_or("fixed", String::as_str),
+            WT => self.files.get(name).map_or("fixed", String::as_str),
             _ => "fixed",
         };
         Row::new(kind, name, hash)
@@ -240,6 +242,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
                         _ => [(NAME.to_owned(), record.mode)].into(),
                     },
                     made: if made { [(path, record)].into() } else { BTreeMap::new() },
+                    locks: BTreeMap::new(),
                     stamp: Box::new(move |_| current),
                 }),
             };
@@ -252,6 +255,56 @@ fn execute_accepts_only_unchanged_build_rewrites() {
                 },
                 Ok(_) => panic!("{label}: expected refusal"),
                 Err(refused) => panic!("{label}: {:?}", refused.error),
+            }
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn execute_dates_an_own_lock_by_its_record() {
+    const LOCK: &str = "Cargo.lock";
+    let top = Path::new(if cfg!(windows) { "C:\\repo" } else { "/repo" });
+    let at = |secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+    let mut failed = Vec::new();
+    for (label, hash, mode, changed, ended, accepted) in [
+        ("same bytes and mode", "lockbytes", 0o644, 4, 5, true),
+        ("same bytes and mode, change time moved", "lockbytes", 0o644, 14, 5, true),
+        ("other bytes", "otherbytes", 0o644, 4, 5, false),
+        ("other mode", "lockbytes", 0o600, 4, 5, false),
+        ("call ended after the start", "lockbytes", 0o644, 4, 12, false),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let source = Source {
+                top: top.into(), reads: vec![Row::new(WT, LOCK, hash)], files: [(LOCK.to_owned(), hash.to_owned())].into(),
+                changed: [LOCK.to_owned()].into(), ..Default::default()
+            };
+            let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
+            let events = |_| ([LOCK.to_owned()].into(), false);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+                state: top, tracer: &tracer, tools: None, events: Some(&events),
+            };
+            let case = TestCase {
+                id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+            };
+            let current = crate::Written { changed: at(changed), identity: (1, 7), size: 9, mode };
+            let command = Command {
+                program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+                graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+                rewrites: Some(crate::Rewrites {
+                    before: cjin_rows::BeforeRun::new(&[], at(5)), modes: BTreeMap::new(), made: BTreeMap::new(),
+                    locks: [(LOCK.to_owned(), crate::OwnWrite { hash: "lockbytes".into(), mode: 0o644, ended: at(ended) })].into(),
+                    stamp: Box::new(move |_| Some(current)),
+                }),
+            };
+            match execute(&ctx, &case, at(10), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
+                Ok(_) => assert!(accepted, "{label}: expected refusal"),
+                Err(refused) => match refused.error {
+                    RunError::Pending { message, .. } => assert!(!accepted && message.contains(LOCK), "{label}: {message}"),
+                    error => panic!("{label}: {error:?}"),
+                },
             }
         });
         if result.is_err() { failed.push(label); }
