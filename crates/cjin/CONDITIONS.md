@@ -2,7 +2,7 @@
 
 Program. The binary exports no Rust API. `prove --level` runs the one procedure (`cjin-procedure`) over this
 repository's store, Ting (`ccting`), git and runners; `proven --level` is its step 1 alone. The executable tests check
-the CLI's flags and tool faults (exit 4, ending with `tool fault: <reason>; slower path: <...>`); the procedure's rules are tested in `cjin-procedure` and end to end in `cjin-acceptance`.
+the CLI's flags and tool faults (exit 4; on standard error the last line is `cjin: tool fault: <reason>; slower path: <...>`, and the lines above it print bare, SPEC 13.1); the procedure's rules are tested in `cjin-procedure` and end to end in `cjin-acceptance`. Every tool fault a call met is appended, one JSON line each, to `~/.local/state/code-chi/tool-faults.log` (`HOME`, or `USERPROFILE` on Windows): `time` (UTC), `tool`, `version`, `reason`, `folder` and `minutes_lost`, each line at most 2048 bytes (SPEC 13.5).
 
 | Public operation | Condition | Test |
 |---|---|---|
@@ -28,7 +28,8 @@ the CLI's flags and tool faults (exit 4, ending with `tool fault: <reason>; slow
 | `cjin prove, proven --zone` | A zone `jin.toml` does not declare exits 4 (`usage`). | `an_undeclared_zone_is_a_usage_fault` |
 | `cjin forget` | Judges every registration of the test that matches the tree together, reading only that test's history; clears an error or a dispute, keeps a pass or a plain failure and exits 3. | `forget::forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute` |
 | `cjin forget` | A failed write keeps the observations and reports `store-not-ready`, exit 4 (SPEC 9.27). | `store_not_ready::failed_forget_write_leaves_observations_unchanged` |
-| every cjin verb | A program left holding its output open after it exited is said once, on standard error, after the verb (SPEC 10.12). | `held_open_said_says_the_held_line_once` |
+| every cjin verb | A program left holding its output open after it exited is said once, bare, on standard error, before the stop line, any earlier fault, the default-base line and the `cjin:` fault line (SPEC 10.12, 13.1, 13.2). | `held_open_said_says_the_held_line_once`, `command_ending_formats_each_exit` |
+| every cjin verb | Each tool fault a call met is appended to the tool fault log as one JSON line (SPEC 13.5). | `tool_fault_log::tool_faults_are_logged_for_the_whole_call` |
 
 ## J4 crate map
 
