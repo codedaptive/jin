@@ -1,54 +1,88 @@
 // codechi:test zut
+use super::super::predicates::{eq, keys, values};
 use super::*;
-use ccsrv_db::persistence_kit::{Column, RowKey, StorageError, TypedValue};
+use ccsrv_db::persistence_kit::{RowKey, StorageError};
+use std::sync::Mutex;
 
-struct Rows(Option<usize>);
+struct Rows {
+    rows: Mutex<Vec<Values>>,
+    refuse: bool,
+}
+
+fn matches(row: &Values, which: &StoragePredicate) -> bool {
+    match which {
+        StoragePredicate::And(all) => all.iter().all(|one| matches(row, one)),
+        StoragePredicate::Eq(column, value) => row.get(&column.name) == Some(value),
+        other => panic!("the stand-in does not take {other:?}"),
+    }
+}
 
 impl Rows {
-    fn rows(&self) -> StorageResult<usize> {
-        self.0.ok_or(StorageError::BackendError { underlying: "refused".into() })
-    }
-
-    fn row(&self) -> StorageResult<RowHandle> {
-        self.rows().map(|_| RowHandle::new("t", RowKey::nil()))
+    fn write<T>(&self, change: impl FnOnce(&mut Vec<Values>) -> T) -> StorageResult<T> {
+        if self.refuse {
+            return Err(StorageError::BackendError { underlying: "refused".into() });
+        }
+        Ok(change(&mut self.rows.lock().unwrap()))
     }
 }
 
 impl RowStore for Rows {
-    fn insert(&self, _: &str, _: Values) -> StorageResult<RowHandle> { self.row() }
-    fn upsert(&self, _: &str, _: Values, _: &[String]) -> StorageResult<RowHandle> { self.row() }
-    fn update(&self, _: &str, _: Values, _: &StoragePredicate) -> StorageResult<usize> { self.rows() }
-    fn delete(&self, _: &str, _: &StoragePredicate) -> StorageResult<usize> { self.rows() }
-    fn count(&self, _: &str, _: Option<&StoragePredicate>) -> StorageResult<usize> { self.rows() }
+    fn insert(&self, _: &str, row: Values) -> StorageResult<RowHandle> {
+        self.write(|rows| rows.push(row)).map(|_| RowHandle::new("t", RowKey::nil()))
+    }
+    fn upsert(&self, _: &str, row: Values, keys: &[String]) -> StorageResult<RowHandle> {
+        self.write(|rows| {
+            rows.retain(|old| keys.is_empty() || keys.iter().any(|key| old.get(key) != row.get(key)));
+            rows.push(row);
+        }).map(|_| RowHandle::new("t", RowKey::nil()))
+    }
+    fn update(&self, _: &str, new: Values, which: &StoragePredicate) -> StorageResult<usize> {
+        self.write(|rows| {
+            rows.iter_mut().filter(|row| matches(row, which)).map(|row| row.extend(new.clone())).count()
+        })
+    }
+    fn delete(&self, _: &str, which: &StoragePredicate) -> StorageResult<usize> {
+        self.write(|rows| rows.extract_if(.., |row| matches(row, which)).count())
+    }
+    fn count(&self, table: &str, which: Option<&StoragePredicate>) -> StorageResult<usize> {
+        self.query(table, which, &[], None, None).map(|rows| rows.len())
+    }
     fn query(
-        &self, _: &str, _: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
+        &self, _: &str, which: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
     ) -> StorageResult<Vec<StorageRow>> {
-        self.rows().map(|_| vec![])
+        let rows = self.rows.lock().unwrap();
+        Ok(rows.iter().filter(|row| which.is_none_or(|w| matches(row, w))).cloned().map(StorageRow::new).collect())
     }
 }
 
-type Op = fn(&dyn RowStore, &StoragePredicate) -> bool;
+fn row(id: &str, note: &str) -> Values {
+    values(&[("kind", "k"), ("id", id), ("note", note)], &[])
+}
 
 #[test]
 fn counts_only_the_rows_a_successful_write_changed() {
-    let which = StoragePredicate::Eq(Column::new("t", "id"), TypedValue::Int(1));
-    let ops: [(&str, Op, usize, usize); 9] = [
-        ("insert", |s, _| s.insert("t", Values::new()).is_ok(), 1, 1),
-        ("upsert", |s, _| s.upsert("t", Values::new(), &[]).is_ok(), 1, 1),
-        ("insert_sync", |s, _| s.insert_sync("t", Values::new()).is_ok(), 1, 1),
-        ("upsert_sync", |s, _| s.upsert_sync("t", Values::new(), &[]).is_ok(), 1, 1),
-        ("update", |s, w| s.update("t", Values::new(), w).is_ok(), 0, 3),
-        ("delete", |s, w| s.delete("t", w).is_ok(), 0, 3),
-        ("delete_sync", |s, w| s.delete_sync("t", w).is_ok(), 0, 3),
-        ("count", |s, w| s.count("t", Some(w)).is_ok(), 0, 0),
-        ("query", |s, w| s.query("t", Some(w), &[], None, None).is_ok(), 0, 0),
+    type Op = fn(&dyn RowStore) -> bool;
+    let ops: [(&str, Op, usize); 13] = [
+        ("insert", |s| s.insert("t", row("4", "a")).is_ok(), 1),
+        ("insert_sync", |s| s.insert_sync("t", row("4", "a")).is_ok(), 1),
+        ("upsert absent key", |s| s.upsert("t", row("4", "a"), &keys(&["kind", "id"])).is_ok(), 1),
+        ("upsert identical row", |s| s.upsert("t", row("1", "a"), &keys(&["kind", "id"])).is_ok(), 0),
+        ("upsert one differing column", |s| s.upsert("t", row("1", "b"), &keys(&["kind", "id"])).is_ok(), 1),
+        ("upsert without keys", |s| s.upsert("t", row("1", "a"), &[]).is_ok(), 1),
+        ("upsert_sync identical row", |s| s.upsert_sync("t", row("1", "a"), &keys(&["kind", "id"])).is_ok(), 0),
+        ("upsert_sync one differing column", |s| s.upsert_sync("t", row("1", "b"), &keys(&["kind", "id"])).is_ok(), 1),
+        ("update one of three", |s| s.update("t", values(&[("note", "a")], &[]), &eq("t", "kind", "k")).is_ok(), 1),
+        ("update identical", |s| s.update("t", values(&[("note", "a")], &[]), &eq("t", "id", "1")).is_ok(), 0),
+        ("update no match", |s| s.update("t", values(&[("note", "a")], &[]), &eq("t", "id", "9")).is_ok(), 0),
+        ("delete", |s| s.delete("t", &eq("t", "kind", "k")).is_ok(), 3),
+        ("delete_sync", |s| s.delete_sync("t", &eq("t", "note", "a")).is_ok(), 2),
     ];
-    for (name, op, matching_none, matching_three) in ops {
-        for (matched, expected) in [(None, 0), (Some(0), matching_none), (Some(3), matching_three)] {
-            let rows = Rows(matched);
+    for (name, op, expected) in ops {
+        for (refuse, expected) in [(false, expected), (true, 0)] {
+            let rows = Rows { rows: Mutex::new(vec![row("1", "a"), row("2", "a"), row("3", "b")]), refuse };
             let counting = CountingStore { store: &rows, changed: AtomicUsize::new(0) };
-            assert_eq!(op(&counting, &which), matched.is_some(), "{name} {matched:?}");
-            assert_eq!(counting.changed.into_inner(), expected, "{name} {matched:?}");
+            assert_eq!(op(&counting), !refuse, "{name}, refused: {refuse}");
+            assert_eq!(counting.changed.into_inner(), expected, "{name}, refused: {refuse}");
         }
     }
 }

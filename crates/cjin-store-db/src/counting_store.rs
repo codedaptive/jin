@@ -1,5 +1,7 @@
 use super::predicates::Values;
-use ccsrv_db::persistence_kit::{OrderClause, RowHandle, RowStore, StoragePredicate, StorageResult, StorageRow};
+use ccsrv_db::persistence_kit::{
+    Column, OrderClause, RowHandle, RowStore, StoragePredicate, StorageResult, StorageRow,
+};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(super) struct CountingStore<'a> {
@@ -7,43 +9,59 @@ pub(super) struct CountingStore<'a> {
     pub(super) changed: AtomicUsize,
 }
 
-impl CountingStore<'_> {
-    fn one(&self, saved: StorageResult<RowHandle>) -> StorageResult<RowHandle> {
-        saved.inspect(|_| { self.changed.fetch_add(1, Ordering::Relaxed); })
-    }
+fn counted<T>(changed: &AtomicUsize, saved: StorageResult<T>, rows: impl FnOnce(&T) -> usize) -> StorageResult<T> {
+    saved.inspect(|out| { changed.fetch_add(rows(out), Ordering::Relaxed); })
+}
 
-    fn rows(&self, changed: StorageResult<usize>) -> StorageResult<usize> {
-        changed.inspect(|rows| { self.changed.fetch_add(*rows, Ordering::Relaxed); })
-    }
+fn stored(store: &dyn RowStore, table: &str, values: &Values, which: &StoragePredicate) -> StorageResult<Vec<StorageRow>> {
+    let columns: Vec<&str> = values.keys().map(String::as_str).collect();
+    store.query_projected(table, &columns, Some(which), &[], None, None)
+}
+
+fn holds(row: &StorageRow, values: &Values) -> bool {
+    values.iter().all(|(column, value)| row.get(column) == Some(value))
+}
+
+fn upsert_changes(store: &dyn RowStore, table: &str, values: &Values, keys: &[String]) -> StorageResult<usize> {
+    let key = |name: &String| Some(StoragePredicate::Eq(Column::new(table, name), values.get(name)?.clone()));
+    let Some(which) = keys.iter().map(key).collect::<Option<Vec<_>>>().filter(|which| !which.is_empty()) else {
+        return Ok(1);
+    };
+    let rows = stored(store, table, values, &StoragePredicate::And(which))?;
+    Ok(usize::from(!rows.first().is_some_and(|row| holds(row, values))))
 }
 
 impl RowStore for CountingStore<'_> {
     fn insert(&self, table: &str, values: Values) -> StorageResult<RowHandle> {
-        self.one(self.store.insert(table, values))
+        counted(&self.changed, self.store.insert(table, values), |_| 1)
     }
 
     fn upsert(&self, table: &str, values: Values, keys: &[String]) -> StorageResult<RowHandle> {
-        self.one(self.store.upsert(table, values, keys))
+        let changes = upsert_changes(self.store, table, &values, keys)?;
+        counted(&self.changed, self.store.upsert(table, values, keys), |_| changes)
     }
 
     fn update(&self, table: &str, values: Values, predicate: &StoragePredicate) -> StorageResult<usize> {
-        self.rows(self.store.update(table, values, predicate))
+        let rows = stored(self.store, table, &values, predicate)?;
+        let changes = rows.iter().filter(|row| !holds(row, &values)).count();
+        counted(&self.changed, self.store.update(table, values, predicate), |_| changes)
     }
 
     fn delete(&self, table: &str, predicate: &StoragePredicate) -> StorageResult<usize> {
-        self.rows(self.store.delete(table, predicate))
+        counted(&self.changed, self.store.delete(table, predicate), |rows| *rows)
     }
 
     fn insert_sync(&self, table: &str, values: Values) -> StorageResult<RowHandle> {
-        self.one(self.store.insert_sync(table, values))
+        counted(&self.changed, self.store.insert_sync(table, values), |_| 1)
     }
 
     fn upsert_sync(&self, table: &str, values: Values, keys: &[String]) -> StorageResult<RowHandle> {
-        self.one(self.store.upsert_sync(table, values, keys))
+        let changes = upsert_changes(self.store, table, &values, keys)?;
+        counted(&self.changed, self.store.upsert_sync(table, values, keys), |_| changes)
     }
 
     fn delete_sync(&self, table: &str, predicate: &StoragePredicate) -> StorageResult<usize> {
-        self.rows(self.store.delete_sync(table, predicate))
+        counted(&self.changed, self.store.delete_sync(table, predicate), |rows| *rows)
     }
 
     fn count(&self, table: &str, predicate: Option<&StoragePredicate>) -> StorageResult<usize> {
