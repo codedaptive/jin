@@ -123,7 +123,7 @@ case "$1" in
   status) [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9; echo '{status}'; exit {exit} ;;
   *) exit 9 ;;
 esac
-"#)).with_question_bound(Duration::from_secs(10));
+"#)).with_question_bound(Duration::from_secs(3));
         let actual = ting.test_files(&std::collections::BTreeSet::new());
         let count = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
         if actual != expected || count != 2 {

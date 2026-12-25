@@ -10,11 +10,11 @@ use std::time::{Duration, Instant};
 fn await_ready_reports_silent_after_two_asks() {
     let dir = tempfile::tempdir().unwrap();
     let program = common::script(dir.path(), &format!("[ \"$1\" = status ] || exit 9\necho x >> {:?}/status-calls\nexec sleep 30", dir.path()));
-    let ting = CliTing::new(program, dir.path()).with_ready_bound(Duration::from_secs(4));
-    let until = Instant::now() + Duration::from_secs(12);
+    let ting = CliTing::new(program, dir.path()).with_ready_bound(Duration::from_secs(1));
+    let until = Instant::now() + Duration::from_secs(3);
     let answer = ting.await_ready(until, &std::collections::BTreeSet::new());
     let asks = std::fs::read_to_string(dir.path().join("status-calls")).unwrap_or_default().lines().count();
-    assert!(matches!(answer, Err(NotReady::Silent(1..=4))) && asks >= 2, "{answer:?} after {asks} asks");
+    assert!(matches!(answer, Err(NotReady::Silent(1))) && asks >= 2, "{answer:?} after {asks} asks");
 }
 
 #[test]

@@ -56,5 +56,5 @@ esac"#,
             ]),
         },
     ];
-    grep_harness::run_cases(cases, std::time::Duration::from_secs(10));
+    grep_harness::run_cases(cases, std::time::Duration::from_secs(3));
 }

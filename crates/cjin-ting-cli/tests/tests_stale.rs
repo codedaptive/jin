@@ -50,7 +50,7 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#)).with_catch_up(Duration::from_secs(10));
-        let program = if silent_retry { program.with_question_bound(Duration::from_secs(10)) } else { program };
+        let program = if silent_retry { program.with_question_bound(Duration::from_secs(2)) } else { program };
         let actual = program.test_files(&std::collections::BTreeSet::new());
         let expected = if silent_retry {
             Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)))
@@ -83,7 +83,7 @@ case "$1" in
   index) printf 'index\n' >> "$DIR/index-calls"; exit 0 ;;
   *) exit 9 ;;
 esac
-"#).with_question_bound(Duration::from_secs(10));
+"#).with_question_bound(Duration::from_secs(2));
     let actual = program.test_files(&std::collections::BTreeSet::new());
     let expected = Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)));
     let tests_calls = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap_or_default().lines().count();

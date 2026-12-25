@@ -57,8 +57,10 @@ elif [ "{kind}" = layer_state ] || [ "{kind}" = layer ]; then
 else
     echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false}}}}'
 fi
-"#)).with_ready_bound(Duration::from_secs(3));
-        let actual = ting.await_ready(Instant::now() + Duration::from_secs(3), &std::collections::BTreeSet::new());
+"#));
+        let window = Duration::from_secs(if becomes_full { 3 } else { 1 });
+        let ting = ting.with_ready_bound(window);
+        let actual = ting.await_ready(Instant::now() + window, &std::collections::BTreeSet::new());
         let count = std::fs::read_to_string(dir.path().join("calls")).unwrap().lines().count();
         if actual != expected || count < minimum || exact.is_some_and(|n| count != n) {
             failures.push(format!("{name}: expected {expected:?}, calls >= {minimum} and exact {exact:?}; got {actual:?}, calls {count}"));
