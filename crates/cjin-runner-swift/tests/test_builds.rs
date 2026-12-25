@@ -247,6 +247,58 @@ fn prune_faults_on_failed_stale_removal() {
     assert!(!lines.iter().any(|line| line.starts_with(&prefix)), "{lines:?}");
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn prune_reports_failed_removal_over_a_later_read_error() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let original = record();
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "arch/debug/Lib.build/x");
+    first.place("pkg", &original);
+    let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
+    let filled = second.hold("pkg").unwrap();
+    let target = filled.join("arch/debug/Lib.build");
+    let protected = target.join("x");
+    for index in 0..16 {
+        file(&filled, &format!("arch/debug/u{index}/x"));
+    }
+    let debug = filled.join("arch/debug");
+    let listing: Vec<_> = fs::read_dir(&debug).unwrap()
+        .map(|entry| entry.unwrap().file_name()).collect();
+    let position = listing.iter().position(|name| name == "Lib.build").unwrap();
+    let candidate = listing.iter().skip(position + 1)
+        .find(|name| name.to_string_lossy().starts_with('u'))
+        .unwrap_or_else(|| panic!("no candidate after Lib.build: {listing:?}"));
+    let unreadable = debug.join(candidate);
+    let mut changed = original;
+    changed.manifest = "changed".into();
+    let denied = fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000));
+    let locked = Command::new("/usr/bin/chflags").arg("uchg").arg(&protected).status();
+
+    let result = second.prune("pkg", &changed);
+    let lines = cjin_runner::take_removal_lines();
+    let read_failed = fs::read_dir(&unreadable).is_err();
+    let restored = fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o755));
+    let unlocked = Command::new("/usr/bin/chflags").arg("nouchg").arg(&protected).status();
+    assert!(restored.is_ok(), "{restored:?}");
+    assert!(unlocked.unwrap().success());
+    assert!(denied.is_ok(), "{denied:?}");
+    assert!(locked.unwrap().success());
+    assert!(read_failed, "{} was readable", unreadable.display());
+
+    assert!(result.is_err(), "{result:?}");
+    let error = result.unwrap_err().to_string();
+    let prefix = format!("could not remove {}: ", target.display());
+    assert!(error.starts_with(&prefix), "{error}");
+    assert!(error.contains(&std::io::Error::from_raw_os_error(1).to_string()), "{error}");
+    assert!(!error.contains(&std::io::Error::from_raw_os_error(13).to_string()), "{error}");
+    assert!(!lines.iter().any(|line| line.starts_with(&prefix)), "{lines:?}");
+}
+
 #[test]
 fn prune_manifest_and_hyphenated_module_artifacts() {
     let dir = Sandbox::new();

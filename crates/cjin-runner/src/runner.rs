@@ -1,4 +1,4 @@
-use crate::{Discovery, ListingError, RunError, TestRun, Uncollected};
+use crate::{Chain, Discovery, ListingError, RunError, TestRun, Uncollected};
 use cjin_cases::{RunnerConfig, TestCase};
 
 pub trait Runner {
@@ -28,6 +28,7 @@ pub trait Runner {
     fn builds_from(&self, _case: &TestCase, _file: &str) -> Option<bool> {
         None
     }
+    fn chain(&self, case: &TestCase) -> Chain;
     fn may_hold(&self, _case: &TestCase, _file: &str) -> Option<bool> {
         None
     }

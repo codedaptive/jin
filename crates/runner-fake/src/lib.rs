@@ -1,7 +1,7 @@
 //! A runner with a known inventory and one result per case.
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use std::collections::BTreeMap;
 #[derive(Default)]
 pub struct Fake {
@@ -31,5 +31,8 @@ impl Runner for Fake {
             for run in &mut results { run.rows.clone_from(&rows); }
         }
         Ok(results)
+    }
+    fn chain(&self, _case: &TestCase) -> Chain {
+        Chain::NoChain
     }
 }
