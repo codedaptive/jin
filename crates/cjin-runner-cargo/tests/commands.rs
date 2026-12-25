@@ -44,7 +44,7 @@ mod libraries;
 fn host_probe_start_fault() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    fs::create_dir_all(&top).unwrap();
+    fs::create_dir_all(top.join("a")).unwrap();
     script(&top.join("cargo"), "echo '{}'");
     let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
@@ -59,7 +59,7 @@ fn host_probe_start_fault() {
 fn host_probe_answer_fault() {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
-    fs::create_dir_all(&top).unwrap();
+    fs::create_dir_all(top.join("a")).unwrap();
     script(&top.join("cargo"), "echo '{}'");
     let evaluator = Evaluator::new(&top).set_up().unwrap();
     let ctx = Execution {
@@ -68,7 +68,7 @@ fn host_probe_answer_fault() {
     };
     for (body, expected) in [
         ("echo 'error: broken' >&2; exit 3",
-         "4:rustc: rustc -vV: exited with 3: error: broken\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
+         "4:rustc: rustc -vV: a: exited with 3: error: broken\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
         ("echo 'release: 1.0'",
          "4:rustc: rustc -vV: printed no host: line\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
     ] {

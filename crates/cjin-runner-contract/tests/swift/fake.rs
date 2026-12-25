@@ -35,12 +35,14 @@ pub(super) fn driver(top: &Path, answers: &[Answer], list: &str, run: &str) -> (
         }
         cases.push_str(&format!("  '{}') case \" $*\" in\n{arms}    esac ;;\n", folder.display()));
     }
+    fs::write(dir.join("version"), "Apple Swift version 6.0.3 (stand-in)\n").unwrap();
     fs::write(dir.join("list"), list).unwrap();
     fs::write(dir.join("run.sh"), run).unwrap();
     let script = format!(
-        "#!/bin/sh\necho \"$PWD $*\" >> '{log}'\ncase \"$1 $2\" in\n  'test list') [ -f '{list_script}' ] && . '{list_script}'; cat '{list}'; exit 0 ;;\n  'test '*) . '{run}' ;;\n  \
+        "#!/bin/sh\necho \"$PWD $*\" >> '{log}'\ncase \"$1 $2\" in\n  '--version ') [ -f '{version}' ] || {{ echo 'missing toolchain' >&2; exit 1; }}; cat '{version}'; exit 0 ;;\n  \
+         'test list') [ -f '{list_script}' ] && . '{list_script}'; cat '{list}'; exit 0 ;;\n  'test '*) . '{run}' ;;\n  \
          'build '*) [ -f '{build}' ] && . '{build}'; exit 0 ;;\nesac\ncase \"$PWD\" in\n{cases}  *) echo \"error: no package at $PWD\" >&2; exit 1 ;;\nesac\n",
-        build = dir.join("build.sh").display(), list_script = dir.join("list.sh").display(),
+        version = dir.join("version").display(), build = dir.join("build.sh").display(), list_script = dir.join("list.sh").display(),
         log = log.display(), list = dir.join("list").display(), run = dir.join("run.sh").display(),
     );
     let program = dir.join("swift");

@@ -1,5 +1,4 @@
 // codechi:test rit
-//! Compare the serial and concurrent paths with identical test responses.
 use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
@@ -40,7 +39,7 @@ fn concurrent_results_match_serial_even_with_a_pending_test() {
         let barrier = Barrier::new(jobs);
         let active = AtomicUsize::new(0);
         let peak = AtomicUsize::new(0);
-        launch.run(&db, "host", &cases(), &mut report, jobs, |_| true, |unit| {
+        launch.run(&db, "host", &cases(), &mut report, jobs, |_| true, |_| (".".to_string(), None), |unit| {
             let case = unit[0];
             peak.fetch_max(active.fetch_add(1, SeqCst) + 1, SeqCst);
             barrier.wait();
@@ -69,7 +68,7 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     let db = Memory::default();
     let mut report = Report::default();
     let barrier = Barrier::new(3);
-    Launch::default().run(&db, "host", &cases(), &mut report, 3, |_| true, |unit| {
+    Launch::default().run(&db, "host", &cases(), &mut report, 3, |_| true, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id.as_str() <= "p:2" {
             barrier.wait();
@@ -107,7 +106,7 @@ fn the_time_left_is_checked_for_each_launch() {
     let permits = std::sync::atomic::AtomicI32::new(2);
     Launch::default().run(&Memory::default(), "host", &cases(), &mut report, 3, |_| {
         permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0
-    }, |unit| response(unit[0]).map(|run| vec![run])).unwrap();
+    }, |_| (".".to_string(), None), |unit| response(unit[0]).map(|run| vec![run])).unwrap();
     assert_eq!(report.ran.len(), 2);
     assert_eq!(report.remaining, 4);
 }
@@ -118,7 +117,7 @@ fn only_programs_seen_before_a_stop_are_learned() {
     let db = Memory::default();
     let mut report = Report::default();
     let first = std::sync::atomic::AtomicBool::new(true);
-    let result = Launch::default().run(&db, "host", &cases()[..3], &mut report, 1, |_| true, |unit| {
+    let result = Launch::default().run(&db, "host", &cases()[..3], &mut report, 1, |_| true, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:1" {
             return Err(RunError::Fatal("stop".into()));
@@ -139,7 +138,7 @@ fn a_finished_file_run_is_saved_while_an_earlier_one_still_runs() {
     let db = Memory::default();
     let mut report = Report::default();
     let seen = std::sync::atomic::AtomicBool::new(false);
-    Launch::default().run(&db, "host", &cases()[..2], &mut report, 2, |_| true, |unit| {
+    Launch::default().run(&db, "host", &cases()[..2], &mut report, 2, |_| true, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:0" {
             let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -166,7 +165,7 @@ fn a_recurring_pending_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
         pending: vec![listing.clone()], refusal: Some("listing refused".into()), ..Default::default()
     };
     let inputs = vec![Row::new(WT, "switch", "on")];
-    Launch::default().run(&db, "host", &cases, &mut report, 3, |_| true, |unit| {
+    Launch::default().run(&db, "host", &cases, &mut report, 3, |_| true, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:2" {
             return Err(RunError::Pending {

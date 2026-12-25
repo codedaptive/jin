@@ -15,6 +15,7 @@ impl Swift<'_> {
         }
         self.builds.unpend(&package.root);
         let swift = self.swift(Some(runner));
+        self.build_version(runner, &swift, &package.root, reason)?;
         let (now, untracked) = self.record_of(&swift, package)?;
         let mut before = BTreeMap::new();
         for target in package.targets.iter().filter(|t| t.test) {

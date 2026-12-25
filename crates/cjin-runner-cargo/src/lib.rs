@@ -165,7 +165,6 @@ mod rustc_argv_tests;
 mod run_cargo;
 mod run_command;
 mod wrappers;
-mod host_triple;
 mod runner_for_cargo;
 mod toolchain_env;
 #[cfg(test)]
@@ -185,8 +184,10 @@ mod needs_build;
 #[cfg(test)]
 mod needs_build_tests;
 mod lock_stale;
+mod versions;
 mod lock_tracked;
 mod locked;
+mod protected;
 mod roots;
 pub use packages::packages;
 pub use roots::package_roots;
@@ -205,6 +206,7 @@ use std::time::SystemTime;
 use toolchain_env::toolchain_env;
 use validated_copy::validated_copy;
 pub struct Cargo<'a> {
+    versions: Mutex<HashMap<String, versions::RootAnswers>>,
     ctx: Execution<'a>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
     store: call_store::CallStore,
@@ -237,15 +239,12 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, outside: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), workspaces: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), staging: Default::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default(), made: Mutex::default(), pending: Mutex::default(), own_locks: Mutex::default() }
+        Self { ctx, outside: Mutex::default(), base: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), workspaces: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), staging: Default::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default(), made: Mutex::default(), pending: Mutex::default(), own_locks: Mutex::default(), versions: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {
         self.reads = Some(reads);
         self
-    }
-    pub fn protected(&self) -> Vec<String> {
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
     }
     pub fn notes(&self) -> Vec<String> {
         let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();

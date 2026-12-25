@@ -44,7 +44,7 @@ impl Cargo<'_> {
             }
             args.push("--".into());
             args.extend(doctest::selector(&build.doc_names(self, root)?, name)?);
-            (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(self, &build, "build-timeout")?)
+            (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(), doctest::environment(self, &build)?)
         } else {
             let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).launch(self, &build, case, &mut rows, &mut members)?;
             let dir = ctx.evaluator.top().join(root);

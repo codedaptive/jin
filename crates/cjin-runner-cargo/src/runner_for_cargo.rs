@@ -5,6 +5,14 @@ use cjin_runner::{Chain, Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
+    fn tool_versions(&self, _runner: &RunnerConfig, root: &std::path::Path) -> Option<Vec<(String, String)>> {
+        self.learned_versions(root)
+    }
+
+    fn root_of(&self, _runner: &RunnerConfig, case: &TestCase) -> Option<String> {
+        self.version_root(case)
+    }
+
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {

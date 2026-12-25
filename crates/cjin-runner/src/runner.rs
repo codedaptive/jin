@@ -1,7 +1,19 @@
 use crate::{Chain, Discovery, ListingError, RunError, TestRun, Uncollected};
-use cjin_cases::{RunnerConfig, TestCase};
+use cjin_cases::{RunnerConfig, TestCase, TestKind};
+use std::path::Path;
+
+#[cfg(test)]
+#[path = "runner_tests.rs"]
+mod tests;
 
 pub trait Runner {
+    fn tool_versions(&self, runner: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>>;
+    fn root_of(&self, _runner: &RunnerConfig, case: &TestCase) -> Option<String> {
+        match &case.kind {
+            TestKind::Cargo { root, .. } => Some(crate::root_key(root)),
+            _ => None,
+        }
+    }
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { None }
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError>;
     fn list_collected(

@@ -1,6 +1,4 @@
 // codechi:test zit
-//! Trial 5 item 1 and ruling 91: under `--within`, a file's tests stay in one run for every runner, with or without
-//! stored durations.
 use cjin_cases::{TestCase, TestKind};
 use cjin_launch::Launch;
 use cjin_report::Report;
@@ -36,7 +34,7 @@ fn r91_under_a_bound_a_files_untimed_tests_run_together_for_every_runner() {
     ] {
         let mut report = Report::default();
         let sizes = Mutex::new(Vec::new());
-        Launch::default().run(&Memory::default(), "test", &cases, &mut report, 1, |_| true, |group| {
+        Launch::default().run(&Memory::default(), "test", &cases, &mut report, 1, |_| true, |_| (".".to_string(), None), |group| {
             sizes.lock().unwrap().push(group.len());
             Ok(group.iter().map(|_| passed()).collect())
         }).unwrap();
