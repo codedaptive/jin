@@ -21,6 +21,7 @@ mod with_base;
 pub use record::Record;
 pub use built::Built;
 pub use test_builds::TestBuilds;
+mod cmd;
 mod command;
 mod learn;
 mod console;
