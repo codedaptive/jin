@@ -57,6 +57,12 @@ mod build_prefix;
 #[cfg(test)]
 mod build_prefix_tests;
 pub use build_prefix::build_prefix;
+mod signal_name;
+#[cfg(test)]
+mod signal_name_tests;
+pub use signal_name::signal_name;
+mod exit_signal;
+pub use exit_signal::exit_signal;
 mod run_build;
 pub use run_build::run_build;
 mod wait_end;

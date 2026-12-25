@@ -39,7 +39,6 @@ mod place_listed;
 mod placed;
 mod results;
 mod run;
-mod exit_signal;
 mod finished;
 mod moved_since_build;
 mod reported;

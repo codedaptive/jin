@@ -47,7 +47,8 @@ impl Ended {
             Some(status) => {
                 let text = format!("{}\n{}", self.stdout, self.stderr);
                 let tail: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).rev().take(15).collect();
-                Err(format!("{what} exited with {status}:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")))
+                let cause = crate::exit_signal(&status).map_or_else(|| status.to_string(), |n| format!("signal {}", crate::signal_name(n)));
+                Err(format!("{what} exited with {cause}:\n{}", tail.into_iter().rev().collect::<Vec<_>>().join("\n")))
             }
             None => Err(crate::stopped_text(what, self.limit, self.bounded, reason)),
         }
