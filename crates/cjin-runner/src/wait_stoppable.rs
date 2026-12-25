@@ -42,24 +42,17 @@ pub(crate) fn wait_on(
     let mut next_look = Instant::now();
     let (end, after_stop) = loop {
         let (requested, due) = signals();
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                let after_stop = signals().0;
-                let stopped = told.sent() || after_stop;
-                break (Ok(if stopped { WaitEnd::Stopped } else { WaitEnd::Exited(status) }), after_stop);
-            }
-            Err(error) => {
-                let after_stop = signals().0;
-                child.stop_tree();
-                break (if after_stop { Ok(WaitEnd::Stopped) } else { Err(error.to_string()) }, after_stop);
-            }
-            Ok(None) => {}
+        if let Some(end) = look_once(child, &told, &signals) {
+            break end;
         }
         if told.step(requested, due, || child.term()) {
             child.stop_tree();
             break (Ok(WaitEnd::Stopped), requested);
         }
         if until.is_some_and(|end| Instant::now() >= end) {
+            if let Some(end) = look_once(child, &told, &signals) {
+                break end;
+            }
             child.stop_tree();
             break (Ok(WaitEnd::Deadline), requested);
         }
@@ -71,6 +64,29 @@ pub(crate) fn wait_on(
     };
     ended(after_stop);
     end
+}
+
+fn look_once(
+    child: &mut impl Waitable, told: &procio::ToldStop, signals: &impl Fn() -> (bool, bool),
+) -> Option<(Result<WaitEnd, String>, bool)> {
+    let seen = child.try_wait();
+    if matches!(seen, Ok(None)) {
+        return None;
+    }
+    let stop_known = told.sent() || signals().0;
+    match seen {
+        Ok(None) => None,
+        Ok(Some(_)) if stop_known => Some((Ok(WaitEnd::Stopped), true)),
+        Ok(Some(status)) => Some((Ok(WaitEnd::Exited(status)), false)),
+        Err(_) if stop_known => {
+            child.stop_tree();
+            Some((Ok(WaitEnd::Stopped), true))
+        }
+        Err(error) => {
+            child.stop_tree();
+            Some((Err(error.to_string()), false))
+        }
+    }
 }
 
 #[cfg(test)]

@@ -83,18 +83,22 @@ impl Runner for Pytest<'_> {
         let (limit, bounded) = cjin_runner::build_limit();
         let mut run = ctx.tracer.trace(OsStr::new(&python), &args, ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
+        let seen = std::time::Instant::now();
         if run.refused {
             return Err(cjin_runner::refused_by_stop(&format!("Listing {root}")).into());
         }
         if cjin_runner::stop_requested() {
             return Err(cjin_runner::told_to_stop(&format!("Listing {root}")).into());
         }
+        if run.over_limit && bounded {
+            return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
+        }
+        if !run.over_limit && cjin_runner::past_bound(seen, cjin_runner::deadline()) {
+            return Err(cjin_runner::cut_text(&format!("Listing {root}")).into());
+        }
         if run.not_installed {
             let command = format!("{python} --collect-only {target}");
             return Err(ListingError::Fatal(cjin_runner::tool_fault_lines(&python, &command, "not installed", "tool-missing")));
-        }
-        if run.over_limit && bounded {
-            return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
         }
         let (nodes, reports) = match collection(&run.output, run.code) {
             Ok(found) => (found.nodes, Ok(found.uncollected)),

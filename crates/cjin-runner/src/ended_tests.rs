@@ -6,20 +6,22 @@ fn output_reports_exit_or_stop() {
     use std::time::Duration;
 
     let cases = [
-        (Some(ExitStatus::from_raw(0)), false, false, "out", Ok("out")),
-        (Some(ExitStatus::from_raw(256)), false, false, "a\nb", Err("exit")),
-        (None, true, false, "", Err("bound")),
-        (None, false, true, "", Err("told")),
-        (None, true, true, "", Err("told")),
-        (None, false, false, "", Err("limit")),
+        (Some(ExitStatus::from_raw(0)), false, false, false, "out", Ok("out")),
+        (Some(ExitStatus::from_raw(256)), false, false, false, "a\nb", Err("exit")),
+        (None, true, false, false, "", Err("bound")),
+        (None, true, true, false, "a\nb", Err("x was stopped at the bound --within gave this invocation. Give a larger --within, or none.")),
+        (None, false, false, true, "", Err("told")),
+        (None, true, false, true, "", Err("told")),
+        (None, false, false, false, "", Err("limit")),
     ];
-    for (status, bounded, stopped, stdout, expected) in cases {
+    for (status, bounded, cut, stopped, stdout, expected) in cases {
         let ended = crate::Ended {
             status,
             stdout: stdout.to_owned(),
             stderr: String::new(),
             limit: Duration::from_secs(5),
             bounded,
+            cut,
             held: false, stop: stopped.then_some(crate::StopKind::Ended),
         };
         let result = ended.output("x", "build-timeout");
@@ -38,7 +40,7 @@ fn output_reports_exit_or_stop() {
             Err("limit") => {
                 assert_eq!(result.unwrap_err(), "4:x was stopped at the 5 s deadline, with every process it started.\ntool fault: build-timeout; slower path: [limits] build = \"1m\" in jin.toml")
             }
-            _ => unreachable!(),
+            Err(text) => assert_eq!(result, Err(text.to_owned())),
         }
     }
 }
@@ -56,6 +58,7 @@ fn output_distinguishes_a_refusal_from_a_stopped_wait() {
         crate::WaitEnd::Stopped,
         crate::Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] },
         Duration::from_secs(5),
+        false,
         false,
     ).output("x", "build-timeout");
     assert_eq!(stopped, Err(crate::told_to_stop("x")));

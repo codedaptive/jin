@@ -47,6 +47,7 @@ fn a_requested_stop_interrupts_swift() {
     let result = runner.list(&config, "app");
     let elapsed = start.elapsed();
     stop.join().unwrap();
-    assert!(result.is_err_and(|error| error.stopped()));
+    let Err(cjin_runner::ListingError::Fatal(message) | cjin_runner::ListingError::Pending { message, .. }) = result else { panic!("the listing was not stopped") };
+    assert!(cjin_runner::ended_by_stop(&message), "{message}");
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }
