@@ -1,7 +1,7 @@
 use crate::idle_pause::idle_pause;
 use crate::kept_on_silent::kept_on_silent;
 use crate::round_up_secs::round_up_secs;
-use crate::{parse_status::REINDEX_RECOMMENDED, pause_before_ask::pause_before_ask, status_gap::StatusGap, CliTing};
+use crate::{pause_before_ask::pause_before_ask, reindex::REINDEX_RECOMMENDED, status_gap::StatusGap, CliTing};
 use cjin_ting::{NotReady, NotYetWhy};
 use std::process::Child;
 use std::sync::PoisonError;

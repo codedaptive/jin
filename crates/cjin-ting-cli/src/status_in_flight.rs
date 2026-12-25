@@ -1,4 +1,4 @@
-use crate::{catch_up_by::CatchUpBy, old_version::old_version, parse_not_yet::parse_not_yet, parse_status::parse_status, status_gap::StatusGap, status_work::StatusWork};
+use crate::{catch_up_by::CatchUpBy, old_version::old_version, parse_not_yet::parse_not_yet, parse_status::parse_status, reindex::REINDEX_RECOMMENDED, status_gap::StatusGap, status_work::StatusWork};
 use cjin_ting::NotReady;
 
 pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
@@ -13,7 +13,7 @@ pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
     match parse_status(Some(0), stdout, "") {
         (_, StatusGap::UnknownState | StatusGap::Late) | (Err(NotReady::PlainText(_)), _) => StatusWork::Unread,
         (Err(NotReady::NotYet(why)), _) => StatusWork::Busy(why),
-        (Err(NotReady::Stale(why)), _) => StatusWork::Stale(if why == crate::parse_status::REINDEX_RECOMMENDED {
+        (Err(NotReady::Stale(why)), _) => StatusWork::Stale(if why == REINDEX_RECOMMENDED {
             CatchUpBy::Index
         } else {
             CatchUpBy::Sync
