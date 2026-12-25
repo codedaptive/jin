@@ -3,11 +3,11 @@ use crate::name_messages::name_messages;
 
 #[test]
 fn name_messages_rows() {
-    let rows: [(&str, &[&str], &[&str], &[&str], &[&str]); 4] = [
+    let rows: [(&str, &[&str], &[&str], &[&str], &[&str]); 5] = [
         (
             "skipped root",
             &["py:a: a cannot be listed", "py:ab: ab cannot be listed"],
-            &["py:a:"],
+            &["py:a"],
             &[],
             &["py:ab: ab cannot be listed"],
         ),
@@ -21,9 +21,16 @@ fn name_messages_rows() {
         (
             "order kept",
             &["py:z: z", "py:m: m", "py:a: a"],
-            &["py:q:"],
+            &["py:q"],
             &[],
             &["py:z: z", "py:m: m", "py:a: a"],
+        ),
+        (
+            "child root not skipped",
+            &["py:a: x", "py:a:b: y"],
+            &["py:a"],
+            &[],
+            &["py:a:b: y"],
         ),
         (
             "empty skip list",

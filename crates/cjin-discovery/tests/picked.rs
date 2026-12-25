@@ -22,13 +22,22 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
     };
     let line = "r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nboom";
     for picked in [false, true] {
+        if picked {
+            let other_rows = [Row::new(WT, "p/b.py", "old")];
+            db.save_inventory("r:p", "k", &[rows[0].clone(), other_rows[0].clone()], &["r:t".into(), "r:u".into()], &[]).unwrap();
+            db.save_run(&SavedRun {
+                test: "r:u", key: "k", rows: &other_rows, duration_ms: 1, platform: "p", outcome: "pass",
+                output: "", caller: "test", group: None,
+            }).unwrap();
+        }
         let (_, _, _, refused) = cjin_discovery::discover_picked(
             &configs, &|_| &runner, &|_| {}, &|_| cjin_rows::ABSENT.into(), &db, &|test| picked && test == "r:t",
         ).unwrap();
         assert_eq!(refused.failed, ["r:p"], "picked={picked}");
         if picked {
             assert_eq!(refused.fatal, Some(format!("1:{line}")));
-            assert!(refused.findings.is_empty(), "{:?}", refused.findings);
+            assert_eq!(refused.findings, ["r:u tests p/b.py, which no longer exists. Delete the test or point it at the new file.\nboom"]);
+            assert_eq!(refused.messages, [format!("r:p: {line}")]);
         } else {
             assert_eq!(refused.fatal, None);
             assert!(refused.findings.is_empty(), "{:?}", refused.findings);
