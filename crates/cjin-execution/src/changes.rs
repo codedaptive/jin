@@ -23,7 +23,7 @@ pub(super) fn edited(
         let mode = (rewrites.stamp)(&ctx.evaluator.top().join(name)).map(|written| written.mode);
         crate::own_write_unchanged(record, started, &ctx.evaluator.now(WT, name).hash, mode)
     };
-    events.retain(|name| own(name).is_none());
+    events.retain(|name| own(name) != Some(true));
     let mut parents: BTreeSet<_> = outputs.iter().map(|name| parent(name).to_owned()).collect();
     for path in run.created.iter().chain(&run.writes) {
         if let Ok(rel) = path.strip_prefix(ctx.evaluator.top()) {

@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::{execute, Command, Execution, RunError, TestCase};
 use cjin_cases::TestKind;
-use cjin_rows::{ReadRows, Row, RowSource, ABSENT, OUT, WT};
+use cjin_rows::{ReadRows, Row, RowSource, ABSENT, LIST, OUT, WT};
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -268,16 +268,18 @@ fn execute_dates_an_own_lock_by_its_record() {
     let top = Path::new(if cfg!(windows) { "C:\\repo" } else { "/repo" });
     let at = |secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
     let mut failed = Vec::new();
-    for (label, hash, mode, changed, ended, accepted) in [
-        ("same bytes and mode", "lockbytes", 0o644, 4, 5, true),
-        ("same bytes and mode, change time moved", "lockbytes", 0o644, 14, 5, true),
-        ("other bytes", "otherbytes", 0o644, 4, 5, false),
-        ("other mode", "lockbytes", 0o600, 4, 5, false),
-        ("call ended after the start", "lockbytes", 0o644, 4, 12, false),
+    for (label, kind, name, hash, mode, changed, ended, accepted) in [
+        ("same bytes and mode", WT, LOCK, "lockbytes", 0o644, 4, 5, true),
+        ("same bytes and mode, change time moved", WT, LOCK, "lockbytes", 0o644, 14, 5, true),
+        ("other bytes", WT, LOCK, "otherbytes", 0o644, 4, 5, false),
+        ("other mode", WT, LOCK, "lockbytes", 0o600, 4, 5, false),
+        ("call ended after the start", WT, LOCK, "lockbytes", 0o644, 4, 12, false),
+        ("listing, lock other bytes", LIST, ".", "otherbytes", 0o644, 4, 5, false),
+        ("listing, lock same bytes and mode", LIST, ".", "lockbytes", 0o644, 4, 5, true),
     ] {
         let result = std::panic::catch_unwind(|| {
             let source = Source {
-                top: top.into(), reads: vec![Row::new(WT, LOCK, hash)], files: [(LOCK.to_owned(), hash.to_owned())].into(),
+                top: top.into(), reads: vec![Row::new(kind, name, hash)], files: [(LOCK.to_owned(), hash.to_owned())].into(),
                 changed: [LOCK.to_owned()].into(), ..Default::default()
             };
             let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
@@ -302,7 +304,9 @@ fn execute_dates_an_own_lock_by_its_record() {
             match execute(&ctx, &case, at(10), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
                 Ok(_) => assert!(accepted, "{label}: expected refusal"),
                 Err(refused) => match refused.error {
-                    RunError::Pending { message, .. } => assert!(!accepted && message.contains(LOCK), "{label}: {message}"),
+                    RunError::Pending { message, .. } => {
+                        assert!(!accepted && message.starts_with(&format!("{name} changed while ")), "{label}: {message}");
+                    }
                     error => panic!("{label}: {error:?}"),
                 },
             }
