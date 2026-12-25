@@ -458,11 +458,13 @@ pass, never a failure and never an error.
 - The text report and `--json` give the same reason when a stored result answers as when it was made. In `--json`
   the field is `reason`. Where the reason was never recorded, its value is `null`.
 - A skipped test has no result (rule 4.23): its reason is `null` in `--json` and the text gives it none. In the text
-  a test that ran reads `ran <outcome> <seconds>s <test>`, then `(<reason>)` when one was recorded; a prose why
-  follows on one line under it, indented four spaces, before the output.
+  a test that ran reads `ran <outcome> <seconds>s <test>`, then `(<reason>)` when one was recorded; the run's why, for
+  any outcome that has one, follows under it, one line per entry, each indented four spaces, bounded as the row's
+  `why` in `--json` is (rule 9.6), before the output.
 
 The reason changes no outcome. A stored reason Jin cannot read makes its record one Jin cannot read, so the record
-is missing (rule 12.3), never shown as having no reason (`null`). That is the only way a reason touches a result.
+is missing (rule 12.3), never shown as having no reason (`null`). A stored value that is none of the five reasons,
+such as `signal` with no name, is one Jin cannot read. That is the only way a reason touches a result.
 [Bob, answer]
 
 4.25 A path Jin may not read is unreadable, never absent. A file whose bytes Jin may not read, or a path in a folder
@@ -1217,10 +1219,11 @@ rules.
 - **A row** has `test`, `outcome`, `result_id`, `answered`, `disputed`, `seconds` and `why`, and may carry
   `message`. A row for a test that ran in this call, or that a stored result answered, also has `reason`: its word
   (rule 4.24), the same in both, or `null` where none was recorded or the test was skipped.
-  - `why` is always present, `[]` when empty, and carries the run's why on fail and error rows. It holds short prose
-    lines, one per entry, each saying what happened or what to do; never the test's output, which stays in `output`,
-    bounded by rule 10.11. A pytest error row's why is the error's last line, bounded as rule 10.11 bounds a test's
-    output, or `pytest reported an error; see the output` when there is none.
+  - `why` is always present, `[]` when empty, and carries the run's why on every row whose outcome has one, as the
+    text report shows it (rule 4.24). It holds short prose lines, one per entry, each saying what happened or what to
+    do; never the test's output, which stays in `output`, bounded by rule 10.11. A pytest error row's why is the
+    error's last line, bounded as rule 10.11 bounds a test's output, or `pytest reported an error; see the output`
+    when there is none.
   - A row's why lists at most 10 reasons, then `and <n> more` with the exact count of those not shown; the text
     report's not-run and plan lines show the same. A changed folder is one reason: `it is built from the files of
     <folder>, and <n> changed files lie under it`, or `and 1 changed file lies under it` when there is one.
@@ -1573,7 +1576,8 @@ end. A git or Ting call that ends on its own keeps its own result, since it asks
 exit that is git's answer (such as `merge-base --is-ancestor` saying no) or an answer Ting gave (rule 7.7) is an
 answer, and a failure of either is a fault met when Jin sees it, ranked as rule 9.1 says. A runner's version
 question (rule 12.5), such as Cargo's `rustc -vV`, is a question in the same way: its failure is `tool-failed` (rule
-13.1), met when Jin sees it. Any other program Jin runs to make a build is part of that build.
+13.1), met when Jin sees it, and one still running when the bound passes is stopped as a git call is, and its root's
+build is work left. Any other program Jin runs to make a build is part of that build.
 A placement question (where a test is declared, rule 7.5) is the one Ting call the bound ends that leaves no work of
 its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
 whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
@@ -2477,8 +2481,11 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 - **A record it cannot read** is missing, and what this run saves replaces it. Its test is picked even where the
   change does not reach it (rule 6.7). When the store cannot say what a record holds, that record is missing; it is
   never passed over as if absent. That covers an outcome other than pass, fail, error or skipped; a field of the wrong
-  type, or one absent where the store's schema has it; versions Jin cannot read, or a set of Jin's own versions that
-  names no build of Jin.
+  type, or one absent where the store's schema has it; versions Jin cannot read, or a build of Jin the record names
+  but cannot give (rule 12.5). A damaged stored output makes its record missing in the same way, whether or not the
+  output was needed. Where Jin names such a record, it says what is wrong in plain words, such as `its reason is not
+  text`, `its reason is not one Jin writes`, `its output cannot be decoded` or `its <field> cannot be read`. It never
+  uses a name from inside Jin, and never prints the value it could not read.
   - A record whose code cannot be read makes missing every code of that test whose newest record is not newer than
     it. An equal time is not newer, and a record whose time cannot be read counts as newest.
   - A test whose only records have codes Jin cannot read is missing, and is picked even where the change does not
