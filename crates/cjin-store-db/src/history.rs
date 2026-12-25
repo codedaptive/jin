@@ -104,8 +104,9 @@ impl History for Database {
     }
 
     fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
+        let started = self.call_state().started_ms();
         self.write("save_invocation", |store| {
-                let id = new_id();
+                let id = new_id_since(started);
                 let row = values(
                     &[("id", &id), ("caller", call.caller), ("kind", call.kind), ("reason", call.reason)],
                     &[

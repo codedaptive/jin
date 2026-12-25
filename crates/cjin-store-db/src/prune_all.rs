@@ -13,7 +13,8 @@ impl Database {
         self.marked()?;
         let _lock = self.prune_lock()?;
         let bytes_before = store_bytes(&self.0.path);
-        let mut walk = Walk::new(live);
+        let started = self.call_state().started_ms();
+        let mut walk = Walk::new(live, started);
         self.write_unbounded("prune_all", Self::marked, |store| {
             walk.prepare(store, request)?;
             let mut cursor = Vec::new();
