@@ -1,5 +1,5 @@
-use crate::{grep_cut::GrepCut, parse_grep::parse_grep, CliTing};
-use cjin_ting::{Declaration, NotYetWhy, TingError};
+use crate::{grep_cut::GrepCut, no_answer::no_answer, parse_grep::parse_grep, CliTing};
+use cjin_ting::{Declaration, TingError};
 use std::path::Path;
 use std::time::Instant;
 
@@ -22,7 +22,7 @@ impl CliTing {
             let args = ["grep", "--json", pattern, "--in", path.as_str(), "-p"];
             let text = match self.run(&args, None, until) {
                 Ok(text) => text,
-                Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) if !cut.failed.is_empty() => {
+                Err(error) if no_answer(&error) && !cut.failed.is_empty() => {
                     cut.partial = true;
                     break;
                 }

@@ -1,4 +1,4 @@
-use crate::{idle_pause::idle_pause, incomplete_index::incomplete_index, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
+use crate::{idle_pause::idle_pause, incomplete_index::incomplete_index, no_answer::no_answer, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
 use cjin_ting::{NotReady, NotYetWhy, TestListing, TingError};
 use std::collections::BTreeSet;
 use std::process::Child;
@@ -39,7 +39,7 @@ impl CliTing {
                 return kept;
             }
             output = match ask() {
-                Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => return kept,
+                Err(error) if no_answer(&error) => return kept,
                 result => result?,
             };
         }

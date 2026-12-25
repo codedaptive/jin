@@ -1,5 +1,5 @@
-use crate::{grep_cut::GrepCut, grep_names::escape, grep_query::GrepQuery, CliTing};
-use cjin_ting::{Declaration, NotYetWhy, TingError};
+use crate::{grep_cut::GrepCut, grep_names::escape, grep_query::GrepQuery, no_answer::no_answer, CliTing};
+use cjin_ting::{Declaration, TingError};
 use std::collections::BTreeMap;
 
 impl CliTing {
@@ -19,7 +19,7 @@ impl CliTing {
         args.push("-p");
         let text = match self.run(&args, None, query.until) {
             Ok(text) => text,
-            Err(TingError::NotYet { why: NotYetWhy::Silent(_), .. }) if !cut.failed.is_empty() => {
+            Err(error) if no_answer(&error) && !cut.failed.is_empty() => {
                 cut.partial = true;
                 return Ok(());
             }

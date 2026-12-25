@@ -11,7 +11,6 @@ pub struct CliTing {
     pub(crate) top: PathBuf,
     pub(crate) deadline: Option<Instant>,
     pub(crate) watchers: std::sync::Mutex<Vec<std::thread::JoinHandle<()>>>,
-    pub(crate) window: std::sync::OnceLock<Instant>,
     pub(crate) synced: std::sync::atomic::AtomicBool,
     pub(crate) indexed: std::sync::atomic::AtomicBool,
     pub(crate) idle: std::sync::Mutex<crate::idle_clock::IdleClock>,
