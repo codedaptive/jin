@@ -13,7 +13,7 @@ use support::{both, run};
 fn replaced_in_one_write() {
     both(|db| {
         db.save_runs(&[run("k", "fail", &[]), run("k", "error", &[])]).unwrap();
-        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]);
         assert!(result.is_ok(), "replacement should succeed, got {result:?}");
         let ids = result.unwrap();
         assert_eq!(ids.len(), 1, "one id for the saved run");
@@ -33,7 +33,7 @@ fn other_code_untouched() {
             run("other", "fail", &[]),
             SavedRun { test: "b", ..run("k", "error", &[]) },
         ]).unwrap();
-        let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
+        let result = db.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]);
         assert!(result.is_ok(), "replacement should succeed, got {result:?}");
         let saved = result.unwrap();
         assert_eq!(saved.len(), 1, "one id for the saved run");
@@ -54,8 +54,8 @@ fn other_code_untouched() {
 #[test]
 fn kept_ids_stand_beside_a_later_replace() {
     both(|db| {
-        let a = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
-        let b = db.save_runs_replacing(&[run("k", "fail", &[])], &[("a".into(), vec!["k".into()])], &a).unwrap();
+        let a = db.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let b = db.save_runs_replacing(&[run("k", "fail", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &a).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
         let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
         let mut expected = vec![a[0].clone(), b[0].clone()];
@@ -69,7 +69,7 @@ fn kept_ids_stand_beside_a_later_replace() {
 fn skip_forgets_older_pass_keeps_failure() {
     both(|db| {
         let old = db.save_runs(&[run("k", "pass", &[]), run("k", "fail", &[])]).unwrap();
-        let s = db.save_runs_replacing(&[run("k", SKIPPED, &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let s = db.save_runs_replacing(&[run("k", SKIPPED, &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
         let mut actual: Vec<_> = observations.get(&("a".into(), "k".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
         let mut expected = vec![old[1].clone(), s[0].clone()];
@@ -85,6 +85,7 @@ fn skip_on_one_key_keeps_its_failure_when_another_key_passes() {
         let old = db.save_runs(&[run("k1", "fail", &[])]).unwrap();
         let saved = db.save_runs_replacing(
             &[run("k1", SKIPPED, &[]), run("k2", "pass", &[])],
+            "cargo", "crates/a", &[],
             &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
         ).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
@@ -102,6 +103,7 @@ fn pass_on_one_key_forgets_its_failure_when_another_key_skips() {
         db.save_runs(&[run("k1", "fail", &[])]).unwrap();
         let saved = db.save_runs_replacing(
             &[run("k1", "pass", &[]), run("k2", SKIPPED, &[])],
+            "cargo", "crates/a", &[],
             &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
         ).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
@@ -119,6 +121,7 @@ fn replaced_key_without_a_run_is_forgotten_and_unreplaced_key_stands() {
         let old = db.save_runs(&[run("k1", "fail", &[]), run("k3", "fail", &[])]).unwrap();
         let saved = db.save_runs_replacing(
             &[run("k2", SKIPPED, &[])],
+            "cargo", "crates/a", &[],
             &[("a".into(), vec!["k1".into(), "k2".into()])], &[],
         ).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
@@ -142,7 +145,7 @@ fn failed_save_keeps_the_old() {
     let old_id = db.save_run(&run("k", "fail", &[])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("CREATE TRIGGER refuse_outputs BEFORE INSERT ON outputs BEGIN SELECT RAISE(ABORT, 'replacing refused'); END;").unwrap();
-    let result = db.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
+    let result = db.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]);
     assert!(matches!(&result, Err(error) if error.contains("replacing refused")),
         "replacement must fail at the output write with replacing refused, got {result:?}");
     sql.execute_batch("DROP TRIGGER refuse_outputs;").unwrap();
@@ -159,7 +162,7 @@ fn failed_save_keeps_the_old() {
     let mem = mem.with_deadline(Deadline::new(Duration::ZERO));
     assert!(mem.start_call(&support::start(1, 1, "/work")).is_ok() && mem.hold_answered(&[], &[], &[]).is_ok());
     let mem = mem.with_deadline(Deadline::new(Deadline::DEFAULT));
-    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]);
+    let result = mem.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]);
     assert!(result.as_ref().err().and_then(|e| Unusable::of(e)).is_some(),
         "a replacing save on an unusable memory store must refuse as unusable, got {result:?}");
 }

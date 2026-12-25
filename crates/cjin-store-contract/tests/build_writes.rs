@@ -84,7 +84,7 @@ fn version_thirteen_read_only_is_empty_and_write_open_upgrades() {
         ALTER TABLE calls DROP COLUMN head;
         ALTER TABLE calls DROP COLUMN kind;
         ALTER TABLE calls DROP COLUMN last_write;
-        UPDATE _storagekit_migrations SET version=13 WHERE kit_id='ccjin';").unwrap();
+        UPDATE _storagekit_migrations SET version=13 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root;").unwrap();
     drop(sql);
 
     let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
@@ -94,7 +94,7 @@ fn version_thirteen_read_only_is_empty_and_write_open_upgrades() {
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |r| r.get(0)).unwrap();
-    assert_eq!(version, 16);
+    assert_eq!(version, 17);
     let columns: i64 = sql.query_row(
         "SELECT count(*) FROM pragma_table_info('calls') WHERE name IN ('folder', 'head', 'kind', 'last_write')",
         [], |r| r.get(0),

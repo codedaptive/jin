@@ -223,12 +223,12 @@ fn pruning_removes_unlinked_input_sets_and_their_groups() {
         let rows = [Row::new(GROUP, "discarded", "h")];
         let members = [Row::new(WT, "member", "v")];
         store.save_runs_made_with(&[SavedRun { group: Some(("discarded", "h", &members)),
-            ..run("old", "pass", &rows) }], "cargo", &old).unwrap();
+            ..run("old", "pass", &rows) }], "cargo", "crates/a", &old).unwrap();
         for key in ["new1", "new2", "new3", "new4"] {
-            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &current).unwrap();
+            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current).unwrap();
         }
         assert_eq!(store.groups_of(&[("discarded".into(), "h".into())]).unwrap()[&("discarded".into(), "h".into())], members);
-        store.prune(&cjin_store::Prune { versions: vec![("cargo".into(), current.to_vec())], ..prune() }).unwrap();
+        store.prune(&cjin_store::Prune { versions: vec![(("cargo".into(), "crates/a".into()), current.to_vec())], ..prune() }).unwrap();
         assert_eq!(store.rows_of("a", "old").unwrap(), Vec::<Row>::new());
         assert!(store.groups_of(&[("discarded".into(), "h".into())]).unwrap().is_empty());
     });
@@ -362,17 +362,17 @@ fn pruning_keeps_only_groups_reached_from_kept_results() {
                 }
                 let old = [("compiler".into(), "1".into())];
                 let current = [("compiler".into(), "2".into())];
-                store.save_runs_made_with(&[run("root", "pass", &roots)], "cargo", &old).unwrap();
+                store.save_runs_made_with(&[run("root", "pass", &roots)], "cargo", "crates/a", &old).unwrap();
                 if case == "same prune chain" {
-                    store.save_runs_made_with(&[run("z-child", "pass", std::slice::from_ref(&c))], "cargo", &old).unwrap();
+                    store.save_runs_made_with(&[run("z-child", "pass", std::slice::from_ref(&c))], "cargo", "crates/a", &old).unwrap();
                 }
                 if discard {
                     for key in ["new1", "new2", "new3", "new4"] {
-                        store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &current).unwrap();
+                        store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current).unwrap();
                     }
                 }
                 let versions = if discard { current.to_vec() } else { old.to_vec() };
-                store.prune(&cjin_store::Prune { versions: vec![("cargo".into(), versions)], ..prune() }).unwrap();
+                store.prune(&cjin_store::Prune { versions: vec![(("cargo".into(), "crates/a".into()), versions)], ..prune() }).unwrap();
                 assert_eq!(store.rows_of("a", "root").unwrap(), if discard { vec![] } else { roots }, "{case} {backend}");
                 for (name, members) in &groups {
                     let found = store.groups_of(&[(name.to_string(), "h".into())]).unwrap();
@@ -396,14 +396,14 @@ fn pruning_drops_legacy_groups_without_a_readable_reference() {
             if case == "same prune legacy chain" {
                 let old = [("compiler".into(), "1".into())];
                 let current = [("compiler".into(), "2".into())];
-                store.save_runs_made_with(&[run("old", "pass", &[Row::new(GROUP, "z-parent", "h")])], "cargo", &old).unwrap();
+                store.save_runs_made_with(&[run("old", "pass", &[Row::new(GROUP, "z-parent", "h")])], "cargo", "crates/a", &old).unwrap();
                 for key in ["new1", "new2", "new3", "new4"] {
-                    store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &current).unwrap();
+                    store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &current).unwrap();
                 }
                 let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
                 sql.execute_batch("INSERT INTO groups VALUES ('z-parent','h','group','a-child','h');
                     INSERT INTO groups VALUES ('a-child','h','wt','member','v');").unwrap();
-                store.prune(&cjin_store::Prune { versions: vec![("cargo".into(), current.to_vec())], ..prune() }).unwrap();
+                store.prune(&cjin_store::Prune { versions: vec![(("cargo".into(), "crates/a".into()), current.to_vec())], ..prune() }).unwrap();
                 assert_eq!(store.rows_of("a", "old").unwrap(), Vec::<Row>::new(), "{case}");
                 for name in ["z-parent", "a-child"] {
                     assert!(store.groups_of(&[(name.into(), "h".into())]).unwrap().is_empty(), "{case}: {name}");

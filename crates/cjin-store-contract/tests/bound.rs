@@ -158,15 +158,15 @@ fn older_versioned_pass_and_unreadable_error_in_a_kept_code_are_pruned() {
         let v1 = [("compiler".into(), "1".into())];
         let v2 = [("compiler".into(), "2".into())];
         let rows = [Row::new(WT, "k1", "k1")];
-        let error = store.save_runs_made_with(&[run("k1", "error", &rows)], "cargo", &v1).unwrap().remove(0);
+        let error = store.save_runs_made_with(&[run("k1", "error", &rows)], "cargo", "crates/a", &v1).unwrap().remove(0);
         if let Some(connection) = connection {
             assert_eq!(connection.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
         }
-        let pass = store.save_runs_made_with(&[run("k1", "pass", &rows)], "cargo", &v1).unwrap().remove(0);
+        let pass = store.save_runs_made_with(&[run("k1", "pass", &rows)], "cargo", "crates/a", &v1).unwrap().remove(0);
         for key in ["k2", "k3", "k4", "k5"] {
-            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &v2).unwrap();
+            store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &v2).unwrap();
         }
-        store.prune(&Prune { versions: vec![("cargo".into(), v2.to_vec())], ..prune() }).unwrap();
+        store.prune(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), v2.to_vec())], ..prune() }).unwrap();
         assert_eq!(store.output_for(&pass).unwrap(), None);
         assert_eq!(store.output_for(&error), Ok(None));
         assert!(store.rows_of("a", "k1").unwrap().is_empty());
@@ -239,14 +239,14 @@ fn newest_failure_error_or_dispute_survives_a_toolchain_change() {
             let v2 = [("compiler".into(), "2".into())];
             let mut first = String::new();
             for key in ["k1", "k2", "k3", "k4", "k5"] {
-                let id = db.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &v1).unwrap().remove(0);
+                let id = db.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", "crates/a", &v1).unwrap().remove(0);
                 if key == "k1" { first = id; }
             }
             let rows = [Row::new(WT, "k6", "k6")];
             let ids: Vec<_> = outcomes.iter().map(|outcome| {
-                db.save_runs_made_with(&[run("k6", outcome, &rows)], "cargo", &v1).unwrap().remove(0)
+                db.save_runs_made_with(&[run("k6", outcome, &rows)], "cargo", "crates/a", &v1).unwrap().remove(0)
             }).collect();
-            db.prune(&Prune { versions: vec![("cargo".into(), v2.to_vec())], ..prune() }).unwrap();
+            db.prune(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), v2.to_vec())], ..prune() }).unwrap();
             for id in &ids {
                 assert_eq!(db.output_for(id).unwrap().as_deref(), Some("log"), "{case}");
             }
@@ -531,20 +531,51 @@ fn group_lives_only_while_a_kept_set_reaches_it() {
 
 #[test]
 fn prune_versions_are_scoped_to_runner_and_unknown_is_current() {
-    for (reported, unknown, expected) in [("cargo", false, false), ("pytest", false, true), ("cargo", true, true)] {
-        both(|db| {
+    let mut failed = Vec::new();
+    for (reported, root, saved_root, unknown, outcome, output) in [
+        ("cargo", "crates/a", "crates/a", false, None, None),
+        ("pytest", "crates/a", "crates/a", false, Some("pass"), Some("")),
+        ("cargo", "crates/b", "crates/a", false, Some("pass"), Some("")),
+        ("cargo", "crates/a", "crates/a", true, Some("pass"), Some("")),
+        ("cargo", "crates/b", "crates/a", true, Some("pass"), Some("")),
+        ("cargo", "", "", false, Some("pass"), Some("")),
+    ] {
+        let result = std::panic::catch_unwind(|| both(|db| {
             let v1 = [("compiler".into(), "1".into())];
             let v2 = [("compiler".into(), "2".into())];
             let old = if unknown { db.save_run(&run("k1", "pass", &[])).unwrap() } else {
-                db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", &v1).unwrap()[0].clone()
+                db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", saved_root, &v1).unwrap()[0].clone()
             };
-            db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", &v2).unwrap();
-            let versions = if reported == "cargo" { v2.to_vec() } else { vec![("pytest".into(), "x".into())] };
-            db.prune(&Prune { versions: vec![(reported.into(), versions)], ..prune() }).unwrap();
-            assert_eq!(db.observation_of(&old).unwrap().map(|row| row.outcome), (expected).then(|| cjin_store::StoredOutcome::Result("pass".into())), "{reported} {unknown}");
-            assert_eq!(db.output_for(&old).unwrap().is_some(), expected, "{reported} {unknown}");
-        });
+            db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", saved_root, &v2).unwrap();
+            if root == "crates/b" {
+                db.save_runs_made_with(&[SavedRun { test: "b", ..run("b", "pass", &[]) }], "cargo", "crates/b", &v2).unwrap();
+            }
+            db.prune(&Prune { versions: vec![((reported.into(), root.into()), v2.to_vec())], ..prune() }).unwrap();
+            assert_eq!(db.observation_of(&old).unwrap().map(|row| row.outcome), outcome.map(|value| StoredOutcome::Result(value.into())), "{reported} {root} {saved_root} {unknown}");
+            assert_eq!(db.output_for(&old).unwrap().as_deref(), output, "{reported} {root} {saved_root} {unknown}");
+        }));
+        if result.is_err() { failed.push(format!("{reported} {root:?} {saved_root:?} unknown={unknown}")); }
     }
+    assert!(failed.is_empty(), "failed cases: {}", failed.join(", "));
+}
+
+#[test]
+fn learned_versions_remove_older_results_only_from_their_root() {
+    both(|db| {
+        let v1 = [("compiler".into(), "1".into())];
+        let v2 = [("compiler".into(), "2".into())];
+        let a_old = db.save_runs_made_with(&[run("a-old", "pass", &[])], "cargo", "crates/a", &v1).unwrap()[0].clone();
+        let b_ids = db.save_runs_made_with(&[
+            SavedRun { test: "b", ..run("b-old", "pass", &[]) },
+            SavedRun { test: "b", ..run("b-new", "pass", &[]) },
+        ], "cargo", "crates/b", &v1).unwrap();
+        db.save_runs_made_with(&[run("a-new", "pass", &[])], "cargo", "crates/a", &v2).unwrap();
+        db.prune(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), v2.to_vec())], ..prune() }).unwrap();
+        assert_eq!(db.observation_of(&a_old).unwrap(), None);
+        for id in &b_ids {
+            assert_eq!(db.observation_of(id).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
+        }
+    });
 }
 
 #[test]
@@ -552,13 +583,13 @@ fn older_versions_do_not_use_current_code_slots() {
     both(|db| {
         let old = [("rustc".into(), "1".into())];
         let current = [("rustc".into(), "2".into())];
-        let older = db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", &old).unwrap()[0].clone();
-        let first = db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", &current).unwrap()[0].clone();
+        let older = db.save_runs_made_with(&[run("k2", "pass", &[])], "cargo", "crates/a", &old).unwrap()[0].clone();
+        let first = db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", "crates/a", &current).unwrap()[0].clone();
         for key in ["k3", "k4", "k5", "k6", "k8"] {
-            db.save_runs_made_with(&[run(key, "pass", &[])], "cargo", &old).unwrap();
+            db.save_runs_made_with(&[run(key, "pass", &[])], "cargo", "crates/a", &old).unwrap();
         }
-        db.save_runs_made_with(&[run("k7", "pass", &[])], "cargo", &current).unwrap();
-        db.prune(&Prune { versions: vec![("cargo".into(), current.to_vec())], ..prune() }).unwrap();
+        db.save_runs_made_with(&[run("k7", "pass", &[])], "cargo", "crates/a", &current).unwrap();
+        db.prune(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), current.to_vec())], ..prune() }).unwrap();
         assert_eq!(db.observation_of(&first).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
         assert!(db.output_for(&first).unwrap().is_some());
         assert_eq!(db.output_for(&older).unwrap(), None);
@@ -619,14 +650,14 @@ fn no_live_set_prunes_nothing() {
     both(|db| {
         let old = [("rustc".into(), "1".into())];
         let current = [("rustc".into(), "2".into())];
-        let first = db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", &old).unwrap()[0].clone();
+        let first = db.save_runs_made_with(&[run("k1", "pass", &[])], "cargo", "crates/a", &old).unwrap()[0].clone();
         let first_receipt = db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap();
         for i in 2..=7 {
             let key = format!("k{i}");
-            db.save_runs_made_with(&[run(&key, "pass", &[])], "cargo", &current).unwrap();
+            db.save_runs_made_with(&[run(&key, "pass", &[])], "cargo", "crates/a", &current).unwrap();
             db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap();
         }
-        db.prune(&Prune { versions: vec![("cargo".into(), current.to_vec())], live: None }).unwrap();
+        db.prune(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), current.to_vec())], live: None }).unwrap();
         assert_eq!(db.observation_of(&first).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()));
         assert_eq!(db.output_for(&first).unwrap().as_deref(), Some("log"));
         assert!(db.receipt(&first_receipt).unwrap().is_some());

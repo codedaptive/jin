@@ -72,9 +72,9 @@ fn prune_all_keeps_the_newest_failure() {
     both(|store| {
         let old = [("compiler".into(), "1".into())];
         let new = [("compiler".into(), "2".into())];
-        let pass = store.save_runs_made_with(&[run("previous", "pass", &[])], "cargo", &old).unwrap().remove(0);
-        let id = store.save_runs_made_with(&[run("old", "fail", &[])], "cargo", &old).unwrap().remove(0);
-        store.prune_all(&Prune { versions: vec![("cargo".into(), new.to_vec())], ..prune() }).unwrap();
+        let pass = store.save_runs_made_with(&[run("previous", "pass", &[])], "cargo", "crates/a", &old).unwrap().remove(0);
+        let id = store.save_runs_made_with(&[run("old", "fail", &[])], "cargo", "crates/a", &old).unwrap().remove(0);
+        store.prune_all(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), new.to_vec())], ..prune() }).unwrap();
         assert_eq!(store.output_for(&pass).unwrap(), None);
         assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
     });
