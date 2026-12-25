@@ -2315,8 +2315,9 @@ The database file and the repository's folder are named by the first commit's fu
 limited to 260 characters, both are named by the first 12 hex digits of that id instead, so the builds below the
 folder leave the build tool room for its own folders.
 - **The recorded id.** The database records the repository's full id. A database that records none is this
-  repository's: the first call that writes to it records the id, which adds a record and changes none, and a call
-  that only reads it checks nothing.
+  repository's: the first call that opens it to write records the id as it opens, even when that call then writes
+  nothing more, which adds a record and changes none, and a call that only reads it checks nothing. Recording the
+  id belongs to the open, not to the call, so it opens no call record (rule 12.5). [answer]
 - **The check.** Only a short name is checked, since a full id cannot belong to two repositories. When the database
   under the short name records another first commit, neither it nor the folder beside it is this repository's, and Jin
   uses the full-id names for both instead, so two repositories never share a store. [answer]
@@ -2625,7 +2626,8 @@ every record of inputs that no kept result still uses.
   holds what it saves or answers from as it does so (results, receipts and listings), written with the write that
   makes them, in bounded batches.
   - A write here is a save that adds, changes or removes a stored row, or adds a hold; a save that does none of these
-    is no write, and the record opens in the same transaction as the first one that does.
+    is no write, and the record opens in the same transaction as the first one that does. The repository's id, which
+    a writing open records in a database that records none (rule 12.1), is no write here.
   - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
   - At its close a `prove` call's holds replace what earlier calls in that folder or at that commit recorded, unless a
     call that started later has closed there. Calls are ordered by start time, then process id, then record number:
