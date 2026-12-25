@@ -4,7 +4,6 @@ mod caught_tests;
 mod command_error;
 mod declared_now;
 mod dispatch;
-mod fault_ending;
 mod finding_line;
 #[cfg(test)]
 mod finding_line_tests;

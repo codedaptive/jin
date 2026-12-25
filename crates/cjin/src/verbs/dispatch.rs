@@ -6,7 +6,7 @@ pub(crate) fn dispatch(args: &[String]) -> i32 {
     super::held_open_said::held_open_said(
         || run_verb(args),
         cjin_runner::take_held_open_line,
-        &mut |line: &str| eprintln!("cjin: {line}"),
+        &mut |line: &str| eprintln!("{line}"),
     )
 }
 

@@ -5,7 +5,7 @@ pub(super) fn init_exit(error: &str) -> i32 {
         return super::command_error(error);
     };
     if let Some(line) = cjin_runner::take_held_open_line() {
-        eprintln!("cjin: {line}");
+        eprintln!("{line}");
     }
     eprintln!("cjin: {detail}");
     1

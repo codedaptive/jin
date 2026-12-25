@@ -8,6 +8,7 @@ mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
 mod exe_digest;
+mod fault_ending;
 mod git_fault;
 #[cfg(test)]
 mod git_fault_tests;

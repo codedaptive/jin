@@ -1,7 +1,7 @@
-use super::fault_ending::fault_ending;
 use super::finding_line::finding_line;
 use super::first_fault_last::first_fault_last;
 use crate::error_exit::error_exit;
+use crate::fault_ending::fault_ending;
 use cjin_report::Report;
 use std::sync::atomic::Ordering;
 
@@ -11,6 +11,7 @@ pub(crate) fn problem_report(
     json: bool,
     allow_finding: bool,
     stop: &dyn Fn(usize, bool) -> Option<String>,
+    held: &dyn Fn() -> Option<String>,
 ) -> Result<Report, String> {
     let (exit, message, ended) = error_exit(error, allow_finding);
     let (exit, message, earlier) = match (exit, report.refusal.take()) {
@@ -29,7 +30,7 @@ pub(crate) fn problem_report(
                 (Some(line), None) => format!("{line}\n{text}"),
                 (None, _) => text,
             };
-            lines.push(fault_ending(&text));
+            lines.push(fault_ending(held(), &text));
             return Err(lines.join("\n"));
         }
         report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));

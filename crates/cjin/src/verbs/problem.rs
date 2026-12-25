@@ -6,7 +6,7 @@ use cjin_report::Report;
 
 pub(crate) fn problem(report: Report, error: &str, json: bool, allow_finding: bool) -> i32 {
     meet_report(&FAULTS_MET, &report, call_elapsed());
-    match problem_report(report, error, json, allow_finding, &stop_said) {
+    match problem_report(report, error, json, allow_finding, &stop_said, &cjin_runner::take_held_open_line) {
         Err(message) => {
             meet_said(&FAULTS_MET, &message, call_elapsed());
             eprintln!("{message}");

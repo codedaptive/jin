@@ -30,7 +30,7 @@ pub(crate) fn answer(text: &str, exit: i32) -> i32 {
             .map_err(Unwritten::Failed)?;
         wait_written(&rx, deadline, &cjin_runner::stop_requested)
     });
-    let (code, lines) = answered(result, exit);
+    let (code, lines) = answered(result, exit, cjin_runner::take_held_open_line);
     meet_said(&FAULTS_MET, &lines.join("\n"), call_elapsed());
     for line in lines {
         let _ = writeln!(stderr(), "{line}");
