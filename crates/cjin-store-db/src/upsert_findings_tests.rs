@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::RowStore;
-use crate::predicates::Values;
+use crate::predicates::{values, Values};
 use ccsrv_db::persistence_kit::{
     OrderClause, RowHandle, RowKey, StoragePredicate, StorageResult, StorageRow, TypedValue,
 };
@@ -17,6 +17,7 @@ struct Upserted {
     test: String,
     files: String,
     message: String,
+    time: i64,
 }
 
 struct Rows(Mutex<Vec<Upserted>>);
@@ -28,7 +29,9 @@ fn text(values: &Values, column: &str) -> String {
 
 impl RowStore for Rows {
     fn upsert(&self, table: &str, values: Values, keys: &[String]) -> StorageResult<RowHandle> {
+        let Some(TypedValue::Int(time)) = values.get("time") else { panic!("time is not an integer") };
         self.0.lock().unwrap().push(Upserted {
+            time: *time,
             table: table.into(),
             keys: keys.to_vec(),
             id: text(&values, "id"),
@@ -41,9 +44,10 @@ impl RowStore for Rows {
     }
 
     fn query(
-        &self, _: &str, _: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
+        &self, table: &str, which: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
     ) -> StorageResult<Vec<StorageRow>> {
-        unreachable!()
+        assert!(which.is_none() && table == "findings", "expected every finding's time");
+        Ok(self.0.lock().unwrap().iter().map(|row| StorageRow::new(values(&[], &[("time", row.time)]))).collect())
     }
 
     fn count(&self, _: &str, _: Option<&StoragePredicate>) -> StorageResult<usize> {
@@ -97,7 +101,12 @@ fn upsert_findings() {
                 "{name} #{i}"
             );
             match id {
-                Some(id) => assert_eq!(row.id, *id, "{name} #{i}"),
+                Some(id) => {
+                    assert_eq!(row.id, *id, "{name} #{i}");
+                    if let Some(prior) = got[..i].iter().rfind(|other| other.id == row.id) {
+                        assert!(row.time > prior.time, "{name} #{i}");
+                    }
+                }
                 None => {
                     assert_ne!(row.id, SLOW_AB, "{name} #{i}");
                     assert_eq!(got.iter().filter(|other| other.id == row.id).count(), 1, "{name} #{i}");

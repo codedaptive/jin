@@ -1,7 +1,8 @@
+use super::later_time::later_time;
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::persistence_kit::TypedValue;
-use ccsrv_db::{int_of, text_of, Db};
+use ccsrv_db::{text_of, Db};
 use cjin_rows::Row;
 use cjin_store::*;
 use super::set_cache::SetCache;
@@ -50,11 +51,7 @@ impl Inventories for Database {
             inputs.link("inventory", source, key, rows)?;
             Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[]))
         }, |store, mut inventory, replaced| {
-            let which = eq("inventory", "source", source);
-            let last = store.query_projected("inventory", &["time"], Some(&which), &[], None, None)
-                .map_err(Db::kit)?.iter().map(|row| int_of(row, "time")).max();
-            let now = now_ms();
-            let time = last.map_or(now, |last| now.max(last + 1));
+            let time = later_time(store, "inventory", Some(&eq("inventory", "source", source)))?;
             inventory.insert("time".into(), TypedValue::Int(time));
             store.delete("inventory_rows", &all_eq("inventory_rows", &[("source", source), ("key", key)])).map_err(Db::kit)?;
             store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
