@@ -1,0 +1,109 @@
+// codechi:test zit
+use ccsrv_db::OpenMode;
+use cjin_store::{History, Holder, Live, Observations, Prune, SavedRun, Store};
+use cjin_store_db::{open_store, store_path};
+use rusqlite::Connection;
+use store_memory::Memory;
+mod support;
+use support::{prune, run};
+
+#[test]
+fn prune_all_ranks_uncleared_results() {
+    for (case, runs, target, clear_key, keep_older, expected) in [
+        ("cleared newest error leaves failure", [("b", "pass"), ("c", "pass"), ("a", "fail"), ("d", "error")], 2, "d", false, true),
+        ("cleared newest error cannot rank its code", [("a", "pass"), ("b", "pass"), ("c", "pass"), ("a", "error")], 0, "a", true, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = Memory::default();
+        let database = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        for (name, store, connection) in [
+            ("memory", &memory as &dyn Store, None),
+            ("database", &database as &dyn Store, Some(&sql)),
+        ] {
+            let mut ids = Vec::new();
+            for (position, (key, outcome)) in runs.into_iter().enumerate() {
+                let id = if outcome == "fail" {
+                    store.save_runs_made_with(&[run(key, outcome, &[])], "cargo", "root", &[("compiler".into(), "old".into())]).unwrap().remove(0)
+                } else {
+                    store.save_run(&run(key, outcome, &[])).unwrap()
+                };
+                if let Some(connection) = connection {
+                    let time = i64::try_from(position + 1).unwrap();
+                    assert_eq!(connection.execute("UPDATE observations SET time=?2 WHERE id=?1", (&id, time)).unwrap(), 1);
+                    assert_eq!(connection.execute("UPDATE registrations SET time=?2 WHERE test='a' AND key=?1", (key, time)).unwrap(), 1);
+                }
+                ids.push(id);
+            }
+            let kept = if keep_older { vec![ids[target].clone()] } else { vec![] };
+            store.save_runs_replacing(&[], "", "", &[], &[("a".into(), vec![clear_key.into()])], &kept).unwrap();
+            let new = [("compiler".into(), "new".into())];
+            store.save_runs_made_with(&[SavedRun { test: "aux", ..run("aux", "pass", &[]) }], "cargo", "root", &new).unwrap();
+            store.prune_all(&Prune { versions: vec![( ("cargo".into(), "root".into()), new.to_vec())], ..prune() }).unwrap();
+            assert_eq!(store.observation_of(&ids[target]).unwrap().is_some(), expected, "{case}: {name}");
+            assert_eq!(store.observation_of(&ids[3]).unwrap().is_some(), false, "{case}: {name}: cleared");
+        }
+    }
+}
+
+#[test]
+fn prune_all_keeps_newest_error_without_registration() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let mut ids = Vec::new();
+    for (time, (key, outcome)) in [("a", "pass"), ("b", "pass"), ("c", "pass"), ("orphan", "error")].into_iter().enumerate() {
+        let id = db.save_run(&run(key, outcome, &[])).unwrap();
+        let time = i64::try_from(time + 1).unwrap();
+        assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (&id, time)).unwrap(), 1);
+        assert_eq!(sql.execute("UPDATE registrations SET time=?2 WHERE test='a' AND key=?1", (key, time)).unwrap(), 1);
+        ids.push(id);
+    }
+    assert_eq!(sql.execute("DELETE FROM registrations WHERE test='a' AND key='orphan'", []).unwrap(), 1);
+    db.prune_all(&prune()).unwrap();
+    assert!(db.observation_of(&ids[3]).unwrap().is_some());
+}
+
+#[test]
+fn prune_all_retains_unreadable_records_only_while_they_make_kept_results_missing() {
+    for (case, damage, retain_older, expected) in [
+        ("keyless newer than kept results", "UPDATE observations SET key=X'ff', time=50 WHERE id=?1", false, true),
+        ("keyless older than kept results", "UPDATE observations SET key=X'ff', time=0 WHERE id=?1", false, false),
+        ("unreadable outcome with held result", "UPDATE observations SET outcome='bogus', time=20 WHERE id=?1", true, true),
+        ("unreadable outcome without held result", "UPDATE observations SET outcome='bogus', time=20 WHERE id=?1", false, false),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        let older = db.save_run(&run("a", if case.starts_with("keyless") { "pass" } else { "fail" }, &[])).unwrap();
+        let bad = db.save_run(&run(if case.starts_with("keyless") { "x" } else { "a" }, "pass", &[])).unwrap();
+        let b = db.save_run(&run("b", "pass", &[])).unwrap();
+        let c = db.save_run(&run("c", "pass", &[])).unwrap();
+        for (id, time) in [(&older, 10), (&bad, 20), (&b, 30), (&c, 40)] {
+            assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (id, time)).unwrap(), 1);
+        }
+        for (key, time) in [("a", if case.starts_with("keyless") { 10 } else { 20 }), ("b", 30), ("c", 40)] {
+            assert_eq!(sql.execute("UPDATE registrations SET time=?2 WHERE test='a' AND key=?1", (key, time)).unwrap(), 1);
+        }
+        if retain_older {
+            db.start_call(&support::start(7, 70, "/work/live")).unwrap();
+            db.hold_answered(std::slice::from_ref(&older), &[], &[]).unwrap();
+            db.close_call(Some(&Holder { folder: "/work/live".into(), commit: None, results: vec![older.clone()], receipts: vec![], listings: vec![] })).unwrap();
+        }
+        if case.starts_with("keyless") {
+            assert_eq!(sql.execute("DELETE FROM registrations WHERE test='a' AND key='x'", []).unwrap(), 1);
+        }
+        assert_eq!(sql.execute(damage, [&bad]).unwrap(), 1);
+        db.prune_all(&Prune { live: Some(Live { folders: vec!["/work/live".into()], commits: vec![] }), ..prune() }).unwrap();
+        let present: i64 = sql.query_row("SELECT count(*) FROM observations WHERE id=?1", [&bad], |row| row.get(0)).unwrap();
+        assert_eq!(present == 1, expected, "{case}");
+        if case == "keyless newer than kept results" {
+            for id in [&older, &b, &c] {
+                sql.execute("DELETE FROM observations WHERE id=?1", [id]).unwrap();
+            }
+            db.prune_all(&prune()).unwrap();
+            let present: i64 = sql.query_row("SELECT count(*) FROM observations WHERE id=?1", [&bad], |row| row.get(0)).unwrap();
+            assert_eq!(present, 0, "{case}: no kept result remains");
+        }
+    }
+}
