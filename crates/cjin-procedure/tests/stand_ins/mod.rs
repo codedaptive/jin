@@ -29,8 +29,11 @@ pub fn id(file: &str) -> String {
 #[derive(Default)]
 pub struct ReadWindow {
     pub recovers: Option<bool>,
+    pub prune_fails: Option<String>,
+    pub usable_while_passed: bool,
     pub totals: Mutex<Vec<Duration>>,
     pub prunes: AtomicUsize,
+    pub prune_attempts: AtomicUsize,
     pub opened: std::sync::atomic::AtomicBool,
     pub failure_seen: std::sync::atomic::AtomicBool,
     pub calls_before_failure: AtomicUsize,

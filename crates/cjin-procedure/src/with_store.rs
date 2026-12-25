@@ -2,7 +2,7 @@ use crate::restart_report::restart_report;
 use crate::store_ready::store_ready;
 use crate::{Ask, BoundedRows, Proved, PruneContext, World};
 use crate::unkept_stop::{unkept_stop, NOT_KEPT};
-use cjin_cases::{ToolFault, STORE_NOT_READY_NOT_KEPT};
+use cjin_cases::{push_prune_not_done, ToolFault, STORE_NOT_READY_NOT_KEPT};
 use cjin_discovery::MissingStore;
 use cjin_report::Report;
 use cjin_store::History;
@@ -16,8 +16,9 @@ pub(crate) fn with_store(
     let mut result = attempt(report, &mut proved);
     loop {
         if proved.launched != 0 || !report.ran.is_empty() {
-            prune_slow_store(world, missing, ask);
-            return (proved, after_launch(missing, report, result));
+            let result = after_launch(missing, report, result);
+            prune_slow_store(world, missing, ask, report);
+            return (proved, result);
         }
         if report.exit == 5 || report.faults.iter().any(|fault| fault.reason == "no-progress")
             || report.findings.iter().any(|line| crate::stopped::stopped(line))
@@ -29,7 +30,7 @@ pub(crate) fn with_store(
             return (proved, Err(error));
         }
         if retried || !open_window(missing, bound) {
-            prune_slow_store(world, missing, ask);
+            prune_slow_store(world, missing, ask, report);
             return (proved, Err(error));
         }
         retried = true;
@@ -37,14 +38,16 @@ pub(crate) fn with_store(
     }
 }
 
-fn prune_slow_store(world: &World, missing: &MissingStore, ask: &Ask) {
+fn prune_slow_store(world: &World, missing: &MissingStore, ask: &Ask, report: &mut Report) {
     if ask.plan || !missing.read_budget_passed() {
         return;
     }
     if let Ok(prune) = crate::prune_request(&PruneContext {
         top: world.top, config: world.config, repo: world.repo, runners: world.runners,
     }) {
-        let _ = missing.prune_after_stop(&prune);
+        if let Err(reason) = missing.prune_after_stop(&prune) {
+            push_prune_not_done(&mut report.findings, &reason);
+        }
     }
 }
 
