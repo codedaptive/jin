@@ -2952,6 +2952,10 @@ per call answers whether a test process may start now, as rules 7.8, 10.3 and 10
 - **An ask.** Asked by a runner right before a test process starts, after any build and any listing of the test
   program, it checks and takes the time as one step: of asks made at once, only one can take the first launch.
 - **No after the end.** Once the bound has passed or Jin was told to stop, it answers no to every look and ask.
+- **Which end.** That no names which end came first, by rule 10.5: the bound when it passed first or at the same
+  moment as the stop, the stop when Jin was told to stop strictly before the bound passed. The permit holds both
+  moments on one clock (rule 15.4), and no other part decides this. The guard's no says only that the checks of rule
+  7.8 have not passed, and names no end.
 - **What counts.** A yes is never given back. A run counts as started only when its test process started: a yes
   followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). [answer]
 
