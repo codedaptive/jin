@@ -26,6 +26,10 @@ mod chain_of;
 #[cfg(test)]
 mod chain_of_tests;
 mod changed_listing;
+mod default_base;
+mod default_base_line;
+#[cfg(test)]
+mod default_base_line_tests;
 mod env_changed;
 mod has_stored_result;
 #[cfg(test)]
@@ -107,6 +111,12 @@ mod members_tests;
 mod moved_since;
 #[cfg(test)]
 mod moved_since_tests;
+mod name_messages;
+#[cfg(test)]
+mod name_messages_tests;
+mod name_stopped_root;
+#[cfg(test)]
+mod name_stopped_root_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
@@ -151,6 +161,7 @@ mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
 mod refuse_uncovered;
+mod uncovered;
 mod remember_listings;
 mod replacements;
 mod report_holds;
@@ -279,6 +290,7 @@ mod bounded_rows_tests;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
+pub use default_base::DefaultBase;
 pub use bounded_rows::{BoundedRows, CHECK_BUDGET};
 pub use claimed::{claimed_now, file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};

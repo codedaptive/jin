@@ -82,7 +82,7 @@ fn a_plan_does_not_trust_an_unreadable_inventory_row() {
     repo.edit("a/src.py", "2");
     repo.outside.insert("a".into(), "unreadable:3:1".into());
     let rows = [cjin_rows::Row::new(cjin_rows::LIST, "a", "unreadable:3:1")];
-    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "listed", &rows, &[], &[]).unwrap();
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "listed", &rows, &[], &[], None).unwrap();
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
     proved.unwrap();
     let text = plan.text();

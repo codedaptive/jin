@@ -6,6 +6,7 @@ use crate::scope::Scope;
 use crate::{Ask, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
+use std::collections::BTreeSet;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let started = std::time::Instant::now();
@@ -47,6 +48,11 @@ fn check_receipts(
 ) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let scope = Scope::for_receipts(world, &ask)?;
+    let mut uncovered = BTreeSet::new();
+    for (node, _, line) in crate::uncovered::uncovered(world, &scope, false)? {
+        uncovered.insert(node);
+        report.findings.push(line);
+    }
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = crate::failing::unsettled(world, &scope)?;
     unsettled.retain(|test| !ignored.contains(test));
@@ -79,6 +85,7 @@ fn check_receipts(
             if store.unusable() {
                 break 'walk;
             }
+            let why = why.or_else(|| uncovered.contains(id).then(|| ": a changed file in it no runner covers".into()));
             let why = match (receipt, why) {
                 (Some(receipt), None) if receipt.complete => {
                     report.receipts.push(format!("{id} {word}: receipt {} holds (every test, {} tests).", &receipt.id()[..12], receipt.tests.len()));
@@ -93,7 +100,12 @@ fn check_receipts(
                 (_, why) => why.unwrap_or_default(),
             };
             missing += 1;
-            let line = format!("not proven: {id} {word}{why}. prove --level {word} proves it.");
+            let next = if uncovered.contains(id) {
+                "Fix: declare a runner whose roots hold the file, or add its folder to a runner's roots in jin.toml.".to_owned()
+            } else {
+                format!("prove --level {word} proves it.")
+            };
+            let line = format!("not proven: {id} {word}{why}. {next}");
             if report.stop_line.is_none() {
                 report.stop_line = Some(line);
             } else {

@@ -1,6 +1,7 @@
 use super::MissingStore;
 use cjin_rows::Row;
 use cjin_store::{Inventories, StoredInventory};
+use std::collections::BTreeMap;
 use std::sync::PoisonError;
 
 impl Inventories for MissingStore<'_> {
@@ -8,8 +9,8 @@ impl Inventories for MissingStore<'_> {
         Ok(self.read(|s| s.inventories_of(source)))
     }
 
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        if self.write(false, |s| s.save_inventory(source, key, rows, tests, ignored).map(|()| true))? {
+    fn save_inventory_needing(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>) -> Result<(), String> {
+        if self.write(false, |s| s.save_inventory_needing(source, key, rows, tests, ignored, needs_features).map(|()| true))? {
             self.saved.lock().unwrap_or_else(PoisonError::into_inner).push(source.to_string());
         }
         Ok(())

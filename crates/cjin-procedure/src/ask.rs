@@ -8,4 +8,5 @@ pub struct Ask {
     pub full: bool,
     pub because: String,
     pub jobs: usize,
+    pub default_base: crate::DefaultBase,
 }

@@ -42,10 +42,11 @@ pub(crate) struct Run<'a> {
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
     pub skipped_listings: BTreeSet<String>,
+    pub unkept_listings: BTreeMap<String, String>,
     pub unlistable_nodes: BTreeMap<String, Vec<(String, String)>>,
     pub blocked_nodes: BTreeMap<String, String>,
     pub holds_reported: bool,
-    pub uncovered: BTreeSet<String>,
+    pub uncovered: Option<BTreeSet<String>>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
@@ -91,6 +92,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state)
     });
     crate::finish_left_out::finish_left_out(report, names);
+    report.default_base = ask.default_base.line(&ask.base);
     report.check_deadline = bound.deadline();
     report.set_aside = missing.set_aside().map(|s| (s.old, s.new));
     world.runners.finish();
@@ -170,7 +172,7 @@ impl Run<'_> {
                 self.scope.zone_reach(self.world, &zone.id)?;
             }
         }
-        self.uncovered = crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?;
+        self.uncovered = Some(crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?);
         if self.ask.plan {
             self.report_holds(report, false)?;
             report_ignored(self, report)?;
@@ -181,19 +183,22 @@ impl Run<'_> {
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
-        self.list(&borrowed, report)?;
-        self.report_unlistable(&nodes, report)?;
-        report_ignored(self, report)?;
-        self.check_placement()?;
-        if !self.ask.include_ignored {
-            for (id, level, picked) in &picks {
-                let key = (id.clone(), level.clone());
-                let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
-                self.forget_reached(picked, &reaches[&key], changed, id, level)?;
+        let gone = self.list(&borrowed, report)?;
+        let rest = (|| -> Result<(), String> {
+            self.report_unlistable(&nodes, report)?;
+            report_ignored(self, report)?;
+            self.check_placement()?;
+            if !self.ask.include_ignored {
+                for (id, level, picked) in &picks {
+                    let key = (id.clone(), level.clone());
+                    let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
+                    self.forget_reached(picked, &reaches[&key], changed, id, level)?;
+                }
             }
-        }
-        crate::store_ready::store_ready(self.missing)?;
-        self.run_nodes(&nodes, report)
+            crate::store_ready::store_ready(self.missing)?;
+            self.run_nodes(&nodes, report)
+        })();
+        gone.map_or(rest, Err)
     }
 
     fn pick_unheld(picked: &mut Selection, unheld: Vec<String>, receipt: &str) {

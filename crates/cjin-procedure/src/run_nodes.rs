@@ -6,13 +6,14 @@ impl Run<'_> {
     pub(crate) fn run_nodes(&mut self, nodes: &[(String, Vec<String>)], report: &mut Report) -> Result<(), String> {
         for (id, level) in self.order.clone() {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())).cloned() else { continue };
-            if self.failed_for(&id, &level).is_none() {
-                let stored = self.prepare(&id, &level, &picked, report)?;
-                self.prepared.insert((id, level), stored);
-            }
+            let stored = self.prepare(&id, &level, &picked, report)?;
+            self.prepared.insert((id, level), stored);
         }
         let size = self.size(report)?;
         (self.world.say)(&size);
+        if let Some(line) = self.ask.default_base.line(&self.ask.base) {
+            (self.world.say)(&line);
+        }
         report.size = Some(size);
         let mut tops = Vec::new();
         let mut blocked = Vec::new();

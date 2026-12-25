@@ -4,7 +4,7 @@ pub mod refusing;
 mod question;
 pub use question::Question;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase, ZoneConfig};
-use cjin_procedure::{prove, Ask, Proved, Runners, World};
+use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
@@ -74,6 +74,7 @@ pub struct Repo {
     pub failing: Vec<String>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
+    pub untagged_faulting: Vec<String>,
     pub faulting_once: Vec<String>,
     pub untraced_once: Vec<String>,
     pub stopping: Vec<String>,
@@ -152,7 +153,7 @@ impl Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(),
             file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
@@ -242,7 +243,7 @@ impl Repo {
         Ask {
             include_ignored: self.include_ignored,
             level: level.into(), zone: zone.map(String::from), base: "HEAD".into(),
-            plan, full, because: "asked".into(), jobs: self.jobs,
+            plan, full, because: "asked".into(), jobs: self.jobs, default_base: DefaultBase::None,
         }
     }
 
@@ -378,7 +379,7 @@ impl Repo {
         let runners = Fakes {
             placement_error: self.placement_error.clone(),
             ignored: &self.ignored, bounded: &self.bounded,
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(), answers: self.answers.clone(), chains: self.chains.clone(),
@@ -627,6 +628,7 @@ struct Fakes<'a> {
     failing: Vec<String>,
     broken: Vec<String>,
     faulting: Vec<String>,
+    untagged_faulting: Vec<String>,
     faulting_once: Vec<String>,
     untraced_once: Vec<String>,
     stopping: Vec<String>,
@@ -659,6 +661,12 @@ impl Runners for Fakes<'_> {
     }
 }
 
+fn listing_matches(entries: &[String], key: &str) -> bool {
+    entries.iter().any(|entry| {
+        entry == key || entry.strip_suffix('/').is_some_and(|base| key == base || key.starts_with(entry.as_str()))
+    })
+}
+
 impl Runner for Fakes<'_> {
     fn chain(&self, case: &TestCase) -> Chain {
         self.chains.get(&case.id).cloned().unwrap_or(Chain::NoChain)
@@ -676,10 +684,14 @@ impl Runner for Fakes<'_> {
             listed.push(key.clone());
             listed.iter().filter(|entry| *entry == &key).count() == 1
         };
-        if self.failing.contains(&format!("{}:{root}", runner.name)) {
+        if listing_matches(&self.failing, &key) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
-        if self.broken.contains(&format!("1:{}:{root}", runner.name)) {
+        if self.broken.contains(&format!("4:{}:{root}", runner.name)) {
+            return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
+                tool fault: listing-timeout; slower path: a longer [limits] build")));
+        }
+        if listing_matches(&self.broken, &format!("1:{key}")) {
             return Err(ListingError::Fatal(format!("1:{root} does not compile")));
         }
         if self.broken.contains(&format!("{}:{root}", runner.name)) {
@@ -688,6 +700,9 @@ impl Runner for Fakes<'_> {
         if self.faulting.contains(&key) || first && self.faulting_once.contains(&key) {
             return Err(ListingError::Fatal(format!("4:{root} listing was stopped at the 360 s deadline, with every process it started.\n\
                 tool fault: listing-timeout; slower path: a longer [limits] build")));
+        }
+        if self.untagged_faulting.contains(&key) {
+            return Err(ListingError::Fatal(format!("{root} tool is missing\ntool fault: tool-missing; slower path: install it")));
         }
         if self.stopping.contains(&format!("{}:{root}", runner.name)) {
             return Err(ListingError::Pending {

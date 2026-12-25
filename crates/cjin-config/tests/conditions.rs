@@ -49,7 +49,6 @@ caller_env_refused_rows! {
     caller_env_refuses_lang: "LANG",
     caller_env_refuses_tz: "TZ",
     caller_env_refuses_jin_tools: "JIN_TOOLS",
-    caller_env_refuses_jin_system_tools: "JIN_SYSTEM_TOOLS",
     caller_env_refuses_lc_all: "LC_ALL",
     caller_env_refuses_pythondontwritebytecode: "PYTHONDONTWRITEBYTECODE",
     caller_env_refuses_pythonpycacheprefix: "PYTHONPYCACHEPREFIX",

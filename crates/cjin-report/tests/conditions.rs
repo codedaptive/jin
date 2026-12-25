@@ -219,7 +219,8 @@ fn refusal_keeps_counts_findings_and_tests_without_a_result() {
                        "disputed": false, "seconds": 0.0, "why": ["new test"]}],
             "refusal": "cannot proceed", "fault": null, "findings": ["one finding"], "feedback": [],
             "receipts": [], "not_run": [], "left_out": [], "planned": [], "size": null, "wide": null,
-            "check_deadline": null, "stop_line": null, "work_stopped": null, "set_aside": null
+            "check_deadline": null, "stop_line": null, "work_stopped": null, "set_aside": null,
+            "default_base": null
         })
     );
 }
@@ -250,6 +251,30 @@ fn sparse_picks_are_named_in_order_without_results_or_an_error() {
         assert_eq!(value["left_out"], array, "{summary}");
         assert_eq!(value["tests"], json!([]), "{summary}");
         assert_eq!(cjin_report::finish::exit_code(&report), 0, "{summary}");
+    }
+}
+
+#[test]
+fn default_base_in_text_and_json() {
+    let fork = "no upstream: taken against the fork point from develop (abc1234); give --base <rev> to take another";
+    let head = "no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work";
+    let size = "size: this proof runs 3 tests.";
+    let summary = "0 tests: 0 answered, 0 ran, 0 remaining. exit 0";
+    let plan_summary = "plan: nothing was listed, run or written; how many tests would run is the size line's to say. exit 0";
+    let mut fault = Report { exit: 4, size: Some(size.into()), default_base: Some(fork.into()), ..Report::default() };
+    fault.add_fault(cjin_cases::ToolFault::new("git", "run git"));
+    for (name, report, expected, line) in [
+        ("fork", Report { size: Some(size.into()), default_base: Some(fork.into()), ..Report::default() }, vec![size, fork, summary, fork], Some(fork)),
+        ("head", Report { size: Some(size.into()), default_base: Some(head.into()), ..Report::default() }, vec![size, head, summary, head], Some(head)),
+        ("given base or upstream", Report { size: Some(size.into()), ..Report::default() }, vec![size, summary], None),
+        ("fault", fault, vec![size, fork, "0 tests: 0 answered, 0 ran, 0 remaining. exit 4", fork, "tool fault: git; slower path: run git"], Some(fork)),
+        ("stop", Report { exit: 1, size: Some(size.into()), default_base: Some(head.into()), stop_line: Some("x failed".into()), ..Report::default() }, vec![size, head, "0 tests: 0 answered, 0 ran, 0 remaining. exit 1", head, "x failed"], Some(head)),
+        ("no size", Report { default_base: Some(fork.into()), ..Report::default() }, vec![summary, fork], Some(fork)),
+        ("plan", Report { plan: true, size: Some(size.into()), default_base: Some(head.into()), ..Report::default() }, vec![size, head, plan_summary, head], Some(head)),
+    ] {
+        assert_eq!(report.text().lines().collect::<Vec<_>>(), expected, "{name}");
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json.get("default_base"), Some(&serde_json::json!(line)), "{name}");
     }
 }
 

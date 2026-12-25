@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_procedure::{Ask, BoundedRows, CHECK_BUDGET};
+use cjin_procedure::{Ask, BoundedRows, DefaultBase, CHECK_BUDGET};
 use cjin_report::{CheckDeadline, Report};
 use cjin_rows::{group_row, Row, RowSource, CLAIM, LIST, PROGRAM, WT};
 use cjin_store::{Inventories, Observations, Receipt, Receipts, SavedRun};
@@ -66,8 +66,8 @@ fn two_stored_tests() -> Repo {
         repo.outcomes.insert(test.clone(), "pass".into());
         save_pass(&repo, &test, &[Row::new(WT, file, &repo.states[file])]);
     }
-    repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
-        &[id("a/test_one.py"), id("a/test_three.py")], &[]).unwrap();
+    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")],
+        &[id("a/test_one.py"), id("a/test_three.py")], &[], None).unwrap();
     repo
 }
 
@@ -100,6 +100,7 @@ fn prove_within_shares_one_bound_with_the_runners() {
         let ask = Ask {
             level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
             include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
+            default_base: DefaultBase::None,
         };
         let mut report = Report::default();
         cjin_procedure::prove_within(world, &ask, &mut report, &bound).1.unwrap();
@@ -152,7 +153,7 @@ fn a_kept_listing_past_the_deadline_is_listed_afresh() {
         repo.base.insert("a/listing-only.py".into(), "1".into());
         repo.outside.insert("/external/one".into(), "1".into());
         let listing_row = Row::new(WT, "a/listing-only.py", "1");
-        repo.store.save_inventory("py:a", "listing", std::slice::from_ref(&listing_row), &[test.clone()], &[]).unwrap();
+        repo.store.save_inventory_needing("py:a", "listing", std::slice::from_ref(&listing_row), &[test.clone()], &[], None).unwrap();
         save_pass(&repo, &test, &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])]);
         repo.save_receipt_now(&Receipt {
             node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
@@ -196,7 +197,7 @@ fn a_root_whose_kept_listing_does_not_answer_is_listed_afresh(jump: bool) {
     repo.base = repo.states.clone();
     repo.outside.insert("/external/one".into(), "1".into());
     let listing_row = Row::new(WT, "a/pkg/listing.rs", "1");
-    repo.store.save_inventory("rs:a/pkg", "listing", std::slice::from_ref(&listing_row), &[test.into()], &[]).unwrap();
+    repo.store.save_inventory_needing("rs:a/pkg", "listing", std::slice::from_ref(&listing_row), &[test.into()], &[], None).unwrap();
     repo.save_receipt_now(&Receipt {
         node: "zone:a".into(), level: "zut".into(), code: "stored".into(),
         files: repo.states.iter().filter(|(path, _)| path.starts_with("a/")).map(|(path, hash)| (path.clone(), hash.clone())).collect(),
@@ -240,7 +241,7 @@ fn the_deadline_reaches_a_stored_result_s_claim() {
         Row::new(CLAIM, "a/claim_one.py", "1"),
         Row::new(CLAIM, "a/claim_two.py", "1"),
     ]);
-    repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[]).unwrap();
+    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[], None).unwrap();
     let clock = Arc::new(AtomicU64::new(0));
     repo.clock_jump = Some(("a/claim_one.py".into(), clock.clone()));
     let (report, result) = repo.prove_on_clock(&clock);
@@ -270,7 +271,7 @@ fn unanswered_failure_deadline() {
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
         duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
     }).unwrap();
-    repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/listing_only.py", "1")], &[test.clone()], &[]).unwrap();
+    repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/listing_only.py", "1")], &[test.clone()], &[], None).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove_picked_on_clock(&clock);
     result.unwrap();
@@ -426,7 +427,7 @@ fn a_listing_walk_past_the_deadline_is_made_afresh() {
             platform: "test", outcome: "pass", output: "", caller: "prove",
             group: Some((&group.name, &group.hash, &members)),
         }).unwrap();
-        repo.store.save_inventory("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[]).unwrap();
+        repo.store.save_inventory_needing("py:a", "listing", &[Row::new(WT, "a/src.py", "1")], &[test.clone()], &[], None).unwrap();
         repo.edit("a/b/new.py", "1");
         repo.edit("a/z/new.py", "1");
         let clock = Arc::new(AtomicU64::new(0));
