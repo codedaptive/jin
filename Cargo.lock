@@ -442,6 +442,7 @@ dependencies = [
  "serde_json",
  "store-memory",
  "tempfile",
+ "ting-fake",
  "tracer-fake",
 ]
 
@@ -486,12 +487,15 @@ name = "cjin-runner-swift"
 version = "2.0.15"
 dependencies = [
  "cjin-cases",
+ "cjin-evaluator",
  "cjin-execution",
  "cjin-rows",
  "cjin-runner",
  "cjin-ting",
+ "cjin-tracer-procio",
  "procio",
  "serde_json",
+ "tempfile",
  "ting-fake",
 ]
 
