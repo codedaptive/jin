@@ -2,13 +2,16 @@ use crate::scratch_base::scratch_base;
 use std::io::{self, ErrorKind};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Once;
 
 pub(crate) fn test_tmp() -> io::Result<(u64, PathBuf, PathBuf)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
+    static SWEPT: Once = Once::new();
+    let base = scratch_base(cfg!(windows), std::env::temp_dir);
+    SWEPT.call_once(|| procio::sweep_temp(&base, "cj-", 3));
     loop {
         let n = NEXT.fetch_add(1, Ordering::SeqCst);
-        let tmp = scratch_base(cfg!(windows), std::env::temp_dir)
-            .join(format!("cj-{}-{n}", std::process::id()));
+        let tmp = base.join(format!("cj-{}-{}-{n}", std::process::id(), procio::own_start()));
         if !claimed(std::fs::create_dir(&tmp))? {
             continue;
         }

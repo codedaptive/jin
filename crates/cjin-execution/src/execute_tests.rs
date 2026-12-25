@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::{execute, Command, Execution, RunError, TestCase};
 use cjin_cases::TestKind;
-use cjin_rows::{ReadRows, Row, RowSource, ABSENT, OUT, WT};
+use cjin_rows::{ReadRows, Row, RowSource, ABSENT, LIST, OUT, WT};
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -15,6 +15,7 @@ pub(crate) struct Source {
     untracked: Vec<String>,
     reads: Vec<Row>,
     env: BTreeMap<String, String>,
+    files: BTreeMap<String, String>,
     changed: BTreeSet<String>,
 }
 
@@ -26,6 +27,7 @@ impl RowSource for Source {
     fn now(&self, kind: &str, name: &str) -> Row {
         let hash = match kind {
             cjin_rows::ENV => self.env.get(name).map_or("fixed", String::as_str),
+            WT => self.files.get(name).map_or("fixed", String::as_str),
             _ => "fixed",
         };
         Row::new(kind, name, hash)
@@ -240,6 +242,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
                         _ => [(NAME.to_owned(), record.mode)].into(),
                     },
                     made: if made { [(path, record)].into() } else { BTreeMap::new() },
+                    locks: BTreeMap::new(),
                     stamp: Box::new(move |_| current),
                 }),
             };
@@ -252,6 +255,60 @@ fn execute_accepts_only_unchanged_build_rewrites() {
                 },
                 Ok(_) => panic!("{label}: expected refusal"),
                 Err(refused) => panic!("{label}: {:?}", refused.error),
+            }
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn execute_dates_an_own_lock_by_its_record() {
+    const LOCK: &str = "Cargo.lock";
+    let top = Path::new(if cfg!(windows) { "C:\\repo" } else { "/repo" });
+    let at = |secs| SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
+    let mut failed = Vec::new();
+    for (label, kind, name, hash, mode, changed, ended, accepted) in [
+        ("same bytes and mode", WT, LOCK, "lockbytes", 0o644, 4, 5, true),
+        ("same bytes and mode, change time moved", WT, LOCK, "lockbytes", 0o644, 14, 5, true),
+        ("other bytes", WT, LOCK, "otherbytes", 0o644, 4, 5, false),
+        ("other mode", WT, LOCK, "lockbytes", 0o600, 4, 5, false),
+        ("call ended after the start", WT, LOCK, "lockbytes", 0o644, 4, 12, false),
+        ("listing, lock other bytes", LIST, ".", "otherbytes", 0o644, 4, 5, false),
+        ("listing, lock same bytes and mode", LIST, ".", "lockbytes", 0o644, 4, 5, true),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let source = Source {
+                top: top.into(), reads: vec![Row::new(kind, name, hash)], files: [(LOCK.to_owned(), hash.to_owned())].into(),
+                changed: [LOCK.to_owned()].into(), ..Default::default()
+            };
+            let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
+            let events = |_| ([LOCK.to_owned()].into(), false);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+                state: top, tracer: &tracer, tools: None, events: Some(&events),
+            };
+            let case = TestCase {
+                id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+            };
+            let current = crate::Written { changed: at(changed), identity: (1, 7), size: 9, mode };
+            let command = Command {
+                program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+                graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+                rewrites: Some(crate::Rewrites {
+                    before: cjin_rows::BeforeRun::new(&[], at(5)), modes: BTreeMap::new(), made: BTreeMap::new(),
+                    locks: [(LOCK.to_owned(), crate::OwnWrite { hash: "lockbytes".into(), mode: 0o644, ended: at(ended) })].into(),
+                    stamp: Box::new(move |_| Some(current)),
+                }),
+            };
+            match execute(&ctx, &case, at(10), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
+                Ok(_) => assert!(accepted, "{label}: expected refusal"),
+                Err(refused) => match refused.error {
+                    RunError::Pending { message, .. } => {
+                        assert!(!accepted && message.starts_with(&format!("{name} changed while ")), "{label}: {message}");
+                    }
+                    error => panic!("{label}: {error:?}"),
+                },
             }
         });
         if result.is_err() { failed.push(label); }
@@ -397,50 +454,59 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
 }
 
 #[test]
-fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
-    let unseen = "child (ReadLost)";
-    assert_eq!(cjin_tracer::accepted_unseen(unseen), None);
+fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_refusal() {
+    let lost = "child (ReadLost)";
+    let unannounced = "/opt/helper (NotInjected)";
+    assert_eq!(cjin_tracer::accepted_unseen(lost), None);
     let mut failed = Vec::new();
-    for (label, code, output) in [
-        ("pass", 0, "1 passed in 0.01s"),
-        ("fail", 1, "1 failed in 0.01s"),
-        ("error", 1, "1 error in 0.01s"),
-        ("edited", 0, "1 passed in 0.01s"),
-        ("unseen pass", 0, "1 passed in 0.01s"),
-        ("unseen fail", 1, "1 failed in 0.01s"),
-        ("unseen error", 1, "1 error in 0.01s"),
+    for (label, code, output, unseen, scan, hold, expected, named) in [
+        ("pass", 0, "1 passed in 0.01s", None, None, None, "pass", None),
+        ("fail", 1, "1 failed in 0.01s", None, None, None, "fail", None),
+        ("error", 1, "1 error in 0.01s", None, None, None, "error", None),
+        ("edited", 0, "1 passed in 0.01s", None, None, Some("edited"), "Pending", None),
+        ("unseen pass", 0, "1 passed in 0.01s", Some(lost), None, None, "pass", Some(lost)),
+        ("unseen fail", 1, "1 failed in 0.01s", Some(lost), None, None, "fail", Some(lost)),
+        ("unseen error", 1, "1 error in 0.01s", Some(lost), None, None, "error", Some(lost)),
+        ("unannounced child", 1, "1 failed in 0.01s", Some(unannounced), None, None, "fail", Some(unannounced)),
+        ("scan error", 0, "1 passed in 0.01s", None, Some("bad line 3"), None, "pass", Some("python could not be read: bad line 3")),
+        ("edited and unseen", 0, "1 passed in 0.01s", Some(lost), None, Some("edited"), "Pending", Some(lost)),
+        ("refused and unseen", 0, "1 passed in 0.01s", Some(lost), None, Some("refused"), "Pending", Some(lost)),
     ] {
         let result = std::panic::catch_unwind(|| {
-            let trace = Traced {
-                unseen: if label.starts_with("unseen") { vec![unseen.into()] } else { vec![] },
-                ..Default::default()
-            };
-            let (result, named, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
-                if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
-                Ok(())
-            });
-            assert!(named.is_empty(), "{label}: {named:?}");
-            let result = result.as_ref().map_err(|refused| &refused.error);
-            if label == "edited" {
-                assert!(matches!(result, Err(RunError::Pending {
-                    tree_changed: true, tracer_fault: false, retry_on_change: None, message, ..
-                }) if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {result:?}");
-                return;
-            }
-            let run = result.unwrap();
-            if let Some(expected) = label.strip_prefix("unseen ") {
-                assert_eq!(run.outcome, expected, "{label}");
-                for (kind, file) in [
-                    (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
-                ] {
-                    let row = Row::new(kind, file, "fixed");
-                    assert!(!run.group.iter().any(|(_, _, rows)| rows.contains(&row)), "{label}: {row:?}");
+            let trace = Traced { unseen: unseen.into_iter().map(String::from).collect(), ..Default::default() };
+            let (result, notes, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
+                match hold {
+                    Some("edited") => *inputs.changed = Some("src/x.py".into()),
+                    Some(_) => *inputs.refusal = Some("refused".into()),
+                    None => {}
                 }
-                assert!(matches!(faults.as_slice(), [fault] if fault.contains(unseen)),
-                    "{label}: {faults:?}");
-            } else {
-                assert_eq!(run.outcome, label);
-                assert!(faults.is_empty(), "{label}: {faults:?}");
+                scan.map_or(Ok(()), |error| Err(error.to_owned()))
+            });
+            assert!(notes.is_empty(), "{label}: {notes:?}");
+            match named {
+                Some(part) => assert!(matches!(faults.as_slice(), [fault] if fault.starts_with("p:test: ") && fault.contains(part)),
+                    "{label}: {faults:?}"),
+                None => assert!(faults.is_empty(), "{label}: {faults:?}"),
+            }
+            let result = result.as_ref().map_err(|refused| &refused.error);
+            match hold {
+                Some(why) => {
+                    let message = if why == "edited" { cjin_rows::changed_while("src/x.py", "p:test") } else { why.to_owned() };
+                    assert!(matches!(result, Err(RunError::Pending {
+                        fault: None, tracer_fault: false, retry_on_change: None, message: held, tree_changed, ..
+                    }) if held == &message && *tree_changed == (why == "edited")), "{label}: {result:?}");
+                }
+                None => {
+                    let run = result.unwrap();
+                    assert_eq!(run.outcome, expected, "{label}");
+                    for (kind, file) in [
+                        (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+                    ] {
+                        let row = Row::new(kind, file, "fixed");
+                        assert!(!run.group.iter().any(|(_, _, rows)| rows.contains(&row)), "{label}: {row:?}");
+                    }
+                    assert!(run.rows.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{label}");
+                }
             }
         });
         if result.is_err() { failed.push(label); }

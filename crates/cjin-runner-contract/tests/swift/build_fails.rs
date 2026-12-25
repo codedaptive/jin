@@ -7,7 +7,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
     let mut failures = Vec::new();
     for (body, prefix, detail) in [
         ("echo 'error: cannot convert value of type String to Int' >&2; exit 1\n", "1:", Some("error: cannot convert value of type String to Int")),
-        ("kill -9 $$\n", "4:", None),
+        ("kill -9 $$\n", "1:", Some("signal SIGKILL")),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
@@ -32,7 +32,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(state.as_path()));
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         match runner.list(&config, "app") {
             Err(ListingError::Fatal(message)) => {
                 if let Some(detail) = detail { assert!(message.contains(detail), "{message}"); }
@@ -41,7 +41,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
             Err(other) => panic!("expected a fatal build error, got {other:?}"),
             Ok(_) => panic!("listing succeeded after a failed build"),
         }
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testA", &config).unwrap();
         match runner.run(&case) {
             Err(RunError::Fatal(message)) => {

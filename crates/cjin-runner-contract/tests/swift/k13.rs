@@ -28,7 +28,7 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(top, Some(state.as_path()));
-    check(&Swift::new(ctx, Some(&ting), 1), &runner_config);
+    check(&Swift::new(ctx, Some(&ting)), &runner_config);
 }
 
 #[test]
@@ -55,7 +55,7 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
                     assert_eq!(message, format!("unknown test {id}"));
                 }
                 (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
-                (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("4:"), "{message}"),
+                (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("1:"), "{message}"),
                 (Expected::Bounded, Err(RunError::Bounded { message, kept })) => {
                     assert!(cjin_runner::at_bound(&message) && !message.starts_with("4:") && kept.is_empty(), "{message}");
                 }

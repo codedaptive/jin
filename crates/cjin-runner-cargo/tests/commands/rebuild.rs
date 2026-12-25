@@ -124,6 +124,7 @@ esac"#));
         ("traced exit 101", true, false, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
         ("traced exit 101 with an untracked read", true, false, read_untracked(), "1:"),
         ("listing traced exit 101 with an untracked read", true, true, read_untracked(), "1:"),
+        ("traced signal", true, false, Traced { code: None, signal: Some(9), why: "signal 9".into(), output: "error: interrupted".into(), ..Default::default() }, "1:"),
         ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
         ("untraced exit 101", false, false, Traced::default(), "1:"),
         ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
@@ -149,6 +150,7 @@ esac"#));
             match runner.run(&case) {
                 Err(cjin_runner::RunError::Fatal(message)) => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
+                    if name == "traced signal" { assert!(message.contains("signal SIGKILL"), "{message}"); }
                 }
                 other => panic!("{name}: expected a fatal build error, got {other:?}"),
             }

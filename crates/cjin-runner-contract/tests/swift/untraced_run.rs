@@ -33,8 +33,9 @@ fn swift_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert!(tracer.calls.lock().unwrap().is_empty(), "a Swift run was traced");
         assert!(!top.join("sample/.build").exists(), "SwiftPM built into the checkout");
         let calls = fs::read_to_string(&log).unwrap();
-        assert!(calls.lines().any(|l| l.starts_with("build --build-tests --scratch-path") && l.ends_with("--jobs 3")),
-            "the build before the listing did not get the jobs: {calls}");
+        assert!(calls.lines().any(|l| l.starts_with("build --build-tests --scratch-path")), "{calls}");
+        assert!(!calls.lines().any(|l| l.starts_with("build ") && l.contains("--jobs")),
+            "a Swift build was given a jobs count: {calls}");
         assert!(!calls.contains("--disable-sandbox"), "SwiftPM's sandbox was switched off: {calls}");
         assert_eq!(calls.lines().filter(|l| l.starts_with("build ")).count(), 1, "{calls}");
         let mut tests = found.tests.clone();

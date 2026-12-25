@@ -38,7 +38,7 @@ fn a_swift_build_stopped_at_the_bound_leaves_the_listing_pending() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let runner = Swift::new(ctx, Some(&ting), 1);
+    let runner = Swift::new(ctx, Some(&ting));
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(10));
     match runner.list(&config, "app") {
         Err(ListingError::Pending { message, .. }) => {

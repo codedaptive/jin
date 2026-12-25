@@ -130,7 +130,7 @@ impl Swift<'_> {
                     Ok(false) => return RunError::gone(id),
                     Ok(true) => {}
                 }
-                RunError::no_result(id, run_reason(false, status.code(), exit_signal::exit_signal(&status), false))
+                RunError::no_result(id, run_reason(false, status.code(), cjin_runner::exit_signal(&status), false))
             }));
         }
         let failed = found.iter().flatten().any(|end| matches!(end.outcome.as_str(), "fail" | "error"));

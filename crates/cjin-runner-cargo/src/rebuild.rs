@@ -72,8 +72,9 @@ impl Cargo<'_> {
                 return Err(fault);
             }
             let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
-            let prefix = cjin_runner::build_prefix(trace.code);
-            return Err(format!("{prefix}Cargo build failed {}: {}", trace.why, tail.join("\n")));
+            let prefix = cjin_runner::build_prefix(trace.code, trace.signal);
+            let cause = trace.signal.map_or(trace.why, |n| format!("signal {}", cjin_runner::signal_name(n)));
+            return Err(format!("{prefix}Cargo build failed {cause}: {}", tail.join("\n")));
         }
         Ok((trace, unseen))
     }
