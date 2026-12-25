@@ -433,10 +433,9 @@ macro_rules! pend_after_listing_cut {
             if $early != "none" {
                 assert!(text.contains("b/late"), "{result:?}: {text}");
             }
+            assert_eq!(report.exit, $exit, "{result:?}: {text}");
             if $early == "broken" {
-                assert_eq!(result.as_ref().err().map(String::as_str), Some("1:b does not compile"), "{text}");
-            } else {
-                assert_eq!(report.exit, $exit, "{result:?}: {text}");
+                assert_eq!(report.stop_line.as_deref(), Some("b does not compile"), "{text}");
             }
             let last = text.lines().last().unwrap_or("");
             assert!(last.starts_with($last), "{text}");
