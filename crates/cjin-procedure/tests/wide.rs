@@ -78,8 +78,9 @@ fn stops_do_not_start_a_wide_proof() {
         let (report, proved, result) = repo.prove_carried("zut", None, false, false);
         let ended = result.is_ok() && report.exit == expected && proved.launched == 0;
         let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
+        let waited = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
         let bound_refusal = report.refusal.is_none()
-            && report.findings.iter().any(|finding| finding == "Ting was stopped at the call's --within bound; the same command asks again")
+            && report.findings.iter().any(|finding| finding == &waited)
             && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
             && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"));
         if !ended || !report.ran.is_empty() || report.wide.is_some()

@@ -277,6 +277,9 @@ mod target_owner;
 mod target_owner_tests;
 mod ting_error;
 mod ting_until;
+mod ting_wait_line;
+#[cfg(test)]
+mod ting_wait_line_tests;
 mod bound_stop;
 mod call_scope;
 #[cfg(test)]

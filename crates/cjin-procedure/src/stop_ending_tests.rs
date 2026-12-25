@@ -75,11 +75,11 @@ bounded_stop_rows! {
 #[test]
 fn a_bound_that_cut_the_ting_wait_with_nothing_left_gives_its_reason() {
     let mut report = Report::default();
-    stop_ending(StopKind::Bound, "Ting was stopped at the call's --within bound; the same command asks again", &[], 0, 0, false, &mut report);
+    stop_ending(StopKind::Bound, "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped.", &[], 0, 0, false, &mut report);
     assert_eq!(report.exit, 4);
     assert_eq!(report.faults, [cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")]);
     assert_eq!(report.refusal, None);
-    assert_eq!(report.findings, ["Ting was stopped at the call's --within bound; the same command asks again", NONE_STARTED]);
+    assert_eq!(report.findings, ["the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped.", NONE_STARTED]);
 }
 
 #[test]

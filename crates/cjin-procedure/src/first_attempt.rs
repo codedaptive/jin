@@ -32,6 +32,10 @@ pub(crate) fn first_attempt(
             report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
             attempt(world, missing, bound, ask, true, report, state)
         }
+        Ok(Err(NotReady::StoppedAtBound)) => {
+            crate::bound_stop::bound_stop(world, state, &crate::ting_wait_line::ting_wait_line(world.top), 0, false, report);
+            Ok(())
+        }
         Ok(Err(reason)) => Err(format!("{TING}{reason}")),
         Ok(Ok(())) => attempt(world, missing, bound, ask, false, report, state),
     }

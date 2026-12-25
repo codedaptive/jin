@@ -16,7 +16,8 @@ macro_rules! bound_wait_case {
             assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
             assert!(!report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
             let refusal = report.refusal.as_deref().unwrap_or("");
-            assert!(refusal.contains(&cjin_ting::NotReady::StoppedAtBound.to_string()), "{refusal}");
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+            assert!(refusal.contains(&wait), "{refusal}");
             assert!(refusal.contains($roots), "{refusal}");
             assert!(!refusal.contains("test runs started") && !refusal.contains("tool fault:"), "{refusal}");
             assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
