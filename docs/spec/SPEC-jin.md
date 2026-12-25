@@ -1605,15 +1605,22 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   whatever the count, so on a `no-progress` call the bound line leaves that clause out and the count is said once.
   The roots not listed are every root the call would have walked that the
   bound left unlisted, by name, in the order Jin lists roots: the one whose listing the bound cut and each it never
-  reached. A root that holds nothing in the call's scope (rules 5.2 and 6.1) is not one the call would walk, whether
-  the scope comes from `--zone` or from the zones the change touches, and it is never named. A root whose whole
+  reached. Those are the roots of every zone in the call's scope: under `--full` every zone (rule 5.5), and a zone
+  visited for a stored result that is not a pass (rule 4.18) as much as one holding a changed file. A root of the
+  repository node outside every zone is among them when the repository node is in the call's scope (rule 6.1), never
+  under `--zone` (rule 5.2). A root that holds nothing in the call's scope (rules 5.2 and 6.1) is not one the call
+  would walk, whether the scope comes from `--zone` or from the zones the change touches, and it is never named. A
+  root whose whole
   listing this call saved is listed (rule 10.6) and is never named either. A root a failed build or a tool fault left
   unlisted is not work the bound left: its own stop or fault line names it (rule 9.1). [answer]
 - **A bound that passes before the work starts.** When the bound passes before Jin starts the call's work, the call
   saved nothing, so it ends as `no-progress` (exit 4). Before `jin.toml` is read there is no work Jin can name, so
   there is no bound line. After it is read, the bound line names the roots the call would have walked, as roots not
-  listed, as far as the call knew its scope when the bound passed. With `--zone`, that is the zone's roots. Otherwise
-  it is the roots of the zones the changed files lie in, once git has named them. A zone the call would have learned
+  listed, as far as the call knew its scope when the bound passed. With `--zone`, that is the zone's roots. Otherwise,
+  once git has named the change, it is the roots of the zones the call had placed in its scope from `jin.toml`, git
+  and the store: every zone under `--full`, else each zone holding a file changed against `--base` or its receipt
+  (rules 6.2 and 6.3) and each visited for a stored result that is not a pass, with the repository node's roots as
+  the bound line says. A zone the call would have learned
   of only later, from Ting's reach, a declared `outside` file or a `caller_env` value (rule 6.2), is not named. Before
   git has named the change, there is no work Jin can name either, so there is no bound line. [answer]
 
