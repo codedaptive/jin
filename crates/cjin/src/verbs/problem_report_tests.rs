@@ -170,14 +170,82 @@ fn an_exit_1_text_names_each_fault_once() {
 #[test]
 fn ting_stop_outranks_and_keeps_the_fault() {
     let report = Report {
+        stop_line: Some("cargo:crates/a: cargo test --list failed: error[E0425]: cannot find value `x`".into()),
+        stop_kind: Some(cjin_report::StopKind::Listing),
         faults: vec![cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")],
         ..Report::default()
     };
     let report = problem_report(report, "1:Ting not ready, nothing run: index stale", false, true, &|_| None, &|| None).unwrap();
     assert_eq!(report.exit, 1);
-    assert_eq!(report.findings.last().map(String::as_str), Some("Ting not ready, nothing run: index stale"));
-    assert_eq!(report.refusal, None);
+    assert_eq!(report.stop_line.as_deref(), Some("cargo:crates/a: cargo test --list failed: error[E0425]: cannot find value `x`"));
     assert_eq!(report.faults, [cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")]);
+    let text = report.text();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.last(), Some(&"cargo:crates/a: cargo test --list failed: error[E0425]: cannot find value `x`"));
+    assert!(lines[..lines.len() - 1].contains(&"finding: Ting not ready, nothing run: index stale"), "{text}");
+}
+
+#[test]
+fn ting_not_ready_with_nothing_run_exits_4_as_its_fault() {
+    for json in [false, true] {
+        let report = Report {
+            faults: vec![cjin_cases::ToolFault::new("ting-not-ready", "The same command once Ting is ready")],
+            ..Report::default()
+        };
+        let error = "4:Ting not ready, nothing run: Ting's index is stale: 2 files\ntool fault: ting-not-ready; slower path: The same command once Ting is ready";
+        let result = problem_report(report, error, json, true, &|_| None, &|| None);
+        if json {
+            let report = result.unwrap();
+            assert_eq!(report.exit, 4, "json={json}");
+            let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+            assert_eq!(value["fault"]["reason"], "ting-not-ready", "json={json}");
+        } else {
+            let text = result.err().expect("text mode must return an error");
+            assert_eq!(text.lines().next(), Some("Ting not ready, nothing run: Ting's index is stale: 2 files"), "json={json}");
+            assert_eq!(text.lines().last(), Some("cjin: tool fault: ting-not-ready; slower path: The same command once Ting is ready"), "json={json}");
+            assert!(!text.lines().any(|line| line.contains("internal")), "json={json}: {text}");
+        }
+    }
+}
+
+#[test]
+fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
+    for (row, failed, json) in [("failed run", true, true), ("earlier fault", false, false)] {
+        let mut report = Report {
+            faults: vec![cjin_cases::ToolFault::new(cjin_cases::STORE_NOT_READY, "The same command once the store is ready; if it stays slow, cjin prune first")],
+            stop_kept: None,
+            ..Report::default()
+        };
+        if failed {
+            report.ran.push(Ran {
+                case: TestCase {
+                    id: "py:test_a.py::test_a".into(), runner: "py".into(),
+                    kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
+                },
+                outcome: "fail".into(), why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
+                why: vec![], duration_ms: 0,
+            });
+        }
+        let error = if failed {
+            cjin_runner::told_to_stop("pytest")
+        } else {
+            format!("4:{}\ngit rev-parse failed\ntool fault: git; slower path: retry git", cjin_runner::told_to_stop("pytest"))
+        };
+        let told = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
+        let result = problem_report(report, &error, json, true, &told, &|| None);
+        if json {
+            let report = result.unwrap();
+            assert_eq!(report.exit, 1, "{row}");
+            assert!(report.findings.iter().any(|line| line == "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."), "{row}: {:?}", report.findings);
+            assert!(!report.findings.iter().any(|line| line.contains("saved")), "{row}: {:?}", report.findings);
+        } else {
+            let text = result.err().expect("text mode must return an error");
+            assert!(text.lines().any(|line| line == "finding: Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept." || line == "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."), "{row}: {text}");
+            assert!(!text.lines().any(|line| line.contains("is saved")), "{row}: {text}");
+            assert!(text.lines().last().is_some_and(|line| line.starts_with("cjin: tool fault: ")), "{row}: {text}");
+        }
+    }
 }
 
 #[test]
