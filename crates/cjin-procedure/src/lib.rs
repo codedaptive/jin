@@ -4,6 +4,9 @@ mod ask;
 mod attempt;
 mod attempt_state;
 mod block_listings;
+mod listing_fatal;
+#[cfg(test)]
+mod listing_fatal_tests;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
