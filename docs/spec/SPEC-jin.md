@@ -2820,12 +2820,14 @@ The feedback, by the rule that makes it:
 
 13.5 Every tool fault a call meets is written as one line to the fault log that the code-chi tools share,
 `~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
-`$XDG_STATE_HOME` says. A tool fault is anything Jin meets other than a failing test or build: what it ends on (exit
-4, rule 13.1), and what it goes around by a slower path: a wide run because no Ting is installed (rule 7.8), a Ting
+`$XDG_STATE_HOME` says. The home folder is `$HOME`, else, on Windows, `%USERPROFILE%`; never `%LOCALAPPDATA%`.
+A tool fault is anything Jin meets other than a failing test or build: what it ends on (exit 4, rule 13.1), and
+what it goes around by a slower path: a wide run because no Ting is installed (rule 7.8), a Ting
 not ready in a full run (rule 5.5), a program the tracer could not see through a fault of its own (rule 11.5), and a
 check of stored results that reached its deadline (rule 10.13). This holds under `--full` too: a fault met is written
 whether or not it changed what ran. Jin writes the log at the program's edge; what it writes is each fault the call
-ended on or went around.
+met: the one it ended on, each named before its last line (rule 9.1), `output-blocked` included, and each it went
+around. Every reason word of rule 13.1 can appear.
 
 - **When.** Jin records when it meets each fault, and writes one line for each tool and reason in a call, whatever
   exit code the call ends with. The line's `time` and `minutes_lost` use the moment the fault was met, never the
