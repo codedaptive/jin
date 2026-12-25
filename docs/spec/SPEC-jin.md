@@ -792,8 +792,11 @@ Ting is not ready for this run when, after that wait:
   In the readiness answer (`ccting status`) these differ within the one wait: a part left out and not named in
   `notReadInTime`, or a form Jin does not know, is Ting not ready at once, since asking again will not change it; a
   part named in `notReadInTime`, and a state value Jin does not know (above), are not yet, and make Ting not ready
-  only when the wait ends on them. A part Ting gives as `null` is absent, read as above: a list given as `null` is
-  empty, and a layer given as `null` is no layer. Ting saying the index it answers from belongs to another worktree
+  only when the wait ends on them. A state that is not text, the index's or a layer's, and a queue place that is not
+  a whole number, wherever Ting gives one, are forms Jin does not know; a queue place Ting leaves out is no reason,
+  since Jin does not judge readiness by it. A part Ting gives as `null` is absent, read as above: a list given as
+  `null` is empty, a layer given as `null` is no layer, and a layer given with no state, or with its state `null`,
+  leaves its state out. Ting saying the index it answers from belongs to another worktree
   (`worktreeMismatch`) is an answer for another folder (above) only when it gives that part as an object; `null` or
   absent says no such thing;
 - it counts files needing reindexing above zero. That is Ting saying its index is stale, whatever else it recommends,
@@ -1135,6 +1138,11 @@ It opens the store only to read. Such an open changes nothing in it: no table or
 table that is not there reads as empty. The side files SQLite itself keeps beside a database it reads are not a
 write by Jin. The same holds for `proven` (rule 9.8). [answer]
 
+`--plan` never lets Cargo write a `Cargo.lock`, even one git would not track (rule 11.7): every `cargo` call it
+makes takes `--locked`. A root Cargo cannot answer for without writing one has tests not yet known (rule 9.4). `--plan`
+names it with that reason and with `cjin prove`, which may write the lock, as the next step, never says "no test" for
+it, goes on with the other roots, and exits 0 as above. [answer]
+
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
 
 In the text report, a test answered from a stored result reads `answered <outcome> <test> (<reason>) (result <id>)`,
@@ -1398,7 +1406,7 @@ its file declares (rule 7.2). It asks Ting nothing (rule 7.7), so a listed test 
 judged as rule 7.5 judges one, by its test target as a whole. It reads no base: the base says only what a change is
 taken against (rule 6.3), and `forget` selects nothing, while a chain file no receipt records counts as changed
 (rule 4.13). A test `prove` would name and leave out (rules 3.5 and 7.5), and a test that no runner
-`jin.toml` declares takes, which `prove` never lists or runs (rule 3.3), have no answer on this code, since no
+`jin.toml` declares takes, which `prove` never lists or runs (rule 11.1), have no answer on this code, since no
 receipt holds them, so neither is a pass or a plain failure, whatever its newest stored record. When the
 test's answer is not a pass or a plain failure, `forget` clears every error and dispute stored for the test, on
 whatever code it was recorded, so the next `prove` decides afresh wherever it runs. Clearing one `prove` would not
@@ -1761,6 +1769,11 @@ when it started. A Jin that finds such a mark checks that process. When it is go
 that started later, the mark is stale: Jin clears it, removes what that process left half made (a cache copy never
 moved into place), and goes on as if the mark were not there. Jin never waits on a stale mark, and goes around a
 live one by the path its rule names. [Bob]
+
+A temporary folder Jin makes for a run (a scratch home for a test, a trace's scratch folder) is such a mark: its name
+carries Jin's own prefix, the process id and the start time. A later call that finds one under the temporary folder
+that holds it removes it once that process is gone, as rule 11.10 removes a working folder whose run is no longer
+alive; a folder without Jin's prefix and that mark is never Jin's to remove. [answer]
 
 A lock the system holds for a process, such as a file lock, is a mark that checks itself: the system drops it when
 the process ends, so taking it is the check, and it needs no process id or start time beside it. Such a lock is the
@@ -2392,7 +2405,10 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     included: the line is among those named before the last (rule 9.1). A later open that finds the new store names
     nothing. When that open cannot open or make the new store, for whatever reason, the call ends as the tool fault
     `store-not-ready` (rule 13.1): it never goes on with a store that keeps nothing, since its results are to be kept
-    in the new store.
+    in the new store. Only an open that may write sets a store aside, since the 8.6 write and the new store are
+    writes. A call that writes nothing (`--plan` and `proven`, rules 9.5 and 9.8) reads the new store where it is
+    there; where it is not, it reads nothing from the store a writing open would set aside, so that store reads as
+    empty, as one that is not there does. It names nothing and is no fault, and its `set_aside` is `null`.
   - **Where the line goes.** Jin prints the line once on standard error the moment the open sets the store aside,
     before anything else the call prints, with or without `--json`. So every ending carries it, one that prints
     nothing else included, and it counts as named before the last line even where that line is on standard output.
@@ -2459,6 +2475,12 @@ the root is listed again where it is needed (rule 10.6), never answered from an 
   call, as its first build does (rule 12.2).
 - **Input groups.** A group of inputs is kept while a kept result or a link from another input record still names it:
   the read path follows that link, so removing the group would turn a kept result into one whose inputs are not known.
+  So what keeps a group is what the read path of a kept result reaches: the kept result's own set, a group set that
+  set links, the members of a group that is itself kept, and a record an older Jin wrote that a reader still reaches.
+  Of what an older Jin wrote, its record of a path a result covers is always reached; its record of a result's inputs
+  is reached only while no newer link names the same test and code; and its record of a listing's inputs only while
+  that listing is kept and no newer link names the same listing, whether that link can be read or not. An input
+  record on no such path keeps nothing, and goes as every record of inputs no kept result uses goes (below).
 
 Everything else is removed: an older result or receipt none of these keeps, and every result made with an older
 compiler or test tool version than this call's runner uses that no live branch or folder needs, failures, errors and
