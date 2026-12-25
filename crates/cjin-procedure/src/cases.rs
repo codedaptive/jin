@@ -115,18 +115,14 @@ impl Run<'_> {
                 }
             }
         }
-        if let Some((_, stop)) = stopped {
-            let classified = self.classify_listed(tests, &configs, &feedback_configs, &without_level, report).err();
-            self.listing_bound = cjin_runner::at_bound(&stop).then(|| stop.clone());
-            let pended = self.pend_listed(selections, report).err();
-            let mut met = gone.into_iter().chain(classified).chain(pended);
-            let error = met.next().unwrap_or(stop);
-            for later in met {
-                crate::walk_stop::name_late_fault(&later, report);
-            }
-            return Err(error);
-        }
         self.classify_listed(tests, &configs, &feedback_configs, &without_level, report)?;
+        if let Some((_, stop)) = stopped {
+            let pended = self.pend_listed(selections, report).err();
+            if gone.is_some() || pended.as_deref().is_none_or(cjin_runner::at_bound) {
+                self.listing_bound = cjin_runner::at_bound(&stop).then(|| stop.clone());
+            }
+            return Err(gone.or(pended).unwrap_or(stop));
+        }
         report.findings.extend(self.empty_declared());
         Ok(gone)
     }

@@ -14,9 +14,6 @@ pub(crate) fn walk_stop(
         }
         let saved = state.proved.listings_saved > 0 || !report.ran.is_empty();
         crate::bound_stop::bound_stop(world, state, &bound, state.proved.launched, saved, report);
-        if !error.starts_with("1:") {
-            name_late_fault(&error, report);
-        }
         return Ok(());
     }
     if !cjin_runner::ended_by_stop(&error) || cjin_cases::ToolFault::from_text(&error).is_some() {
@@ -28,20 +25,3 @@ pub(crate) fn walk_stop(
     }
     Ok(())
 }
-
-pub(crate) fn name_late_fault(error: &str, report: &mut Report) {
-    if crate::stopped::stopped(error) {
-        return;
-    }
-    let mut text = error.strip_prefix("4:").unwrap_or(error).to_owned();
-    if cjin_cases::ToolFault::from_text(&text).is_none() {
-        text = format!("{text}\n{}", cjin_cases::ToolFault::internal().line());
-    }
-    if !report.findings.contains(&text) {
-        report.findings.push(text);
-    }
-}
-
-#[cfg(test)]
-#[path = "walk_stop_tests.rs"]
-mod tests;
