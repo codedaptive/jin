@@ -20,7 +20,7 @@ const READ: [&str; 8] =
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Seen {
     NoIndex,
-    LeftOut,
+    Unreadable,
     Building,
     Stale,
     StaleIncomplete,
@@ -70,7 +70,7 @@ fn seen(raw: &Raw) -> Seen {
         return Seen::NoIndex;
     }
     let layer = v["layerBuild"]["state"].as_str();
-    let names = v.get("notReadInTime").map(|parts| parts.as_array().filter(|parts| parts.iter().all(Value::is_string)));
+    let names = v.get("notReadInTime").filter(|parts| !parts.is_null()).map(|parts| parts.as_array().filter(|parts| parts.iter().all(Value::is_string)));
     if matches!(names, Some(None)) || !matches!(v["version"], Value::String(_) | Value::Null) || !matches!(v["initialized"], Value::Null | Value::Bool(true)) {
         return Seen::Unknown;
     }
@@ -87,28 +87,25 @@ fn seen(raw: &Raw) -> Seen {
         ("filesNeedingReindex", files.is_null()),
     ];
     if left_out.iter().any(|(name, absent)| *absent && !is_late(name)) {
-        return Seen::LeftOut;
+        return Seen::Unreadable;
+    }
+    let job_form_unread = |job: &str| {
+        !v[job].is_null() && (v[job]["state"].as_str().is_none() || (!v[job]["queuePlace"].is_null() && v[job]["queuePlace"].as_u64().is_none()))
+    };
+    if job_form_unread("layerBuild") || job_form_unread("indexSync") {
+        return Seen::Unreadable;
     }
     let state = v["index"]["state"].as_str();
     if !v["index"]["state"].is_null() && state.is_none() {
         return Seen::Unknown;
     }
-    let job_form_unknown = |job: &str| {
-        !v[job].is_null() && (v[job]["state"].as_str().is_none() || (!v[job]["queuePlace"].is_null() && v[job]["queuePlace"].as_u64().is_none()))
-    };
-    if job_form_unknown("layerBuild") || job_form_unknown("indexSync") {
-        return Seen::Unknown;
-    }
-    if (!is_late("indexSync") && !is_late("indexSync.state") && matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running")))
-        || (!is_late("indexJob") && v["indexJob"] == "rebuildingOrRemoving")
-        || (!is_late("layerBuild") && !is_late("layerBuild.state") && matches!(layer, Some("queued" | "running")))
+    if matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running"))
+        || v["indexJob"] == "rebuildingOrRemoving"
+        || matches!(layer, Some("queued" | "running"))
         || (!is_late("rebuildInProgress") && v["rebuildInProgress"] == true)
         || (!is_late("state") && state == Some("indexing"))
     {
         return Seen::Building;
-    }
-    if is_late("layerBuild") || is_late("layerBuild.state") {
-        return Seen::Unknown;
     }
     if layer.is_some_and(|layer| !matches!(layer, "built" | "partial")) {
         let pending = !is_late("pendingChanges") && counts.iter().flatten().any(|n| *n > 0);
@@ -128,9 +125,8 @@ fn seen(raw: &Raw) -> Seen {
         return Seen::Unknown;
     }
     let late = names.flatten().is_some_and(|parts| parts.iter().any(|part| READ.iter().any(|name| part == *name)));
-    let pending = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
-    let (needing, recommended) = (v["index"]["filesNeedingReindex"].as_u64(), v["index"]["reindexRecommended"].as_bool());
-    let (Some(needing), Some(recommended), [Some(added), Some(modified), Some(removed)]) = (needing, recommended, pending) else {
+    let (needing, recommended) = (files.as_u64(), recommended.as_bool());
+    let (Some(needing), Some(recommended), [Some(added), Some(modified), Some(removed)]) = (needing, recommended, counts) else {
         return Seen::Unknown;
     };
     if late || v["rebuildInProgress"].is_null() || v["initialized"].is_null() || !v["version"].is_string() {
@@ -168,7 +164,7 @@ fn ready_fits(seen: Seen, answer: &Result<(), NotReady>) -> bool {
         (seen, answer),
         (Seen::Unknown, Err(_))
             | (Seen::NoIndex, Err(NotReady::NoIndex))
-            | (Seen::LeftOut, Err(NotReady::Incomplete(_)))
+            | (Seen::Unreadable, Err(NotReady::Incomplete(_) | NotReady::TooOld(_)))
             | (Seen::Building, Err(NotReady::NotYet(_)))
             | (Seen::Stale, Err(NotReady::Stale(_)))
             | (Seen::StaleIncomplete, Err(NotReady::Stale(_) | NotReady::Incomplete(_)))
