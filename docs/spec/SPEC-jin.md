@@ -826,8 +826,10 @@ Ting is not ready for this run when, after that wait:
   unless it names each such file and each is one a sparse folder leaves out (below);
 - a later question of the run fails, says one of those things (after any catching up the call may still give it, above),
   answers in plain text where Jin asked for JSON, or gets no answer within 60 seconds;
-- a later answer Ting cuts short cannot be made whole, except a placement question's (below). Jin asks it again, split by folder (each child folder asked on its
-  own), once and one level deep, in Jin's Ting adapter; what still comes back cut short from that split is
+- a later answer Ting cuts short cannot be made whole, except a placement question's (below). Jin asks it again,
+  split by folder (each child folder asked on its own), once and one level deep, in Jin's Ting adapter, where Ting
+  can ask that question of one folder; a question Ting cannot ask of one folder is not split, and its first cut
+  answer is final. What still comes back cut short from that split is
   final, and nothing asks it again, nor splits it further; one still cut short for a single file, or not whole within the later questions'
   60 seconds, makes Ting not ready. The split goes on past a part it cannot split, within the same 60 seconds, so the
   call names each unreadable path once (rule 4.25); a part the window did not reach is not named, and the call says
@@ -858,8 +860,9 @@ It is never the tool fault `internal`. A proof never waits on Ting past these bo
   are left out as rule 4.9 says.
 - **A placement question cut short** (where a test is declared, rule 7.5) is the one later answer whose cut never
   makes Ting not ready. Its answer is judged name by name: each name is placed, or cut short and unplaced. Jin asks
-  it again split as above, once, in Jin's Ting adapter. A question for a single name, which cannot be split by
-  folder, is not asked again: when it is cut short, its name is cut short. So is a name in a batch the 60 seconds never
+  it again split as above, once, in Jin's Ting adapter. A question Ting cannot ask of one folder, such as a single
+  name asked with `ccting query`, is not asked again: when it is cut short, its name is cut short. A single name asked
+  with `ccting grep`, which takes a folder, is split as above. So is a name in a batch the 60 seconds never
   reached. A name whose answer is still cut short is never placed from
   what came back: its tests are tests Jin cannot place, and run as rule 7.5 says. A placement left undone only widens
   what a change reruns, while a cut-short answer to a question that picks tests could narrow it; only the second
