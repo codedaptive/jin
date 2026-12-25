@@ -6,8 +6,18 @@ impl Run<'_> {
     pub(crate) fn run_nodes(&mut self, nodes: &[(String, Vec<String>)], report: &mut Report) -> Result<(), String> {
         for (id, level) in self.order.clone() {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())).cloned() else { continue };
-            let stored = self.prepare(&id, &level, &picked, report)?;
-            self.prepared.insert((id, level), stored);
+            let key = (id, level);
+            if !self.prepared.contains_key(&key) {
+                match self.prepare(&key.0, &key.1, &picked, report) {
+                    Ok(stored) => {
+                        self.prepared.insert(key, stored);
+                    }
+                    Err(error) => {
+                        self.report_prepared(report);
+                        return Err(error);
+                    }
+                }
+            }
         }
         let size = self.size(report)?;
         (self.world.say)(&size);

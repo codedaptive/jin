@@ -1,6 +1,6 @@
+use crate::call_scope::call_scope;
 use crate::prove::Run;
 use crate::scope::Scope;
-use crate::wide_reason::TING;
 use crate::{Ask, BoundedRows, World};
 use cjin_discovery::MissingStore;
 use cjin_report::Report;
@@ -10,7 +10,13 @@ pub(crate) fn attempt(
     world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
     no_ting: bool, report: &mut Report, state: &mut crate::attempt_state::AttemptState,
 ) -> Result<(), String> {
-    let scope = Scope::open(world, ask, no_ting, !no_ting, &mut report.findings)?;
+    state.unlisted.clear();
+    state.refused.clear();
+    let mut touched = None;
+    let opened = Scope::open(world, ask, state.paths.clone(), state.until, no_ting, !no_ting, &mut report.findings, &mut touched);
+    state.call_scope = call_scope(&world.config.zones, ask, touched.as_ref().map(|(zones, root)| (zones.as_slice(), *root)));
+    let scope = opened?;
+    state.call_scope = call_scope(&world.config.zones, ask, Some((scope.zones.as_slice(), scope.root)));
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
     if !ask.include_ignored {
@@ -25,11 +31,15 @@ pub(crate) fn attempt(
         proved: std::mem::take(state.proved), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: None, unsettled,
         named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(), blocked_nodes: BTreeMap::new(), holds_reported: false,
         no_receipt: BTreeSet::new(),
-        spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(),
+        spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(), listing_bound: None,
+        told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(),
     };
     let walked = run.walk(report).and(run.report_holds(report, false));
     *state.proved = std::mem::take(&mut run.proved);
     state.proved.listings_saved = crate::root_listings_saved::root_listings_saved(world.config, &missing.saved_listings());
+    state.listed.extend(run.listed.keys().cloned());
+    state.refused = std::mem::take(&mut run.refused_roots);
+    *state.unlisted = crate::unlisted_roots::unlisted_roots(&world.config.runners, state.paths, &state.listed, &state.refused, state.call_scope.as_deref());
     if !run.unlistable_nodes.is_empty() {
         *state.unlistable = true;
         report.total_unknown = true;
@@ -37,14 +47,14 @@ pub(crate) fn attempt(
     report.remaining = report.pending.len();
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     run.left_out_names.extend(report.left_out.iter().map(|(_, path)| path.clone()));
+    let incomplete = !run.failed.is_empty() || !run.unlisted.is_empty();
+    let listing_bound = run.listing_bound.take();
+    state.told = state.told.take().or(run.told.take());
+    state.placement_causes.append(&mut run.placement_causes);
     if let Err(error) = walked {
-        report.total_unknown = true;
-        if !cjin_runner::ended_by_stop(&error) || cjin_cases::ToolFault::from_text(&error).is_some() {
-            return Err(error);
-        }
-        report.findings.push(error.strip_prefix(TING).unwrap_or(&error).to_owned());
+        crate::walk_stop::walk_stop(world, state, error, listing_bound, report)?;
     }
-    report.total_unknown = report.total_unknown || !run.failed.is_empty() || !run.unlisted.is_empty();
+    report.total_unknown = report.total_unknown || incomplete;
     report.exit = cjin_report::finish::exit_code(report);
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());

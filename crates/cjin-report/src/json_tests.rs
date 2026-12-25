@@ -174,3 +174,17 @@ fn check_deadline_is_structured_in_json_and_said_once_in_text() {
         }
     }
 }
+
+#[test]
+fn each_exit_has_one_home_for_its_ending() {
+    let stop = "Jin was told to stop; 0 runs ended.";
+    let mut report = Report { exit: 4, stop_line: Some(stop.into()), findings: vec!["earlier".into()], ..Report::default() };
+    report.add_fault(ToolFault::new("git", "run git"));
+    let output: Value = serde_json::from_str(&report.json()).unwrap();
+    assert_eq!(output["findings"], json!(["earlier", stop]));
+    assert_eq!(output["stop_line"], Value::Null);
+    assert_eq!(output["work_stopped"], Value::Null);
+    let text = report.text();
+    let lines: Vec<&str> = text.lines().filter(|line| *line == "finding: earlier" || *line == stop).collect();
+    assert_eq!(lines, ["finding: earlier", stop], "{text}");
+}

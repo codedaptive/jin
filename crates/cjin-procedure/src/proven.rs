@@ -106,9 +106,7 @@ fn check_receipts(
                 format!("prove --level {word} proves it.")
             };
             let line = format!("not proven: {id} {word}{why}. {next}");
-            if report.stop_line.is_none() {
-                report.stop_line = Some(line);
-            } else {
+            if let Some(line) = report.real_stop(cjin_report::StopKind::NotProven, line) {
                 report.findings.push(line);
             }
         }

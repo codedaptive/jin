@@ -12,16 +12,11 @@ fn record_stop_keeps_root_diagnosis_and_bounded_stop() {
         l51\nl52\nl53\nl54\nl55\nl56\nl57\nl58\nl59\nl60";
     let told = cjin_runner::told_to_stop("x");
     let combined = format!("{diagnosis}\n{told}");
-    let bound = "swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
-    for (stop, root_message, shown, whole, stopped) in [
-        (combined.as_str(), None, format!("{tail}\n{told}"), combined.clone(), format!("{tail}\n{told}")),
-        (told.as_str(), Some(bound), bound.to_owned(), bound.to_owned(), told.clone()),
-    ] {
-        let mut refused = Refused::default();
-        refused.record_stop("py:a".into(), stop.into(), root_message);
-        assert_eq!(refused.stopped, Some(("py:a".into(), stopped)));
-        assert_eq!(refused.messages, [format!("py:a: {shown}")]);
-        assert_eq!(refused.whole, [format!("py:a: {whole}")]);
-        assert_eq!(refused.failed, ["py:a"]);
-    }
+    let shown = format!("{tail}\n{told}");
+    let mut refused = Refused::default();
+    refused.record_stop("py:a".into(), combined.clone());
+    assert_eq!(refused.stopped, Some(("py:a".into(), shown.clone())));
+    assert_eq!(refused.messages, [format!("py:a: {shown}")]);
+    assert_eq!(refused.whole, [format!("py:a: {combined}")]);
+    assert_eq!(refused.failed, ["py:a"]);
 }

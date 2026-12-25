@@ -1,8 +1,6 @@
 use cjin_discovery::MissingStore;
-use crate::attempt::attempt;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::cases::Listed;
-use crate::wide_reason::TING;
 use crate::failing::failing;
 use crate::spare::spare_unlisted;
 use crate::holds::broken;
@@ -50,6 +48,10 @@ pub(crate) struct Run<'a> {
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
+    pub listing_bound: Option<String>,
+    pub told: Option<String>,
+    pub placement_causes: Vec<String>,
+    pub refused_roots: BTreeSet<String>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), String>) {
@@ -77,19 +79,18 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
     let mut unlistable = false;
     let mut names = BTreeSet::new();
-    let ting_ready = world.ting.ready();
-    let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, report, |report, proved| {
-        let mut state = crate::attempt_state::AttemptState { proved, unlistable: &mut unlistable, left_out_names: &mut names };
-        let first = match &ting_ready {
-            Err(cjin_ting::NotReady::Missing) => {
-                report.wide = Some("full set, Ting not installed".into());
-                report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
-                attempt(world, &missing, bound, ask, true, report, &mut state)
-            }
-            Err(reason) => Err(format!("{TING}{reason}")),
-            Ok(()) => attempt(world, &missing, bound, ask, false, report, &mut state),
+    let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, cjin_runner::deadline());
+    let until = crate::ting_until::ting_until(std::time::Instant::now(), bound.elapsed());
+    let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
+    let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, report, |report, proved, unlisted| {
+        let mut state = crate::attempt_state::AttemptState {
+            proved, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
+            listed: BTreeSet::new(), refused: BTreeSet::new(), told: None, placement_causes: Vec::new(), unlisted, call_scope: crate::call_scope::call_scope(&world.config.zones, ask, None),
         };
-        crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state)
+        let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);
+        let ended = crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state);
+        crate::name_told::name_told(state.told.take(), state.proved.stopped + 1, ended.is_ok(), report);
+        ended
     });
     crate::finish_left_out::finish_left_out(report, names);
     report.default_base = ask.default_base.line(&ask.base);
@@ -123,16 +124,28 @@ impl Run<'_> {
         nodes
     }
 
-    fn check_placement(&self) -> Result<(), String> {
+    fn check_placement(&mut self, report: &mut Report) -> Result<Option<String>, String> {
+        let mut cut = None;
         if self.scope.no_ting {
-            return Ok(());
+            return Ok(cut);
         }
         for runner in &self.world.config.runners {
-            if let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() {
-                return Err(crate::ting_error::ting_error(error));
+            let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() else { continue };
+            let error = crate::ting_error::ting_error(error);
+            match crate::stop_of::stop_of(&error) {
+                Some(cjin_report::StopKind::Bound) => {
+                    cut.get_or_insert(error);
+                }
+                _ if cut.is_some() => {
+                    self.told = crate::later_placement_error::later_placement_error(&error, report, &mut self.placement_causes);
+                    if self.told.is_some() {
+                        break;
+                    }
+                }
+                _ => return Err(error),
             }
         }
-        Ok(())
+        Ok(cut)
     }
 
     pub(crate) fn walk(&mut self, report: &mut Report) -> Result<(), String> {
@@ -177,7 +190,8 @@ impl Run<'_> {
             self.report_holds(report, false)?;
             report_ignored(self, report)?;
             self.report_plan(report)?;
-            return self.check_placement();
+            self.check_placement(report)?;
+            return Ok(());
         }
         let picks: Vec<(String, String, Selection)> = self.decided.iter()
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
@@ -187,7 +201,12 @@ impl Run<'_> {
         let rest = (|| -> Result<(), String> {
             self.report_unlistable(&nodes, report)?;
             report_ignored(self, report)?;
-            self.check_placement()?;
+            if let Some(stop) = self.check_placement(report)? {
+                self.placement_cut(stop, &picks, report)?;
+                if self.told.is_some() {
+                    return Ok(());
+                }
+            }
             if !self.ask.include_ignored {
                 for (id, level, picked) in &picks {
                     let key = (id.clone(), level.clone());

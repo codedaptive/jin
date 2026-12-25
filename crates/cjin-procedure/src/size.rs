@@ -87,7 +87,7 @@ impl Run<'_> {
                 cases.push((case, why));
             }
             let changed = self.scope.changed.get(&(id.clone(), level.clone())).cloned().unwrap_or_default();
-            let mut judged = stored(world, &self.scope, id, level, &changed, cases, &files, false)?;
+            let mut judged = stored(world, &self.scope, id, level, &changed, cases, &files)?;
             crate::spare::spare(world, &mut judged, &doubtful, &changed.files)?;
             for ((case, why), ms) in judged.to_run.iter().zip(&judged.estimates) {
                 size.tests += 1;

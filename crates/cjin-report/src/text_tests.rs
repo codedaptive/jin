@@ -66,6 +66,7 @@ fault_order_cases! {
     ]),
     exit_four_with_stop: (4, Some("stop"), null, null, [
         "0 tests: 0 answered, 0 ran, 0 remaining. exit 4",
+        "stop",
         "tool fault: usage; slower path: cjin prove --level zut",
         "tool fault: git; slower path: run git",
     ]),

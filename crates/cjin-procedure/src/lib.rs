@@ -76,6 +76,7 @@ mod feedback_targets_tests;
 mod feedback_wanted;
 mod file_present;
 mod finish_left_out;
+mod first_attempt;
 #[cfg(test)]
 mod finish_left_out_tests;
 mod folder_reason;
@@ -104,6 +105,9 @@ mod left_out_fault;
 mod left_out_fault_tests;
 mod left_out_picks;
 mod level;
+mod refused_receipt;
+#[cfg(test)]
+mod refused_receipt_tests;
 mod listed_as;
 mod list_feedback;
 mod listing;
@@ -202,7 +206,6 @@ mod restart_report_tests;
 mod root_listings_saved;
 #[cfg(test)]
 mod root_listings_saved_tests;
-mod stop;
 mod stop_of;
 #[cfg(test)]
 mod stop_of_tests;
@@ -217,11 +220,49 @@ mod store_ready_fault;
 #[cfg(test)]
 mod store_ready_fault_tests;
 mod ting_not_ready;
+mod ting_not_ready_nothing_run;
 mod ting_result;
+mod told_line;
+#[cfg(test)]
+mod told_line_tests;
+mod name_told;
+#[cfg(test)]
+mod name_told_tests;
 mod with_store;
+mod exit_one;
+#[cfg(test)]
+mod exit_one_tests;
+mod found_failure;
+#[cfg(test)]
+mod found_failure_tests;
+mod probe_store;
+mod result_stop;
+#[cfg(test)]
+mod result_stop_tests;
+mod unkept_ending;
+#[cfg(test)]
+mod unkept_ending_tests;
+mod bound_line;
+#[cfg(test)]
+mod bound_line_tests;
+mod bound_call_line;
+#[cfg(test)]
+mod bound_call_line_tests;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
+mod later_placement_error;
+#[cfg(test)]
+mod later_placement_error_tests;
+mod later_stop;
+#[cfg(test)]
+mod later_stop_tests;
+mod no_progress_met;
+#[cfg(test)]
+mod no_progress_met_tests;
+mod stop_kept;
+#[cfg(test)]
+mod stop_kept_tests;
 mod stopped;
 #[cfg(test)]
 mod stopped_tests;
@@ -235,6 +276,39 @@ mod target_owner;
 #[cfg(test)]
 mod target_owner_tests;
 mod ting_error;
+mod ting_until;
+mod bound_stop;
+mod call_scope;
+#[cfg(test)]
+mod call_scope_tests;
+mod unlisted_roots;
+#[cfg(test)]
+mod unlisted_roots_tests;
+mod walk_stop;
+mod walked_roots;
+#[cfg(test)]
+mod walked_roots_tests;
+mod whole_listings;
+#[cfg(test)]
+mod whole_listings_tests;
+mod refused_roots;
+#[cfg(test)]
+mod refused_roots_tests;
+mod touched_zones;
+#[cfg(test)]
+mod touched_zones_tests;
+mod placement_cut;
+mod report_prepared;
+mod chosen_tests;
+mod chosen_tests_struct;
+mod judge_chosen;
+mod retire_pending;
+mod failed_listing_stop;
+#[cfg(test)]
+mod failed_listing_stop_tests;
+mod record_whole_listings;
+#[cfg(test)]
+mod record_whole_listings_tests;
 mod tracked_files;
 #[cfg(test)]
 mod tracked_files_tests;
@@ -250,6 +324,13 @@ mod left_out_roots_tests;
 mod present_roots;
 #[cfg(test)]
 mod present_roots_tests;
+mod git_fault;
+#[cfg(test)]
+mod git_fault_tests;
+mod left_out_paths;
+mod read_cut;
+#[cfg(test)]
+mod read_cut_tests;
 mod sparse_paths;
 #[cfg(test)]
 mod sparse_paths_tests;
@@ -262,9 +343,6 @@ mod undeclared_gate_open_tests;
 mod undeclared_results;
 mod undeclared_test_file;
 mod unheld_files;
-mod unkept_stop;
-#[cfg(test)]
-mod unkept_stop_tests;
 mod unknown_level;
 #[cfg(test)]
 mod unknown_level_tests;
@@ -307,6 +385,7 @@ pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
 pub use present_roots::present_roots;
+pub use git_fault::git_fault;
 pub use proved::Proved;
 pub use prune_context::PruneContext;
 pub use prune_request::prune_request;

@@ -1,9 +1,9 @@
 use crate::cases::FileKind;
 use crate::prove::{Decision, Run};
+use crate::refused_receipt::refused_receipt;
 use cjin_rows::skip;
-use crate::spare::spare;
 use crate::select::Selection;
-use crate::stored::{outside_reads, stored, Stored};
+use crate::stored::{outside_reads, Stored};
 use crate::write::{write, Held};
 use cjin_launch::Launch;
 use cjin_cases::TestCase;
@@ -16,16 +16,6 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) enum Step {
     Holds(String),
     Blocked(String),
-}
-
-fn refused_receipt(report: &mut Report, id: &str, level: &str, why: &str) -> Step {
-    match why {
-        _ if why.contains(" is disputed: ") => report.disputed_receipt = true,
-        _ if why.ends_with(" no longer holds.") => report.unkept_receipt = true,
-        _ => report.add_fault(cjin_cases::ToolFault::from_text(why).unwrap_or_else(cjin_cases::ToolFault::internal)),
-    }
-    report.findings.push(format!("{id} {level}: the store refused its receipt: {why}"));
-    Step::Blocked(format!("{level} did not hold in {id} (its receipt was refused: {why})"))
 }
 
 fn not_kept(level: &str, id: &str, reason: &str) -> Step {
@@ -161,45 +151,9 @@ impl Run<'_> {
     }
 
     pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Stored, String> {
-        let key = (id.to_string(), level.to_string());
-        let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
-        let (mut cases, doubtful) = self.cases(id, level, picked, report)?;
-        let have: BTreeSet<String> = cases.iter().chain(&doubtful).map(|(case, _)| case.id.clone()).collect();
-        for (test, why) in &picked.ids {
-            if have.contains(test) || !why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
-                continue;
-            }
-            if let Some(case) = self.world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)) {
-                cases.push((case, why.clone()));
-            }
-        }
-        let dropped = self.dropped(id, level, picked, &changed, &have)?;
-        report.findings.extend(dropped.lines);
-        cases.extend(dropped.cases);
-        let doubtful_ids: BTreeSet<String> = doubtful.iter().map(|(case, _)| case.id.clone()).collect();
-        cases.extend(doubtful);
-        let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
-        let (wide, local): (Vec<_>, Vec<_>) = cases.into_iter().partition(|(case, _)| {
-            id != ROOT && files.get(&case.id).is_some_and(|file| self.scope.undeclared.contains(file))
-        });
-        let mut stored = stored(self.world, &self.scope, id, level, &changed, local, &files, true)?;
-        if !wide.is_empty() {
-            let wide = crate::stored::stored(self.world, &self.scope, ROOT, level, &changed, wide, &files, true)?;
-            stored.answered.extend(wide.answered);
-            stored.to_run.extend(wide.to_run);
-            stored.estimates.extend(wide.estimates);
-            stored.rows.extend(wide.rows);
-            stored.candidates.extend(wide.candidates);
-            stored.claims.extend(wide.claims);
-            stored.left_out.extend(wide.left_out);
-        }
-        stored.dropped = dropped.ids;
-        spare(self.world, &mut stored, &doubtful_ids, &changed.files)?;
-        stored.spared.extend(self.spared.remove(&key).unwrap_or_default());
-        let answering: Vec<String> = stored.answered.iter().chain(&stored.spared).map(|(_, answer)| answer.result_id.clone()).collect();
-        if !answering.is_empty() {
-            self.world.store.hold_answered(&answering, &[], &[]).map_err(|e| format!("4:{e}"))?;
-        }
+        let mut chosen = self.chosen_tests(id, level, picked, report)?;
+        let stored = self.judge_chosen(id, level, picked, &mut chosen, report)?;
+        stored.retire_pending(self.world)?;
         Ok(stored)
     }
 

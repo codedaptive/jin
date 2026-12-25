@@ -1,10 +1,8 @@
-use crate::stop::Stop;
+use cjin_report::StopKind;
 
-impl Stop {
-    pub(crate) fn of(error: &str) -> Option<Stop> {
-        if cjin_runner::ended_by_stop(error) {
-            return Some(Self::Told);
-        }
-        cjin_runner::at_bound(error).then_some(Self::Bound)
+pub(crate) fn stop_of(error: &str) -> Option<StopKind> {
+    if cjin_runner::ended_by_stop(error) {
+        return Some(StopKind::Told);
     }
+    cjin_runner::at_bound(error).then_some(StopKind::Bound)
 }

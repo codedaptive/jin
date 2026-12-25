@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test zit
 use crate::store_ready::store_ready;
 use cjin_discovery::MissingStore;
 use cjin_store::{Deadline, History};

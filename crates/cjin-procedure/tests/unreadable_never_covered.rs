@@ -106,9 +106,7 @@ fn bound_after_unusable_receipt_does_not_restart_wide() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
-    repo.placement_error = Some(cjin_ting::TingError::Other(
-        "ccting placement was stopped at the bound --within gave this invocation".into(),
-    ));
+    repo.placement_error = Some(cjin_ting::TingError::NotReady(cjin_ting::NotReady::StoppedAtBound));
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(proved.err().as_deref(), Some("4:store not ready, nothing run: store read deadline passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
     assert!(report.ran.is_empty(), "{}", report.text());

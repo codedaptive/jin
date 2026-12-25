@@ -14,6 +14,7 @@ fn reasons_without_recovery_advice() {
         (pending(Queued(3)), "Ting has the index of work queued at place 3"),
         (pending(Silent(30)), "Ting did not answer within 30 s about work"),
         (Other("invalid JSON".into()), "invalid JSON"),
+        (NotReady(cjin_ting::NotReady::StoppedAtBound), "Ting was stopped at the call's --within bound; the same command asks again"),
     ] {
         assert_eq!(wide_reason(&error), expected, "{error:?}");
     }

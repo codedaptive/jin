@@ -8,5 +8,5 @@ pub(crate) fn tracked_files(
     if left_out.is_empty() {
         return Ok(BTreeSet::new());
     }
-    Ok(repo.files(top).map_err(|e| crate::git_read_error::git_read_error("4", e))?.tracked)
+    Ok(repo.files(top)?.tracked)
 }

@@ -21,11 +21,11 @@ pub(crate) struct Stored {
     pub claims: BTreeMap<String, Vec<Row>>,
     pub foreign: Vec<String>,
     pub left_out: Vec<(TestCase, String)>,
+    pub retired: Vec<String>,
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
-    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>, retire: bool) -> Result<Stored, String> {
+    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Stored, String> {
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();
     let regs = store.registrations_of(&ids)?;
@@ -45,8 +45,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         dropped: BTreeSet::new(), not_shown: Vec::new(),
         answered: Vec::new(), spared: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
         candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
+        retired: Vec::new(),
     };
-    let mut retired = Vec::new();
     for (case, why) in picked {
         let file = files.get(&case.id).map_or("", String::as_str);
         let reaching = match reach.filter(|r| r.tests.contains_key(file)) {
@@ -118,7 +118,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                     out.not_shown.push((case.id.clone(), "unreadable".to_owned()));
                 }
                 if pending.remove(&case.id).is_some() {
-                    retired.push(case.id.clone());
+                    out.retired.push(case.id.clone());
                 }
                 if let Some(path) = crate::read_left_out::read_left_out(&newest_rows, &scope.left_out, &scope.tracked) {
                     out.left_out.push((case, path));
@@ -130,9 +130,6 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 out.to_run.push((case, why));
             }
         }
-    }
-    if retire && !retired.is_empty() {
-        store.clear_pending(&retired.iter().map(String::as_str).collect::<Vec<_>>())?;
     }
     Ok(out)
 }

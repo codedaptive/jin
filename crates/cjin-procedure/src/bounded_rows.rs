@@ -38,6 +38,10 @@ impl<'a> BoundedRows<'a> {
         }
     }
 
+    pub(crate) fn elapsed(&self) -> Duration {
+        (self.clock)()
+    }
+
     pub fn disarm(&self) {
         self.armed.store(false, Relaxed);
     }

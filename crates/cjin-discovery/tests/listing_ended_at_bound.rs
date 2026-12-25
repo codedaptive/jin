@@ -48,15 +48,12 @@ impl Runner for FatalBound {
 }
 
 #[test]
-fn fatal_listing_ended_at_bound_names_the_cut_roots() {
+fn fatal_listing_ended_at_bound_keeps_the_bound_message_alone() {
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = FatalBound(AtomicUsize::new(0));
     let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false).unwrap();
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
-    let (source, text) = refused.stopped.unwrap();
-    assert_eq!(source, "s:a");
-    assert!(!text.starts_with("4:"), "{text}");
-    assert!(text.contains("before 2 roots were listed: s:a, s:b"), "{text}");
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), STOP.to_string())));
     assert!(refused.faulted.is_empty());
 }
 
@@ -69,14 +66,14 @@ fn last_listing_ended_at_bound_is_a_stop() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 2);
     let (_, _, _, refused) = result.unwrap();
-    assert_eq!(refused.stopped, Some(("s:b".to_string(), format!("{STOP}\nlisting was stopped at the bound --within gave this invocation before 1 root was listed: s:b; it is listed on the next call."))));
+    assert_eq!(refused.stopped, Some(("s:b".to_string(), STOP.to_string())));
     assert!(refused.pending.is_empty());
     assert!(db.inventories_of("s:b").unwrap().is_empty());
     assert_eq!(refused.messages, [format!("s:b: {STOP}")]);
 }
 
 #[test]
-fn rework3_first_listing_ended_at_bound_names_the_cut_root() {
+fn rework3_first_listing_ended_at_bound_keeps_the_bound_message_alone() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0), true);
@@ -84,7 +81,5 @@ fn rework3_first_listing_ended_at_bound_names_the_cut_root() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
-    let (source, text) = refused.stopped.unwrap();
-    assert_eq!(source, "s:a");
-    assert!(text.contains("before 2 roots were listed: s:a, s:b"), "{text}");
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), STOP.to_string())));
 }
