@@ -53,7 +53,9 @@ fn refuse_listing_rows() {
         let whole = format!("py:a: {diagnosis}");
         let checks = match name {
             "pending finding" => vec![
-                ("findings", refused.findings == [bounded]),
+                ("findings", refused.findings.is_empty()),
+                ("messages", refused.messages == [message.clone()]),
+                ("whole", refused.whole == [whole]),
                 ("pending", refused.pending.first().is_some_and(|(_, reasons)| reasons == &[bounded])),
             ],
             "pending message" => vec![

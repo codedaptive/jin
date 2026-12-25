@@ -7,8 +7,8 @@ impl Refused {
         if stopped {
             let whole = diagnosis(selected, message.clone());
             let stop = bounded_listing(&whole);
-            self.messages.push(format!("{source}: {}", stop.strip_prefix("1:").unwrap_or(&stop)));
-            self.whole.push(format!("{source}: {}", whole.strip_prefix("1:").unwrap_or(&whole)));
+            self.messages.push(named(source, &stop));
+            self.whole.push(named(source, &whole));
             if self.fatal.is_none() {
                 self.fatal = Some(stop);
                 self.fatal_source = Some(source.to_owned());
@@ -16,15 +16,18 @@ impl Refused {
         }
         let composed = diagnosis(other, message);
         let shown = bounded_listing(&composed);
-        if let Some(finding) = shown.strip_prefix("1:") {
-            self.findings.push(finding.to_owned());
-            return finding.to_owned();
-        }
-        let reason = format!("{source}: {shown}");
         if !stopped {
-            self.messages.push(reason.clone());
-            self.whole.push(format!("{source}: {composed}"));
+            self.messages.push(named(source, &shown));
+            self.whole.push(named(source, &composed));
         }
-        reason
+        let Some(finding) = shown.strip_prefix("1:") else { return format!("{source}: {shown}") };
+        if stopped {
+            self.findings.push(finding.to_owned());
+        }
+        finding.to_owned()
     }
+}
+
+fn named(source: &str, text: &str) -> String {
+    format!("{source}: {}", text.strip_prefix("1:").unwrap_or(text))
 }

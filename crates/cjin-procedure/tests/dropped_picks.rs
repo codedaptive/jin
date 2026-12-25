@@ -619,7 +619,7 @@ fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
             assert_eq!(proved.err().as_deref(), Some("1:py:a/test_one.py::test_one tests a/gone.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed"), "{}", report.text());
         } else {
             proved.unwrap();
-            assert_eq!(report.findings.iter().filter(|f| f.contains("which no longer exists")).count(), 1, "{}", report.text());
+            assert_eq!(report.findings.iter().filter(|f| f.as_str() == "py:a: py:a/test_old.py::test_old tests a/test_old.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed").count(), 1, "{}", report.text());
             assert_eq!(report.exit, 1, "{}", report.text());
         }
     }

@@ -31,7 +31,9 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
             assert!(refused.findings.is_empty(), "{:?}", refused.findings);
         } else {
             assert_eq!(refused.fatal, None);
-            assert_eq!(refused.findings, [line]);
+            assert!(refused.findings.is_empty(), "{:?}", refused.findings);
+            assert_eq!(refused.messages, [format!("r:p: {line}")]);
+            assert_eq!(refused.listing_why("r:p"), format!("r:p: {line}"));
         }
     }
 }
