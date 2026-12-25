@@ -2940,7 +2940,9 @@ folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
 - **After a build.** Told that a build Jin ran has ended, it drops what that build may have rewritten, the shared
   walk included, so its next answer is a fresh walk.
 - **A bound.** Given an instant, no walk it makes runs past it. A walk cut short gives no listing: what rests on it
-  reads as not checked, never as a whole listing and never as unchanged.
+  reads as not checked, never as a whole listing and never as unchanged. The instant is the check's deadline (rule
+  10.13), and it never cuts the two readings that rule keeps out of the check: the shared walk of the declared
+  `outside` files as they are now (rule 8.2), and a failed listing's look for gone files (rule 11.6).
 - **A declaration it cannot resolve.** Setting up the source fails, naming the entry, when a declared `outside` entry
   cannot be resolved, such as a `~/` path with no home folder (rule 8.4). The caller ends the call as the tool fault
   that rule names. A verb sets the source up when it first needs the declared `outside` paths, so a verb that ends
