@@ -77,7 +77,6 @@ pub fn discover_picked<'a>(
         }
     }
     prebuild(&to_build);
-    let mut held = Vec::new();
     'walk: for runner in configs {
         for root in runner.roots.iter().map(|r| &r.path) {
             let source = format!("{}:{root}", runner.name);
@@ -96,7 +95,7 @@ pub fn discover_picked<'a>(
                         Some(Ok(found)) => found,
                         Some(Err(error)) => {
                             tests.extend(refused.refuse_listing(error, runner, root, select(&runner.kind),
-                                db, current, picked, &mut held)?);
+                                db, current, picked)?);
                             continue;
                         }
                     };

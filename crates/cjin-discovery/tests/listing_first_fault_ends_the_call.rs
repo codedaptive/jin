@@ -2,6 +2,8 @@
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
 use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_rows::{Row, ABSENT, WT};
+use cjin_store::{Inventories, Observations, SavedRun};
 use store_memory::Memory;
 
 struct Fake(Vec<(&'static str, &'static str)>);
@@ -10,6 +12,20 @@ impl Runner for Fake {
     fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let (_, text) = self.0.iter().find(|(path, _)| *path == root).unwrap();
         Err(ListingError::Fatal((*text).into()))
+    }
+    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
+    fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+}
+
+struct PendingAfterFault;
+
+impl Runner for PendingAfterFault {
+    fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        match root {
+            "a" => Err(ListingError::Fatal("a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into())),
+            "b" => Err(ListingError::Pending { message: "boom".into(), tracer_fault: false, tests: vec![] }),
+            _ => unreachable!(),
+        }
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
@@ -38,9 +54,12 @@ fn listing_first_fault_ends_the_call() {
                 ("a", "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
                 ("b", "4:b could not run\ntool fault: tool-missing; slower path: install it"),
             ],
-            Some("4:a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
-            vec![("s:b", "b could not run\ntool fault: tool-missing; slower path: install it")],
-            vec!["s:a: a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"],
+            None,
+            vec![
+                ("s:a", "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
+                ("s:b", "b could not run\ntool fault: tool-missing; slower path: install it"),
+            ],
+            vec![],
             vec!["s:a", "s:b"],
         ),
         (
@@ -93,4 +112,22 @@ fn listing_first_fault_ends_the_call() {
         assert_eq!(refused.messages, messages, "{name}: messages");
         assert_eq!(refused.failed, failed, "{name}: failed");
     }
+}
+
+#[test]
+fn picked_gone_stop_outranks_an_earlier_untagged_fault() {
+    let db = Memory::default();
+    let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
+    let rows = [Row::new(WT, "b/a.py", "old")];
+    db.save_inventory("s:b", "k", &rows, &["s:t".into()], &[]).unwrap();
+    db.save_run(&SavedRun {
+        test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+        output: "", caller: "test", group: None,
+    }).unwrap();
+    let (_, _, _, refused) = discover_picked(
+        &configs, &|_| &PendingAfterFault, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
+    ).unwrap();
+    assert_eq!(refused.fatal.as_deref(), Some("1:s:t tests b/a.py, which no longer exists. Delete the test or point it at the new file.\nboom"));
+    assert_eq!(refused.faulted, [("s:a".into(), "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into())]);
+    assert_eq!(refused.failed, ["s:a", "s:b"]);
 }

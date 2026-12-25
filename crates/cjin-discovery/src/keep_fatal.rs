@@ -1,34 +1,13 @@
 use crate::Refused;
 
 impl Refused {
-    pub(crate) fn keep_fatal(
-        &mut self, held: &mut Vec<(String, String, String)>, source: String,
-        message: String, whole: String, cause: String,
-    ) {
+    pub(crate) fn keep_fatal(&mut self, source: String, message: String, whole: String, cause: String) {
         let cause = listing_cause(cause);
-        let fault = cause.strip_prefix("4:");
-        match (self.fatal.as_deref(), fault) {
-            (first, Some(text)) if first.is_some() || !self.faulted.is_empty() => {
-                self.faulted.push((source, text.to_owned()));
-                return;
-            }
-            (Some(first), _) => {
-                if let Some(text) = first.strip_prefix("4:") {
-                    for (root, line, full) in held.drain(..) {
-                        self.messages.retain(|m| m != &line);
-                        self.whole.retain(|m| m != &full);
-                        self.faulted.insert(0, (root, text.to_owned()));
-                    }
-                    self.fatal = Some(cause);
-                }
-            }
-            (None, _) => {
-                if fault.is_some() {
-                    held.push((source, message.clone(), whole.clone()));
-                }
-                self.fatal = Some(cause);
-            }
+        if let Some(text) = cause.strip_prefix("4:") {
+            self.faulted.push((source, text.to_owned()));
+            return;
         }
+        self.fatal.get_or_insert(cause);
         self.messages.push(message);
         self.whole.push(whole);
     }

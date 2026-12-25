@@ -43,7 +43,7 @@ fn refuse_listing_rows() {
         let mut refused = Refused::default();
         let result = refused.refuse_listing(
             error, &config, "a", &runner, &db,
-            &|_| if gone { ABSENT.into() } else { "1".into() }, &|test| gone && test == "py:t", &mut Vec::new(),
+            &|_| if gone { ABSENT.into() } else { "1".into() }, &|test| gone && test == "py:t",
         );
         if let Err(error) = result {
             failures.push(format!("{name}: returned error {error}"));

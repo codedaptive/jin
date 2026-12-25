@@ -5,8 +5,7 @@ use cjin_store::Store;
 
 impl Refused {
     pub(crate) fn refuse_fatal(
-        &mut self, held: &mut Vec<(String, String, String)>, source: String, error: String,
-        db: &dyn Store, current: &dyn Fn(&Row) -> String,
+        &mut self, source: String, error: String, db: &dyn Store, current: &dyn Fn(&Row) -> String,
     ) -> Result<(), String> {
         self.failed.push(source.clone());
         let shown = bounded_listing(&error);
@@ -23,7 +22,7 @@ impl Refused {
             }),
             None => shown,
         };
-        self.keep_fatal(held, source, message, whole, cause);
+        self.keep_fatal(source, message, whole, cause);
         Ok(())
     }
 }

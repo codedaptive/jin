@@ -90,22 +90,19 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         assert_eq!(refused.failed, ["r:p"], "{name}");
         assert_eq!(refused.messages, [format!("r:p: {listed}")], "{name}");
     }
-    for (name, listed, fatal, message) in [
+    for (name, listed, fatal, messages, faulted) in [
         ("untagged refusal", "3:listing unavailable",
-         "1:listing unavailable", "r:p: listing unavailable"),
+         Some("1:listing unavailable"), vec!["r:p: listing unavailable"], vec![]),
         ("named fault", "3:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
-         "4:cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command",
-         "r:p: cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command"),
-        ("build stop", "1:build failed: error[E0425]", "1:build failed: error[E0425]", "r:p: 1:build failed: error[E0425]"),
+         None, vec![], vec![("r:p", "cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command")]),
+        ("build stop", "1:build failed: error[E0425]", Some("1:build failed: error[E0425]"), vec!["r:p: 1:build failed: error[E0425]"], vec![]),
     ] {
         let db = Memory::default();
         let runner = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(listed.into())), ..Default::default() };
         let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "present".into(), &db, &|_| false).unwrap();
-        assert_eq!(refused.fatal.as_deref(), Some(fatal), "{name}");
-        assert_eq!(refused.messages, [message], "{name}");
-        if name == "named fault" {
-            assert_eq!(refused.faulted, [("r:p".to_string(), "cargo is not installed\ntool fault: tool-missing; slower path: cargo installed, then the same command".to_string())]);
-        }
+        assert_eq!(refused.fatal.as_deref(), fatal, "{name}");
+        assert_eq!(refused.messages, messages, "{name}");
+        assert_eq!(refused.faulted.iter().map(|(source, text)| (source.as_str(), text.as_str())).collect::<Vec<_>>(), faulted, "{name}");
     }
 }
 
