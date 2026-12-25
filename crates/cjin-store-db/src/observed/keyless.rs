@@ -1,10 +1,9 @@
+use super::groups::Groups;
 use super::newest_time::newest_time;
 use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Text}};
 use cjin_store::{made_missing, RecordTime, UNREADABLE_KEY};
 use super::record_id::record_id;
 use std::collections::HashMap;
-
-pub(super) type Groups<'a> = HashMap<&'a str, (Vec<&'a StorageRow>, Vec<(RecordTime, &'a str)>)>;
 
 pub(crate) fn keyless<'a>(
     rows: &'a [StorageRow], times: &HashMap<String, Option<RecordTime>>,
