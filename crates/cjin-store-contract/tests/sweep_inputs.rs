@@ -75,7 +75,7 @@ fn pruning_sweeps_only_unreached_legacy_groups() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_run(&run("k", "pass", &[Row::new(GROUP, "input", "h")])).unwrap();
-    store.save_inventory("py", "listing", &[Row::new(WT, "inventory", "v")], &[], &[]).unwrap();
+    store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "v")], &[], &[], None).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for name in ["input", "path", "registration", "inventory", "parent", "child", "orphan"] {
         sql.execute("INSERT INTO groups VALUES (?1,'h','wt','member','v')", [name]).unwrap();
@@ -226,7 +226,7 @@ fn pruning_keeps_input_sets_named_by_results_listings_and_groups() {
         let rows = [Row::new(WT, "result", "r"), Row::new(GROUP, "g", "h")];
         let members = [Row::new(WT, "member", "m")];
         store.save_run(&SavedRun { group: Some(("g", "h", &members)), ..run("k", "pass", &rows) }).unwrap();
-        store.save_inventory("py", "listing", &[Row::new(WT, "inventory", "i")], &["test".into()], &[]).unwrap();
+        store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "i")], &["test".into()], &[], None).unwrap();
         if let Some(sql) = sql {
             let position: i64 = sql.query_row("SELECT position FROM input_rows WHERE kind='group' AND name='g' AND hash='h'", [], |r| r.get(0)).unwrap();
             let members = serde_json::to_string(&vec![usize::try_from(position).unwrap()]).unwrap();
@@ -378,7 +378,7 @@ fn pruning_drops_legacy_groups_without_a_readable_reference() {
             }
             store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
             if case == "missing inventory set" {
-                store.save_inventory("py", "listing", &[Row::new(WT, "listed", "h")], &[], &[]).unwrap();
+                store.save_inventory_needing("py", "listing", &[Row::new(WT, "listed", "h")], &[], &[], None).unwrap();
             }
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             sql.execute("INSERT INTO groups VALUES ('legacy','h','wt','member','v')", []).unwrap();
@@ -408,7 +408,7 @@ fn relisting_replaces_earlier_format_inventory_rows() {
     sql.execute_batch("INSERT INTO inventory VALUES ('py','listing','[[\"old\"],[]]',1);
         INSERT INTO inventory_rows VALUES ('py','listing','wt','old','h');").unwrap();
     let rows = [Row::new(WT, "new", "v")];
-    store.save_inventory("py", "listing", &rows, &["new-test".into()], &[]).unwrap();
+    store.save_inventory_needing("py", "listing", &rows, &["new-test".into()], &[], None).unwrap();
     let listings = store.inventories_of("py").unwrap();
     assert_eq!(listings.len(), 1);
     assert_eq!(listings[0].key, "listing");

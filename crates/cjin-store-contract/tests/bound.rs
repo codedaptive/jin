@@ -21,10 +21,10 @@ fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> R
 fn prune_keeps_each_roots_listings_on_its_newest_codes() {
     both(|db| {
         for key in ["b-old", "b-new"] {
-            db.save_inventory("b", key, &[Row::new(WT, "f.py", key)], &["t".to_string()], &[]).unwrap();
+            db.save_inventory_needing("b", key, &[Row::new(WT, "f.py", key)], &["t".to_string()], &[], None).unwrap();
         }
         for i in 0..KEPT_CODES + 2 {
-            db.save_inventory("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[]).unwrap();
+            db.save_inventory_needing("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[], None).unwrap();
         }
         db.prune(&prune()).unwrap();
         let mut a: Vec<_> = db.inventories_of("a").unwrap().into_iter().map(|listing| listing.key).collect();
@@ -41,7 +41,7 @@ fn a_removed_listing_takes_its_record_of_inputs() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for i in 0..KEPT_CODES + 2 {
-        db.save_inventory("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[]).unwrap();
+        db.save_inventory_needing("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[], None).unwrap();
     }
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();

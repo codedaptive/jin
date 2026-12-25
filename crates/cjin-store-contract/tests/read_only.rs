@@ -59,7 +59,7 @@ fn read_only_reads_preserve_existing_store() {
     db.save_invocation(&Invocation { caller: "c", kind: "prove", reason: "", picked: 2, answered: 0, ran: 2, refused: 0, seconds: 1 }).unwrap();
     db.start_call(&support::start(101, 1001, "/work")).unwrap();
     db.hold_answered(&[], &[], &[]).unwrap();
-    db.save_inventory("source", "inventory", &rows, &["a".into()], &[]).unwrap();
+    db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
     db.learn_program("a", "program").unwrap();
     db.save_build_reads("unit", "artifact", &members).unwrap();
     drop(db);
@@ -100,7 +100,7 @@ fn read_only_reads_preserve_existing_store() {
     check!("readers", db.readers(WT, "x"), readers.clone());
     check!("built_from", db.built_from(WT, "x", Some("h")), readers);
     check!("inventories_of", db.inventories_of("source").map(|v| v.into_iter().map(|i| (i.key, i.rows, i.tests, i.ignored, i.needs_features)).collect::<Vec<_>>()),
-        vec![("inventory".to_string(), rows.to_vec(), vec!["a".to_string()], Vec::<String>::new(), None::<Vec<String>>)]);
+        vec![("inventory".to_string(), rows.to_vec(), vec!["a".to_string()], Vec::<String>::new(), None::<BTreeMap<String, String>>)]);
     check!("programs", db.programs("a"), BTreeSet::from(["program".into()]));
     check!("build_reads", db.build_reads("unit", "artifact"), Some(members.to_vec()));
     drop(db);
@@ -169,7 +169,6 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("start_call", db.start_call(&support::start(102, 1002, "/work")).map(|_| ())),
         ("hold_answered", db.hold_answered(&[], &[], &[])),
         ("prune", db.prune(&prune)),
-        ("save_inventory", db.save_inventory("source", "inventory", &rows, &["a".into()], &[])),
         ("save_inventory_needing", db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None)),
         ("learn_program", db.learn_program("a", "another")),
         ("save_build_reads", db.save_build_reads("unit", "artifact", &rows)),
@@ -187,7 +186,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("update_faults empty", "update_faults", db.update_faults(&[], &BTreeMap::new()).map(|_| ())),
         ("save_pending empty inputs", "save_pending", db.save_pending("b", "changed", &[])),
         ("save_build_reads empty rows", "save_build_reads", db.save_build_reads("unit", "artifact", &[])),
-        ("save_inventory empty lists", "save_inventory", db.save_inventory("source", "inventory", &[], &[], &[])),
+        ("save_inventory_needing empty lists", "save_inventory_needing", db.save_inventory_needing("source", "inventory", &[], &[], &[], None)),
         ("save_run", "save_run", db.save_run(&run("new4", "pass", &rows)).map(|_| ())),
         ("save_feedback", "save_feedback", db.save_feedback("slow", &["b".into()], "feedback")),
         ("save_finding", "save_finding", db.save_finding("error", "b", &[], "finding")),
@@ -222,7 +221,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
 #[test]
 fn read_only_latched_writes_answer_the_held_fault() {
     let mut failed = Vec::new();
-    for call in ["save_pending", "clear_pending", "save_runs", "prune", "save_findings", "save_inventory", "save_receipt_with_config"] {
+    for call in ["save_pending", "clear_pending", "save_runs", "prune", "save_findings", "save_inventory_needing", "save_receipt_with_config"] {
         let dir = tempfile::tempdir().unwrap();
         drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
         let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap()
@@ -235,7 +234,7 @@ fn read_only_latched_writes_answer_the_held_fault() {
             "save_runs" => db.save_runs(&[run("k", "pass", &[])]).map(|_| ()),
             "prune" => db.prune(&Prune { versions: vec![], live: None }),
             "save_findings" => db.save_findings(&[]),
-            "save_inventory" => db.save_inventory("source", "inventory", &[], &[], &[]),
+            "save_inventory_needing" => db.save_inventory_needing("source", "inventory", &[], &[], &[], None),
             "save_receipt_with_config" => {
                 let receipt = Receipt::new("repo".into(), "zut".into(), "h".into(),
                     [("a.rs".to_string(), "h".to_string())].into(), BTreeMap::new(),

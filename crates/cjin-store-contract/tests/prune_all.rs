@@ -153,9 +153,9 @@ fn prune_walk_keeps_newest_listings_per_root() {
     for all in [false, true] {
         both(|store| {
             for key in ["k1", "k2", "k3", "k4"] {
-                store.save_inventory("a", key, &[Row::new(WT, "file", key)], &[], &[]).unwrap();
+                store.save_inventory_needing("a", key, &[Row::new(WT, "file", key)], &[], &[], None).unwrap();
             }
-            store.save_inventory("b", "other", &[Row::new(WT, "file", "other")], &[], &[]).unwrap();
+            store.save_inventory_needing("b", "other", &[Row::new(WT, "file", "other")], &[], &[], None).unwrap();
             if all { store.prune_all(&prune()).unwrap(); } else { store.prune(&prune()).unwrap(); }
             let mut a: Vec<_> = store.inventories_of("a").unwrap().into_iter().map(|row| row.key).collect();
             a.sort();

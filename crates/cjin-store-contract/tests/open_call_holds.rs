@@ -22,7 +22,7 @@ fn receipt(code: &str) -> Receipt {
 }
 
 fn listing(store: &dyn Store, key: &str) {
-    store.save_inventory("source", key, &[Row::new(WT, "file", key)], &[], &[]).unwrap();
+    store.save_inventory_needing("source", key, &[Row::new(WT, "file", key)], &[], &[], None).unwrap();
 }
 
 fn has_listing(store: &dyn Store, key: &str) -> bool {
