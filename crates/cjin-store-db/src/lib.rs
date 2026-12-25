@@ -107,6 +107,7 @@ mod deadline;
 mod with_deadline;
 mod open_store;
 mod open_at;
+mod open_error;
 mod recorded_first_commit;
 mod probe_first_commit;
 mod adopt_first_commit;
@@ -126,13 +127,15 @@ mod new_store_path;
 
 use decode_rows::decode_rows;
 use encode_rows::encode_rows;
+use open_error::open_error;
 pub use open_store::open_store;
 pub use store_path::store_path;
 
 pub struct Database(
     Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>, std::sync::Mutex<cjin_store::CallState>,
 );
-const VERSION: i32 = 16;
+const VERSION: i32 = 17;
+const ROOTS: i32 = 17;
 const FIRST_COMMIT: i32 = 16;
 const CALL_HOLDS: i32 = 15;
 const BUILD_WRITES: i32 = 14;
@@ -140,15 +143,4 @@ const BUILD_TIME: i32 = 13;
 const ENV_DIGEST: i32 = 11;
 const CONFIG_DIGEST: &str = "=config_digest";
 use ccsrv_db::{Db, DbError};
-use cjin_store::{Deadline, OpenError};
-
-fn open_error(error: DbError) -> OpenError {
-    match error {
-        DbError::Missing(path) => OpenError::Missing(path),
-        DbError::Newer { path, found, ours } => OpenError::Newer { path, found, ours },
-        DbError::Older { path, found, ours } => OpenError::Older { path, found, ours },
-        DbError::NotLocal { path, file_system } => OpenError::NotLocal { path, file_system },
-        DbError::Busy(why) => OpenError::Busy(why),
-        DbError::Backend(why) => OpenError::Unreadable(why),
-    }
-}
+use cjin_store::Deadline;

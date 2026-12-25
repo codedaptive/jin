@@ -1,4 +1,4 @@
-use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, Migration, SchemaOperation, TableDeclaration};
+use ccsrv_db::persistence_kit::{ColumnDeclaration as C, IndexDeclaration, Migration, SchemaOperation, TableDeclaration, TypedValue};
 
 pub(super) fn later_steps(
     mode: ccsrv_db::OpenMode,
@@ -13,7 +13,12 @@ pub(super) fn later_steps(
     let index =
         |name: &str, table: &str, cols: &[&str]| IndexDeclaration::new(name, table, cols.iter().map(|c| c.to_string()).collect());
     tables.push(t("call_ids", vec![C::int("slot"), C::int("last")], &["slot"]));
-    tables.push(t("version_sets", vec![C::int("id"), C::text("runner"), C::text("tools")], &["id"]));
+    let root = C::text("root").with_default(TypedValue::Text(String::new()));
+    let mut version_sets = vec![C::int("id"), C::text("runner"), C::text("tools")];
+    if version >= super::ROOTS {
+        version_sets.push(root.clone());
+    }
+    tables.push(t("version_sets", version_sets, &["id"]));
     let holds = ["holder", "name", "what", "id"];
     tables.push(t("holds", holds.map(C::text).into(), &holds));
     tables.push(t("prune_cursor", vec![C::int("slot"), C::text("cursor")], &["slot"]));
@@ -45,5 +50,11 @@ pub(super) fn later_steps(
     if version >= super::FIRST_COMMIT {
         tables.push(t("store_identity", vec![C::int("slot"), C::text("first_commit")], &["slot"]));
         migrations.push(Migration { from_version: super::CALL_HOLDS, to_version: super::FIRST_COMMIT, operations: Vec::new() });
+    }
+    if mode == ccsrv_db::OpenMode::Write {
+        migrations.push(Migration {
+            from_version: super::FIRST_COMMIT, to_version: super::ROOTS,
+            operations: vec![SchemaOperation::AddColumn { table: "version_sets".into(), column: root }],
+        });
     }
 }

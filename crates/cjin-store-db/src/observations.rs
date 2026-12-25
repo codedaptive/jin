@@ -4,10 +4,8 @@ use super::output_of::output_of;
 use super::predicates::eq;
 use super::upsert_findings::upsert_findings;
 use super::Database;
-use ccsrv_db::int_of;
-use ccsrv_db::text_of;
 use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
-use ccsrv_db::Db;
+use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::*;
 use std::collections::{HashMap, HashSet};
 
@@ -82,19 +80,21 @@ impl Observations for Database {
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         self.refuse_read_only("save_runs")?;
-        self.save_runs_made_with(runs, "", &[])
+        self.save_runs_forgetting(runs, "", "", &[], &[], &[])
     }
 
-    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+    fn save_runs_made_with(
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)],
+    ) -> Result<Vec<String>, String> {
         self.refuse_read_only("save_runs_made_with")?;
-        self.save_runs_forgetting(runs, runner, tools, &[], &[])
+        self.save_runs_forgetting(runs, runner, root, tools, &[], &[])
     }
 
     fn save_runs_replacing(
-        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.refuse_read_only("save_runs_replacing")?;
-        self.save_runs_forgetting(runs, "", &[], replaced, kept)
+        self.save_runs_forgetting(runs, runner, root, tools, replaced, kept)
     }
 
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {

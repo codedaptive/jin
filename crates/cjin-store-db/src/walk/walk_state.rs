@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 pub(crate) struct Walk {
     pub(super) build_times: (String, String),
     pub(super) hold_cutoff: String,
-    pub(super) current: BTreeMap<String, i64>,
+    pub(super) current: BTreeMap<(String, String), i64>,
     pub(super) holders: LiveHolders,
     pub(crate) tally: Tally,
 }

@@ -115,7 +115,7 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
             assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
             assert_eq!(version(&old), number);
             assert_eq!(content(&old), expected);
-            assert_eq!(version(&new), 16);
+            assert_eq!(version(&new), 17);
             assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
             drop(db);
             for path in [old.clone(), old.with_file_name("proof.db-wal")] {
@@ -214,7 +214,7 @@ fn set_aside_without_env_values_does_not_write_the_old_file() {
 }
 
 #[test]
-fn kept_stores_read_in_place_and_write_at_version_sixteen() {
+fn kept_stores_read_in_place_and_write_at_version_seventeen() {
     let mut failed = Vec::new();
     for number in [11, 13, 14, 15, 16] {
         let result = std::panic::catch_unwind(|| {
@@ -224,6 +224,7 @@ fn kept_stores_read_in_place_and_write_at_version_sixteen() {
             let id = db.save_run(&support::run("k", "pass", &[])).unwrap();
             drop(db);
             let sql = Connection::open(&path).unwrap();
+            sql.execute_batch("ALTER TABLE version_sets DROP COLUMN root;").unwrap();
             if number == 11 { sql.execute_batch("ALTER TABLE crate_builds DROP COLUMN time;").unwrap(); }
             if number == 13 { sql.execute_batch("DROP TABLE build_writes;").unwrap(); }
             if number < 15 {
@@ -233,7 +234,7 @@ fn kept_stores_read_in_place_and_write_at_version_sixteen() {
                     ALTER TABLE calls DROP COLUMN last_write;").unwrap();
             }
             drop(sql);
-            if number != 16 { mark_version(&path, number); }
+            mark_version(&path, number);
             let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
             assert_eq!(db.set_aside(), None);
             assert_eq!(version(&path), number);
@@ -241,7 +242,7 @@ fn kept_stores_read_in_place_and_write_at_version_sixteen() {
             drop(db);
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), None);
-            assert_eq!(version(&path), 16);
+            assert_eq!(version(&path), 17);
             assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "k".into())][0].id, id);
             assert!(!dir.path().join("proof.2.db").exists());
         });

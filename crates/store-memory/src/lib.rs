@@ -9,17 +9,13 @@ mod reopen;
 mod settle;
 mod state;
 mod access_after_stop;
-#[cfg(test)]
-mod access_after_stop_tests;
+#[cfg(test)] mod access_after_stop_tests;
 mod access_pruning;
-#[cfg(test)]
-mod access_pruning_tests;
+#[cfg(test)] mod access_pruning_tests;
 mod execute;
-#[cfg(test)]
-mod execute_tests;
+#[cfg(test)] mod execute_tests;
 mod lock_paced;
-#[cfg(test)]
-mod lock_paced_tests;
+#[cfg(test)] mod lock_paced_tests;
 mod damage;
 mod delete_receipts;
 mod forget_keys;
@@ -41,6 +37,7 @@ mod read_config_digest;
 mod receipt_by_id;
 mod receipts;
 mod remove_standing_on;
+mod run_by_id;
 mod save_into;
 mod save_receipt_entry;
 mod save_receipt_state;
@@ -50,31 +47,29 @@ mod selected;
 mod set_aside;
 mod sweep;
 mod sweep_builds;
-#[cfg(test)]
-mod sweep_builds_tests;
+#[cfg(test)] mod sweep_builds_tests;
 mod sweep_history;
-#[cfg(test)]
-mod sweep_history_tests;
+#[cfg(test)] mod sweep_history_tests;
 mod unsettled;
 mod version;
 mod deadline;
 mod with_deadline;
 mod with_first_commit;
 mod with_set_aside;
-#[cfg(test)]
-mod with_set_aside_tests;
+#[cfg(test)] mod with_set_aside_tests;
 mod push_findings;
 use cjin_rows::Row;
 use cjin_store::*;
 pub use damage::Damage;
 use forget_keys::forget_keys;
 use push_findings::push_findings;
+use run_by_id::run_by_id;
 use selected::selected;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{atomic::{AtomicBool, AtomicU64}, Arc, Mutex};
 use state::State;
 type Key = (String, String);
-type Run = (Observation, bool, String, Option<(String, i64)>, i64);
+type Run = (Observation, bool, String, Option<((String, String), i64)>, i64);
 type CallOrder = (i64, u32, i64);
 #[derive(Clone)]
 pub struct Memory(
@@ -93,13 +88,18 @@ impl Default for Memory {
 
 impl Observations for Memory {
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
-        self.save_runs_made_with(runs, "", &[])
+        self.access_holding("save_runs", |state, own| Ok(save_into::save_into(state, runs, "", "", &[], own, self.now())))
     }
-    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, tools: &[Key]) -> Result<Vec<String>, String> {
-        self.access_holding("save_runs", |state, own| Ok(save_into::save_into(state, runs, runner, tools, own, self.now())))
+    fn save_runs_made_with(
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
+    ) -> Result<Vec<String>, String> {
+        self.access_holding("save_runs", |state, own| {
+            Ok(save_into::save_into(state, runs, runner, root, tools, own, self.now()))
+        })
     }
     fn save_runs_replacing(
-        &self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String],
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
+        replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.access_holding("save_runs_replacing", |state, own| {
             let mut next = state.clone();
@@ -108,7 +108,7 @@ impl Observations for Memory {
                     forget_keys(&mut next, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
                 }
             }
-            let saved = save_into::save_into(&mut next, runs, "", &[], own, self.now());
+            let saved = save_into::save_into(&mut next, runs, runner, root, tools, own, self.now());
             *state = next;
             Ok(saved)
         })
@@ -145,7 +145,4 @@ impl Observations for Memory {
             Ok(tests.iter().map(|(test, keys)| forget_keys(state, test, keys, &Forgetting::passes())).sum())
         })
     }
-}
-fn run_by_id<'a>(state: &'a State, id: &str) -> Option<(&'a Key, &'a Run)> {
-    state.runs.iter().find_map(|(key, runs)| runs.iter().find(|(obs, ..)| obs.id == id).map(|run| (key, run)))
 }

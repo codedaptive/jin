@@ -81,6 +81,21 @@ fn mismatched_short_name_is_refused_without_changing_the_store() {
 }
 
 #[test]
+fn version_sixteen_read_only_refuses_another_repository() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), SHORT, A, Write).unwrap());
+    let path = store_path(dir.path(), SHORT);
+    let sql = Connection::open(&path).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root;").unwrap();
+    drop(sql);
+    let error = match open_store(dir.path(), SHORT, B, ReadOnly) {
+        Err(error) => error,
+        Ok(_) => panic!("read-only version sixteen accepted another repository"),
+    };
+    assert_eq!(error, OpenError::NotThisRepository { path, recorded: A.into(), asked: B.into() });
+}
+
+#[test]
 fn first_write_adopts_an_idless_store() {
     let memory = Memory::default().open_as(SHORT, C).unwrap();
     let dir = tempfile::tempdir().unwrap();
@@ -126,7 +141,7 @@ fn version_fifteen_reads_without_identity_and_writes_upgrade_and_adopt() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), SHORT)).unwrap();
-    sql.execute_batch("DROP TABLE store_identity; UPDATE _storagekit_migrations SET version=15 WHERE kit_id='ccjin';").unwrap();
+    sql.execute_batch("DROP TABLE store_identity; UPDATE _storagekit_migrations SET version=15 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root;").unwrap();
     drop(sql);
     let db = open_store(dir.path(), SHORT, A, ReadOnly).unwrap();
     assert_eq!(db.first_commit(), Ok(None));
@@ -136,7 +151,7 @@ fn version_fifteen_reads_without_identity_and_writes_upgrade_and_adopt() {
     drop(db);
     let sql = Connection::open(store_path(dir.path(), SHORT)).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, 16);
+    assert_eq!(version, 17);
 }
 
 fn files_in(state: &Path) -> BTreeMap<PathBuf, Vec<u8>> {

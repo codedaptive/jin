@@ -14,7 +14,10 @@ pub(super) fn prune_all(state: &mut State, request: &Prune, live: &Live, now: Sy
         }
     }
     let (live_results, live_receipts, live_listings) = live_ids(state, live);
-    let current = request.versions.iter().filter_map(|(runner, tools)| state.version(runner, tools)).collect();
+    let current = request.versions.iter()
+        .filter(|((_, root), _)| !root.is_empty())
+        .filter_map(|((runner, root), tools)| state.version(runner, root, tools))
+        .collect();
     let receipts = state.delete_receipts(&released) + prune_receipts(state, &live_receipts);
     let (results, outputs) = prune(state, &current, &live_results, &open);
     prune_listings(state, &live_listings);

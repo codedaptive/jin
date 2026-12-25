@@ -235,6 +235,47 @@ fn hold_answered_refuses_an_unusable_latch() {
 }
 
 #[test]
+fn a_close_on_a_handle_that_never_wrote_leaves_holds_unchanged() {
+    both_handles(|open, _| {
+        let a = open();
+        a.start_call(&start(1, 1, "/work/one")).unwrap();
+        let held = a.save_run(&run("held", "pass", &[])).unwrap();
+        a.close_call(Some(&holder("/work/one", vec![held.clone()], vec![]))).unwrap();
+        let other_handle = open();
+        let other = other_handle.save_run(&run("other", "pass", &[])).unwrap();
+        let b = open();
+        b.start_call(&start(2, 2, "/work/one")).unwrap();
+        b.close_call(Some(&holder("/work/one", vec![other.clone()], vec![]))).unwrap();
+        for key in ["new1", "new2"] { other_handle.save_run(&run(key, "pass", &[])).unwrap(); }
+        other_handle.prune_all(&live("/work/one")).unwrap();
+        assert_eq!(other_handle.observation_of(&held).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
+        assert_eq!(other_handle.observation_of(&other).unwrap(), None);
+    });
+}
+
+#[test]
+fn a_trimmed_calls_close_records_its_holds() {
+    both_handles(|open, _| {
+        let a = open();
+        let other = open();
+        a.start_call(&start(1, 1, "/work/one")).unwrap();
+        let held = a.save_run(&run("held", "pass", &[])).unwrap();
+        let mut newer = Vec::new();
+        for pid in 2..=u32::try_from(cjin_store::KEPT_CALLS + 1).unwrap() {
+            let handle = open();
+            handle.start_call(&start(pid, i64::from(pid), "/work/other")).unwrap();
+            handle.hold_answered(&["held".into()], &[], &[]).unwrap();
+            newer.push(handle);
+        }
+        assert!(other.unclosed_calls().unwrap().iter().all(|call| call.pid != 1));
+        a.close_call(Some(&holder("/work/one", vec![held.clone()], vec![]))).unwrap();
+        for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+        other.prune_all(&live("/work/one")).unwrap();
+        assert_eq!(other.observation_of(&held).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
+    });
+}
+
+#[test]
 fn open_call_saves_survive_another_calls_prune() {
     both_handles(|open, _| {
         let a = open();
@@ -270,7 +311,7 @@ fn replacing_save_keeps_another_calls_held_result_until_close() {
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         a.hold_answered(&[result.clone()], &[], &[]).unwrap();
-        let replacement = b.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let replacement = b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         let observations = b.observations_of(&["a".into()]).unwrap();
         let ids: Vec<_> = observations.get(&("a".into(), "k".into())).unwrap().iter().map(|item| &item.id).collect();
         assert_eq!(ids, vec![&replacement[0]]);
@@ -459,7 +500,7 @@ fn replacing_save_releases_another_calls_held_result_after_age_out() {
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         a.hold_answered(&[result.clone()], &[], &[]).unwrap();
-        b.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         b.prune_all(&prune()).unwrap();
         assert!(b.observation_of(&result).unwrap().is_some());
         age();
@@ -492,7 +533,7 @@ fn own_replacing_save_keeps_its_held_result_until_close() {
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         let result = a.save_run(&run("k", "pass", &[])).unwrap();
-        a.save_runs_replacing(&[run("k", "pass", &[])], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        a.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         b.prune_all(&prune()).unwrap();
         assert!(b.observation_of(&result).unwrap().is_some());
         a.close_call(None).unwrap();

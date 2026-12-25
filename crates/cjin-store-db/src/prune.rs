@@ -11,7 +11,7 @@ use cjin_store::StoredResult;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
-    store: &dyn RowStore, test: &str, current: &BTreeMap<String, i64>,
+    store: &dyn RowStore, test: &str, current: &BTreeMap<(String, String), i64>,
     holders: &LiveHolders, limit: usize, tally: &mut super::walk::Tally,
 ) -> Result<bool, DbError> {
     let which = eq("registrations", "test", test);
@@ -67,11 +67,11 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
     let which = eq("observations", "test", test);
     let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
     let ids: BTreeSet<_> = rows.iter().map(|row| int_of(row, "versions")).filter(|&id| id != 0).collect();
-    let mut runners = HashMap::new();
+    let mut made = HashMap::new();
     for chunk in ids.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
         let which = among_ints("version_sets", "id", chunk);
         for row in store.query("version_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
-            runners.insert(int_of(&row, "id"), text_of(&row, "runner"));
+            made.insert(int_of(&row, "id"), (text_of(&row, "runner"), text_of(&row, "root")));
         }
     }
     Ok(rows.iter().map(|row| {
@@ -79,7 +79,7 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
         StoredResult {
             id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"),
             forgotten: int_of(row, "forgotten") != 0,
-            made: runners.get(&id).map(|runner| (runner.clone(), id)),
+            made: made.get(&id).map(|key| (key.clone(), id)),
             time: int_of(row, "time"),
         }
     }).collect())

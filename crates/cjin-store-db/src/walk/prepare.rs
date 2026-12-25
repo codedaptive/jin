@@ -9,8 +9,11 @@ use cjin_store::Prune;
 impl Walk {
     pub(crate) fn prepare(&mut self, store: &dyn RowStore, request: &Prune) -> Result<(), DbError> {
         if self.current.is_empty() {
-            for (runner, tools) in &request.versions {
-                self.current.insert(runner.clone(), version_set(store, runner, tools)?);
+            for ((runner, root), tools) in &request.versions {
+                if tools.is_empty() || root.is_empty() {
+                    continue;
+                }
+                self.current.insert((runner.clone(), root.clone()), version_set(store, runner, root, tools)?);
             }
         }
         self.holders.calls = open_holders(store, &self.hold_cutoff)?;

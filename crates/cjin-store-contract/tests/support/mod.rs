@@ -8,7 +8,7 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
-pub(super) const VERSION: i64 = 16;
+pub(super) const VERSION: i64 = 17;
 
 #[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {

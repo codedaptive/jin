@@ -154,7 +154,7 @@ fn writing_open_upgrades_version_eleven_builds_without_losing_them() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let has_time: i64 = sql.query_row("SELECT count(*) FROM pragma_table_info('crate_builds') WHERE name='time'", [], |r| r.get(0)).unwrap();
     if has_time == 1 { sql.execute_batch("ALTER TABLE crate_builds DROP COLUMN time").unwrap(); }
-    sql.execute("UPDATE _storagekit_migrations SET version=11 WHERE kit_id='ccjin'", []).unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=11 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root;").unwrap();
     drop(sql);
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
