@@ -151,7 +151,9 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault)?;
-    let (mut tests, failed, unplaced) = super::init_listed::listed_test_files(&ting, &known, &config)?;
+    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, &config);
+    super::init_feedback::init_feedback(&feedback);
+    let (mut tests, failed, unplaced) = listed?;
     if !failed.is_empty() {
         return Err(tool_fault("listing-incomplete",
             "cjin init once the runner lists its tests whole, or the declarations written by hand", &format!(

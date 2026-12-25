@@ -1,4 +1,5 @@
 use super::init_kept::init_kept;
+use super::listed::Listed;
 use crate::context::{open_context_with, Context};
 use crate::store_call::StoreCall;
 use crate::with_prune_context::with_prune_context;
@@ -6,18 +7,22 @@ use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_cases::TestKind;
 use cjin_procedure::Runners as _;
+use cjin_report::Report;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
 
 pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Option<String>)>>;
 
 pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: &cjin_cases::JinConfig)
-    -> Result<(BTreeSet<String>, Vec<String>, Unplaced), String> {
-    listed_in(open_context_with(true, Some(config.clone()))?, ting, known)
+    -> (Result<Listed, String>, Vec<String>) {
+    let mut feedback = Vec::new();
+    let listed = open_context_with(true, Some(config.clone())).and_then(|ctx| listed_in(ctx, ting, known, &mut feedback));
+    crate::removal_findings::removal_findings(&mut feedback);
+    (listed, feedback)
 }
 
-fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>)
-    -> Result<(BTreeSet<String>, Vec<String>, Unplaced), String> {
+fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, feedback: &mut Vec<String>)
+    -> Result<Listed, String> {
     ctx.evaluator.set_up()?;
     let call = StoreCall::new();
     let store = store_memory::Memory::default().with_deadline(call.deadline());
@@ -29,7 +34,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>)
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
-    remember(&ctx, &refused, &call, &runners)?;
+    remember(&ctx, &refused, &call, &runners, feedback)?;
     if let Some(fatal) = &refused.fatal {
         return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
     }
@@ -62,6 +67,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>)
 
 fn remember(
     ctx: &Context, refused: &cjin_discovery::Refused, call: &StoreCall, runners: &dyn cjin_procedure::Runners,
+    feedback: &mut Vec<String>,
 ) -> Result<(), String> {
     use cjin_repo::Repository as _;
     let kept = init_kept(&ctx.config.runners, refused);
@@ -73,7 +79,9 @@ fn remember(
         for (source, why) in &kept {
             cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
         }
-        with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call));
+        let mut said = Report::default();
+        with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, &mut said))?;
+        feedback.extend(said.findings);
         Ok(())
     })
 }

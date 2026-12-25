@@ -21,7 +21,9 @@ fn forget_in_sets_up_rows_only_for_stored_registrations() {
             let registrations = db.registrations_of(std::slice::from_ref(&test)).unwrap();
             assert!(registrations.by_test.get(&test).is_some_and(|keys| keys.contains_key("key")), "{case}");
         }
-        let result = super::forget_in(ctx, &Default::default(), &test, &String::from("reason"));
+        let mut feedback = Vec::new();
+        let result = super::forget_in(ctx, &Default::default(), &test, &String::from("reason"), &mut feedback);
         assert_eq!(result, expected, "{case}");
+        assert!(feedback.is_empty(), "{case}: {feedback:?}");
     }
 }

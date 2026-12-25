@@ -28,7 +28,7 @@ impl Ting for NoTing {
 fn listed_in_stops_before_listing_an_unresolved_worktree() {
     let temp = tempfile::tempdir().unwrap();
     for case in ["unresolved worktree"] {
-        let result = super::listed_in(unresolved(temp.path()), &NoTing, &BTreeSet::new());
+        let result = super::listed_in(unresolved(temp.path()), &NoTing, &BTreeSet::new(), &mut Vec::new());
         assert_eq!(result, Err(unresolved_fault()), "{case}");
     }
 }

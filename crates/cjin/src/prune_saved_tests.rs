@@ -1,7 +1,9 @@
 // codechi:test zut
 use crate::{prune_saved::prune_saved, store_call::StoreCall};
+use cjin_cases::prune_not_done;
 use cjin_procedure::{PruneContext, Runners};
 use cjin_repo::{FileStates, Files, LiveSet, Repository};
+use cjin_report::Report;
 use cjin_store::{Faults, Finding, History, Invocation, Live, PendingTests, Prune, Pruned};
 use std::{cell::RefCell, path::Path};
 
@@ -46,21 +48,37 @@ fn prune_saved_prunes_only_with_a_live_set_and_a_usable_store() {
     let top = Path::new("");
     let live = Ok(Some(LiveSet { folders: [top.into()].into(), commits: ["tip".into()].into() }));
     let once = vec![Some(Live { folders: vec![top.into()], commits: vec!["tip".into()] })];
-    for (name, answer, missing, result, expected) in [
-        ("live", live.clone(), false, Ok(()), once.clone()),
-        ("prune error", live.clone(), false, Err("locked".into()), once),
-        ("unusable", live, true, Ok(()), vec![]),
-        ("no answer", Ok(None), false, Ok(()), vec![]),
-        ("git error", Err("git: unavailable".into()), false, Ok(()), vec![]),
-        ("stop", Err(cjin_runner::told_to_stop("git worktree list")), false, Ok(()), vec![]),
+    let stop = cjin_runner::told_to_stop("git worktree list");
+    let marked = prune_not_done("REASON");
+    let opening = marked.split("REASON").next().unwrap();
+    for (name, answer, missing, result, said, expected, findings, ended) in [
+        ("live", live.clone(), false, Ok(()), vec![], once.clone(), vec![], Ok(())),
+        ("prune error", live.clone(), false, Err("locked".into()), vec![], once.clone(), vec![prune_not_done("locked")], Ok(())),
+        ("already said", live.clone(), false, Err("locked".into()), vec![prune_not_done("slow store")], once,
+            vec![prune_not_done("slow store")], Ok(())),
+        ("unusable", live, true, Ok(()), vec![], vec![], vec![], Ok(())),
+        ("no answer", Ok(None), false, Ok(()), vec![], vec![], vec![], Ok(())),
+        ("git error", Err("git: unavailable".into()), false, Ok(()), vec![], vec![], vec![], Ok(())),
+        ("stop", Err(stop.clone()), false, Ok(()), vec![], vec![], vec![], Err(stop)),
     ] {
         let call = StoreCall::saying(|_| {});
         if missing {
             call.missing("4:locked");
         }
         let db = Recorder { calls: RefCell::default(), result };
-        prune_saved(&PruneContext { top, config: &Default::default(), repo: &Repo(answer), runners: &Unused }, &db, &call);
+        let mut report = Report { findings: said, ..Report::default() };
+        let context = PruneContext { top, config: &Default::default(), repo: &Repo(answer), runners: &Unused };
+        assert_eq!(prune_saved(&context, &db, &call, &mut report), ended, "{name}");
         assert_eq!(db.calls.into_inner(), expected, "{name}");
         assert_eq!(call.unusable(), missing, "{name}");
+        assert_eq!(report.findings, findings, "{name}");
+        let (text, json) = (report.text(), report.json());
+        for line in &findings {
+            assert_eq!(text.matches(line.as_str()).count(), 1, "{name}: {text}");
+            assert_eq!(json.matches(line.as_str()).count(), 1, "{name}: {json}");
+        }
+        let json: serde_json::Value = serde_json::from_str(&json).unwrap();
+        let listed = json["findings"].as_array().unwrap().iter().filter(|f| f.as_str().unwrap().starts_with(opening)).count();
+        assert_eq!(listed, findings.len(), "{name}");
     }
 }

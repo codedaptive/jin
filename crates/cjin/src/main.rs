@@ -25,6 +25,7 @@ mod prune_saved_tests;
 mod refusal_fault;
 #[cfg(test)]
 mod refusal_fault_tests;
+mod removal_findings;
 mod run_with;
 mod runners;
 mod save_failed;

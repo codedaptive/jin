@@ -5,6 +5,7 @@ use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
 use cjin_repo::{FileStates, Repository};
 use cjin_repo_git::Git;
+use cjin_report::Report;
 use cjin_store::{groups_for, Counted, Observation};
 use std::collections::{HashMap, HashSet};
 
@@ -50,23 +51,28 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             false,
         );
     };
+    let mut feedback = Vec::new();
     let done = open_context(true).and_then(|ctx| {
         let states = Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
-        forget_in(ctx, &states, test, because)
+        forget_in(ctx, &states, test, because, &mut feedback)
     });
     match done {
-        Ok(count) => crate::answer::answer(
-            &format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0))),
-            0,
-        ),
-        Err(e) => super::problem(Default::default(), &e, false, false),
+        Ok(count) => {
+            let mut text = format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0)));
+            text.extend(feedback.iter().map(|line| format!("finding: {line}\n")));
+            crate::answer::answer(&text, 0)
+        }
+        Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false),
     }
 }
 
-fn forget_in(ctx: Context, states: &FileStates, test: &String, because: &String) -> Result<Option<usize>, String> {
+fn forget_in(
+    ctx: Context, states: &FileStates, test: &str, because: &str, feedback: &mut Vec<String>,
+) -> Result<Option<usize>, String> {
     let call = StoreCall::new();
+    let owned = [test.to_string()];
     with_store(&ctx, OpenMode::Write, &call, &mut |db| {
-        let named = std::slice::from_ref(test);
+        let named = &owned[..];
         let mut regs = db.registrations_of(named)?;
         if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
             call.newest_missing(test, "its inputs cannot be read");
@@ -105,7 +111,11 @@ fn forget_in(ctx: Context, states: &FileStates, test: &String, because: &String)
                 crate::unusable_reason::unusable_reason(&e)
             ))
         })?;
-        with_prune_context(&ctx, None, |prune| crate::prune_saved::prune_saved(prune, db, &call));
+        let mut said = Report::default();
+        let pruned = with_prune_context(&ctx, None, |prune| crate::prune_saved::prune_saved(prune, db, &call, &mut said));
+        feedback.extend(said.findings);
+        crate::removal_findings::removal_findings(feedback);
+        pruned?;
         Ok(Some(count))
     })
 }
