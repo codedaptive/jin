@@ -18,6 +18,7 @@ pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
         } else {
             CatchUpBy::Sync
         }),
+        (Err(NotReady::Failed(_)), StatusGap::Settled) => StatusWork::Idle,
         (_, StatusGap::Unread) | (Err(NotReady::Failed(_)), _) => StatusWork::Failed,
         _ => StatusWork::Idle,
     }
