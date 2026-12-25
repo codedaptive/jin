@@ -29,7 +29,11 @@ impl BuildFailure {
     pub fn run(&self, damage: bool, args: &[&str]) -> Output {
         let script = self.state.path().join("cargo");
         let store = cjin_store_db::store_path(self.state.path(), &self.id);
-        let drop_table = if damage { format!("/usr/bin/sqlite3 '{}' 'DROP TABLE invocations;' || exit 90\n", store.display()) } else { String::new() };
+        let drop_table = if damage {
+            format!("python3 -c 'import sqlite3, sys; con = sqlite3.connect(sys.argv[1]); con.execute(\"DROP TABLE invocations\"); con.commit(); con.close()' '{}' || exit 90\n", store.display())
+        } else {
+            String::new()
+        };
         fs::write(&script, format!("#!/bin/sh\nif [ \"$1\" = build ]; then\n{drop_table}echo 'fixture build failed' >&2\nexit 1\nfi\nexec '{}' \"$@\"\n", env!("CARGO"))).unwrap();
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
         self.ting.cjin().current_dir(self.repo.path()).env("CJIN_STATE_DIR", self.state.path())

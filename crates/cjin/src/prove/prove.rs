@@ -110,17 +110,16 @@ fn prove_with(
             super::store_failed::store_failed(error, report, proved.listings_saved + attempted.listings_saved)
                 .map(|(counted, cause)| (counted, cause, ToolFault::from_text(error)))
         });
-        let stop = !args.plan && ended.as_ref().is_err_and(|error| error.starts_with("1:"));
-        let carried = super::carry::carry(proved, attempted, ended, args.plan || stop || stored.is_some(), db, call, report);
+        let build_stop = !args.plan && ended.as_ref().is_err_and(|error| error.starts_with("1:"));
+        let carried = super::carry::carry(proved, attempted, ended, args.plan || build_stop || stored.is_some(), db, call, report);
         let proof = match (carried, stored) {
             (_, Some((counted, cause, fault))) => (counted, Some(cause), fault, false),
             (Ok(counted), None) => (counted, None, None, false),
-            (Err(error), None) if stop => {
+            (Err(error), None) if build_stop => {
                 let Proved { launched, stopped, listings_saved, ref faults } = *proved;
                 let copy = Proved { launched, stopped, listings_saved, faults: faults.clone() };
-                match super::finish_proof::finish_proof(args, bound, report, ctx, db, call, (copy, None, None, true)) {
-                    Ok(saved) => if saved { prune(report).ok(); },
-                    Err(refusal) => report.findings.extend(refusal.trim_start_matches("4:").lines().map(str::to_owned)),
+                if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, (copy, None, None, true)) == Ok(true) {
+                    prune(report).ok();
                 }
                 return Err(error);
             }
