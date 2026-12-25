@@ -2013,7 +2013,9 @@ never absent.
 - **The listing passed its deadline.** That is the tool fault `listing-timeout` (rule 10.13).
 - **The listing fails for a reason Jin cannot name.** That counts as its build failing: a stop (exit 1), with what
   the tool printed, bounded as rule 10.11 bounds a test's output. It is never exit 5, since the same command would
-  fail the same way. A listing the bound cut stays exit 5 (rule 10.6).
+  fail the same way. A listing the bound cut is no failure either: its root is not listed (rule 10.6), and the call
+  ends as rule 10.5 says for any bound, exit 5 when it saved a finished test or a root's whole listing, else
+  `no-progress` (exit 4). A listing the cut left partial is never saved as a whole one. [answer]
 
 - **One file the tool cannot collect does not make its root unlistable.** Under pytest, a module that fails to import
   is such a file. It is named once, with what the tool printed for it (bounded as rule 10.11 bounds a test's output),
