@@ -104,6 +104,8 @@ pub struct Repo {
     pub stopping: Vec<String>,
     pub bounded_listings: Vec<String>,
     pub file_of_error: Option<String>,
+    pub file_of_error_after_listing: Option<(String, String, String)>,
+    pub file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
     pub outside: BTreeMap<String, String>,
     pub caller_env: Vec<String>,
     pub env: BTreeMap<String, String>,
@@ -189,7 +191,7 @@ impl Repo {
             fresh_reach_limit: None, fresh_reaches: AtomicUsize::new(0), fresh_again: false, fresh_checks: Mutex::default(), fresh_until: Mutex::default(), fresh_error: None,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), bounded_listings: Vec::new(),
-            file_of_error: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
@@ -435,7 +437,7 @@ impl Repo {
             bound_at_placement: self.bound_at_placement,
             bound_at_run_end: self.bound_at_run_end,
             ignored: &self.ignored, bounded: &self.bounded,
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(), answers: self.answers.clone(), chains: self.chains.clone(),
@@ -829,6 +831,8 @@ struct Fakes<'a> {
     stopping: Vec<String>,
     bounded_listings: Vec<String>,
     file_of_error: Option<String>,
+    file_of_error_after_listing: Option<(String, String, String)>,
+    file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
     active: std::sync::atomic::AtomicUsize,
@@ -970,6 +974,14 @@ impl Runner for Fakes<'_> {
 
     fn file_of(&self, case: &TestCase) -> Result<String, String> {
         if let Some(error) = &self.file_of_error {
+            return Err(error.clone());
+        }
+        if let Some((_, _, error)) = self.file_of_error_after_listing.as_ref().filter(|(root, id, _)| {
+            id == &case.id && self.listed.lock().unwrap().contains(root)
+        }) {
+            if let Some((clock, value)) = &self.file_of_error_clock {
+                clock.store(*value, Ordering::SeqCst);
+            }
             return Err(error.clone());
         }
         Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))

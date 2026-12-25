@@ -9,7 +9,8 @@ pub(crate) fn unkept_ending(report: &mut Report, result: Result<(), String>, rea
     } else if let Err(error) = &result {
         carry_error(report, error, failed);
     }
-    let first = report.faults.first().filter(|fault| fault.reason != STORE_NOT_READY).cloned();
+    let first = report.faults.iter().find(|fault| !report.late_faults.iter().any(|late| late.fault.reason == fault.reason))
+        .filter(|fault| fault.reason != STORE_NOT_READY).cloned();
     let fault = crate::store_not_ready::store_not_ready();
     report.add_fault(fault.clone());
     let cause = format!("{STORE_NOT_READY_NOT_KEPT}{reason}");
