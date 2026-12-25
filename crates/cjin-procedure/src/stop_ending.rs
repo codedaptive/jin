@@ -20,7 +20,7 @@ pub(crate) fn stop_ending(
     match stop {
         StopKind::Told => kept_stop(StopKind::Told, told_line(reason, ended), report),
         _ if !saved && !report.stop_kind.is_some_and(StopKind::is_ending) => {
-            no_progress(left.then(|| bound_line(reason, roots, launched, false, report)), launched, report);
+            no_progress(left.then(|| bound_line(reason, roots, launched, false, report)), reason, launched, report);
         }
         _ if left => kept_stop(StopKind::Bound, bound_line(reason, roots, launched, true, report), report),
         _ if report.stop_kind.is_none() => report.exit = cjin_report::finish::exit_code(report),
@@ -35,8 +35,11 @@ fn kept_stop(kind: StopKind, line: String, report: &mut Report) {
     }
 }
 
-fn no_progress(line: Option<String>, launched: usize, report: &mut Report) {
+fn no_progress(line: Option<String>, reason: &str, launched: usize, report: &mut Report) {
     let outranked = report.exit == 1 || report.stop_kind.is_some_and(StopKind::is_real);
+    if line.is_none() && !reason.is_empty() && !report.findings.iter().any(|finding| finding == reason) {
+        report.findings.push(reason.to_owned());
+    }
     if outranked {
         report.findings.extend(line);
     } else if line.is_some() {

@@ -73,6 +73,16 @@ bounded_stop_rows! {
 }
 
 #[test]
+fn a_bound_that_cut_the_ting_wait_with_nothing_left_gives_its_reason() {
+    let mut report = Report::default();
+    stop_ending(StopKind::Bound, "Ting was stopped at the call's --within bound; the same command asks again", &[], 0, 0, false, &mut report);
+    assert_eq!(report.exit, 4);
+    assert_eq!(report.faults, [cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")]);
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.findings, ["Ting was stopped at the call's --within bound; the same command asks again", NONE_STARTED]);
+}
+
+#[test]
 fn no_progress_that_leaves_work_after_a_real_stop_is_a_finding_only() {
     for (label, kind, line, exit) in [
         ("after failed", Some(StopKind::Failed), Some("ran fail t"), 1),
@@ -148,11 +158,11 @@ fn a_bound_that_leaves_work_is_a_finding_after_an_earlier_stop() {
 fn no_progress_after_an_earlier_stop() {
     let fault = cjin_cases::ToolFault::new("no-progress", "a longer --within, or none");
     for (label, kind, line, exit, expected_exit, expected_findings) in [
-        ("after failed keeps exit 1", Some(StopKind::Failed), Some("ran fail t"), 1, 1, vec![TWO_STARTED]),
-        ("after listing keeps exit 1", Some(StopKind::Listing), Some("listing failed"), 1, 1, vec![TWO_STARTED]),
-        ("after an exit 1 with no stop line keeps exit 1", None, None, 1, 1, vec![TWO_STARTED]),
+        ("after failed keeps exit 1", Some(StopKind::Failed), Some("ran fail t"), 1, 1, vec!["status was stopped at the bound", TWO_STARTED]),
+        ("after listing keeps exit 1", Some(StopKind::Listing), Some("listing failed"), 1, 1, vec!["status was stopped at the bound", TWO_STARTED]),
+        ("after an exit 1 with no stop line keeps exit 1", None, None, 1, 1, vec!["status was stopped at the bound", TWO_STARTED]),
         ("after a dispute leaves exit unset and the call exits 1", Some(StopKind::Disputed),
-            Some("zone:a zut: the store refused its receipt: py:t is disputed: a run of the same code did not pass."), 0, 0, vec![TWO_STARTED]),
+            Some("zone:a zut: the store refused its receipt: py:t is disputed: a run of the same code did not pass."), 0, 0, vec!["status was stopped at the bound", TWO_STARTED]),
         ("after told with no work left says nothing", Some(StopKind::Told), Some("Jin was told to stop; earlier"), 5, 5, vec![]),
         ("after bound with no work left says nothing", Some(StopKind::Bound), Some("the bound passed. earlier"), 5, 5, vec![]),
     ] {
@@ -181,7 +191,7 @@ fn told_and_a_bound_that_saved_nothing_keep_the_first_met() {
     let told_line = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
     for (label, first, exit, faults, stop_line, stop_kind, findings) in [
         ("told then bound", StopKind::Told, 5, vec![], Some(told_line), Some(StopKind::Told), vec![]),
-        ("bound then told", StopKind::Bound, 4, vec![no_progress.clone()], None, None, vec![NONE_STARTED, told_line]),
+        ("bound then told", StopKind::Bound, 4, vec![no_progress.clone()], None, None, vec!["cut", NONE_STARTED, told_line]),
     ] {
         let mut report = Report::default();
         for stop in if first == StopKind::Told { [StopKind::Told, StopKind::Bound] } else { [StopKind::Bound, StopKind::Told] } {
