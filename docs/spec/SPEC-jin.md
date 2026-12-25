@@ -2699,9 +2699,10 @@ every record of inputs that no kept result still uses.
   makes them, in bounded batches.
   - A write here is a save that adds, changes or removes a stored row, or adds a hold; a save that does none of these
     is no write, and the record opens in the same transaction as the first one that does. The repository's id, which
-    a writing open records in a database that records none (rule 12.1), is no write here. A save that differs from the
-    stored row only in the time Jin stamps on it changes nothing: the row stays as it was, its stamp included, and
-    the save is no write. No rule reads a time that a save repeating the same row would move.
+    a writing open records in a database that records none (rule 12.1), is no write here. A save that repeats a stored
+    row moves the time Jin stamps on it, and is a write: the listings kept on the newest codes, the build records kept
+    while used, and the findings kept and their order all read that time. A hold is the call's: a save that gives this
+    call a hold it did not have is a write, even when the row is unchanged.
   - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
   - At its close a `prove` call's holds replace what earlier calls in that folder or at that commit recorded, unless a
     call that started later has closed there. Calls are ordered by start time, then process id, then record number:
