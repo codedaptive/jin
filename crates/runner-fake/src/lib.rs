@@ -1,4 +1,5 @@
-//! A runner with a known inventory and one result per case.
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
@@ -9,8 +10,13 @@ pub struct Fake {
     pub ignored: Vec<String>,
     pub rows: Vec<Row>,
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
+    pub versions: Option<Vec<(String, String)>>,
+    pub ran: AtomicBool,
 }
 impl Runner for Fake {
+    fn tool_versions(&self, _runner: &RunnerConfig, _root: &Path) -> Option<Vec<(String, String)>> {
+        if self.ran.load(Ordering::Relaxed) { self.versions.clone() } else { None }
+    }
     fn list(&self, _runner: &RunnerConfig, _root: &str) -> Result<Discovery, ListingError> {
         if let Some(error) = &self.listing_error {
             return Err(error.clone());
@@ -21,6 +27,7 @@ impl Runner for Fake {
         Ok(None)
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.ran.store(true, Ordering::Relaxed);
         let mut results = cases.iter().map(|case| {
             self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::gone(&case.id)))
         }).collect::<Result<Vec<_>, _>>()?;

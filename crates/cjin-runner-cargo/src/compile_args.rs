@@ -15,7 +15,7 @@ impl Cargo<'_> {
         let classify = |error: &str| crate::workspace_fault::workspace_fault(top, locked, error);
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
-            let env = self.workspace_env(workspace, reason)?;
+            let env = self.workspace_env(workspace)?;
             let output = crate::run_cargo::run_cargo(&args, top, &env, reason).map_err(|e| classify(&e).unwrap_or(e))?;
             return Ok((crate::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
         }

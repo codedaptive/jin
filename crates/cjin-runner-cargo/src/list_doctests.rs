@@ -15,7 +15,7 @@ pub(super) fn list_doctests(
         return Ok((Some(BTreeMap::new()), true));
     }
     let mut command = procio::Cmd::new(cargo());
-    command.env = super::rebuild::build_env(runner, "listing-timeout")?.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+    command.env = super::rebuild::build_env(runner)?.into_iter().map(|(k, v)| (k.into(), v.into())).collect();
     if let Some(target) = meta["target_directory"].as_str() {
         command.env.push(("CARGO_TARGET_DIR".into(), target.into()));
     }

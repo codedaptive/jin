@@ -142,27 +142,26 @@ mod ended_by_stop_tests;
 pub use ended_by_stop::ended_by_stop;
 pub use names_per_list::NAMES_PER_LIST;
 pub use bounded::{wait_watched, Waited, Watch};
-pub use drain_fed::drain_fed;
-pub use drained::Drained;
-pub use ended::Ended;
-pub use fed::Fed;
-pub use held_open_by::held_open_by;
-pub use pipes::Pipes;
+mod version_question;
+pub use self::{
+    drain_fed::drain_fed, drained::Drained, ended::Ended, fed::Fed, held_open_by::held_open_by,
+    merged::run_bounded_merged, pipes::Pipes, run_bounded::run_bounded,
+    take_held_open_line::take_held_open_line, version_question::version_question,
+};
 pub use procio::Holder;
 pub use procio::take_removals as take_removal_lines;
 mod resolved;
 pub use resolved::resolved;
-pub use run_bounded::run_bounded;
-pub use take_held_open_line::take_held_open_line;
-pub use merged::run_bounded_merged;
 pub use limits::{
     bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
     stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,
 };
 mod chain;
+mod root_key;
 mod runner;
 mod uncollected;
 pub use chain::Chain;
+pub use root_key::root_key;
 pub use runner::Runner;
 pub use uncollected::Uncollected;
 use cjin_rows::Row;

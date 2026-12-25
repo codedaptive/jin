@@ -21,7 +21,7 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
                 untracked: if case == &clean { vec![] } else { vec!["a/new.rs".into()] },
             },
         }).collect();
-    record(&Launch::default(), &db, "host", &mut report, runs, &mut vec![], &Latch::default());
+    record(&Launch::default(), &db, "host", &mut report, runs, &mut vec![], &Latch::default(), &|_| (".".to_string(), None));
     let saved = db.observations_of(&[first.id.clone(), clean.id.clone(), last.id.clone()]).unwrap();
     assert_eq!(saved.len(), 1);
     let ((test, _), observations) = saved.iter().next().unwrap();

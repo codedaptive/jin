@@ -6,6 +6,7 @@ mod scans;
 mod past_its_own_limit;
 mod results;
 mod k13;
+mod versions;
 use super::*;
 use cjin_runner_pytest::Pytest;
 use tracer_fake::Fake;

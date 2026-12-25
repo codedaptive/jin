@@ -34,7 +34,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     let mut report = Report::default();
     let mut launch = Launch::default();
     let launched = Mutex::new(Vec::new());
-    let result = launch.run(&db, "host", &cases, &mut report, 1, |_| true, |unit| {
+    let result = launch.run(&db, "host", &cases, &mut report, 1, |_| true, |_| (".".to_string(), None), |unit| {
         let id = &unit[0].id;
         launched.lock().unwrap().push(id.clone());
         if id == "second" {

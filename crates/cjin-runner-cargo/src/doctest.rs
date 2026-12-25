@@ -15,7 +15,7 @@ impl CargoBuild {
             args.push("--locked");
         }
         args.extend(["--", "--list", "--format", "terse"]);
-        let out = run_cargo(&args, top, &environment(runner, self, "listing-timeout")?, "listing-timeout")
+        let out = run_cargo(&args, top, &environment(runner, self)?, "listing-timeout")
             .map_err(|e| super::workspace_fault::workspace_fault(top, locked, &e).unwrap_or(e))?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }
@@ -44,8 +44,8 @@ pub(super) fn selector(names: &[String], name: &str) -> Result<Vec<String>, Stri
     Err(format!("rustdoc cannot select {name} alone"))
 }
 
-pub(super) fn environment(runner: &Cargo, build: &CargoBuild, reason: &str) -> Result<Vec<(String, String)>, String> {
-    let mut env = super::rebuild::build_env(runner, reason)?;
+pub(super) fn environment(runner: &Cargo, build: &CargoBuild) -> Result<Vec<(String, String)>, String> {
+    let mut env = super::rebuild::build_env(runner)?;
     env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
     Ok(env)
 }

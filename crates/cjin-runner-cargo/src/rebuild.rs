@@ -29,8 +29,8 @@ impl Cargo<'_> {
         self.compile_args(workspace, manifest, meta, args, reason)
     }
 
-    pub(super) fn workspace_env(&self, workspace: &Path, reason: &str) -> Result<Vec<(String, String)>, String> {
-        let mut env = build_env(self, reason)?;
+    pub(super) fn workspace_env(&self, workspace: &Path) -> Result<Vec<(String, String)>, String> {
+        let mut env = build_env(self)?;
         env.extend(self.target_env(workspace));
         Ok(env)
     }
@@ -48,7 +48,7 @@ impl Cargo<'_> {
         keep.retain(|key| !super::wrappers::WRAPPERS.contains(&key.as_str()));
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
-        let env = self.workspace_env(workspace, reason)?;
+        let env = self.workspace_env(workspace)?;
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if trace.refused {
             return Err(cjin_runner::refused_by_stop("the Cargo build"));
@@ -82,7 +82,7 @@ impl Cargo<'_> {
 
 const BUILD_TOOLS: &[&str] = &["ld", "ld64", "xcrun", "ar", "ranlib", "libtool", "strip", "dsymutil", "codesign"];
 
-pub(super) fn build_env(runner: &Cargo, reason: &str) -> Result<Vec<(String, String)>, String> {
+pub(super) fn build_env(runner: &Cargo) -> Result<Vec<(String, String)>, String> {
     let mut env = toolchain_env(cfg!(windows), |key| std::env::var(key).ok()).to_vec();
     env.extend(super::no_wrappers::no_wrappers());
     env.push(("CARGO_INCREMENTAL".into(), "0".into()));
@@ -92,7 +92,7 @@ pub(super) fn build_env(runner: &Cargo, reason: &str) -> Result<Vec<(String, Str
         if clang.is_file() {
             env.push(("CC".into(), clang.display().to_string()));
             env.push(("CXX".into(), clang.with_file_name("clang++").display().to_string()));
-            let host = runner.host_triple(reason)?.to_uppercase().replace('-', "_");
+            let host = runner.host_triple()?.to_uppercase().replace('-', "_");
             env.push((format!("CARGO_TARGET_{host}_LINKER"), clang.display().to_string()));
         }
     }

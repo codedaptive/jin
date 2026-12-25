@@ -42,6 +42,7 @@ impl Pytest<'_> {
         let _ = std::fs::remove_file(&failed);
         let _ = std::fs::remove_file(&stop);
         let mut reports = results::Reports::new();
+        let mut versions = None;
         let mut code = None;
         let mut unscanned = None;
         let record_note = |note: &str| {
@@ -58,7 +59,7 @@ impl Pytest<'_> {
             },
             |trace| {
                 code = trace.code;
-                scans::read(&scans, trace, &mut reports, ctx).or_else(|error| {
+                scans::read(&scans, trace, &mut reports, ctx, &mut versions).or_else(|error| {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
                     }
@@ -74,6 +75,7 @@ impl Pytest<'_> {
             &record_note,
         );
         let _ = std::fs::remove_file(&selected);
+        self.learn_versions(runner, self.runner_root(runner, &case.file()), versions);
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
         let stopped = std::fs::read_to_string(&stop).ok();

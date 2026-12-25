@@ -1,3 +1,9 @@
+mod bootstrap;
+mod python_env;
+mod session_rows;
+use bootstrap::bootstrap;
+use python_env::python_env;
+use session_rows::session_rows;
 mod collected;
 mod listing_reads;
 mod listing_failed;
@@ -16,9 +22,13 @@ mod holding_root_tests;
 use collection::collection;
 use failed::Failed;
 use holding_root::holding_root;
-use cjin_cases::{RunnerConfig, TestCase, TestKind};
-use std::ffi::OsStr;
+use cjin_cases::{normal_path, RunnerConfig, TestCase, TestKind};
+use std::{ffi::OsStr, path::Path};
 use cjin_execution::{begin, execute, Command, Execution};
+mod learned_versions;
+mod learn_versions;
+mod pytest_versions;
+mod runner_root;
 mod node_selection;
 mod scans;
 mod stored_file;
@@ -37,6 +47,14 @@ use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, Unc
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
+    fn tool_versions(&self, runner: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> {
+        self.learned_versions(runner, &normal_path(&root.to_string_lossy()))
+    }
+
+    fn root_of(&self, runner: &RunnerConfig, case: &TestCase) -> Option<String> {
+        matches!(case.kind, TestKind::Pytest { .. }).then(|| cjin_runner::root_key(&self.runner_root(runner, &case.file())))
+    }
+
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let (discovery, uncollected) = self.list_collected(runner, root)?;
         if uncollected.is_empty() {
@@ -53,8 +71,7 @@ impl Runner for Pytest<'_> {
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
-        let roots = ctx.config.runner(&runner.name).map_or(&[][..], |r| r.roots.as_slice());
-        let boundary = serde_json::Value::from(holding_root(roots, root));
+        let boundary = serde_json::Value::from(self.runner_root(runner, root));
         let script = format!("{}\nrunner_root = {boundary}\n{}", bootstrap(ctx), include_str!("collect.py"));
         let target = if root.is_empty() { "." } else { root };
         let args: Vec<String> =
@@ -129,25 +146,4 @@ impl Runner for Pytest<'_> {
     fn chain(&self, _case: &TestCase) -> Chain {
         Chain::NoChain
     }
-}
-fn python_env(ctx: &Execution<'_>) -> Vec<(String, String)> {
-    vec![
-        ("PYTHONDONTWRITEBYTECODE".into(), "1".into()),
-        ("PYTHONPYCACHEPREFIX".into(), ctx.state.join("pycache").to_string_lossy().into_owned()),
-    ]
-}
-fn bootstrap(ctx: &Execution<'_>) -> String {
-    let names: Vec<_> = ctx.config.caller_env.iter()
-        .filter(|name| session::lookup(name)).collect();
-    let names = serde_json::to_string(&names).unwrap();
-    format!("{}\nsession_reads = observe_session({names})", include_str!("environment.py"))
-}
-fn session_rows(ctx: &Execution<'_>, data: &str, rows: &mut Vec<cjin_rows::Row>) -> Result<(), String> {
-    let names: Vec<String> = serde_json::from_str(data).map_err(|_| "invalid pytest environment reads")?;
-    for name in names {
-        if session::lookup(&name) && !name.contains(['=', '\0']) {
-            rows.push(ctx.evaluator.now(session::READ, &name));
-        }
-    }
-    Ok(())
 }

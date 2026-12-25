@@ -2,6 +2,7 @@
 #[cfg(unix)]
 mod stored_file;
 mod grouped;
+mod versions;
 mod cargo;
 mod python;
 #[cfg(unix)]
@@ -91,6 +92,28 @@ fn stored_file_of_starts_no_program() {
 }
 
 #[test]
+fn fake_tool_versions_follow_a_run() {
+    let config = &config("pytest").runners[0];
+    let case = TestCase::parse(python::ID, config).unwrap();
+    for (versions, expected) in [
+        (Some(vec![("tool".into(), "1.2.3".into())]), Some(&[("tool", "1.2.3")][..])),
+        (None, None),
+    ] {
+        let result = TestRun {
+            reason: None, input_gap: 0, leftovers: vec![], outcome: "pass".into(), why: String::new(),
+            output: String::new(), duration_ms: 0, rows: vec![], group: None, untracked: vec![],
+        };
+        let runner = runner_fake::Fake {
+            versions, results: [(case.id.clone(), Ok(result))].into(), ..Default::default()
+        };
+        let run = versions::check_versions(
+            &runner, config, std::path::Path::new("sample"), || runner.run(&case).unwrap(), expected,
+        );
+        assert_passed(&run);
+    }
+}
+
+#[test]
 fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
@@ -106,6 +129,6 @@ fn fake_lists_and_runs_one_case() {
         untracked: Vec::new(),
     };
     let id = python::ID;
-    let mut runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
+    let runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
 }

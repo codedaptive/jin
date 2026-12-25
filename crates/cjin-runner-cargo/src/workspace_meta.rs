@@ -9,7 +9,7 @@ impl Cargo<'_> {
             return Ok(meta.clone());
         }
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
-        let host = self.host_triple("listing-timeout")?;
+        let host = self.root_host(root, "listing-timeout")?;
         let manifest = manifest.to_string_lossy();
         let mut args = vec!["metadata", "--format-version", "1", "--filter-platform", &host, "--manifest-path", &manifest];
         let locked = self.locked(&workspace);
