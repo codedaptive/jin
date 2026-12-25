@@ -1,3 +1,4 @@
+use super::exists::exists;
 use super::predicates::*;
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
@@ -87,6 +88,13 @@ impl Database {
         let mut member = vec![("kind", kind), ("member", name)];
         member.extend(hash.map(|h| ("member_hash", h)));
         let found = store.query("groups", Some(&all_eq("groups", &member)), &[], None, None).map_err(Db::kit)?;
-        Ok(found.iter().map(|g| (text_of(g, "name"), text_of(g, "hash"))).collect())
+        let mut groups = BTreeSet::new();
+        for row in &found {
+            let (group, key) = (text_of(row, "name"), text_of(row, "hash"));
+            if !exists(store, "input_links", &[("scope", "group"), ("owner", &group), ("key", &key)])? {
+                groups.insert((group, key));
+            }
+        }
+        Ok(groups)
     }
 }
