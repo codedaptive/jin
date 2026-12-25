@@ -49,8 +49,9 @@ fn reads_none(store: &impl BuildReads) {
 }
 
 fn reads_back(store: &impl BuildReads) {
-    store.save_build_reads("unit", "artifact", &rows(&["a", "b"])).expect("reads back: save");
-    assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(rows(&["a", "b"]))), "reads back: the key reads the saved rows");
+    store.save_build_reads("unit", "artifact", &rows(&["b", "a"])).expect("reads back: save");
+    let read = store.build_reads("unit", "artifact").map(|found| found.map(|mut found| { found.sort(); found }));
+    assert_eq!(read, Ok(Some(rows(&["a", "b"]))), "reads back: the key reads the saved rows as a set");
 }
 
 fn reads_replaced_whole(store: &impl BuildReads) {
@@ -61,6 +62,11 @@ fn reads_replaced_whole(store: &impl BuildReads) {
     assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(rows(&["e"]))), "reads replaced whole: the key reads only the second save");
     assert_eq!(store.build_reads("unit", "other-artifact"), Ok(Some(rows(&["c"]))), "reads replaced whole: another artifact of the unit is untouched");
     assert_eq!(store.build_reads("other", "artifact"), Ok(Some(rows(&["d"]))), "reads replaced whole: the artifact of another unit is untouched");
+    assert_eq!(store.build_reads("unit", "never-saved"), Ok(None), "reads replaced whole: an artifact the unit never saved reads none");
+    assert_eq!(store.build_reads("never-saved", "artifact"), Ok(None), "reads replaced whole: a unit that never saved the artifact reads none");
+    store.save_build_reads("unit", "artifact", &[]).expect("reads replaced whole: empty save");
+    assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(Vec::new())), "reads replaced whole: an empty save reads back empty, not none");
+    assert_eq!(store.build_reads("unit", "other-artifact"), Ok(Some(rows(&["c"]))), "reads replaced whole: an empty save leaves another artifact untouched");
 }
 
 fn programs_learned(store: &impl BuildReads) {
