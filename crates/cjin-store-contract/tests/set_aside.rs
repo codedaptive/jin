@@ -52,9 +52,9 @@ fn memory_and_database_answer_the_same_set_aside() {
     let dir = tempfile::tempdir().unwrap();
     let old = dir.path().join("proof.db");
     let new = dir.path().join("proof.2.db");
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     mark_version(&old, 10);
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
     let memory = store_memory::Memory::default().with_set_aside(SetAside { old, new });
     assert_eq!(memory.set_aside(), db.set_aside());
@@ -68,7 +68,7 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
             let dir = tempfile::tempdir().unwrap();
             let old = store_path(dir.path(), "proof");
             let new = dir.path().join("proof.2.db");
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let env_rows = [Row::new(ENV, "SECRET_A", RAW), Row::new(ENV, "B", "-")];
             let run_rows = [env_rows[0].clone(), env_rows[1].clone(), Row::new(GROUP, "g", "v")];
             let id = db.save_run(&SavedRun { group: Some(("g", "v", &env_rows)), ..support::run("k", "pass", &run_rows) }).unwrap();
@@ -111,11 +111,11 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
                 for row in rows.iter_mut() { *row = row.replace(RAW, DIGEST); }
                 rows.sort();
             }
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
             assert_eq!(version(&old), number);
             assert_eq!(content(&old), expected);
-            assert_eq!(version(&new), 15);
+            assert_eq!(version(&new), 16);
             assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
             drop(db);
             for path in [old.clone(), old.with_file_name("proof.db-wal")] {
@@ -124,7 +124,7 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
                 }
             }
             let bytes = std::fs::read(&old).unwrap();
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), None);
             drop(db);
             assert_eq!(std::fs::read(&old).unwrap(), bytes);
@@ -139,7 +139,7 @@ fn a_failed_open_after_the_set_aside_still_names_it() {
     let dir = tempfile::tempdir().unwrap();
     let old = dir.path().join("proof.db");
     let new = dir.path().join("proof.2.db");
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_run(&support::run("k", "pass", &[Row::new(ENV, "SECRET_A", "hunter2-raw-value")])).unwrap();
     drop(db);
     let sql = Connection::open(&old).unwrap();
@@ -149,7 +149,7 @@ fn a_failed_open_after_the_set_aside_still_names_it() {
     assert!(std::fs::read(&old).unwrap().windows(b"hunter2-raw-value".len()).any(|window| window == b"hunter2-raw-value"));
     std::fs::create_dir(dir.path().join("proof.2.open-lock")).unwrap();
 
-    let error = match open_store(dir.path(), "proof", Write) {
+    let error = match open_store(dir.path(), "proof", "proof", Write) {
         Err(error) => error,
         Ok(_) => panic!("opening the new store should fail"),
     };
@@ -170,18 +170,18 @@ fn read_only_uses_the_new_store_without_touching_the_old_one() {
             let dir = tempfile::tempdir().unwrap();
             let old = store_path(dir.path(), "proof");
             let new = dir.path().join("proof.2.db");
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             db.save_run(&support::run("old", "pass", &[])).unwrap();
             drop(db);
             mark_version(&old, number);
             let before = std::fs::read(&old).unwrap();
-            assert!(matches!(open_store(dir.path(), "proof", ReadOnly), Err(OpenError::Missing(path)) if path == new));
+            assert!(matches!(open_store(dir.path(), "proof", "proof", ReadOnly), Err(OpenError::Missing(path)) if path == new));
             assert_eq!(std::fs::read(&old).unwrap(), before);
             assert!(!new.exists());
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let id = db.save_run(&support::run("new", "pass", &[])).unwrap();
             drop(db);
-            let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
             assert_eq!(db.set_aside(), None);
             assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "new".into())][0].id, id);
         });
@@ -198,12 +198,12 @@ fn set_aside_without_env_values_does_not_write_the_old_file() {
             let dir = tempfile::tempdir().unwrap();
             let old = store_path(dir.path(), "proof");
             let new = dir.path().join("proof.2.db");
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             db.save_run(&support::run("k", "pass", &[])).unwrap();
             drop(db);
             mark_version(&old, number);
             let before = std::fs::read(&old).unwrap();
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new }));
             drop(db);
             assert_eq!(std::fs::read(&old).unwrap(), before);
@@ -214,34 +214,34 @@ fn set_aside_without_env_values_does_not_write_the_old_file() {
 }
 
 #[test]
-fn kept_stores_read_in_place_and_write_at_version_fifteen() {
+fn kept_stores_read_in_place_and_write_at_version_sixteen() {
     let mut failed = Vec::new();
-    for number in [11, 13, 14, 15] {
+    for number in [11, 13, 14, 15, 16] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let path = store_path(dir.path(), "proof");
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             let id = db.save_run(&support::run("k", "pass", &[])).unwrap();
             drop(db);
             let sql = Connection::open(&path).unwrap();
             if number == 11 { sql.execute_batch("ALTER TABLE crate_builds DROP COLUMN time;").unwrap(); }
             if number == 13 { sql.execute_batch("DROP TABLE build_writes;").unwrap(); }
-            if number != 15 {
+            if number < 15 {
                 sql.execute_batch("ALTER TABLE calls DROP COLUMN folder;
                     ALTER TABLE calls DROP COLUMN head;
                     ALTER TABLE calls DROP COLUMN kind;
                     ALTER TABLE calls DROP COLUMN last_write;").unwrap();
             }
             drop(sql);
-            if number != 15 { mark_version(&path, number); }
-            let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+            if number != 16 { mark_version(&path, number); }
+            let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
             assert_eq!(db.set_aside(), None);
             assert_eq!(version(&path), number);
             assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "k".into())][0].id, id);
             drop(db);
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             assert_eq!(db.set_aside(), None);
-            assert_eq!(version(&path), 15);
+            assert_eq!(version(&path), 16);
             assert_eq!(db.observations_of(&["a".into()]).unwrap()[&("a".into(), "k".into())][0].id, id);
             assert!(!dir.path().join("proof.2.db").exists());
         });

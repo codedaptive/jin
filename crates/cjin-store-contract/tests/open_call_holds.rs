@@ -68,7 +68,7 @@ fn call_record_fields_are_written_on_the_first_write() {
         (CallKind::Forget, None, "forget", None),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         let mut call = start(7, 70, "/work/r");
         call.commit = commit.map(str::to_string);
@@ -128,8 +128,8 @@ fn each_write_refreshes_the_open_call_hold_time() {
 #[test]
 fn refused_receipt_does_not_open_or_settle_a_call() {
     let dir = tempfile::tempdir().unwrap();
-    let earlier = open_store(dir.path(), "proof", Write).unwrap();
-    let other = open_store(dir.path(), "proof", Write).unwrap();
+    let earlier = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let other = open_store(dir.path(), "proof", "proof", Write).unwrap();
     earlier.start_call(&start(1, 1, "/work/d")).unwrap();
     let held = earlier.save_run(&run("held", "pass", &[])).unwrap();
     earlier.close_call(Some(&holder("/work/d", vec![held.clone()], vec![]))).unwrap();
@@ -138,7 +138,7 @@ fn refused_receipt_does_not_open_or_settle_a_call() {
     for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
     let disputed = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(),
         vec![HeldTest { test: "a".into(), result: pass, outcome: "pass".into() }], vec![]).unwrap();
-    let tagged = open_store(dir.path(), "proof", Write).unwrap();
+    let tagged = open_store(dir.path(), "proof", "proof", Write).unwrap();
     tagged.start_call(&start(2, 2, "/work/d")).unwrap();
     let error = tagged.save_receipt(&disputed).unwrap_err();
     assert!(error.starts_with(cjin_store::REFUSED_RECEIPT), "{error}");

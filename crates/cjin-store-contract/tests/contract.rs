@@ -11,7 +11,7 @@ fn concurrent_observations_survive() {
     let dir = tempfile::tempdir().unwrap();
     let memory = Memory::default();
     concurrent(|| memory.clone());
-    concurrent(|| open_store(dir.path(), "proof", OpenMode::Write).unwrap());
+    concurrent(|| open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
 }
 fn concurrent<S: Store>(connect: impl Fn() -> S + Sync) {
     let barrier = std::sync::Barrier::new(2);
@@ -95,7 +95,7 @@ fn observation_by_id() {
         }
     });
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for (name, key, damage) in [
         ("damaged outcome", "bad-outcome", "UPDATE observations SET outcome=X'00ff' WHERE id=?1"),
@@ -117,7 +117,7 @@ fn observation_by_id() {
         mismatches.borrow_mut().push(("still usable", actual));
     }
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let id = db.save_run(&run("failed-query", "pass", &[])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("DROP TABLE observations", []).unwrap();

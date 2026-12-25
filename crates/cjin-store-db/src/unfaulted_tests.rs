@@ -11,7 +11,7 @@ fn unfaulted() {
         ("fault", Err("store unusable for this call: fault".to_string())),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "unfaulted", OpenMode::Write).unwrap();
+        let db = open_store(dir.path(), "unfaulted", "unfaulted", OpenMode::Write).unwrap();
         match latch {
             "budget" => { db.3.mark_budget(Unusable::new("budget")); }
             "fault" => { db.3.mark(Unusable::new("fault")); }

@@ -25,10 +25,10 @@ fn time(sql: &Connection) -> Option<String> {
 #[test]
 fn read_only_missing_build_tables_answer_empty() {
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     Connection::open(store_path(dir.path(), "proof")).unwrap()
         .execute_batch("DROP TABLE test_programs; DROP TABLE crate_builds;").unwrap();
-    let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     assert_eq!(db.programs("a"), Ok(std::collections::BTreeSet::new()));
     assert_eq!(db.build_reads("unit", "artifact"), Ok(None));
     drop(db);
@@ -42,7 +42,7 @@ fn read_only_missing_build_tables_answer_empty() {
 #[test]
 fn save_build_reads_stamps_utc_time_near_now() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let before = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
     db.save_build_reads("unit", "artifact", &rows()).unwrap();
     let after = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
@@ -61,7 +61,7 @@ macro_rules! expired_case {
         #[test]
         fn $name() {
             let dir = tempfile::tempdir().unwrap();
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             db.save_build_reads("unit", "artifact", &rows()).unwrap();
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             set_time(&sql, Some("2000-01-01T00:00:00Z"));
@@ -79,7 +79,7 @@ expired_case!(prune_after_stop_removes_expired_build_reads, |s| s.prune_after_st
 #[test]
 fn prune_all_keeps_a_six_day_old_build() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_build_reads("unit", "artifact", &rows()).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let six_days: String = sql.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-6 days')", [], |r| r.get(0)).unwrap();
@@ -91,7 +91,7 @@ fn prune_all_keeps_a_six_day_old_build() {
 #[test]
 fn prune_all_stamps_and_keeps_an_undated_build() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_build_reads("unit", "artifact", &rows()).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     set_time(&sql, None);
@@ -103,7 +103,7 @@ fn prune_all_stamps_and_keeps_an_undated_build() {
 #[test]
 fn build_reads_on_write_refreshes_an_expired_build() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_build_reads("unit", "artifact", &rows()).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     set_time(&sql, Some("2000-01-01T00:00:00Z"));
@@ -115,11 +115,11 @@ fn build_reads_on_write_refreshes_an_expired_build() {
 #[test]
 fn build_reads_on_read_only_leaves_time_unchanged_and_the_build_expires() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_build_reads("unit", "artifact", &rows()).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     set_time(&sql, Some("2000-01-01T00:00:00Z"));
-    let read_only = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let read_only = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     assert_eq!(read_only.build_reads("unit", "artifact").unwrap(), Some(rows()));
     assert_eq!(time(&sql).as_deref(), Some("2000-01-01T00:00:00Z"));
     drop(read_only);
@@ -139,7 +139,7 @@ fn prune_all_keeps_a_newly_saved_build_in_both_stores() {
 #[test]
 fn writing_open_records_the_schema_version() {
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |r| r.get(0)).unwrap();
     assert_eq!(version, support::VERSION);
@@ -148,7 +148,7 @@ fn writing_open_records_the_schema_version() {
 #[test]
 fn writing_open_upgrades_version_eleven_builds_without_losing_them() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_build_reads("unit", "artifact", &rows()).unwrap();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -156,7 +156,7 @@ fn writing_open_upgrades_version_eleven_builds_without_losing_them() {
     if has_time == 1 { sql.execute_batch("ALTER TABLE crate_builds DROP COLUMN time").unwrap(); }
     sql.execute("UPDATE _storagekit_migrations SET version=11 WHERE kit_id='ccjin'", []).unwrap();
     drop(sql);
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(time(&sql), None);
     assert_eq!(db.build_reads("unit", "artifact").unwrap(), Some(rows()));
@@ -165,7 +165,7 @@ fn writing_open_upgrades_version_eleven_builds_without_losing_them() {
 #[test]
 fn writing_open_keeps_no_prune_running_table() {
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let count: i64 = sql.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name='prune_running'", [], |r| r.get(0)).unwrap();
     assert_eq!(count, 0);
@@ -174,10 +174,10 @@ fn writing_open_keeps_no_prune_running_table() {
 #[test]
 fn writing_open_of_unwritten_version_twelve_is_refused_and_leaves_it_at_twelve() {
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("UPDATE _storagekit_migrations SET version=12 WHERE kit_id='ccjin'", []).unwrap();
-    let result = open_store(dir.path(), "proof", Write);
+    let result = open_store(dir.path(), "proof", "proof", Write);
     assert!(result.is_err(), "writing open accepted schema version 12");
     let error = match result { Err(error) => error.to_string(), Ok(_) => unreachable!() };
     assert!(error.contains("unknown schema 12"), "{error}");
@@ -189,7 +189,7 @@ fn writing_open_of_unwritten_version_twelve_is_refused_and_leaves_it_at_twelve()
 #[test]
 fn build_reads_miss_on_a_write_handle_takes_no_write_lock() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("BEGIN IMMEDIATE").unwrap();
     let result = db.build_reads("unit", "missing");
@@ -200,9 +200,9 @@ fn build_reads_miss_on_a_write_handle_takes_no_write_lock() {
 #[test]
 fn read_only_open_refuses_unwritten_schema_version_twelve() {
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("UPDATE _storagekit_migrations SET version=12 WHERE kit_id='ccjin'", []).unwrap();
     drop(sql);
-    assert!(open_store(dir.path(), "proof", ReadOnly).is_err());
+    assert!(open_store(dir.path(), "proof", "proof", ReadOnly).is_err());
 }

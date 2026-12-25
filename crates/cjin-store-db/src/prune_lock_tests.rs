@@ -6,7 +6,7 @@ use cjin_store::Unusable;
 #[test]
 fn only_one_handle_can_hold_the_lock_until_drop() {
     let dir = tempfile::tempdir().unwrap();
-    let open = || open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let open = || open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let first = open();
     let second = open();
     let lock = first.prune_lock().unwrap();

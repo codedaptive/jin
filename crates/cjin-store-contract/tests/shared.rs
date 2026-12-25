@@ -12,7 +12,7 @@ use support::{both, run};
 #[test]
 fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_run(&run("k1", "pass", &[Row::new(WT, "x", "x")])).unwrap();
     db.save_run(&run("k1", "pass", &[Row::new(WT, "y", "y")])).unwrap();
     for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
@@ -25,7 +25,7 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
 #[test]
 fn an_old_two_field_inventory_row_still_reads() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows = [Row::new(WT, "file", "v")];
     db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], Some(&["pkg::needs_x".into(), "pkg::needs_y".into()])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -42,7 +42,7 @@ fn an_old_two_field_inventory_row_still_reads() {
 fn invalid_inventory_tests_return_an_error() {
     for value in ["nonsense", "[[\"a\"]]"] {
         let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         db.save_inventory_needing("src", "key", &[], &["a".into()], &[], None).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute("UPDATE inventory SET tests=?1 WHERE source=?2 AND key=?3", [value, "src", "key"]).unwrap(), 1);
@@ -53,7 +53,7 @@ fn invalid_inventory_tests_return_an_error() {
 #[test]
 fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_inventory_needing("py", "listing", &[Row::new(WT, "data", "old")], &[], &[], None).unwrap();
     let rows = [Row::new(WT, "data", "new")];
     db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
@@ -92,7 +92,7 @@ fn overlapping_sets_keep_their_own_readers_and_outputs() {
 #[test]
 fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows: Vec<_> = (0..2000).map(|i| Row::new(WT, format!("modules/{i}"), "abc")).collect();
     db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
     let mut reversed = rows.clone();
@@ -108,7 +108,7 @@ fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
     let sql = Connection::open(&path).unwrap();
     let count: i64 = sql.query_row("SELECT count(*) FROM input_sets", [], |r| r.get(0)).unwrap();
     assert_eq!(count, 1);
-    let reader = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let reader = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     assert_eq!(reader.rows_of("test-1-59", "key").unwrap(), rows);
     assert_eq!(reader.tests_for_paths("modules/1999", None).unwrap().len(), 120);
 }
@@ -120,7 +120,7 @@ fn damaged_output_is_missing_without_marking_the_store() {
         "UPDATE outputs SET text=X'00ff' WHERE id=?1",
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let mut older = run("k", "error", &[]);
         older.output = "older failure";
         let older_id = db.save_run(&older).unwrap();
@@ -151,7 +151,7 @@ fn damaged_output_is_missing_without_marking_the_store() {
 #[test]
 fn a_late_output_error_rolls_back_the_entire_batch() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("CREATE TRIGGER refuse BEFORE INSERT ON outputs WHEN NEW.text='reject'
         BEGIN SELECT RAISE(ABORT, 'rejected output'); END;").unwrap();
@@ -159,7 +159,7 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
     let rejected = SavedRun { output: "reject", ..run("second", "fail", &rows) };
     assert!(db.save_runs(&[run("first", "pass", &rows), rejected]).unwrap_err().contains("rejected output"));
     assert!(Unusable::of(&db.observations_of(&["a".into()]).unwrap_err()).is_some());
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
     assert!(db.registrations_of(&["a".into()]).unwrap().by_test.is_empty());
     assert!(db.tests_for_paths("input", None).unwrap().is_empty());
@@ -172,7 +172,7 @@ fn a_late_output_error_rolls_back_the_entire_batch() {
 fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
     for damage in ["UPDATE input_sets SET members='[]'", "DELETE FROM input_sets", "DELETE FROM input_rows"] {
         let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let rows = [Row::new(WT, "data", "old")];
         db.save_run(&SavedRun { group: Some(("g", "v", &rows)), ..run("k", "pass", &rows) }).unwrap();
         db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
@@ -189,7 +189,7 @@ fn a_missing_or_invalid_input_set_cannot_supply_a_match() {
 #[test]
 fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     for key in ["k1", "k2", "k3", "k4", "k5"] {
         db.save_run(&run(key, "pass", &[])).unwrap();
     }
@@ -209,7 +209,7 @@ fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
         sql.execute("INSERT INTO receipt_states VALUES (?1, 'n', 'zut', '{}', '{}', ?2, 0)", (&id, sequence)).unwrap();
     }
     drop(sql);
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     assert!(db.output_for("o1").unwrap().is_some());
     assert!(db.receipt_for("n", "zut", "c1").unwrap().is_some());
     assert!(!path.with_extension("bound").exists());

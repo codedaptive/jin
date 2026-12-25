@@ -6,7 +6,7 @@ use cjin_store::Unusable;
 #[test]
 fn only_busy_during_a_prune_latches_prune_running() {
     let dir = tempfile::tempdir().unwrap();
-    let open = || open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let open = || open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let busy = || DbError::Busy("database is locked".into());
     let owner = open();
     let lock = owner.prune_lock().unwrap();
@@ -25,7 +25,7 @@ fn only_busy_during_a_prune_latches_prune_running() {
 #[test]
 fn a_failed_probe_names_the_sidecar() {
     let dir = tempfile::tempdir().unwrap();
-    let mut db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let mut db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     db.0.path.push("invalid\0name");
     let error = db.write_failure("save", DbError::Busy("database is locked".into()));
     assert!(Unusable::of(&error).unwrap().reason.contains("prune-lock"));

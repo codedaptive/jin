@@ -49,13 +49,13 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
     };
     check(&Memory::default(), false);
     let dir = tempfile::tempdir().unwrap();
-    check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap(), true);
+    check(&open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap(), true);
 }
 
 #[test]
 fn prune_all_cleans_receipt_tests() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let result = store.save_run(&run("k", "pass", &[])).unwrap();
     let held = HeldTest { test: "a".into(), result, outcome: "pass".into() };
     let id = store.save_receipt(&receipt("c1", vec![held])).unwrap();
@@ -101,7 +101,7 @@ fn prune_all_requires_live_folders_and_branches() {
 #[test]
 fn prune_all_refuses_a_latched_handle() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
     let mem = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
     for store in [&db as &dyn cjin_store::Store, &mem] {
         assert!(Unusable::of(&store.rows_of("a", "k").unwrap_err()).is_some());
@@ -112,8 +112,8 @@ fn prune_all_refuses_a_latched_handle() {
 #[test]
 fn a_prune_all_meeting_a_held_prune_lock_removes_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let first = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
-    let second = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let first = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let second = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let ids: Vec<_> = ["k1", "k2", "k3", "k4", "k5", "k6", "k7"].iter()
         .map(|key| first.save_run(&run(key, "pass", &[])).unwrap()).collect();
     let lock = std::fs::File::create(cjin_store_db::store_path(dir.path(), "proof").with_extension("prune-lock")).unwrap();
@@ -122,21 +122,21 @@ fn a_prune_all_meeting_a_held_prune_lock_removes_nothing() {
     assert!(result.is_err(), "competing prune unexpectedly succeeded: {result:?}");
     let error = result.unwrap_err();
     assert_eq!(Unusable::of(&error).unwrap().reason, Unusable::PRUNE_RUNNING);
-    let fresh = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let fresh = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for id in &ids { assert_eq!(fresh.output_for(id).unwrap().as_deref(), Some("log")); }
     drop(lock);
-    let fresh = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let fresh = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     fresh.prune_all(&prune()).unwrap();
     for id in &ids[..5] { assert_eq!(fresh.output_for(id).unwrap(), None); }
     assert_eq!(fresh.output_for(&ids[5]).unwrap().as_deref(), Some(""));
     assert_eq!(fresh.output_for(&ids[6]).unwrap().as_deref(), Some("log"));
-    assert!(open_store(dir.path(), "proof", OpenMode::Write).unwrap().prune_all(&prune()).is_ok());
+    assert!(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().prune_all(&prune()).is_ok());
 }
 
 #[test]
 fn prune_all_keeps_old_uncut_skip_whole() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let id = db.save_run(&run("old", "error", &[])).unwrap();
     let text = format!("the test was skipped when run\n{}", "z".repeat(70_000));
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();

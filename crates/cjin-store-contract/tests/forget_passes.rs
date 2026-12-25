@@ -44,7 +44,7 @@ fn forget_passes_other_tests_untouched() {
 #[test]
 fn failed_forget_keeps_all() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let ids = db.save_runs(&[run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "pass", &[]) }]).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("CREATE TRIGGER refuse BEFORE UPDATE ON observations WHEN OLD.test = 'b' BEGIN SELECT RAISE(ABORT, 'refused forget'); END;").unwrap();
@@ -52,7 +52,7 @@ fn failed_forget_keeps_all() {
     assert!(result.as_ref().err().is_some_and(|error| error.contains("refused forget")),
         "the trigger must refuse the forget, got {result:?}");
     drop(db);
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let observations = db.observations_of(&["a".into(), "b".into()]).unwrap();
     for (test, id) in [("a", &ids[0]), ("b", &ids[1])] {
         let actual: Vec<_> = observations.get(&(test.into(), "k".into())).into_iter().flatten().map(|o| &o.id).collect();

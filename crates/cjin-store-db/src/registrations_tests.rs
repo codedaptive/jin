@@ -7,7 +7,7 @@ use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
 #[test]
 fn a_tie_between_registrations_from_before_the_upgrade_answers_nothing() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "tie", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "tie", "tie", OpenMode::Write).unwrap();
     let test = "p:old";
     for key in ["first", "second"] {
         let run = SavedRun { test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "t", group: None };

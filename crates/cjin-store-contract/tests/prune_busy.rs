@@ -9,7 +9,7 @@ use rusqlite::Connection;
 #[test]
 fn prune_busy_with_an_unlocked_sidecar_is_an_ordinary_fault() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let lock = std::fs::File::create(cjin_store_db::store_path(dir.path(), "proof").with_extension("prune-lock")).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("BEGIN IMMEDIATE").unwrap();

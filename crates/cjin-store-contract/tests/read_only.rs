@@ -41,7 +41,7 @@ fn read_only_reads_preserve_existing_store() {
     let path = store_path(dir.path(), "proof");
     let wal = path.with_file_name(format!("{}-wal", path.file_name().unwrap().to_string_lossy()));
     let journal = path.with_file_name(format!("{}-journal", path.file_name().unwrap().to_string_lossy()));
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows = [Row::new(WT, "x", "h"), Row::new(GROUP, "g", "v")];
     let members = [Row::new(WT, "y", "h")];
     let ids = db.save_runs(&[
@@ -68,7 +68,7 @@ fn read_only_reads_preserve_existing_store() {
     let before_listing = listing(dir.path());
     let before_bytes = std::fs::read(&path).unwrap();
     let before_wal = std::fs::read(&wal).ok();
-    let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     let mut failed = Vec::new();
     macro_rules! check {
         ($name:literal, $actual:expr, $expected:expr) => {{
@@ -131,7 +131,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
     let path = store_path(dir.path(), "proof");
     let journal = path.with_file_name(format!("{}-journal", path.file_name().unwrap().to_string_lossy()));
     let rows = [Row::new(WT, "x", "h")];
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let ids = db.save_runs(&[run("k", "pass", &rows), SavedRun { test: "b", ..run("other", "pass", &rows) }]).unwrap();
     let receipt = Receipt::new("repo".into(), "zut".into(), "h".into(),
         [("a.rs".to_string(), "h".to_string())].into(), BTreeMap::new(),
@@ -145,7 +145,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
     db.hold_answered(&[], &[], &[]).unwrap();
     drop(db);
 
-    let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     let before_content = content(&path);
     let before_bytes = std::fs::read(&path).unwrap();
     let before_listing = listing(dir.path());
@@ -224,8 +224,8 @@ fn read_only_latched_writes_answer_the_held_fault() {
     let mut failed = Vec::new();
     for call in ["save_pending", "clear_pending", "save_runs", "prune", "save_findings", "save_inventory", "save_receipt_with_config"] {
         let dir = tempfile::tempdir().unwrap();
-        drop(open_store(dir.path(), "proof", Write).unwrap());
-        let db = open_store(dir.path(), "proof", ReadOnly).unwrap()
+        drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
+        let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap()
             .with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
         let held = db.rows_of("a", "k").unwrap_err();
         assert!(cjin_store::Unusable::of(&held).is_some(), "{call}: read did not latch: {held}");
@@ -257,7 +257,7 @@ fn read_only_latched_writes_answer_the_held_fault() {
 #[test]
 fn write_mode_latched_writes_answer_the_held_fault() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_pending("a", "original", &[]).unwrap();
     let db = db.with_deadline(cjin_store::Deadline::new(std::time::Duration::ZERO));
     let held = db.rows_of("a", "k").unwrap_err();
@@ -267,7 +267,7 @@ fn write_mode_latched_writes_answer_the_held_fault() {
     assert_eq!(db.clear_pending(&["a"]).unwrap_err(), held);
     assert_eq!(db.save_pending("a", "replacement", &[]).unwrap_err(), held);
     drop(db);
-    let reopened = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let reopened = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     assert_eq!(reopened.pending_of(&["a".into()]).unwrap(), [("a".into(), ("original".into(), vec![]))].into());
 }
 
@@ -277,7 +277,7 @@ fn read_only_missing_store_creates_nothing() {
     let absent = dir.path().join("absent");
     let mut failed = Vec::new();
     for (label, folder) in [("existing folder", dir.path()), ("absent folder", absent.as_path())] {
-        let result = open_store(folder, "proof", ReadOnly);
+        let result = open_store(folder, "proof", "proof", ReadOnly);
         if !matches!(result, Err(OpenError::Missing(_))) { failed.push(format!("{label}: expected Missing")); }
         if folder == absent && absent.exists() { failed.push("absent folder was created".into()); }
         let entries = listing(dir.path());

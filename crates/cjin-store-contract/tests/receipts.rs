@@ -72,7 +72,7 @@ fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
 #[test]
 fn an_error_with_unreadable_output_takes_no_part_in_a_dispute() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let error = db.save_run(&run("k", "error", &[])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
@@ -160,7 +160,7 @@ fn an_unreadable_record_is_skipped_and_replaced_on_the_same_handle() {
         ("findings", "files"), ("crate_builds", "reads"),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let rows = vec![cjin_rows::Row::new("wt", "file", "hash")];
         let receipt = proof("one", "hash");
         let save = || match table {

@@ -6,7 +6,7 @@ use std::fs::File;
 #[test]
 fn only_an_exclusive_lock_counts_as_a_prune() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     assert!(!db.prune_held().unwrap());
     let lock = db.prune_lock().unwrap();
     assert!(db.prune_held().unwrap());

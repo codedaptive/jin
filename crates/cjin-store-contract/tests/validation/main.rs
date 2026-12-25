@@ -16,7 +16,7 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     std::fs::write(&config, "levels=['zut','zit','rit']\n[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
     let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
     let id = &repo.id;
-    let db = open_store(dir.path(), id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), id, id, ccsrv_db::OpenMode::Write).unwrap();
     let hash = cjin_rows::blob_id(&std::fs::read(repo.top.join("Cargo.toml")).unwrap());
     let rows = [Row::new(WT, "Cargo.toml", hash)];
     let mut saved = run("k", "pass", &rows);
@@ -50,7 +50,7 @@ fn a_reader_open_during_prune_all_neither_faults_nor_latches_and_releases_the_lo
     use cjin_store_db::{open_store, store_path};
     use rusqlite::Connection;
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", ccsrv_db::OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", ccsrv_db::OpenMode::Write).unwrap();
     for key in ["k1", "k2", "k3", "k4", "k5", "k6", "k7"] {
         db.save_run(&run(key, "pass", &[])).unwrap();
     }

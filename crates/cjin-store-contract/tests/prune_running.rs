@@ -10,7 +10,7 @@ use support::run;
 #[test]
 fn a_running_prune_latches_a_write_that_times_out() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     db.start_call(&support::start(1, 1, "/work")).unwrap();
     let id = db.save_run(&run("seed", "pass", &[])).unwrap();
     let lock = std::fs::File::create(cjin_store_db::store_path(dir.path(), "proof").with_extension("prune-lock")).unwrap();
@@ -29,10 +29,10 @@ fn a_running_prune_latches_a_write_that_times_out() {
     assert_eq!(Unusable::of(&second).unwrap().reason, Unusable::PRUNE_RUNNING);
     let saved = db.save_run(&run("k", "pass", &[])).unwrap_err();
     assert_eq!(Unusable::of(&saved).unwrap().reason, Unusable::PRUNE_RUNNING);
-    let fresh = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let fresh = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     assert!(!fresh.observations_of(&["a".into()]).unwrap().contains_key(&("a".into(), "k".into())));
     drop(lock);
-    let fresh = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let fresh = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     fresh.start_call(&support::start(4, 4, "/work")).unwrap();
     assert!(fresh.hold_answered(&[], &[], &[]).is_ok());
 }
