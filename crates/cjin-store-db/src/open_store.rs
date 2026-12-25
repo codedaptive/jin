@@ -21,8 +21,8 @@ fn open_selected(
     state: &Path, name: &str, first_commit: &str, mode: OpenMode, set_aside: &mut Option<SetAside>,
 ) -> Result<(Db, i32), OpenError> {
     let path = store_path(state, name);
-    let found = probe(&path)?;
     probe_first_commit(&path, name, first_commit)?;
+    let found = probe(&path)?;
     let (path, (db, version)) = match found.map(|n| (n, known_schema(n))) {
         Some((n, Fate::Unknown)) => return Err(unknown(&path, n)),
         Some((n, Fate::SetAside)) => {
