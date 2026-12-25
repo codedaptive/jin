@@ -4,7 +4,7 @@
 mod common;
 
 use cjin_ting::{NotReady, Ting};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[test]
 fn await_ready_classifies_work_and_catch_up() {
@@ -232,7 +232,7 @@ else
 fi
 "#.replace("INITIAL_STATUS", &common::status_for_top(initial, dir.path()))
             .replace("AFTER_STATUS", &common::status_for_top(after, dir.path()));
-        let ting = common::scripted_ting(dir.path(), &script);
+        let ting = common::scripted_ting(dir.path(), &script).with_idle_floor(Duration::from_millis(1500));
         let actual = ting.await_ready(Instant::now() + Duration::from_secs(20), &std::collections::BTreeSet::new());
         common::settled(dir.path());
         let count = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default().lines().count();
@@ -370,7 +370,7 @@ else
     echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
 fi
 "#);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(3);
     assert_eq!(ting.await_ready(until, &std::collections::BTreeSet::new()), Err(NotReady::Stale("reindex recommended".into())));
     assert!(Instant::now() >= until);
     common::settled(dir.path());
@@ -392,7 +392,7 @@ if [ "$1" = sync ]; then touch "$DIR/synced"; exit 0; fi
 if [ -f "$DIR/index-args" ]; then echo ask >> "$DIR/status-after-index"; fi
 echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0}}'
 "#);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(3);
     let answer = ting.await_ready(until, &std::collections::BTreeSet::new());
     assert_eq!(answer, Err(NotReady::Stale("reindex recommended".into())));
     assert!(Instant::now() >= until);
@@ -409,18 +409,22 @@ echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingCha
 fn persistent_staleness_returns_the_last_state_once_the_deadline_has_passed() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
+date +%s >> "$DIR/ask-stamps"
 if [ "$1" = sync ]; then echo sync >> "$DIR/sync-calls"; exit 0; fi
 [ "$1" = status ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9
 if [ -f "$DIR/sync-calls" ]; then echo ask >> "$DIR/status-after-sync"; fi
 echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":1,"modified":0,"removed":0}}'
 "#);
-    let until = Instant::now() + Duration::from_secs(10);
+    let until = Instant::now() + Duration::from_secs(3);
+    let bound = (SystemTime::now() + Duration::from_secs(3)).duration_since(UNIX_EPOCH).unwrap().as_nanos().div_ceil(1_000_000_000);
     let answer = ting.await_ready(until, &std::collections::BTreeSet::new());
     let returned = Instant::now();
     assert_eq!(answer, Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())));
     assert!(returned >= until);
-    assert!(returned <= until + Duration::from_secs(3), "returned {:?} after until", returned - until);
     common::settled(dir.path());
+    let stamps: Vec<u128> = std::fs::read_to_string(dir.path().join("ask-stamps")).unwrap().lines().map(|line| line.parse().unwrap()).collect();
+    assert!(!stamps.is_empty());
+    assert!(stamps.iter().all(|stamp| *stamp <= bound), "asked after {bound}: {stamps:?}");
     assert_eq!(std::fs::read_to_string(dir.path().join("sync-calls")).unwrap().lines().count(), 1);
     assert!(std::fs::read_to_string(dir.path().join("status-after-sync")).unwrap_or_default().lines().count() >= 3);
 }

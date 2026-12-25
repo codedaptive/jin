@@ -73,7 +73,7 @@ impl CliTing {
             }
             StatusWork::Idle => {
                 let clock = *self.idle.lock().unwrap_or_else(PoisonError::into_inner);
-                match idle_pause(clock, Instant::now(), until) {
+                match idle_pause(clock, self.idle_floor, Instant::now(), until) {
                     Some(_) => after_pause(answer),
                     None => (answer, false),
                 }
