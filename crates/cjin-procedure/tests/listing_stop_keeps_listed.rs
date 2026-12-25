@@ -6,6 +6,7 @@ use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::Report;
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::Paths;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use stand_ins::Repo;
 
@@ -40,6 +41,10 @@ impl Runner for Interrupted<'_> {
         self.inner.runner("pytest").stored_file_of(case)
     }
     fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> {
+        None
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
