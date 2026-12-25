@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub fn to_remove<E>(
     codes: &[(String, i64)],
     results: &[StoredResult],
-    current: &BTreeMap<String, i64>,
+    current: &BTreeMap<(String, String), i64>,
     held: &BTreeSet<String>,
     live: &BTreeSet<String>,
     open: &BTreeSet<String>,
@@ -13,8 +13,8 @@ pub fn to_remove<E>(
 ) -> Result<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>), E> {
     let mut groups = BTreeMap::new();
     for result in results {
-        let older = result.made.as_ref().is_some_and(|(runner, first)| {
-            current.get(runner).is_some_and(|order| first < order)
+        let older = result.made.as_ref().is_some_and(|(key, first)| {
+            current.get(key).is_some_and(|order| first < order)
         });
         groups.entry(&result.key).or_insert_with(Vec::new).push((result, older));
     }

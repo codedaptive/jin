@@ -13,18 +13,10 @@ pub trait Receipts {
     fn latest_states(&self, node: &str, level: &str) -> Result<Option<States>, String> {
         Ok(self.latest_receipt(node, level)?.map(|r| States { files: r.files, outside: r.outside }))
     }
-    fn save_receipt_with_caller_env(&self, receipt: &Receipt, _env: &CallerEnv) -> Result<String, String> {
-        self.save_receipt(receipt)
-    }
-    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String> {
-        Ok(self.receipt(id)?.map(|_| CallerEnv::new()))
-    }
-    fn save_receipt_with_config(&self, _receipt: &Receipt, _env: &CallerEnv, _config_digest: &str) -> Result<String, String> {
-        Err("save_receipt_with_config: this store does not keep a config digest".into())
-    }
-    fn config_digest_of_receipt(&self, _id: &str) -> Result<Option<String>, String> {
-        Ok(None)
-    }
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String>;
+    fn caller_env_of_receipt(&self, id: &str) -> Result<Option<CallerEnv>, String>;
+    fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String>;
+    fn config_digest_of_receipt(&self, id: &str) -> Result<Option<String>, String>;
 }
 
 /// A receipt's file states (path to state) and declared outside hashes (path to hash).

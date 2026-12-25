@@ -18,10 +18,10 @@ pub trait History {
     fn start_call(&self, start: &CallStart) -> Result<(), String>;
     fn close_call(&self, holder: Option<&Holder>) -> Result<(), String>;
     fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String>;
-    fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
+    fn prune(&self, prune: &Prune) -> Result<(), String>;
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String>;
-    fn read_budget_passed(&self) -> bool { false }
-    fn read_window(&self, _total: std::time::Duration) -> bool { false }
+    fn read_budget_passed(&self) -> bool;
+    fn read_window(&self, total: std::time::Duration) -> bool;
     fn prune_after_stop(&self, prune: &Prune) -> Result<(), String>;
-    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String>;
 }

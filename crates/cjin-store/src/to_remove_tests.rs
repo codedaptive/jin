@@ -12,16 +12,16 @@ fn removes_only_expired_results_and_unused_codes() {
     let forgotten = ("x", "a", "error", true, None);
     let unreadable_error = ("ue", "a", "error", false, None);
     let unreadable_fail = ("uf", "a", "fail", false, None);
-    let old = ("o", "f", "pass", false, Some(("cargo", 1)));
-    let newest_pass = ("np", "f", "pass", false, Some(("cargo", 1)));
-    let newest_fail = ("nf", "f", "fail", false, Some(("cargo", 1)));
-    let newest_error = ("ne", "f", "error", false, Some(("cargo", 1)));
-    let newest_unreadable = ("nuf", "f", "fail", false, Some(("cargo", 1)));
-    let newest_forgotten = ("nfx", "f", "fail", true, Some(("cargo", 1)));
-    let newest = ("n", "f", "pass", false, Some(("cargo", 2)));
-    let absent = ("r", "f", "pass", false, Some(("pytest", 1)));
+    let old = ("o", "f", "pass", false, Some((("cargo", "b"), 1)));
+    let newest_pass = ("np", "f", "pass", false, Some((("cargo", "b"), 1)));
+    let newest_fail = ("nf", "f", "fail", false, Some((("cargo", "b"), 1)));
+    let newest_error = ("ne", "f", "error", false, Some((("cargo", "b"), 1)));
+    let newest_unreadable = ("nuf", "f", "fail", false, Some((("cargo", "b"), 1)));
+    let newest_forgotten = ("nfx", "f", "fail", true, Some((("cargo", "b"), 1)));
+    let newest = ("n", "f", "pass", false, Some((("cargo", "b"), 2)));
+    let absent = ("r", "f", "pass", false, Some((("pytest", "b"), 1)));
     let unknown = ("u", "f", "pass", false, None);
-    let current = BTreeMap::from([("cargo".into(), 2)]);
+    let current = BTreeMap::from([(("cargo".into(), "b".into()), 2)]);
     let set = |ids: Vec<&str>| ids.into_iter().map(String::from).collect::<BTreeSet<_>>();
     let other_forgotten = ("y", "a", "error", true, None);
     for (open, (case, times, rows, held, live, ids, keys, emptied)) in [
@@ -36,12 +36,13 @@ fn removes_only_expired_results_and_unused_codes() {
         ("newest unreadable failure, older version", normal, vec![newest_pass, newest_unreadable], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
         ("newest forgotten failure, older version", normal, vec![newest_forgotten], vec![], vec![], vec!["nfx"], vec!["a", "b", "c", "f"], vec![]),
         ("newer skip over older failure", normal, vec![fail, ("sk", "f", "skipped", false, None)], vec![], vec![], vec![], vec!["b", "c"], vec![]),
-        ("unreadable skip is not a result", normal, vec![("usk", "f", "skipped", false, Some(("cargo", 1)))], vec![], vec![], vec!["usk"], vec!["a", "b", "c", "f"], vec![]),
+        ("unreadable skip is not a result", normal, vec![("usk", "f", "skipped", false, Some((("cargo", "b"), 1)))], vec![], vec![], vec!["usk"], vec!["a", "b", "c", "f"], vec![]),
         ("forgotten newest over older failure", normal, vec![fail, newest_forgotten, ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["nfx"], vec!["b", "c"], vec![]),
         ("forgotten on recent code", normal, vec![("xf", "f", "error", true, None)], vec![], vec![], vec!["xf"], vec!["a", "b", "c", "d"], vec![]),
         ("mixed versions", normal, vec![old, newest], vec![], vec![], vec!["o"], vec!["a", "b", "c", "d"], vec![]),
         ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o", "p"], vec!["a", "b", "c", "f"], vec![]),
         ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
+        ("other root", normal, vec![("other", "f", "pass", false, Some((("cargo", "a"), 1)))], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
         ("unknown version", normal, vec![unknown], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
         ("held", normal, vec![forgotten], vec!["x"], vec![], vec!["x"], vec!["a", "b", "c", "d"], vec![]),
         ("live", normal, vec![old], vec![], vec!["o"], vec![], vec!["a", "b", "c"], vec![]),
@@ -55,7 +56,7 @@ fn removes_only_expired_results_and_unused_codes() {
         ("forgotten error", normal, vec![pass, forgotten], vec!["p"], vec![], vec!["x"], vec!["b", "c", "d"], vec![]),
         ("newest tie", tied, vec![error], vec![], vec![], vec![], vec![], vec![]),
         ("newest tie, held forgotten", tied, vec![error, forgotten], vec!["x"], vec![], vec!["x"], vec![], vec![]),
-        ("newest result tie removes forgotten only", [1, 2, 3, 5, 5, 6], vec![forgotten, ("op", "a", "pass", false, Some(("cargo", 1))), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["x"], vec![], vec!["op", "pd"]),
+        ("newest result tie removes forgotten only", [1, 2, 3, 5, 5, 6], vec![forgotten, ("op", "a", "pass", false, Some((("cargo", "b"), 1))), ("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["x"], vec![], vec!["op", "pd"]),
         ("boundary tie", [1, 2, 3, 5, 5, 6], vec![pass], vec![], vec![], vec!["p"], vec!["a", "b", "c"], vec![]),
         ("second-place tie empties both passes", [1, 2, 3, 5, 5, 6], vec![("pd", "d", "pass", false, None), ("pe", "e", "pass", false, None), newest], vec![], vec![], vec![], vec!["a", "b", "c"], vec!["pd", "pe"]),
         ("second-place tie keeps the newest pass by time", [1, 2, 3, 5, 5, 6], vec![("pd", "d", "pass", false, None), newest, ("pe", "e", "pass", false, None)], vec![], vec![], vec![], vec!["a", "b", "c"], vec!["pd", "n"]),
@@ -79,7 +80,7 @@ fn removes_only_expired_results_and_unused_codes() {
         let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times).collect();
         let results: Vec<_> = rows.into_iter().zip(1..).map(|((id, key, outcome, forgotten, made), time)| StoredResult {
             id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
-            made: made.map(|(runner, first)| (runner.into(), first)), time,
+            made: made.map(|((runner, root), first)| ((runner.into(), root.into()), first)), time,
         }).collect();
         let answer = to_remove(&codes, &results, &current, &set(held), &set(live), &set(open), |id| {
             Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
