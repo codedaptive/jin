@@ -1,5 +1,5 @@
 use super::forget_keys::forget_keys;
-use super::predicates::{keys, new_id};
+use super::predicates::{keys, new_id_since};
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
@@ -31,7 +31,7 @@ impl Database {
             }
             return Ok(vec![]);
         }
-        let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
+        let ids: Vec<_> = runs.iter().map(|_| new_id_since(None)).collect();
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
         let failed = failed_tests(runs);
