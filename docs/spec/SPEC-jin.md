@@ -2477,8 +2477,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 - **A record it cannot read** is missing, and what this run saves replaces it. Its test is picked even where the
   change does not reach it (rule 6.7). When the store cannot say what a record holds, that record is missing; it is
   never passed over as if absent. That covers an outcome other than pass, fail, error or skipped; a field of the wrong
-  type, or one absent where the store's schema has it; versions Jin cannot read, or a set of Jin's own versions that
-  names no build of Jin.
+  type, or one absent where the store's schema has it; versions Jin cannot read, or a build of Jin the record names
+  but cannot give (rule 12.5).
   - A record whose code cannot be read makes missing every code of that test whose newest record is not newer than
     it. An equal time is not newer, and a record whose time cannot be read counts as newest.
   - A test whose only records have codes Jin cannot read is missing, and is picked even where the change does not
