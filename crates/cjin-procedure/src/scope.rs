@@ -254,25 +254,19 @@ impl Scope {
     }
 
     pub(crate) fn target_level(&self, file: &str) -> Option<String> {
-        let folder = [file.trim_end_matches('/').to_string()];
-        let levels: BTreeSet<&String> = self.declared.iter().filter(|(f, _)| within(&folder, f)).map(|(_, l)| l).collect();
-        self.tree.levels().iter().find(|level| levels.contains(level)).cloned()
+        crate::target_level::target_level(&self.tree, file, &self.declared)
     }
 
-    /// The node holding the test target whose folder is `file` (with its trailing `/`) at `level`, by id: the node
-    /// holding a file inside the folder.
     fn target_owner(&self, file: &str, level: &str) -> Option<String> {
-        let folder = [file.trim_end_matches('/').to_string()];
-        let inside = self.tree.root().files.iter().find(|f| within(&folder, f))?;
-        self.tree.owner(inside, level).ok().map(|owner| owner.id.clone())
+        crate::target_owner::target_owner(&self.tree, file, level)
     }
 
     pub(crate) fn owns_product(&self, id: &str, level: &str, file: &str) -> bool {
-        let lowest = self.tree.levels().first().is_some_and(|l| l == level);
         if file.ends_with('/') {
-            return lowest && self.target_level(file).is_none() && self.target_owner(file, level).is_some_and(|owner| owner == id);
+            return self.target_level(file).is_none() && self.runs_undeclared(id, level, file);
         }
-        lowest && !self.declared.contains_key(file) && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
+        self.tree.levels().first().is_some_and(|l| l == level) && !self.declared.contains_key(file)
+            && self.tree.owner(file, level).is_ok_and(|owner| owner.id == id)
     }
 
     /// The code hash of the node with `id`, and its files with their states.
@@ -342,7 +336,7 @@ impl Scope {
             if let Some(stored) = world.store.latest_states(id, level).map_err(|e| format!("4:{e}"))? {
                 let edited = now.iter().any(|(path, state)| stored.files.get(path) != Some(state));
                 let gone = stored.files.keys().any(|path| !now.contains_key(path));
-                if edited || gone || stored.outside.iter().any(|(path, hash)| outside_moved(world, path, hash)) {
+                if edited || gone || stored.outside.iter().any(|(path, hash)| outside_moved(world.rows, path, hash)) {
                     return Ok(true);
                 }
             }
@@ -360,19 +354,17 @@ impl Scope {
     fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
-        if let Some(receipt) = receipt {
-            let outside = receipt.outside.iter().filter(|(path, hash)| outside_moved(world, path, hash)).map(|(path, _)| path.clone()).collect();
-            let changed = receipt.changed(&now);
-            let edited = changed.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
-            let only = self.declaration_only(world, edited, false)?;
-            let files = changed.into_iter().filter(|f| !only.contains(f)).collect();
-            return Ok(Changed { files, outside, receipt: Some(receipt) });
-        }
         let node = self.node(id);
         let inside = |file: &str| id == ROOT || within(&node.paths, file);
-        let mut files: BTreeSet<String> = now.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && self.declared_only.get(*f) != Some(&false))
-            .map(|(f, _)| f.clone()).collect();
-        files.extend(base.0.keys().filter(|f| inside(f) && !now.contains_key(*f)).cloned());
+        let (mut files, outside) = crate::moved_since::moved_since(
+            receipt.as_ref(), &now, base, &inside, &|f| self.declared_only.get(f) != Some(&false), world.rows,
+        );
+        if let Some(receipt) = receipt {
+            let edited = files.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
+            let only = self.declaration_only(world, edited, false)?;
+            files.retain(|f| !only.contains(f));
+            return Ok(Changed { files, outside, receipt: Some(receipt) });
+        }
         let levels: Vec<String> = world.config.levels.iter().filter(|l| *l != level).cloned().collect();
         let mut since: BTreeMap<String, String> = BTreeMap::new();
         for other in &levels {
@@ -389,12 +381,14 @@ impl Scope {
         }
         if !since.is_empty() {
             let states = since.keys().map(|file| (file.clone(), self.states.file(file).to_string())).collect();
-            let here = current_declared(world, &states)?;
+            let here = current_declared(world.repo, world.top, &world.config.levels, &states)?;
             since.retain(|file, _| matches!(here.get(file), Some(Declared::Listed(w)) if w == level));
-            let then = crate::declared_levels::declared_levels(world, &since)?;
+            let then = crate::declared_levels::declared_levels(world.repo, world.top, &world.config.levels, &since)?;
             files.extend(since.into_keys().filter(|file| !matches!(then.get(file), Some(Declared::Listed(w)) if w == level)));
+            files.sort();
+            files.dedup();
         }
-        Ok(Changed { files: files.into_iter().collect(), outside: Vec::new(), receipt: None })
+        Ok(Changed { files, outside, receipt: None })
     }
 
     fn test_files(&self, world: &World) -> Result<BTreeSet<String>, String> {
@@ -431,7 +425,7 @@ impl Scope {
 
     pub(crate) fn runs_undeclared(&self, id: &str, level: &str, file: &str) -> bool {
         !self.declared.contains_key(file) && self.admits(file, None)
-            && cjin_nodes::undeclared_levels(&self.tree, self.zone_of(file).as_deref())
+            && crate::places::places(&self.tree, file, &Declared::Undeclared)
                 .iter().any(|(node, word)| node == id && word == level)
     }
 
@@ -460,7 +454,7 @@ impl Scope {
         let above = levels.iter().find(|l| self.tree.tier_of(l) == Some(top)).map(String::as_str);
         let states = self.test_files(world)?.into_iter().filter(|f| self.admits(f, above))
             .map(|f| (f.clone(), self.states.file(&f).to_string())).collect();
-        for (path, declared) in current_declared(world, &states)? {
+        for (path, declared) in current_declared(world.repo, world.top, levels, &states)? {
             let level = match &declared {
                 Declared::Listed(word) => Some(word.as_str()),
                 _ => None,
@@ -468,7 +462,7 @@ impl Scope {
             if !self.admits(&path, level) {
                 continue;
             }
-            let runs = cjin_nodes::effective_levels(&self.tree, level, self.zone_of(&path).as_deref());
+            let runs = crate::runs_at::runs_at(&self.tree, &path, &declared);
             match declared {
                 Declared::Undeclared if query_ting => { self.guessed.insert(path); }
                 Declared::Undeclared => {}
@@ -476,7 +470,7 @@ impl Scope {
                     let line = crate::unknown_level::unknown_level(&path, &word, levels);
                     self.unread.insert(path, line);
                 }
-                Declared::Listed(word) if runs.iter().any(|(_, w)| *w == word) => { self.declared.insert(path, word); }
+                Declared::Listed(word) if runs => { self.declared.insert(path, word); }
                 Declared::Listed(word) => {
                     let line = crate::unzoned_level::unzoned_level(&path, &word, above);
                     self.unread.insert(path, line);

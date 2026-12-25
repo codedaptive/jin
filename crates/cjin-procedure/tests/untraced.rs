@@ -4,7 +4,7 @@ mod stand_ins;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, Runners, World};
 use cjin_report::{Report, SlowerPath, SlowerReason};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use stand_ins::{id, Repo};
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
@@ -53,6 +53,7 @@ impl Runner for ListingPending {
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 
 #[test]

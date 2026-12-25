@@ -8,7 +8,7 @@ use cjin_procedure::{prove, Ask, Proved, Runners, World};
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -61,6 +61,7 @@ pub struct Repo {
     pub bounded: Vec<String>,
     pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
+    pub chains: BTreeMap<String, Chain>,
     pub reasons: BTreeMap<String, String>,
     pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
@@ -114,6 +115,7 @@ pub struct Repo {
     pub requested_blobs: Mutex<Vec<String>>,
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
+    pub holder_calls: AtomicUsize,
     pub git_fails: BTreeMap<&'static str, String>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
     pub current_rows: Mutex<Vec<Row>>,
@@ -141,7 +143,7 @@ impl Repo {
         ].into();
         let outcomes = TESTS.iter().map(|(f, _)| (id(f), "pass".to_string())).collect();
         let mut repo = Repo {
-            top, texts: BTreeMap::new(),
+            top, texts: BTreeMap::new(), chains: BTreeMap::new(),
             ting_forbidden: false,
             placement_error: None,
             ready_calls: AtomicUsize::new(0),
@@ -162,6 +164,7 @@ impl Repo {
             requested_blobs: Mutex::default(),
             asked: Mutex::default(),
             holders: BTreeMap::new(),
+            holder_calls: AtomicUsize::new(0),
             git_fails: BTreeMap::new(),
             clock_jump: None,
             current_rows: Mutex::default(),
@@ -370,8 +373,8 @@ impl Repo {
             ignored: &self.ignored, bounded: &self.bounded,
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), file_of_error: self.file_of_error.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
-            parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), sparse: self.sparse.iter().cloned().collect(),
-            compiled: self.compiled.clone(), answers: self.answers.clone(),
+            parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
+            compiled: self.compiled.clone(), answers: self.answers.clone(), chains: self.chains.clone(),
             ting_once: self.ting_once.iter().cloned().collect(), ting_failed: Mutex::default(), started_cases: &self.started_cases,
         };
         let mut disk = self.states.clone();
@@ -414,6 +417,9 @@ impl Repo {
                 Some(state) => Row::new(OUT, f.as_str(), state.as_str()),
                 None => Row::new(WT, f.as_str(), if self.sparse.contains(f) { "-".to_string() } else { self.state(f) }),
             }).collect();
+            if let Some(Chain::Rows(chain)) = self.chains.get(test) {
+                rows.extend(chain.iter().cloned());
+            }
             rows.extend(self.caller_env.iter().map(|name| Row::new(cjin_rows::ENV, name, self.env.get(name).map_or("unset", String::as_str))));
             let present = |f: &String| if self.states.contains_key(f) && !self.sparse.contains(f) { "f" } else { "-" };
             rows.extend(self.probes.get(test).into_iter().flatten().map(|f| Row::new(STAT, f.as_str(), present(f))));
@@ -609,6 +615,7 @@ struct Fakes<'a> {
     bounded: &'a [String],
     parallel: bool,
     results: BTreeMap<String, Result<TestRun, RunError>>,
+    chains: BTreeMap<String, Chain>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
     broken: Vec<String>,
@@ -625,6 +632,7 @@ struct Fakes<'a> {
     files: BTreeMap<String, Row>,
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
+    holder_calls: &'a AtomicUsize,
     sparse: BTreeSet<String>,
     compiled: BTreeMap<String, Vec<String>>,
     answers: BTreeMap<(String, String), Option<bool>>,
@@ -645,6 +653,10 @@ impl Runners for Fakes<'_> {
 }
 
 impl Runner for Fakes<'_> {
+    fn chain(&self, case: &TestCase) -> Chain {
+        self.chains.get(&case.id).cloned().unwrap_or(Chain::NoChain)
+    }
+
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
         assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
         self.placement_error.clone()
@@ -732,6 +744,7 @@ impl Runner for Fakes<'_> {
     }
 
     fn holder_of(&self, case: &TestCase) -> Option<String> {
+        self.holder_calls.fetch_add(1, Relaxed);
         self.holders.get(&case.id).cloned()
     }
 

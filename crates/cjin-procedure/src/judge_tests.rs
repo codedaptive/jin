@@ -1,5 +1,6 @@
 use super::*;
 use cjin_rows::{build_group, group_row, ReadRows, OUT};
+use cjin_runner::Chain;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -44,10 +45,25 @@ fn holds() {
             caller_env: &[], states: &FileStates::default(), rows: &Rows(current),
             zone: &|_| "new".into(), inside: &|_| inside,
         };
-        let actual = judge.holds(&stored, &groups, &claims, &|_, _| false);
+        let older = Older { chain: &Chain::NoChain, passed: &|| Ok(false), reaches: &|_| false };
+        let actual = judge.holds(&stored, &groups, &claims, &|_, _| false, &older).unwrap();
         if actual != expected {
             failures.push((label, actual, expected));
         }
     }
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn missing_claim_rejects_before_reading_the_outcome() {
+    let judge = Judge {
+        caller_env: &[], states: &FileStates::default(), rows: &Rows("new"),
+        zone: &|_| "new".into(), inside: &|_| true,
+    };
+    let older = Older {
+        chain: &Chain::Rows(vec![Row::new(WT, "a/Cargo.toml", "new")]),
+        passed: &|| Err("x".into()), reaches: &|_| false,
+    };
+    let claims = [Row::new(CLAIM, "a/src.rs", "new")];
+    assert_eq!(judge.holds(&[], &HashMap::new(), &claims, &|_, _| false, &older), Ok(false));
 }

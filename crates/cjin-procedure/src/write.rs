@@ -139,17 +139,5 @@ pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, Strin
 }
 
 pub(crate) fn owner_file(world: &World, scope: &Scope, test: &str) -> Result<Option<String>, String> {
-    for runner in &world.config.runners {
-        if let Some(case) = TestCase::parse(test, runner) {
-            let kind = world.runners.runner(&runner.kind);
-            let file = kind.file_of(&case)?;
-            if file.ends_with('/') {
-                if let Some(holder) = kind.holder_of(&case).filter(|h| scope.declared.contains_key(h)) {
-                    return Ok(Some(holder));
-                }
-            }
-            return Ok(Some(file));
-        }
-    }
-    Ok(None)
+    crate::owner_of::owner_of(world.config, world.runners, test, Some(&|holder| Ok(scope.declared.contains_key(holder))))
 }

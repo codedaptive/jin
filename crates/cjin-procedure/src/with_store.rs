@@ -1,5 +1,6 @@
 use crate::restart_report::restart_report;
 use crate::store_ready::store_ready;
+use crate::store_ready_fault::store_ready_fault;
 use crate::{Ask, BoundedRows, Proved, PruneContext, World};
 use crate::unkept_stop::{unkept_stop, NOT_KEPT};
 use cjin_cases::{push_prune_not_done, ToolFault, STORE_NOT_READY_NOT_KEPT};
@@ -25,13 +26,15 @@ pub(crate) fn with_store(
             || result.as_ref().is_err_and(|e| crate::stopped::stopped(e)) {
             return (proved, result);
         }
-        let Err(error) = store_ready(missing) else { return (proved, result) };
+        if store_ready(missing).is_ok() {
+            return (proved, result);
+        }
         if !missing.read_budget_passed() {
-            return (proved, Err(error));
+            return (proved, store_ready_fault(missing, report));
         }
         if retried || !open_window(missing, bound) {
             prune_slow_store(world, missing, ask, report);
-            return (proved, Err(error));
+            return (proved, store_ready_fault(missing, report));
         }
         retried = true;
         result = restart_report(report, |report| attempt(report, &mut proved));
