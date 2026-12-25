@@ -83,11 +83,15 @@ impl History for Memory {
         })
     }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
-        self.access("pending_of", true, |state| Ok(state.pending.iter().filter(|(test, _)| tests.contains(test)).map(|(t, p)| (t.clone(), p.clone())).collect()))
+        self.access("pending_of", true, |state| {
+            Ok(state.pending.iter().filter(|(test, _)| tests.contains(test))
+                .map(|(test, (reason, rows, _))| (test.clone(), (reason.clone(), rows.clone()))).collect())
+        })
     }
     fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String> {
         self.access("save_pending", false, |state| {
-            state.pending.insert(test.into(), (reason.into(), inputs.to_vec()));
+            state.seq += 1;
+            state.pending.insert(test.into(), (reason.into(), inputs.to_vec(), (now_ms(), state.seq)));
             Ok(())
         })
     }
@@ -122,8 +126,10 @@ impl History for Memory {
     }
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
         self.access("findings", true, |state| {
-            Ok(state.findings.iter().map(|(k, m, ..)| (k.clone(), m.clone()))
-                .chain(state.pending.values().map(|(m, _)| ("pending".into(), m.clone()))).collect())
+            let mut found: Vec<_> = state.findings.iter().map(|(kind, message, _, key)| (*key, kind.as_str(), message))
+                .chain(state.pending.values().map(|(reason, _, key)| (*key, "pending", reason))).collect();
+            found.sort_by_key(|(key, ..)| *key);
+            Ok(found.into_iter().map(|(_, kind, message)| (kind.into(), message.clone())).collect())
         })
     }
     fn save_invocation(&self, c: &Invocation) -> Result<(), String> {

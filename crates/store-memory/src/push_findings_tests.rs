@@ -13,18 +13,24 @@ fn event<'a>(kind: &'a str, message: &str) -> Finding<'a> {
 fn push_findings() {
     let a = ["a".to_string()];
     let b = ["b".to_string()];
-    for (name, calls, expected, unchanged) in [
+    for (name, calls, expected) in [
         (
-            "identical feedback keeps its stamp and sequence",
+            "identical feedback is pushed again",
             vec![vec![feedback("slow", &a, "first")], vec![feedback("slow", &a, "first")]],
-            vec![("slow", "first", Some(vec!["a"]), 1)],
-            true,
+            vec![("slow", "first", Some(vec!["a"]), 2)],
+        ),
+        (
+            "identical feedback moves to the end",
+            vec![
+                vec![feedback("slow", &a, "first"), feedback("slow", &b, "other tests")],
+                vec![feedback("slow", &a, "first")],
+            ],
+            vec![("slow", "other tests", Some(vec!["b"]), 2), ("slow", "first", Some(vec!["a"]), 3)],
         ),
         (
             "a newer feedback replaces the one for its kind and tests",
             vec![vec![feedback("slow", &a, "first")], vec![feedback("slow", &a, "second")]],
             vec![("slow", "second", Some(vec!["a"]), 2)],
-            false,
         ),
         (
             "feedback for other tests or another kind survives",
@@ -39,7 +45,6 @@ fn push_findings() {
                 ("late", "other kind", Some(vec!["a"]), 3),
                 ("slow", "second", Some(vec!["a"]), 4),
             ],
-            false,
         ),
         (
             "events append and outlive feedback of their kind",
@@ -48,20 +53,14 @@ fn push_findings() {
                 vec![feedback("slow", &a, "first"), feedback("slow", &a, "second")],
             ],
             vec![("slow", "ran", None, 1), ("slow", "ran", None, 2), ("slow", "second", Some(vec!["a"]), 4)],
-            false,
         ),
     ] {
         let mut state = State::default();
-        let (last, earlier) = calls.split_last().unwrap();
-        for findings in earlier {
+        for findings in &calls {
+            let before = state.clone();
             super::push_findings(&mut state, findings);
+            assert!(state != before, "{name}");
         }
-        for (_, _, _, stamp) in &mut state.findings {
-            stamp.0 = 1;
-        }
-        let before = state.clone();
-        super::push_findings(&mut state, last);
-        assert_eq!(state == before, unchanged, "{name}");
         assert_eq!(
             state.findings.iter()
                 .map(|(kind, message, tests, key)| {

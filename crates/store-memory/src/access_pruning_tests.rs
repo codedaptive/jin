@@ -79,7 +79,7 @@ fn a_waiting_write_lands_after_the_swap() {
             let _ = entered.send(());
             writer.2.held()
         }, |state| {
-            state.pending.insert("kept".into(), ("later".into(), vec![]));
+            state.pending.insert("kept".into(), ("later".into(), vec![], (0, 0)));
             Ok(())
         }));
         waiting.recv().unwrap();
