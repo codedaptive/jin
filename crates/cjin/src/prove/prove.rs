@@ -64,6 +64,9 @@ fn prove_in(
         prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call, proved)
     });
     report.set_aside = call.set_aside_to_name();
+    if !args.plan {
+        crate::removal_findings::removal_findings(&mut report.findings);
+    }
     ended
 }
 
@@ -94,7 +97,9 @@ fn prove_with(
         plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
         include_ignored: args.include_ignored,
     };
-    let prune = || with_prune_context(ctx, Some(&runners), |prune| crate::prune_saved::prune_saved(prune, db, call));
+    let prune = |report: &mut Report| {
+        with_prune_context(ctx, Some(&runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report))
+    };
     let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, &bounded);
     let stored = ended.as_ref().err().and_then(|error| {
         super::store_failed::store_failed(error, report, proved.listings_saved + attempted.listings_saved)
@@ -106,13 +111,13 @@ fn prove_with(
         (Ok(counted), None) => (counted, None, None),
         (Err(error), None) => {
             if !args.plan && !report.ran.is_empty() {
-                prune();
+                prune(report).ok();
             }
             return Err(error);
         }
     };
     if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof)? {
-        prune();
+        prune(report)?;
     }
     Ok(())
 }

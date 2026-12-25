@@ -7,7 +7,10 @@ use crate::store_call::StoreCall;
 fn prune_in_stops_for_an_unresolved_worktree() {
     let temp = tempfile::tempdir().unwrap();
     for (case, json) in [("text", false), ("json", true)] {
-        assert_eq!(super::prune_in(unresolved(temp.path()), json, &StoreCall::saying(|_| panic!())), Err(unresolved_fault()), "{case}");
+        assert_eq!(
+            super::prune_in(unresolved(temp.path()), json, &StoreCall::saying(|_| panic!()), &mut Vec::new()),
+            Err(unresolved_fault()), "{case}",
+        );
     }
 }
 

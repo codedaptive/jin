@@ -3,6 +3,8 @@
 //! k14 code.
 
 use super::fixture::{checked, Repo};
+use super::on_path::on_path;
+use super::stand_in::stand_in;
 use super::swift::{package, ZONES};
 use std::fs;
 
@@ -37,23 +39,15 @@ fn item_5_a_new_source_is_not_hidden_by_a_file_swiftpm_does_not_build() {
     assert!(text.lines().any(|l| l.starts_with("ran pass") && l.contains("totalAddsCents")), "{text}");
 }
 
-/// Item 6: a plan runs no SwiftPM command and makes no build folder or lock. On k14 it described the package, which
-/// made a scratch folder and its lock under Jin's state.
 #[test]
 fn item_6_a_plan_never_runs_swiftpm() {
     let repo = package(ZONES);
     repo.json(&["prove", "--level", "zut", "--full", "--because", "first"], 0);
     raw(&repo, "Tests/ShopTests/Notes/readme.md", "Notes.\n");
     let dir = repo.root.parent().unwrap().join("logging-swift");
-    fs::create_dir_all(&dir).unwrap();
-    let log = dir.join("calls.log");
-    let real = String::from_utf8(std::process::Command::new("/bin/sh").args(["-c", "command -v swift"]).output().unwrap().stdout).unwrap();
-    fs::write(dir.join("swift"), format!("#!/bin/sh\necho \"$*\" >> '{}'\nexec '{}' \"$@\"\n", log.display(), real.trim())).unwrap();
-    #[cfg(unix)]
-    use std::os::unix::fs::PermissionsExt;
-    #[cfg(unix)]
-    fs::set_permissions(dir.join("swift"), fs::Permissions::from_mode(0o755)).unwrap();
-    let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
+    let (_, log) = stand_in(&dir, "swift", &on_path("swift"), false);
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&inherited))).unwrap();
     checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD", "--plan"]).env("PATH", path).output().unwrap(), 0);
     let calls = fs::read_to_string(&log).unwrap_or_default();
     assert!(calls.is_empty(), "the plan ran SwiftPM: {calls}");

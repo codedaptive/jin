@@ -17,22 +17,29 @@ pub(super) fn prune(args: &[String]) -> i32 {
         )),
     };
     let call = if json { StoreCall::reporting() } else { StoreCall::new() };
-    match prune_store(json, &call) {
+    let mut findings = Vec::new();
+    match prune_store(json, &call, &mut findings) {
         Ok(text) => crate::answer::answer(&text, 0),
-        Err(e) => super::problem(Report { set_aside: call.set_aside_to_name(), ..Default::default() }, &e, json, false),
+        Err(e) => super::problem(
+            Report { set_aside: call.set_aside_to_name(), findings, ..Default::default() }, &e, json, false,
+        ),
     }
 }
 
-fn prune_store(json: bool, call: &StoreCall) -> Result<String, String> {
-    prune_in(crate::context::open_context(true)?, json, call)
+fn prune_store(json: bool, call: &StoreCall, findings: &mut Vec<String>) -> Result<String, String> {
+    prune_in(crate::context::open_context(true)?, json, call, findings)
 }
 
-fn prune_in(ctx: crate::context::Context, json: bool, call: &StoreCall) -> Result<String, String> {
+fn prune_in(
+    ctx: crate::context::Context, json: bool, call: &StoreCall, findings: &mut Vec<String>,
+) -> Result<String, String> {
     ctx.evaluator.set_up()?;
     let db = store_opened(&ctx, OpenMode::Write, call).map_err(|e| not_ready(&e.to_string()))?;
-    let prune = live(with_prune_context(&ctx, None, cjin_procedure::prune_request)?)?;
+    let request = with_prune_context(&ctx, None, cjin_procedure::prune_request);
+    crate::removal_findings::removal_findings(findings);
+    let prune = live(request?)?;
     let pruned = db.prune_all(&prune).map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?;
-    Ok(prune_said(&pruned, json, call.set_aside_to_name()))
+    Ok(prune_said(&pruned, findings, json, call.set_aside_to_name()))
 }
 
 fn live(prune: Prune) -> Result<Prune, String> {

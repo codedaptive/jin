@@ -1,9 +1,10 @@
 // codechi:test validation
 #![cfg(unix)]
 
+use super::on_path::on_path;
 use super::scratch_ting::ScratchTing;
+use super::stand_in::stand_in;
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
@@ -29,14 +30,24 @@ fn call_returns_while_descendant_holds_output_open() {
     }
 
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("ccting");
+    let (program, _) = stand_in(dir.path(), "ccting", &on_path("python3"), false);
     let pidfile = dir.path().join("sleeper.pid");
-    fs::write(&script, "#!/bin/sh\nif [ \"$1\" = daemon ]; then exit 0; fi\nsleep 300 &\nprintf '%s\\n' \"$!\" > \"${0%/*}/sleeper.pid\"\nprintf 'known stdout\\n'\nprintf 'known stderr\\n' >&2\nexit 3\n").unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let code = format!(
+        r#"import pathlib, subprocess, sys
+child = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(300)'])
+pathlib.Path({:?}).write_text(str(child.pid))
+sys.stdout.write('known stdout\n')
+sys.stderr.write('known stderr\n')
+sys.stdout.flush()
+sys.stderr.flush()
+sys.exit(3)
+"#,
+        pidfile.to_str().unwrap()
+    );
 
     let sleeper = Sleeper(pidfile.clone());
-    let scratch = ScratchTing::with_program(script);
-    let output = scratch.call(["init", "x"]);
+    let scratch = ScratchTing::with_program(program);
+    let output = scratch.call(["-c", &code, "init", "x"]);
     let pid = fs::read_to_string(pidfile);
     let alive = pid.as_ref().ok().and_then(|pid| {
         Command::new("kill")

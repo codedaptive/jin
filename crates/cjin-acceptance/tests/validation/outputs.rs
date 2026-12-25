@@ -127,6 +127,7 @@ fn python_bytecode_creation_and_replacement_keep_the_package_proven() {
     repo.prove(&[]);
 }
 
+#[cfg(unix)]
 #[test]
 fn rewritten_tmp_path_script_and_its_peers_are_all_answered() {
     let repo = Python.repo();

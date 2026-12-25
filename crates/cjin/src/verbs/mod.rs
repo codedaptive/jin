@@ -22,6 +22,7 @@ mod init_known;
 mod init_left_out;
 #[cfg(test)]
 mod init_left_out_tests;
+mod init_feedback;
 mod init_listed;
 mod init_measure;
 mod init_own;
@@ -49,6 +50,7 @@ mod level_filter;
 #[cfg(test)]
 mod level_filter_tests;
 mod linked_away;
+mod listed;
 mod new_test;
 mod own_uses;
 mod panic_fault;
