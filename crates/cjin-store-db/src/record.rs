@@ -1,7 +1,7 @@
 use super::{inputs::Inputs, predicates::*};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, Db, DbError};
-use cjin_store::{output_cut, saved_outcome, SavedRun};
+use cjin_store::{now_ms, output_cut, saved_outcome, SavedRun};
 
 pub(super) struct Record {
     test: String,
