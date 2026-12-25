@@ -25,7 +25,7 @@ pub(crate) fn status_keys(status: &Value, stdout: &str, late: &[&str]) -> Option
             || (NotReady::Failed(layer_text(layer, "layer build failed")), StatusGap::Settled),
             |stale| (stale, StatusGap::Read),
         )),
-        Some(_) => Some((NotReady::NotYet(Building), StatusGap::UnknownState)),
+        Some(_) => Some(unknown_state(status, late)),
     }
 }
 
@@ -71,9 +71,11 @@ fn layer_text(layer: &Value, head: &str) -> String {
 }
 
 fn index_work(status: &Value, late: &[&str]) -> Option<(NotReady, StatusGap)> {
-    status["indexSync"]["state"].as_str().map(|_| {
-        calls_for_catch_up(status, late).map_or((NotReady::NotYet(Building), StatusGap::UnknownState), |stale| (stale, StatusGap::Read))
-    })
+    status["indexSync"]["state"].as_str().map(|_| unknown_state(status, late))
+}
+
+fn unknown_state(status: &Value, late: &[&str]) -> (NotReady, StatusGap) {
+    calls_for_catch_up(status, late).map_or((NotReady::NotYet(Building), StatusGap::UnknownState), |stale| (stale, StatusGap::Read))
 }
 
 fn queued(job: &Value) -> (NotReady, StatusGap) {
