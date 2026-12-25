@@ -28,8 +28,11 @@ pub(crate) fn watch_traced(
             break (None, Some(Instant::now()));
         }
         let step = tracer.step(WNOHANG);
+        if tracer.root_end.is_some() {
+            break (None, Some(Instant::now()));
+        }
         if step == Step::NoTracees {
-            break (None, tracer.root_end.is_some().then(Instant::now));
+            break (None, None);
         }
         if start.elapsed() >= next_tick {
             let read_from = start.elapsed();
