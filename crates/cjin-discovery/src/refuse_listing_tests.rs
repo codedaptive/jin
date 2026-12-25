@@ -43,7 +43,7 @@ fn refuse_listing_rows() {
         let gone = name == "picked gone";
         if gone {
             let rows = [Row::new(WT, "a/a.py", "old")];
-            db.save_inventory("py:a", "k", &rows, &["py:t".into()], &[]).unwrap();
+            db.save_inventory_needing("py:a", "k", &rows, &["py:t".into()], &[], None).unwrap();
             db.save_run(&SavedRun {
                 test: "py:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
                 output: "", caller: "test", group: None,

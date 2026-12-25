@@ -28,7 +28,7 @@ fn refuse_fatal_rows() {
         let source = if name == "build_gone" { "r:p" } else { "py:a" };
         if name == "build_gone" {
             let rows = [Row::new(WT, "p/a.py", "old")];
-            db.save_inventory(source, "k", &rows, &["r:t".into()], &[]).unwrap();
+            db.save_inventory_needing(source, "k", &rows, &["r:t".into()], &[], None).unwrap();
             db.save_run(&SavedRun {
                 test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
                 output: "", caller: "test", group: None,

@@ -229,7 +229,7 @@ fn r8_stored_listing_file_of_error_is_a_fault() {
     let previous = std::mem::take(&mut repo.store);
     for source in ["py:a/pkg", "py:a/gen"] {
         for inventory in previous.inventories_of(source).unwrap() {
-            repo.store.save_inventory(source, &inventory.key, &inventory.rows, &inventory.tests, &inventory.ignored).unwrap();
+            repo.store.save_inventory_needing(source, &inventory.key, &inventory.rows, &inventory.tests, &inventory.ignored, None).unwrap();
         }
     }
     let internal = "file_of fault for r8\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
@@ -400,7 +400,7 @@ fn deleted_source_still_names_the_stranded_test() {
     repo.compiled.insert(test.into(), vec!["a/tests/one.rs".into(), "a/src/value.rs".into()]);
     repo.prove("zut", Some("a"), false, true).1.unwrap();
     let rows = [Row::new(WT, "a/tests/one.rs", "1"), Row::new(WT, "a/src/value.rs", "1")];
-    repo.store.save_inventory("rs:a", "listing", &rows, &[test.into()], &[]).unwrap();
+    repo.store.save_inventory_needing("rs:a", "listing", &rows, &[test.into()], &[], None).unwrap();
     repo.states.remove("a/src/value.rs");
     repo.broken.push("1:rs:a".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -576,7 +576,7 @@ fn picked_gone_reader_stops_without_hiding_an_unpicked_reader() {
     repo.base.insert("a/gone.py".into(), "1".into());
     let tests = [id("a/test_one.py"), id("a/test_old.py")];
     let files = [Row::new(WT, "a/gone.py", "1"), Row::new(WT, "a/test_old.py", "1")];
-    repo.store.save_inventory("py:a", "old", &files, &tests, &[]).unwrap();
+    repo.store.save_inventory_needing("py:a", "old", &files, &tests, &[], None).unwrap();
     let picked = [files[0].clone(), Row::new(WT, "a/test_one.py", "1")];
     for (test, rows) in [(&tests[0], &picked[..]), (&tests[1], &files[1..])] {
         repo.store.save_run(&SavedRun {
@@ -608,7 +608,7 @@ fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
         } else {
             repo.edit("a/src.py", "2");
         }
-        repo.store.save_inventory("py:a", "old", &inventory_rows, std::slice::from_ref(&test), &[]).unwrap();
+        repo.store.save_inventory_needing("py:a", "old", &inventory_rows, std::slice::from_ref(&test), &[], None).unwrap();
         repo.store.save_run(&SavedRun {
             test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
             output: "", caller: "prove", group: None,

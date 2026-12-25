@@ -1,7 +1,7 @@
 // codechi:test rit
 use cjin_rows::Row;
 use cjin_store::*;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
@@ -203,9 +203,12 @@ impl Inventories for Refusing<'_> {
         check_unusable!(self);
         self.0.inventories_of(source)
     }
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
+    fn save_inventory_needing(
+        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
+        needs_features: Option<&BTreeMap<String, String>>,
+    ) -> Result<(), String> {
         check_unusable!(self);
-        self.0.save_inventory(source, key, rows, tests, ignored)
+        self.0.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
     }
 }
 

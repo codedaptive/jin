@@ -11,7 +11,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None }];
     let rows = [Row::new(WT, "p/a.py", "old")];
-    db.save_inventory("r:p", "k", &rows, &["r:t".into()], &[]).unwrap();
+    db.save_inventory_needing("r:p", "k", &rows, &["r:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
         test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
         output: "", caller: "test", group: None,

@@ -252,7 +252,7 @@ fn a_gone_test_under_a_failed_build_still_runs_the_listed_roots() {
     repo.broken.push("1:py:a".into());
     let test = stand_ins::id("a/test_old.py");
     let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
-    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[], None).unwrap();
     cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
         test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
         output: "", caller: "prove", group: None,

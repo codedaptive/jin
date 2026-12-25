@@ -91,7 +91,7 @@ pub fn discover_picked<'a>(
                             None => break 'walk,
                         },
                     };
-                    db.save_inventory(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored)?;
+                    db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored, None)?;
                     relisted.push(source);
                     (found.tests, found.ignored)
                 }

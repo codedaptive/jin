@@ -1,7 +1,7 @@
 // codechi:test rit
 use cjin_rows::Row;
 use cjin_store::*;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Mutex;
 use store_memory::Memory;
 
@@ -111,9 +111,8 @@ impl Paths for Counting<'_> {
 
 impl Inventories for Counting<'_> {
     read!(inventories_of(source: &str) -> Vec<StoredInventory>);
-    record!(save_inventory(source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> ());
     record!(save_inventory_needing(
-        source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&[String]>
+        source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>
     ) -> ());
 }
 

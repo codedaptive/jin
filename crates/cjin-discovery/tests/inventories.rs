@@ -9,8 +9,8 @@ use store_memory::Memory;
 #[test]
 fn empty_and_stale_inventories_cannot_answer() {
     let db = Memory::default();
-    db.save_inventory("r:p", "empty", &[], &["r:bad".into()], &[]).unwrap();
-    db.save_inventory("r:p", "old", &[Row::new(WT, "p", "1")], &[], &[]).unwrap();
+    db.save_inventory_needing("r:p", "empty", &[], &["r:bad".into()], &[], None).unwrap();
+    db.save_inventory_needing("r:p", "old", &[Row::new(WT, "p", "1")], &[], &[], None).unwrap();
     assert!(matching_inventory(&db, "r:p", &|_| "2".into()).unwrap().is_none());
     assert_eq!(matching_inventory(&db, "r:p", &|_| "1".into()).unwrap().unwrap().key, "old");
 }
@@ -19,7 +19,7 @@ fn relists_only_changed_roots() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake { rows: vec![Row::new(WT, "b", "new")], ..Fake::default() };
-    db.save_inventory("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[]).unwrap();
+    db.save_inventory_needing("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[], None).unwrap();
     let (tests, listed, _, _) = discover_picked(&configs, &|_| &runner, &|roots| assert_eq!(roots, ["b"]), &|_| "new".into(), &db, &|_| false).unwrap();
     assert_eq!(tests[0].id, "r:a/unit/lib::one");
     assert_eq!(listed, ["r:b"]);
@@ -49,7 +49,7 @@ fn ignored_ids_survive_cached_discovery() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let row = Row::new(WT, "file", "hash");
-    db.save_inventory("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()]).unwrap();
+    db.save_inventory_needing("r:a", "k", &[row.clone()], &[], &["r:a/unit/lib::skip".into()], None).unwrap();
     let runner = Fake { rows: vec![row], ignored: vec!["r:b/unit/lib::other".into()], ..Default::default() };
     for expected in [vec!["r:b"], vec![]] {
         let (tests, listed, ignored, _) = discover_picked(&configs, &|_| &runner, &|_| {}, &|r| r.hash.clone(), &db, &|_| false).unwrap();
@@ -65,7 +65,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None }];
     let rows = [Row::new(WT, "p/a.py", "old")];
-    db.save_inventory("r:p", "k", &rows, &["r:t".into()], &[]).unwrap();
+    db.save_inventory_needing("r:p", "k", &rows, &["r:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
         test: "r:t",
         key: "k",
@@ -145,7 +145,7 @@ fn a_listing_timeout_after_the_bound_faults_its_root() {
 fn a_listing_cut_by_the_bound_leaves_stored_tests_pending() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None }];
-    db.save_inventory("s:a", "old", &[Row::new(WT, "a/test.swift", "old")], &["s:a/test.swift::M/test".into()], &[]).unwrap();
+    db.save_inventory_needing("s:a", "old", &[Row::new(WT, "a/test.swift", "old")], &["s:a/test.swift::M/test".into()], &[], None).unwrap();
     let runner = Fake {
         listing_error: Some(cjin_runner::ListingError::from(cjin_runner::stopped_text(
             "swift build", std::time::Duration::from_secs(360), true, "listing-timeout",
@@ -166,7 +166,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
         RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
         RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
     ];
-    db.save_inventory("s:a", "old", &[Row::new(WT, "a", "old")], &["s:a/stale".into()], &[]).unwrap();
+    db.save_inventory_needing("s:a", "old", &[Row::new(WT, "a", "old")], &["s:a/stale".into()], &[], None).unwrap();
     let stopped = Fake {
         listing_error: Some(cjin_runner::ListingError::Pending {
             message: cjin_runner::told_to_stop("swift package describe"),
@@ -193,8 +193,8 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
 fn a_trace_fault_runs_listed_tests_without_pending_or_saving_inventory() {
     let db = Memory::default();
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
-    db.save_inventory("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[]).unwrap();
-    db.save_inventory("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[]).unwrap();
+    db.save_inventory_needing("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[], None).unwrap();
+    db.save_inventory_needing("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[], None).unwrap();
     let error = cjin_runner::ListingError::Pending {
         message: "trace lost".into(), tracer_fault: true, tests: vec!["r:a/test_sample.py::test_listed".into()],
     };
