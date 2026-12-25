@@ -462,6 +462,7 @@ dependencies = [
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "procio",
  "runner-fake",
  "store-memory",
  "tempfile",
@@ -579,6 +580,7 @@ dependencies = [
  "cjin-rows",
  "cjin-tracer",
  "procio",
+ "tempfile",
 ]
 
 [[package]]

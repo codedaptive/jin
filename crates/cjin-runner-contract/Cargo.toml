@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dev-dependencies]
+procio = { path = "../procio" }
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }
 cjin-evaluator = { path = "../cjin-evaluator" }
 cjin-cases = { path = "../cjin-cases" }

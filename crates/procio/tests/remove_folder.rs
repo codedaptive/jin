@@ -42,6 +42,28 @@ fn by_name(parent: &Path) -> io::Result<()> {
     remove_folder(parent, "name")
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn renamed_folder_removal_failure_is_reported() {
+    let dir = TempDir::new();
+    plain(&dir.0);
+    let file = dir.0.join("name/sub/file");
+    assert!(std::process::Command::new("/usr/bin/chflags").arg("uchg").arg(&file).status().unwrap().success());
+    let result = remove_folder(&dir.0, "name");
+    let name_gone = !dir.0.join("name").exists();
+    let old = fs::read_dir(&dir.0).unwrap().map(|entry| entry.unwrap().path())
+        .find(|path| path.file_name().unwrap().to_string_lossy().starts_with(".old-name-"));
+    let lines = procio::take_removals();
+    let protected = old.as_ref().map_or(file, |path| path.join("sub/file"));
+    assert!(std::process::Command::new("/usr/bin/chflags").arg("nouchg").arg(protected).status().unwrap().success());
+    assert!(result.is_ok(), "{result:?}");
+    assert!(name_gone);
+    let old = old.expect("renamed folder");
+    let prefix = format!("could not remove {}: ", old.display());
+    let reason = io::Error::from_raw_os_error(1).to_string();
+    assert!(lines.iter().any(|line| line.starts_with(&prefix) && line.contains(&reason)), "{lines:?}");
+}
+
 #[test]
 fn removal_is_whole_or_reported() {
     let rows = [

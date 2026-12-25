@@ -105,6 +105,8 @@ mod choose;
 mod ask_ting;
 mod place_names;
 mod kept_places;
+mod body_row;
+mod listing_holds;
 mod builds_from;
 mod built_from_unit;
 mod keep_built_from;
@@ -239,6 +241,7 @@ impl<'a> Cargo<'a> {
     pub fn notes(&self) -> Vec<String> {
         let mut notes: Vec<_> = self.notes.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect();
         notes.extend(cjin_runner::take_held_open_line());
+        notes.extend(cjin_runner::take_removal_lines());
         notes
     }
     /// Asks `ting` where each listed test is declared (ruling 58), many tests to a question (ruling 70).

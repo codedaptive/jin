@@ -15,14 +15,17 @@ impl TestBuilds {
                     names.push(product.clone());
                 }
             }
-            remove(&slot.path, &stale, &names, true)?;
+            let mut failed = None;
+            let walked = remove(&slot.path, &stale, &names, true, &mut failed);
+            if let Some(error) = failed { return Err(error); }
+            walked?;
         }
         slot.origin = None;
         Ok(stale.into_iter().map(|(target, _)| target).collect())
     }
 }
 
-fn remove(dir: &Path, stale: &[(String, String)], names: &[String], top: bool) -> io::Result<()> {
+fn remove(dir: &Path, stale: &[(String, String)], names: &[String], top: bool, failed: &mut Option<io::Error>) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
         let name = entry.file_name();
@@ -30,9 +33,12 @@ fn remove(dir: &Path, stale: &[(String, String)], names: &[String], top: bool) -
         if name == ".cjin-lock" || (top && matches!(name.as_ref(), "checkouts" | "repositories")) { continue; }
         let folder = entry.file_type()?.is_dir();
         if stale.iter().any(|(target, module)| built_for(&name, target, module)) || linked(&name, folder, names) {
-            if folder { procio::remove_scratch_home(&entry.path())?; } else { fs::remove_file(entry.path())?; }
+            let path = entry.path();
+            if let Err(error) = procio::remove_entry_result(&path, folder) {
+                failed.get_or_insert_with(|| io::Error::new(error.kind(), format!("could not remove {}: {error}", path.display())));
+            }
         } else if folder {
-            remove(&entry.path(), stale, names, false)?;
+            remove(&entry.path(), stale, names, false, failed)?;
         }
     }
     Ok(())

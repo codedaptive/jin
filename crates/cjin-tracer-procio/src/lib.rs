@@ -91,7 +91,7 @@ impl Tracer for Procio {
         let _ = std::fs::remove_file(&log);
         let mut created: std::collections::BTreeSet<_> = run.kinds.iter()
             .filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect();
-        let _ = std::fs::remove_dir_all(&tmp);
+        procio::remove_entry(&tmp, true);
         created.insert(tmp);
         created.insert(linked);
         let (code, why) = match &run.report.outcome {

@@ -11,20 +11,21 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::note_removal::note_removal;
+
 static NEXT_HOME: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn make_scratch_home() -> io::Result<PathBuf> {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
     let name = format!("jin-home-{}-{nanos}-{}", std::process::id(), NEXT_HOME.fetch_add(1, Ordering::Relaxed));
     let home = std::env::temp_dir().join(name);
-    // Only unix sets a mode, so on Windows the builder is never changed after it is made.
     #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = DirBuilder::new();
     #[cfg(unix)]
     builder.mode(0o700);
     builder.create(&home)?;
     if let Err(error) = builder.create(home.join("tmp")) {
-        let _ = fs::remove_dir(&home);
+        note_removal(&home, fs::remove_dir(&home));
         return Err(error);
     }
     #[cfg(unix)]

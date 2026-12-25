@@ -1,5 +1,5 @@
 use crate::HeldLock;
-use std::{fs, io::Write, path::Path};
+use std::{fs, path::Path};
 
 pub fn sweep_unplaced(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else { return };
@@ -14,9 +14,7 @@ pub fn sweep_unplaced(dir: &Path) {
         }
         let Ok(lock) = fs::File::open(entry.path().join(".cjin-lock")) else { continue };
         if let Ok(_held) = HeldLock::try_hold(lock) {
-            if let Err(error) = procio::remove_scratch_home(&entry.path()) {
-                let _ = writeln!(std::io::stderr(), "could not remove {}: {error}", entry.path().display());
-            }
+            procio::remove_entry(&entry.path(), true);
         }
     }
 }

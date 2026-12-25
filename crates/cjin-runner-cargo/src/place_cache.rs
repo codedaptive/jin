@@ -3,7 +3,7 @@ use super::origin::Origin;
 use super::rebase_dep_info::rebase_dep_info;
 use super::Cargo;
 use cjin_runner::{caches, commit_of, evicted};
-use std::io::{self, Write};
+use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, path::Path};
 
@@ -29,15 +29,11 @@ impl Cargo<'_> {
         }
         let origin = Origin { commit, top: top.into(), target: target.into() };
         if publish(&origin, &temp, &dest).is_err() {
-            if let Err(error) = procio::remove_scratch_home(&temp) {
-                let _ = writeln!(io::stderr(), "could not remove {}: {error}", temp.display());
-            }
+            procio::remove_entry(&temp, true);
             return Ok(());
         }
         for name in evicted(&caches(&dir), 3) {
-            if let Err(error) = procio::remove_folder(&dir, &name) {
-                let _ = writeln!(io::stderr(), "could not remove {}: {error}", dir.join(&name).display());
-            }
+            procio::note_removal(&dir.join(&name), procio::remove_folder(&dir, &name));
         }
         Ok(())
     }

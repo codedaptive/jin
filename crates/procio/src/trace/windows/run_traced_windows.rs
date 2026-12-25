@@ -6,14 +6,13 @@
 //! `tests/trace_windows.rs`.
 
 use std::collections::BTreeSet;
-use std::io::{self, Write};
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
 use crate::clean_run::CleanRun;
 use crate::make_scratch_home::make_scratch_home;
 use crate::measured::Measured;
-use crate::remove_scratch_home::remove_scratch_home;
+use crate::remove_entry::remove_entry;
 use crate::run_clean_watched::run_clean_watched;
 use crate::run_spec::RunSpec;
 use crate::trace::untraced::untraced;
@@ -31,7 +30,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         return untraced(spec, clean);
     };
     let Ok(library) = write_tracelib(&folder) else {
-        remove(&folder);
+        remove_entry(&folder, true);
         return untraced(spec, clean);
     };
     let library: Vec<u16> = library.as_os_str().encode_wide().chain([0]).collect();
@@ -43,7 +42,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         watch_traced(spec, child, start, &library, &mut joined, &mut watch_unseen)
     });
     let reports = read_reports(&folder.join("reports"));
-    remove(&folder);
+    remove_entry(&folder, true);
     let (read, mut unseen) = match root {
         Some(pid) => collect_trace(&reports, &joined, (pid, program)),
         None => (BTreeSet::new(), vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }]),
@@ -66,12 +65,4 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     }
     unseen.extend(watch_unseen);
     Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
-}
-
-/// Removes the trace folder; a failure is one line on stderr.
-fn remove(folder: &Path) {
-    if let Err(error) = remove_scratch_home(folder) {
-        // Not `eprintln!`: it panics when stderr is closed, and the answer must still be returned.
-        let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
-    }
 }
