@@ -183,7 +183,7 @@ fn a_failed_swift_root_still_runs_the_listed_roots() {
     assert!(result.is_ok(), "{result:?}; {}", report.text());
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
-    assert!(report.stop_line.as_deref().is_some_and(|line| line.contains("the last listing of sw:a")), "{}", report.text());
+    assert!(report.stop_line.as_deref().is_some_and(|line| line.contains("the last listing of sw:a") && line.contains("failed for the files it holds now")),"{}", report.text());
     assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
 }
 
