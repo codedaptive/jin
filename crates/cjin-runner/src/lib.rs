@@ -157,7 +157,7 @@ pub use take_held_open_line::take_held_open_line;
 pub use merged::run_bounded_merged;
 pub use limits::{
     bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
-    stop_requested, stopped_at_bound, test_limit, STOP_GRACE,
+    stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,
 };
 mod chain;
 mod runner;
