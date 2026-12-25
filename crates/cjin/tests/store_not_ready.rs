@@ -271,7 +271,7 @@ fn failed_save_after_bound_says_finished_work_is_not_kept() {
     let bound = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
     assert_eq!(lines.iter().filter(|line| **line == bound).count(), 1, "{stdout}");
     assert!(lines.iter().position(|line| *line == bound).unwrap() < lines.iter().position(|line| *line == NOT_KEPT).unwrap(), "{stdout}");
-    assert_eq!(lines.iter().filter(|line| line.starts_with("finding: ")).last(), Some(&NOT_KEPT), "{stdout}");
+    assert_eq!(lines.iter().rfind(|line| line.starts_with("finding: ")), Some(&NOT_KEPT), "{stdout}");
     assert_close_before_not_kept(&stdout, UNCLOSED, NOT_KEPT);
     assert_eq!(stdout.lines().last(), Some(FAULT), "{stdout}");
     assert!(!stdout.lines().chain(stderr.lines()).any(|line| line.contains("is saved")), "stdout={stdout}\nstderr={stderr}");
