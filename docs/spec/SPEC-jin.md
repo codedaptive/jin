@@ -3087,7 +3087,10 @@ where a signal at the same moment as the bound counts as after it):
 - **The first one.** A later signal never moves it.
 - **When a fault was met.** The procedure gives the launcher the call's clock, and runners stamps each fault it hands
   back with the moment it met it on that clock, so rule 15.1's met time is when the runner met it, however late the
-  procedure reads it. [answer]
+  procedure reads it. The moment is taken before runners waits on anything more: a process, the store, a lock or
+  another root. A fault that ends the runner's call may be stamped as the call hands it back, since nothing is waited
+  on in between. A fault the call carries while it goes on working, such as one root's fault while the call lists or
+  runs others, is stamped where it was met. The procedure never stamps a fault runners hands back. [answer]
 
 15.5 **The build chain of a case (runners) to the procedure.** Every runner answers, for a test case, the rows of the
 chain rule 4.13 names, so the procedure can tell a result older than that kind of input (rule 4.13):
