@@ -28,7 +28,7 @@ impl Swift<'_> {
         self.builds.prune(&package.root, &now).map_err(|e| format!("4:{scratch}: {e}"))?;
         let jobs = self.jobs.load(Ordering::Relaxed).max(1).to_string();
         let cwd = self.ctx.evaluator.top().join(&package.root);
-        let command = crate::cmd::cmd(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache(), "--jobs", &jobs], &cwd);
+        let command = cjin_runner::cmd(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache(), "--jobs", &jobs], &cwd, &[]);
         let done = cjin_runner::run_build(&command, reason)
             .map(|_| (before, untracked))
             .map_err(|e| match e.strip_prefix("1:") {

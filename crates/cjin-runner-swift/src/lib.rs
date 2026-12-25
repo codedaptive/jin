@@ -21,8 +21,6 @@ mod with_base;
 pub use record::Record;
 pub use built::Built;
 pub use test_builds::TestBuilds;
-mod cmd;
-mod command;
 mod learn;
 mod console;
 mod filter_args;
@@ -308,7 +306,7 @@ impl Runner for Swift<'_> {
         }
         let scratch = self.scratch(&package.root).map_err(pending)?;
         let listed = once(&self.listings, package.root.clone(), || self.listed_now(&swift, &scratch, &package.root))
-            .map_err(|e| if e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
+            .map_err(|e| if e.starts_with("1:") || e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
