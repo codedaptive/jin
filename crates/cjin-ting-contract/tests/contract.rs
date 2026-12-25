@@ -98,7 +98,7 @@ fn check(ting: &dyn Ting) {
         assert_eq!(ting.reach(&changes).unwrap(), Reach::default());
     }
     assert_eq!(ting.passage("a.rs", &["src".into()]).unwrap(), Passage::CannotSay);
-    assert_eq!(ting.declared("testMore").unwrap(), [Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }]);
+    assert_eq!(ting.declared("testMore"), Ok(Ok(vec![Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }])));
 }
 
 macro_rules! answer {
@@ -151,6 +151,7 @@ fn both_answer_the_same_questions() {
         ].into(),
         passages: [(("a.rs".into(), vec!["other".into()]), Passage::Around)].into(),
         declarations: [("testMore".into(), vec![Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }])].into(),
+        cut_short: [].into(),
     };
     check(&fake);
     assert_eq!(fake.passage("a.rs", &["other".into()]).unwrap(), Passage::Around);
@@ -170,6 +171,7 @@ fn test_listing_hands_stale_files_up_without_changing_test_files() {
             reaches: [].into(),
             passages: [].into(),
             declarations: [].into(),
+            cut_short: [].into(),
         },
         stale: expected.stale.clone(),
     };
@@ -307,48 +309,81 @@ exit 75"#;
 
 #[test]
 fn later_failures_and_cut_short_are_not_ready() {
-    for (body, cut_short) in [
-        #[cfg(unix)]
-        ("echo boom >&2; exit 1", false),
-        #[cfg(windows)]
-        (r#"[Console]::Error.Write("boom`n"); exit 1"#, false),
-        (answer!(r#"{"groups":[],"truncated":{"hits":1}}"#), true),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let cli = script(dir.path(), body);
-        if cut_short {
-            let end = Instant::now() + Duration::from_secs(3600);
-            let mut failures = Vec::new();
-            for (kind, actual) in [
-                ("declarations", cli.declared_all(&["x".into()], "", end).map(|_| ())),
-                ("mentions", cli.mentioned_all(&["x".into()], "", end).map(|_| ())),
-            ] {
-                #[cfg(unix)]
-                let reason = NotReady::CutShort(format!("ccting grep cut its answer short at ccting for the {kind} of x"));
-                #[cfg(windows)]
-                let reason = NotReady::CutShort(format!("ccting grep cut its answer short at ccting.cmd, ting.ps1 for the {kind} of x"));
-                let fake = Unready { reason: reason.clone() };
-                assert_eq!(fake.ready(), Err(reason.clone()));
-                let fake_answer = if kind == "declarations" {
-                    fake.declared_all(&["x".into()], "", end).map(|_| ())
-                } else {
-                    fake.mentioned_all(&["x".into()], "", end).map(|_| ())
-                };
-                assert_eq!(fake_answer, Err(TingError::NotReady(reason.clone())));
-                if std::panic::catch_unwind(|| assert_eq!(actual, Err(TingError::NotReady(reason)), "{kind}")).is_err() {
-                    failures.push(kind);
-                }
-            }
-            assert!(failures.is_empty(), "failed rows: {failures:?}");
-        } else {
-            let reason = match cli.declared("x").unwrap_err() {
-                TingError::NotReady(NotReady::Failed(s)) if s.contains("boom") => NotReady::Failed(s),
-                other => panic!("unexpected error: {other:?}"),
-            };
-            let fake = Unready { reason: reason.clone() };
-            assert_eq!(fake.ready(), Err(reason.clone()));
-            assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason)));
+    #[cfg(unix)]
+    let body = "echo boom >&2; exit 1";
+    #[cfg(windows)]
+    let body = r#"[Console]::Error.Write("boom`n"); exit 1"#;
+    let dir = tempfile::tempdir().unwrap();
+    let cli = script(dir.path(), body);
+    let reason = match cli.declared("x").unwrap_err() {
+        TingError::NotReady(NotReady::Failed(s)) if s.contains("boom") => NotReady::Failed(s),
+        other => panic!("unexpected error: {other:?}"),
+    };
+    let fake = Unready { reason: reason.clone() };
+    assert_eq!(fake.ready(), Err(reason.clone()));
+    assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason.clone())));
+    let end = Instant::now() + Duration::from_secs(3600);
+    assert_eq!(fake.declared_all(&["x".into()], "", end), Err(TingError::NotReady(reason.clone())));
+    assert_eq!(fake.mentioned_all(&["x".into()], "", end), Err(TingError::NotReady(reason)));
+    let reason = NotReady::CutShort("cut".into());
+    let fake = Unready { reason: reason.clone() };
+    assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason.clone())));
+    assert_eq!(fake.declared_all(&["x".into()], "", end), Err(TingError::NotReady(reason.clone())));
+    assert_eq!(fake.mentioned_all(&["x".into()], "", end), Err(TingError::NotReady(reason)));
+}
+
+#[test]
+fn a_cut_placement_is_unplaced_and_the_rest_placed() {
+    fn check_placement(ting: &dyn Ting, declaration_cut: &str, mention_cut: &str, query_cut: &str) {
+        let names = ["cut".into(), "kept".into()];
+        let end = Instant::now() + Duration::from_secs(3600);
+        assert_eq!(ting.declared_all(&names, "", end), Ok([
+            ("cut".into(), Err(NotReady::CutShort(declaration_cut.into()))),
+            ("kept".into(), Ok(vec![Declaration { path: "src/k.rs".into(), qualified: "kept".into() }])),
+        ].into()));
+        assert_eq!(ting.mentioned_all(&names, "", end), Ok([
+            ("cut".into(), Err(NotReady::CutShort(mention_cut.into()))),
+            ("kept".into(), Ok(vec!["src/k.rs".into()])),
+        ].into()));
+        assert_eq!(ting.declared("cut"), Ok(Err(NotReady::CutShort(query_cut.into()))));
+    }
+    fn fixture() -> Fake {
+        Fake {
+            declarations: [("kept".into(), vec![Declaration { path: "src/k.rs".into(), qualified: "kept".into() }])].into(),
+            cut_short: [("cut".into(), "fake cut".into())].into(),
+            ..Fake::default()
         }
+    }
+    check_placement(&fixture(), "fake cut", "fake cut", "fake cut");
+    check_placement(&WithStale { fake: fixture(), stale: vec!["gone.rs".into()] }, "fake cut", "fake cut", "fake cut");
+    #[cfg(unix)]
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let cli = script(dir.path(), r#"
+case "$1" in
+query)
+    [ "$*" = "query cut --json --limit 500 -p ${0%/*}" ] || exit 2
+    printf '{"results":['
+    i=0
+    while [ "$i" -lt 500 ]; do
+        if [ "$i" -gt 0 ]; then printf ','; fi
+        printf '%s' '{"node":{"kind":"function","name":"cut","qualifiedName":"cut","filePath":"src/c.rs"}}'
+        i=$((i + 1))
+    done
+    printf ']}\n' ;;
+grep)
+    case "$3" in
+        *cut*) echo '{"groups":[],"truncated":{"hits":1}}' ;;
+        *kept*) echo '{"groups":[{"path":"src/k.rs","symbol":null,"hits":[{"text":"fn kept() {}"}]}]}' ;;
+        *) exit 2 ;;
+    esac ;;
+*) exit 2 ;;
+esac
+"#);
+        check_placement(&cli,
+            "ccting grep cut its answer short at ccting for the declarations of cut",
+            "ccting grep cut its answer short at ccting for the mentions of cut",
+            "ccting query cut its answer short at 500 results for the declarations of cut");
     }
 }
 

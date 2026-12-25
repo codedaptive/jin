@@ -4,6 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+const QUERY_LIMIT: usize = 500;
+
 pub struct CliTing {
     pub(crate) program: PathBuf,
     pub(crate) top: PathBuf,
@@ -53,20 +55,22 @@ impl Ting for CliTing {
         Ok(Passage::CannotSay)
     }
 
-    fn declared(&self, name: &str) -> Result<Vec<Declaration>, TingError> {
+    fn declared(&self, name: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
         self.later(None, |until| {
-            parse_query(&self.run(&["query", name, "--json", "--limit", "500", "-p"], None, until)?, name)
+            parse_query(&self.run(&["query", name, "--json", "--limit", &QUERY_LIMIT.to_string(), "-p"], None, until)?, name, QUERY_LIMIT)
         })
     }
 
-    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, names: &[String], under: &str, end: Instant)
+        -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
         self.later(Some(end), |until| self.grep_names(names, under, r"\b(fn|func)\s+", true, until))
     }
 
-    fn mentioned_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+    fn mentioned_all(&self, names: &[String], under: &str, end: Instant)
+        -> Result<BTreeMap<String, Result<Vec<String>, NotReady>>, TingError> {
         self.later(Some(end), |until| {
             let found = self.grep_names(names, under, r"\b", false, until)?;
-            Ok(found.into_iter().map(|(name, at)| (name, at.into_iter().map(|d| d.path).collect())).collect())
+            Ok(found.into_iter().map(|(name, at)| (name, at.map(|at| at.into_iter().map(|d| d.path).collect()))).collect())
         })
     }
 
