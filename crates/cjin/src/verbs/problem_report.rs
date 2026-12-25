@@ -1,7 +1,7 @@
+use super::fault_ending::fault_ending;
 use super::finding_line::finding_line;
 use super::first_fault_last::first_fault_last;
 use crate::error_exit::error_exit;
-use crate::stop_said::stop_said;
 use cjin_report::Report;
 use std::sync::atomic::Ordering;
 
@@ -10,6 +10,7 @@ pub(crate) fn problem_report(
     error: &str,
     json: bool,
     allow_finding: bool,
+    stop: &dyn Fn(usize, bool) -> Option<String>,
 ) -> Result<Report, String> {
     let (exit, message, ended) = error_exit(error, allow_finding);
     let (exit, message, earlier) = match (exit, report.refusal.take()) {
@@ -19,7 +20,7 @@ pub(crate) fn problem_report(
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
     let kept = crate::saved::saved(error, crate::SAVE_LOST.load(Ordering::SeqCst));
     if exit == 4 {
-        let stop = stop_said(usize::from(ended), kept);
+        let stop = stop(usize::from(ended), kept);
         if report.exit == 4 && !json {
             let mut lines: Vec<_> = report.findings.iter().map(|finding| finding_line(finding)).collect();
             let text = first_fault_last(earlier, stop, message);
@@ -28,7 +29,7 @@ pub(crate) fn problem_report(
                 (Some(line), None) => format!("{line}\n{text}"),
                 (None, _) => text,
             };
-            lines.push(format!("cjin: {text}"));
+            lines.push(fault_ending(&text));
             return Err(lines.join("\n"));
         }
         report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));
@@ -36,7 +37,7 @@ pub(crate) fn problem_report(
         report.refusal = earlier;
         report.findings.push(message);
         if exit == 5 {
-            if let Some(line) = stop_said(usize::from(ended), kept) {
+            if let Some(line) = stop(usize::from(ended), kept) {
                 report.findings.push(crate::repeat_said::repeat_said(&line));
             }
         }

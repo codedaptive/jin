@@ -8,13 +8,13 @@ fn errors_respect_findings_stops_and_failed_runs() {
     let stopped = cjin_runner::told_to_stop("pytest");
     let unsaved = format!("4:{stopped}\nstore not ready, results not kept: r\ntool fault: store-not-ready; slower path: p");
     for (error, allow, failed, earlier, expected, token) in [
-        ("fault", true, false, None, Err(()), "cjin: fault"),
+        ("fault", true, false, None, Err(()), "fault"),
         ("1:finding", true, false, None, Ok(1), "finding"),
-        ("1:finding", false, false, None, Err(()), "cjin: finding"),
-        ("3:x", true, false, None, Err(()), "cjin: x"),
+        ("1:finding", false, false, None, Err(()), "finding"),
+        ("3:x", true, false, None, Err(()), "x"),
         (stopped.as_str(), false, false, None, Ok(5), stopped.as_str()),
         (stopped.as_str(), false, false, Some("refused"), Err(()), "refused"),
-        (unsaved.as_str(), false, false, None, Err(()), "tool fault: store-not-ready; slower path: p"),
+        (unsaved.as_str(), false, false, None, Err(()), "cjin: tool fault: store-not-ready; slower path: p"),
         ("4:fault", true, true, None, Ok(1), "fault"),
     ] {
         let mut report = Report { refusal: earlier.map(str::to_owned), ..Report::default() };
@@ -30,10 +30,18 @@ fn errors_respect_findings_stops_and_failed_runs() {
             });
         }
         let row = format!("{error} allow={allow} failed={failed} earlier={earlier:?}");
-        let result = problem_report(report, error, false, allow);
+        let result = problem_report(report, error, false, allow, &|_, _| None);
         assert_eq!(result.as_ref().map(|r| r.exit).map_err(|_| ()), expected, "{row}");
         match result {
-            Err(message) => assert!(message.lines().any(|line| line == token), "{row}"),
+            Err(message) => {
+                assert!(message.lines().any(|line| line == token), "{row}");
+                let ending = if error == unsaved {
+                    "cjin: tool fault: store-not-ready; slower path: p"
+                } else {
+                    "cjin: tool fault: internal; slower path: the tests run by their own tool, without Jin"
+                };
+                assert_eq!(message.lines().last(), Some(ending), "{row}");
+            }
             Ok(report) if failed => assert_eq!(
                 report.refusal.as_deref().and_then(|s| s.lines().next()), Some(token), "{row}"
             ),
@@ -47,11 +55,15 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
     let store = "store not ready, results not kept: the store is locked";
     let fault = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
     let stopped = cjin_runner::told_to_stop("the save");
-    for error in [format!("4:{store}\n{fault}"), format!("4:{store}\n{stopped}\n{fault}")] {
+    for (error, stop_line) in [
+        (format!("4:{store}\n{fault}"), "cjin was told to stop: it ended 0 runs and launched nothing more; what finished is not kept."),
+        (format!("4:{store}\n{stopped}\n{fault}"), "cjin was told to stop: it ended 1 run and launched nothing more; what finished is not kept."),
+    ] {
         for json in [false, true] {
             let row = format!("{error} json={json}");
+            let stop = |ended, kept| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended, kept);
             let text = if json {
-                let report = problem_report(Report::default(), &error, true, false).unwrap();
+                let report = problem_report(Report::default(), &error, true, false, &stop).unwrap();
                 assert_eq!(report.exit, 4, "{row}");
                 let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
                 assert_eq!(value["exit"], 4, "{row}");
@@ -61,10 +73,18 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
                 }), "{row}");
                 report.text()
             } else {
-                problem_report(Report::default(), &error, false, false).err().expect("text mode must return an error")
+                problem_report(Report::default(), &error, false, false, &stop).err().expect("text mode must return an error")
             };
-            assert_eq!(text.lines().last(), Some(fault), "{row}\n{text}");
-            assert!(text.lines().any(|line| line == store || line == format!("cjin: {store}") || line == format!("refused: {store}")), "{row}\n{text}");
+            if json {
+                assert_eq!(text.lines().last(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{row}\n{text}");
+                assert!(text.lines().any(|line| line == format!("refused: {stop_line}")), "{row}\n{text}");
+                let unstopped = problem_report(Report::default(), &error, true, false, &|_, _| None).unwrap().text();
+                assert!(unstopped.lines().any(|line| line == "refused: store not ready, results not kept: the store is locked"), "{row}\n{unstopped}");
+            } else {
+                assert_eq!(text.lines().last(), Some("cjin: tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{row}\n{text}");
+                assert_eq!(text.lines().next(), Some(stop_line), "{row}\n{text}");
+            }
+            assert!(text.lines().any(|line| line == "store not ready, results not kept: the store is locked"), "{row}\n{text}");
             assert!(!text.lines().any(|line| line.contains("saved")), "{row}\n{text}");
         }
     }
@@ -73,21 +93,20 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
 #[test]
 fn a_default_base_line_comes_just_before_the_fault_line() {
     let fork = "no upstream: taken against the fork point from develop (f0rk01); give --base <rev> to take another";
-    let prefixed_fork = "cjin: no upstream: taken against the fork point from develop (f0rk01); give --base <rev> to take another";
     let fault = "tool fault: git; slower path: the same command once git answers";
     for (name, error, want) in [
         (
             "cause then fault",
             format!("4:git rev-parse HEAD: failed\n{fault}"),
-            vec!["cjin: git rev-parse HEAD: failed", fork, fault],
+            vec!["git rev-parse HEAD: failed", "no upstream: taken against the fork point from develop (f0rk01); give --base <rev> to take another", "cjin: tool fault: git; slower path: the same command once git answers"],
         ),
-        ("fault alone", format!("4:{fault}"), vec![prefixed_fork, fault]),
+        ("fault alone", format!("4:{fault}"), vec!["no upstream: taken against the fork point from develop (f0rk01); give --base <rev> to take another", "cjin: tool fault: git; slower path: the same command once git answers"]),
     ] {
         let report = Report { default_base: Some(fork.into()), ..Report::default() };
-        let Err(text) = problem_report(report, &error, false, true) else { panic!("{name}: text gave a report") };
+        let Err(text) = problem_report(report, &error, false, true, &|_, _| None) else { panic!("{name}: text gave a report") };
         assert_eq!(text.lines().collect::<Vec<_>>(), want, "{name}");
         let report = Report { default_base: Some(fork.into()), ..Report::default() };
-        let json: serde_json::Value = serde_json::from_str(&problem_report(report, &error, true, true).unwrap().json()).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&problem_report(report, &error, true, true, &|_, _| None).unwrap().json()).unwrap();
         assert_eq!(json["default_base"], fork, "{name}");
     }
 }
@@ -95,12 +114,11 @@ fn a_default_base_line_comes_just_before_the_fault_line() {
 #[test]
 fn a_read_only_refusal_from_core_exits_4_internal() {
     let refusal = cjin_store::ReadOnlyRefusal::new("save_inventory").to_string();
-    let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
     for error in [refusal.clone(), format!("4:{refusal}")] {
-        let Err(text) = problem_report(Report::default(), &error, false, true) else { panic!("{error}: text gave a report") };
-        assert_eq!(text.lines().last(), Some(internal), "{error}");
-        assert_eq!(text.lines().next(), Some(format!("cjin: {refusal}").as_str()), "{error}");
-        let report = problem_report(Report::default(), &error, true, true).unwrap();
+        let Err(text) = problem_report(Report::default(), &error, false, true, &|_, _| None) else { panic!("{error}: text gave a report") };
+        assert_eq!(text.lines().last(), Some("cjin: tool fault: internal; slower path: the tests run by their own tool, without Jin"), "{error}");
+        assert_eq!(text.lines().next(), Some("store opened read-only, write refused: save_inventory"), "{error}");
+        let report = problem_report(Report::default(), &error, true, true, &|_, _| None).unwrap();
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["exit"], 4, "{error}");
         assert_eq!(json["fault"]["reason"], "internal", "{error}");
@@ -117,10 +135,10 @@ fn text_exit_4_ends_on_the_first_fault_and_json_keeps_met_order() {
             "4:git rev-parse failed\ntool fault: git; slower path: The same command once git answers",
             false,
             [
-                "cjin: git rev-parse failed",
+                "git rev-parse failed",
                 "tool fault: git; slower path: The same command once git answers",
                 "cargo:crates/a: cargo test --list passed its deadline",
-                "tool fault: listing-timeout; slower path: A longer `[limits] build`",
+                "cjin: tool fault: listing-timeout; slower path: A longer `[limits] build`",
             ],
         ),
         (
@@ -136,7 +154,7 @@ fn text_exit_4_ends_on_the_first_fault_and_json_keeps_met_order() {
         ),
     ] {
         let report = Report { refusal: Some(refusal.to_owned()), ..Report::default() };
-        let result = problem_report(report, error, json, true);
+        let result = problem_report(report, error, json, true, &|_, _| None);
         if json {
             let report = result.unwrap_or_else(|message| panic!("{row}: expected report, got {message}"));
             assert_eq!(report.exit, 4, "{row}");
@@ -168,10 +186,10 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
             vec![
                 "finding: could not remove /tmp/h: Operation not permitted (os error 1)",
                 "finding: prune not done: store not ready",
-                "cjin: git rev-parse failed",
+                "git rev-parse failed",
                 "tool fault: git; slower path: retry git",
                 "listing failed",
-                "tool fault: listing-timeout; slower path: retry listing",
+                "cjin: tool fault: listing-timeout; slower path: retry listing",
             ],
         ),
         (
@@ -179,9 +197,9 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
             vec![
                 "finding: could not remove /tmp/h: Operation not permitted (os error 1)",
                 "finding: prune not done: store not ready",
-                "cjin: pytest was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
+                "pytest was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
                 "store not ready, results not kept: r",
-                "tool fault: store-not-ready; slower path: p",
+                "cjin: tool fault: store-not-ready; slower path: p",
             ],
         ),
         (
@@ -189,8 +207,8 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
             vec![
                 "finding: could not remove /tmp/h: Operation not permitted (os error 1)",
                 "finding: prune not done: store not ready",
-                "cjin: git merge-base HEAD @{upstream}: HEAD's upstream is origin/main, but git finds no merge-base with it. Fetch the history that joins them or give --base <revision>.",
-                "tool fault: git; slower path: the same command with --base <revision>",
+                "git merge-base HEAD @{upstream}: HEAD's upstream is origin/main, but git finds no merge-base with it. Fetch the history that joins them or give --base <revision>.",
+                "cjin: tool fault: git; slower path: the same command with --base <revision>",
             ],
         ),
         ("json findings", fault, Some(earlier), true, vec![]),
@@ -200,7 +218,7 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
             refusal: refusal.map(str::to_owned),
             ..Report::default()
         };
-        let result = problem_report(report, error, json, false);
+        let result = problem_report(report, error, json, false, &|_, _| None);
         if json {
             let report = result.unwrap_or_else(|message| panic!("{row}: expected report, got {message}"));
             assert_eq!(report.findings, findings, "{row}");
@@ -208,7 +226,7 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
             let text = result.err().unwrap_or_else(|| panic!("{row}: expected text error"));
             let lines: Vec<_> = text.lines().collect();
             assert_eq!(lines, expected, "{row}");
-            assert!(lines.last().is_some_and(|line| line.starts_with("tool fault:")), "{row}");
+            assert!(lines.last().is_some_and(|line| line.starts_with("cjin: tool fault:")), "{row}");
         }
     }
 }

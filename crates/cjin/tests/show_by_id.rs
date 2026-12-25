@@ -45,10 +45,10 @@ fn show_by_id_answers_each_kind_of_record() {
     assert!(!stderr.contains("tool fault"), "{stderr}");
     let (_, unknown) = show(&["nope"], 4);
     assert!(unknown.contains("nope"));
-    assert_eq!(unknown.lines().last(), Some("tool fault: usage; slower path: cjin show --help"));
+    assert_eq!(unknown.lines().last(), Some("cjin: tool fault: usage; slower path: cjin show --help"));
     show(&[], 0);
     sql("UPDATE _storagekit_migrations SET version = version + 1 WHERE kit_id = 'ccjin'", &[]);
-    assert!(show(&["r1"], 4).1.lines().last().unwrap().starts_with("tool fault: store-not-ready;"));
+    assert!(show(&["r1"], 4).1.lines().last().unwrap().starts_with("cjin: tool fault: store-not-ready;"));
 }
 
 #[test]
@@ -68,6 +68,6 @@ fn show_rejects_a_second_word() {
         let stderr = String::from_utf8(output.stderr).unwrap();
         assert_eq!(output.status.code(), Some(4), "{args:?}: {stderr}");
         assert!(stderr.contains(cause), "{args:?}: {stderr}");
-        assert_eq!(stderr.lines().last(), Some("tool fault: usage; slower path: cjin show --help"), "{args:?}: {stderr}");
+        assert_eq!(stderr.lines().last(), Some("cjin: tool fault: usage; slower path: cjin show --help"), "{args:?}: {stderr}");
     }
 }

@@ -58,7 +58,7 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
             let stderr = String::from_utf8_lossy(&out.stderr);
             let tail = stderr.lines().rfind(|line| !line.trim().is_empty()).unwrap_or("");
             assert_eq!(out.status.code(), Some(4), "{case}: stderr tail: {tail}");
-            assert!(tail.starts_with("tool fault: no-ting; slower path: "), "{case}: stderr tail: {tail}");
+            assert!(tail.starts_with("cjin: tool fault: no-ting; slower path: "), "{case}: stderr tail: {tail}");
             assert_eq!(std::fs::read(top.join("jin.toml")).unwrap(), before, "{case}: jin.toml changed");
         });
         if result.is_err() {
