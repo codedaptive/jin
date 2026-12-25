@@ -91,14 +91,8 @@ pub struct Registrations {
     pub latest_key: HashMap<String, Newest>,
     pub duration_ms: HashMap<String, i64>,
 }
-#[derive(Clone)]
-pub struct StoredInventory {
-    pub key: String,
-    pub rows: Vec<Row>,
-    pub tests: Vec<String>,
-    pub ignored: Vec<String>,
-    pub needs_features: Option<BTreeMap<String, String>>,
-}
+mod stored_inventory;
+pub use stored_inventory::StoredInventory;
 mod invocation;
 pub use invocation::Invocation;
 pub struct SavedRun<'a> {
@@ -133,34 +127,11 @@ pub const REPEATED_FAULT: &str = "repeated fault";
 pub const KEPT_CALLS: usize = 20;
 pub type Faults = BTreeMap<String, String>;
 pub type PendingTests = BTreeMap<String, (String, Vec<Row>)>;
-pub enum Finding<'a> {
-    Feedback { kind: &'a str, tests: &'a [String], message: String },
-    Event { kind: &'a str, test: &'a str, files: Vec<String>, message: String },
-}
-pub trait History {
-    fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String>;
-    fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String>;
-    fn clear_pending(&self, tests: &[&str]) -> Result<(), String>;
-    fn update_faults(&self, completed: &[&str], faults: &Faults) -> Result<Faults, String>;
-    fn save_findings(&self, findings: &[Finding]) -> Result<(), String>;
-    fn save_feedback(&self, kind: &str, tests: &[String], message: &str) -> Result<(), String> {
-        self.save_findings(&[Finding::Feedback { kind, tests, message: message.into() }])
-    }
-    fn save_finding(&self, kind: &str, test: &str, files: &[String], message: &str) -> Result<(), String> {
-        self.save_findings(&[Finding::Event { kind, test, files: files.to_vec(), message: message.into() }])
-    }
-    fn save_invocation(&self, call: &Invocation) -> Result<(), String>;
-    fn findings(&self) -> Result<Vec<(String, String)>, String>;
-    fn start_call(&self, start: &CallStart) -> Result<(), String>;
-    fn close_call(&self, holder: Option<&Holder>) -> Result<(), String>;
-    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String>;
-    fn prune(&self, _prune: &Prune) -> Result<(), String> { Ok(()) }
-    fn prune_all(&self, prune: &Prune) -> Result<Pruned, String>;
-    fn read_budget_passed(&self) -> bool { false }
-    fn read_window(&self, _total: std::time::Duration) -> bool { false }
-    fn prune_after_stop(&self, prune: &Prune) -> Result<(), String>;
-    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { Ok(Vec::new()) }
-}
+mod finding;
+mod history;
+pub use {finding::Finding, history::History};
+mod calls;
+pub use calls::{call_order, next_call, proving, CallWrite};
 pub trait BuildReads {
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String>;
     fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;
