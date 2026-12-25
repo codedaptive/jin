@@ -5,7 +5,7 @@ pub use ancestors::Ancestors;
 pub use headed::Headed;
 
 use before_read::before_read;
-use cjin_repo::{FileStates, Files, LiveSet, Repository};
+use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -15,6 +15,13 @@ impl Repository for Fake {
     fn head(&self, _: &Path) -> Result<Option<String>, String> {
         before_read()?;
         Ok(None)
+    }
+
+    fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer {
+        match before_read() {
+            Ok(()) => CommitAnswer::NoCommit,
+            Err(e) => CommitAnswer::Fault(e),
+        }
     }
 
     fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> {
