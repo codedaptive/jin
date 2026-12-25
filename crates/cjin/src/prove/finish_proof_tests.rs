@@ -2,17 +2,24 @@
 use crate::context::unresolved_tests::unresolved;
 use crate::prove::{bound::Bound, ProveArgs};
 use crate::store_call::StoreCall;
+use cjin_cases::{ToolFault, STORE_NOT_READY};
 use cjin_procedure::Proved;
-use cjin_report::Report;
+use cjin_report::{Report, StopKind};
 use cjin_store::{Faults, History};
 use std::time::Instant;
 use store_memory::Memory;
+
+const CORE: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
 
 #[test]
 fn finish_proof() {
     let temp = tempfile::tempdir().unwrap();
     let args = ProveArgs { plan: true, ..Default::default() };
-    for (case, build_stop, exit) in [("a build failure stop", true, 1), ("no stop", false, 5)] {
+    let told = "cjin was told to stop: it ended 1 run and launched nothing more. What finished is saved.";
+    for (case, build_stop, exit, findings, stop_line) in [
+        ("a build failure stop", true, 1, vec![told], None),
+        ("no stop", false, 5, vec![], Some(told)),
+    ] {
         let bound = Bound::new(None, Instant::now()).with_stop(|| true);
         let mut report = Report::default();
         let proved = Proved { launched: 1, stopped: 1, ..Default::default() };
@@ -22,11 +29,8 @@ fn finish_proof() {
         );
         assert!(!saved, "{case}");
         assert_eq!(report.exit, exit, "{case}");
-        assert_eq!(
-            report.findings,
-            ["cjin was told to stop: it ended 1 run and launched nothing more; what finished is saved."],
-            "{case}"
-        );
+        assert_eq!(report.findings, findings, "{case}");
+        assert_eq!(report.stop_line.as_deref(), stop_line, "{case}");
     }
 }
 
@@ -48,4 +52,56 @@ fn a_build_stop_names_a_repeated_fault_once() {
     assert_eq!(report.exit, 1);
     assert_eq!(report.findings, [repeated]);
     assert_eq!(db.findings().unwrap(), [("repeated fault".to_string(), repeated.to_string())]);
+}
+
+#[test]
+fn a_store_not_ready_fault_with_no_kept_stop_is_not_saved_again() {
+    let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
+    let ctx = unresolved(std::path::Path::new("/no-such-state/jin"));
+    let not_ready = || vec![ToolFault::new(STORE_NOT_READY, "The same command once the store is ready; if it stays slow, cjin prune first")];
+    for (row, faults, stop_kept, cause, saved) in [
+        ("store not ready, no stop", not_ready(), None, None, false),
+        ("store not ready, stop kept", not_ready(), Some(true), None, true),
+        ("no fault, stop not kept", vec![], Some(false), None, false),
+        ("no fault, no stop", vec![], None, None, true),
+        ("a cause", vec![], None, Some("store not ready, nothing run: r"), false),
+    ] {
+        let bound = Bound::new(None, Instant::now()).with_stop(|| false);
+        let db = Memory::default();
+        let mut report = Report { faults, stop_kept, ..Report::default() };
+        let proof = (Proved::default(), cause.map(str::to_owned), None, false);
+        let result = super::finish_proof(&args, &bound, &mut report, &ctx, &db, &StoreCall::new(), proof);
+        assert_eq!(result, saved, "{row}");
+    }
+}
+
+#[test]
+fn the_ending_says_whether_what_finished_is_kept_once_something_launched() {
+    const STOPPED: fn() -> bool = || true;
+    const RUNNING: fn() -> bool = || false;
+    let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
+    let ctx = unresolved(std::path::Path::new("/no-such-state/jin"));
+    let saved_line = "Jin was told to stop; 1 run ended. Run the same command again to do the work. What finished is saved.";
+    let unkept_line = "Jin was told to stop; 1 run ended. Run the same command again to do the work. What finished is not kept.";
+    let busy = "store not ready, results not kept: busy";
+    for (row, stop_line, stop_kept, cause, signal, launched, saved, line_after, kept_after, findings) in [
+        ("core's told ending, saved", Some(CORE), None, None, RUNNING, 1, true, Some(saved_line), Some(true), vec![]),
+        ("core marked it not kept", Some(CORE), Some(false), None, RUNNING, 1, false, Some(unkept_line), Some(false), vec![]),
+        ("a store cause", Some(CORE), None, Some(busy), RUNNING, 1, false, Some(unkept_line), Some(false), vec![busy]),
+        ("nothing launched", Some(CORE), None, None, RUNNING, 0, true, Some(CORE), None, vec![]),
+        ("cli's told line, saved", None, None, None, STOPPED, 1, true,
+            Some("cjin was told to stop: it ended 1 run and launched nothing more. What finished is saved."), Some(true), vec![]),
+    ] {
+        let bound = Bound::new(None, Instant::now()).with_stop(signal);
+        let db = Memory::default();
+        let mut report = Report {
+            stop_line: stop_line.map(str::to_owned), stop_kind: stop_line.map(|_| StopKind::Told), stop_kept, ..Report::default()
+        };
+        let proof = (Proved { launched, stopped: launched, ..Proved::default() }, cause.map(str::to_owned), None, false);
+        let result = super::finish_proof(&args, &bound, &mut report, &ctx, &db, &StoreCall::new(), proof);
+        assert_eq!(result, saved, "{row}");
+        assert_eq!(report.stop_line.as_deref(), line_after, "{row}");
+        assert_eq!(report.stop_kept, kept_after, "{row}");
+        assert_eq!(report.findings, findings, "{row}");
+    }
 }

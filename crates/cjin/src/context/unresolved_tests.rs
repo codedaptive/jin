@@ -13,6 +13,7 @@ pub(crate) fn unresolved(state: &Path) -> Context {
             top, cjin_tree::CommitTree::from_paths(tracked.iter()), &tracked,
         )),
         tracked,
+        left_out: BTreeSet::new(),
         state_folder: state.into(),
         name: "test".into(),
         state: state.join("test"),

@@ -32,7 +32,7 @@ fn a_database_jin_cannot_open_stops_prove_before_launch() {
     fs::write(&ting, r##"#!/bin/sh
 case "$1" in
   --version) echo '1.0.1 (fixture)' ;;
-  status) echo '{"initialized":true,"version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
+  status) echo '{"initialized":true,"projectPath":"'"$3"'","version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
   tests) echo '{"tests":[{"path":"z/test_a.py","level":"zut"}]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":["z/test_a.py"],"testLevels":{"z/test_a.py":"zut"},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;

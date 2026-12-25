@@ -23,7 +23,7 @@ impl Fixture {
         std::fs::write(&ting, r##"#!/bin/sh
 case "$1" in
   --version) echo '1.0.1 (fixture)' ;;
-  status) echo '{"initialized":true,"version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
+  status) echo '{"initialized":true,"projectPath":"'"$3"'","version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
   tests) echo '{"tests":[{"path":"z/test_slow.py","level":"zut"}]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":["z/test_slow.py"],"testLevels":{"z/test_slow.py":"zut"},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;
@@ -146,9 +146,11 @@ fn a_stop_signal_ends_the_run_and_exits_5() {
             assert_eq!(out.status.code(), Some(5), "{name}: {out:?}");
             assert!(!running, "{name}: pytest was still alive after cjin exited: {out:?}");
             let message = format!("{}\n{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
-            assert_eq!(message.matches("cjin was told to stop: it ended").count(), 1, "{name}: {out:?}");
-            let line = message.lines().find(|line| line.contains("cjin was told to stop: it ended")).unwrap();
-            assert!(line.chars().any(|ch| ch.is_ascii_digit()), "{name}: {line}");
+            let told: Vec<&str> = message.lines().filter(|line| {
+                line.contains("cjin was told to stop: it ended") || line.strip_prefix("finding: ").unwrap_or(*line).starts_with("Jin was told to stop; ")
+            }).collect();
+            assert_eq!(told.len(), 1, "{name}: {out:?}");
+            assert!(told[0].chars().any(|ch| ch.is_ascii_digit()), "{name}: {}", told[0]);
             assert!(!message.contains("cannot be used"), "{name}: {out:?}");
             let plan = fixture.command().arg("--plan").output().unwrap();
             assert!(plan.status.success() && plan_selects_slow_test(&plan), "{name}: {plan:?}");

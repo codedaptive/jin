@@ -23,13 +23,14 @@ impl<'a> Runners<'a> {
         plan: bool,
     ) -> Self {
         let execution = execution(ctx, rows, events);
-        let swift = Swift::new(execution, ting);
+        let swift = Swift::new(execution, ting).with_left_out(&ctx.left_out);
         let swift = if plan { swift.planning() } else { swift };
         let cargo = Cargo::new(execution).with_build_reads(reads);
         let cargo = match ting {
             Some(ting) => cargo.with_ting(ting),
             None => cargo,
         };
+        let cargo = cargo.with_left_out(&ctx.left_out);
         let cargo = if plan { cargo.read_only() } else { cargo };
         Self { cargo, python: Pytest(execution), swift }
     }
@@ -37,7 +38,8 @@ impl<'a> Runners<'a> {
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         let execution = execution(ctx, &ctx.evaluator, events);
-        Self { cargo: Cargo::new(execution).listing_only().with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, Some(ting)) }
+        let cargo = Cargo::new(execution).listing_only().with_ting(ting).with_left_out(&ctx.left_out);
+        Self { cargo, python: Pytest(execution), swift: Swift::new(execution, Some(ting)).with_left_out(&ctx.left_out) }
     }
 }
 

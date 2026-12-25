@@ -6,6 +6,20 @@ use cjin_store::{BuildReads, ReadOnlyRefusal, SetAside, Unusable};
 use std::sync::mpsc;
 
 #[test]
+fn stop_keeps_the_recorded_refusal_before_it() {
+    let call = StoreCall::saying(|_| panic!());
+    let result = super::run_with(Ok(Memory::default()), ReadOnly, &call, &mut |_| {
+        call.refuse(&ReadOnlyRefusal::new("save_inventory").to_string()).unwrap();
+        Err::<(), _>("1:Ting not ready, nothing run: index stale".into())
+    });
+    assert_eq!(result.unwrap_err(), concat!(
+        "1:a write reached a store Jin opened read-only and the store refused it (save_inventory).\n",
+        "tool fault: internal; slower path: the tests run by their own tool, without Jin\n",
+        "Ting not ready, nothing run: index stale",
+    ));
+}
+
+#[test]
 fn run_with() {
     let db = Memory::default();
     db.learn_program("test", "saved").unwrap();

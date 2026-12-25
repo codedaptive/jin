@@ -8,6 +8,7 @@ mod bound;
 mod bound_cut;
 #[cfg(test)]
 mod bound_tests;
+mod bound_told;
 #[cfg(test)]
 mod bound_with_stop;
 mod carry;
@@ -18,7 +19,6 @@ mod default_base;
 mod feedback_of;
 mod finish;
 mod finish_proof;
-mod kept;
 mod prove;
 mod prove_args;
 #[cfg(test)]

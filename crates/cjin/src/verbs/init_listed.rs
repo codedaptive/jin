@@ -86,7 +86,7 @@ fn remember(
     if kept.is_empty() {
         return Ok(());
     }
-    let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(crate::git_fault::git_fault)?;
+    let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
         let head = || crate::head_commit::head_commit(&ctx.repo.top);
         let (result, unclosed) = with_call(db, Some(CallKind::Init), &ctx.repo.top, head, |db| {

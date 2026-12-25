@@ -1,8 +1,8 @@
 use crate::internal_path::INTERNAL_PATH;
 
 pub(crate) fn refusal_fault(report: &mut cjin_report::Report) {
-    if report.exit == 3 {
-        report.exit = 4;
+    if !report.faults.is_empty() {
+        return;
     }
     let Some(message) = report.refusal.as_mut() else {
         return;
