@@ -28,11 +28,6 @@ pub(super) fn start(pid: u32, started_ms: i64, folder: &str) -> CallStart {
 }
 
 #[allow(dead_code)]
-pub(super) fn both_handles(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dyn Fn())) {
-    both_handles_inspected(|open, age, _| check(open, age));
-}
-
-#[allow(dead_code)]
 pub(super) fn both_handles_inspected(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dyn Fn(), Option<&Connection>)) {
     let memory = Memory::default();
     check(&|| Box::new(memory.reopen()), &|| memory.pass_time(std::time::Duration::from_secs(3601)), None);

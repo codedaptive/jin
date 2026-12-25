@@ -71,7 +71,11 @@ fn prune_all_keeps_newest_error_without_registration() {
 
 #[test]
 fn prune_all_keeps_newest_keyless_error() {
-    for (case, forget_keyed) in [("readable results remain", false), ("no readable results remain", true)] {
+    for (case, forget_keyed, unreadable_time, expected_rows) in [
+        ("readable results remain", false, false, 1),
+        ("no readable results remain", true, false, 1),
+        ("keyless result has unreadable time and hides nothing", true, true, 0),
+    ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -86,10 +90,15 @@ fn prune_all_keeps_newest_keyless_error() {
         if forget_keyed {
             assert_eq!(db.forget_test("a", &["a".into(), "b".into()], None).unwrap(), 2, "{case}");
         }
-        assert_eq!(sql.execute("UPDATE observations SET key=X'ff' WHERE id=?1", [&ids[2]]).unwrap(), 1, "{case}");
+        let damage = if unreadable_time {
+            "UPDATE observations SET key=X'ff', time='never' WHERE id=?1"
+        } else {
+            "UPDATE observations SET key=X'ff' WHERE id=?1"
+        };
+        assert_eq!(sql.execute(damage, [&ids[2]]).unwrap(), 1, "{case}");
         support::assert_observation_rows(Some(&sql), &ids[2], 1);
         db.prune_all(&prune()).unwrap();
-        support::assert_observation_rows(Some(&sql), &ids[2], 1);
+        support::assert_observation_rows(Some(&sql), &ids[2], expected_rows);
         if forget_keyed {
             for id in &ids[..2] { support::assert_observation_rows(Some(&sql), id, 0); }
         } else {
