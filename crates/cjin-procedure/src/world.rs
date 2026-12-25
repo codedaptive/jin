@@ -1,5 +1,5 @@
 //! The interfaces the procedure works over.
-use cjin_cases::{JinConfig, TestCase};
+use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_repo::Repository;
 use cjin_rows::RowSource;
 use cjin_runner::Runner;
@@ -10,8 +10,8 @@ use std::path::Path;
 use std::time::Duration;
 
 pub trait Runners: Sync {
-    fn versions(&self, _kind: &str) -> Vec<(String, String)> {
-        Vec::new()
+    fn versions(&self, runner: &RunnerConfig, root: &str) -> Option<Vec<(String, String)>> {
+        self.runner(&runner.kind).tool_versions(runner, Path::new(root))
     }
     fn runner(&self, kind: &str) -> &dyn Runner;
     fn prebuild(&self, _roots: &[String]) {}

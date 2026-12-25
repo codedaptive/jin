@@ -48,6 +48,7 @@ impl Runners for ListingPending {
 }
 
 impl Runner for ListingPending {
+    fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
         Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests: vec![] })
     }

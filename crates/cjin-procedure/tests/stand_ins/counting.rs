@@ -89,9 +89,11 @@ impl Observations for Counting<'_> {
     read!(output_for(id: &str) -> Option<String>);
     read!(observation_of(id: &str) -> Option<StoredObservation>);
     record!(save_runs(runs: &[SavedRun]) -> Vec<String>);
-    record!(save_runs_made_with(runs: &[SavedRun], runner: &str, tools: &[(String, String)]) -> Vec<String>);
+    record!(save_runs_made_with(runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)]) -> Vec<String>);
     record!(save_run(run: &SavedRun) -> String);
-    record!(save_runs_replacing(runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Vec<String>);
+    record!(save_runs_replacing(
+        runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String]
+    ) -> Vec<String>);
     record!(forget_test(test: &str, keys: &[String], because: Option<&str>) -> usize);
     record!(forget_passes(tests: &[(String, Vec<String>)]) -> usize);
 }
@@ -117,6 +119,12 @@ impl Inventories for Counting<'_> {
 }
 
 impl History for Counting<'_> {
+    fn read_budget_passed(&self) -> bool {
+        self.memory.read_budget_passed()
+    }
+    fn read_window(&self, total: std::time::Duration) -> bool {
+        self.memory.read_window(total)
+    }
     read!(pending_of(tests: &[String]) -> PendingTests);
     read!(findings() -> Vec<(String, String)>);
     read!(unclosed_calls() -> Vec<OpenCall>);

@@ -672,6 +672,10 @@ impl Runner for Fakes<'_> {
         self.chains.get(&case.id).cloned().unwrap_or(Chain::NoChain)
     }
 
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> {
+        None
+    }
+
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
         assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
         self.placement_error.clone()
