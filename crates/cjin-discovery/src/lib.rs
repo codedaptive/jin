@@ -96,7 +96,7 @@ pub fn discover_picked<'a>(
                         Some(Ok(found)) => found,
                         Some(Err(error)) => {
                             tests.extend(refused.refuse_listing(error, runner, root, select(&runner.kind),
-                                db, current, picked, &mut held)?.into_iter().flatten());
+                                db, current, picked, &mut held)?);
                             continue;
                         }
                     };

@@ -45,13 +45,10 @@ fn refuse_listing_rows() {
             error, &config, "a", &runner, &db,
             &|_| if gone { ABSENT.into() } else { "1".into() }, &|test| gone && test == "py:t", &mut Vec::new(),
         );
-        let returned = match result {
-            Ok(tests) => tests,
-            Err(error) => {
-                failures.push(format!("{name}: returned error {error}"));
-                continue;
-            }
-        };
+        if let Err(error) = result {
+            failures.push(format!("{name}: returned error {error}"));
+            continue;
+        }
         let message = format!("py:a: {bounded}");
         let whole = format!("py:a: {diagnosis}");
         let checks = match name {
@@ -75,9 +72,6 @@ fn refuse_listing_rows() {
             )))],
             _ => unreachable!(),
         };
-        if returned.is_none() {
-            failures.push(format!("{name}: walk stopped unexpectedly"));
-        }
         for (field, passed) in checks {
             if !passed {
                 failures.push(format!("{name}: {field} did not match; refused={refused:?}"));
