@@ -33,12 +33,12 @@ fn removes_only_expired_results_and_unused_codes() {
         ("newest failure, older version", normal, vec![newest_fail], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
         ("newest error, older version", normal, vec![newest_error], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
         ("newest dispute, older version", normal, vec![newest_pass, newest_fail], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
-        ("newest unreadable failure, older version", normal, vec![newest_pass, newest_unreadable], vec![], vec![], vec![], vec!["a", "b", "c"], vec![]),
+        ("newest unreadable failure, older version", normal, vec![newest_pass, newest_unreadable], vec![], vec![], vec!["np"], vec!["a", "b", "c"], vec![]),
         ("newest forgotten failure, older version", normal, vec![newest_forgotten], vec![], vec![], vec!["nfx"], vec!["a", "b", "c", "f"], vec![]),
         ("newer skip over older failure", normal, vec![fail, ("sk", "f", "skipped", false, None)], vec![], vec![], vec![], vec!["b", "c"], vec![]),
         ("unreadable skip is not a result", normal, vec![("usk", "f", "skipped", false, Some((("cargo", "b"), 1)))], vec![], vec![], vec!["usk"], vec!["a", "b", "c", "f"], vec![]),
         ("forgotten newest over older failure", normal, vec![fail, newest_forgotten, ("sk", "f", "skipped", false, None)], vec![], vec![], vec!["nfx"], vec!["b", "c"], vec![]),
-        ("forgotten on recent code", normal, vec![("xf", "f", "error", true, None)], vec![], vec![], vec!["xf"], vec!["a", "b", "c", "d"], vec![]),
+        ("forgotten on recent code", normal, vec![("xf", "f", "error", true, None)], vec![], vec![], vec!["xf"], vec!["a", "b", "c", "f"], vec![]),
         ("mixed versions", normal, vec![old, newest], vec![], vec![], vec!["o"], vec!["a", "b", "c", "d"], vec![]),
         ("older only does not count", normal, vec![old, pass], vec![], vec![], vec!["o", "p"], vec!["a", "b", "c", "f"], vec![]),
         ("runner absent", normal, vec![absent], vec![], vec![], vec![], vec!["a", "b", "c", "d"], vec![]),
@@ -81,7 +81,7 @@ fn removes_only_expired_results_and_unused_codes() {
         let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times.map(RecordTime::At)).collect();
         let results: Vec<_> = rows.into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome, forgotten, made), time)| StoredResult {
             id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
-            made: made.map(|((runner, root), first)| ((runner.into(), root.into()), first)), time,
+            made: made.map(|((runner, root), first)| ((runner.into(), root.into()), first)), time, unread: None,
         }).collect();
         let answer = to_remove(&codes, &results, &current, &set(held), &set(live), &set(open), |id| {
             Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
@@ -95,12 +95,52 @@ fn removes_only_expired_results_and_unused_codes() {
 }
 
 #[test]
+fn ranking_and_unreadable_retention() {
+    let row = |id: &str, key: &str, outcome: &str, forgotten, time, unread: Option<&str>| StoredResult {
+        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten, made: None,
+        time: RecordTime::At(time), unread: unread.map(String::from),
+    };
+    for (case, codes, rows, live, target, removed) in [
+        ("newest error without registration", vec![("a", 1), ("b", 2), ("c", 3)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("orphan", "orphan", "error", false, 4, None)], vec![], "orphan", false),
+        ("cleared newest error leaves older failure", vec![("a", 4), ("b", 1), ("c", 2), ("d", 5)],
+            vec![StoredResult { made: Some((("cargo".into(), "root".into()), 1)), ..row("fail", "a", "fail", false, 4, None) },
+                 row("b", "b", "pass", false, 1, None), row("c", "c", "pass", false, 2, None),
+                 row("cleared", "d", "error", true, 5, None)], vec![], "fail", false),
+        ("cleared result cannot rank its code", vec![("a", 5), ("b", 2), ("c", 3)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("cleared", "a", "error", true, 5, None)], vec![], "a", true),
+        ("keyless newer than kept result", vec![("a", 1), ("b", 2), ("c", 3)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("unread", "", "pass", false, 4, Some("unreadable key"))], vec!["a"], "unread", false),
+        ("keyless older than kept results", vec![("a", 1), ("b", 2), ("c", 3)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("unread", "", "pass", false, 0, Some("unreadable key"))], vec![], "unread", true),
+        ("unreadable outcome with live result", vec![("a", 4), ("b", 5), ("c", 6)],
+            vec![row("a", "a", "fail", false, 1, None), row("unread", "a", "bogus", false, 4, Some("unknown outcome")),
+                 row("b", "b", "pass", false, 5, None), row("c", "c", "pass", false, 6, None)], vec!["a"], "unread", false),
+        ("unreadable outcome without kept result", vec![("a", 4), ("b", 5), ("c", 6)],
+            vec![row("a", "a", "fail", false, 1, None), row("unread", "a", "bogus", false, 4, Some("unknown outcome")),
+                 row("b", "b", "pass", false, 5, None), row("c", "c", "pass", false, 6, None)], vec![], "unread", true),
+    ] {
+        let codes = codes.into_iter().map(|(key, time)| (key.into(), RecordTime::At(time))).collect::<Vec<_>>();
+        let live = live.into_iter().map(String::from).collect();
+        let current = BTreeMap::from([(("cargo".into(), "root".into()), 2)]);
+        let answer = to_remove(&codes, &rows, &current, &BTreeSet::new(), &live, &BTreeSet::new(), |_| {
+            Ok::<_, std::convert::Infallible>(Ok(None))
+        }).unwrap();
+        assert_eq!(answer.0.contains(target), removed, "{case}");
+    }
+}
+
+#[test]
 fn skip_only_codes_keep_the_two_newest() {
     let codes: Vec<_> = ["a", "b", "c"].map(String::from)
         .into_iter().zip((1..=3).map(RecordTime::At)).collect();
     let results: Vec<_> = [("s1", "a"), ("s2", "b"), ("s3", "c")]
         .into_iter().zip((1..).map(RecordTime::At)).map(|((id, key), time)| StoredResult {
-            id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time,
+            id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time, unread: None,
         }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
@@ -116,7 +156,7 @@ fn skip_retention_keeps_two_results_and_discards_the_oldest_skip() {
         ("s0", "a", "skipped"), ("r1", "b", "pass"), ("r2", "c", "pass"),
         ("r3", "d", "pass"), ("s1", "e", "skipped"),
     ].into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome), time)| StoredResult {
-        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
+        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time, unread: None,
     }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))

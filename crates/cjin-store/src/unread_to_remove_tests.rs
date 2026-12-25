@@ -1,0 +1,26 @@
+// codechi:test zut
+use super::*;
+use crate::RecordTime::{self, At, Unreadable};
+
+#[test]
+fn an_unread_record_stays_only_while_it_hides_a_kept_result() {
+    let row = |id: &str, key: &str, forgotten, time: RecordTime, unread: bool| StoredResult {
+        id: id.into(), key: key.into(), outcome: "pass".into(), forgotten, made: None, time,
+        unread: unread.then(|| "its outcome cannot be read".into()),
+    };
+    for (case, rows, expected) in [
+        ("keyless, equal time", vec![row("k", "a", false, At(3), false), row("u", "", false, At(3), true)], vec![]),
+        ("keyless, every kept result newer", vec![row("k", "a", false, At(4), false), row("u", "", false, At(3), true)], vec!["u"]),
+        ("same code", vec![row("k", "a", false, At(1), false), row("u", "a", false, At(3), true)], vec![]),
+        ("another code", vec![row("k", "a", false, At(1), false), row("u", "b", false, At(3), true)], vec!["u"]),
+        ("older of two on one code", vec![row("k", "a", false, At(1), false), row("u", "a", false, At(3), true), row("v", "a", false, At(5), true)], vec!["u"]),
+        ("unreadable time", vec![row("k", "a", false, At(i64::MAX), false), row("u", "", false, Unreadable, true)], vec![]),
+        ("cleared unread record", vec![row("k", "a", false, At(1), false), row("u", "a", true, At(3), true)], vec!["u"]),
+        ("only a cleared result", vec![row("k", "a", true, At(1), false), row("u", "a", false, At(3), true)], vec!["u"]),
+        ("only a removed result", vec![row("gone", "a", false, At(1), false), row("u", "a", false, At(3), true)], vec!["u"]),
+        ("standing", vec![row("held", "b", false, At(3), true)], vec![]),
+    ] {
+        let answer = unread_to_remove(&rows, &BTreeSet::from(["gone".into()]), |r| r.id == "held");
+        assert_eq!(answer, expected.into_iter().map(String::from).collect::<BTreeSet<_>>(), "{case}");
+    }
+}

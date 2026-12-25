@@ -15,7 +15,7 @@ fn unreadable_times_fill_the_newest_slots_and_readable_codes_below_are_judged() 
         }
         let results: Vec<_> = codes.iter().zip(1..).map(|((key, _), n)| StoredResult {
             id: format!("id-{key}"), key: key.clone(), outcome: "pass".into(), forgotten: false, made: None,
-            time: RecordTime::At(n),
+            time: RecordTime::At(n), unread: None,
         }).collect();
         let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
             Ok::<_, std::convert::Infallible>(Ok(None))
