@@ -11,6 +11,7 @@ mod holders_ask_ting_nothing;
 mod in_checkout;
 mod k12;
 mod k13;
+mod list_fails;
 mod listing_fails;
 mod planning;
 mod rebuild;
