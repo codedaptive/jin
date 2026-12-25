@@ -2386,7 +2386,12 @@ build script under it, never by a test or doc test program it runs: that is the 
 A doc test run is `cargo test --doc` itself, so a write during it is the run's, judged against the lock as Jin
 recorded it before that run.
 Jin tells the writer from its trace, or, for a `cargo` call it runs untraced while no code under test runs (such as
-`cargo metadata`), by time: a write dated within that call is the call's.
+`cargo metadata`), by time: a write dated within that call is the call's. No code under test means none of any Jin call
+using the same state folder, this one or another running at once (rule 12.1): a test of another call that is running
+at either end of the untraced call, or starts and ends within it, makes a write within it a change. A test whose call
+has ended, killed included, is not running. In a traced window, a write that no trace names `cargo`, `rustc` or a
+build script for is one Jin cannot tell the writer of, so it is a change. A call that runs no test (`--plan`,
+`proven`) has no test to show.
 Why: Jin waits for each of its own calls to end, so it knows when each wrote the lock, and the margin is only for a
 write whose time Jin can read from a stamp alone. [answer]
 
