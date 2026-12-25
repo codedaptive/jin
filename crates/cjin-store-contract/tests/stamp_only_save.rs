@@ -11,12 +11,13 @@ use support::start;
 #[test]
 fn a_stamp_only_save_opens_no_call_record() {
     let mut failed = Vec::new();
-    let cases: [(&str, fn(&dyn Store, &[Row])); 3] = [
-        ("same pending", |store, rows| store.save_pending("a", "waiting", rows).unwrap()),
-        ("same feedback", |store, _| store.save_feedback("slow", &["t".into()], "msg").unwrap()),
-        ("same build reads", |store, rows| store.save_build_reads("unit", "artifact", rows).unwrap()),
+    let cases: [(&str, fn(&dyn Store, &[Row]), usize); 4] = [
+        ("same pending", |store, rows| store.save_pending("a", "waiting", rows).unwrap(), 0),
+        ("same feedback", |store, _| store.save_feedback("slow", &["t".into()], "msg").unwrap(), 0),
+        ("same build reads", |store, rows| store.save_build_reads("unit", "artifact", rows).unwrap(), 0),
+        ("same inventory", |store, rows| store.save_inventory_needing("src", "key", rows, &["t".into()], &[], None).unwrap(), 1),
     ];
-    for (case, save) in cases {
+    for (case, save, expected) in cases {
         for backend in ["memory", "database"] {
             let result = std::panic::catch_unwind(|| {
                 let dir = tempfile::tempdir().unwrap();
@@ -27,12 +28,12 @@ fn a_stamp_only_save_opens_no_call_record() {
                 save(store, &rows);
                 if backend == "database" {
                     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-                    sql.execute_batch("UPDATE findings SET time=1; UPDATE crate_builds SET time='2000-01-01T00:00:00Z';").unwrap();
+                    sql.execute_batch("UPDATE findings SET time=1; UPDATE crate_builds SET time='2000-01-01T00:00:00Z'; UPDATE inventory SET time=1;").unwrap();
                 }
                 assert!(store.unclosed_calls().unwrap().is_empty(), "{case} {backend}: before start");
                 store.start_call(&start(7, 70, "/work/first")).unwrap();
                 save(store, &rows);
-                assert_eq!(store.unclosed_calls().unwrap().len(), 0, "{case} {backend}");
+                assert_eq!(store.unclosed_calls().unwrap().len(), expected, "{case} {backend}");
             });
             if result.is_err() { failed.push(format!("{case}: {backend}")); }
         }
@@ -63,6 +64,7 @@ fn a_stamp_only_save_keeps_the_stored_stamp() {
             assert_eq!(sql.execute("UPDATE findings SET time=1", []).unwrap(), 2);
             assert_eq!(sql.execute("UPDATE inventory SET time=1", []).unwrap(), 1);
             assert_eq!(sql.execute("UPDATE crate_builds SET time='2000-01-01T00:00:00Z'", []).unwrap(), 1);
+            assert_eq!(sql.execute("INSERT INTO inventory_rows (source, key, kind, name, hash) VALUES ('src', 'key', 'wt', 'old', 'h')", []).unwrap(), 1);
             let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
             match case {
                 "pending" => store.save_pending("a", "waiting", &rows).unwrap(),
@@ -73,6 +75,8 @@ fn a_stamp_only_save_keeps_the_stored_stamp() {
                 _ => unreachable!(),
             }
             let stamp: String = sql.query_row(query, [], |row| row.get(0)).unwrap();
+            let legacy: i64 = sql.query_row("SELECT COUNT(*) FROM inventory_rows WHERE source='src' AND key='key'", [], |row| row.get(0)).unwrap();
+            assert_eq!(legacy, if case == "inventory" { 0 } else { 1 }, "{case}: legacy inventory rows");
             if changed {
                 assert_ne!(stamp, old, "{case}");
                 let message: String = sql.query_row("SELECT message FROM findings WHERE kind='pending' AND test='a'", [], |row| row.get(0)).unwrap();
