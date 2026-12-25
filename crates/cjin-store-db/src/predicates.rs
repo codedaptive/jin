@@ -37,10 +37,14 @@ pub(super) fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
-/// A new row id: the time, this process and a counter.
-pub(super) fn new_id() -> String {
+pub(super) fn new_id() -> String { new_id_since(None) }
+
+pub(super) fn new_id_since(started_ms: Option<i64>) -> String {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    format!("{nanos:x}-{:x}-{n}", std::process::id())
+    let nanos = started_ms.and_then(|ms| u128::try_from(ms).ok()).map_or_else(
+        || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos()),
+        |ms| ms * 1_000_000,
+    );
+    format!("{nanos:016x}-{:08x}-{n:016x}", std::process::id())
 }
