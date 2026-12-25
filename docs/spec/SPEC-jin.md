@@ -1989,9 +1989,13 @@ This holds for every program Jin traces, the steps of a build included, and for 
 - **A program whose inputs nothing tells** is one that the repository builds and that a test is, or that a test
   started, when neither its compiler's trace nor its dependency file (`.d`) is there to say what this build of it is
   built from. Cargo removing the dependency file is one cause. A program Jin had seen before is no exception: what an
-  earlier build of it was built from says nothing about this one. The test's result is kept, failure or pass. Jin takes it to
-  cover every file the repository tracks, so any change to the repository makes it stale, and Jin never keeps it
-  against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A doc test's
+  earlier build of it was built from says nothing about this one. The test's result is kept, failure or pass. This
+  is the case where no run would tell (rule 12.2). Where a second run would tell what a newly discovered program is
+  built from, the first run supplies no pass, whether or not a cut follows it: its failure is kept (rule 4.21), and a
+  test whose second run the bound or a stop prevented is work left (rule 10.3), never a result with inputs not known.
+  Jin takes the result kept where no run would tell to cover every file the repository tracks, so any change to the
+  repository makes it stale, and Jin never keeps it against inputs it does not know. Jin names the program, with
+  `inputs not known` as the reason. A doc test's
   program is one rustdoc builds and throws away, so Jin names the doc test by its id instead of a path that is not
   there. A later build that
   Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
