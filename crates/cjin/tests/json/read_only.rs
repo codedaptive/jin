@@ -46,21 +46,8 @@ fn plan_and_proven_create_no_state_and_full_takes_a_zone() {
 fn plan_and_proven_leave_an_existing_store_unchanged() {
     use std::{collections::BTreeMap, path::{Path, PathBuf}};
 
-    fn files(root: &Path, dir: &Path, found: &mut BTreeMap<PathBuf, Vec<u8>>) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let entry = entry.unwrap();
-            let path = entry.path();
-            if entry.file_type().unwrap().is_dir() {
-                files(root, &path, found);
-            } else {
-                found.insert(path.strip_prefix(root).unwrap().to_path_buf(), fs::read(&path).unwrap());
-            }
-        }
-    }
-
     fn store_files(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-        let mut found = BTreeMap::new();
-        files(root, root, &mut found);
+        let mut found = super::file_bytes::file_bytes(root, &[]);
         let idle = |wal: PathBuf| found.get(&wal).is_none_or(Vec::is_empty);
         let working: Vec<PathBuf> = found.keys().filter(|path| {
             let name = path.to_string_lossy();

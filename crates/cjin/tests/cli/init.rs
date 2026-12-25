@@ -8,8 +8,13 @@ use std::process::{Command, Output};
 mod commit_all;
 #[path = "../support/init_command.rs"]
 mod init_command;
+#[cfg(unix)]
+#[path = "../support/file_bytes.rs"]
+mod file_bytes;
 
 use commit_all::commit_all;
+#[cfg(unix)]
+use file_bytes::file_bytes;
 use init_command::init_command;
 
 fn init(top: &Path, ting: &ScratchTing) -> Output {
@@ -262,27 +267,6 @@ fn init_stops_with_exit_1_when_cargo_cannot_list_a_root() {
 }
 
 #[cfg(unix)]
-fn repo_tree(top: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
-    fn collect(top: &Path, dir: &Path, files: &mut std::collections::BTreeMap<std::path::PathBuf, Vec<u8>>) {
-        for entry in std::fs::read_dir(dir).unwrap() {
-            let entry = entry.unwrap();
-            if entry.file_name() == ".git" || entry.file_name() == ".ccting" {
-                continue;
-            }
-            let path = entry.path();
-            if entry.file_type().unwrap().is_dir() {
-                collect(top, &path, files);
-            } else {
-                files.insert(path.strip_prefix(top).unwrap().to_path_buf(), std::fs::read(&path).unwrap());
-            }
-        }
-    }
-    let mut files = std::collections::BTreeMap::new();
-    collect(top, top, &mut files);
-    files
-}
-
-#[cfg(unix)]
 #[test]
 fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
     let dir = tempfile::tempdir().unwrap();
@@ -317,14 +301,14 @@ fn init_stops_with_exit_1_when_cargo_refuses_an_unlisted_workspace_member() {
     commit_all(top);
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let before = repo_tree(top);
+    let before = file_bytes(top, &[".git", ".ccting"]);
     let out = init(top, &ting);
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(text.contains("Cargo refuses to list a package its workspace does not list"), "{text}");
     assert!(text.contains("believes it's in a workspace"), "{text}");
     assert!(!text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
-    assert_eq!(repo_tree(top), before, "{text}");
+    assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
 }
 
 #[cfg(unix)]
@@ -338,13 +322,13 @@ fn init_ends_as_a_named_fault_when_a_cargo_root_holds_no_package() {
     commit_all(top);
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let before = repo_tree(top);
+    let before = file_bytes(top, &[".git", ".ccting"]);
     let out = init(top, &ting);
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(4), "{text}");
     assert!(text.contains("tool fault: no-package;"), "{text}");
     assert!(!top.join("jin.toml").exists(), "{text}");
-    assert_eq!(repo_tree(top), before, "{text}");
+    assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
 }
 
 #[cfg(unix)]

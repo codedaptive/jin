@@ -3,6 +3,9 @@
 mod scratch_ting;
 #[path = "../support/cjin_under_test.rs"]
 mod cjin_under_test;
+#[cfg(unix)]
+#[path = "../support/file_bytes.rs"]
+mod file_bytes;
 mod fixture;
 use fixture::Fixture;
 mod forget;
