@@ -13,6 +13,8 @@ fn status_in_flight_answers() {
     });
     let mut unknown_layer = full.clone();
     unknown_layer["layerBuild"]["state"] = json!("building");
+    let mut unknown_layer_pending = unknown_layer.clone();
+    unknown_layer_pending["pendingChanges"]["added"] = json!(3);
     let mut partial_layer = full.clone();
     partial_layer["layerBuild"]["state"] = json!("partial");
     let mut partial_layer_queued = partial_layer.clone();
@@ -80,6 +82,7 @@ fn status_in_flight_answers() {
         ("unknown sync with files and rebuilding", true, unknown_files_rebuilding.to_string(), Busy(Building)),
         ("failed layer with running sync", true, failed_running.to_string(), Busy(Building)),
         ("unknown index with pending", true, unknown_index_pending.to_string(), Stale(Sync)),
+        ("layer unknown state with pending", true, unknown_layer_pending.to_string(), Stale(Sync)),
         ("unknown sync with files", true, unknown_files.to_string(), Stale(Sync)),
         ("unknown sync with recommendation", true, unknown_recommended.to_string(), Stale(Index)),
         ("failed index with pending", true, failed_pending.to_string(), Stale(Sync)),
