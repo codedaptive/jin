@@ -22,6 +22,7 @@ fn an_unknown_flag_is_kept_as_the_newest_failure_and_displaces_nothing() {
     ] {
         let disputes: Vec<String> = disputes.into_iter().map(String::from).collect();
         let answer = kept_failures(&rows, &disputes.iter().collect(), &|_| Ok::<_, std::convert::Infallible>(Ok(None))).unwrap();
-        assert_eq!(answer.into_iter().map(String::as_str).collect::<Vec<_>>(), expected, "{case}");
+        let named: Vec<_> = rows.iter().filter(|r| answer.contains(&std::ptr::from_ref(*r))).map(|r| r.id.as_str()).collect();
+        assert_eq!(named, expected, "{case}");
     }
 }

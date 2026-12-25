@@ -3,10 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn unread_to_remove(
     results: &[StoredResult],
-    removed: &BTreeSet<String>,
+    removed: &BTreeSet<*const StoredResult>,
     chosen: impl Fn(&StoredResult) -> bool,
-) -> BTreeSet<String> {
-    let surviving = |r: &&StoredResult| !r.forgotten && !removed.contains(&r.id);
+) -> BTreeSet<*const StoredResult> {
+    let surviving = |r: &&StoredResult| !r.forgotten && !removed.contains(&std::ptr::from_ref(*r));
     let latest = results.iter().filter(surviving).map(|r| r.time).max();
     let mut newest = BTreeMap::new();
     for r in results.iter().filter(|r| r.unread.is_none() && surviving(r)) {
@@ -24,7 +24,7 @@ pub(crate) fn unread_to_remove(
     });
     results.iter()
         .filter(|r| r.unread.is_some() && !chosen(r) && !hides(r))
-        .map(|r| r.id.clone()).collect()
+        .map(std::ptr::from_ref).collect()
 }
 
 #[cfg(test)]

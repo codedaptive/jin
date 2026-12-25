@@ -1,10 +1,9 @@
 use crate::code_times::code_times;
 use crate::flag_unknown::flag_unknown;
 use crate::group_status::GroupStatus;
-use crate::joins_dispute::joins_dispute;
 use crate::kept_failures::kept_failures;
+use crate::settled_removals::settled_removals;
 use crate::unread_disputes::unread_disputes;
-use crate::unread_to_remove::unread_to_remove;
 use crate::{KEPT_CODES, RecordTime, StoredResult};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,13 +18,7 @@ pub fn to_remove<E>(
     open: &BTreeSet<String>,
     output: impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>), E> {
-    let mut groups = BTreeMap::new();
-    for result in results.iter().filter(|r| r.unread.is_none()) {
-        let older = result.made.as_ref().is_some_and(|(key, first)| {
-            current.get(key).is_some_and(|order| first < order)
-        });
-        groups.entry(&result.key).or_insert_with(Vec::new).push((result, older));
-    }
+    let groups = grouped(results, current);
     let unknown: Vec<_> = results.iter().filter(|r| flag_unknown(r)).collect();
     let times = code_times(codes, &groups, &unknown);
     let mut classified = Classified::new();
@@ -42,62 +35,67 @@ pub fn to_remove<E>(
     let standing = |r: &StoredResult| {
         open.contains(&r.id) || (!r.forgotten && (held.contains(&r.id) || live.contains(&r.id)))
     };
-    let (removed, unused) = match recent {
+    let (removed, unused): (BTreeSet<*const StoredResult>, _) = match recent {
         None => (
-            results.iter().filter(|r| r.forgotten && !open.contains(&r.id)).map(|r| r.id.clone()).collect(),
+            results.iter().filter(|r| r.forgotten && !open.contains(&r.id)).map(std::ptr::from_ref).collect(),
             BTreeSet::new(),
         ),
         Some(recent) => {
             let failures = kept_failures(results, &disputes, &output)?;
-            let mut whole: BTreeSet<&String> = BTreeSet::new();
-            let removed = loop {
-                let chosen = |r: &StoredResult| {
-                    standing(r) || failures.contains(&r.id) || (whole.contains(&r.key) && joins_dispute(r))
-                };
-                let mut removed = expired(&classified, &recent, chosen);
-                removed.extend(unread_to_remove(results, &removed, chosen));
-                let kept: BTreeSet<_> = results.iter().filter(|r| joins_dispute(r) && !removed.contains(&r.id))
-                    .map(|r| &r.key).filter(|key| disputes.contains(*key)).collect();
-                if kept == whole {
-                    break removed;
-                }
-                whole = kept;
-            };
-            let used: BTreeSet<_> = results.iter().filter(|r| !removed.contains(&r.id)).map(|r| &r.key)
-                .chain(recent).collect();
-            let unused = codes.iter().map(|(key, _)| key).chain(results.iter().map(|r| &r.key))
-                .filter(|key| !key.is_empty() && !used.contains(key)).cloned().collect();
+            let removed = settled_removals(results, &expired(&classified, &recent), &disputes, |r| {
+                standing(r) || failures.contains(&std::ptr::from_ref(r))
+            });
+            let unused = unused(codes, results, &recent, &removed);
             (removed, unused)
         }
     };
     let failing = still_failing(&classified, &disputes, &removed, &output)?;
-    let kept: Vec<_> = results.iter().filter(|r| r.unread.is_none() && !removed.contains(&r.id)).collect();
+    let (gone, left): (Vec<_>, Vec<_>) = results.iter().partition(|r| removed.contains(&std::ptr::from_ref(*r)));
+    let kept: Vec<_> = left.into_iter().filter(|r| r.unread.is_none()).collect();
     let unreadable: BTreeSet<_> = codes.iter().filter(|(_, time)| *time == RecordTime::Unreadable)
         .map(|(key, _)| key).collect();
     let emptied = crate::emptied::emptied(&kept, &failing, |r| {
         if unreadable.contains(&r.key) { RecordTime::Unreadable } else { r.time }
     });
-    Ok((removed, unused, emptied))
+    Ok((gone.into_iter().map(|r| r.id.clone()).collect(), unused, emptied))
 }
 
-fn expired(
-    classified: &Classified,
-    recent: &BTreeSet<&String>,
-    chosen: impl Fn(&StoredResult) -> bool,
-) -> BTreeSet<String> {
-    let mut removed = BTreeSet::new();
-    for (&key, (_, rows)) in classified {
-        removed.extend(rows.iter()
-            .filter(|(r, older)| (*older || r.forgotten || !recent.contains(key)) && !chosen(r))
-            .map(|(r, _)| r.id.clone()));
+fn grouped<'a>(
+    results: &'a [StoredResult],
+    current: &BTreeMap<(String, String), i64>,
+) -> BTreeMap<&'a String, Vec<(&'a StoredResult, bool)>> {
+    let mut groups = BTreeMap::new();
+    for result in results.iter().filter(|r| r.unread.is_none()) {
+        let older = result.made.as_ref().is_some_and(|(key, first)| {
+            current.get(key).is_some_and(|order| first < order)
+        });
+        groups.entry(&result.key).or_insert_with(Vec::new).push((result, older));
     }
-    removed
+    groups
+}
+
+fn expired<'a>(classified: &Classified<'a>, recent: &BTreeSet<&String>) -> Vec<&'a StoredResult> {
+    classified.iter().flat_map(|(key, (_, rows))| {
+        rows.iter().filter(move |(r, older)| *older || r.forgotten || !recent.contains(*key)).map(|(r, _)| *r)
+    }).collect()
+}
+
+fn unused(
+    codes: &[(String, RecordTime)],
+    results: &[StoredResult],
+    recent: &BTreeSet<&String>,
+    removed: &BTreeSet<*const StoredResult>,
+) -> BTreeSet<String> {
+    let used: BTreeSet<_> = results.iter().filter(|r| !removed.contains(&std::ptr::from_ref(*r))).map(|r| &r.key)
+        .chain(recent.iter().copied()).collect();
+    codes.iter().map(|(key, _)| key).chain(results.iter().map(|r| &r.key))
+        .filter(|key| !key.is_empty() && !used.contains(key)).cloned().collect()
 }
 
 fn still_failing<'a, E>(
     classified: &Classified<'a>,
     disputes: &BTreeSet<&String>,
-    removed: &BTreeSet<String>,
+    removed: &BTreeSet<*const StoredResult>,
     output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<BTreeSet<&'a String>, E> {
     let mut failing = BTreeSet::new();
@@ -105,7 +103,7 @@ fn still_failing<'a, E>(
         if !status.fails && !disputes.contains(key) {
             continue;
         }
-        let left: Vec<_> = rows.iter().filter(|(r, _)| !removed.contains(&r.id)).copied().collect();
+        let left: Vec<_> = rows.iter().filter(|(r, _)| !removed.contains(&std::ptr::from_ref(*r))).copied().collect();
         if disputes.contains(key) || GroupStatus::of(&left, output)?.fails {
             failing.insert(key);
         }

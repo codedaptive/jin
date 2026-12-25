@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 pub(crate) fn newest_failures<'a, E>(
     rows: impl Iterator<Item = (&'a StoredResult, bool)>,
     output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
-) -> Result<BTreeSet<&'a String>, E> {
+) -> Result<BTreeSet<*const StoredResult>, E> {
     let mut rows: Vec<_> = rows.filter(|(r, _)| !r.forgotten).collect();
     rows.sort_by_key(|(r, _)| Reverse(r.time));
     let mut newest = None;
@@ -19,7 +19,7 @@ pub(crate) fn newest_failures<'a, E>(
         if status.has_result {
             newest = Some(r.time);
             if status.fails || disputed {
-                failures.insert(&r.id);
+                failures.insert(std::ptr::from_ref(r));
             }
         }
     }

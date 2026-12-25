@@ -6,11 +6,11 @@ use crate::newest_failures::newest_failures;
 use crate::{RecordTime, StoredResult};
 use std::collections::BTreeSet;
 
-pub(crate) fn kept_failures<'a, E>(
-    results: &'a [StoredResult],
+pub(crate) fn kept_failures<E>(
+    results: &[StoredResult],
     disputes: &BTreeSet<&String>,
     output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
-) -> Result<BTreeSet<&'a String>, E> {
+) -> Result<BTreeSet<*const StoredResult>, E> {
     let mut rows = Vec::new();
     for r in results {
         if r.unread.is_some() && (r.time == RecordTime::Unreadable || !known_outcome(&r.outcome)) {

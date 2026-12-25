@@ -22,7 +22,9 @@ fn an_unread_record_stays_only_while_it_hides_a_kept_result() {
         ("chosen", vec![row("held", "b", false, At(3), true)], vec![]),
         ("keyless chosen, no readable result", vec![row("held", "", false, At(3), true), row("u", "", false, At(2), true)], vec!["u"]),
     ] {
-        let answer = unread_to_remove(&rows, &BTreeSet::from(["gone".into()]), |r| r.id == "held");
-        assert_eq!(answer, expected.into_iter().map(String::from).collect::<BTreeSet<_>>(), "{case}");
+        let gone = rows.iter().filter(|r| r.id == "gone").map(std::ptr::from_ref).collect();
+        let answer = unread_to_remove(&rows, &gone, |r| r.id == "held");
+        let named: Vec<_> = rows.iter().filter(|r| answer.contains(&std::ptr::from_ref(*r))).map(|r| r.id.as_str()).collect();
+        assert_eq!(named, expected, "{case}");
     }
 }

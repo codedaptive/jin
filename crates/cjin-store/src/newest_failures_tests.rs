@@ -21,11 +21,13 @@ fn only_the_newest_results_that_fail_or_are_disputed_are_named() {
         ("unreadable time is newest", vec![row("f", "fail", false, Unreadable, false), row("p", "pass", false, At(i64::MAX), false)], vec!["f"]),
         ("keyless error newest", vec![row("p", "pass", false, At(1), false), keyless("u", "error", At(2))], vec!["u"]),
         ("keyless pass newest", vec![row("f", "fail", false, At(1), false), keyless("u", "pass", At(2))], vec![]),
+        ("two records without an id", vec![row("", "error", false, At(1), false), row("p", "pass", false, At(2), false), row("", "error", false, At(3), false)], vec![""]),
         ("keyless error older than a failure", vec![keyless("u", "error", At(1)), row("f", "fail", false, At(2), false)], vec!["f"]),
     ] {
         let answer = newest_failures(rows.iter().map(|(r, disputed)| (r, *disputed)), &|id| {
             Ok::<_, std::convert::Infallible>(Ok((id == "legacy").then(|| "the test was skipped when run".into())))
         }).unwrap();
-        assert_eq!(answer.into_iter().map(String::as_str).collect::<Vec<_>>(), expected, "{case}");
+        let named: Vec<_> = rows.iter().map(|(r, _)| r).filter(|r| answer.contains(&std::ptr::from_ref(*r))).map(|r| r.id.as_str()).collect();
+        assert_eq!(named, expected, "{case}");
     }
 }
