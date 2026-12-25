@@ -1,0 +1,82 @@
+// codechi:test zit
+mod stand_ins;
+use cjin_store::Receipts;
+use stand_ins::{id, Repo};
+
+fn covered_receipt() -> (Repo, String) {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.roots.push("b/tests".into());
+    let test = "b/tests/test_b.py";
+    repo.declared.push((test.into(), "zut".into()));
+    repo.states.insert(test.into(), "test-b".into());
+    repo.base.insert(test.into(), "test-b".into());
+    repo.blobs.insert("test-b".into(), "# codechi:test zut\npass\n".into());
+    repo.outcomes.insert(id(test), "pass".into());
+    repo.edit("b/lib.rs", "2");
+    repo.reaches.insert("b/lib.rs".into(), vec![test.into()]);
+    let (report, result) = repo.prove("zut", Some("b"), false, true);
+    result.unwrap();
+    assert_eq!(report.exit, 0, "{}", report.text());
+    let receipt = repo.store.latest_receipt("zone:b", "zut").unwrap().unwrap();
+    assert!(receipt.complete);
+    assert!(!receipt.tests.is_empty());
+    (repo, receipt.id())
+}
+
+#[test]
+fn prove_says_no_hold_for_an_uncovered_node() {
+    let mut failed = Vec::new();
+    for (name, plan) in [("prove", false), ("plan", true)] {
+        if std::panic::catch_unwind(|| {
+            let (mut repo, receipt) = covered_receipt();
+            repo.reaches.remove("b/lib.rs");
+            let (report, result, writes) = repo.counted_prove("zit", Some("b"), plan);
+            result.unwrap();
+            if !plan {
+                assert!(writes.iter().any(|write| write == "hold_answered"), "{name}: {writes:?}");
+                let (_, result, holds) = repo.prove_holds("zit", Some("b"));
+                result.unwrap();
+                assert!(holds.iter().any(|(_, receipts, _)| receipts.contains(&receipt)), "{name}: {holds:?}");
+            }
+            assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{name}: {writes:?}");
+            assert_eq!(repo.store.latest_receipt("zone:b", "zut").unwrap().unwrap().id(), receipt);
+            assert_eq!(report.exit, 4, "{name}: {}", report.text());
+            assert!(report.faults.iter().any(|f| f.reason == "no-runner" && f.paths.iter().any(|p| p == "b/lib.rs")), "{name}: {}", report.text());
+            assert!(!report.receipts.iter().any(|line| line.starts_with("zone:b ") && line.contains(" holds")), "{name}: {}", report.text());
+            assert_eq!(report.held, 0, "{name}: {}", report.text());
+            if !plan {
+                assert!(report.not_run.iter().any(|line| line.contains("zut did not hold in zone:b (a changed file in it no runner covers)")), "{name}: {}", report.text());
+            }
+        }).is_err() {
+            failed.push(name);
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn proven_says_no_hold_for_an_uncovered_node() {
+    let mut failed = Vec::new();
+    for (name, covered) in [("uncovered", false), ("covered", true)] {
+        if std::panic::catch_unwind(|| {
+            let (mut repo, _) = covered_receipt();
+            if !covered {
+                repo.reaches.remove("b/lib.rs");
+            }
+            let (report, result) = repo.proven("zut", Some("b"));
+            result.unwrap();
+            let holds = report.receipts.iter().any(|line| line.starts_with("zone:b ") && line.contains(" holds"));
+            assert_eq!(holds, covered, "{name}: {}", report.text());
+            assert_eq!(report.exit, if covered { 0 } else { 1 }, "{name}: {}", report.text());
+            if !covered {
+                assert_eq!(report.held, 0, "{name}: {}", report.text());
+                assert!(report.stop_line.iter().chain(&report.findings).any(|line| line.contains("not proven: zone:b zut")), "{name}: {}", report.text());
+                assert!(report.findings.iter().any(|line| line.contains("b/lib.rs") && line.contains("no runner lists tests for it")), "{name}: {}", report.text());
+            }
+        }).is_err() {
+            failed.push(name);
+        }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
