@@ -1,17 +1,13 @@
-use cjin_ting::{Declaration, Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, Ting, TingError};
 use std::collections::BTreeMap;
 
-/// An in-memory index with fixed answers.
 #[derive(Default)]
 pub struct Fake {
-    /// Indexed test files in listing order.
     pub files: Vec<TestFile>,
-    /// Reach for each changed file.
     pub reaches: BTreeMap<String, Reach>,
-    /// Known routes keyed by test and zone paths.
     pub passages: BTreeMap<(String, Vec<String>), Passage>,
-    /// Where each function or method is declared, by its name.
     pub declarations: BTreeMap<String, Vec<Declaration>>,
+    pub cut_short: BTreeMap<String, String>,
 }
 
 impl Ting for Fake {
@@ -41,7 +37,10 @@ impl Ting for Fake {
         Ok(self.passages.get(&(test.into(), zone_paths.to_vec())).copied().unwrap_or(Passage::CannotSay))
     }
 
-    fn declared(&self, name: &str) -> Result<Vec<Declaration>, TingError> {
-        Ok(self.declarations.get(name).cloned().unwrap_or_default())
+    fn declared(&self, name: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
+        Ok(match self.cut_short.get(name) {
+            Some(text) => Err(NotReady::CutShort(text.clone())),
+            None => Ok(self.declarations.get(name).cloned().unwrap_or_default()),
+        })
     }
 }

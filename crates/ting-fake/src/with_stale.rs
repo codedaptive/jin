@@ -41,15 +41,15 @@ impl Ting for WithStale {
         self.fake.dependents(files, among)
     }
 
-    fn declared(&self, name: &str) -> Result<Vec<Declaration>, TingError> {
+    fn declared(&self, name: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
         self.fake.declared(name)
     }
 
-    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
         self.fake.declared_all(names, under, end)
     }
 
-    fn mentioned_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+    fn mentioned_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Result<Vec<String>, NotReady>>, TingError> {
         self.fake.mentioned_all(names, under, end)
     }
 }

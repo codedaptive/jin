@@ -19,15 +19,15 @@ impl Ting for Unready {
         Err(TingError::NotReady(self.reason.clone()))
     }
 
-    fn declared(&self, _: &str) -> Result<Vec<Declaration>, TingError> {
+    fn declared(&self, _: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
         Err(TingError::NotReady(self.reason.clone()))
     }
 
-    fn declared_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Vec<Declaration>>, TingError> {
+    fn declared_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
         Err(TingError::NotReady(self.reason.clone()))
     }
 
-    fn mentioned_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Vec<String>>, TingError> {
+    fn mentioned_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<String>, NotReady>>, TingError> {
         Err(TingError::NotReady(self.reason.clone()))
     }
 
