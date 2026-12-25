@@ -293,8 +293,6 @@ fn a_read_only_refusal_from_core_exits_4_internal() {
 fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
     let core = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
     let unkept = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
-    let core_found = "finding: Jin was told to stop; 1 run ended. Run the same command again to do the work.";
-    let unkept_found = "finding: Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
     let refused = "a write reached a store Jin opened read-only and the store refused it (save_inventory).";
     let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
     let internal_said = "cjin: tool fault: internal; slower path: the tests run by their own tool, without Jin";
@@ -303,17 +301,17 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
     let stopped = "py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after 20.0 s";
     let stopped_found = "finding: py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after 20.0 s";
     let bound = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
-    let bound_found = "finding: the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
     let mut failures = Vec::new();
     for (row, findings, stop_line, error, expected) in [
         ("core's line", vec![], Some(core), &error, vec![core, refused, internal_said]),
-        ("cli's line", vec![unkept], None, &error, vec![unkept_found, refused, internal_said]),
+        ("cli's line", vec![unkept], None, &error, vec![unkept, refused, internal_said]),
         ("both", vec![unkept], Some(core), &error, vec![core, refused, internal_said]),
-        ("core and cli in findings", vec![core, unkept], None, &error, vec![core_found, refused, internal_said]),
+        ("core and cli in findings", vec![core, unkept], None, &error, vec![core, refused, internal_said]),
         ("core's line already in the error", vec![unkept], Some(core), &said, vec![core, refused, internal_said]),
-        ("ordinary findings", vec![stopped, bound], None, &error, vec![stopped_found, bound_found, refused, internal_said]),
-        ("findings and core told", vec![stopped, bound], Some(core), &error, vec![stopped_found, bound_found, core, refused, internal_said]),
-        ("cli told among findings", vec![stopped, unkept, bound], None, &error, vec![stopped_found, unkept_found, bound_found, refused, internal_said]),
+        ("ordinary findings", vec![stopped, bound], None, &error, vec![stopped_found, bound, refused, internal_said]),
+        ("findings and core told", vec![stopped, bound], Some(core), &error, vec![stopped_found, bound, core, refused, internal_said]),
+        ("cli told among findings", vec![stopped, unkept, bound], None, &error, vec![stopped_found, unkept, bound, refused, internal_said]),
+        ("bound line before an ordinary finding", vec![bound, stopped], None, &error, vec![bound, stopped_found, refused, internal_said]),
     ] {
         let report = Report {
             findings: findings.into_iter().map(str::to_owned).collect(), stop_line: stop_line.map(str::to_owned),
