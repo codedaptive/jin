@@ -5,6 +5,7 @@ use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::Report;
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_store::Paths;
 use std::sync::atomic::{AtomicBool, Ordering};
 use stand_ins::Repo;
 
@@ -41,19 +42,41 @@ impl Runner for Interrupted<'_> {
     fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
 }
 
-fn stopped_listing_keeps_previously_listed_picks(told: bool) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Case { Listed, Stored, CutPickedId }
+
+fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
     let mut repo = Repo::new();
     repo.roots = vec!["a".into(), "b".into()];
     repo.cargo_roots.clear();
-    repo.outcomes.retain(|id, _| id == "py:a/test_one.py::test_one" || id == "py:a/test_three.py::test_three");
+    repo.outcomes.retain(|id, _| id == "py:a/test_one.py::test_one" || id == "py:a/test_three.py::test_three"
+        || case == Case::CutPickedId && id == "py:b/test_b.py::test_b");
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
+    if case == Case::Stored {
+        repo.budget = Some(1);
+        let (seed, result) = repo.prove("zut", Some("a"), false, true);
+        result.unwrap();
+        assert_eq!(seed.ran.iter().map(|run| run.case.id.as_str()).collect::<Vec<_>>(), ["py:a/test_one.py::test_one"]);
+        assert_eq!(seed.pending.iter().map(|(test, _)| test.id.as_str()).collect::<Vec<_>>(), ["py:a/test_three.py::test_three"]);
+        repo.budget = None;
+        repo.listed.lock().unwrap().clear();
+    }
+    if case == Case::CutPickedId {
+        repo.reaches.remove("b/src.py");
+        let (seed, result) = repo.prove("zut", Some("b"), false, true);
+        result.unwrap();
+        assert_eq!(seed.ran.iter().map(|run| run.case.id.as_str()).collect::<Vec<_>>(), ["py:b/test_b.py::test_b"]);
+        assert!(repo.store.readers("wt", "b/src.py").unwrap().iter().any(|(id, _)| id == "py:b/test_b.py::test_b"));
+        repo.edit("b/src.py", "3");
+        repo.listed.lock().unwrap().clear();
+    }
     repo.with_world(|world| {
         let runners = Interrupted { inner: world.runners, stopped: AtomicBool::new(false), told };
         let fits = |_: std::time::Duration| !runners.stopped.load(Ordering::SeqCst);
         let world = World { runners: &runners, ready: &fits, fits: &fits, ..*world };
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), include_ignored: false,
-            plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
+            plan: false, full: case != Case::CutPickedId, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
         let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);
         let stop = result.err().into_iter().chain(report.findings.iter().cloned()).collect::<Vec<_>>().join("\n");
@@ -69,19 +92,34 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool) {
         }
         assert_eq!(*repo.listed.lock().unwrap(), ["py:a"]);
         assert_eq!(proved.listings_saved, 1);
+        if case == Case::CutPickedId {
+            assert!(!report.findings.iter().any(|line| line.contains("no listing names it now")), "{}", report.text());
+            return;
+        }
+        if case == Case::Stored {
+            assert_eq!(report.answered.iter().map(|(test, _)| test.id.as_str()).collect::<Vec<_>>(),
+                ["py:a/test_one.py::test_one"], "{}", report.text());
+        }
         let mut pending: Vec<_> = report.pending.iter().map(|(case, _)| case.id.as_str()).collect();
         pending.sort_unstable();
-        assert_eq!(pending, ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
-        assert_eq!(report.remaining, 2, "{}", report.text());
+        if case == Case::Stored {
+            assert_eq!(pending, ["py:a/test_three.py::test_three"], "{}", report.text());
+            assert_eq!(report.remaining, 1, "{}", report.text());
+        } else {
+            assert_eq!(pending, ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"], "{}", report.text());
+            assert_eq!(report.remaining, 2, "{}", report.text());
+        }
     });
 }
 
 macro_rules! stopped_cases {
-    ($($name:ident: $told:expr),+ $(,)?) => {
+    (@case) => { Case::Listed };
+    (@case $case:expr) => { $case };
+    ($($name:ident: $told:expr $(=> $case:expr)?),+ $(,)?) => {
         $(#[test]
         fn $name() {
             if std::env::var_os("CJIN_LISTING_STOP_CHILD").is_some() {
-                stopped_listing_keeps_previously_listed_picks($told);
+                stopped_listing_keeps_previously_listed_picks($told, stopped_cases!(@case $($case)?));
                 return;
             }
             let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -96,4 +134,8 @@ macro_rules! stopped_cases {
 stopped_cases! {
     bound_after_first_listing: false,
     told_after_first_listing: true,
+    bound_keeps_stored_answer: false => Case::Stored,
+    told_keeps_stored_answer: true => Case::Stored,
+    bound_does_not_drop_cut_root_pick: false => Case::CutPickedId,
+    told_does_not_drop_cut_root_pick: true => Case::CutPickedId,
 }
