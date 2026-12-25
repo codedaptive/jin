@@ -1619,8 +1619,11 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   same moment, the stop only when Jin was told to stop strictly before, so no part says it was stopped by one end
   when the other came first. [answer]
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
-  not listed), before any stop or fault lines, on exit 1, 4 or 5 alike. When the cut left none, there is no such
-  line, and the call ends as its finished work decides. There is one such line per message. It names the work left
+  not listed), before any stop or fault lines, on exit 1, 4 or 5 alike, except where it is the line that ends the
+  call: on exit 5 with the bound first, it is the last line, which says the work stopped before it was done, so the
+  faults the call went around come before it (rule 9.1), and the default-base line just before it (rule 9.3). When
+  the cut left none, there is no such line, and the call ends as its finished work decides. There is one such line
+  per message. It names the work left
   once, in at most two kinds: tests left (their names, then their count), which holds every test the bound left
   unfinished, including the tests of a run it kept from starting; and roots not listed. It counts no runs: a run is
   one file's test process (rule 10.4), and the tests left already name every test such a run holds. When no test
