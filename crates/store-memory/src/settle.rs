@@ -1,8 +1,5 @@
-#[path = "clear_unknown_commit.rs"]
-pub(super) mod clear_unknown_commit;
-
 use super::{Arc, CallOrder, HashMap, Holder, State};
-use clear_unknown_commit::clear_unknown_commit;
+use cjin_store::clear_unknown_commit;
 use std::hash::Hash;
 
 fn replace<K: Eq + Hash + Clone>(
