@@ -33,6 +33,6 @@ fn a_closed_reader_is_no_fault() {
     let normal_stderr = String::from_utf8_lossy(&normal.stderr);
     assert_eq!(closed.status.code(), normal.status.code(), "stderr: {stderr}");
     assert!(!stderr.contains("panicked"), "stderr: {stderr}");
-    assert_eq!(stderr.lines().filter(|line| line.starts_with("tool fault:")).count(),
-        normal_stderr.lines().filter(|line| line.starts_with("tool fault:")).count(), "stderr: {stderr}");
+    assert_eq!(stderr.lines().filter(|line| line.contains("tool fault:")).count(),
+        normal_stderr.lines().filter(|line| line.contains("tool fault:")).count(), "stderr: {stderr}");
 }

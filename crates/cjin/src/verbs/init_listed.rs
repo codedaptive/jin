@@ -37,11 +37,24 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     runners.finish();
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call, &runners, feedback)?;
+    let line = |source: &String| {
+        let name = source.split(':').next().unwrap_or(source);
+        let kind = ctx.config.runner(name).map_or(name, |r| r.kind.as_str());
+        let prefix = format!("{source}: ");
+        let why = refused.faulted.iter().find(|(s, _)| s == source).map(|(_, reason)| format!("{prefix}{reason}"))
+            .or_else(|| refused.messages.iter().find(|m| m.starts_with(&prefix)).cloned())
+            .unwrap_or_else(|| source.clone());
+        format!("the {kind} runner's listing failed: {why}")
+    };
     if let Some(fatal) = &refused.fatal {
         if fatal.starts_with("1:") {
             return Err(fatal.clone());
         }
         return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
+    }
+    if let Some((first, _)) = refused.faulted.first() {
+        let lines: Vec<String> = refused.failed.iter().filter(|s| *s != first).chain([first]).map(line).collect();
+        return Err(format!("4:{}", lines.join("\n")));
     }
     let mut files = BTreeSet::new();
     let mut unplaced = Unplaced::new();
@@ -61,13 +74,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
         }
         files.insert(file);
     }
-    let failed = refused.failed.iter().map(|source| {
-        let name = source.split(':').next().unwrap_or(source);
-        let kind = ctx.config.runner(name).map_or(name, |r| r.kind.as_str()).to_string();
-        let why = refused.messages.iter().find(|m| m.starts_with(source.as_str())).cloned().unwrap_or_else(|| source.clone());
-        format!("the {kind} runner's listing failed: {why}")
-    }).collect();
-    Ok((files, failed, unplaced))
+    Ok((files, refused.failed.iter().map(line).collect(), unplaced))
 }
 
 fn remember(

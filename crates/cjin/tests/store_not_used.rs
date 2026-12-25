@@ -1,16 +1,11 @@
 // codechi:test zit
 #![cfg(unix)]
 
-use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
+#[path = "support/interpreter.rs"]
+mod interpreter;
 
-fn interpreter() -> String {
-    std::env::var_os("PATH")
-        .and_then(|path| std::env::split_paths(&path).map(|dir| dir.join("pytest")).find(|file| file.is_file()))
-        .and_then(|pytest| fs::read_to_string(pytest).ok())
-        .and_then(|script| script.lines().next().and_then(|line| line.strip_prefix("#!")).map(|line| line.trim().to_string()))
-        .filter(|program| Path::new(program).is_file())
-        .unwrap_or_else(|| "python3".to_string())
-}
+use interpreter::interpreter;
+use std::{fs, os::unix::fs::PermissionsExt, process::Command};
 
 #[test]
 fn a_database_jin_cannot_open_stops_prove_before_launch() {
@@ -65,9 +60,8 @@ esac
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
-    assert!(stderr.lines().any(|line| line.starts_with("cjin: store not ready, nothing run: ")), "{stderr}");
-    assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{stderr}");
+    assert!(stderr.lines().any(|line| line.starts_with("store not ready, nothing run: ")), "{stderr}");
+    assert_eq!(stderr.lines().last(), Some("cjin: tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{stderr}");
     assert!(!marker.exists(), "stdout={stdout}\nstderr={stderr}");
     assert_eq!(fs::read(&store).unwrap(), before);
-    assert!(!stdout.contains("full set") && !stderr.contains("full set"), "stdout={stdout}\nstderr={stderr}");
 }

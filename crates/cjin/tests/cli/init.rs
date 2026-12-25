@@ -264,7 +264,7 @@ fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(text.contains("mismatched types"), "{text}");
-    assert!(!text.contains("listing-incomplete") && !text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
+    assert!(!text.contains("listing-incomplete") && !text.contains("tool fault:"), "{text}");
     assert!(!top.join("jin.toml").exists(), "{text}");
 }
 
@@ -288,7 +288,7 @@ fn init_stops_with_exit_1_when_cargo_refuses_an_unlisted_workspace_member() {
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(text.contains("Cargo refuses to list a package its workspace does not list"), "{text}");
     assert!(text.contains("believes it's in a workspace"), "{text}");
-    assert!(!text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
+    assert!(!text.contains("tool fault:"), "{text}");
     assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
 }
 

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 #[test]
 fn every_fault_line_said_is_met() {
-    let blocked = crate::answered::answered(Err(Unwritten::Blocked), 0).1.join("\n");
+    let blocked = crate::answered::answered(Err(Unwritten::Blocked), 0, || None).1.join("\n");
     for (case, text, expected) in [
         ("an ended message", "4:unknown verb x.\ntool fault: usage; slower path: cjin --help", &[("ccjin", "usage")][..]),
         (

@@ -94,7 +94,7 @@ fn concurrent_prunes_preserve_the_store() {
             Some(4) => {
                 let stderr = String::from_utf8(out.stderr).unwrap();
                 let last = stderr.lines().last().unwrap();
-                assert!(last.starts_with("tool fault: store-not-ready;") && stderr.contains("a prune is running"), "{stderr}");
+                assert!(last.starts_with("cjin: tool fault: store-not-ready;") && stderr.contains("a prune is running"), "{stderr}");
             }
             _ => panic!("unexpected prune result: {out:?}"),
         }
@@ -116,6 +116,6 @@ fn prune_on_a_store_it_cannot_open_is_store_not_ready() {
     });
     assert_eq!(out.status.code(), Some(4), "{out:?}");
     let stderr = String::from_utf8(out.stderr).unwrap();
-    assert!(stderr.lines().last().unwrap().starts_with("tool fault: store-not-ready;"), "{stderr}");
+    assert!(stderr.lines().last().unwrap().starts_with("cjin: tool fault: store-not-ready;"), "{stderr}");
     assert_eq!(std::fs::read(path).unwrap(), bytes);
 }

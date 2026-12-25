@@ -31,6 +31,6 @@ fn init_stops_with_exit_1_when_cargo_cannot_list_a_root() {
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     assert_eq!(out.status.code(), Some(1), "{text}");
     assert!(text.contains("cargo metadata") && text.contains("failed"), "{text}");
-    assert!(!text.contains("4:1:") && !text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
+    assert!(!text.contains("4:1:") && !text.contains("tool fault:"), "{text}");
     assert!(!top.join("jin.toml").exists(), "{text}");
 }

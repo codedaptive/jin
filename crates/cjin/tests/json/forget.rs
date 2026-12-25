@@ -44,7 +44,7 @@ fn forget_judges_every_matching_registration_together_and_clears_only_an_error_o
             assert!(stderr.contains("forget clears only an error or a dispute"), "{out:?}");
             assert_eq!(
                 stderr.lines().rfind(|line| !line.is_empty()),
-                Some("tool fault: not-forgettable; slower path: prove after the change"),
+                Some("cjin: tool fault: not-forgettable; slower path: prove after the change"),
                 "{test}"
             );
         }
@@ -100,7 +100,7 @@ fn forget_without_because_reports_usage() {
     assert_eq!(out.status.code(), Some(4), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr).lines().rfind(|line| !line.is_empty()),
-        Some("tool fault: usage; slower path: cjin forget --help")
+        Some("cjin: tool fault: usage; slower path: cjin forget --help")
     );
 }
 
@@ -380,7 +380,7 @@ macro_rules! forget_cargo_pass_chain_cases {
                 if $error_kept {
                     let stderr = String::from_utf8_lossy(&out.stderr);
                     assert!(stderr.contains("forget clears only an error or a dispute"), "{out:?}");
-                    assert_eq!(stderr.lines().rfind(|line| !line.is_empty()), Some("tool fault: not-forgettable; slower path: prove after the change"));
+                    assert_eq!(stderr.lines().rfind(|line| !line.is_empty()), Some("cjin: tool fault: not-forgettable; slower path: prove after the change"));
                 }
                 let db = cjin_store_db::open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
                 let left = db.observations_of(&[test.to_string()]).unwrap();

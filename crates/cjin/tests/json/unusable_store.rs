@@ -44,9 +44,9 @@ esac
                 assert_eq!(out.status.code(), Some(4), "{out:?}");
                 let diagnostics: Vec<_> = stderr.lines().filter(|line| line.contains(&*path.to_string_lossy())).collect();
                 assert_eq!(diagnostics.len(), 1, "{stderr}");
-                let expected = format!("cjin: store not ready, nothing run: the database {} has schema {}, newer than this program's {version}; install the newer program", path.display(), version + 1);
+                let expected = format!("store not ready, nothing run: the database {} has schema {}, newer than this program's {version}; install the newer program", path.display(), version + 1);
                 assert_eq!(diagnostics[0], expected, "{stderr}");
-                assert_eq!(stderr.lines().last(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{stderr}");
+                assert_eq!(stderr.lines().last(), Some("cjin: tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{stderr}");
                 assert_eq!(fs::read(&path).unwrap(), before);
             }
         )+
