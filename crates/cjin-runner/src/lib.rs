@@ -71,6 +71,13 @@ mod build_prefix;
 #[cfg(test)]
 mod build_prefix_tests;
 pub use build_prefix::build_prefix;
+mod past_bound;
+#[cfg(test)]
+mod past_bound_tests;
+pub use past_bound::past_bound;
+mod wait_bounded;
+#[cfg(test)]
+mod wait_bounded_tests;
 mod signal_name;
 #[cfg(test)]
 mod signal_name_tests;
@@ -88,11 +95,23 @@ pub use run_listing::run_listing;
 mod wait_end;
 pub use wait_end::WaitEnd;
 mod wait_stoppable;
+mod scripted_wait;
+mod scripted_wait_run;
+pub use scripted_wait::ScriptedWait;
 mod held_open;
 mod held_open_by;
 #[cfg(test)]
 mod held_open_tests;
 mod pipes;
+mod judge;
+#[cfg(test)]
+mod judge_tests;
+pub use judge::Judge;
+mod judged_wait;
+#[cfg(test)]
+mod judged_wait_tests;
+pub use judged_wait::judged_wait;
+mod run_judged;
 mod run_bounded;
 mod fault;
 pub use fault::{passes_through, start_fault, tool_fault, tool_fault_lines};
@@ -124,6 +143,8 @@ mod merged;
 mod arg_max;
 pub use arg_max::arg_max;
 mod names_per_list;
+mod cut_text;
+pub use cut_text::cut_text;
 mod stopped_text;
 pub use stopped_text::stopped_text;
 mod told_to_stop;
@@ -152,6 +173,7 @@ pub use procio::Holder;
 pub use procio::take_removals as take_removal_lines;
 mod resolved;
 pub use resolved::resolved;
+pub use run_judged::run_judged;
 pub use limits::{
     bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
     stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,

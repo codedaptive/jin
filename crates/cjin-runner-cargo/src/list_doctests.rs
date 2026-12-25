@@ -32,6 +32,9 @@ pub(super) fn list_doctests(
     let top = runner.ctx.evaluator.top();
     command.cwd = Some(top.into());
     let ended = cjin_runner::run_bounded_merged(&command).map_err(cjin_runner::tool_fault)?;
+    if ended.bounded && ended.status.is_none() {
+        return ended.output(&cjin_runner::command_line(&command), "listing-timeout").map(|_| (None, false));
+    }
     if !ended.status.is_some_and(|status| status.success()) {
         if let Some(fault) = super::workspace_fault::workspace_fault(top, locked, &ended.stdout) {
             return Err(fault);
