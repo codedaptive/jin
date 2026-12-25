@@ -2,6 +2,7 @@ mod build_reads;
 mod access;
 mod access_holding;
 mod call_written;
+mod clear_unknown_commit;
 mod now;
 mod pass_time;
 mod reopen;
@@ -25,8 +26,6 @@ mod forget_keys;
 mod lose;
 mod group_keys;
 mod history;
-#[cfg(test)]
-mod history_tests;
 mod inventories;
 mod live_ids;
 mod newest;

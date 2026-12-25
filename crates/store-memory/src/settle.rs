@@ -1,5 +1,5 @@
 use super::{Arc, CallOrder, HashMap, Holder, State};
-use cjin_store::clear_unknown_commit;
+use crate::clear_unknown_commit::clear_unknown_commit;
 use std::hash::Hash;
 
 fn replace<K: Eq + Hash + Clone>(

@@ -1,6 +1,6 @@
-use crate::known_commit;
+use cjin_store::known_commit;
 
-pub fn clear_unknown_commit(commit: &mut Option<String>) {
+pub(crate) fn clear_unknown_commit(commit: &mut Option<String>) {
     if known_commit(commit.as_deref()).is_none() {
         *commit = None;
     }

@@ -27,8 +27,6 @@ pub use held::Held;
 pub use hold_times::hold_times;
 mod known_commit;
 pub use known_commit::known_commit;
-mod clear_unknown_commit;
-pub use clear_unknown_commit::clear_unknown_commit;
 mod holder;
 mod live;
 mod prune;
