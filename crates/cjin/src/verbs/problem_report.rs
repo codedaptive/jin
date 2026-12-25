@@ -37,6 +37,12 @@ pub(crate) fn problem_report(
             lines.push(fault_ending(held(), &text));
             return Err(lines.join("\n"));
         }
+        let stop = if report.exit == 1 {
+            super::told_on_error::told_on_error(&mut report, 1, stop);
+            None
+        } else {
+            stop
+        };
         report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));
     } else {
         report.refusal = earlier;
