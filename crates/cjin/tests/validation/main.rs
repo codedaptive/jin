@@ -41,7 +41,7 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
     assert_eq!(value["exit"], 4, "{value}");
     assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
-    assert!(value.to_string().contains("0 test runs started"), "{value}");
+    assert!(value.to_string().contains("0 test runs were started, but no test result was saved before the bound passed."), "{value}");
 }
 
 #[cfg(unix)]
@@ -67,7 +67,12 @@ fn the_bound_holds_while_the_roots_are_found() {
         .env("CARGO", &cargo).args(["prove", "--level", "zut", "--json", "--within", "2s"]).output().unwrap();
     let took = started.elapsed();
     assert!(took < std::time::Duration::from_secs(20), "prove --within 2s waited {took:?} for the roots' discovery: {out:?}");
-    assert_ne!(out.status.code(), Some(0), "{out:?}");
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(value["exit"], 4, "{value}");
+    assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
+    assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
+    assert!(value.to_string().contains("0 test runs were started, but no test result was saved before the bound passed."), "{value}");
 }
 
 #[test]
@@ -90,11 +95,12 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
     write(top, "z/test_a.py", &slow(120));
     write(top, "z/test_b.py", &slow(120));
     let synced = ting.ting().arg("sync").arg(top).output().unwrap();
-    let (_, bounded) = prove(top, &ting, &["--within", "20s"]);
+    let (out, bounded) = prove(top, &ting, &["--within", "20s"]);
+    let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");
     assert_eq!(full["ran"].as_i64(), Some(2), "{full}");
     let findings = bounded["refusal"].to_string();
-    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64()), (Some(4), Some(0)), "ruling 88: the bound stops the first: {bounded}");
+    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64()), (Some(4), Some(0)), "the bound stops the first: {bounded}\nstderr: {stderr}");
     assert!(findings.contains("1 test runs were started, but the bound stopped 1 tests"),
-        "the first file was not launched, the second was not held back, or the call did not say why it made no progress: {bounded}");
+        "the first file was not launched, the second was not held back, or the call did not say why it made no progress: {bounded}\nstderr: {stderr}");
 }

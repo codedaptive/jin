@@ -54,7 +54,7 @@ fn forget_prunes_other_tests_after_clearing_an_error() {
 
 #[test]
 fn init_prunes_after_saving_a_pytest_listing() {
-    use cjin_store::{Observations, SavedRun};
+    use cjin_store::SavedRun;
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     let state = tempfile::tempdir().unwrap();

@@ -7,6 +7,8 @@ mod cjin_under_test;
 mod repository;
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
+#[path = "support/ready_ting.rs"]
+mod ready_ting;
 
 use cjin_under_test::cjin_under_test;
 use repository::repository;
@@ -18,8 +20,10 @@ fn a_closed_reader_is_no_fault() {
     let normal_dir = repository(&["zut".to_string()]);
     let closed_dir = repository(&["zut".to_string()]);
     let ting = ScratchTing::new();
+    ready_ting::ready_ting(&ting);
     let normal = cjin_under_test(&ting.cjin()).current_dir(normal_dir.path())
         .args(["prove", "--level", "zut", "--json"]).output().unwrap();
+    assert_eq!(normal.status.code(), Some(0), "{normal:?}");
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
     let closed = cjin_under_test(&ting.cjin()).current_dir(closed_dir.path())

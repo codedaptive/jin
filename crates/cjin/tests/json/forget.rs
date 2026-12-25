@@ -9,9 +9,9 @@ mod seed;
 #[path = "../support/forget_command.rs"]
 mod forget_command;
 #[path = "../support/forget.rs"]
-mod forget;
+mod forget_once;
 
-use self::forget::forget;
+use self::forget_once::forget;
 use forget_command::forget_command;
 use forget_repo::forget_repo;
 use seed::seed;
