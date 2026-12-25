@@ -2,7 +2,7 @@ use crate::code_times::code_times;
 use crate::group_status::GroupStatus;
 use crate::newest_failures::newest_failures;
 use crate::unread_to_remove::unread_to_remove;
-use crate::{KEPT_CODES, RecordTime, StoredResult};
+use crate::{KEPT_CODES, RecordTime, StoredResult, UNREADABLE_KEY};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Classified<'a> = BTreeMap<&'a String, (GroupStatus, Vec<(&'a StoredResult, bool)>)>;
@@ -43,9 +43,12 @@ pub fn to_remove<E>(
         ),
         Some(recent) => {
             let rows = classified.values()
-                .flat_map(|(status, rows)| rows.iter().map(move |(r, _)| (*r, status.disputed)));
-            let mut removed = expired(&classified, &recent, &newest_failures(rows, &output)?, standing);
-            removed.extend(unread_to_remove(results, &removed, standing));
+                .flat_map(|(status, rows)| rows.iter().map(move |(r, _)| (*r, status.disputed)))
+                .chain(results.iter().filter(|r| r.unread.as_deref() == Some(UNREADABLE_KEY)).map(|r| (r, false)));
+            let failures = newest_failures(rows, &output)?;
+            let chosen = |r: &StoredResult| standing(r) || failures.contains(&r.id);
+            let mut removed = expired(&classified, &recent, chosen);
+            removed.extend(unread_to_remove(results, &removed, chosen));
             let used: BTreeSet<_> = results.iter().filter(|r| !removed.contains(&r.id)).map(|r| &r.key)
                 .chain(recent).collect();
             let unused = codes.iter().map(|(key, _)| key).chain(results.iter().map(|r| &r.key))
@@ -66,13 +69,12 @@ pub fn to_remove<E>(
 fn expired(
     classified: &Classified,
     recent: &BTreeSet<&String>,
-    failures: &BTreeSet<&String>,
-    standing: impl Fn(&StoredResult) -> bool,
+    chosen: impl Fn(&StoredResult) -> bool,
 ) -> BTreeSet<String> {
     let mut removed = BTreeSet::new();
     for (&key, (status, rows)) in classified {
         let keep = |(r, older): &(&StoredResult, bool)| {
-            (!older && !r.forgotten && recent.contains(key)) || failures.contains(&r.id) || standing(r)
+            (!older && !r.forgotten && recent.contains(key)) || chosen(r)
         };
         let whole = status.disputed && rows.iter().any(keep);
         removed.extend(rows.iter().filter(|row| !keep(row) && (!whole || row.0.forgotten))

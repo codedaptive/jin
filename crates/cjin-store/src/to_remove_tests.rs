@@ -123,6 +123,17 @@ fn ranking_and_unreadable_retention() {
         ("unreadable outcome without kept result", vec![("a", 4), ("b", 5), ("c", 6)],
             vec![row("a", "a", "fail", false, 1, None), row("unread", "a", "bogus", false, 4, Some("unknown outcome")),
                  row("b", "b", "pass", false, 5, None), row("c", "c", "pass", false, 6, None)], vec![], "unread", true),
+        ("keyless newest error after expired passes", vec![("a", 1), ("b", 2), ("registered", 3)],
+            vec![StoredResult { made: Some((("cargo".into(), "root".into()), 1)), ..row("a", "a", "pass", false, 1, None) },
+                 StoredResult { made: Some((("cargo".into(), "root".into()), 1)), ..row("b", "b", "pass", false, 2, None) },
+                 row("unread", "", "error", false, 4, Some(crate::UNREADABLE_KEY))], vec![], "unread", false),
+        ("keyless newest error alone", vec![("registered", 1)],
+            vec![row("unread", "", "error", false, 2, Some(crate::UNREADABLE_KEY))], vec![], "unread", false),
+        ("keyless newest pass alone", vec![("registered", 1)],
+            vec![row("unread", "", "pass", false, 2, Some(crate::UNREADABLE_KEY))], vec![], "unread", true),
+        ("keyless error older than kept failure", vec![("a", 2), ("b", 4)],
+            vec![row("unread", "", "error", false, 1, Some(crate::UNREADABLE_KEY)),
+                 row("a", "a", "pass", false, 2, None), row("b", "b", "fail", false, 4, None)], vec![], "unread", true),
     ] {
         let codes = codes.into_iter().map(|(key, time)| (key.into(), RecordTime::At(time))).collect::<Vec<_>>();
         let live = live.into_iter().map(String::from).collect();

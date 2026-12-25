@@ -82,10 +82,12 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
     Ok(rows.iter().map(|row| {
         let id = int_of(row, "versions");
         let forgotten = cleared(row);
-        let unread = match row.get("key") {
-            _ if forgotten => None,
-            Some(TypedValue::Text(_)) => decode(row, Some(&sets)).err(),
-            _ => Some(UNREADABLE_KEY.into()),
+        let unread = if forgotten {
+            None
+        } else {
+            decode(row, Some(&sets)).err().or_else(|| {
+                (!matches!(row.get("key"), Some(TypedValue::Text(_)))).then(|| UNREADABLE_KEY.into())
+            })
         };
         StoredResult {
             id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"), forgotten,

@@ -19,7 +19,8 @@ fn an_unread_record_stays_only_while_it_hides_a_kept_result() {
         ("unreadable time", vec![row("k", "a", false, At(i64::MAX), false), row("u", "", false, Unreadable, true)], vec![]),
         ("only a cleared result", vec![row("k", "a", true, At(1), false), row("u", "a", false, At(3), true)], vec!["u"]),
         ("only a removed result", vec![row("gone", "a", false, At(1), false), row("u", "a", false, At(3), true)], vec!["u"]),
-        ("standing", vec![row("held", "b", false, At(3), true)], vec![]),
+        ("chosen", vec![row("held", "b", false, At(3), true)], vec![]),
+        ("keyless chosen, no readable result", vec![row("held", "", false, At(3), true), row("u", "", false, At(2), true)], vec!["u"]),
     ] {
         let answer = unread_to_remove(&rows, &BTreeSet::from(["gone".into()]), |r| r.id == "held");
         assert_eq!(answer, expected.into_iter().map(String::from).collect::<BTreeSet<_>>(), "{case}");
