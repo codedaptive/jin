@@ -97,7 +97,7 @@ pub struct StoredInventory {
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
     pub ignored: Vec<String>,
-    pub needs_features: Option<Vec<String>>,
+    pub needs_features: Option<BTreeMap<String, String>>,
 }
 mod invocation;
 pub use invocation::Invocation;

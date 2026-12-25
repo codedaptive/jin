@@ -1,5 +1,5 @@
 use super::predicates::*;
-use super::{Database, DbError};
+use super::Database;
 use ccsrv_db::persistence_kit::TypedValue;
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_rows::Row;
@@ -12,11 +12,7 @@ impl Inventories for Database {
                 let mut by_key: BTreeMap<String, StoredInventory> = BTreeMap::new();
                 for row in store.query("inventory", Some(&eq("inventory", "source", source)), &[], None, None).map_err(Db::kit)? {
                     let key = text_of(&row, "key");
-                    let raw = text_of(&row, "tests");
-                    let invalid = || DbError::Backend(format!("invalid inventory tests for source {source}, key {key}"));
-                    let mut fields: Vec<Vec<String>> = serde_json::from_str(&raw).map_err(|_| invalid())?;
-                    let needs_features = if fields.len() == 3 { fields.pop() } else { None };
-                    let [tests, ignored]: [_; 2] = fields.try_into().map_err(|_| invalid())?;
+                    let Ok((tests, ignored, needs_features)) = serde_json::from_str(&text_of(&row, "tests")) else { continue };
                     by_key.insert(key.clone(), StoredInventory { key, rows: Vec::new(), tests, ignored, needs_features });
                 }
                 for row in
@@ -41,20 +37,14 @@ impl Inventories for Database {
             .map_err(|e| self.failure("inventories_of", e))
     }
 
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        self.refuse_read_only("save_inventory")?;
-        self.save_inventory_needing(source, key, rows, tests, ignored, None)
-    }
-
     fn save_inventory_needing(
-        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&[String]>,
+        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
+        needs_features: Option<&BTreeMap<String, String>>,
     ) -> Result<(), String> {
         self.refuse_read_only("save_inventory_needing")?;
         self.marked()?;
-        let listed = match needs_features {
-            None => serde_json::to_string(&(tests, ignored)),
-            Some(n) => serde_json::to_string(&(tests, ignored, n)),
-        }.map_err(|e| self.failure("save_inventory_needing", e))?;
+        let listed = serde_json::to_string(&(tests, ignored, needs_features))
+            .map_err(|e| self.failure("save_inventory_needing", e))?;
         let identity = keys(&["source", "key"]);
         self.publish("save_inventory_needing", || rows.to_vec(), |inputs| {
             inputs.link("inventory", source, key, rows)?;
