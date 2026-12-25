@@ -11,7 +11,8 @@ use support::start;
 #[test]
 fn a_stamp_only_save_opens_no_call_record() {
     let mut failed = Vec::new();
-    let cases: [(&str, fn(&dyn Store, &[Row]), usize); 4] = [
+    type Save = fn(&dyn Store, &[Row]);
+    let cases: [(&str, Save, usize); 4] = [
         ("same pending", |store, rows| store.save_pending("a", "waiting", rows).unwrap(), 0),
         ("same feedback", |store, _| store.save_feedback("slow", &["t".into()], "msg").unwrap(), 0),
         ("same build reads", |store, rows| store.save_build_reads("unit", "artifact", rows).unwrap(), 0),
