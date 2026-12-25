@@ -1641,7 +1641,9 @@ several tests has that limit for each. A test that goes past its own limit gets 
 its result. One whose failure the run had reported clearly keeps that failure as its result (rule 5.10); any other
 is stored as its error. Either way the next call does not launch it again for the same code (rule 4.18). The
 feedback is printed with the result and is never part of it (rule 13.2): it comes from the limit the test went
-past, whether the run was stopped there or ran on to finish, and no stored row carries its text. A file run
+past, whether the run was stopped there or ran on to finish, and no stored row carries its text. It is printed only
+in the call that ran the test and measured its own time (rule 13.6), among that call's findings, and is never saved
+as a stored finding (rule 12.5); a later call that answers from the stored result prints none. A file run
 of several tests whose tool lets it end itself at a test's limit or at the bound, as pytest's does, is given 5
 seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). [r52, r61, r88, answer, Bob]
 
