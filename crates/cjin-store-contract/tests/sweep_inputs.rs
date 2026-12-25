@@ -9,6 +9,8 @@ use rusqlite::Connection;
 use std::time::Duration;
 use support::{both, prune, run};
 
+type GroupCase<'a> = (Vec<(&'a str, Vec<Row>)>, Vec<Row>, bool, Vec<&'a str>);
+
 #[test]
 fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
     let dir = tempfile::tempdir().unwrap();
@@ -297,7 +299,7 @@ fn pruning_keeps_groups_only_where_a_reader_reaches_a_legacy_row() {
 #[test]
 fn pruning_keeps_only_groups_reached_from_kept_results() {
     let mut failed = Vec::new();
-    for case in ["result", "linked group", "transitive", "own link", "cycle", "same prune chain"] {
+    for case in ["result", "linked group", "transitive", "own link", "cycle", "same prune chain", "same prune chain without child"] {
         for backend in ["memory", "database"] {
             let result = std::panic::catch_unwind(|| {
                 let dir = tempfile::tempdir().unwrap();
@@ -308,7 +310,7 @@ fn pruning_keeps_only_groups_reached_from_kept_results() {
                 let a = Row::new(GROUP, "a", "h");
                 let b = Row::new(GROUP, "b", "h");
                 let c = Row::new(GROUP, "c", "h");
-                let (groups, roots, discard, kept): (Vec<(&str, Vec<Row>)>, Vec<Row>, bool, Vec<&str>) = match case {
+                let (groups, roots, discard, kept): GroupCase = match case {
                     "result" => (vec![("a", vec![member.clone()])], vec![a.clone()], false, vec!["a"]),
                     "linked group" => (vec![("a", vec![b.clone()]), ("b", vec![member.clone()])],
                         vec![a.clone()], false, vec!["a", "b"]),
@@ -316,7 +318,7 @@ fn pruning_keeps_only_groups_reached_from_kept_results() {
                         vec![a.clone()], false, vec!["a", "b", "c"]),
                     "own link" => (vec![("a", vec![member.clone()])], vec![], false, vec![]),
                     "cycle" => (vec![("a", vec![b.clone()]), ("b", vec![a.clone()])], vec![a.clone()], true, vec![]),
-                    "same prune chain" => (vec![("a", vec![c.clone()]), ("c", vec![member.clone()])],
+                    "same prune chain" | "same prune chain without child" => (vec![("a", vec![c.clone()]), ("c", vec![member.clone()])],
                         vec![a.clone()], true, vec![]),
                     _ => unreachable!(),
                 };
@@ -328,7 +330,7 @@ fn pruning_keeps_only_groups_reached_from_kept_results() {
                 let current = [("compiler".into(), "2".into())];
                 store.save_runs_made_with(&[run("root", "pass", &roots)], "cargo", &old).unwrap();
                 if case == "same prune chain" {
-                    store.save_runs_made_with(&[run("z-child", "pass", &[c.clone()])], "cargo", &old).unwrap();
+                    store.save_runs_made_with(&[run("z-child", "pass", std::slice::from_ref(&c))], "cargo", &old).unwrap();
                 }
                 if discard {
                     for key in ["new1", "new2", "new3", "new4"] {
