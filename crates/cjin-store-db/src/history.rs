@@ -1,6 +1,5 @@
 use super::predicates::*;
 use super::upsert_findings::upsert_findings;
-use super::upsert_stamped::upsert_stamped;
 use super::Database;
 use ccsrv_db::{int_of, text_of, Db};
 use cjin_store::*;
@@ -68,7 +67,7 @@ impl History for Database {
             let id = feedback_id("pending", test);
             let row = values(&[("id", &id), ("kind", "pending"), ("test", test), ("files", &files),
                 ("message", reason)], &[("time", now_ms())]);
-            upsert_stamped(store, "findings", row, &keys(&["id"]), "time").map(|_| ())
+            store.upsert("findings", row, &keys(&["id"])).map(|_| ()).map_err(Db::kit)
         }).map_err(|e| self.failure("save_pending", e))
     }
 

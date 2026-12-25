@@ -76,7 +76,6 @@ mod build_reads;
 mod disputed;
 mod feedback_id;
 mod upsert_findings;
-mod upsert_stamped;
 mod history;
 mod update_fault_records;
 mod inputs;
