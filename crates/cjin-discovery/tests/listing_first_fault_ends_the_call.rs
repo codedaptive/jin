@@ -4,6 +4,7 @@ use cjin_discovery::discover_picked;
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_rows::{Row, ABSENT, WT};
 use cjin_store::{Inventories, Observations, SavedRun};
+use std::path::Path;
 use store_memory::Memory;
 
 struct Fake(Vec<(&'static str, &'static str)>);
@@ -16,6 +17,7 @@ impl Runner for Fake {
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
 struct PendingAfterFault;
@@ -31,6 +33,7 @@ impl Runner for PendingAfterFault {
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
 #[test]
@@ -154,6 +157,7 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
         fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
         fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
         fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+        fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
     }
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];

@@ -21,6 +21,9 @@ mod settings_moved;
 mod builds_product;
 #[cfg(test)]
 mod builds_product_tests;
+mod case_versions;
+#[cfg(test)]
+mod case_versions_tests;
 mod cases;
 mod chain_of;
 #[cfg(test)]

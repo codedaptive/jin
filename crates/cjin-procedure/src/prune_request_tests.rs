@@ -16,24 +16,27 @@ impl Repository for Repo {
 struct Versioned;
 impl Runners for Versioned {
     fn runner(&self, _: &str) -> &dyn cjin_runner::Runner { unreachable!() }
-    fn versions(&self, kind: &str) -> Vec<(String, String)> {
-        if kind == "cargo" { vec![("rustc".into(), "1.80".into())] } else { Vec::new() }
+    fn versions(&self, runner: &RunnerConfig, root: &str) -> Option<Vec<(String, String)>> {
+        matches!((runner.name.as_str(), root), ("rs", "crates/a") | ("rs", ".")).then(rustc)
     }
 }
 
-struct DefaultVersions;
-impl Runners for DefaultVersions {
-    fn runner(&self, _: &str) -> &dyn cjin_runner::Runner { unreachable!() }
+fn rustc() -> Vec<(String, String)> {
+    vec![("rustc".into(), "1.80".into())]
 }
 
 fn config() -> JinConfig {
     JinConfig {
         runners: vec![
-            RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec![], program: None },
-            RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec![], program: None },
+            RunnerConfig { name: "rs".into(), kind: "cargo".into(), roots: vec!["crates/a".into(), "crates/b".into(), ".".into()], program: None },
+            RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None },
         ],
         ..Default::default()
     }
+}
+
+fn versions() -> Vec<((String, String), Vec<(String, String)>)> {
+    vec![(("rs".into(), "crates/a".into()), rustc()), (("rs".into(), ".".into()), rustc())]
 }
 
 #[test]
@@ -44,7 +47,7 @@ fn live_set_includes_current_folder() {
     let live = request.live.unwrap();
     assert_eq!(live.folders.into_iter().collect::<std::collections::BTreeSet<_>>(), [PathBuf::from("/work/top"), PathBuf::from("/work/w1")].into());
     assert_eq!(live.commits, ["c1"]);
-    assert_eq!(request.versions, [("rs".into(), vec![("rustc".into(), "1.80".into())]), ("py".into(), vec![])]);
+    assert_eq!(request.versions, versions());
 }
 
 macro_rules! absent_live {
@@ -53,9 +56,9 @@ macro_rules! absent_live {
         fn $name() {
             let repo = Repo($answer);
             let config = config();
-            let request = prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &DefaultVersions }).unwrap();
+            let request = prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &Versioned }).unwrap();
             assert!(request.live.is_none());
-            assert_eq!(request.versions, [("rs".into(), vec![]), ("py".into(), vec![])]);
+            assert_eq!(request.versions, versions());
         }
     };
 }
@@ -67,5 +70,5 @@ fn live_set_stop_is_returned() {
     let reason = cjin_runner::told_to_stop("git worktree list");
     let repo = Repo(Err(reason.clone()));
     let config = config();
-    assert_eq!(prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &DefaultVersions }).err(), Some(reason));
+    assert_eq!(prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &Versioned }).err(), Some(reason));
 }

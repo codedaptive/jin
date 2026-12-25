@@ -7,6 +7,10 @@ use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 struct StandInRunner(Chain);
 
 impl Runner for StandInRunner {
+    fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> {
+        unreachable!()
+    }
+
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
         unreachable!()
     }

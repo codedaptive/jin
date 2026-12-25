@@ -1,6 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use std::path::Path;
 use store_memory::Memory;
 
 struct Stop;
@@ -12,6 +13,7 @@ impl Runner for Stop {
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
 #[test]

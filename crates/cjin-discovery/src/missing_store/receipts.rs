@@ -22,6 +22,10 @@ impl Receipts for MissingStore<'_> {
         Ok(self.read(|s| s.latest_states(node, level)))
     }
 
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
+        self.write(String::new(), |s| s.save_receipt_with_caller_env(receipt, env))
+    }
+
     fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
         self.write(String::new(), |s| s.save_receipt_with_config(receipt, env, config_digest))
     }

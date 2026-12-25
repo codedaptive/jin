@@ -72,6 +72,9 @@ impl Receipts for Refusing<'_> {
     fn save_receipt(&self, receipt: &Receipt) -> Result<String, String> {
         self.saving("save_receipt", |store| store.save_receipt(receipt))
     }
+    fn save_receipt_with_caller_env(&self, receipt: &Receipt, env: &CallerEnv) -> Result<String, String> {
+        self.saving("save_receipt_with_caller_env", |store| store.save_receipt_with_caller_env(receipt, env))
+    }
     fn save_receipt_with_config(&self, receipt: &Receipt, env: &CallerEnv, config_digest: &str) -> Result<String, String> {
         self.saving("save_receipt_with_config", |store| store.save_receipt_with_config(receipt, env, config_digest))
     }
@@ -144,13 +147,27 @@ impl Observations for Refusing<'_> {
         if let Some(error) = self.3.as_ref().or(self.10.as_ref()) { return Err(error.clone()); }
         self.0.output_for(id)
     }
+    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
+        check_unusable!(self);
+        self.0.observation_of(id)
+    }
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
         check_unusable!(self, "save_runs");
         self.0.save_runs(runs)
     }
-    fn save_runs_replacing(&self, runs: &[SavedRun], replaced: &[(String, Vec<String>)], kept: &[String]) -> Result<Vec<String>, String> {
+    fn save_runs_made_with(&self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)]) -> Result<Vec<String>, String> {
+        check_unusable!(self, "save_runs");
+        self.0.save_runs_made_with(runs, runner, root, tools)
+    }
+    fn save_runs_replacing(
+        &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String],
+    ) -> Result<Vec<String>, String> {
         check_unusable!(self, "save_runs_replacing");
-        self.0.save_runs_replacing(runs, replaced, kept)
+        self.0.save_runs_replacing(runs, runner, root, tools, replaced, kept)
+    }
+    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+        check_unusable!(self);
+        self.0.forget_passes(tests)
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         check_unusable!(self);
@@ -279,8 +296,16 @@ impl History for Refusing<'_> {
         check_unusable!(self);
         self.0.findings()
     }
+    fn prune(&self, prune: &Prune) -> Result<(), String> {
+        check_unusable!(self);
+        self.0.prune(prune)
+    }
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
         check_unusable!(self, "prune_all");
         self.0.prune_all(prune)
+    }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
+        check_unusable!(self);
+        self.0.unclosed_calls()
     }
 }

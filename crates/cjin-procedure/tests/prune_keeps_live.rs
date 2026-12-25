@@ -18,6 +18,7 @@ impl Repository for Repo {
 struct DefaultVersions;
 impl Runners for DefaultVersions {
     fn runner(&self, _: &str) -> &dyn cjin_runner::Runner { unreachable!() }
+    fn versions(&self, _: &RunnerConfig, _: &str) -> Option<Vec<(String, String)>> { None }
 }
 
 fn config() -> JinConfig {

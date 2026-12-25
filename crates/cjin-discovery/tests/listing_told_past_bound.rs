@@ -2,6 +2,7 @@
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 use store_memory::Memory;
@@ -22,6 +23,7 @@ impl Runner for Fake {
         Ok(None)
     }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
 #[test]
