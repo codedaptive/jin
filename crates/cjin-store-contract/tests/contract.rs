@@ -14,7 +14,6 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
         ("tools not json", "unreadable tools"),
         ("dangling set", "no version set"),
         ("runner set tools not json", "unreadable tools"),
-        ("runner '' set with no cjin pair", "no cjin pair"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
@@ -50,9 +49,6 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
                 assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
                 id
             }
-            "runner '' set with no cjin pair" => db.save_runs_made_with(
-                &[run("k3", "pass", &[])], "", "", &[("rustc".into(), "1".into())],
-            ).unwrap().pop().unwrap(),
             _ => unreachable!(),
         };
         let observations = db.observations_of(&["a".into()]).unwrap();

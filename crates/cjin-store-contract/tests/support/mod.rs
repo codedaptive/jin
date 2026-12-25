@@ -7,7 +7,7 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
-pub(super) const VERSION: i64 = 17;
+pub(super) const VERSION: i64 = 19;
 
 #[allow(dead_code)]
 pub(super) fn read(observed: &Observed) -> &[Observation] {

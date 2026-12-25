@@ -15,7 +15,6 @@ impl Database {
         kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.marked()?;
-        let tools = &self.build_tools(runner, tools);
         let call = if forgets.is_empty() { "save_runs" } else { "save_runs_replacing" };
         let forget = |store: &dyn RowStore| -> Result<(), DbError> {
             for (test, keys) in forgets {
@@ -48,7 +47,7 @@ impl Database {
             forget(store)?;
             let versions = super::version_set::version_set(store, runner, root, tools)?;
             for record in records {
-                record.write(store, &identity, versions)?;
+                record.write(store, &identity, versions, self.7.as_deref())?;
             }
             super::remove_standing_on::remove_standing_on(store, &failed, own)?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())?;

@@ -1,5 +1,5 @@
 use super::time_of::time_of;
-use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Text}};
+use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Null, Text}};
 use cjin_store::{read_record, Observation};
 use super::sets::Sets;
 
@@ -16,6 +16,11 @@ pub(super) fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<Observatio
 }
 
 fn build_of(row: &StorageRow, sets: Option<&Sets>) -> Result<Option<String>, String> {
+    match row.get("build") {
+        Some(Text(build)) => return Ok(Some(build.clone())),
+        None | Some(Null) => {}
+        _ => return Err("unreadable build".into()),
+    }
     match (row.get("versions"), sets) {
         (Some(Int(0)), _) | (None | Some(Int(_)), None) => Ok(None),
         (Some(Int(version)), Some(sets)) => sets.get(version).cloned()

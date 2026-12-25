@@ -32,8 +32,11 @@ impl Record {
         })
     }
 
-    pub fn write(mut self, store: &dyn RowStore, identity: &[String], versions: i64) -> Result<(), DbError> {
+    pub fn write(mut self, store: &dyn RowStore, identity: &[String], versions: i64, build: Option<&str>) -> Result<(), DbError> {
         self.observation.insert("versions".into(), ccsrv_db::persistence_kit::TypedValue::Int(versions));
+        if let Some(build) = build {
+            self.observation.insert("build".into(), ccsrv_db::persistence_kit::TypedValue::Text(build.to_string()));
+        }
         let which = eq("registrations", "test", &self.test);
         let last = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| int_of(row, "time")).max();

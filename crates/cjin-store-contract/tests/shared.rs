@@ -214,7 +214,7 @@ fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
     let sql = Connection::open(&path).unwrap();
     for (id, key, time) in [("o1", "old1", 1), ("o2", "old2", 2)] {
         sql.execute("INSERT INTO registrations VALUES ('a', ?1, 42, 'p', ?2)", (key, time)).unwrap();
-        sql.execute("INSERT INTO observations VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0)", (id, key, time)).unwrap();
+        sql.execute("INSERT INTO observations (id, test, key, outcome, forgotten, time, caller, versions) VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0)", (id, key, time)).unwrap();
         sql.execute("INSERT INTO outputs VALUES (?1, 'old output')", [id]).unwrap();
     }
     for sequence in 1..=6 {

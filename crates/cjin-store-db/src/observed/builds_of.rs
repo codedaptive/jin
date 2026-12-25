@@ -28,12 +28,7 @@ fn build(row: &StorageRow) -> Result<Option<String>, String> {
     };
     let tools = serde_json::from_str::<Vec<(String, String)>>(tools)
         .map_err(|_| "unreadable tools")?;
-    if !runner.is_empty() {
-        return Ok(None);
-    }
-    tools.into_iter().find(|(name, _)| name == "cjin")
-        .map(|(_, build)| Some(build))
-        .ok_or_else(|| "no cjin pair".into())
+    Ok(cjin_store::set_build(runner, &tools))
 }
 
 #[cfg(test)]

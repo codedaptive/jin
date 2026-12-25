@@ -146,5 +146,7 @@ mod build_reads;
 pub use build_reads::BuildReads;
 mod set_aside;
 pub use set_aside::SetAside;
+mod set_build;
+pub use set_build::set_build;
 mod store;
 pub use store::Store;

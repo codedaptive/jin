@@ -56,5 +56,9 @@ pub(super) fn later_steps(
             from_version: super::FIRST_COMMIT, to_version: super::ROOTS,
             operations: vec![SchemaOperation::AddColumn { table: "version_sets".into(), column: root }],
         });
+        migrations.push(Migration {
+            from_version: super::ROOTS, to_version: super::BUILD,
+            operations: vec![SchemaOperation::AddColumn { table: "observations".into(), column: C::text("build").nullable() }],
+        });
     }
 }

@@ -42,7 +42,7 @@ fn version_sixteen_opens_read_only_and_keeps_results() {
     let id = db.save_runs_made_with(&[run("old", "pass", &[])], "cargo", "crates/a", &[("compiler".into(), "1".into())]).unwrap()[0].clone();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root;").unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
     drop(sql);
     let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     assert_eq!(db.observation_of(&id).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));

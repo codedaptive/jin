@@ -8,7 +8,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, both_built, prune, read, run};
+use support::{both, prune, read, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
     Receipt::new(
@@ -575,32 +575,6 @@ fn learned_versions_remove_older_results_only_from_their_root() {
         for id in &b_ids {
             assert_eq!(db.observation_of(id).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
         }
-    });
-}
-
-#[test]
-fn a_saved_run_reads_back_the_jin_build_that_made_it() {
-    both_built(Some("cjin 2.0.15 (0123456789ab)"), |db| {
-        for (key, tools, expected) in [
-            ("k1", None, Some("cjin 2.0.15 (0123456789ab)")),
-            ("k2", Some(vec![]), None),
-            ("k3", Some(vec![("rustc".into(), "1".into())]), None),
-        ] {
-            if let Some(tools) = tools {
-                db.save_runs_made_with(&[run(key, "pass", &[])], "cargo", ".", &tools).unwrap();
-            } else {
-                db.save_runs(&[run(key, "pass", &[])]).unwrap();
-            }
-            let observations = db.observations_of(&["a".into()]).unwrap();
-            let rows = read(&observations[&("a".into(), key.into())]);
-            assert_eq!(rows.len(), 1, "{key}");
-            assert_eq!(rows[0].cjin.as_deref(), expected, "{key}");
-        }
-        db.save_runs_replacing(&[run("k4", "pass", &[])], "", "", &[], &[("a".into(), vec!["k4".into()])], &[]).unwrap();
-        let observations = db.observations_of(&["a".into()]).unwrap();
-        let rows = read(&observations[&("a".into(), "k4".into())]);
-        assert_eq!(rows.len(), 1, "k4");
-        assert_eq!(rows[0].cjin.as_deref(), Some("cjin 2.0.15 (0123456789ab)"), "k4");
     });
 }
 

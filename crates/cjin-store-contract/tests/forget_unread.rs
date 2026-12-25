@@ -80,14 +80,14 @@ fn forget_test_never_clears_a_keyless_record() {
 }
 
 #[test]
-fn forget_test_leaves_every_record_decode_rejects() {
+fn forget_test_leaves_unreadable_records_and_clears_readable_records() {
     let bad_time = "UPDATE observations SET time='never' WHERE id=?1";
     for (case, damage, expected_type, expected_value, newer_outcome) in [
         ("unreadable time", bad_time, "integer", "0", "pass"),
         ("unreadable time, newer error", bad_time, "integer", "0", "error"),
         ("unreadable versions", "UPDATE observations SET versions='bad' WHERE id=?1", "integer", "0", "pass"),
         ("no version set", "UPDATE observations SET versions=-1 WHERE id=?1", "integer", "0", "pass"),
-        ("no cjin pair", "UPDATE observations SET versions=42 WHERE id=?1", "integer", "0", "pass"),
+        ("no cjin pair", "UPDATE observations SET versions=42 WHERE id=?1", "integer", "1", "pass"),
         ("unknown outcome", "UPDATE observations SET outcome='bogus' WHERE id=?1", "integer", "0", "pass"),
         ("text forgotten flag", "UPDATE observations SET forgotten='no' WHERE id=?1", "text", "no", "pass"),
     ] {

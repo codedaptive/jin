@@ -11,16 +11,14 @@ impl Observations for Memory {
     fn save_runs_made_with(
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
     ) -> Result<Vec<String>, String> {
-        let tools = &self.build_tools(runner, tools);
         self.access_holding("save_runs", |state, own| {
-            Ok(save_into::save_into(state, runs, runner, root, tools, own, self.now()))
+            Ok(save_into::save_into(state, runs, (runner, root, tools), self.7.clone(), own, self.now()))
         })
     }
     fn save_runs_replacing(
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
         replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
-        let tools = &self.build_tools(runner, tools);
         self.access_holding("save_runs_replacing", |state, own| {
             let mut next = state.clone();
             for (test, keys) in replaced {
@@ -28,7 +26,7 @@ impl Observations for Memory {
                     forget_keys(&mut next, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
                 }
             }
-            let saved = save_into::save_into(&mut next, runs, runner, root, tools, own, self.now());
+            let saved = save_into::save_into(&mut next, runs, (runner, root, tools), self.7.clone(), own, self.now());
             *state = next;
             Ok(saved)
         })

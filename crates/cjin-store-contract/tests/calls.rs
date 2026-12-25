@@ -16,7 +16,7 @@ fn writing_open_upgrades_version_sixteen_without_reclassifying_old_results() {
     let old = db.save_runs_made_with(&[run("old", "pass", &[])], "cargo", "crates/a", &v1).unwrap()[0].clone();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root;").unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
     drop(sql);
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
