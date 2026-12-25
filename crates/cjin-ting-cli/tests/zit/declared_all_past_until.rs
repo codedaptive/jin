@@ -10,7 +10,7 @@ fn declared_all_past_until_reports_not_asked() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
 case "$1" in
-  grep) sleep 1; echo '{"groups":[]}' ;;
+  grep) echo '{"groups":[]}' ;;
   *) exit 9 ;;
 esac
 "#);

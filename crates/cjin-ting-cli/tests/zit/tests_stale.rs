@@ -49,8 +49,7 @@ case "$1" in
   index) printf 'index\n' >> "$DIR/index-calls"; exit 0 ;;
   *) exit 9 ;;
 esac
-"#)).with_catch_up(Duration::from_secs(10));
-        let program = if silent_retry { program.with_question_bound(Duration::from_secs(2)) } else { program };
+"#)).with_question_bound(Duration::from_secs(if silent_retry { 2 } else { 4 }));
         let actual = program.test_files(&std::collections::BTreeSet::new());
         let expected = if silent_retry {
             Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)))

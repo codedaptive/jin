@@ -10,9 +10,7 @@ use std::time::{Duration, Instant};
 
 #[test]
 fn await_ready_with_a_past_deadline_starts_no_sync() {
-    let mut failures = Vec::new();
     for within_past in [false, true] {
-        let result = std::panic::catch_unwind(|| {
         let dir = tempfile::tempdir().unwrap();
         let past = Instant::now() - Duration::from_secs(1);
         let ting = common::scripted_ting(dir.path(), r#"
@@ -26,8 +24,5 @@ fn await_ready_with_a_past_deadline_starts_no_sync() {
         common::settled(dir.path());
         assert!(!dir.path().join("synced").exists(), "within_past={within_past}: sync started");
         assert_eq!(answer, Err(NotReady::Failed(NOT_ASKED_PAST_DEADLINE.into())), "within_past={within_past}");
-        });
-        if result.is_err() { failures.push(within_past); }
     }
-    assert!(failures.is_empty(), "failed rows: {failures:?}");
 }

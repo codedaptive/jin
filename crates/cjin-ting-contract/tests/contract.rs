@@ -214,7 +214,7 @@ if ($args[0] -eq 'checkpoint') { [IO.File]::WriteAllText("$top\checkpoint-asked"
 if ($args[0] -eq 'sync') { [IO.File]::WriteAllText("$top\synced", '') }
 exit 9
 "#;
-    let cli = script(dir.path(), body).with_catch_up(Duration::from_secs(30));
+    let cli = script(dir.path(), body);
     let answer = cli.check_fresh(Instant::now() - Duration::from_secs(1), &std::collections::BTreeSet::new());
     assert_eq!(answer, Err(TingError::Other("stale: not asked: the call's deadline had passed".into())));
     assert!(!dir.path().join("checkpoint-asked").exists());

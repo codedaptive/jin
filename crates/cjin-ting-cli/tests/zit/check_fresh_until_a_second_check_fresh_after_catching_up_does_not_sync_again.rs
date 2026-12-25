@@ -34,7 +34,7 @@ else
     echo '{"pending":1,"fresh":false}'
     exit 3
 fi
-"#.replace("READY_STATUS", &common::ready_status(dir.path())).as_str()).with_catch_up(Duration::from_secs(20)).with_question_bound(Duration::from_secs(5));
+"#.replace("READY_STATUS", &common::ready_status(dir.path())).as_str()).with_question_bound(Duration::from_secs(5));
     let started = Instant::now();
     let first = ting.check_fresh(started + Duration::from_secs(10), &BTreeSet::new());
     assert_eq!(first, Ok(()));

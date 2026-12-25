@@ -24,8 +24,7 @@ case "$1" in
   status) echo 'READY_STATUS' ;;
   *) exit 9 ;;
 esac
-"#.replace("READY_STATUS", &common::ready_status(dir.path())))
-        .with_catch_up(Duration::ZERO);
+"#.replace("READY_STATUS", &common::ready_status(dir.path())));
     assert_eq!(ting.check_fresh(Instant::now() + Duration::from_secs(20), &BTreeSet::new()), Ok(()));
     assert!(!dir.path().join("sync-calls").exists());
     assert_eq!(ting.check_fresh(Instant::now() + Duration::from_secs(10), &BTreeSet::new()), Ok(()));

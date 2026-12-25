@@ -18,7 +18,7 @@ fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
         "#!/bin/sh\nDIR={:?}\nif [ \"$1\" = status ]; then cat \"$DIR/ready.json\"; exit 0; fi\nif [ \"$1\" = sync ]; then\n    echo $$ > \"$DIR/syncpid\"\n    mkdir \"$DIR/sync-lock\" 2>/dev/null || exit 0\n    exec sleep 30\nfi\n[ \"$1 $2\" = \"checkpoint --json\" ] || exit 9\nif [ -d \"$DIR/sync-lock\" ]; then\n    echo '{{\"pending\":0,\"fresh\":true}}'\n    exit 0\nfi\necho '{{\"pending\":1,\"fresh\":false}}'\nexit 3\n", sync_dir.path()
     )).unwrap();
     std::fs::set_permissions(&sync_script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    CliTing::new(&sync_script, sync_dir.path()).with_catch_up(Duration::from_secs(20)).check_fresh(Instant::now() + Duration::from_secs(300), &BTreeSet::new()).unwrap();
+    CliTing::new(&sync_script, sync_dir.path()).check_fresh(Instant::now() + Duration::from_secs(10), &BTreeSet::new()).unwrap();
     let sync_pid = std::fs::read_to_string(sync_dir.path().join("syncpid")).unwrap().trim().to_string();
     assert!(alive(&sync_pid), "the background sync was not running before the stop");
 

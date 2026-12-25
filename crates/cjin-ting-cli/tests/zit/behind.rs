@@ -58,8 +58,8 @@ fn trial5_check_fresh_reports_stale_passes_when_fresh_or_unsupported_and_surface
 #[test]
 fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
     let dir = tempfile::tempdir().unwrap();
-    let late = ting(dir.path(), "late", r#"if [ -f "$SYNCED" ]; then echo '{"pending":0,"fresh":true}'; else echo '{"pending":1,"fresh":false}'; exit 3; fi"#).with_catch_up(Duration::from_secs(60));
-    assert!(late.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &BTreeSet::new()).is_ok(), "{:?}", late.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &BTreeSet::new()));
+    let late = ting(dir.path(), "late", r#"if [ -f "$SYNCED" ]; then echo '{"pending":0,"fresh":true}'; else echo '{"pending":1,"fresh":false}'; exit 3; fi"#);
+    assert!(late.check_fresh(std::time::Instant::now() + Duration::from_secs(10), &BTreeSet::new()).is_ok(), "{:?}", late.check_fresh(std::time::Instant::now() + Duration::from_secs(10), &BTreeSet::new()));
     assert!(dir.path().join("late.synced").is_file(), "Jin did not ask Ting to catch up");
     let behind = ting(dir.path(), "behind", r#"if [ -f "$SYNCED" ]; then echo '{"pending":2,"fresh":false}'; else echo '{"pending":1,"fresh":false}'; fi; exit 3"#);
     let refused = behind.check_fresh(std::time::Instant::now() + Duration::from_secs(2), &BTreeSet::new());
@@ -88,8 +88,8 @@ case "$1" in
     else echo '{"tests":[{"path":"tests/example.rs","level":"zit"}],"completeness":{"complete":true,"reasons":[]}}'; fi ;;
   *) exit 9 ;;
 esac
-"#).with_catch_up(Duration::from_secs(2)).with_question_bound(Duration::from_secs(2));
-    assert_eq!(ting.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &BTreeSet::new()), Ok(()));
+"#).with_question_bound(Duration::from_secs(2));
+    assert_eq!(ting.check_fresh(std::time::Instant::now() + Duration::from_secs(10), &BTreeSet::new()), Ok(()));
     let result = ting.test_files(&BTreeSet::new());
     let calls = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap_or_default().lines().count();
     let syncs = std::fs::read_to_string(dir.path().join("sync-calls")).unwrap_or_default().lines().count();
@@ -164,8 +164,8 @@ switch -CaseSensitive ($args[0]) {
     default { exit 9 }
 }
 "#;
-    let ting = common::scripted_ting(dir.path(), body).with_catch_up(Duration::from_secs(60));
-    assert_eq!(ting.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &BTreeSet::new()), Err(TingError::NotReady(NotReady::PlainText("all good".into()))));
+    let ting = common::scripted_ting(dir.path(), body).with_question_bound(Duration::from_secs(4));
+    assert_eq!(ting.check_fresh(std::time::Instant::now() + Duration::from_secs(10), &BTreeSet::new()), Err(TingError::NotReady(NotReady::PlainText("all good".into()))));
     assert_eq!(ting.test_files(&BTreeSet::new()), Ok(vec![TestFile::new("tests/stale.rs")]));
     common::settled(dir.path());
     assert_eq!(std::fs::read_to_string(dir.path().join("sync-calls")).unwrap().lines().count(), 1);
@@ -237,8 +237,8 @@ if [ "$(wc -l < "$DIR/asks")" -le 2 ]; then
     exit 75
 fi
 echo '{"pending":0,"fresh":true}'
-"#).with_catch_up(Duration::from_secs(60));
-    assert_eq!(ting.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &BTreeSet::new()), Ok(()));
+"#);
+    assert_eq!(ting.check_fresh(std::time::Instant::now() + Duration::from_secs(10), &BTreeSet::new()), Ok(()));
     assert_eq!(std::fs::read_to_string(dir.path().join("asks")).unwrap().lines().count(), 3);
     assert!(!dir.path().join("sync").exists());
 }

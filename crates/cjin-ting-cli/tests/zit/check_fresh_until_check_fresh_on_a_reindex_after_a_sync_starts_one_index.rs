@@ -23,7 +23,7 @@ case "$1" in
     echo "{\"initialized\":true,\"projectPath\":\"$DIR\",\"version\":\"1.1.6\",\"pendingChanges\":{\"added\":0,\"modified\":0,\"removed\":0},\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":$recommended,\"filesNeedingReindex\":0}}" ;;
   *) exit 9 ;;
 esac
-"#).with_catch_up(Duration::from_secs(5)).with_question_bound(Duration::from_secs(3));
+"#).with_question_bound(Duration::from_secs(3));
     assert_eq!(ting.check_fresh(Instant::now() + Duration::from_secs(10), &BTreeSet::new()), Ok(()));
     assert!(std::fs::read_to_string(dir.path().join("status-calls")).unwrap().lines().count() >= 2);
     assert!(!dir.path().join("sync-calls").exists());

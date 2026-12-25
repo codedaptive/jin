@@ -42,7 +42,7 @@ case "$1" in
     fi ;;
   *) exit 9 ;;
 esac
-"#.replace("READY_STATUS", &common::ready_status(dir.path())).as_str()).with_catch_up(Duration::from_secs(20)).with_question_bound(Duration::from_secs(3));
+"#.replace("READY_STATUS", &common::ready_status(dir.path())).as_str()).with_question_bound(Duration::from_secs(3));
     let started = Instant::now();
     assert_eq!(ting.check_fresh(started + Duration::from_secs(10), &BTreeSet::new()), Ok(()));
     assert!(common::wait_for_file(&dir.path().join("synced")));

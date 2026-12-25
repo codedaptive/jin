@@ -34,7 +34,7 @@ case "$1" in
     fi ;;
   *) exit 9 ;;
 esac
-"#).with_catch_up(Duration::from_secs(10)).with_question_bound(Duration::from_secs(5));
+"#).with_question_bound(Duration::from_secs(5));
     assert_eq!(ting.check_fresh(Instant::now() + Duration::from_secs(10), &BTreeSet::new()), Ok(()));
     common::settled(top);
     assert!(top.join("behind-after-index").exists());
