@@ -1,6 +1,7 @@
 use super::{bound::Bound, ProveArgs};
 use crate::context::{load_config, open_context_with, package_roots, Context};
-use crate::{missing_reads::MissingReads, store_call::StoreCall, tool_fault::tool_fault, with_store::with_store};
+use crate::{store_call::StoreCall, tool_fault::tool_fault, with_store::with_store};
+use crate::with_joined_runners::with_joined_runners;
 use crate::with_prune_context::with_prune_context;
 use ccsrv_db::OpenMode;
 use cjin_cases::ToolFault;
@@ -82,44 +83,43 @@ fn prove_with(
     }
     let events = |started| changes.since(started);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
-    let reads = MissingReads::new(db, call, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write });
     let clock = move || bound.started.elapsed();
-    let bounded = cjin_procedure::BoundedRows::new(&ctx.evaluator, &clock, cjin_procedure::CHECK_BUDGET);
-    let runners = crate::runners::Runners::new(ctx, &bounded, &reads, &events, &ting, args.jobs, args.plan).with_base(commit);
-    let world = World {
-        top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners: &runners,
-        rows: &ctx.evaluator, platform: &cjin_evaluator::platform(),
-        ready: &|need| bound.ready(need), fits: &|need| bound.fits(need),
-        say: &|line| if !call.heard(line) { eprintln!("cjin: {line}"); },
-    };
-    let ask = Ask {
-        level: args.level.clone(), zone: args.zone.clone(), base,
-        plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
-        include_ignored: args.include_ignored,
-    };
-    let prune = |report: &mut Report| {
-        with_prune_context(ctx, Some(&runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report))
-    };
-    let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, &bounded);
-    let stored = ended.as_ref().err().and_then(|error| {
-        super::store_failed::store_failed(error, report, proved.listings_saved + attempted.listings_saved)
-            .map(|(counted, cause)| (counted, cause, ToolFault::from_text(error)))
-    });
-    let carried = super::carry::carry(proved, attempted, ended, args.plan || stored.is_some(), db, call, report);
-    let proof = match (carried, stored) {
-        (_, Some((counted, cause, fault))) => (counted, Some(cause), fault),
-        (Ok(counted), None) => (counted, None, None),
-        (Err(error), None) => {
-            if !args.plan && !report.ran.is_empty() {
-                prune(report).ok();
+    with_joined_runners(ctx, db, call, &events, Some(&ting), &clock, args.jobs, args.plan, commit, |runners, bounded| {
+        let world = World {
+            top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners,
+            rows: &ctx.evaluator, platform: &cjin_evaluator::platform(),
+            ready: &|need| bound.ready(need), fits: &|need| bound.fits(need),
+            say: &|line| if !call.heard(line) { eprintln!("cjin: {line}"); },
+        };
+        let ask = Ask {
+            level: args.level.clone(), zone: args.zone.clone(), base,
+            plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
+            include_ignored: args.include_ignored,
+        };
+        let prune = |report: &mut Report| {
+            with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report))
+        };
+        let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, bounded);
+        let stored = ended.as_ref().err().and_then(|error| {
+            super::store_failed::store_failed(error, report, proved.listings_saved + attempted.listings_saved)
+                .map(|(counted, cause)| (counted, cause, ToolFault::from_text(error)))
+        });
+        let carried = super::carry::carry(proved, attempted, ended, args.plan || stored.is_some(), db, call, report);
+        let proof = match (carried, stored) {
+            (_, Some((counted, cause, fault))) => (counted, Some(cause), fault),
+            (Ok(counted), None) => (counted, None, None),
+            (Err(error), None) => {
+                if !args.plan && !report.ran.is_empty() {
+                    prune(report).ok();
+                }
+                return Err(error);
             }
-            return Err(error);
+        };
+        if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof)? {
+            prune(report)?;
         }
-    };
-    if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof)? {
-        prune(report)?;
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 #[cfg(test)]

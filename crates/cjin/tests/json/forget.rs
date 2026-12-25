@@ -19,12 +19,13 @@ use seed::seed;
 #[test]
 fn forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute() {
     let (fixture, repo, id) = doc_test_repo();
+    add_pytest_runner(repo.path());
     for (test, outcomes, cleared) in [
-        ("p:error", &[("k", "error")][..], true),
-        ("p:disputed", &[("k", "pass"), ("k", "fail")], true),
-        ("p:split", &[("k", "pass"), ("other", "fail")], true),
-        ("p:fail", &[("k", "fail"), ("other", "fail")], false),
-        ("p:pass", &[("k", "pass")], false),
+        ("p:tests/test_forget.py::test_error", &[("k", "error")][..], true),
+        ("p:tests/test_forget.py::test_disputed", &[("k", "pass"), ("k", "fail")], true),
+        ("p:tests/test_forget.py::test_split", &[("k", "pass"), ("other", "fail")], true),
+        ("p:tests/test_forget.py::test_fail", &[("k", "fail"), ("other", "fail")], false),
+        ("p:tests/test_forget.py::test_pass", &[("k", "pass")], false),
     ] {
         let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
         for (key, outcome) in outcomes {
@@ -51,6 +52,48 @@ fn forget_judges_every_matching_registration_together_and_clears_only_an_error_o
 }
 
 #[test]
+fn forget_clears_an_error_when_the_default_base_cannot_be_read() {
+    let (fixture, repo, id) = forget_repo();
+    for args in [
+        &["checkout", "-q", "--orphan", "other"][..],
+        &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "unrelated"],
+        &["checkout", "-q", "main"],
+        &["config", "branch.main.remote", "."],
+        &["config", "branch.main.merge", "refs/heads/other"],
+    ] {
+        let out = std::process::Command::new("git").current_dir(repo.path()).args(args).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {out:?}");
+    }
+    add_pytest_runner(repo.path());
+    let test = "p:tests/test_forget.py::test_base_error";
+    seed(&fixture, &id, test, &[("k", "error")], "");
+    let out = forget(&fixture, repo.path(), test);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observation of"), "{out:?}");
+    assert!(fixture.store(&id).observations_of(&[test.to_string()]).unwrap().is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn forget_does_not_ask_ting_about_a_cargo_test() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (fixture, repo, id) = doc_test_repo();
+    let test = "rs:a/test/lib::example";
+    seed(&fixture, &id, test, &[("cargo-v3:k", "error")], "");
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("ccting");
+    let marker = dir.path().join("called");
+    std::fs::write(&script, format!("#!/bin/sh\necho called >> '{}'\nexit 1\n", marker.display())).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = forget_command(&fixture, repo.path()).env("CJIN_CCTING", &script)
+        .args([test, "--because", "flaky machine"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observation of"), "{out:?}");
+    assert!(!marker.exists(), "Ting was invoked");
+}
+
+#[test]
 fn forget_without_because_reports_usage() {
     let (fixture, repo, _) = forget_repo();
     let out = forget_command(&fixture, repo.path()).arg("p:x").output().unwrap();
@@ -64,8 +107,9 @@ fn forget_without_because_reports_usage() {
 #[test]
 fn forget_changes_nothing_without_a_result() {
     let (fixture, repo, id) = forget_repo();
-    seed(&fixture, &id, "p:skip", &[("k", "error")], "the runner did not run exactly one test: 1 skipped in 0.01s");
-    for (test, remaining) in [("p:skip", 1), ("p:missing", 0)] {
+    add_pytest_runner(repo.path());
+    seed(&fixture, &id, "p:tests/test_forget.py::test_skip", &[("k", "error")], "the runner did not run exactly one test: 1 skipped in 0.01s");
+    for (test, remaining) in [("p:tests/test_forget.py::test_skip", 1), ("p:tests/test_forget.py::test_missing", 0)] {
         let out = forget(&fixture, repo.path(), test);
         assert_eq!(out.status.code(), Some(0), "{out:?}");
         assert!(String::from_utf8_lossy(&out.stdout).contains("has no result"), "{out:?}");
@@ -78,7 +122,8 @@ fn forget_changes_nothing_without_a_result() {
 #[test]
 fn forget_clears_the_error_and_leaves_a_skip_beside_it() {
     let (fixture, repo, id) = forget_repo();
-    let test = "p:mixed";
+    add_pytest_runner(repo.path());
+    let test = "p:tests/test_forget.py::test_mixed";
     seed(&fixture, &id, test, &[("k", "error"), ("other", "skipped")], "");
     let out = forget(&fixture, repo.path(), test);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
@@ -88,12 +133,26 @@ fn forget_clears_the_error_and_leaves_a_skip_beside_it() {
 }
 
 #[test]
+fn forget_clears_the_error_of_a_test_no_runner_takes_beside_its_pass() {
+    let (fixture, repo, id) = forget_repo();
+    let test = "p:tests/test_forget.py::test_error";
+    seed(&fixture, &id, test, &[("k", "error"), ("other", "pass")], "");
+    let out = forget(&fixture, repo.path(), test);
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 1 observation of"), "{out:?}");
+    assert!(!String::from_utf8_lossy(&out.stderr).contains("forget clears only"), "{out:?}");
+    let left = fixture.store(&id).observations_of(&[test.to_string()]).unwrap();
+    assert_eq!(left.keys().map(|(_, key)| key.as_str()).collect::<Vec<_>>(), ["other"]);
+}
+
+#[test]
 fn forget_never_combines_results_recorded_for_different_code_into_a_dispute() {
     let (fixture, repo, id) = forget_repo();
+    add_pytest_runner(repo.path());
     let file = "crates/cjin/Cargo.toml";
     let now = cjin_rows::blob_id(&std::fs::read(repo.path().join(file)).unwrap());
     let db = fixture.store(&id);
-    let test = "p:claimed";
+    let test = "p:tests/test_forget.py::test_claimed";
     for (key, hash, outcome) in [("before", "an earlier content", "pass"), ("now", now.as_str(), "fail")] {
         let rows = [cjin_rows::Row::new(cjin_rows::CLAIM, file, hash)];
         let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None };
@@ -109,10 +168,11 @@ fn forget_never_combines_results_recorded_for_different_code_into_a_dispute() {
 #[test]
 fn forget_needs_every_claim_the_newest_result_carries_before_it_combines_results() {
     let (fixture, repo, id) = forget_repo();
+    add_pytest_runner(repo.path());
     let claim = |file: &str| cjin_rows::Row::new(cjin_rows::CLAIM, file, cjin_rows::blob_id(&std::fs::read(repo.path().join(file)).unwrap()));
     let (a, b) = (claim("crates/cjin/Cargo.toml"), claim("crates/cjin-procedure/Cargo.toml"));
     let db = fixture.store(&id);
-    let test = "p:wider";
+    let test = "p:tests/test_forget.py::test_wider";
     for (key, rows, outcome) in [("older", vec![a.clone()], "pass"), ("newer", vec![a, b], "fail")] {
         let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None };
         db.save_run(&run).unwrap();
@@ -128,9 +188,10 @@ fn forget_needs_every_claim_the_newest_result_carries_before_it_combines_results
 fn forget_clears_every_stored_error_when_the_newest_key_is_unusable() {
     use cjin_store::{Newest, RegistrationIndex};
     let (fixture, repo, id) = forget_repo();
+    add_pytest_runner(repo.path());
     let claim = |file: &str| cjin_rows::Row::new(cjin_rows::CLAIM, file, cjin_rows::blob_id(&std::fs::read(repo.path().join(file)).unwrap()));
     let db = fixture.store(&id);
-    let test = "p:gone";
+    let test = "p:tests/test_forget.py::test_gone";
     for (key, file) in [("old", "crates/cjin/Cargo.toml"), ("new", "crates/cjin-procedure/Cargo.toml")] {
         let rows = [claim(file)];
         let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None };
@@ -138,15 +199,15 @@ fn forget_clears_every_stored_error_when_the_newest_key_is_unusable() {
     }
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
-    let gone = "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner='p:gone' AND key='new')";
-    assert_eq!(sql.execute(gone, []).unwrap(), 1);
+    let gone = "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key='new')";
+    assert_eq!(sql.execute(gone, [test]).unwrap(), 1);
     drop(sql);
     let newest = fixture.store(&id).registrations_of(&[test.to_string()]).unwrap().latest_key;
     assert_eq!(newest.get(test), Some(&Newest::Unusable));
     let out = forget(&fixture, repo.path(), test);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 2 observations of p:gone"), "{out:?}");
-    let said = "cjin: the newest result of p:gone is one Jin cannot read or use (its inputs cannot be read): its result is missing, and an older result never stands in for it.";
+    assert!(String::from_utf8_lossy(&out.stdout).contains(&format!("forgot 2 observations of {test}")), "{out:?}");
+    let said = format!("cjin: the newest result of {test} is one Jin cannot read or use (its inputs cannot be read): its result is missing, and an older result never stands in for it.");
     assert_eq!(String::from_utf8_lossy(&out.stderr).lines().filter(|line| *line == said).count(), 1, "{out:?}");
     let db = fixture.store(&id);
     assert!(db.observations_of(&[test.to_string()]).unwrap().is_empty());
@@ -154,6 +215,16 @@ fn forget_clears_every_stored_error_when_the_newest_key_is_unusable() {
 }
 
 const GOVERNOR: &str = "\n\n\n\n\n\n\n\n\n\n\n\n/// ```\n/// assert_eq!(2 + 2, 4);\n/// ```\npub struct Governor;\n";
+
+fn add_pytest_runner(repo: &std::path::Path) {
+    let config = repo.join("jin.toml");
+    let current = std::fs::read_to_string(&config).unwrap();
+    std::fs::write(config, format!("{current}\n[[runner]]\nname = 'p'\nkind = 'pytest'\nroots = ['tests']\n")).unwrap();
+    std::fs::create_dir_all(repo.join("tests")).unwrap();
+    let tests = ["error", "disputed", "split", "fail", "pass", "base_error", "skip", "missing", "mixed", "claimed", "wider", "gone", "unreadable"]
+        .iter().map(|name| format!("def test_{name}():\n    pass\n\n")).collect::<String>();
+    std::fs::write(repo.join("tests/test_forget.py"), tests).unwrap();
+}
 
 fn doc_test_repo() -> (Fixture, tempfile::TempDir, String) {
     let fixture = Fixture::new();
@@ -184,7 +255,13 @@ fn forget_clears_a_stored_doc_test_error_prove_still_answers() {
     let members = [Row::new(WT, "a/src/governor.rs", blob_id(governor.as_bytes())), Row::new(WT, "b/src.rs", blob_id(b"source"))];
     let group = group_row("cargo:a/doc/lib", &members);
     let zone_hash = cjin_repo_git::Git.file_states(repo.path()).unwrap().code_hash(&["a".into()]);
-    let rows = [group.clone(), Row::new(WT, "b/notes.txt", blob_id(b"before")), Row::new(NODE, "zone:a", zone_hash)];
+    let rows = [
+        group.clone(), Row::new(WT, "b/notes.txt", blob_id(b"before")), Row::new(NODE, "zone:a", zone_hash),
+        Row::new(WT, "a/Cargo.toml", blob_id(b"[package]\nname = 'a'\nversion = '0.1.0'\nedition = '2021'\n")),
+        Row::new(WT, "Cargo.toml", "-"),
+        Row::new(WT, ".cargo/config.toml", "-"),
+        Row::new(WT, ".cargo/config", "-"),
+    ];
     db.save_run(&SavedRun {
         test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "",
         caller: "test", group: Some(("cargo:a/doc/lib", &group.hash, &members)),
@@ -238,37 +315,59 @@ fn forget_clears_an_error_stored_on_code_that_changed_since() {
     assert!(db.observations_of(&[test.to_string()]).unwrap().is_empty());
 }
 
-#[test]
-fn forget_refuses_while_a_pass_holds_beside_an_error_on_other_code() {
-    use cjin_rows::{blob_id, Row, WT};
+macro_rules! forget_cargo_pass_chain_cases {
+    ($(($name:ident, $with_chain:expr, $exit:expr, $error_kept:expr)),+ $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                use cjin_rows::{blob_id, Row, WT};
 
-    let (fixture, repo, id) = doc_test_repo();
-    let test = "rs:a/doc/a::src/governor.rs - Governor (line 13)";
-    let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
-    for (key, hash, outcome) in [("cargo-v3:old", blob_id(b"older"), "error"), ("cargo-v3:now", blob_id(GOVERNOR.as_bytes()), "pass")] {
-        let rows = [Row::new(WT, "a/src/governor.rs", hash)];
-        db.save_run(&SavedRun {
-            test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
-        }).unwrap();
-    }
-    drop(db);
+                let (fixture, repo, id) = doc_test_repo();
+                let test = "rs:a/doc/a::src/governor.rs - Governor (line 13)";
+                let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
+                for (key, hash, outcome) in [("cargo-v3:old", blob_id(b"older"), "error"), ("cargo-v3:now", blob_id(GOVERNOR.as_bytes()), "pass")] {
+                    let mut rows = vec![Row::new(WT, "a/src/governor.rs", hash)];
+                    if outcome == "error" || $with_chain {
+                        rows.extend([
+                            Row::new(WT, "a/Cargo.toml", blob_id(b"[package]\nname = 'a'\nversion = '0.1.0'\nedition = '2021'\n")),
+                            Row::new(WT, "Cargo.toml", "-"),
+                            Row::new(WT, ".cargo/config.toml", "-"),
+                            Row::new(WT, ".cargo/config", "-"),
+                        ]);
+                    }
+                    db.save_run(&SavedRun {
+                        test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
+                    }).unwrap();
+                }
+                drop(db);
 
-    let out = forget_command(&fixture, repo.path()).args([test, "--because", "build repaired"]).output().unwrap();
-    assert_eq!(out.status.code(), Some(4), "{out:?}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("forget clears only an error or a dispute"), "{out:?}");
-    assert_eq!(stderr.lines().rfind(|line| !line.is_empty()), Some("tool fault: not-forgettable; slower path: prove after the change"));
-    let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
-    let left = db.observations_of(&[test.to_string()]).unwrap();
-    assert_eq!(left.values().map(Vec::len).sum::<usize>(), 2);
-    assert!(left.contains_key(&(test.to_string(), "cargo-v3:old".to_string())));
-    assert!(left.contains_key(&(test.to_string(), "cargo-v3:now".to_string())));
+                let out = forget_command(&fixture, repo.path()).args([test, "--because", "build repaired"]).output().unwrap();
+                assert_eq!(out.status.code(), Some($exit), "{out:?}");
+                if $error_kept {
+                    let stderr = String::from_utf8_lossy(&out.stderr);
+                    assert!(stderr.contains("forget clears only an error or a dispute"), "{out:?}");
+                    assert_eq!(stderr.lines().rfind(|line| !line.is_empty()), Some("tool fault: not-forgettable; slower path: prove after the change"));
+                }
+                let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
+                let left = db.observations_of(&[test.to_string()]).unwrap();
+                assert_eq!(left.values().map(Vec::len).sum::<usize>(), if $error_kept { 2 } else { 1 });
+                assert_eq!(left.contains_key(&(test.to_string(), "cargo-v3:old".to_string())), $error_kept);
+                assert!(left.contains_key(&(test.to_string(), "cargo-v3:now".to_string())));
+            }
+        )+
+    };
 }
+
+forget_cargo_pass_chain_cases!(
+    (forget_refuses_while_a_pass_holds_beside_an_error_on_other_code, true, 4, true),
+    (forget_clears_an_error_beside_a_pass_missing_cargo_chain_rows, false, 0, false),
+);
 
 #[test]
 fn forget_says_once_which_results_it_cannot_read() {
     let (fixture, repo, id) = doc_test_repo();
-    let test = "p:unreadable";
+    add_pytest_runner(repo.path());
+    let test = "p:tests/test_forget.py::test_unreadable";
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     let ids: Vec<_> = ["first", "second"].iter().map(|key| db.save_run(&SavedRun {
         test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
@@ -332,7 +431,13 @@ fn forget_clears_a_held_pass_beside_a_held_error_on_the_current_code() {
 
     let (fixture, repo, id) = doc_test_repo();
     let test = "rs:a/doc/a::src/governor.rs - Governor (line 13)";
-    let rows = [Row::new(WT, "a/src/governor.rs", blob_id(GOVERNOR.as_bytes()))];
+    let rows = [
+        Row::new(WT, "a/src/governor.rs", blob_id(GOVERNOR.as_bytes())),
+        Row::new(WT, "a/Cargo.toml", blob_id(b"[package]\nname = 'a'\nversion = '0.1.0'\nedition = '2021'\n")),
+        Row::new(WT, "Cargo.toml", "-"),
+        Row::new(WT, ".cargo/config.toml", "-"),
+        Row::new(WT, ".cargo/config", "-"),
+    ];
     let db = cjin_store_db::open_store(&fixture.0, &id, ccsrv_db::OpenMode::Write).unwrap();
     for (key, outcome) in [("cargo-v3:a", "pass"), ("cargo-v3:b", "error")] {
         db.save_run(&SavedRun {

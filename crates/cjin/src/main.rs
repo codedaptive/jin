@@ -53,6 +53,7 @@ mod verbs;
 mod wait_written;
 #[cfg(test)]
 mod wait_written_tests;
+mod with_joined_runners;
 mod with_prune_context;
 #[cfg(test)]
 mod with_prune_context_tests;

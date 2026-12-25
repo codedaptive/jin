@@ -61,7 +61,7 @@ fn item_3_the_declaration_check_reads_the_changed_test_files_in_one_batch() {
 fn item_5_a_declaration_after_code_is_named_with_its_line_number() {
     let repo = Repo::cargo(&["crates/a"], "");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
-    raw(&repo, "crates/a/tests/unix.rs", "#![cfg(unix)]\n// codechi:test zut\n\n#[test]\nfn one_is_one() {\n    assert_eq!(a::one(), 1);\n}\n");
+    raw(&repo, "crates/a/tests/declared_after_code.rs", "#![allow(dead_code)]\n// codechi:test zut\n\n#[test]\nfn one_is_one() {\n    assert_eq!(a::one(), 1);\n}\n");
     raw(&repo, "crates/a/tests/other.rs", "#[test]\nfn one_is_still_one() {\n    assert_eq!(a::one(), 1);\n}\n");
     raw(&repo, "jin.toml", &format!("{}\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n", fs::read_to_string(repo.root.join("jin.toml")).unwrap()));
     repo.commit();
@@ -71,7 +71,7 @@ fn item_5_a_declaration_after_code_is_named_with_its_line_number() {
     assert!(lines.contains("before any code"), "init --undeclared does not say where the line goes: {lines}");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    2 - 1\n}\n");
     let text = checked(repo.cjin(&["prove", "--level", "zut", "--base", "HEAD"]).output().unwrap(), 0);
-    assert!(text.contains("crates/a/tests/unix.rs declares no level"), "{text}");
+    assert!(text.contains("crates/a/tests/declared_after_code.rs declares no level"), "{text}");
     assert!(text.contains("It holds codechi:test on line 2") && text.contains("must come before any code"), "{text}");
 }
 

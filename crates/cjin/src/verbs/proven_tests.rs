@@ -9,7 +9,7 @@ fn proven_in_stops_for_an_unresolved_worktree() {
         let mut ctx = unresolved(temp.path());
         ctx.config.levels = vec![level.into()];
         let mut report = Report::default();
-        assert_eq!(super::proven_in(ctx, level.into(), None, false, &mut report), Err(unresolved_fault()), "{case}");
+        assert_eq!(super::proven_in(ctx, level.into(), None, &mut report), Err(unresolved_fault()), "{case}");
         assert!(report.ran.is_empty(), "{case}");
     }
 }
