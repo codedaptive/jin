@@ -207,6 +207,27 @@ fn a_first_call_keeps_its_own_reason_through_its_own_prune() {
 }
 
 #[test]
+fn a_running_call_keeps_findings_it_saved_before_a_later_call_saved_its_row() {
+    support::both_handles(|open, _| {
+        let a = open();
+        let now_a = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
+        a.start_call(&start(std::process::id(), now_a, "/a")).unwrap();
+        a.save_finding("full run", "", &[], "running reason").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        let b = open();
+        let now_b = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
+        b.start_call(&start(std::process::id(), now_b, "/b")).unwrap();
+        b.save_invocation(&Invocation { caller: "caller", kind: "prove", reason: "", picked: 0,
+            answered: 0, ran: 0, refused: 0, seconds: 0 }).unwrap();
+        b.close_call(None).unwrap();
+        a.prune(&prune()).unwrap();
+        let findings = a.findings().unwrap();
+        assert!(findings.contains(&("full run".into(), "running reason".into())), "{findings:?}");
+        a.close_call(None).unwrap();
+    });
+}
+
+#[test]
 fn the_oldest_kept_call_keeps_findings_it_saved_before_its_row() {
     both(|store| {
         let invocation = Invocation { caller: "caller", kind: "prove", reason: "", picked: 0,
