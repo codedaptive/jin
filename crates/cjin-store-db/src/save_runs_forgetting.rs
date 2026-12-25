@@ -10,6 +10,7 @@ impl Database {
         &self,
         runs: &[SavedRun],
         runner: &str,
+        root: &str,
         tools: &[(String, String)],
         forgets: &[(String, Vec<String>)],
         kept: &[String],
@@ -43,7 +44,7 @@ impl Database {
                 .collect::<Result<Vec<_>, _>>()
         }, |store, records, replaced| {
             forget(store)?;
-            let versions = super::version_set::version_set(store, runner, tools)?;
+            let versions = super::version_set::version_set(store, runner, root, tools)?;
             for record in records {
                 record.write(store, &identity, versions)?;
             }
