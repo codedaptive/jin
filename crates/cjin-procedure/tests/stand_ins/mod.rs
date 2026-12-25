@@ -711,6 +711,10 @@ impl SparseRepo<'_> {
 }
 
 impl Repository for SparseRepo<'_> {
+    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     fn files(&self, top: &Path) -> Result<Files, String> {
         self.fail("files")?;
         self.inner.files(top)
