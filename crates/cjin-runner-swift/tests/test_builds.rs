@@ -266,14 +266,23 @@ fn prune_reports_failed_removal_over_a_later_read_error() {
     for index in 0..16 {
         file(&filled, &format!("arch/debug/u{index}/x"));
     }
+    let stale_names = ["LibTests.build", "Lib-p.build", "Lib.xctest", "LibTests-p.build", "LibTests.xctest"];
+    for name in stale_names {
+        file(&filled, &format!("arch/debug/{name}/x"));
+    }
     let debug = filled.join("arch/debug");
     let listing: Vec<_> = fs::read_dir(&debug).unwrap()
         .map(|entry| entry.unwrap().file_name()).collect();
     let position = listing.iter().position(|name| name == "Lib.build").unwrap();
-    let candidate = listing.iter().skip(position + 1)
-        .find(|name| name.to_string_lossy().starts_with('u'))
-        .unwrap_or_else(|| panic!("no candidate after Lib.build: {listing:?}"));
-    let unreadable = debug.join(candidate);
+    let (stale, candidate) = (position + 1..listing.len())
+        .filter(|&index| stale_names.iter().any(|name| listing[index] == *name))
+        .find_map(|stale| (stale + 1..listing.len())
+            .find(|&index| listing[index].to_string_lossy().starts_with('u'))
+            .map(|candidate| (stale, candidate)))
+        .unwrap_or_else(|| panic!("no stale entry then candidate after Lib.build: {listing:?}"));
+    assert!(position < stale && stale < candidate, "{listing:?}");
+    let removed = debug.join(&listing[stale]);
+    let unreadable = debug.join(&listing[candidate]);
     let mut changed = original;
     changed.manifest = "changed".into();
     let denied = fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000));
@@ -289,6 +298,7 @@ fn prune_reports_failed_removal_over_a_later_read_error() {
     assert!(denied.is_ok(), "{denied:?}");
     assert!(locked.unwrap().success());
     assert!(read_failed, "{} was readable", unreadable.display());
+    assert!(!removed.exists(), "{} was not reached", removed.display());
 
     assert!(result.is_err(), "{result:?}");
     let error = result.unwrap_err().to_string();
