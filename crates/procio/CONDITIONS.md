@@ -36,9 +36,22 @@ Every watched run checks for a stop from `request_stop`. A program that exits du
 (2 seconds from the first request) keeps its exit. After that grace, or immediately on a second request,
 Jin ends each remaining run and every process it started and returns `Outcome::Told`. `note_run_end`
 counts each watched run ending after the first request once in `runs_ended`. A run requested after a stop
-returns `Outcome::Told` without launching anything or increasing the count. The tests are
+returns `Outcome::Told` without launching anything or increasing the count. `stop_requested_at` returns none
+before any `request_stop` in the process, and afterwards the moment of the first one, as a
+`std::time::Instant` in the same clock as `cjin_runner::deadline()`. A second request does not change it.
+`request_stop` records the time before it counts the request, so `stop_requested_at` is never none once
+`stop_requested` holds. `STOP_GRACE` is measured on the stop clock: `CLOCK_MONOTONIC` on every unix, and
+on Windows the time since a process-wide `std::time::Instant` base, held in a `OnceLock` and first read in
+the console control handler, which Windows runs on a thread of its own. `request_stop` also stores a second
+raw reading for `stop_requested_at`, in the clock `std::time::Instant` uses: `CLOCK_UPTIME_RAW` on Apple systems,
+`CLOCK_MONOTONIC` on every other unix, and on Windows the same `Instant`-based reading. Both readings are
+written before the request is counted. On unix the signal handler touches only atomics and raw
+`clock_gettime` readings. `stop_requested_at` converts its reading to an `Instant` when it is called. Whether
+system sleep counts toward `STOP_GRACE` follows the stop clock: it counts on Apple systems, it does not on
+Linux, where `CLOCK_MONOTONIC` does not advance during suspend, and on Windows it follows `Instant`. The tests are
 `stop_requested_logged_tree`, `stop_requested_logged_finished`, `stop_requested_logged_second`,
-`stop_requested_logged_late`, `stop_trace::traced_run_obeys_stop` and `stop_due_at_tests`.
+`stop_requested_logged_late`, `stop_trace::traced_run_obeys_stop`, `stop_due_at_tests`,
+`stop_requested_at_from_tests` and `stop_requested_at_records_only_the_first_request`.
 
 # Sealing
 

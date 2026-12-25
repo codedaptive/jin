@@ -38,6 +38,7 @@ mod held_tree;
 mod held_tree_end;
 mod held_tree_spawn;
 mod holder;
+mod instant_clock;
 mod is_executable;
 mod is_gone;
 #[cfg(any(unix, test))]
@@ -192,6 +193,8 @@ mod stop_due;
 mod stop_due_at;
 mod stop_grace;
 mod stop_requested;
+mod stop_requested_at;
+mod stop_requested_at_from;
 mod stop_requests;
 mod told_stop;
 #[cfg(unix)]
@@ -294,6 +297,7 @@ pub use seal_fds_with::seal_fds_with;
 pub use stop_due::stop_due;
 pub use stop_grace::STOP_GRACE;
 pub use stop_requested::stop_requested;
+pub use stop_requested_at::stop_requested_at;
 pub use told_stop::ToldStop;
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;
@@ -400,6 +404,8 @@ mod stale_tests;
 mod stop_cause_now_tests;
 #[cfg(test)]
 mod stop_due_at_tests;
+#[cfg(test)]
+mod stop_requested_at_from_tests;
 #[cfg(test)]
 mod take_removals_tests;
 #[cfg(all(test, any(unix, windows)))]
