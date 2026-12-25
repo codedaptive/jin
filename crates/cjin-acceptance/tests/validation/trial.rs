@@ -86,7 +86,7 @@ fn item_1_undeclared_never_lists_a_conftest_a_fake_or_an_init_file() {
 }
 
 #[test]
-fn item_1_an_incomplete_listing_is_refused_not_guessed() {
+fn item_1_a_failed_build_stops_without_guessing() {
     let repo = Repo::cargo(&["crates/a"], "");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
     raw(&repo, "crates/a/tests/broken.rs", "#[test]\nfn does_not_build() {\n    let x: i32 = \"text\";\n}\n");
@@ -95,9 +95,9 @@ fn item_1_an_incomplete_listing_is_refused_not_guessed() {
     repo.index();
     for args in [&["init"][..], &["init", "--undeclared"]] {
         let out = repo.cjin(args).output().unwrap();
-        let said = checked(out, 4);
-        assert!(said.contains("tool fault: listing-incomplete;"), "{args:?}: {said}");
-        assert!(said.contains("listing failed") && said.contains("never guesses them from file names"), "{args:?}: {said}");
+        let said = checked(out, 1);
+        assert!(said.contains("mismatched types"), "{args:?}: {said}");
+        assert!(!said.contains("tool fault: listing-incomplete;"), "{args:?}: {said}");
     }
 }
 
