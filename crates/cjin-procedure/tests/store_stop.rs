@@ -10,6 +10,7 @@ fn bound_after_launch_names_the_roots_not_listed() {
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into(), "a/other".into()];
     repo.edit("a/src.py", "2");
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None).unwrap();
     repo.reaches.get_mut("a/src.py").unwrap().push("a/test_three.py".into());
     repo.errors.insert(id("a/test_three.py"), cjin_runner::RunError::Bounded {
         message: cjin_runner::stopped_at_bound("py:a/test_three.py::test_three", std::time::Duration::from_secs(1)),
