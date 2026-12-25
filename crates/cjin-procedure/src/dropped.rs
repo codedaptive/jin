@@ -1,5 +1,6 @@
+use crate::cases::id_path;
 use crate::prove::Run;
-use crate::scope::Changed;
+use crate::scope::{within, Changed};
 use crate::select::Selection;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
@@ -76,7 +77,8 @@ impl Run<'_> {
         listed.extend(self.listed.values().flatten().map(|l| &l.case.id));
         let mut files: BTreeMap<String, Missing<'a>> = BTreeMap::new();
         for (test, why) in &picked.ids {
-            if (!self.ask.include_ignored && self.ignored.contains(test)) || listed.contains(test) || why.iter().any(|w| w.starts_with(crate::failing::STORED)) {
+            if (!self.ask.include_ignored && self.ignored.contains(test)) || listed.contains(test) || why.iter().any(|w| w.starts_with(crate::failing::STORED))
+                || self.root_unlisted(test) {
                 continue;
             }
             let Some(file) = crate::write::file_of(self.world, test)? else { continue };
@@ -85,6 +87,14 @@ impl Run<'_> {
             }
         }
         Ok(files)
+    }
+
+    fn root_unlisted(&self, test: &str) -> bool {
+        let Some((runner, case)) = self.world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return false };
+        let (prefix, path) = (format!("{}:", runner.name), id_path(&case));
+        let mut holding = self.wants.values().flatten()
+            .filter(|source| source.strip_prefix(&prefix).is_some_and(|root| within(&[root.to_string()], &path))).peekable();
+        holding.peek().is_some() && !holding.any(|source| self.listed.contains_key(source))
     }
 
     fn unchanged(&self, test: &str, file: &str, changed: &Changed, picked: &Selection) -> bool {

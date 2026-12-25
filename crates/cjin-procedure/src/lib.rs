@@ -29,6 +29,7 @@ mod chain_of;
 #[cfg(test)]
 mod chain_of_tests;
 mod changed_listing;
+mod classify_listed;
 mod default_base;
 mod default_base_line;
 #[cfg(test)]
@@ -135,6 +136,7 @@ mod passed;
 #[cfg(test)]
 mod passed_tests;
 mod path_of;
+mod pend_listed;
 mod pick_undeclared;
 mod picked_input;
 mod place_cover;
