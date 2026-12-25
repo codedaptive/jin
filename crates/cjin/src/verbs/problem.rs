@@ -1,15 +1,22 @@
 use super::problem_report::problem_report;
+use crate::call_elapsed::call_elapsed;
+use crate::tool_fault_log::{meet_report, meet_said, FAULTS_MET};
 use cjin_report::Report;
 
 pub(crate) fn problem(report: Report, error: &str, json: bool, allow_finding: bool) -> i32 {
+    meet_report(&FAULTS_MET, &report, call_elapsed());
     match problem_report(report, error, json, allow_finding) {
         Err(message) => {
+            meet_said(&FAULTS_MET, &message, call_elapsed());
             eprintln!("{message}");
             4
         }
-        Ok(report) => crate::answer::answer(
-            &format!("{}\n", if json { report.json() } else { report.text() }),
-            report.exit,
-        ),
+        Ok(report) => {
+            meet_report(&FAULTS_MET, &report, call_elapsed());
+            crate::answer::answer(
+                &format!("{}\n", if json { report.json() } else { report.text() }),
+                report.exit,
+            )
+        }
     }
 }

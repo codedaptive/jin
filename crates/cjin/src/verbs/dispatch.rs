@@ -40,12 +40,8 @@ fn run_verb(args: &[String]) -> i32 {
 }
 
 fn version(with_usage: bool) -> i32 {
-    let digest = std::env::current_exe()
-        .and_then(std::fs::File::open)
-        .and_then(cjin_rows::exe_digest)
-        .ok();
     let text = super::version_text::version_text(
-        env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD"), digest.as_deref(), with_usage,
+        env!("CARGO_PKG_VERSION"), option_env!("CJIN_BUILD"), crate::exe_digest::exe_digest().as_deref(), with_usage,
     );
     crate::answer::answer(&text, 0)
 }
