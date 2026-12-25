@@ -3,7 +3,7 @@
 
 mod common;
 
-use cjin_ting::{NotReady, Ting};
+use cjin_ting::{NotReady, NotYetWhy, Ting};
 use cjin_ting_cli::CliTing;
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,8 @@ fn late_status_waits_within_the_bound() {
         ("missing field", "missing", false, Err(NotReady::Incomplete("ccting status left out: filesNeedingReindex".into())), 1, Some(1)),
         ("late layer state through bound", "layer_state", false, Err(NotReady::Incomplete("ccting status did not read in time: layerBuild.state".into())), 2, None),
         ("late layer then full", "layer", true, Ok(()), 2, Some(2)),
+        ("unknown indexSync through bound", "sync_unknown", false, Err(NotReady::NotYet(NotYetWhy::Building)), 2, None),
+        ("partial index with late pendingChanges then full", "partial_late", true, Ok(()), 2, Some(2)),
     ];
     let mut failures = Vec::new();
     for (name, kind, becomes_full, expected, minimum, exact) in cases {
@@ -41,6 +43,10 @@ if [ "{becomes_full}" = true ] && [ "$(wc -l < "$DIR/calls")" -ge 2 ]; then
     echo '{{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"built"}}}}'
 elif [ "{kind}" = late ]; then
     echo '{{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{{"state":"complete"}},"notReadInTime":["pendingChanges","reindexRecommended","filesNeedingReindex"]}}'
+elif [ "{kind}" = sync_unknown ]; then
+    echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"indexSync":{{"state":"building"}}}}'
+elif [ "{kind}" = partial_late ]; then
+    echo '{{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{{"state":"partial","reindexRecommended":false,"filesNeedingReindex":0}},"notReadInTime":["pendingChanges"]}}'
 elif [ "{kind}" = layer_state ] || [ "{kind}" = layer ]; then
     if [ "{kind}" = layer_state ]; then late=layerBuild.state; else late=layerBuild; fi
     echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{}},"notReadInTime":["'"$late"'"]}}'

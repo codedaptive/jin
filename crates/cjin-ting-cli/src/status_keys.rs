@@ -60,7 +60,8 @@ fn index_work(status: &Value) -> Option<(NotReady, StatusGap)> {
         Some("queued") => Some(queued(sync)),
         Some("running") => Some((NotReady::NotYet(Building), StatusGap::Read)),
         _ if status["indexJob"] == "rebuildingOrRemoving" => Some((NotReady::NotYet(Building), StatusGap::Read)),
-        _ => None,
+        Some(_) => Some((NotReady::NotYet(Building), StatusGap::UnknownState)),
+        None => None,
     }
 }
 

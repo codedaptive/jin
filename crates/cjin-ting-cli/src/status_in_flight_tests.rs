@@ -32,6 +32,10 @@ fn status_in_flight_answers() {
     let mut late = full.clone();
     late.as_object_mut().unwrap().remove("pendingChanges");
     late["notReadInTime"] = json!(["pendingChanges"]);
+    let mut late_partial = late.clone();
+    late_partial["index"]["state"] = json!("partial");
+    let mut late_indexing = late.clone();
+    late_indexing["index"]["state"] = json!("indexing");
     let mut late_and_left_out = late.clone();
     late_and_left_out["index"].as_object_mut().unwrap().remove("filesNeedingReindex");
     let mut reindex = full.clone();
@@ -108,6 +112,9 @@ fn status_in_flight_answers() {
         ("layerBuild partial in flight", true, partial_layer_queued.to_string(), Busy(Queued(2))),
         ("indexSync queued", true, with("indexSync", json!({"state":"queued"})), Busy(Building)),
         ("indexSync running", true, with("indexSync", json!({"state":"running"})), Busy(Building)),
+        ("indexSync unknown state", true, with("indexSync", json!({"state":"building"})), Unread),
+        ("partial with late pendingChanges", true, late_partial.to_string(), Unread),
+        ("indexing with late pendingChanges", true, late_indexing.to_string(), Unread),
         ("indexJob", true, with("indexJob", json!("rebuildingOrRemoving")), Busy(Building)),
         ("index indexing", true, indexing.to_string(), Busy(Building)),
         ("rebuild in progress", true, rebuilding.to_string(), Busy(Building)),

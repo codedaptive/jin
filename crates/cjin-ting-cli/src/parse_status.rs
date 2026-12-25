@@ -61,15 +61,22 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
         *gap = found;
         return Err(answer);
     }
-    index_state(status, &mut unknown)?;
-    if let [Some(a), Some(m), Some(r)] = counts {
-        if [a, m, r] != [0, 0, 0] {
-            return Err(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")));
+    let pending = match counts {
+        [Some(a), Some(m), Some(r)] if [a, m, r] != [0, 0, 0] && !late.contains(&"pendingChanges") => {
+            Some(NotReady::Stale(format!("pending changes: {a} added, {m} modified, {r} removed")))
         }
-    }
+        _ => None,
+    };
     if required.is_err() {
+        if let Some(stale) = pending {
+            return Err(stale);
+        }
         *gap = StatusGap::Late;
         return required;
+    }
+    index_state(status, &mut unknown)?;
+    if let Some(stale) = pending {
+        return Err(stale);
     }
     reindex(status, || unknown(StatusGap::Unread))
 }

@@ -146,5 +146,21 @@ fn status_names_its_gap() {
             failures.push(format!("{stdout}: expected {expected:?}, got {actual:?}"));
         }
     }
+    for (stdout, expected) in [
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"indexSync":{"state":"building"}}"#, (Err(NotYet(Building)), StatusGap::UnknownState)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"partial","reindexRecommended":false,"filesNeedingReindex":0},"completeness":{"complete":false},"indexSync":{"state":"building"}}"#, (Err(NotYet(Building)), StatusGap::UnknownState)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, (Err(Incomplete("ccting status did not read in time: pendingChanges".into())), StatusGap::Late)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"partial","filesNeedingReindex":0},"notReadInTime":["reindexRecommended"]}"#, (Err(Stale("pending changes: 1 added, 0 modified, 0 removed".into())), StatusGap::Read)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"partial","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, (Err(Incomplete("ccting status did not read in time: pendingChanges".into())), StatusGap::Late)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, (Err(Incomplete("ccting status did not read in time: pendingChanges".into())), StatusGap::Late)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"indexing","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, (Err(Incomplete("ccting status did not read in time: pendingChanges".into())), StatusGap::Late)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"completeness":{"complete":false,"reasons":[{"kind":"gap","detail":"a.rs"}]},"notReadInTime":["pendingChanges"]}"#, (Err(Incomplete("ccting status did not read in time: pendingChanges".into())), StatusGap::Late)),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":true,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, (Err(Incomplete("ccting status did not read in time: pendingChanges".into())), StatusGap::Late)),
+    ] {
+        let actual = parse_status(Some(0), stdout, "");
+        if actual != expected {
+            failures.push(format!("{stdout}: expected {expected:?}, got {actual:?}"));
+        }
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
