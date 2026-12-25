@@ -48,7 +48,13 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
-    assert!(value.to_string().contains("Ting was stopped at the call's --within bound; the same command asks again"), "{value}");
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", top.canonicalize().unwrap().display());
+    let lines: Vec<&str> = value["findings"].as_array().into_iter().flatten().chain([&value["refusal"]])
+        .filter_map(serde_json::Value::as_str).flat_map(|text| text.split('\n')).collect();
+    let waited = lines.iter().position(|line| *line == wait).unwrap_or_else(|| panic!("no line is {wait:?}: {value}"));
+    if let Some(bound) = lines.iter().position(|line| line.starts_with("the bound passed")) {
+        assert!(waited < bound, "the wait line comes after the bound line: {value}");
+    }
     assert!(value.to_string().contains("0 test runs started"), "{value}");
 }
 

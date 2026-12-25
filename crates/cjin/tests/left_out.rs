@@ -129,7 +129,7 @@ fn init_places_the_declared_test_past_an_unindexed_left_out_helper() {
 }
 
 #[cfg(unix)]
-fn swift_left_out(top: &Path) {
+fn swift_left_out(top: &Path, level: &str) {
     fs::create_dir_all(top.join("one/Tests/CoreTests")).unwrap();
     fs::write(top.join(".gitignore"), ".ccting/\n.build/\n").unwrap();
     fs::write(top.join("jin.toml"), "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'test'\nkind = 'swift'\nroots = ['one']\n\n\
@@ -137,8 +137,8 @@ fn swift_left_out(top: &Path) {
     fs::write(top.join("one/Package.swift"), "// swift-tools-version:5.9\nimport PackageDescription\n\
         let package = Package(name: \"Sample\", targets: [.testTarget(name: \"CoreTests\")])\n").unwrap();
     let source = "one/Tests/CoreTests/PriceTests.swift";
-    fs::write(top.join(source), "// codechi:test zut\nimport XCTest\n\
-        final class PriceTests: XCTestCase { func testCents() { XCTFail() } }\n").unwrap();
+    fs::write(top.join(source), format!("// codechi:test {level}\nimport XCTest\n\
+        final class PriceTests: XCTestCase {{ func testCents() {{ XCTFail() }} }}\n")).unwrap();
     commit_workspace(top);
     git(top, &["update-index", "--skip-worktree", source]);
 }
@@ -147,7 +147,7 @@ fn swift_left_out(top: &Path) {
 #[test]
 fn init_lists_past_the_unindexed_left_out_swift_test_target() {
     let dir = tempfile::tempdir().unwrap();
-    swift_left_out(dir.path());
+    swift_left_out(dir.path(), "zut");
     let out = nothing_indexed(dir.path(), "one/Tests/CoreTests", &["init"]);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let text = String::from_utf8_lossy(&out.stdout);
@@ -159,10 +159,35 @@ fn init_lists_past_the_unindexed_left_out_swift_test_target() {
 
 #[cfg(unix)]
 #[test]
+fn init_names_unlisted_level_in_unindexed_left_out_swift_test_target() {
+    let mut failures = Vec::new();
+    for (args, undeclared) in [(&["init"][..], false), (&["init", "--undeclared"][..], true)] {
+        let dir = tempfile::tempdir().unwrap();
+        swift_left_out(dir.path(), "zzz");
+        let out = nothing_indexed(dir.path(), "one/Tests/CoreTests", args);
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let path = "one/Tests/CoreTests/PriceTests.swift";
+        let no_undeclared = if undeclared {
+            !stdout.lines().any(|line| line.starts_with(path))
+        } else {
+            !stdout.contains("test files declare no level")
+        };
+        if out.status.code() != Some(0) || !stderr.contains(path) || !stderr.contains("zzz")
+            || !stderr.contains("zut, zit, rit") || !no_undeclared
+        {
+            failures.push(format!("{args:?}: {out:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
 fn swift_proof_leaves_out_the_unindexed_test_target_without_a_ting_fallback() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    swift_left_out(top);
+    swift_left_out(top, "zut");
     let out = nothing_indexed(top, "one/Tests/CoreTests", &["prove", "--level", "zut", "--full", "--because", "list the package", "--json"]);
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(out.status.code(), Some(4), "{report}");
