@@ -142,7 +142,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
     db.save_pending("b", "pending", &rows).unwrap();
     db.learn_program("a", "program").unwrap();
     db.start_call(&support::start(101, 1001, "/work")).unwrap();
-    db.hold_answered(&[], &[], &[]).unwrap();
+    db.hold_answered(&["held".into()], &[], &[]).unwrap();
     drop(db);
 
     let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();

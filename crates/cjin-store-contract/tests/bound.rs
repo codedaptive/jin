@@ -573,13 +573,13 @@ fn live_holder_and_newest_call_determine_retention() {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
             let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![], listings: vec![] };
             db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
-            db.hold_answered(&[], &[], &[]).unwrap();
+            db.hold_answered(&["held".into()], &[], &[]).unwrap();
             db.close_call(Some(&holder)).unwrap();
             if replaced {
                 let next = Holder { folder: if kind == "folder" { holder.folder.clone() } else { "/work/two".into() },
                     commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![], listings: vec![] };
                 db.start_call(&support::start(2, 2, next.folder.to_str().unwrap())).unwrap();
-                db.hold_answered(&[], &[], &[]).unwrap();
+                db.hold_answered(&["held".into()], &[], &[]).unwrap();
                 db.close_call(Some(&next)).unwrap();
             }
             for key in ["k2", "k3", "k4", "k5", "k6"] { db.save_run(&run(key, "pass", &[])).unwrap(); }
@@ -602,7 +602,7 @@ fn a_holder_with_no_commit_records_the_folder_only() {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
             let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![], listings: vec![] };
             db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
-            db.hold_answered(&[], &[], &[]).unwrap();
+            db.hold_answered(&["held".into()], &[], &[]).unwrap();
             db.close_call(Some(&holder)).unwrap();
             for i in 2..=7 {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
@@ -648,7 +648,7 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
                 results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect(), listings: vec![] };
             db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
-            db.hold_answered(&[], &[], &[]).unwrap();
+            db.hold_answered(&["held".into()], &[], &[]).unwrap();
             db.close_call(Some(&holder)).unwrap();
             for i in 2..=7 {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();

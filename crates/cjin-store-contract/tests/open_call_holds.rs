@@ -30,6 +30,40 @@ fn has_listing(store: &dyn Store, key: &str) -> bool {
 }
 
 #[test]
+fn call_record_opens_only_for_a_changed_row_or_a_hold() {
+    let mut failed = Vec::new();
+    for (case, expected) in [("no change", 0), ("add row", 1), ("hold answer", 1), ("forget", 1)] {
+        for backend in ["memory", "database"] {
+            let result = std::panic::catch_unwind(|| {
+                let dir = tempfile::tempdir().unwrap();
+                let memory = store_memory::Memory::default();
+                let database = open_store(dir.path(), "proof", Write).unwrap();
+                let store: &dyn Store = if backend == "memory" { &memory } else { &database };
+                let id = if matches!(case, "hold answer" | "forget") {
+                    store.save_run(&run("k", "pass", &[])).unwrap()
+                } else {
+                    String::new()
+                };
+                assert!(store.unclosed_calls().unwrap().is_empty(), "{case} {backend}: before start");
+                let mut call = start(7, 70, "/work/first");
+                if case == "forget" { call.kind = CallKind::Forget; }
+                store.start_call(&call).unwrap();
+                match case {
+                    "no change" => store.clear_pending(&["never-pending"]).unwrap(),
+                    "add row" => store.save_pending("a", "waiting", &[]).unwrap(),
+                    "hold answer" => store.hold_answered(&[id], &[], &[]).unwrap(),
+                    "forget" => { assert_eq!(store.forget_test("a", &["k".into()], None).unwrap(), 1); },
+                    _ => unreachable!(),
+                }
+                assert_eq!(store.unclosed_calls().unwrap().len(), expected, "{case} {backend}");
+            });
+            if result.is_err() { failed.push(format!("{case}: {backend}")); }
+        }
+    }
+    assert_eq!(failed, Vec::<String>::new(), "call recording cases failed");
+}
+
+#[test]
 fn start_call_rejects_a_second_call_until_closed() {
     for (case, write_first, close_first, expected) in [
         ("tagged", false, false, Err("start_call: this handle already carries a call")),
@@ -200,7 +234,7 @@ fn open_call_saves_survive_another_calls_prune() {
         for key in ["l2", "l3"] { listing(&*b, key); }
         let newer: Vec<_> = ["c2", "c3"].iter().map(|code| b.save_receipt(&receipt(code)).unwrap()).collect();
         b.start_call(&start(2, 2, "/work/b")).unwrap();
-        b.hold_answered(&[], &[], &[]).unwrap();
+        b.hold_answered(&["held".into()], &[], &[]).unwrap();
         b.prune_all(&prune()).unwrap();
         for id in ids { assert!(b.observation_of(&id).unwrap().is_some()); }
         assert!(b.receipt(&receipt_id).unwrap().is_some());
@@ -563,7 +597,7 @@ fn prove_close_settles_its_own_holds() {
             for key in ["new1", "new2"] { b.save_run(&run(key, "pass", &[])).unwrap(); }
             for key in ["new-listing1", "new-listing2"] { listing(&*b, key); }
             b.start_call(&start(2, 2, "/work/b")).unwrap();
-            b.hold_answered(&[], &[], &[]).unwrap();
+            b.hold_answered(&["held".into()], &[], &[]).unwrap();
             b.prune_all(&Prune { live: Some(Live { folders: folders.clone(), commits: commits.clone() }), ..prune() }).unwrap();
             for id in ids { assert!(b.observation_of(&id).unwrap().is_some(), "{case}: {id}"); }
             assert!(has_listing(&*b, "old-listing"), "{case}");
@@ -640,7 +674,7 @@ fn init_and_forget_close_settle_nothing() {
             for key in ["new1", "new2"] { b.save_run(&run(key, "pass", &[])).unwrap(); }
             for key in ["new-listing1", "new-listing2"] { listing(&*b, key); }
             b.start_call(&start(2, 2, "/work/b")).unwrap();
-            b.hold_answered(&[], &[], &[]).unwrap();
+            b.hold_answered(&["held".into()], &[], &[]).unwrap();
             b.prune_all(&live("/work/p")).unwrap();
             for id in ids { assert!(b.observation_of(&id).unwrap().is_none(), "{kind:?}: {id}"); }
             assert!(!has_listing(&*b, "old-listing"), "{kind:?}");
@@ -678,7 +712,7 @@ fn trimmed_open_call_still_holds_its_result() {
         for pid in 2..=21 {
             let handle = open();
             handle.start_call(&start(pid, i64::from(pid), "/work/other")).unwrap();
-            handle.hold_answered(&[], &[], &[]).unwrap();
+            handle.hold_answered(&["held".into()], &[], &[]).unwrap();
             newer.push(handle);
         }
         assert!(other.unclosed_calls().unwrap().iter().all(|call| call.pid != 1));
@@ -700,7 +734,7 @@ fn settling_same_folder_does_not_remove_an_open_calls_holds() {
         a.start_call(&start(1, 1, "/work/f")).unwrap();
         let old = a.save_run(&run("old", "pass", &[])).unwrap();
         b.start_call(&start(2, 2, "/work/f")).unwrap();
-        b.hold_answered(&[], &[], &[]).unwrap();
+        b.hold_answered(&["held".into()], &[], &[]).unwrap();
         b.close_call(Some(&holder("/work/f", vec![], vec![]))).unwrap();
         for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
         other.prune_all(&live("/work/f")).unwrap();
@@ -718,7 +752,7 @@ fn closed_holder_keeps_its_old_listing() {
         let b = open();
         for key in ["held", "unheld", "new1", "new2"] { listing(&*b, key); }
         a.start_call(&start(1, 1, "/work/a")).unwrap();
-        a.hold_answered(&[], &[], &[]).unwrap();
+        a.hold_answered(&["held".into()], &[], &[]).unwrap();
         a.close_call(Some(&holder("/work/a", vec![], vec![("source".into(), "held".into())]))).unwrap();
         b.prune_all(&live("/work/a")).unwrap();
         assert!(has_listing(&*b, "held"));

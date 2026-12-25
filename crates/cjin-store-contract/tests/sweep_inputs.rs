@@ -12,6 +12,40 @@ use support::{both, prune, run};
 type GroupCase<'a> = (Vec<(&'a str, Vec<Row>)>, Vec<Row>, bool, Vec<&'a str>);
 
 #[test]
+fn pruning_removes_dead_group_link_sharing_a_kept_result_set() {
+    let check = |store: &dyn Store| {
+        let rows = [Row::new(WT, "member", "v")];
+        store.save_run(&SavedRun { group: Some(("dead", "h", &rows)), ..run("k", "pass", &rows) }).unwrap();
+        store.prune(&prune()).unwrap();
+        assert!(store.groups_of(&[("dead".into(), "h".into())]).unwrap().is_empty());
+        assert_eq!(store.rows_of("a", "k").unwrap(), rows);
+    };
+    both(check);
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    check(&store);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let count: i64 = sql.query_row(
+        "SELECT count(*) FROM input_links WHERE scope='group' AND owner='dead' AND key='h'",
+        [], |r| r.get(0),
+    ).unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn built_from_ignores_legacy_rows_shadowed_by_group_link_database_only_as_memory_keeps_no_legacy_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let rows = [Row::new(GROUP, "g", "v")];
+    let members = [Row::new(WT, "member", "m")];
+    store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute("INSERT INTO groups VALUES ('g','v','wt','legacy','l')", []).unwrap();
+    assert!(store.built_from(WT, "legacy", None).unwrap().is_empty());
+    assert_eq!(store.built_from(WT, "member", None).unwrap(), [("a".into(), "k".into())].into());
+}
+
+#[test]
 fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
