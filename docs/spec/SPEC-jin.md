@@ -1569,7 +1569,9 @@ learns of an exit only when it looks: seen after the bound passed, it is the bou
 its exit code, and the next call that reaches it finds its own result. Jin sends no stop to a process it has seen
 end. A git or Ting call that ends on its own keeps its own result, since it asks a question and saves no work: an
 exit that is git's answer (such as `merge-base --is-ancestor` saying no) or an answer Ting gave (rule 7.7) is an
-answer, and a failure of either is a fault met when Jin sees it, ranked as rule 9.1 says.
+answer, and a failure of either is a fault met when Jin sees it, ranked as rule 9.1 says. A runner's version
+question (rule 12.5), such as Cargo's `rustc -vV`, is a question in the same way: its failure is `tool-failed` (rule
+13.1), met when Jin sees it. Any other program Jin runs to make a build is part of that build.
 A placement question (where a test is declared, rule 7.5) is the one Ting call the bound ends that leaves no work of
 its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
 whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
@@ -1830,7 +1832,8 @@ the program has exited, Jin reads its output for at most 2 seconds more, and und
   what it leaves running is left.
 - **What is said.** Each call says it in one line. The line names, once each, the programs whose output was held open
   after they exited and the processes that held it, by program and process id where the system tells which process.
-  It says that what came later was not read.
+  It says that what came later was not read. A listing or build that is the bound's (rule 10.3) gets no such line:
+  its exit is not judged, and its output was read only up to the bound, not for the 2 seconds after an exit.
 
 [creator, answer]
 
