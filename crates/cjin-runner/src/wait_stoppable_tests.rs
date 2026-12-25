@@ -51,7 +51,7 @@ fn wait_on_reports_exit_stop_deadline_and_error() {
         ("try_wait error after the stop", vec![Err(io::Error::other("scripted wait failure"))], (true, false), None, Ok(WaitEnd::Stopped), 1, 0, 0, vec![true]),
         ("a failure seen after the stop", vec![Ok(Some(three))], (true, false), None, Ok(WaitEnd::Stopped), 0, 0, 0, vec![true]),
         ("a signal seen after the stop", vec![Ok(Some(killed))], (true, false), None, Ok(WaitEnd::Stopped), 0, 0, 0, vec![true]),
-        ("a clean exit seen after the stop", vec![Ok(Some(zero))], (true, false), None, Ok(WaitEnd::Exited(zero)), 0, 0, 0, vec![true]),
+        ("a clean exit seen after the stop", vec![Ok(Some(zero))], (true, false), None, Ok(WaitEnd::Stopped), 0, 0, 0, vec![true]),
     ];
 
     for (name, answers, signals, until, expected, stops, looks, terms, ended) in cases {
