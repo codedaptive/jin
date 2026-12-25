@@ -2373,9 +2373,11 @@ A `Cargo.lock` git does not track is read as any untracked file (rule 11.8), wit
 When `cargo` calls Jin made in this call wrote it (rule 11.7), whether before the run started or after, the margin
 does not date it: it has not changed when its bytes and mode at the end of the run are those Jin read once the last
 of those calls that wrote it ended, and other bytes or another mode are a change. Jin reads the lock's state before
-its first `cargo` call of the call, so it knows which calls wrote it; a write by anything else is a change. Why: Jin
-waits for each of its own calls to end, so it knows when each wrote the lock, and the margin is only for a write
-whose time Jin can read from a stamp alone. [answer]
+its first `cargo` call of the call, so it knows which calls wrote it; a write by anything else is a change, even with
+the same bytes and mode, and so is one Jin cannot tell the writer of. A call's write is one by `cargo`, `rustc` or a
+build script under it, never by a test or doc test program it runs: that is the code under test writing the file.
+Why: Jin waits for each of its own calls to end, so it knows when each wrote the lock, and the margin is only for a
+write whose time Jin can read from a stamp alone. [answer]
 
 A file the build tool made and writes again with the same bytes, in a build Jin ran for this run, and that nothing
 else wrote, has not changed: Cargo on macOS copies each build script's program afresh on every call. A write by
