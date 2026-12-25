@@ -173,6 +173,77 @@ fi
 }
 
 #[test]
+fn unknown_sync_catches_up_then_becomes_ready() {
+    let cases = [
+        ("recommendation", r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"indexSync":{"state":"building"}}"#, 0, 1),
+        ("files", r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5},"indexSync":{"state":"building"}}"#, 1, 0),
+    ];
+    let mut failures = Vec::new();
+    for (name, initial, syncs, indexes) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let script = r#"
+case "$1" in
+  sync) echo x >> "$DIR/sync-calls"; exit 0 ;;
+  index) echo x >> "$DIR/index-calls"; exit 0 ;;
+  status) [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9 ;;
+  *) exit 9 ;;
+esac
+if [ -f "$DIR/sync-calls" ] || [ -f "$DIR/index-calls" ]; then
+    echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}'
+else
+    echo 'INITIAL_STATUS'
+fi
+"#.replace("INITIAL_STATUS", initial);
+        let ting = common::scripted_ting(dir.path(), &script);
+        let actual = ting.await_ready(Instant::now() + Duration::from_secs(20));
+        common::settled(dir.path());
+        let count = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default().lines().count();
+        let counts = (count("sync-calls"), count("index-calls"));
+        if actual != Ok(()) || counts != (syncs, indexes) {
+            failures.push(format!("{name}: expected Ok(()), {syncs} sync, {indexes} index; got {actual:?}, {counts:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn catch_up_precedes_settled_failure_or_incomplete() {
+    let cases = [
+        ("failed index with files", r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":5}}"#, r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0}}"#, 1, 0, Err(NotReady::Failed("index state failed".into()))),
+        ("failed index with recommendation", r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"failed","reindexRecommended":true,"filesNeedingReindex":0}}"#, r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0}}"#, 0, 1, Err(NotReady::Failed("index state failed".into()))),
+        ("partial index with pending", r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":1,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"partial","reindexRecommended":false,"filesNeedingReindex":0}}"#, r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"partial","reindexRecommended":false,"filesNeedingReindex":0}}"#, 1, 0, Err(NotReady::Incomplete("index state partial".into()))),
+        ("failed layer with pending", r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":1,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"failed","message":"x"}}"#, r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"failed","message":"x"}}"#, 1, 0, Err(NotReady::Failed("layer build failed: x".into()))),
+    ];
+    let mut failures = Vec::new();
+    for (name, initial, after, syncs, indexes, expected) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let script = r#"
+case "$1" in
+  sync) echo x >> "$DIR/sync-calls"; exit 0 ;;
+  index) echo x >> "$DIR/index-calls"; exit 0 ;;
+  status) [ "$2" = --json ] && [ "$3" = "$DIR" ] && [ "$#" = 3 ] || exit 9 ;;
+  *) exit 9 ;;
+esac
+if [ -f "$DIR/sync-calls" ] || [ -f "$DIR/index-calls" ]; then
+    echo x >> "$DIR/status-after-catch-up"
+    echo 'AFTER_STATUS'
+else
+    echo 'INITIAL_STATUS'
+fi
+"#.replace("INITIAL_STATUS", initial).replace("AFTER_STATUS", after);
+        let ting = common::scripted_ting(dir.path(), &script);
+        let actual = ting.await_ready(Instant::now() + Duration::from_secs(20));
+        common::settled(dir.path());
+        let count = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default().lines().count();
+        let counts = (count("sync-calls"), count("index-calls"), count("status-after-catch-up"));
+        if actual != expected || counts.0 != syncs || counts.1 != indexes || counts.2 < 2 {
+            failures.push(format!("{name}: expected {expected:?}, {syncs} sync, {indexes} index, at least 2 later statuses; got {actual:?}, {counts:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn reindex_recommendation_indexes_the_top_then_becomes_ready() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"

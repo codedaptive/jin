@@ -7,6 +7,12 @@ fn status_answers() {
     let clipped = format!("  {}é", "a".repeat(199));
     let mut failures = Vec::new();
     for (code, stdout, stderr, expected) in [
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Err(Stale("pending changes: 1 added, 0 modified, 0 removed".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":5}}"#, "", Err(Stale("files needing reindexing: 5".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"failed","reindexRecommended":true,"filesNeedingReindex":0}}"#, "", Err(Stale("reindex recommended".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"partial","reindexRecommended":false,"filesNeedingReindex":5}}"#, "", Err(Stale("files needing reindexing: 5".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"completeness":{"complete":false}}"#, "", Err(Stale("reindex recommended".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":true,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Err(NotYet(Building))),
         (Some(1), r#"{"indexBuild":"building"}"#, "", Err(NotYet(Building))),
         (Some(1), r#"{"indexBuild":"queued"}"#, "", Err(NotYet(Building))),
         (Some(1), r#"{"indexBuild":"queued","queuePlace":"x"}"#, "", Err(Failed(
@@ -113,6 +119,9 @@ fn status_answers() {
 fn status_names_its_gap() {
     let mut failures = Vec::new();
     for (stdout, expected) in [
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5},"indexSync":{"state":"building"}}"#, StatusGap::Read),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0}}"#, StatusGap::Settled),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"failed"}}"#, StatusGap::Settled),
         (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false},"notReadInTime":["filesNeedingReindex"]}"#, StatusGap::Late),
         (r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, StatusGap::Late),
         (r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, StatusGap::Unread),
@@ -147,6 +156,7 @@ fn status_names_its_gap() {
         }
     }
     for (stdout, expected) in [
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5},"notReadInTime":["pendingChanges"]}"#, (Err(Stale("files needing reindexing: 5".into())), StatusGap::Read)),
         (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false},"layerBuild":{"state":"partial"},"notReadInTime":["filesNeedingReindex"]}"#, (Err(Incomplete("ccting status did not read in time: filesNeedingReindex".into())), StatusGap::Late)),
         (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":true,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false},"layerBuild":{"state":"partial"},"notReadInTime":["filesNeedingReindex"]}"#, (Err(Incomplete("ccting status did not read in time: filesNeedingReindex".into())), StatusGap::Late)),
         (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false},"layerBuild":{"state":"partial"},"notReadInTime":["filesNeedingReindex"]}"#, (Err(Stale("pending changes: 1 added, 0 modified, 0 removed".into())), StatusGap::Read)),
