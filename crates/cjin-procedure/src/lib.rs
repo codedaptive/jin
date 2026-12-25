@@ -151,6 +151,7 @@ mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
 mod refuse_uncovered;
+mod uncovered;
 mod remember_listings;
 mod replacements;
 mod report_holds;
