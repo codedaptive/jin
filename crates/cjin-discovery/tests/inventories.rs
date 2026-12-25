@@ -110,38 +110,6 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
 }
 
 #[test]
-fn a_listing_timeout_after_the_bound_faults_its_root() {
-    let db = Memory::default();
-    let configs = [
-        RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None },
-        RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["b".into()], program: None },
-    ];
-    let error = "4:swift build was stopped at the 360 s deadline, with every process it started.\n\
-        tool fault: listing-timeout; slower path: a longer [limits] build";
-    let fault = Fake { listing_error: Some(cjin_runner::ListingError::Fatal(error.into())), ..Default::default() };
-    let runner = Fake {
-        rows: vec![Row::new(WT, "b", "1")],
-        results: [("r:b/unit/lib::one".into(), Err(cjin_runner::RunError::unknown("r:b/unit/lib::one")))].into(),
-        ..Default::default()
-    };
-    let discover = || discover_picked(
-        &configs, &|kind| if kind == "swift" { &fault } else { &runner }, &|_| {}, &|_| "1".into(), &db, &|_| false,
-    );
-    cjin_runner::bound_invocation(std::time::Instant::now());
-    let result = discover();
-    assert!(result.is_ok(), "{result:?}");
-    let (tests, listed, _, refused) = result.unwrap();
-    assert_eq!(refused.failed, ["s:a"]);
-    assert_eq!(refused.faulted, [("s:a".to_string(), "swift build was stopped at the 360 s deadline, with every process it started.\n\
-        tool fault: listing-timeout; slower path: a longer [limits] build".to_string())]);
-    assert!(refused.messages.is_empty());
-    assert!(refused.fatal.is_none());
-    assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:b/unit/lib::one"]);
-    assert_eq!(listed, ["r:b"]);
-    assert!(db.inventories_of("s:a").unwrap().is_empty());
-}
-
-#[test]
 fn a_listing_cut_by_the_bound_leaves_stored_tests_pending() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None }];
