@@ -93,11 +93,13 @@ fn item_1_a_failed_build_stops_without_guessing() {
     raw(&repo, "crates/a/tests/helper_tests.rs", "pub fn nothing() {}\n");
     repo.commit();
     repo.index();
+    let config = std::fs::read(repo.root.join("jin.toml")).unwrap();
     for args in [&["init"][..], &["init", "--undeclared"]] {
         let out = repo.cjin(args).output().unwrap();
         let said = checked(out, 1);
         assert!(said.contains("mismatched types"), "{args:?}: {said}");
         assert!(!said.contains("tool fault: listing-incomplete;"), "{args:?}: {said}");
+        assert_eq!(std::fs::read(repo.root.join("jin.toml")).unwrap(), config, "{args:?} changed jin.toml: {said}");
     }
 }
 
