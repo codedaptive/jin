@@ -43,7 +43,8 @@ fn tests_for_asks_ting_nothing() {
         if with_store {
             let stdout = String::from_utf8_lossy(&out.stdout);
             let stderr = String::from_utf8_lossy(&out.stderr);
-            assert!(stdout.contains("one_is_one") || stderr.contains("1 test left out"), "{out:?}");
+            assert!(stdout.split_whitespace().any(|token| token == "rust:sample/unit/sample::tests::one_is_one"), "{out:?}");
+            assert!(!stdout.contains("left out") && !stderr.contains("left out"), "{out:?}");
         }
     }
 }
