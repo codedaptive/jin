@@ -3,8 +3,7 @@ use crate::repeat_said::repeat_said;
 
 pub(super) fn command_ending(exit: i32, message: &str, stop: Option<String>, held: Option<String>) -> String {
     match (exit, stop) {
-        (1, stop) => held.into_iter()
-            .chain(stop)
+        (1, _) => held.into_iter()
             .chain([format!("cjin: {message}")])
             .collect::<Vec<_>>()
             .join("\n"),

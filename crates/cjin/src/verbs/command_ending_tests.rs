@@ -15,7 +15,7 @@ fn command_ending_formats_each_exit() {
         (5, "not finished", Some("stopped"), Some("held"),
             "held\ncjin: not finished\nstopped Repeat the same command."),
         (5, "not finished", None, None, "cjin: not finished"),
-        (1, "invalid", Some("stopped"), Some("held"), "held\nstopped\ncjin: invalid"),
+        (1, "invalid", Some("stopped"), Some("held"), "held\ncjin: invalid"),
         (1, "invalid", None, None, "cjin: invalid"),
     ];
     let mut failures = Vec::new();
