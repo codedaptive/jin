@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn prune(
     state: &mut State, current: &BTreeMap<(String, String), i64>, live: &BTreeSet<String>, open: &BTreeSet<String>,
+    started: Option<i64>,
 ) -> (u64, u64) {
     let held = state.standing_receipts().flat_map(|(_, receipt)| &receipt.tests)
         .map(|test| test.result.clone()).collect();
@@ -22,7 +23,7 @@ pub(super) fn prune(
     groups.extend(state.groups.keys().cloned());
     sweep::sweep(state, groups);
     sweep_builds(state, &build_times(SystemTime::now()).1);
-    sweep_history(state);
+    sweep_history(state, started);
     (results, outputs)
 }
 

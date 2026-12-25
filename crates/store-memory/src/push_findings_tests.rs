@@ -48,9 +48,9 @@ fn push_findings() {
         }
         assert_eq!(
             state.findings.iter()
-                .map(|(kind, message, tests, seq)| {
+                .map(|(kind, message, tests, key)| {
                     let tests = tests.as_ref().map(|t| t.iter().map(String::as_str).collect::<Vec<_>>());
-                    (kind.as_str(), message.as_str(), tests, *seq)
+                    (kind.as_str(), message.as_str(), tests, key.1)
                 })
                 .collect::<Vec<_>>(),
             expected,
