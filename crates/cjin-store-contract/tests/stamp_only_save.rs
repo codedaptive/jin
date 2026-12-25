@@ -3,7 +3,7 @@ mod support;
 
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, WT};
-use cjin_store::{BuildReads, History, Inventories, ReadOnlyRefusal, Store};
+use cjin_store::{BuildReads, History, ReadOnlyRefusal, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use support::{prune, start};
