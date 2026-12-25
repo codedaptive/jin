@@ -3,8 +3,10 @@ mod settle_call;
 
 use super::*;
 
-fn prune_live(store: &Memory, state: &mut State, request: &Prune, live: &Live) -> Result<(), String> {
-    prune_all::prune_all(state, request, live, store.now());
+fn prune_live(
+    store: &Memory, state: &mut State, request: &Prune, live: &Live, started: Option<i64>,
+) -> Result<(), String> {
+    prune_all::prune_all(state, request, live, store.now(), started);
     Ok(())
 }
 
@@ -48,13 +50,15 @@ impl History for Memory {
     }
     fn prune(&self, request: &Prune) -> Result<(), String> {
         let Some(live) = &request.live else { return Ok(()) };
-        execute::execute(self, "prune", false, || self.2.held(), |state| prune_live(self, state, request, live))
+        let started = self.5.lock().map_err(|e| e.to_string())?.started_ms();
+        execute::execute(self, "prune", false, || self.2.held(), |state| prune_live(self, state, request, live, started))
     }
     fn prune_all(&self, request: &Prune) -> Result<Pruned, String> {
         let Some(live) = &request.live else {
             return Err("prune_all: git did not name the live folders and branches; nothing removed".into());
         };
-        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live, self.now())))
+        let started = self.5.lock().map_err(|e| e.to_string())?.started_ms();
+        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live, self.now(), started)))
     }
     fn read_budget_passed(&self) -> bool {
         self.2.budget_only()
@@ -67,8 +71,9 @@ impl History for Memory {
         true
     }
     fn prune_after_stop(&self, request: &Prune) -> Result<(), String> {
+        let started = self.5.lock().map_err(|e| e.to_string())?.started_ms();
         self.access_after_stop("prune", |state| match &request.live {
-            Some(live) => prune_live(self, state, request, live),
+            Some(live) => prune_live(self, state, request, live, started),
             None => Ok(()),
         })
     }
@@ -122,19 +127,9 @@ impl History for Memory {
         })
     }
     fn save_invocation(&self, c: &Invocation) -> Result<(), String> {
+        let started = self.5.lock().map_err(|e| e.to_string())?.started_ms();
         self.access("save_invocation", false, |state| {
-            state.seq += 1;
-            state.invocations.push((
-                state.seq,
-                c.caller.into(),
-                c.kind.into(),
-                c.reason.into(),
-                c.picked,
-                c.answered,
-                c.ran,
-                c.refused,
-                c.seconds,
-            ));
+            save_invocation::save_invocation(state, c, started);
             Ok(())
         })
     }

@@ -21,7 +21,7 @@ fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hol
     let live = Live { folders: vec![], commits: vec![] };
     let request = Prune { live: Some(live.clone()), versions: vec![] };
     for (seconds, count, kept) in [(3601, 0, true), (3602, 1, false), (3603, 0, false)] {
-        let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(seconds));
+        let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(seconds), None);
         assert_eq!((removed.receipts, removed.results), (count, count), "{seconds}");
         assert_eq!(state.receipts.iter().any(|(id, _)| id == "proof"), kept);
         assert_eq!(state.doomed.contains("proof"), kept);
@@ -54,7 +54,7 @@ fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
     state.call_holds.insert(1, ("1970-01-01T00:00:01Z".into(), held));
     let live = Live { folders: vec![], commits: vec![] };
     let request = Prune { live: Some(live.clone()), versions: vec![] };
-    let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(1));
+    let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(1), None);
     assert_eq!((removed.results, removed.receipts), (1, 2));
     assert_eq!(state.receipts.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(),
         ["child-middle", "root-middle", "child-latest", "root-latest", "deferred"]);
