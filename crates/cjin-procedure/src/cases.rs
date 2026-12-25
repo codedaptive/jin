@@ -1,6 +1,7 @@
 use crate::builds_product::builds_product;
 use crate::{listed_as, undeclared_test_file};
 use crate::name_messages::name_messages;
+use crate::name_stopped_root::name_stopped_root;
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
@@ -94,14 +95,9 @@ impl Run<'_> {
         let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _)| source)).cloned().collect();
         let gone = refused.fatal;
         name_messages(refused.messages, &named_by_stop, &mut report.findings);
-        if let (Some(_), Some((root, stop))) = (&gone, &stopped) {
-            let line = format!("{root}: {stop}");
-            if !report.findings.contains(&line) {
-                report.findings.push(line);
-            }
-        }
         self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
+        name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         if let Some((_, stop)) = stopped {

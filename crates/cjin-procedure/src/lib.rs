@@ -114,6 +114,9 @@ mod moved_since_tests;
 mod name_messages;
 #[cfg(test)]
 mod name_messages_tests;
+mod name_stopped_root;
+#[cfg(test)]
+mod name_stopped_root_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
