@@ -65,9 +65,12 @@ fn shared_workspace(top: &Path, skipped: bool) {
 }
 
 #[cfg(unix)]
-fn placement_wrapper(ting: &ScratchTing, folder: &str) -> std::path::PathBuf {
+fn nothing_indexed(top: &Path, folder: &str, args: &[&str]) -> std::process::Output {
     use std::os::unix::fs::PermissionsExt;
 
+    let ting = ScratchTing::new();
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
     let wrapper = ting.wrapper().with_file_name("placement");
     fs::write(&wrapper, format!(r#"#!/bin/sh
 if [ "$1" = grep ] && [ "$4" = --in ] && [ "$5" = "{folder}" ]; then
@@ -78,15 +81,6 @@ fi
 exec "${{0%/*}}/ccting" "$@"
 "#)).unwrap();
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
-    wrapper
-}
-
-#[cfg(unix)]
-fn nothing_indexed(top: &Path, folder: &str, args: &[&str]) -> std::process::Output {
-    let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
-    assert!(indexed.status.success(), "{indexed:?}");
-    let wrapper = placement_wrapper(&ting, folder);
     let out = ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper).env("CARGO_TARGET_DIR", top.join("target"))
         .args(args).output().unwrap();
     assert!(wrapper.with_file_name("asked").is_file(), "no placement query under {folder}: {out:?}");
@@ -133,14 +127,13 @@ fn plan_names_a_left_out_test_under_an_unindexed_folder() {
     fs::write(top.join(file), "// codechi:test zut\n#[test]\nfn one() { assert_eq!(a::one(), 1); }\n").unwrap();
     git(top, &["add", file]);
     git(top, &["update-index", "--skip-worktree", file]);
-    assert!(git(top, &["ls-files", "-t", file]).lines().any(|line| line == "S crates/a/tests/value.rs"));
+    fs::remove_file(top.join(file)).unwrap();
+    assert_eq!(git(top, &["ls-files", "-t", file]), "S crates/a/tests/value.rs\n");
     assert!(git(top, &["diff", "--cached", "--name-only", "HEAD"]).lines().any(|line| line == file));
     let ting = ScratchTing::new();
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let wrapper = placement_wrapper(&ting, "crates/a/tests");
-    let out = ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper)
-        .env("CARGO_TARGET_DIR", top.join("target"))
+    let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
         .args(["prove", "--plan", "--level", "zut", "--json"]).output().unwrap();
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(out.status.code(), Some(4), "{report}");
@@ -158,6 +151,8 @@ fn proven_asks_ting_nothing_in_an_unindexed_left_out_folder() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     shared_workspace(top, true);
+    fs::remove_file(top.join("shared/helper.rs")).unwrap();
+    assert_eq!(git(top, &["ls-files", "-t", "shared/helper.rs"]), "S shared/helper.rs\n");
     let ting = ScratchTing::new();
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
@@ -177,6 +172,8 @@ fn prune_asks_ting_nothing_in_an_unindexed_left_out_folder() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     shared_workspace(top, true);
+    fs::remove_file(top.join("shared/helper.rs")).unwrap();
+    assert_eq!(git(top, &["ls-files", "-t", "shared/helper.rs"]), "S shared/helper.rs\n");
     let ting = ScratchTing::new();
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
@@ -187,7 +184,7 @@ fn prune_asks_ting_nothing_in_an_unindexed_left_out_folder() {
     assert_eq!(ting.marker(), None, "{report}");
     assert_eq!(out.status.code(), Some(0), "{report}");
     for key in ["results", "receipts", "outputs"] {
-        assert!(report[key].is_number(), "{key}: {report}");
+        assert_eq!(report[key], 0, "{key}: {report}");
     }
 }
 
