@@ -83,7 +83,6 @@ impl Runner for Pytest<'_> {
         let (limit, bounded) = cjin_runner::build_limit();
         let mut run = ctx.tracer.trace(OsStr::new(&python), &args, ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
-        let seen = std::time::Instant::now();
         if run.refused {
             return Err(cjin_runner::refused_by_stop(&format!("Listing {root}")).into());
         }
@@ -93,7 +92,7 @@ impl Runner for Pytest<'_> {
         if run.over_limit && bounded {
             return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
         }
-        if !run.over_limit && cjin_runner::past_bound(seen, cjin_runner::deadline()) {
+        if !run.over_limit && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(cjin_runner::cut_text(&format!("Listing {root}")).into());
         }
         if run.not_installed {

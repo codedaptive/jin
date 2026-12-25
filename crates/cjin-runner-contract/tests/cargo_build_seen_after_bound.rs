@@ -9,6 +9,7 @@ use std::{ffi::OsStr, fs, path::Path, sync::Mutex, time::{Duration, Instant}};
 
 struct Sleeping {
     wake: Mutex<Instant>,
+    seen: Mutex<Option<Instant>>,
     reply: Mutex<Option<Traced>>,
 }
 
@@ -16,7 +17,9 @@ impl Tracer for Sleeping {
     fn trace(&self, _: &OsStr, _: &[String], _: &Path, _: &[String], _: &[(String, String)], _: Duration,
         _: Option<&Path>) -> Traced {
         std::thread::sleep(self.wake.lock().unwrap().saturating_duration_since(Instant::now()));
-        self.reply.lock().unwrap().take().expect("unexpected command")
+        let mut reply = self.reply.lock().unwrap().take().expect("unexpected command");
+        reply.seen = Some(self.seen.lock().unwrap().unwrap_or_else(Instant::now));
+        reply
     }
 }
 
@@ -32,15 +35,18 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         let tracers = [
             Traced { code: Some(1), why: "exit 1".into(), ..Default::default() },
             Traced { code: Some(101), why: "exit 101".into(), output: format!("{left_out}\n{stale}"), ..Default::default() },
-        ].map(|reply| Sleeping { wake: Mutex::new(Instant::now()), reply: Mutex::new(Some(reply)) });
-        let stores = [(); 2].map(|()| store_memory::Memory::default());
-        let [before, after] = [0, 1].map(|i| {
+            Traced { code: Some(1), why: "exit 1".into(), ..Default::default() },
+        ].map(|reply| Sleeping { wake: Mutex::new(Instant::now()), seen: Mutex::new(None), reply: Mutex::new(Some(reply)) });
+        let stores = [(); 3].map(|()| store_memory::Memory::default());
+        let [before, after, delayed] = [0, 1, 2].map(|i| {
             let cargo = Cargo::new(Execution { tracer: &tracers[i], ..ctx }).with_build_reads(&stores[i]);
             cargo.workspace_meta("sample").unwrap();
             cargo
         });
-        let bound = Instant::now() + Duration::from_millis(500);
+        let bound = Instant::now() + Duration::from_secs(3);
         *tracers[1].wake.lock().unwrap() = bound + Duration::from_millis(100);
+        *tracers[2].wake.lock().unwrap() = bound + Duration::from_millis(100);
+        *tracers[2].seen.lock().unwrap() = Some(bound - Duration::from_millis(100));
         cjin_runner::bound_invocation(bound);
 
         let error = before.list(&ctx.config.runners[0], "sample").err().unwrap();
@@ -54,7 +60,19 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         }
         drop(before);
 
-        let error = after.list(&ctx.config.runners[0], "sample").err().unwrap();
+        let (error, delayed_error) = std::thread::scope(|scope| {
+            let after = scope.spawn(|| after.list(&ctx.config.runners[0], "sample").err().unwrap());
+            let delayed = scope.spawn(|| delayed.list(&ctx.config.runners[0], "sample").err().unwrap());
+            (after.join().unwrap(), delayed.join().unwrap())
+        });
+        assert!(tracers[2].reply.lock().unwrap().is_none(), "seen before, returned after: the build never ran");
+        match delayed_error {
+            ListingError::Fatal(message) => {
+                assert!(message.starts_with("1:"), "{message}");
+                assert!(!cjin_runner::at_bound(&message), "{message}");
+            }
+            other => panic!("seen before, returned after: {other:?}"),
+        }
         assert!(tracers[1].reply.lock().unwrap().is_none(), "seen after the bound: the build never ran");
         match error {
             ListingError::Pending { message, .. } => {
