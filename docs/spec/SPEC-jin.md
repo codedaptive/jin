@@ -2312,6 +2312,14 @@ folder leave the build tool room for its own folders.
 - **The check.** Only a short name is checked, since a full id cannot belong to two repositories. When the database
   under the short name records another first commit, neither it nor the folder beside it is this repository's, and Jin
   uses the full-id names for both instead, so two repositories never share a store. [answer]
+- **Chosen once.** The names are chosen once per call, before the store opens, and the database file and the folder
+  always take the same kind of name. [answer]
+- **A Windows store under the full-id names from an earlier Jin.** An earlier Jin named a Windows store by the full id.
+  This Jin does not read it or move anything from it: it makes the short-named store and folder beside it, and the
+  old store is a store set aside (rule 12.3). The writing open that makes the short-named store, when a database
+  under the full-id name is there beside it, names that one once by its path, with the set-aside line and the
+  `set_aside` field of rule 12.3, and changes nothing in it. A call that writes nothing names nothing. When the check
+  above sends a call to the full-id names, that database is the store and nothing is set aside. [answer]
 
 A shallow clone does not hold the repository's first commit, so Jin cannot tell which database and folder of the
 state folder are the repository's: its database and the folder of its test builds (rule 11.10). A call that needs them
