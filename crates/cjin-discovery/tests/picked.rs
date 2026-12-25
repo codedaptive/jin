@@ -24,7 +24,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
     for picked in [false, true] {
         if picked {
             let other_rows = [Row::new(WT, "p/b.py", "old")];
-            db.save_inventory("r:p", "k", &[rows[0].clone(), other_rows[0].clone()], &["r:t".into(), "r:u".into()], &[]).unwrap();
+            db.save_inventory_needing("r:p", "k", &[rows[0].clone(), other_rows[0].clone()], &["r:t".into(), "r:u".into()], &[], None).unwrap();
             db.save_run(&SavedRun {
                 test: "r:u", key: "k", rows: &other_rows, duration_ms: 1, platform: "p", outcome: "pass",
                 output: "", caller: "test", group: None,

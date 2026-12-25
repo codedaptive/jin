@@ -15,7 +15,7 @@ fn listing_stops_are_named_in_met_order() {
     let picked_rows = [cjin_rows::Row::new(cjin_rows::WT, "a/gone_one.py", "1")];
     let unpicked_rows = [cjin_rows::Row::new(cjin_rows::WT, "a/gone_three.py", "1")];
     let rows = [picked_rows[0].clone(), unpicked_rows[0].clone()];
-    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, &[picked.clone(), unpicked.clone()], &[]).unwrap();
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, &[picked.clone(), unpicked.clone()], &[], None).unwrap();
     for (test, rows) in [(&picked, &picked_rows), (&unpicked, &unpicked_rows)] {
         cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
             test, key: "old", rows, duration_ms: 1, platform: "test", outcome: "pass",

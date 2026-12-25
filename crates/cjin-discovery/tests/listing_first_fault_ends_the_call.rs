@@ -126,7 +126,7 @@ fn picked_gone_stop_outranks_an_earlier_untagged_fault() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let rows = [Row::new(WT, "b/a.py", "old")];
-    db.save_inventory("s:b", "k", &rows, &["s:t".into()], &[]).unwrap();
+    db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
         test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
         output: "", caller: "test", group: None,
@@ -158,7 +158,7 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let rows = [Row::new(WT, "b/a.py", "old")];
-    db.save_inventory("s:b", "k", &rows, &["s:t".into()], &[]).unwrap();
+    db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
         test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
         output: "", caller: "test", group: None,
