@@ -164,7 +164,7 @@ fn ready_fits(seen: Seen, answer: &Result<(), NotReady>) -> bool {
         (seen, answer),
         (Seen::Unknown, Err(_))
             | (Seen::NoIndex, Err(NotReady::NoIndex))
-            | (Seen::Unreadable, Err(NotReady::Incomplete(_) | NotReady::TooOld(_)))
+            | (Seen::Unreadable, Err(NotReady::Incomplete(_)))
             | (Seen::Building, Err(NotReady::NotYet(_)))
             | (Seen::Stale, Err(NotReady::Stale(_)))
             | (Seen::StaleIncomplete, Err(NotReady::Stale(_) | NotReady::Incomplete(_)))
