@@ -18,14 +18,15 @@ fn listing_stops_and_faults_are_named_once() {
             _ => unreachable!(),
         }
         let (report, proved) = repo.prove("zut", None, false, false);
-        assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b"], "{name}");
         match name {
             "two stops" => {
+                assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b", "rs:a"], "{name}");
                 assert_eq!(proved.unwrap_err(), "1:a does not compile");
                 assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:b: 1:b does not compile").count(), 1);
                 assert_eq!(report.findings.iter().filter(|line| line.starts_with("py:a:")).count(), 0);
             }
             "tagged then untagged fault" => {
+                assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b"], "{name}");
                 assert!(proved.is_ok(), "{proved:?}");
                 assert_eq!(report.exit, 4);
                 assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["listing-timeout", "tool-missing"]);

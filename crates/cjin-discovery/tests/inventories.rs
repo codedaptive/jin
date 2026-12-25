@@ -107,7 +107,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
 }
 
 #[test]
-fn a_listing_cut_by_the_bound_leaves_stored_tests_pending() {
+fn a_listing_cut_by_the_bound_is_a_stop_never_a_fault() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None }];
     db.save_inventory_needing("s:a", "old", &[Row::new(WT, "a/test.swift", "old")], &["s:a/test.swift::M/test".into()], &[], None).unwrap();
@@ -120,7 +120,7 @@ fn a_listing_cut_by_the_bound_leaves_stored_tests_pending() {
     let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false).unwrap();
     assert!(refused.faulted.is_empty());
     assert!(refused.fatal.is_none());
-    assert_eq!(refused.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["s:a/test.swift::M/test"]);
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.\nlisting was stopped at the bound --within gave this invocation before 1 root was listed: s:a; it is listed on the next call.".to_string())));
     assert_eq!(refused.messages, ["s:a: swift build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none."]);
 }
 
