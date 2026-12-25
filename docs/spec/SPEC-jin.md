@@ -461,7 +461,9 @@ pass, never a failure and never an error.
   a test that ran reads `ran <outcome> <seconds>s <test>`, then `(<reason>)` when one was recorded; a prose why
   follows on one line under it, indented four spaces, before the output.
 
-The reason changes no outcome. [Bob, answer]
+The reason changes no outcome. A stored reason Jin cannot read makes its record one Jin cannot read, so the record
+is missing (rule 12.3), never shown as having no reason (`null`). That is the only way a reason touches a result.
+[Bob, answer]
 
 4.25 A path Jin may not read is unreadable, never absent. A file whose bytes Jin may not read, or a path in a folder
 Jin may not search, has a state of its own: unreadable. A permission problem is never a removal, and Jin never reports
