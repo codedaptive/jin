@@ -89,15 +89,19 @@ fn seen(raw: &Raw) -> Seen {
     if is_late("layerBuild") || is_late("layerBuild.state") {
         return Seen::Unknown;
     }
-    if layer == Some("failed") {
+    if !v["layerBuild"].is_null() && layer.is_none() {
+        return Seen::Unknown;
+    }
+    if layer.is_some_and(|layer| !matches!(layer, "built" | "partial")) {
         let pending = ["added", "modified", "removed"].into_iter().any(|key| v["pendingChanges"][key].as_u64().is_some_and(|n| n > 0));
         let stale = (!is_late("pendingChanges") && pending)
             || (!is_late("filesNeedingReindex") && v["index"]["filesNeedingReindex"].as_u64().is_some_and(|n| n > 0))
             || (!is_late("reindexRecommended") && v["index"]["reindexRecommended"] == true);
-        return if stale { Seen::Stale } else { Seen::Failed };
-    }
-    if !v["layerBuild"].is_null() && !matches!(layer, Some("built" | "partial")) {
-        return Seen::Building;
+        return match (stale, layer) {
+            (true, _) => Seen::Stale,
+            (false, Some("failed")) => Seen::Failed,
+            (false, _) => Seen::Building,
+        };
     }
     if !matches!(state, Some("partial" | "complete")) {
         return Seen::Unknown;
