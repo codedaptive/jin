@@ -2,9 +2,10 @@ use super::{remove_standing_on, replaced, sweep, Key, State};
 use cjin_store::{failed_tests, output_cut, saved_outcome, Held, Observation, SavedRun};
 
 pub(super) fn save_into(
-    state: &mut State, runs: &[SavedRun], runner: &str, tools: &[Key], own: Option<i64>, now: std::time::SystemTime,
+    state: &mut State, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
+    own: Option<i64>, now: std::time::SystemTime,
 ) -> (Vec<String>, Held) {
-    let made = state.version(runner, tools);
+    let made = state.version(runner, root, tools);
     let mut ids = Vec::with_capacity(runs.len());
     let mut groups = Vec::new();
     for run in runs {

@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn prune(
-    state: &mut State, current: &BTreeMap<String, i64>, live: &BTreeSet<String>, open: &BTreeSet<String>,
+    state: &mut State, current: &BTreeMap<(String, String), i64>, live: &BTreeSet<String>, open: &BTreeSet<String>,
 ) -> (u64, u64) {
     let held = state.standing_receipts().flat_map(|(_, receipt)| &receipt.tests)
         .map(|test| test.result.clone()).collect();
@@ -27,7 +27,7 @@ pub(super) fn prune(
 }
 
 fn prune_test(
-    state: &mut State, test: &String, current: &BTreeMap<String, i64>,
+    state: &mut State, test: &String, current: &BTreeMap<(String, String), i64>,
     held: &BTreeSet<String>, live: &BTreeSet<String>, open: &BTreeSet<String>, groups: &mut Vec<Key>,
 ) -> (u64, u64) {
     let target = Some(std::slice::from_ref(test));
