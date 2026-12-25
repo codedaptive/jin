@@ -106,7 +106,7 @@ impl Cargo<'_> {
                 seen[index].insert(path.clone(), unit.package.clone());
                 untracked[index].insert(path, unit.package.clone());
             }
-            if let Some(file) = evaluator.changed_since(&rows, started) {
+            if let Some(file) = self.own_lock_rows(&rows, started).map_or_else(Some, |rest| evaluator.changed_since(&rest, started)) {
                 return Err(format!("{file} changed during the Cargo build"));
             }
             if script && unit.fresh {

@@ -75,6 +75,7 @@ impl Cargo<'_> {
                 before: cjin_rows::BeforeRun::new(&before, taken),
                 modes,
                 made: super::made_since::made_since(&self.made.lock().unwrap_or_else(|e| e.into_inner()), started),
+                locks: self.own_locks.lock().unwrap_or_else(|e| e.into_inner()).clone(),
                 stamp: Box::new(cjin_execution::read_written),
             }),
         };
