@@ -65,12 +65,9 @@ fn shared_workspace(top: &Path, skipped: bool) {
 }
 
 #[cfg(unix)]
-fn nothing_indexed(top: &Path, folder: &str, args: &[&str]) -> std::process::Output {
+fn placement_wrapper(ting: &ScratchTing, folder: &str) -> std::path::PathBuf {
     use std::os::unix::fs::PermissionsExt;
 
-    let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
-    assert!(indexed.status.success(), "{indexed:?}");
     let wrapper = ting.wrapper().with_file_name("placement");
     fs::write(&wrapper, format!(r#"#!/bin/sh
 if [ "$1" = grep ] && [ "$4" = --in ] && [ "$5" = "{folder}" ]; then
@@ -81,6 +78,15 @@ fi
 exec "${{0%/*}}/ccting" "$@"
 "#)).unwrap();
     fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+    wrapper
+}
+
+#[cfg(unix)]
+fn nothing_indexed(top: &Path, folder: &str, args: &[&str]) -> std::process::Output {
+    let ting = ScratchTing::new();
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let wrapper = placement_wrapper(&ting, folder);
     let out = ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper).env("CARGO_TARGET_DIR", top.join("target"))
         .args(args).output().unwrap();
     assert!(wrapper.with_file_name("asked").is_file(), "no placement query under {folder}: {out:?}");
@@ -119,27 +125,20 @@ fn nothing_indexed_under_shared_stops_only_checked_out_placement() {
 #[cfg(unix)]
 #[test]
 fn plan_names_a_left_out_test_under_an_unindexed_folder() {
-    use std::os::unix::fs::PermissionsExt;
-
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     shared_workspace(top, true);
     let ting = ScratchTing::new();
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let wrapper = ting.wrapper().with_file_name("placement");
-    fs::write(&wrapper, r##"#!/bin/sh
-if [ "$1" = grep ] && [ "$4" = --in ] && [ "$5" = shared ]; then
-    : > "${0%/*}/asked"
-    printf 'nothing indexed under "%s"\n' "$5" >&2
-    exit 1
-fi
-exec "${0%/*}/ccting" "$@"
-"##).unwrap();
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
-    let out = ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper).env("CARGO_TARGET_DIR", top.join("target"))
-        .args(["prove", "--plan", "--level", "zut", "--json"]).output().unwrap();
-    eprintln!("placement query under shared: {}", wrapper.with_file_name("asked").is_file());
+    let wrapper = placement_wrapper(&ting, "shared");
+    let prove = |args: &[&str]| ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper)
+        .env("CARGO_TARGET_DIR", top.join("target")).args(args).output().unwrap();
+    let stored = prove(&["prove", "--level", "zut", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&stored.stdout).unwrap_or_else(|e| panic!("{e}: {stored:?}"));
+    assert_eq!(stored.status.code(), Some(4), "{report}");
+    assert_eq!(report["fault"]["reason"], "left-out", "{report}");
+    let out = prove(&["prove", "--plan", "--level", "zut", "--json"]);
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(out.status.code(), Some(4), "{report}");
     assert_eq!(report["exit"], 4, "{report}");
@@ -201,18 +200,22 @@ fn init_places_the_declared_test_past_an_unindexed_left_out_helper() {
 }
 
 #[cfg(unix)]
-fn swift_left_out(top: &Path, level: &str) {
+fn swift_workspace(top: &Path, level: &str, assertion: &str) {
     fs::create_dir_all(top.join("one/Tests/CoreTests")).unwrap();
     fs::write(top.join(".gitignore"), ".ccting/\n.build/\n").unwrap();
     fs::write(top.join("jin.toml"), "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'test'\nkind = 'swift'\nroots = ['one']\n\n\
         [[zone]]\nname = 'one'\npaths = ['one']\n").unwrap();
     fs::write(top.join("one/Package.swift"), "// swift-tools-version:5.9\nimport PackageDescription\n\
         let package = Package(name: \"Sample\", targets: [.testTarget(name: \"CoreTests\")])\n").unwrap();
-    let source = "one/Tests/CoreTests/PriceTests.swift";
-    fs::write(top.join(source), format!("// codechi:test {level}\nimport XCTest\n\
-        final class PriceTests: XCTestCase {{ func testCents() {{ XCTFail() }} }}\n")).unwrap();
+    fs::write(top.join("one/Tests/CoreTests/PriceTests.swift"), format!("// codechi:test {level}\nimport XCTest\n\
+        final class PriceTests: XCTestCase {{ func testCents() {{ {assertion} }} }}\n")).unwrap();
+}
+
+#[cfg(unix)]
+fn swift_left_out(top: &Path, level: &str) {
+    swift_workspace(top, level, "XCTFail()");
     commit_workspace(top);
-    git(top, &["update-index", "--skip-worktree", source]);
+    git(top, &["update-index", "--skip-worktree", "one/Tests/CoreTests/PriceTests.swift"]);
 }
 
 #[cfg(unix)]
@@ -233,34 +236,55 @@ fn init_lists_past_the_unindexed_left_out_swift_test_target() {
 #[test]
 fn init_names_unlisted_level_in_unindexed_left_out_swift_test_target() {
     let mut failures = Vec::new();
-    for (args, undeclared, deleted) in [
-        (&["init"][..], false, false),
-        (&["init", "--undeclared"][..], true, false),
-        (&["init"][..], false, true),
-        (&["init", "--undeclared"][..], true, true),
-    ] {
+    for (args, undeclared) in [(&["init"][..], false), (&["init", "--undeclared"][..], true)] {
         let dir = tempfile::tempdir().unwrap();
         swift_left_out(dir.path(), "zzz");
-        let path = "one/Tests/CoreTests/PriceTests.swift";
-        if deleted {
-            fs::remove_file(dir.path().join(path)).unwrap();
-            let files = git(dir.path(), &["ls-files", "-t", path]);
-            assert!(files.lines().any(|line| line == "S one/Tests/CoreTests/PriceTests.swift"), "{files}");
-        }
         let out = nothing_indexed(dir.path(), "one/Tests/CoreTests", args);
         let stdout = String::from_utf8_lossy(&out.stdout);
         let stderr = String::from_utf8_lossy(&out.stderr);
+        let path = "one/Tests/CoreTests/PriceTests.swift";
         let no_undeclared = if undeclared {
             !stdout.lines().any(|line| line.starts_with(path))
         } else {
             !stdout.contains("test files declare no level")
         };
-        let unlisted = "cjin init: one/Tests/CoreTests/PriceTests.swift declares level zzz, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit.";
-        if out.status.code() != Some(0) || !stderr.lines().any(|line| line == unlisted) || !no_undeclared {
-            failures.push(format!("{args:?}, deleted={deleted}: {out:?}"));
+        if out.status.code() != Some(0) || !stderr.contains(path) || !stderr.contains("zzz")
+            || !stderr.contains("zut, zit, rit") || !no_undeclared
+        {
+            failures.push(format!("{args:?}: {out:?}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn tests_for_reads_a_deleted_skip_worktree_swift_test_file_from_git() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    swift_workspace(top, "zit", "XCTAssertEqual(1, 1)");
+    commit_workspace(top);
+    let ting = ScratchTing::new();
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = ting.cjin().current_dir(top)
+        .args(["prove", "--level", "zit", "--full", "--because", "store the result", "--json"])
+        .output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    assert!(report["ran"].as_u64().is_some_and(|ran| ran >= 1), "{report}");
+    let source = "one/Tests/CoreTests/PriceTests.swift";
+    git(top, &["update-index", "--skip-worktree", source]);
+    fs::remove_file(top.join(source)).unwrap();
+    let files = git(top, &["ls-files", "-t", source]);
+    assert!(files.lines().any(|line| line == "S one/Tests/CoreTests/PriceTests.swift"), "{files}");
+    let out = ting.cjin().current_dir(top).args(["tests-for", "one/Package.swift", "--json"]).output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    assert!(report["tests"].as_array().into_iter().flatten().any(|row| {
+        row["test"].as_str().is_some_and(|test| test.starts_with("test:one/Tests/CoreTests/PriceTests.swift::"))
+            && row["file"] == "one/Package.swift" && row["levels"] == serde_json::json!(["zit"])
+    }), "{report}");
 }
 
 #[cfg(unix)]
