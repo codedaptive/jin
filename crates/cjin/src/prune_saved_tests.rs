@@ -4,7 +4,7 @@ use cjin_cases::prune_not_done;
 use cjin_procedure::{PruneContext, Runners};
 use cjin_repo::{FileStates, Files, LiveSet, Repository};
 use cjin_report::Report;
-use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, Live, PendingTests, Prune, Pruned};
+use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, Live, OpenCall, PendingTests, Prune, Pruned};
 use std::{cell::RefCell, path::Path};
 
 struct Repo(Result<Option<LiveSet>, String>);
@@ -44,6 +44,9 @@ impl History for Recorder {
     fn start_call(&self, _: &CallStart) -> Result<(), String> { unreachable!() }
     fn close_call(&self, _: Option<&Holder>) -> Result<(), String> { unreachable!() }
     fn hold_answered(&self, _: &[String], _: &[String], _: &[(String, String)]) -> Result<(), String> { unreachable!() }
+    fn read_budget_passed(&self) -> bool { unreachable!() }
+    fn read_window(&self, _: std::time::Duration) -> bool { unreachable!() }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { unreachable!() }
 }
 
 #[test]
