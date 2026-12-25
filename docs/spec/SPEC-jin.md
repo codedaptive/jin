@@ -2956,7 +2956,9 @@ it launched and stopped, the roots whose whole listing the store took, and the f
 attempt the proof made inside the call (a wide restart included). A listing counts only once the store has taken it:
 one the store refused, a kept listing only read, and a `--plan` call count nothing. The program decides the bound
 line, work left and no progress (rules 10.5 and 10.10) from what the call did, never from how it ended alone, so a
-call that launched tests or saved a listing and then ended on an error still counts them. [answer]
+call that launched tests or saved a listing and then ended on an error still counts them. Each fault it hands back
+carries the moment the call first met it, measured from the call's start on the call's clock, the earliest when the
+same tool and reason is met again in any attempt, so the program writes the fault log from it (rule 13.5). [answer]
 
 15.2 **The rows source (core) to the runners and the procedure.** What a result carries from declared `outside`
 folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
