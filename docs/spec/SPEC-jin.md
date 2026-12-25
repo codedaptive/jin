@@ -758,6 +758,11 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   in full (`ccting index`), and that index takes the place of any further catching up: a sync already started stands,
   so one wait holds at most one sync, then one index. An answer that is also not yet for another reason (below), such
   as a part named in `notReadInTime` or a state value Jin does not know, still gets the catching up it calls for.
+  Each part that calls for it is read on its own: files needing reindexing read above zero get the sync though a
+  recommended reindex is late, and a recommended reindex read as such gets the index though the file count is late.
+  No catching up is asked while Ting shows work in flight (shown as below, under Idle): that answer is not yet, and
+  the catching up goes at the first answer that calls for it with nothing shown in flight. Only work Ting shows holds
+  it back; a late part or a state value Jin does not know shows nothing, so neither does.
   Still recommended after the index is Ting not ready. Why: that flag
   covers a framework gained or an older extraction, after which Ting can miss edges into files it has not read again,
   so its reach can come back narrower.
@@ -782,7 +787,7 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   nothing: each is still not yet.
   The 5 seconds run from the call's latest sync or index ask, never from a wait that began before it.
   The same holds for the index or a layer `failed`, or `partial` with nothing in flight, and for an index Ting says is
-  incomplete: an answer that also calls for catching up (above) gets it first, whatever Ting says of its sync, and the
+  incomplete: an answer that also calls for catching up (above) gets it first, even when its sync's state is one Jin does not know, and the
   state then counts as idle does here.
 - **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`. A wait the
   bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
@@ -2584,6 +2589,8 @@ every record of inputs that no kept result still uses.
   first write, with its folder, the commit `HEAD` names and its kind; a call that writes nothing records nothing. It
   holds what it saves or answers from as it does so (results, receipts and listings), written with the write that
   makes them, in bounded batches.
+  - A write here is a save that adds, changes or removes a stored row, or adds a hold; a save that does none of these
+    is no write, and the record opens in the same transaction as the first one that does.
   - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
   - At its close a `prove` call's holds replace what earlier calls in that folder or at that commit recorded, unless a
     call that started later has closed there. Calls are ordered by start time, then process id, then record number:
