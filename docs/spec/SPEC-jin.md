@@ -1521,7 +1521,8 @@ between them. [help, answer, Bob]
 one a report gives a row answered from or saved by a stored result (rule 9.6; `result_id` in `--json`), so a stored
 failure can always be read without running the test again. It is the evidence asked for by name, not a report, so
 rule 10.11 does not cut it further.
-- **An id the store does not hold** is the tool fault `usage`, naming the id.
+- **An id the store does not hold** is the tool fault `usage`, naming the id. A result `forget` cleared or a later
+  save replaced is one the store does not hold, before any prune as after (rule 12.5).
 - **A skip** has no output to show: `show` says the test did not run, and exits 0.
 - **A damaged record,** whose output or other fields Jin cannot read, is named as missing with its test and reason,
   is no fault, and `show` exits 0, as above (rule 12.3).
@@ -1988,9 +1989,13 @@ This holds for every program Jin traces, the steps of a build included, and for 
 - **A program whose inputs nothing tells** is one that the repository builds and that a test is, or that a test
   started, when neither its compiler's trace nor its dependency file (`.d`) is there to say what this build of it is
   built from. Cargo removing the dependency file is one cause. A program Jin had seen before is no exception: what an
-  earlier build of it was built from says nothing about this one. The test's result is kept, failure or pass. Jin takes it to
-  cover every file the repository tracks, so any change to the repository makes it stale, and Jin never keeps it
-  against inputs it does not know. Jin names the program, with `inputs not known` as the reason. A doc test's
+  earlier build of it was built from says nothing about this one. The test's result is kept, failure or pass. This
+  is the case where no run would tell (rule 12.2). Where a second run would tell what a newly discovered program is
+  built from, the first run supplies no pass, whether or not a cut follows it: its failure is kept (rule 4.21), and a
+  test whose second run the bound or a stop prevented is work left (rule 10.3), never a result with inputs not known.
+  Jin takes the result kept where no run would tell to cover every file the repository tracks, so any change to the
+  repository makes it stale, and Jin never keeps it against inputs it does not know. Jin names the program, with
+  `inputs not known` as the reason. A doc test's
   program is one rustdoc builds and throws away, so Jin names the doc test by its id instead of a path that is not
   there. A later build that
   Jin sees, traced or with its dependency file, tells what the program is built from, and from then on the test's
@@ -2524,6 +2529,12 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   damaged record is a missing one, never a fault and never exit 4; a store that fails is `store-not-ready` (rule 7.8).
   - `prove` says it once per test, in its row: `result Jin cannot read (<reason>; <reason>)`, the reasons of the
     records it names joined by `; `.
+  - `proven` names each record it could not read once, in a line before its last line: `<node>: a stored record cannot
+    be read (<reason>); it is missing, so <node> is not proven.` A missing receipt is a stale one (rule 4.20), so the
+    node does not hold and `proven` exits 1, never 4 (rule 9.7). It runs nothing, so it never says tests ran fresh.
+  - A record with more than one thing wrong is still named once, with every reason it carries, each once, joined by
+    `; ` inside its parentheses, in one order that is the same on every call. Naming one would hide the rest. This
+    holds in `prove`'s row, `forget`'s line (rule 9.27) and `proven`'s line alike. [answer]
   - When no result of a test is kept, every record of it Jin cannot read is named, newest first. Readable records
     and skips older than an unreadable one are passed over. A record with no readable key is named under each key it
     makes missing, newest first, and a record named under several keys is named once.
@@ -2605,8 +2616,22 @@ A result `forget` cleared is kept by none of these, a receipt resting on it and 
 it is never a test's newest result, and it never makes its code one of the 2 newest codes. The newest result is the
 newest one `forget` did not clear.
 
+A result `forget` cleared, or one a later save replaced (rules 4.23, 6.7 and 12.3), is gone from that write on, not
+from the prune that removes its rows: no read answers from it, its output included, and `show` with its id ends as for
+an id the store does not hold (rule 9.28), as it does once the prune has removed it. When a prune happens to run never
+changes an answer. [answer]
+
 A dispute is kept whole while any of its results is kept: every result on its code that `forget` did not clear, the
 pass included.
+
+A record that cannot say whether `forget` cleared it is missing (rule 12.3), and the bullet for each test's newest
+failure, error or dispute keeps it when it would keep it were it not cleared. It never displaces: the newest record
+known not to be cleared is kept by that bullet as well. It never counts toward the 2 newest codes, which needs to know
+it was not cleared. Why: removing it could lose the newest failure `forget` never cleared, while keeping it costs only
+space, since it answers nothing either way and the next `prove` that reaches its test runs it. Wherever else a rule
+here meets such a record, it is read as not cleared where that keeps more, so it counts as a kept result that an older
+record Jin cannot read makes missing, and as cleared where it would rank, displace another record or give one
+standing, so the results on its code are judged as if it were absent and form no dispute with it. [answer]
 
 For each node and level it keeps the receipts on the 2 newest codes they were written on, the receipts a live branch
 or folder needs now, as above, and every receipt that a kept receipt relied on (rule 4.2). A removed receipt takes its
@@ -3071,7 +3096,10 @@ where a signal at the same moment as the bound counts as after it):
 - **The first one.** A later signal never moves it.
 - **When a fault was met.** The procedure gives the launcher the call's clock, and runners stamps each fault it hands
   back with the moment it met it on that clock, so rule 15.1's met time is when the runner met it, however late the
-  procedure reads it. [answer]
+  procedure reads it. The moment is taken before runners waits on anything more: a process, the store, a lock or
+  another root. A fault that ends the runner's call may be stamped as the call hands it back, since nothing is waited
+  on in between. A fault the call carries while it goes on working, such as one root's fault while the call lists or
+  runs others, is stamped where it was met. The procedure never stamps a fault runners hands back. [answer]
 
 15.5 **The build chain of a case (runners) to the procedure.** Every runner answers, for a test case, the rows of the
 chain rule 4.13 names, so the procedure can tell a result older than that kind of input (rule 4.13):
