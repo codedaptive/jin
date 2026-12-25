@@ -1574,9 +1574,11 @@ A placement question (where a test is declared, rule 7.5) is the one Ting call t
 its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
 whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
 finished. A placement the bound cut is never by itself a reason to exit 5. A tool fault
-the call met that the bound did not cause (a tool that is not installed, a git call that failed on its own) still
-outranks exit 5 (rule 9.1), whether it came before the bound passed or after: repeating the same command would meet
-it again, so exit 5's promise does not hold. [answer]
+the call met that the bound did not cause (a tool that is not installed, a git call that failed on its own) outranks
+exit 5 only when met strictly before the bound passed (rule 9.1). One met at that moment or after is named and logged
+(rule 13.5), and the call still exits 5: the same command meets it again, before its own bound, and then it outranks.
+A listing or build Jin first sees end after the bound passed is none of these: it is the bound's, as above, and
+nothing is taken from its exit, so it names no fault. [answer]
 
 10.4 Under `--within`, a file whose selected tests' stored durations add up to more than the time left is passed over
 while another file that can run and fits is waiting. A test with no stored duration adds nothing: Jin never assumes
@@ -2024,7 +2026,8 @@ never absent.
   <name>` as the cause (rule 4.24). A signal Jin sent ends it as the rule that sent it: the build limit
   (`build-timeout` or `listing-timeout`, rule 10.13), the bound (work left, rule 10.3) or a stop (counted among the
   runs Jin ended, rule 10.10). Once Jin was told to stop, whatever ends a build or listing after that counts as ended
-  (rule 10.10), a signal Jin did not send included.
+  (rule 10.10), a signal Jin did not send included. In the same way, a build or listing that Jin first sees end after
+  the bound passed is the bound's, work left (rule 10.3), whatever ended it, a signal Jin did not send included.
 - **The tool is missing.** That is the tool fault `tool-missing`, naming the tool. The slower path is the tool
   installed, then the same command.
 - **The listing passed its deadline.** That is the tool fault `listing-timeout` (rule 10.13).
