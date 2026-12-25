@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use store_memory::Memory;
 
 struct FaultThenStop;
@@ -15,6 +15,7 @@ impl Runner for FaultThenStop {
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 
 #[test]

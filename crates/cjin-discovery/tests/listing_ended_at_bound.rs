@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::Inventories;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
@@ -28,6 +28,7 @@ impl Runner for Fake {
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> {
         Ok(None)
     }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 
 struct FatalBound(AtomicUsize);
@@ -40,6 +41,7 @@ impl Runner for FatalBound {
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 
 #[test]

@@ -2,7 +2,7 @@
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::Inventories;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
@@ -17,6 +17,7 @@ impl Runner for Swift {
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 impl Runner for Cargo {
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
@@ -24,6 +25,7 @@ impl Runner for Cargo {
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 #[test]
 fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {

@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_rows::{Row, ABSENT, WT};
 use cjin_store::{Inventories, Observations, SavedRun};
 use store_memory::Memory;
@@ -15,6 +15,7 @@ impl Runner for Fake {
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 
 struct PendingAfterFault;
@@ -29,6 +30,7 @@ impl Runner for PendingAfterFault {
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
 
 #[test]
@@ -151,6 +153,7 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
         }
         fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
         fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+        fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
     }
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
