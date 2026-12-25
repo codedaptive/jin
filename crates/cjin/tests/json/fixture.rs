@@ -53,6 +53,6 @@ impl Drop for Fixture {
 
 impl Fixture {
     pub(super) fn store(&self, id: &str) -> Database {
-        open_store(&self.0, id, OpenMode::Write).unwrap()
+        open_store(&self.0, id, id, OpenMode::Write).unwrap()
     }
 }

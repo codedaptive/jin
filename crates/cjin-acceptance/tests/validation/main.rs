@@ -168,6 +168,7 @@ fn ignored_rust_test_runs_only_with_include_ignored() {
     report::counts(&asked, 1);
     assert_eq!(report::test(&asked, &skip)["outcome"], "pass", "{asked}");
 }
+mod left_running;
 mod trial4;
 mod trial5;
 mod review_k14;

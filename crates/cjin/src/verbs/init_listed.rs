@@ -38,6 +38,9 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call, &runners, feedback)?;
     if let Some(fatal) = &refused.fatal {
+        if fatal.starts_with("1:") {
+            return Err(fatal.clone());
+        }
         return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
     }
     let mut files = BTreeSet::new();

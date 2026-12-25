@@ -3,6 +3,7 @@
 //! kind, with what rulings 86 to 90 say must happen instead.
 
 use super::fixture::{checked, Repo};
+use super::left_running::left_running;
 use super::on_path::on_path;
 use super::report::test;
 use std::fs;
@@ -81,23 +82,6 @@ fn add_slow_tests(repo: &Repo) {
 const SLOW_A: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowA()";
 const SLOW_B: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowB()";
 
-/// The processes still running whose command line names the fixture's folder (its repository, its state and the
-/// SwiftPM build under it), each line as `ps` gives it.
-fn left_running(repo: &Repo) -> Vec<String> {
-    let home = repo.root.parent().unwrap().display().to_string();
-    let out = std::process::Command::new("ps").args(["-A", "-o", "pid=,ppid=,command="]).output().unwrap();
-    String::from_utf8_lossy(&out.stdout).lines().filter(|l| l.contains(&home) && !l.contains("ccting")).map(str::to_string).collect()
-}
-
-/// Ends what `left_running` found, so one failing case leaves nothing behind.
-fn end_all(lines: &[String]) {
-    for line in lines {
-        if let Some(pid) = line.split_whitespace().next() {
-            let _ = std::process::Command::new("kill").args(["-9", pid]).status();
-        }
-    }
-}
-
 /// One `prove --level zut --within <within>` with its JSON report, exit and how long it took.
 fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
     let started = Instant::now();
@@ -115,7 +99,6 @@ fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_r
     add_slow_tests(&repo);
     let (one, exit, took) = bounded(&repo, "90s");
     let left = left_running(&repo);
-    end_all(&left);
     assert!(left.is_empty(), "processes the stopped tests started outlived cjin: {left:?}");
     assert!(took < Duration::from_secs(105), "the call took {took:?} under a 90 s bound: {one}");
     assert!(!one.to_string().contains("Nothing was launched"), "{one}");
@@ -123,7 +106,6 @@ fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_r
     assert!([1, 5].contains(&exit), "exit {exit}: {one}");
     let (two, _, took) = bounded(&repo, "90s");
     let left = left_running(&repo);
-    end_all(&left);
     assert!(left.is_empty(), "processes the stopped tests started outlived cjin: {left:?}");
     assert!(took < Duration::from_secs(105), "the call took {took:?} under a 90 s bound: {two}");
     assert_eq!(test(&two, SLOW_A)["answered"], true, "the stored error was launched again: {two}");

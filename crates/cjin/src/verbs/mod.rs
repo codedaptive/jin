@@ -19,6 +19,7 @@ mod help;
 mod init;
 mod init_added;
 mod init_ceiling;
+mod init_exit;
 mod init_filter;
 mod init_kept;
 mod init_known;
@@ -36,6 +37,8 @@ mod init_zoned;
 mod init_added_tests;
 #[cfg(test)]
 mod init_ceiling_tests;
+#[cfg(test)]
+mod init_exit_tests;
 #[cfg(test)]
 mod init_kept_tests;
 #[cfg(test)]

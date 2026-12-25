@@ -18,8 +18,9 @@ pub(crate) fn help(verb: &str) -> Option<&'static str> {
 it in jin.toml's levels, in each zone the change touches, and says which tests it did not run and why.
   --level <word>      the level to prove up to (one of jin.toml's levels); required.
   --zone <name>       only that zone of jin.toml.
-  --base <rev>        what the change is taken against where a zone has no receipt; the merge-base with the
-                      upstream branch, or HEAD when there is none.
+  --base <rev>        what the change is taken against where a zone has no receipt. The default is the merge-base
+                      with the upstream branch. With no upstream, use the fork point from develop, then
+                      origin/develop if needed, or HEAD if neither shares history with HEAD.
   --within <time>     the caller's bound on this call (150s, 10m, 1h30m), counted from its start, in force before
                       anything is read: listing, Ting and builds stop at it; no test file is launched after it, and
                       after the first launch none whose stored durations need more than is left; a file's run
@@ -69,8 +70,9 @@ Ting, and keeps to it. A line on standard error says each stage and, at least ev
                       file, before any code (an attribute such as #![cfg(unix)] is code): a declaration written
                       after code is not read.",
         "show" => "cjin show [<result id>]: with no id, the stored findings of this repository, oldest first; with a result id a report printed, the output Jin stored with that result.",
-        "prune" => "cjin prune [--json]: applies rule 12.5 to the whole store at once, with no time limit, and runs no test;
-then compacts the store's file so it shrinks on disk. While it runs, a call that only reads the store goes on;
+        "prune" => "cjin prune [--json]: removes what the store no longer needs to keep, for the whole store at once,
+with no time limit, and runs no test; then compacts the store's file so it shrinks on disk.
+While it runs, a call that only reads the store goes on;
 a write that meets the prune's hold waits once, then stops as store-not-ready: a prune is running. Prints how many
 results, receipts and outputs it removed and the store's size before and after; a compaction refused or failed is
 said with its reason, and the space removed stays inside the file for reuse.

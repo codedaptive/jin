@@ -2,10 +2,12 @@ mod answer;
 mod answered;
 #[cfg(test)]
 mod answered_tests;
+mod call_elapsed;
 mod context;
 mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
+mod exe_digest;
 mod git_fault;
 #[cfg(test)]
 mod git_fault_tests;
@@ -50,6 +52,7 @@ mod ting_refusal;
 #[cfg(test)]
 mod ting_refusal_tests;
 mod tool_fault;
+mod tool_fault_log;
 #[cfg(test)]
 mod tool_fault_tests;
 mod unusable_reason;
@@ -94,5 +97,6 @@ fn main() {
             eprintln!("{}", if exit == 5 { repeat_said::repeat_said(&line) } else { line });
         }
     }
+    tool_fault_log::flush_faults(call_elapsed::call_elapsed());
     std::process::exit(exit);
 }

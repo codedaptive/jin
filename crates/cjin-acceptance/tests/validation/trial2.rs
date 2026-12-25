@@ -115,8 +115,8 @@ fn items_4_5_a_swift_package_with_no_jin_toml_and_a_failed_build() {
     let text = format!("{}{}", String::from_utf8_lossy(&plan.stdout), String::from_utf8_lossy(&plan.stderr));
     assert!(text.contains("kind = \"swift\"") && !text.contains("roots = [\"crates\"]"), "{text}");
     repo.index();
-    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 4);
-    assert!(refused.contains("tool fault: listing-incomplete;"), "{refused}");
+    let refused = checked(repo.cjin(&["init"]).output().unwrap(), 1);
+    assert!(!refused.contains("tool fault: listing-incomplete;"), "{refused}");
     assert!(refused.contains("the Swift build of the tests"), "{refused}");
     assert!(refused.contains("a Swift package's tests are built") && !refused.contains("a Cargo package's test targets"), "{refused}");
     assert!(!repo.root.join("jin.toml").exists(), "a refused init wrote jin.toml: {refused}");

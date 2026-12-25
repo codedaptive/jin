@@ -1,8 +1,13 @@
 // codechi:test rit
 #[path = "../support/scratch_ting.rs"]
 mod scratch_ting;
+#[path = "../support/ready_ting.rs"]
+mod ready_ting;
 #[path = "../support/cjin_under_test.rs"]
 mod cjin_under_test;
+#[cfg(unix)]
+#[path = "../support/file_bytes.rs"]
+mod file_bytes;
 mod fixture;
 use fixture::Fixture;
 mod forget;
@@ -26,23 +31,12 @@ fn fake_command(fixture: &Fixture) -> std::process::Command {
 #[cfg(unix)]
 #[test]
 fn prove_json_with_nothing_to_run_is_one_document() {
-    use std::os::unix::fs::PermissionsExt;
-
     let fixture = Fixture::new();
     let repo = throwaway_repo(&[("jin.toml", "levels = ['zut']\n"), ("file.txt", "one file\n")]);
-    let fake = fixture.0.join("fake-ccting-ready");
-    std::fs::write(&fake, r##"#!/bin/sh
-case "$1" in
-  --version) echo '1.0.1 (fixture)' ;;
-  status) echo '{"initialized":true,"version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
-  tests) echo '{"tests":[]}' ;;
-  affected) cat >/dev/null; echo '{"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
-  *) exit 2 ;;
-esac
-"##).unwrap();
-    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let ting = scratch_ting::ScratchTing::new();
+    ready_ting::ready_ting(&ting);
     let out = fixture.command().current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
-        .env("CJIN_CCTING", fake).args(["prove", "--level", "zut", "--json"]).output().unwrap();
+        .env("CJIN_CCTING", ting.wrapper()).args(["prove", "--level", "zut", "--json"]).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stdout = out.stdout.strip_suffix(b"\n").unwrap();
     let value: serde_json::Value = serde_json::from_slice(stdout).unwrap();

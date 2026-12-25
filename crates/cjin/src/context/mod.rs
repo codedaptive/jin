@@ -1,3 +1,6 @@
+mod chosen_name;
+#[cfg(test)]
+mod chosen_name_tests;
 mod config_fault;
 #[cfg(test)]
 mod config_fault_tests;
@@ -7,6 +10,10 @@ mod default_levels_tests;
 mod package_roots;
 #[cfg(test)]
 pub(crate) mod package_roots_tests;
+mod repo_folder_name;
+#[cfg(test)]
+mod repo_folder_name_tests;
+mod repo_name;
 mod rows_once;
 mod rows_once_set_up;
 mod rows_once_source;
@@ -28,8 +35,11 @@ pub(crate) use config_fault::config_fault;
 pub(crate) use default_levels::default_levels;
 pub(crate) use unknown_level::unknown_level;
 pub(crate) use package_roots::package_roots;
+pub(crate) use repo_name::repo_name;
 pub(crate) use rows_once::RowsOnce;
 pub(crate) use setup_failed::SetupFailed;
+use chosen_name::chosen_name;
+use repo_folder_name::repo_folder_name;
 use cjin_cases::JinConfig;
 use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;
@@ -46,6 +56,7 @@ pub(crate) struct Context {
     pub tracked: BTreeSet<String>,
     pub evaluator: RowsOnce,
     pub state_folder: PathBuf,
+    pub name: String,
     pub state: PathBuf,
     pub tools: Option<PathBuf>,
 }
@@ -79,7 +90,8 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
     let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let left_out = Git.left_out_files(&repo.top).map_err(crate::git_fault::git_fault)?;
     let state_folder = state_folder()?;
-    let state = state_folder.join(&repo.id);
+    let name = repo_name(&state_folder, &repo.id);
+    let state = state_folder.join(&name);
     if write {
         std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
     }
@@ -90,7 +102,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         .with_left_out(&left_out);
     let tools = if write { tool_copies::tool_copies(&state) } else { None };
     let evaluator = RowsOnce::new(environments(&config, evaluator));
-    Ok(Context { repo, config, tracked, evaluator, state_folder, state, tools })
+    Ok(Context { repo, config, tracked, evaluator, state_folder, name, state, tools })
 }
 
 pub(crate) fn state_folder() -> Result<PathBuf, String> {

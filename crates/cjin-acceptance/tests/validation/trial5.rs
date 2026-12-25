@@ -2,6 +2,7 @@
 //! Trial 5 (TRIAL-5.md): each defect the tester met, done again on a small repository of the same kind.
 
 use super::fixture::{checked, Repo};
+use super::left_running::left_running;
 use super::on_path::on_path;
 use std::fs;
 
@@ -32,9 +33,7 @@ fn item_1_a_swift_files_tests_run_in_one_process_under_within() {
     let out = checked(repo.cjin(&["prove", "--level", "zut", "--within", "90s", "--base", "HEAD"]).output().unwrap(), 0);
     assert_eq!(out.lines().filter(|l| l.starts_with("ran pass")).count(), 4, "{out}");
     assert!(out.contains("; 1 test runs started in this invocation"), "the file's tests ran in more than one process: {out}");
-    let home = repo.root.parent().unwrap().display().to_string();
-    let ps = std::process::Command::new("ps").args(["-A", "-o", "pid=,command="]).output().unwrap();
-    let left: Vec<String> = String::from_utf8_lossy(&ps.stdout).lines().filter(|l| l.contains(&home) && !l.contains("ccting")).map(String::from).collect();
+    let left = left_running(&repo);
     assert!(left.is_empty(), "{left:?}");
 }
 

@@ -1,6 +1,8 @@
 // codechi:test rit
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
+#[path = "support/ready_ting.rs"]
+mod ready_ting;
 #[path = "support/cjin_under_test.rs"]
 mod cjin_under_test;
 
@@ -16,7 +18,7 @@ fn cjin(ting: &ScratchTing) -> Command {
 
 fn fake_ting() -> ScratchTing {
     let ting = ScratchTing::new();
-    std::fs::write(ting.wrapper(), "#!/bin/sh\ncase \"$1\" in\n --version) echo '1.0.1 (fixture)' ;;\n tests) echo '{\"tests\":[]}' ;;\n affected) cat >/dev/null; echo '{\"affectedTests\":[],\"testLevels\":{},\"uncertainTests\":[],\"completeness\":{\"complete\":true,\"reasons\":[]},\"staleFiles\":[]}' ;;\n *) exit 2 ;;\nesac\n").unwrap();
+    ready_ting::ready_ting(&ting);
     ting
 }
 

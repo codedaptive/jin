@@ -16,13 +16,12 @@ pub(crate) fn with_joined_runners<T>(
     events: &(dyn Fn(SystemTime) -> (BTreeSet<String>, bool) + Sync),
     ting: Option<&(dyn cjin_ting::Ting + Sync)>,
     clock: &(dyn Fn() -> Duration + Sync),
-    jobs: usize,
     plan: bool,
     base: Option<String>,
     body: impl FnOnce(&Runners<'_>, &BoundedRows<'_>) -> T,
 ) -> T {
     let reads = MissingReads::new(db, call, if plan { OpenMode::ReadOnly } else { OpenMode::Write });
     let bounded = BoundedRows::new(&ctx.evaluator, clock, cjin_procedure::CHECK_BUDGET);
-    let runners = Runners::new(ctx, &bounded, &reads, events, ting, jobs, plan).with_base(base);
+    let runners = Runners::new(ctx, &bounded, &reads, events, ting, plan).with_base(base);
     body(&runners, &bounded)
 }
