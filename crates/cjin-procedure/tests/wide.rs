@@ -132,7 +132,8 @@ fn placement_stop_keeps_the_walk_report() {
         let ending = if fault {
             report.faults.iter().any(|item| item.reason == "listing-timeout")
                 && report.refusal.as_deref().is_some_and(|line| line.contains("py:b: b listing"))
-                && text.find(told).zip(text.find("tool fault:")).is_some_and(|(told, fault)| told < fault)
+                && text.find(told).zip(text.rfind("\ntool fault: listing-timeout")).is_some_and(|(told, fault)| told < fault)
+                && text.lines().last().is_some_and(|line| line.starts_with("tool fault: listing-timeout"))
         } else {
             report.refusal.is_none() && text.lines().last().is_some_and(|line| {
                 line.starts_with(told) && json.contains(&format!("\"work_stopped\":\"{line}\""))
@@ -301,7 +302,8 @@ macro_rules! placement_bound_cached_then_told {
             assert!(text.contains(told), "{text}");
             if $fault {
                 assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{text}");
-                assert!(text.find(told).zip(text.find("tool fault:")).is_some_and(|(told, fault)| told < fault), "{text}");
+                assert!(text.find(told).zip(text.rfind("\ntool fault: listing-timeout")).is_some_and(|(told, fault)| told < fault), "{text}");
+                assert!(text.lines().last().is_some_and(|line| line.starts_with("tool fault: listing-timeout")), "{text}");
             } else if $outcome == "fail" {
                 assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
                 assert!(report.stop_line.is_some(), "{text}");

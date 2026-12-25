@@ -15,7 +15,7 @@ fn bound_after_launch_names_the_roots_not_listed() {
         message: cjin_runner::stopped_at_bound("py:a/test_three.py::test_three", std::time::Duration::from_secs(1)),
         kept: Vec::new(),
     });
-    let (mut report, _) = repo.prove("zut", Some("a"), false, true);
+    let (mut report, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a"], "{}", report.text());
     assert_eq!(report.stop_line.as_deref(), Some("the bound passed; tests left: py:a/test_three.py::test_three (1); roots not listed: py:a/other."));
     report.complete_ending(true, 1);
