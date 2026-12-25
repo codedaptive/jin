@@ -210,13 +210,17 @@ fn ting_not_ready_with_nothing_run_exits_4_as_its_fault() {
 
 #[test]
 fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
-    for (row, failed, json) in [("failed run", true, true), ("earlier fault", false, false)] {
+    let not_kept = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
+    let failure = "py:test_a.py::test_a failed";
+    for (row, failed, json) in [("failed run json", true, true), ("failed run text", true, false), ("earlier fault", false, false)] {
         let mut report = Report {
             faults: vec![cjin_cases::ToolFault::new(cjin_cases::STORE_NOT_READY, "The same command once the store is ready; if it stays slow, cjin prune first")],
             stop_kept: None,
             ..Report::default()
         };
         if failed {
+            report.stop_line = Some(failure.into());
+            report.stop_kind = Some(cjin_report::StopKind::Failed);
             report.ran.push(Ran {
                 case: TestCase {
                     id: "py:test_a.py::test_a".into(), runner: "py".into(),
@@ -234,14 +238,23 @@ fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
         };
         let told = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
         let result = problem_report(report, &error, json, true, &told, &|| None);
-        if json {
+        if failed && json {
             let report = result.unwrap();
             assert_eq!(report.exit, 1, "{row}");
-            assert!(report.findings.iter().any(|line| line == "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."), "{row}: {:?}", report.findings);
+            assert!(report.findings.iter().any(|line| line == not_kept), "{row}: {:?}", report.findings);
             assert!(!report.findings.iter().any(|line| line.contains("saved")), "{row}: {:?}", report.findings);
+        } else if failed {
+            let report = result.unwrap_or_else(|text| panic!("{row}: exit 1 gave text {text}"));
+            assert_eq!(report.exit, 1, "{row}");
+            let text = report.text();
+            let lines: Vec<_> = text.lines().collect();
+            assert_eq!(lines.last(), Some(&failure), "{row}: {text}");
+            let told_at = lines.iter().position(|line| line.strip_prefix("finding: ").unwrap_or(line) == not_kept);
+            assert!(told_at.is_some_and(|at| at < lines.len() - 1), "{row}: {text}");
+            assert!(!text.contains("is saved"), "{row}: {text}");
         } else {
             let text = result.err().expect("text mode must return an error");
-            assert!(text.lines().any(|line| line == "finding: Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept." || line == "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."), "{row}: {text}");
+            assert!(text.lines().any(|line| line == not_kept), "{row}: {text}");
             assert!(!text.lines().any(|line| line.contains("is saved")), "{row}: {text}");
             assert!(text.lines().last().is_some_and(|line| line.starts_with("cjin: tool fault: ")), "{row}: {text}");
         }
