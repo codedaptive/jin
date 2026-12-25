@@ -1,6 +1,5 @@
 // codechi:test zit
 #[path = "../common/mod.rs"]
-#[allow(dead_code)]
 mod common;
 #[cfg(unix)]
 #[path = "../common/grep_harness.rs"]
