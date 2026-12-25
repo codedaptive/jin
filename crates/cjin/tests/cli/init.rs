@@ -249,25 +249,6 @@ fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones(
 
 #[cfg(unix)]
 #[test]
-fn init_stops_with_exit_1_when_cargo_cannot_list_a_root() {
-    let dir = tempfile::tempdir().unwrap();
-    let top = dir.path();
-    let ting = ScratchTing::new();
-    write(top, "Cargo.toml", "[package]\nname = \"broken\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies\n");
-    write(top, ".gitignore", ".ccting/\ntarget/\n");
-    commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
-    assert!(indexed.status.success(), "{indexed:?}");
-    let out = init(top, &ting);
-    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    assert_eq!(out.status.code(), Some(1), "{text}");
-    assert!(text.contains("cargo metadata") && text.contains("failed"), "{text}");
-    assert!(!text.contains("4:1:") && !text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
-    assert!(!top.join("jin.toml").exists(), "{text}");
-}
-
-#[cfg(unix)]
-#[test]
 fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();

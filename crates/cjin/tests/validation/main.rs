@@ -8,6 +8,7 @@ mod write;
 mod prove;
 #[path = "../support/ready_ting.rs"]
 mod ready_ting;
+mod init;
 
 use prove::prove;
 use ready_ting::ready_ting;
