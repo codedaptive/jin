@@ -140,6 +140,7 @@ impl Tracer for Procio {
             why,
             output,
             wall: run.report.wall,
+            seen: run.report.seen,
             reads: run.read,
             created,
             writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),
