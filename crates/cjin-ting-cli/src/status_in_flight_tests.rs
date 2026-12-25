@@ -64,7 +64,16 @@ fn status_in_flight_answers() {
     let mut late_sync = full.clone();
     late_sync["indexSync"] = json!({});
     late_sync["notReadInTime"] = json!(["indexSync.state"]);
+    let mut unknown_files = reindex.clone();
+    unknown_files["indexSync"] = json!({"state":"building"});
+    let mut unknown_recommended = recommended.clone();
+    unknown_recommended["indexSync"] = json!({"state":"building"});
+    let mut failed_pending = index_failed.clone();
+    failed_pending["pendingChanges"]["added"] = json!(3);
     let cases = [
+        ("unknown sync with files", true, unknown_files.to_string(), Stale(Sync)),
+        ("unknown sync with recommendation", true, unknown_recommended.to_string(), Stale(Index)),
+        ("failed index with pending", true, failed_pending.to_string(), Stale(Sync)),
         ("layer missing state", true, with("layerBuild", json!({})), Failed),
         ("layer null state", true, with("layerBuild", json!({"state":null})), Failed),
         ("layer late state", true, late_layer.to_string(), Unread),
@@ -124,8 +133,8 @@ fn status_in_flight_answers() {
         ("failed status", false, full.to_string(), Unread),
         ("not json", true, "not json".into(), Unread),
         ("array", true, "[]".into(), Failed),
-        ("layerBuild failed", true, failed.to_string(), Failed),
-        ("index failed", true, index_failed.to_string(), Failed),
+        ("layerBuild failed", true, failed.to_string(), Idle),
+        ("index failed", true, index_failed.to_string(), Idle),
         ("full built", true, full.to_string(), Idle),
         ("index partial", true, partial.to_string(), Idle),
         ("pending changes", true, stale.to_string(), Stale(Sync)),

@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{status_gap::StatusGap::{Late, Read, UnknownState, Unread}, status_keys::status_keys};
+use crate::{status_gap::StatusGap::{Late, Read, Settled, UnknownState, Unread}, status_keys::status_keys};
 use cjin_ting::{NotReady::{Failed, Incomplete, NotYet, Stale}, NotYetWhy::{Building, Queued}};
 use serde_json::json;
 
@@ -7,14 +7,21 @@ use serde_json::json;
 fn status_keys_in_priority_order() {
     let mut failures = Vec::new();
     for (status, expected) in [
+        (json!({"indexSync":{"state":"building"},"rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5}}), Some((Stale("files needing reindexing: 5".into()), Read))),
+        (json!({"indexSync":{"state":"building"},"rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0}}), Some((Stale("reindex recommended".into()), Read))),
+        (json!({"indexSync":{"state":"building"},"rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0}}), Some((Stale("pending changes: 1 added, 0 modified, 0 removed".into()), Read))),
+        (json!({"layerBuild":{"state":"failed"},"rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}), Some((Stale("pending changes: 1 added, 0 modified, 0 removed".into()), Read))),
+        (json!({"layerBuild":{"state":"failed"},"rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5}}), Some((Stale("files needing reindexing: 5".into()), Read))),
+        (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0}}), Some((Stale("reindex recommended".into()), Read))),
+        (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":true,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}), Some((NotYet(Building), Read))),
         (json!({"layerBuild":{"state":"queued","queuePlace":7}}), Some((NotYet(Queued(7)), Read))),
         (json!({"layerBuild":{"state":"queued"}}), Some((NotYet(Building), Read))),
         (json!({"layerBuild":{"state":"queued","queuePlace":null}}), Some((NotYet(Building), Read))),
         (json!({"layerBuild":{"state":"running"}}), Some((NotYet(Building), Read))),
         (json!({"layerBuild":{"state":"failed","message":"busy"},"indexSync":{"state":"running"}}),
-            Some((Failed("layer build failed: busy".into()), Read))),
-        (json!({"layerBuild":{"state":"failed","error":"busy"}}), Some((Failed("layer build failed".into()), Read))),
-        (json!({"layerBuild":{"state":"failed","message":"busy"}}), Some((Failed("layer build failed: busy".into()), Read))),
+            Some((Failed("layer build failed: busy".into()), Settled))),
+        (json!({"layerBuild":{"state":"failed","error":"busy"}}), Some((Failed("layer build failed".into()), Settled))),
+        (json!({"layerBuild":{"state":"failed","message":"busy"}}), Some((Failed("layer build failed: busy".into()), Settled))),
         (json!({"layerBuild":{"state":"built"}}), None),
         (json!({"layerBuild":{"state":"building"}}), Some((NotYet(Building), UnknownState))),
         (json!({"layerBuild":{}}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
@@ -74,6 +81,9 @@ fn status_keys_in_priority_order() {
         }
     }
     for (status, late, expected) in [
+        (json!({"indexSync":{"state":"building"},"rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5},"notReadInTime":["filesNeedingReindex"]}), vec!["filesNeedingReindex"], Some((NotYet(Building), UnknownState))),
+        (json!({"indexSync":{"state":"building"},"rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"notReadInTime":["reindexRecommended"]}), vec!["reindexRecommended"], Some((NotYet(Building), UnknownState))),
+        (json!({"indexSync":{"state":"building"},"rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5},"notReadInTime":["rebuildInProgress"]}), vec!["rebuildInProgress"], Some((NotYet(Building), UnknownState))),
         (json!({"layerBuild":{"state":"partial"}}), vec!["pendingChanges"], None),
         (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":true}), vec!["filesNeedingReindex"], None),
         (json!({"layerBuild":{"state":"partial"},"indexSync":{"state":"running"}}), vec!["state"], Some((NotYet(Building), Read))),
