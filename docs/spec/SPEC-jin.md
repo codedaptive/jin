@@ -2368,10 +2368,12 @@ while the run read it. A file passed over is
 not one the run read here: a lock or toolchain file git tracks is a pinned tool version (rule 11.8), so an edit to it
 while the run runs is no change, as an edit to it between calls is none (rule 4.16).
 A `Cargo.lock` git does not track is read as any untracked file (rule 11.8), with one difference in how it is dated.
-When a `cargo` call Jin made in this call wrote it (rule 11.7) and ended before the run started, the margin does not
-date it: it has not changed when its bytes and mode at the end of the run are those Jin read once that call ended,
-and other bytes or another mode are a change. Why: Jin waited for its own call to end, so it knows that write came
-before the start, and the margin is only for a write whose time Jin can read from a stamp alone. [answer]
+When `cargo` calls Jin made in this call wrote it (rule 11.7), whether before the run started or after, the margin
+does not date it: it has not changed when its bytes and mode at the end of the run are those Jin read once the last
+of those calls that wrote it ended, and other bytes or another mode are a change. Jin reads the lock's state before
+its first `cargo` call of the call, so it knows which calls wrote it; a write by anything else is a change. Why: Jin
+waits for each of its own calls to end, so it knows when each wrote the lock, and the margin is only for a write
+whose time Jin can read from a stamp alone. [answer]
 
 A file the build tool made and writes again with the same bytes, in a build Jin ran for this run, and that nothing
 else wrote, has not changed: Cargo on macOS copies each build script's program afresh on every call. A write by
