@@ -10,7 +10,13 @@ impl Run<'_> {
         self.holds_reported = true;
         let uncovered: BTreeSet<String> = match &self.uncovered {
             Some(nodes) => nodes.clone(),
-            None => crate::uncovered::uncovered(self.world, &self.scope, true)?.into_iter().map(|(node, _, _)| node).collect(),
+            None => match crate::uncovered::uncovered(self.world, &self.scope, false) {
+                Ok(found) => found.into_iter().map(|(node, _, _)| node).collect(),
+                Err(error) => {
+                    crate::record_fault::record_fault(report, &error);
+                    return Err(error);
+                }
+            },
         };
         let mut first_error = None;
         let mut unreadable = BTreeSet::new();

@@ -100,7 +100,12 @@ fn check_receipts(
                 (_, why) => why.unwrap_or_default(),
             };
             missing += 1;
-            let line = format!("not proven: {id} {word}{why}. prove --level {word} proves it.");
+            let next = if uncovered.contains(id) {
+                "Fix: declare a runner whose roots hold the file, or add its folder to a runner's roots in jin.toml.".to_owned()
+            } else {
+                format!("prove --level {word} proves it.")
+            };
+            let line = format!("not proven: {id} {word}{why}. {next}");
             if report.stop_line.is_none() {
                 report.stop_line = Some(line);
             } else {
