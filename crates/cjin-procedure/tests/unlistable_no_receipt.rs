@@ -179,7 +179,7 @@ fn a_failed_swift_root_still_runs_the_listed_roots() {
     repo.reaches.insert("a/Sources/Cart.swift".into(), vec!["a/Tests/ShopTests/CartTests.swift".into()]);
     repo.edit("a/Sources/Cart.swift", "2");
     repo.edit("b/test_b.py", "2");
-    let (report, result) = repo.prove("rit", None, false, false);
+    let (report, result) = repo.prove("rit", None, false, true);
     assert!(result.is_ok(), "{result:?}; {}", report.text());
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
@@ -206,7 +206,7 @@ fn a_failed_swift_build_still_runs_the_listed_roots() {
     repo.reaches.insert("a/Sources/Cart.swift".into(), vec!["a/Tests/ShopTests/CartTests.swift".into()]);
     repo.edit("a/Sources/Cart.swift", "2");
     repo.edit("b/test_b.py", "2");
-    let (report, result) = repo.prove("rit", None, false, false);
+    let (report, result) = repo.prove("rit", None, false, true);
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
     let error = result.err().unwrap_or_default();
     assert!(error.starts_with("1:a does not compile"), "{error}; {}", report.text());
