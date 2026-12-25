@@ -66,6 +66,7 @@ impl Inventories for Database {
             let now = now_ms();
             let time = last.map_or(now, |last| now.max(last + 1));
             inventory.insert("time".into(), TypedValue::Int(time));
+            store.delete("inventory_rows", &all_eq("inventory_rows", &[("source", source), ("key", key)])).map_err(Db::kit)?;
             store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())
         }).map_err(|e| self.failure("save_inventory_needing", e))

@@ -84,7 +84,7 @@ fn pruning_sweeps_only_unreached_legacy_groups() {
         INSERT INTO paths VALUES ('group','parent','h','a','k');
         INSERT INTO groups VALUES ('parent','h','group','child','h');").unwrap();
     store.prune(&prune()).unwrap();
-    for (name, expected) in [("input", 1), ("path", 1), ("registration", 1), ("inventory", 1),
+    for (name, expected) in [("input", 1), ("path", 1), ("registration", 0), ("inventory", 0),
         ("parent", 2), ("child", 1), ("orphan", 0)] {
         let count: i64 = sql.query_row("SELECT count(*) FROM groups WHERE name=?1", [name], |r| r.get(0)).unwrap();
         assert_eq!(count, expected, "{name}");
@@ -292,6 +292,127 @@ fn pruning_keeps_groups_only_where_a_reader_reaches_a_legacy_row() {
         if result.is_err() { failed.push(case); }
     }
     assert_eq!(failed, Vec::<&str>::new(), "legacy input rows failed");
+}
+
+#[test]
+fn pruning_keeps_only_groups_reached_from_kept_results() {
+    let mut failed = Vec::new();
+    for case in ["result", "linked group", "transitive", "own link", "cycle", "same prune chain"] {
+        for backend in ["memory", "database"] {
+            let result = std::panic::catch_unwind(|| {
+                let dir = tempfile::tempdir().unwrap();
+                let memory = Memory::default();
+                let database = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+                let store: &dyn Store = if backend == "memory" { &memory } else { &database };
+                let member = Row::new(WT, "member", "v");
+                let a = Row::new(GROUP, "a", "h");
+                let b = Row::new(GROUP, "b", "h");
+                let c = Row::new(GROUP, "c", "h");
+                let (groups, roots, discard, kept): (Vec<(&str, Vec<Row>)>, Vec<Row>, bool, Vec<&str>) = match case {
+                    "result" => (vec![("a", vec![member.clone()])], vec![a.clone()], false, vec!["a"]),
+                    "linked group" => (vec![("a", vec![b.clone()]), ("b", vec![member.clone()])],
+                        vec![a.clone()], false, vec!["a", "b"]),
+                    "transitive" => (vec![("a", vec![b.clone()]), ("b", vec![c.clone()]), ("c", vec![member.clone()])],
+                        vec![a.clone()], false, vec!["a", "b", "c"]),
+                    "own link" => (vec![("a", vec![member.clone()])], vec![], false, vec![]),
+                    "cycle" => (vec![("a", vec![b.clone()]), ("b", vec![a.clone()])], vec![a.clone()], true, vec![]),
+                    "same prune chain" => (vec![("a", vec![c.clone()]), ("c", vec![member.clone()])],
+                        vec![a.clone()], true, vec![]),
+                    _ => unreachable!(),
+                };
+                for (name, members) in &groups {
+                    store.save_run(&SavedRun { test: "seed", group: Some((name, "h", members)),
+                        ..run(name, "pass", &[]) }).unwrap();
+                }
+                let old = [("compiler".into(), "1".into())];
+                let current = [("compiler".into(), "2".into())];
+                store.save_runs_made_with(&[run("root", "pass", &roots)], "cargo", &old).unwrap();
+                if case == "same prune chain" {
+                    store.save_runs_made_with(&[run("z-child", "pass", &[c.clone()])], "cargo", &old).unwrap();
+                }
+                if discard {
+                    for key in ["new1", "new2", "new3", "new4"] {
+                        store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &current).unwrap();
+                    }
+                }
+                let versions = if discard { current.to_vec() } else { old.to_vec() };
+                store.prune(&cjin_store::Prune { versions: vec![("cargo".into(), versions)], ..prune() }).unwrap();
+                assert_eq!(store.rows_of("a", "root").unwrap(), if discard { vec![] } else { roots }, "{case} {backend}");
+                for (name, members) in &groups {
+                    let found = store.groups_of(&[(name.to_string(), "h".into())]).unwrap();
+                    let expected = if kept.contains(name) { Some(members) } else { None };
+                    assert_eq!(found.get(&(name.to_string(), "h".into())), expected, "{case} {backend}: {name}");
+                }
+            });
+            if result.is_err() { failed.push(format!("{case}: {backend}")); }
+        }
+    }
+    assert_eq!(failed, Vec::<String>::new(), "group reachability cases failed");
+}
+
+#[test]
+fn pruning_drops_legacy_groups_without_a_readable_reference() {
+    let mut failed = Vec::new();
+    for case in ["bare input row", "missing test set", "missing inventory set", "same prune legacy chain"] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+            if case == "same prune legacy chain" {
+                let old = [("compiler".into(), "1".into())];
+                let current = [("compiler".into(), "2".into())];
+                store.save_runs_made_with(&[run("old", "pass", &[Row::new(GROUP, "z-parent", "h")])], "cargo", &old).unwrap();
+                for key in ["new1", "new2", "new3", "new4"] {
+                    store.save_runs_made_with(&[run(key, "pass", &[Row::new(WT, key, key)])], "cargo", &current).unwrap();
+                }
+                let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+                sql.execute_batch("INSERT INTO groups VALUES ('z-parent','h','group','a-child','h');
+                    INSERT INTO groups VALUES ('a-child','h','wt','member','v');").unwrap();
+                store.prune(&cjin_store::Prune { versions: vec![("cargo".into(), current.to_vec())], ..prune() }).unwrap();
+                assert_eq!(store.rows_of("a", "old").unwrap(), Vec::<Row>::new(), "{case}");
+                for name in ["z-parent", "a-child"] {
+                    assert!(store.groups_of(&[(name.into(), "h".into())]).unwrap().is_empty(), "{case}: {name}");
+                }
+                return;
+            }
+            store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
+            if case == "missing inventory set" {
+                store.save_inventory("py", "listing", &[Row::new(WT, "listed", "h")], &[], &[]).unwrap();
+            }
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            sql.execute("INSERT INTO groups VALUES ('legacy','h','wt','member','v')", []).unwrap();
+            match case {
+                "bare input row" => sql.execute_batch("INSERT INTO input_rows VALUES (1000000,'group','legacy','h');
+                    INSERT INTO input_members VALUES ('missing-set',1000000);").unwrap(),
+                "missing test set" => sql.execute_batch("INSERT INTO registration_rows VALUES ('a','k','group','legacy','h');
+                    UPDATE input_links SET digest='missing-set' WHERE scope='test' AND owner='a' AND key='k';").unwrap(),
+                "missing inventory set" => sql.execute_batch("INSERT INTO inventory_rows VALUES ('py','listing','group','legacy','h');
+                    UPDATE input_links SET digest='missing-set' WHERE scope='inventory' AND owner='py' AND key='listing';").unwrap(),
+                _ => unreachable!(),
+            }
+            store.prune(&prune()).unwrap();
+            assert_eq!(store.groups_of(&[("legacy".into(), "h".into())]).unwrap().get(&("legacy".into(), "h".into())), None, "{case}");
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM groups WHERE name='legacy' AND hash='h'", [], |r| r.get(0)).unwrap(), 0, "{case}");
+        });
+        if result.is_err() { failed.push(case); }
+    }
+    assert_eq!(failed, Vec::<&str>::new(), "unreadable legacy references failed");
+}
+
+#[test]
+fn relisting_replaces_earlier_format_inventory_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("INSERT INTO inventory VALUES ('py','listing','[[\"old\"],[]]',1);
+        INSERT INTO inventory_rows VALUES ('py','listing','wt','old','h');").unwrap();
+    let rows = [Row::new(WT, "new", "v")];
+    store.save_inventory("py", "listing", &rows, &["new-test".into()], &[]).unwrap();
+    let listings = store.inventories_of("py").unwrap();
+    assert_eq!(listings.len(), 1);
+    assert_eq!(listings[0].key, "listing");
+    assert_eq!(listings[0].rows, rows);
+    assert_eq!(listings[0].tests, ["new-test"]);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM inventory_rows WHERE source='py' AND key='listing'", [], |r| r.get(0)).unwrap(), 0);
 }
 
 #[test]
