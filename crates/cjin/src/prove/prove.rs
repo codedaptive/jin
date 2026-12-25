@@ -1,4 +1,5 @@
 use super::{bound::Bound, ProveArgs};
+use crate::ending_kept::ending_kept;
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::{store_call::StoreCall, tool_fault::tool_fault, with_store::with_store};
 use crate::with_joined_runners::with_joined_runners;
@@ -11,6 +12,7 @@ use cjin_repo_git::{open_repo, Git};
 use cjin_store::Store;
 use cjin_ting_cli::CliTing;
 use notify::Watcher;
+use std::sync::atomic::Ordering;
 use std::time::Instant;
 
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
@@ -22,9 +24,11 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let bound = Bound::new(args.within, started);
     let mut proved = Proved::default();
     if let Err(message) = prove_inner(args, &bound, &mut report, &mut proved) {
-        match super::bound_cut::bound_cut(message, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0) {
-            Ok(cause) => super::work_left::work_left(&mut report, cause, args),
-            Err(message) => return crate::verbs::problem(report, &message, args.json, true),
+        let cut = super::bound_cut::bound_cut(message, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0)
+            .map(|cause| super::work_left::work_left(&mut report, cause, args, &bound, proved.stopped));
+        report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
+        if let Err(message) = cut {
+            return crate::verbs::problem(report, &message, args.json, true);
         }
     }
     crate::named_fault::named_fault(&mut report);

@@ -1,6 +1,10 @@
-use super::{work_left::work_left, ProveArgs};
+use super::{bound::Bound, work_left::work_left, ProveArgs};
 use cjin_cases::{TestCase, TestKind, ToolFault};
-use cjin_report::{Ran, Report};
+use cjin_report::{Ran, Report, StopKind};
+use std::time::Instant;
+
+const STOPPED: fn() -> bool = || true;
+const RUNNING: fn() -> bool = || false;
 
 #[test]
 fn deadline_after_launch() {
@@ -26,7 +30,8 @@ fn deadline_after_launch() {
                 why: vec![], duration_ms: 0,
             });
         }
-        work_left(&mut report, "git failed".into(), &args);
+        let bound = Bound::new(None, Instant::now()).with_stop(RUNNING);
+        work_left(&mut report, "git failed".into(), &args, &bound, 1);
         assert_eq!(report.exit, expected, "{refusal:?} failed={failed} remaining={remaining}");
         assert_eq!(report.faults, expected_faults, "{refusal:?} failed={failed} remaining={remaining}");
         if expected == 5 && remaining > 0 {
@@ -35,4 +40,28 @@ fn deadline_after_launch() {
             assert_eq!(report.findings, ["git failed"]);
         }
     }
+    let cause = "Listing b was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    let repeat = "2 tests are left to run; repeat: cjin prove --level zut";
+    let saved = "cjin was told to stop: it ended 2 runs and launched nothing more. What finished is saved.";
+    let bound_line = "the bound passed; tests left: py:z/test_b.py::test_b (1).";
+    let bound_saved = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved.";
+    let mut failures = Vec::new();
+    for (row, stop_line, expected_findings, expected_stop, expected_kind) in [
+        ("a signal on the bound's cut", None, vec![cause, repeat], Some(saved), Some(StopKind::Told)),
+        ("a signal after the bound line", Some(bound_line), vec![saved, cause, repeat], Some(bound_saved), Some(StopKind::Bound)),
+    ] {
+        let mut report = Report {
+            remaining: 2, stop_line: stop_line.map(str::to_owned), stop_kind: stop_line.map(|_| StopKind::Bound), ..Report::default()
+        };
+        let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
+        work_left(&mut report, cause.into(), &args, &bound, 2);
+        report.complete_ending(true, 2);
+        if report.findings != expected_findings || report.stop_line.as_deref() != expected_stop
+            || (report.exit, report.stop_kind) != (5, expected_kind)
+        {
+            failures.push(format!("{row}: findings={:?}, stop_line={:?}, exit={}, kind={:?}",
+                report.findings, report.stop_line, report.exit, report.stop_kind));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

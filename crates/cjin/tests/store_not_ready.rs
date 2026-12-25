@@ -61,7 +61,7 @@ impl Fixture {
         fs::write(&ting, r##"#!/bin/sh
 case "$1" in
   --version) echo '1.0.1 (fixture)' ;;
-  status) echo '{"initialized":true,"version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
+  status) echo '{"initialized":true,"projectPath":"'"$3"'","version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
   tests) echo '{"tests":[{"path":"z/test_a.py","level":"zut"},{"path":"z/test_b.py","level":"zut"}]}' ;;
   affected) cat >/dev/null; echo '{"affectedTests":["z/test_a.py","z/test_b.py"],"testLevels":{"z/test_a.py":"zut","z/test_b.py":"zut"},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;
@@ -264,10 +264,36 @@ fn failed_save_after_bound_says_finished_work_is_not_kept() {
     assert!(f.state.path().join("first").exists(), "stdout={stdout}\nstderr={stderr}");
     assert!(f.state.path().join("slow").exists(), "stdout={stdout}\nstderr={stderr}");
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
-    assert!(stdout.lines().any(|line| line.starts_with("finding: py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after ") && line.ends_with(". What finished is not kept.")), "{stdout}");
+    assert!(stdout.lines().any(|line| {
+        line.starts_with("finding: py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after ") && !line.contains("What finished is")
+    }), "{stdout}");
     let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
+    let bound = "finding: the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
+    assert_eq!(findings.iter().filter(|line| **line == bound).count(), 1, "{stdout}");
+    assert!(findings.iter().position(|line| *line == bound).unwrap() < findings.iter().position(|line| *line == NOT_KEPT).unwrap(), "{stdout}");
     assert_eq!(findings.last(), Some(&NOT_KEPT), "{stdout}");
     assert_close_before_not_kept(&stdout, UNCLOSED, NOT_KEPT);
     assert_eq!(stdout.lines().last(), Some(FAULT), "{stdout}");
     assert!(!stdout.lines().chain(stderr.lines()).any(|line| line.contains("is saved")), "stdout={stdout}\nstderr={stderr}");
+}
+
+#[test]
+fn good_save_after_bound_says_finished_work_is_saved() {
+    let f = Fixture::new();
+    f.write_test("a", "def test_a():\n    pass");
+    f.write_test("b", &format!("import time\ndef test_b():\n    open({:?}, 'w').write('started')\n    time.sleep(120)", f.state.path().join("slow").to_str().unwrap()));
+    f.commit();
+    let out = f.prove(&["--full", "--because", "x", "--jobs", "2", "--within", "20s"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(f.state.path().join("slow").exists(), "stdout={stdout}\nstderr={stderr}");
+    assert_eq!(out.status.code(), Some(5), "stdout={stdout}\nstderr={stderr}");
+    let said: Vec<_> = stdout.lines().chain(stderr.lines()).filter(|line| line.contains("What finished is")).collect();
+    assert_eq!(said.len(), 1, "stdout={stdout}\nstderr={stderr}");
+    assert_eq!(said[0], "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved.", "{stdout}");
+    assert_eq!(stdout.lines().last(), Some(said[0]), "{stdout}");
+    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
+    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let observations = db.observations_of(&["py:z/test_a.py::test_a".to_string()]).unwrap();
+    assert!(observations.values().flatten().any(|row| row.outcome == "pass"), "{stdout}");
 }

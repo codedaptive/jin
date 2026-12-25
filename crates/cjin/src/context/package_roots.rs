@@ -1,10 +1,9 @@
-use crate::git_fault::git_fault;
 use cjin_cases::{JinConfig, TestRoot};
 use cjin_repo::Repository;
 use std::path::Path;
 
 pub(crate) fn package_roots(repo: &dyn Repository, top: &Path, mut config: JinConfig) -> Result<JinConfig, String> {
-    let (present, _) = cjin_procedure::present_roots(repo, top, &config.runners).map_err(git_fault)?;
+    let (present, _) = cjin_procedure::present_roots(repo, top, &config.runners).map_err(cjin_procedure::git_fault)?;
     for (runner, kept) in config.runners.iter_mut().zip(present) {
         if runner.kind != "cargo" {
             continue;

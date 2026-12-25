@@ -6,7 +6,7 @@ fn close_finding_stands_before_the_line_that_ends_the_call() {
     let close = "call not closed: locked";
     let not_kept = "store not ready, results not kept: x";
     let nothing_run = "store not ready, nothing run: x";
-    let stop = "cjin was told to stop: it ended 1 run and launched nothing more; what finished is saved.";
+    let stop = "cjin was told to stop: it ended 1 run and launched nothing more.";
     for (name, before, unclosed, after) in [
         ("no close", vec!["a", not_kept], None, vec!["a", not_kept]),
         ("no cause line", vec!["a", "b"], Some(close), vec!["a", "b", close]),

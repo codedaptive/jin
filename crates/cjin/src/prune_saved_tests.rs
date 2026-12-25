@@ -2,7 +2,7 @@
 use crate::{prune_saved::prune_saved, store_call::StoreCall};
 use cjin_cases::prune_not_done;
 use cjin_procedure::{PruneContext, Runners};
-use cjin_repo::{FileStates, Files, LiveSet, Repository};
+use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use cjin_report::Report;
 use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, Live, OpenCall, PendingTests, Prune, Pruned};
 use std::{cell::RefCell, path::Path};
@@ -14,6 +14,7 @@ impl Repository for Repo {
     fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
     fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
     fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
 }
 
 struct Unused;

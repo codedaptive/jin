@@ -79,7 +79,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     progress.stage(&format!("reading the build units and listing the tests of {roots} runner roots ({}; nothing else is \
         built).", builds.join("; ")));
     let tagged = |e: String| if e.starts_with("1:") || e.starts_with("4:") { e } else { format!("4:{e}") };
-    let states = Git.file_states(&repo.top).map_err(crate::git_fault::git_fault)?;
+    let states = Git.file_states(&repo.top).map_err(cjin_procedure::git_fault)?;
     let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != "-").map(|(f, _)| f.clone()).collect();
     let mut survey = Survey { files, done, ..Survey::default() };
     let mut units: Vec<(String, String)> = Vec::new();
@@ -151,7 +151,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let command = if undeclared { "cjin init --undeclared" } else { "cjin init" };
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
-    let mut known = super::init_known::init_known(&ting, &fault)?;
+    let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
     let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, &config);
     super::init_feedback::init_feedback(&feedback);
     let (mut tests, failed, unplaced) = listed?;

@@ -12,7 +12,7 @@ use std::path::Path;
 struct WebUse;
 
 impl Ting for WebUse {
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
+    fn test_files(&self, _: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
         Ok(vec![])
     }
 

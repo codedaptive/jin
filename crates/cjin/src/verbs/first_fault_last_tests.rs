@@ -7,7 +7,7 @@ fn first_fault_is_the_last_block() {
     let two_listings = "cargo:crates/a: cargo test --list passed its deadline\ntool fault: listing-timeout; slower path: A longer `[limits] build`\ncargo:crates/b: cargo test --list passed its deadline\ntool fault: listing-timeout; slower path: A longer `[limits] build`";
     let ting = "Ting not ready, nothing run: Ting's index is stale: 2 files\ntool fault: ting-not-ready; slower path: The same command once Ting is ready";
     let git = "git rev-parse failed\ntool fault: git; slower path: The same command once git answers";
-    let stop = "cjin was told to stop: it ended 0 runs and launched nothing more; what finished is saved.";
+    let stop = "cjin was told to stop: it ended 0 runs and launched nothing more.";
     for (row, earlier, stopped, message, expected) in [
         ("listing then Ting", Some(listing), None, ting, vec![
             "Ting not ready, nothing run: Ting's index is stale: 2 files",
@@ -41,7 +41,7 @@ fn first_fault_is_the_last_block() {
         ("stop requested", Some(listing), Some(stop), ting, vec![
             "Ting not ready, nothing run: Ting's index is stale: 2 files",
             "tool fault: ting-not-ready; slower path: The same command once Ting is ready",
-            "cjin was told to stop: it ended 0 runs and launched nothing more; what finished is saved.",
+            "cjin was told to stop: it ended 0 runs and launched nothing more.",
             "cargo:crates/a: cargo test --list passed its deadline",
             "tool fault: listing-timeout; slower path: A longer `[limits] build`",
         ]),

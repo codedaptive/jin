@@ -4,14 +4,17 @@ mod answered;
 mod answered_tests;
 mod call_elapsed;
 mod context;
+mod ending_given;
+#[cfg(test)]
+mod ending_given_tests;
+mod ending_kept;
+#[cfg(test)]
+mod ending_kept_tests;
 mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
 mod exe_digest;
 mod fault_ending;
-mod git_fault;
-#[cfg(test)]
-mod git_fault_tests;
 mod head_commit;
 #[cfg(test)]
 mod head_commit_tests;
@@ -36,7 +39,6 @@ mod repeat_said;
 mod run_with;
 mod runners;
 mod save_failed;
-mod saved;
 mod stop_exit;
 #[cfg(test)]
 mod stop_exit_tests;
@@ -52,6 +54,12 @@ mod store_opened;
 mod ting_refusal;
 #[cfg(test)]
 mod ting_refusal_tests;
+mod told_finding;
+#[cfg(test)]
+mod told_finding_tests;
+mod told_stop;
+#[cfg(test)]
+mod told_stop_tests;
 mod tool_fault;
 mod tool_fault_log;
 #[cfg(test)]
@@ -94,7 +102,7 @@ fn main() {
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {
-        if let Some(line) = stop_said::stop_said(0, saved::saved("", SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst))) {
+        if let Some(line) = stop_said::stop_said(0) {
             eprintln!("{}", if exit == 5 { repeat_said::repeat_said(&line) } else { line });
         }
     }

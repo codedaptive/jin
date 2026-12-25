@@ -2,5 +2,5 @@ pub(super) fn base_commit(plan: bool, resolve: impl FnOnce() -> Result<String, S
     if plan {
         return Ok(None);
     }
-    resolve().map(Some).map_err(crate::git_fault::git_fault)
+    resolve().map(Some).map_err(cjin_procedure::git_fault)
 }

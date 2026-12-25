@@ -19,7 +19,13 @@ pub(crate) fn run_with<D: Store + Sync, T>(
     match result {
         Err(e) if ToolFault::from_text(&e).is_some_and(|fault| fault.reason == STORE_NOT_READY) => Err(e),
         Err(e) if call.heard(&e) => Err(call.refusal().unwrap_or_else(|| store_not_ready_nothing_run(&e))),
-        other => call.refusal().map_or(other, Err),
+        other => {
+            let Some(fault) = call.refusal() else { return other };
+            match other.as_ref().err().and_then(|e| e.strip_prefix("1:")) {
+                Some(stop) => Err(format!("1:{}\n{stop}", fault.strip_prefix("4:").unwrap_or(&fault))),
+                None => Err(fault),
+            }
+        }
     }
 }
 
