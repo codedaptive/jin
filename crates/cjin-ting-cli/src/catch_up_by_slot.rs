@@ -20,7 +20,8 @@ impl CliTing {
             },
             CatchUpBy::Sync => {
                 let synced = self.synced.load(Acquire);
-                self.catch_up(until, left_out, false).map_err(|error| self.stale_listing(error))?;
+                let one_wait = *self.call_end.lock().unwrap_or_else(|e| e.into_inner());
+                self.catch_up(until.into_iter().chain(one_wait).min(), left_out, false).map_err(|error| self.stale_listing(error))?;
                 Ok(!synced && self.synced.load(Acquire))
             }
         }
