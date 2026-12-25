@@ -1088,15 +1088,16 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), a run was not kept because a file it read or is built from changed while it ran (rule 12.2), or a receipt was not written because the code it would cover changed before it was saved, so it no longer holds. Repeat the same command. |
 
 9.1 A stop outranks a tool fault, and both outrank exit 5. The stop here is exit 1's (a test failed, a build
-failed); being told to stop (rule 10.10) is exit 5, so a tool fault met before the signal outranks it. So does a
-save of what finished that fails after the signal: it is no run Jin ended (rule 10.10), and nothing went around it,
-since what it would have kept is lost. Every call names each tool fault it met, whatever it exits
-with. On exit 5 these are only faults it went around, since one it did not would outrank exit 5; they are named
-before the last line, which still says the work stopped before it was done (exit 5, not a stop). A call that ends in a
-stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
-or listing failed, with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a call nothing stopped
-ends on the first fault met. A root `proven` cannot list is the reason its node does not hold (rule 9.7), not a fault
-met.
+failed); being told to stop (rule 10.10), or a bound that leaves work (rule 10.3), is exit 5, so a tool fault outranks
+it only when met strictly before the work stopped: before the signal or the bound, whichever came first. One met at
+that moment or after does not. A save of what finished that fails after the signal or the bound still outranks exit
+5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Every call
+names each tool fault it met, whatever it exits with. On exit 5 these are the faults it went around and those met
+once the work had stopped; they are named before the last line, which still says the work stopped before it was
+done (exit 5, not a stop). A call that ends in a stop ends on the line of the first stop it met; the other stops it
+met (each failing test, and each root whose build or listing failed, with its own text, rule 11.6) and the faults it
+met are named before it, first met first. Only a call nothing stopped ends on the first fault met. A root `proven`
+cannot list is the reason its node does not hold (rule 9.7), not a fault met.
 
 A test the call picked that neither ran, answered from a stored result, stayed pending, was left out, nor is gone
 (rule 6.8) is a fault in Jin: the call ends as the tool fault `internal` (exit 4), naming each such test. It never
