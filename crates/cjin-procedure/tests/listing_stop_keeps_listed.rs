@@ -139,6 +139,10 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
             assert!(in_order(&text, &order), "{text}");
             let last = text.lines().last().unwrap();
             assert_eq!(report.stop_line.as_deref(), Some(last), "{text}");
+            if !told {
+                let roots = last.split_once("roots not listed: ").unwrap_or_else(|| panic!("{text}")).1;
+                assert_eq!(roots.split([';', '.']).next(), Some("py:b"), "{text}");
+            }
             assert!(last.contains(if told { "py:b listing was stopped, with" } else { "py:b listing was stopped at the bound" }), "{text}");
         }
         if case == Case::CutPickedId {

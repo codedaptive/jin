@@ -3,6 +3,7 @@ use crate::is_ting_wait_line::is_ting_wait_line;
 use crate::later_stop::later_stop;
 use crate::name_wait_line::name_wait_line;
 use crate::no_progress_met::no_progress_met;
+use crate::nothing_saved::NOTHING_SAVED;
 use crate::told_line::told_line;
 use cjin_cases::{ToolFault, NO_PROGRESS};
 use cjin_report::{Report, StopKind};
@@ -50,9 +51,7 @@ fn no_progress(line: Option<String>, reason: &str, launched: usize, report: &mut
     } else if line.is_some() {
         report.refusal = line;
     }
-    report.findings.push(format!(
-        "{launched} test runs started, and neither a finished test nor the whole listing of a root was saved."
-    ));
+    report.findings.push(format!("{launched}{NOTHING_SAVED}"));
     report.add_fault(ToolFault::new(NO_PROGRESS, "a longer --within, or none"));
     if !outranked {
         report.exit = 4;
