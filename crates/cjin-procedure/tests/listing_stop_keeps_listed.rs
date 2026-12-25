@@ -114,7 +114,6 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         let mut report = Report::default();
         let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);
         let stop = result.err().into_iter().chain(report.findings.iter().cloned()).collect::<Vec<_>>().join("\n");
-        assert!(case == Case::CutReach || stop.contains("py:b"), "{stop}");
         if told {
             let stopped = stop.lines().find(|line| line.contains("because Jin was told to stop")).unwrap();
             assert!(stopped.contains("py:b"), "{stopped}");
@@ -126,6 +125,10 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
             let roots = bound.split_once("roots not listed: ").unwrap().1;
             assert_eq!(roots.split([';', '.']).next(), Some("py:b"), "{text}");
             assert_eq!(text.matches("roots not listed").count(), 1, "{text}");
+            assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Bound), "{text}");
+            assert_eq!(report.stop_line.as_deref(), Some(bound), "{text}");
+            assert_eq!(text.lines().last(), Some(bound), "{text}");
+            assert!(bound.contains("py:b listing was stopped at the bound"), "{text}");
         }
         assert_eq!(*repo.listed.lock().unwrap(), ["py:a"]);
         assert_eq!(proved.listings_saved, 1);
