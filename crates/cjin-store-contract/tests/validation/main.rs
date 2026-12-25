@@ -3,6 +3,8 @@ use cjin_rows::{Row, WT};
 #[path = "../support/mod.rs"]
 #[allow(dead_code)]
 mod support;
+mod unsettled_among_timing;
+mod two_worktrees;
 use support::run;
 
 #[test]

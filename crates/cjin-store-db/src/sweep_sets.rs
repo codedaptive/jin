@@ -1,9 +1,10 @@
-use super::inputs::{among, among_ints, CHUNK};
+use super::linked::linked;
+use super::live::live;
 use super::set_cache::SetCache;
 use super::predicates::{all_eq, eq};
 use ccsrv_db::persistence_kit::RowStore;
-use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_rows::{Row, GROUP};
+use ccsrv_db::{text_of, Db, DbError};
+use cjin_rows::GROUP;
 use std::collections::BTreeSet;
 
 pub(super) fn sweep_sets(store: &dyn RowStore, mut digests: BTreeSet<String>) -> Result<(), DbError> {
@@ -28,42 +29,4 @@ pub(super) fn sweep_sets(store: &dyn RowStore, mut digests: BTreeSet<String>) ->
         }
     }
     Ok(())
-}
-
-pub(super) fn live(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
-    let which = all_eq("input_rows", &[("kind", GROUP), ("name", &group.name), ("hash", &group.hash)]);
-    for row in store.query("input_rows", Some(&which), &[], None, None).map_err(Db::kit)? {
-        let at = among_ints("input_members", "position", &[int_of(&row, "position")]);
-        let mut offset = 0;
-        loop {
-            let chunk = store.query("input_members", Some(&at), &[], Some(CHUNK), Some(offset)).map_err(Db::kit)?;
-            if chunk.is_empty() {
-                break;
-            }
-            let digests: Vec<_> = chunk.iter().map(|member| text_of(member, "digest")).collect();
-            if linked(store, &digests.iter().map(String::as_str).collect::<Vec<_>>())? {
-                return Ok(true);
-            }
-            if chunk.len() < CHUNK {
-                break;
-            }
-            offset += CHUNK;
-        }
-    }
-    named(store, group)
-}
-
-fn named(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
-    for table in ["paths", "registration_rows", "inventory_rows"] {
-        let which = all_eq(table, &[("kind", GROUP), ("name", &group.name), ("hash", &group.hash)]);
-        if !store.query(table, Some(&which), &[], Some(1), None).map_err(Db::kit)?.is_empty() {
-            return Ok(true);
-        }
-    }
-    Ok(false)
-}
-
-fn linked(store: &dyn RowStore, digests: &[&str]) -> Result<bool, DbError> {
-    let which = among("input_links", "digest", digests);
-    Ok(!store.query("input_links", Some(&which), &[], Some(1), None).map_err(Db::kit)?.is_empty())
 }

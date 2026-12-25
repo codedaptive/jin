@@ -257,12 +257,20 @@ fn pruning_keeps_input_sets_named_by_results_listings_and_groups() {
 }
 
 #[test]
-fn pruning_keeps_groups_named_by_legacy_input_rows() {
+fn pruning_keeps_groups_only_where_a_reader_reaches_a_legacy_row() {
     let mut failed = Vec::new();
-    for (table, insert) in [
-        ("paths", "INSERT INTO paths VALUES ('group','legacy','h','a','k')"),
-        ("registration_rows", "INSERT INTO registration_rows VALUES ('a','k','group','legacy','h')"),
-        ("inventory_rows", "INSERT INTO inventory_rows VALUES ('py','listing','group','legacy','h')"),
+    for (case, insert, kept) in [
+        ("path", "INSERT INTO paths VALUES ('group','legacy','h','a','k')", true),
+        ("shadowed registration", "INSERT INTO registration_rows VALUES ('a','k','group','legacy','h')", false),
+        ("direct registration", "INSERT INTO registration_rows VALUES ('b','other','group','legacy','h')", true),
+        ("missing inventory", "INSERT INTO inventory_rows VALUES ('py','listing','group','legacy','h')", false),
+        ("direct inventory", "INSERT INTO inventory_rows VALUES ('py','listing','group','legacy','h');
+            INSERT INTO inventory VALUES ('py','listing','[[\"test\"],[]]',1)", true),
+        ("shadowed inventory", "INSERT INTO inventory_rows VALUES ('py','listing','group','legacy','h');
+            INSERT INTO inventory VALUES ('py','listing','[[\"test\"],[]]',1);
+            INSERT INTO input_links SELECT 'inventory','py','listing',digest FROM input_links
+                WHERE scope='test' AND owner='a' AND key='k'", false),
+        ("no legacy row", "", false),
     ] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
@@ -272,14 +280,16 @@ fn pruning_keeps_groups_named_by_legacy_input_rows() {
             let group = plant_set(&sql, 1_000_000, Row::new(WT, "member", "h"));
             sql.execute("INSERT INTO input_links VALUES ('group','legacy','h',?1)", [&group]).unwrap();
             let orphan = plant_set(&sql, 1_000_001, Row::new(GROUP, "legacy", "h"));
-            sql.execute(insert, []).unwrap();
+            sql.execute_batch(insert).unwrap();
             store.prune(&prune()).unwrap();
-            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=?1", [&orphan], |r| r.get(0)).unwrap(), 0, "{table}");
-            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='legacy' AND key='h'", [], |r| r.get(0)).unwrap(), 1, "{table}");
-            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=?1", [&group], |r| r.get(0)).unwrap(), 1, "{table}");
-            assert_eq!(store.groups_of(&[("legacy".into(), "h".into())]).unwrap()[&("legacy".into(), "h".into())], [Row::new(WT, "member", "h")], "{table}");
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=?1", [&orphan], |r| r.get(0)).unwrap(), 0, "{case}");
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='legacy' AND key='h'", [], |r| r.get(0)).unwrap(), i64::from(kept), "{case}");
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=?1", [&group], |r| r.get(0)).unwrap(), i64::from(kept), "{case}");
+            let groups = store.groups_of(&[("legacy".into(), "h".into())]).unwrap();
+            let expected = kept.then(|| vec![Row::new(WT, "member", "h")]);
+            assert_eq!(groups.get(&("legacy".into(), "h".into())), expected.as_ref(), "{case}");
         });
-        if result.is_err() { failed.push(table); }
+        if result.is_err() { failed.push(case); }
     }
     assert_eq!(failed, Vec::<&str>::new(), "legacy input rows failed");
 }
