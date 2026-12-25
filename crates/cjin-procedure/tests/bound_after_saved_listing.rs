@@ -7,8 +7,24 @@ use cjin_ting::{NotReady, TingError};
 use stand_ins::Repo;
 use std::time::Instant;
 
+fn ran_in_child(name: &str) -> bool {
+    if std::env::var_os("CJIN_SAVED_LISTING_BOUND_CHILD").is_some() {
+        return false;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", name, "--nocapture"])
+        .env("CJIN_SAVED_LISTING_BOUND_CHILD", "1")
+        .output().unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success() && stdout.contains("test result: ok. 1 passed"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    true
+}
+
 #[test]
 fn bound_after_a_saved_listing_reports_work_left() {
+    if ran_in_child("bound_after_a_saved_listing_reports_work_left") {
+        return;
+    }
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
@@ -39,6 +55,9 @@ macro_rules! placement_bound_rows {
     ($($name:ident: $saved_widened:expr, $placed_outcome:expr),+ $(,)?) => {
         $(#[test]
         fn $name() {
+            if ran_in_child(stringify!($name)) {
+                return;
+            }
             let mut repo = Repo::new();
             let placed = "py:a/test_one.py::test_one";
             let widened = "py:a/test_three.py::test_three";
