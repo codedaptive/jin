@@ -24,7 +24,11 @@ impl Refused {
             }),
             None => shown,
         };
-        self.fatal.get_or_insert_with(|| listing_cause(cause));
+        let cause = listing_cause(cause);
+        if let Some(fault) = cause.strip_prefix("4:") {
+            self.faulted.push((source, fault.to_owned()));
+        }
+        self.fatal.get_or_insert(cause);
         Ok(())
     }
 }
