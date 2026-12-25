@@ -1567,8 +1567,9 @@ and only one whose own limit would have ended strictly after the bound's end was
 A listing or build that ends on its own, with its own exit, is judged by when Jin first sees that exit, since Jin
 learns of an exit only when it looks: seen after the bound passed, it is the bound's and counts as work left, whatever
 its exit code, and the next call that reaches it finds its own result. Jin sends no stop to a process it has seen
-end. A git call that ends on its own keeps its own result: an exit that is git's answer (such as `merge-base
---is-ancestor` saying no) is an answer, and a git failure is a fault met when Jin sees it, ranked as rule 9.1 says.
+end. A git or Ting call that ends on its own keeps its own result, since it asks a question and saves no work: an
+exit that is git's answer (such as `merge-base --is-ancestor` saying no) or an answer Ting gave (rule 7.7) is an
+answer, and a failure of either is a fault met when Jin sees it, ranked as rule 9.1 says.
 A placement question (where a test is declared, rule 7.5) is the one Ting call the bound ends that leaves no work of
 its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
 whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
