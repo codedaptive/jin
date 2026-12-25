@@ -16,16 +16,16 @@ pub(super) fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<Observatio
 }
 
 fn build_of(row: &StorageRow, sets: Option<&Sets>) -> Result<Option<String>, String> {
-    match row.get("build") {
-        Some(Text(build)) => return Ok(Some(build.clone())),
-        None | Some(Null) => {}
-        _ => return Err("unreadable build".into()),
-    }
-    match (row.get("versions"), sets) {
-        (Some(Int(0)), _) | (None | Some(Int(_)), None) => Ok(None),
+    let from_set = match (row.get("versions"), sets) {
+        (Some(Int(0)), _) | (None | Some(Int(_)), None) => None,
         (Some(Int(version)), Some(sets)) => sets.get(version).cloned()
-            .unwrap_or_else(|| Err("no version set".into())),
-        _ => Err("unreadable versions".into()),
+            .unwrap_or_else(|| Err("no version set".into()))?,
+        _ => return Err("unreadable versions".into()),
+    };
+    match row.get("build") {
+        Some(Text(build)) => Ok(Some(build.clone())),
+        None | Some(Null) => Ok(from_set),
+        _ => Err("unreadable build".into()),
     }
 }
 

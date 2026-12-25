@@ -15,6 +15,8 @@ fn decode_cases() {
         ("before retention", Int(0), Int(1), None, None, Ok(None)),
         ("own build", Int(0), Int(1), Some(Text("own".into())), Some(&sets), Ok(Some("own"))),
         ("own build, no set", Int(0), Int(0), Some(Text("own".into())), Some(&sets), Ok(Some("own"))),
+        ("own build, text versions", Int(0), Text("bad".into()), Some(Text("own".into())), Some(&sets), Err("unreadable versions")),
+        ("own build, dangling set", Int(0), Int(2), Some(Text("own".into())), Some(&sets), Err("no version set")),
         ("null build", Int(0), Int(1), Some(Null), Some(&sets), Ok(Some("build"))),
         ("null build, no set", Int(0), Int(0), Some(Null), Some(&sets), Ok(None)),
         ("int build", Int(0), Int(1), Some(Int(1)), Some(&sets), Err("unreadable build")),
