@@ -70,7 +70,16 @@ fn status_in_flight_answers() {
     unknown_recommended["indexSync"] = json!({"state":"building"});
     let mut failed_pending = index_failed.clone();
     failed_pending["pendingChanges"]["added"] = json!(3);
+    let mut unknown_files_rebuilding = unknown_files.clone();
+    unknown_files_rebuilding["rebuildInProgress"] = json!(true);
+    let mut failed_running = failed.clone();
+    failed_running["indexSync"] = json!({"state":"running"});
+    let mut unknown_index_pending = stale.clone();
+    unknown_index_pending["index"]["state"] = json!("building");
     let cases = [
+        ("unknown sync with files and rebuilding", true, unknown_files_rebuilding.to_string(), Busy(Building)),
+        ("failed layer with running sync", true, failed_running.to_string(), Busy(Building)),
+        ("unknown index with pending", true, unknown_index_pending.to_string(), Stale(Sync)),
         ("unknown sync with files", true, unknown_files.to_string(), Stale(Sync)),
         ("unknown sync with recommendation", true, unknown_recommended.to_string(), Stale(Index)),
         ("failed index with pending", true, failed_pending.to_string(), Stale(Sync)),
@@ -123,7 +132,7 @@ fn status_in_flight_answers() {
         ("indexSync running", true, with("indexSync", json!({"state":"running"})), Busy(Building)),
         ("indexSync unknown state", true, with("indexSync", json!({"state":"building"})), Unread),
         ("partial with late pendingChanges", true, late_partial.to_string(), Unread),
-        ("indexing with late pendingChanges", true, late_indexing.to_string(), Unread),
+        ("indexing with late pendingChanges", true, late_indexing.to_string(), Busy(Building)),
         ("indexJob", true, with("indexJob", json!("rebuildingOrRemoving")), Busy(Building)),
         ("index indexing", true, indexing.to_string(), Busy(Building)),
         ("rebuild in progress", true, rebuilding.to_string(), Busy(Building)),
