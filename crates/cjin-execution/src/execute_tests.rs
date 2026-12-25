@@ -397,50 +397,59 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
 }
 
 #[test]
-fn execute_keeps_results_beside_a_tracer_fault_and_holds_only_on_edit() {
-    let unseen = "child (ReadLost)";
-    assert_eq!(cjin_tracer::accepted_unseen(unseen), None);
+fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_refusal() {
+    let lost = "child (ReadLost)";
+    let unannounced = "/opt/helper (NotInjected)";
+    assert_eq!(cjin_tracer::accepted_unseen(lost), None);
     let mut failed = Vec::new();
-    for (label, code, output) in [
-        ("pass", 0, "1 passed in 0.01s"),
-        ("fail", 1, "1 failed in 0.01s"),
-        ("error", 1, "1 error in 0.01s"),
-        ("edited", 0, "1 passed in 0.01s"),
-        ("unseen pass", 0, "1 passed in 0.01s"),
-        ("unseen fail", 1, "1 failed in 0.01s"),
-        ("unseen error", 1, "1 error in 0.01s"),
+    for (label, code, output, unseen, scan, hold, expected, named) in [
+        ("pass", 0, "1 passed in 0.01s", None, None, None, "pass", None),
+        ("fail", 1, "1 failed in 0.01s", None, None, None, "fail", None),
+        ("error", 1, "1 error in 0.01s", None, None, None, "error", None),
+        ("edited", 0, "1 passed in 0.01s", None, None, Some("edited"), "Pending", None),
+        ("unseen pass", 0, "1 passed in 0.01s", Some(lost), None, None, "pass", Some(lost)),
+        ("unseen fail", 1, "1 failed in 0.01s", Some(lost), None, None, "fail", Some(lost)),
+        ("unseen error", 1, "1 error in 0.01s", Some(lost), None, None, "error", Some(lost)),
+        ("unannounced child", 1, "1 failed in 0.01s", Some(unannounced), None, None, "fail", Some(unannounced)),
+        ("scan error", 0, "1 passed in 0.01s", None, Some("bad line 3"), None, "pass", Some("python could not be read: bad line 3")),
+        ("edited and unseen", 0, "1 passed in 0.01s", Some(lost), None, Some("edited"), "Pending", Some(lost)),
+        ("refused and unseen", 0, "1 passed in 0.01s", Some(lost), None, Some("refused"), "Pending", Some(lost)),
     ] {
         let result = std::panic::catch_unwind(|| {
-            let trace = Traced {
-                unseen: if label.starts_with("unseen") { vec![unseen.into()] } else { vec![] },
-                ..Default::default()
-            };
-            let (result, named, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
-                if label == "edited" { *inputs.changed = Some("src/x.py".into()); }
-                Ok(())
-            });
-            assert!(named.is_empty(), "{label}: {named:?}");
-            let result = result.as_ref().map_err(|refused| &refused.error);
-            if label == "edited" {
-                assert!(matches!(result, Err(RunError::Pending {
-                    tree_changed: true, tracer_fault: false, retry_on_change: None, message, ..
-                }) if message == &cjin_rows::changed_while("src/x.py", "p:test")), "{label}: {result:?}");
-                return;
-            }
-            let run = result.unwrap();
-            if let Some(expected) = label.strip_prefix("unseen ") {
-                assert_eq!(run.outcome, expected, "{label}");
-                for (kind, file) in [
-                    (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
-                ] {
-                    let row = Row::new(kind, file, "fixed");
-                    assert!(!run.group.iter().any(|(_, _, rows)| rows.contains(&row)), "{label}: {row:?}");
+            let trace = Traced { unseen: unseen.into_iter().map(String::from).collect(), ..Default::default() };
+            let (result, notes, faults) = classify_run(1, Some(code), output, vec![], trace, |inputs| {
+                match hold {
+                    Some("edited") => *inputs.changed = Some("src/x.py".into()),
+                    Some(_) => *inputs.refusal = Some("refused".into()),
+                    None => {}
                 }
-                assert!(matches!(faults.as_slice(), [fault] if fault.contains(unseen)),
-                    "{label}: {faults:?}");
-            } else {
-                assert_eq!(run.outcome, label);
-                assert!(faults.is_empty(), "{label}: {faults:?}");
+                scan.map_or(Ok(()), |error| Err(error.to_owned()))
+            });
+            assert!(notes.is_empty(), "{label}: {notes:?}");
+            match named {
+                Some(part) => assert!(matches!(faults.as_slice(), [fault] if fault.starts_with("p:test: ") && fault.contains(part)),
+                    "{label}: {faults:?}"),
+                None => assert!(faults.is_empty(), "{label}: {faults:?}"),
+            }
+            let result = result.as_ref().map_err(|refused| &refused.error);
+            match hold {
+                Some(why) => {
+                    let message = if why == "edited" { cjin_rows::changed_while("src/x.py", "p:test") } else { why.to_owned() };
+                    assert!(matches!(result, Err(RunError::Pending {
+                        fault: None, tracer_fault: false, retry_on_change: None, message: held, tree_changed, ..
+                    }) if held == &message && *tree_changed == (why == "edited")), "{label}: {result:?}");
+                }
+                None => {
+                    let run = result.unwrap();
+                    assert_eq!(run.outcome, expected, "{label}");
+                    for (kind, file) in [
+                        (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+                    ] {
+                        let row = Row::new(kind, file, "fixed");
+                        assert!(!run.group.iter().any(|(_, _, rows)| rows.contains(&row)), "{label}: {row:?}");
+                    }
+                    assert!(run.rows.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{label}");
+                }
             }
         });
         if result.is_err() { failed.push(label); }

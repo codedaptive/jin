@@ -82,14 +82,16 @@ pub fn execute(
         }
     });
     if !stopped || stop.is_some() {
-        let checked = super::check::observations(&case.id, &causes, scan_error, edited.as_deref(), refusal);
-        if checked.is_err() && stop == Some(Stop::Bound) {
-            return Err(Box::new(Refused { error: bounded(), inputs }));
+        let launched = program.to_string_lossy();
+        let (untraced, held) =
+            super::check::observations(&case.id, &launched, &causes, scan_error, edited.as_deref(), refusal);
+        if let Some(untraced) = untraced {
+            faulted(&untraced);
         }
-        match checked {
-            Ok(Some(fault)) => faulted(&fault),
-            Ok(None) => {}
-            Err(error) => return Err(Box::new(Refused { error, inputs })),
+        match held {
+            Some(_) if stop == Some(Stop::Bound) => return Err(Box::new(Refused { error: bounded(), inputs })),
+            Some(error) => return Err(Box::new(Refused { error, inputs })),
+            None => {}
         }
         for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
             protected(&program);

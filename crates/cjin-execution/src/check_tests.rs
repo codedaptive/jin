@@ -2,27 +2,37 @@
 use super::*;
 
 #[test]
-fn observations_keep_results_and_carry_tracer_faults() {
+fn observations_hand_up_the_untraced_program_and_hold_only_on_edit_or_refusal() {
     let id = "p:test";
-    let unseen = "child (ReadLost)";
-    assert_eq!(cjin_tracer::accepted_unseen(unseen), None);
-    for (label, entries, edited, refusal) in [
-        ("nothing", vec![], None, None),
-        ("edited", vec![], Some("src/x.py"), None),
-        ("unseen", vec![unseen], None, None),
-        ("untracked and unseen", vec![unseen], None, Some("r".to_owned())),
+    let lost = "child (ReadLost)";
+    let unannounced = "/opt/helper (NotInjected)";
+    assert_eq!(cjin_tracer::accepted_unseen(lost), None);
+    for (label, entries, scan, edited, refusal, named, held) in [
+        ("nothing", vec![], None, None, None, vec![], None),
+        ("edited", vec![], None, Some("src/x.py"), None, vec![], Some(cjin_rows::changed_while("src/x.py", id))),
+        ("unseen program", vec![lost], None, None, None, vec![lost], None),
+        ("unannounced child", vec![unannounced], None, None, None, vec![unannounced, "did not announce its start"], None),
+        ("scan error", vec![], Some("bad line 3"), None, None, vec!["the trace of python could not be read: bad line 3"], None),
+        ("edited and unseen", vec![lost], None, Some("src/x.py"), None, vec![lost], Some(cjin_rows::changed_while("src/x.py", id))),
+        ("refused and unseen", vec![lost], None, None, Some("r"), vec![lost], Some("r".to_owned())),
+        ("refused and scan error", vec![], Some("bad line 3"), None, Some("r"), vec!["bad line 3"], Some("r".to_owned())),
     ] {
-        let result = observations(id, &entries, None, edited, refusal);
-        match label {
-            "nothing" => assert!(matches!(&result, Ok(None)), "{label}: {result:?}"),
-            "edited" => assert!(matches!(&result, Err(RunError::Pending {
-                tree_changed: true, tracer_fault: false, retry_on_change: None, message, ..
-            }) if message == &cjin_rows::changed_while("src/x.py", id)), "{label}: {result:?}"),
-            "unseen" => assert!(matches!(&result, Ok(Some(fault)) if fault.contains(unseen)), "{label}: {result:?}"),
-            "untracked and unseen" => assert!(matches!(&result, Err(RunError::Pending {
-                tracer_fault: false, fault: Some(fault), retry_on_change: None, message, ..
-            }) if message == "r" && fault.contains(unseen)), "{label}: {result:?}"),
-            _ => unreachable!(),
+        let (untraced, pending) = observations(id, "python", &entries, scan.map(str::to_owned), edited, refusal);
+        match untraced {
+            Some(line) => {
+                assert!(line.starts_with("p:test: "), "{label}: {line}");
+                assert!(named.iter().all(|part| line.contains(part)), "{label}: {line}");
+            }
+            None => assert!(named.is_empty(), "{label}"),
+        }
+        match (pending, held) {
+            (None, None) => {}
+            (Some(RunError::Pending { message, fault: None, tracer_fault: false, retry_on_change: None, tree_changed, .. }),
+                Some(expected)) => {
+                assert_eq!(message, expected, "{label}");
+                assert_eq!(tree_changed, edited.is_some(), "{label}");
+            }
+            (pending, held) => panic!("{label}: {pending:?} expected {held:?}"),
         }
     }
 }
