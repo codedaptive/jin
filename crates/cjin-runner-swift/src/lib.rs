@@ -59,7 +59,7 @@ pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_ting::{Ting, TingError};
 use once::once;
 use std::collections::{BTreeMap, BTreeSet};
@@ -363,6 +363,10 @@ impl Runner for Swift<'_> {
         let target = package.test_target_of(&case.file())?;
         let (rows, _) = self.covers_of(&swift, &package, target).ok()?;
         Some(rows.iter().any(|row| row.kind == WT && row.name == file))
+    }
+
+    fn chain(&self, _case: &TestCase) -> Chain {
+        Chain::NoChain
     }
 }
 

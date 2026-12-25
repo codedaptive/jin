@@ -1,7 +1,7 @@
 use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use super::{binary_listings::BinaryListings, listing_untracked::listing_untracked, target_src::target_src};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Discovery, ListingError, Runner, Uncollected};
+use cjin_runner::{Chain, Discovery, ListingError, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
@@ -115,5 +115,10 @@ impl Runner for Cargo<'_> {
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
         self.built_from(case, file)
+    }
+
+    fn chain(&self, case: &TestCase) -> Chain {
+        let TestKind::Cargo { root, .. } = &case.kind else { return Chain::CannotTell };
+        Chain::Rows(build_level_rows(&self.ctx, root))
     }
 }

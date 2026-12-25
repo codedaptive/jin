@@ -133,8 +133,10 @@ pub use limits::{
     bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
     stop_requested, stopped_at_bound, test_limit, STOP_GRACE,
 };
+mod chain;
 mod runner;
 mod uncollected;
+pub use chain::Chain;
 pub use runner::Runner;
 pub use uncollected::Uncollected;
 use cjin_rows::Row;

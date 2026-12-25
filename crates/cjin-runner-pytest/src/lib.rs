@@ -33,7 +33,7 @@ mod pytest_bridge;
 pub use pytest::Pytest;
 pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
-use cjin_runner::{Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
@@ -124,6 +124,10 @@ impl Runner for Pytest<'_> {
             _ => Err(format!("{} is outside the selected pytest file", c.id)),
         }).collect::<Result<Vec<_>, _>>()?;
         self.trace(runner, cases, nodes)
+    }
+
+    fn chain(&self, _case: &TestCase) -> Chain {
+        Chain::NoChain
     }
 }
 fn python_env(ctx: &Execution<'_>) -> Vec<(String, String)> {
