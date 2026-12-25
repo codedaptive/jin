@@ -20,11 +20,10 @@ impl<'a> Runners<'a> {
         reads: &'a MissingReads<'a>,
         events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
-        jobs: usize,
         plan: bool,
     ) -> Self {
         let execution = execution(ctx, rows, events);
-        let swift = Swift::new(execution, ting, jobs);
+        let swift = Swift::new(execution, ting);
         let swift = if plan { swift.planning() } else { swift };
         let cargo = Cargo::new(execution).with_build_reads(reads);
         let cargo = match ting {
@@ -38,7 +37,7 @@ impl<'a> Runners<'a> {
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         let execution = execution(ctx, &ctx.evaluator, events);
-        Self { cargo: Cargo::new(execution).listing_only().with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, Some(ting), 1) }
+        Self { cargo: Cargo::new(execution).listing_only().with_ting(ting), python: Pytest(execution), swift: Swift::new(execution, Some(ting)) }
     }
 }
 
@@ -72,7 +71,7 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
-        self.swift.prepare(cases, jobs)?;
+        self.swift.prepare(cases)?;
         self.cargo.prebuild_selected(cases, jobs)
     }
 

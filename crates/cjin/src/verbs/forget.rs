@@ -68,7 +68,7 @@ fn forget_in(
                 regs.by_test.remove(test);
             }
             let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), String>| {
-                with_joined_runners(&ctx, db, &call, &events, None, &clock, 1, false, None, |runners, _| body(runners))
+                with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, |runners, _| body(runners))
             };
             let mut holding = HashSet::new();
             if regs.by_test.contains_key(test) {

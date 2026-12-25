@@ -50,7 +50,7 @@ fn proven_in(ctx: Context, level: String, zone: Option<String>, report: &mut Rep
         let reads = MissingReads::new(store, &call, OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
         let ting = CliTing::from_env(&ctx.repo.top);
-        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, Some(&ting), 1, true);
+        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, Some(&ting), true);
         let platform = cjin_evaluator::platform();
         let say = |line: &str| {
             call.heard(line);
