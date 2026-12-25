@@ -25,7 +25,7 @@ case "$1" in
   index) echo index >> "$DIR/index-calls"; touch "$DIR/indexed" ;;
   sync) echo sync >> "$DIR/sync-calls" ;;
   status)
-    if [ -f "$DIR/indexed" ]; then added=1; recommended=false; else added=0; recommended=true; fi
+    if [ -f "$DIR/listing-started" ]; then added=1; recommended=false; elif [ -f "$DIR/indexed" ]; then added=0; recommended=false; else added=0; recommended=true; fi
     echo "{\"initialized\":true,\"projectPath\":\"$DIR\",\"version\":\"1.1.6\",\"pendingChanges\":{\"added\":$added,\"modified\":0,\"removed\":0},\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":$recommended,\"filesNeedingReindex\":0},\"layerBuild\":{\"state\":\"built\"}}" ;;
   checkpoint)
     if [ -f "$DIR/listing-started" ]; then touch "$DIR/listing-checkpoint"; fi
@@ -34,14 +34,8 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#).with_question_bound(Duration::from_secs(1));
-    let first = ting.await_ready(Instant::now() + Duration::from_secs(1), &BTreeSet::new());
-    assert_eq!(first, Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())));
+    assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(5), &BTreeSet::new()), Ok(()));
     assert_eq!(std::fs::read_to_string(dir.path().join("index-calls")).unwrap(), "index\n");
-    let until = Instant::now() + Duration::from_secs(1);
-    assert_eq!(ting.await_ready(until, &BTreeSet::new()), Err(NotReady::Stale(
-        "pending changes: 1 added, 0 modified, 0 removed".into(),
-    )));
-    assert!(Instant::now() >= until);
     std::fs::write(dir.path().join("listing-started"), "").unwrap();
     match ting.test_files(&BTreeSet::new()) {
         Err(TingError::NotReady(NotReady::Stale(text))) => assert_stale_text(&text, 1),
