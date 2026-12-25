@@ -4,7 +4,7 @@ use cjin_cases::prune_not_done;
 use cjin_procedure::{PruneContext, Runners};
 use cjin_repo::{FileStates, Files, LiveSet, Repository};
 use cjin_report::Report;
-use cjin_store::{Faults, Finding, History, Invocation, Live, PendingTests, Prune, Pruned};
+use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, Live, PendingTests, Prune, Pruned};
 use std::{cell::RefCell, path::Path};
 
 struct Repo(Result<Option<LiveSet>, String>);
@@ -41,6 +41,9 @@ impl History for Recorder {
     fn findings(&self) -> Result<Vec<(String, String)>, String> { unreachable!() }
     fn prune_all(&self, _: &Prune) -> Result<Pruned, String> { unreachable!() }
     fn prune_after_stop(&self, _: &Prune) -> Result<(), String> { unreachable!() }
+    fn start_call(&self, _: &CallStart) -> Result<(), String> { unreachable!() }
+    fn close_call(&self, _: Option<&Holder>) -> Result<(), String> { unreachable!() }
+    fn hold_answered(&self, _: &[String], _: &[String], _: &[(String, String)]) -> Result<(), String> { unreachable!() }
 }
 
 #[test]

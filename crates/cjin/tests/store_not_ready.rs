@@ -6,6 +6,13 @@ use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::{Command, Ou
 
 const FAULT: &str = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
 const NOT_KEPT: &str = "finding: store not ready, results not kept: save_runs: database error: backend error: no such table: observations";
+const UNCLOSED: &str = "finding: call not closed: store unusable for this call: save_runs: database error: backend error: no such table: observations";
+
+fn assert_close_before_not_kept(stdout: &str, unclosed: &str, not_kept: &str) {
+    let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
+    let positions = (findings.iter().position(|line| *line == unclosed), findings.iter().position(|line| *line == not_kept));
+    assert!(matches!(positions, (Some(close), Some(not_kept)) if close < not_kept), "{stdout}");
+}
 
 struct Fixture {
     repo: tempfile::TempDir,
@@ -160,6 +167,7 @@ fn failed_save_stops_later_launches_and_keeps_no_receipt() {
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
     let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
     assert_eq!(findings.last(), Some(&NOT_KEPT), "{stdout}");
+    assert_close_before_not_kept(&stdout, UNCLOSED, NOT_KEPT);
     assert_eq!(stdout.lines().last(), Some(FAULT), "{stdout}");
     let conn = rusqlite::Connection::open(&f.store).unwrap();
     for table in ["receipts", "invocations"] {
@@ -179,7 +187,9 @@ fn failed_invocation_save_after_results_were_saved_is_not_silent() {
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
     assert!(stdout.lines().any(|line| line.contains("ran pass") && line.contains("z/test_a.py::test_a")), "{stdout}");
     let not_kept = "finding: store not ready, results not kept: save_invocation: database error: backend error: no such table: invocations";
+    let unclosed = "finding: call not closed: store unusable for this call: save_invocation: database error: backend error: no such table: invocations";
     assert_eq!(stdout.lines().filter(|line| line.starts_with("finding: ")).last(), Some(not_kept), "{stdout}");
+    assert_close_before_not_kept(&stdout, unclosed, not_kept);
     assert!(stdout.lines().take_while(|line| *line != not_kept).any(|line| {
         line.starts_with("finding: zone:z zut holds; receipt ") && line.ends_with(" written (1 tests).")
     }), "{stdout}");
@@ -217,6 +227,7 @@ fn failed_save_after_bound_says_finished_work_is_not_kept() {
     assert!(stdout.lines().any(|line| line.starts_with("finding: py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after ") && line.ends_with(". What finished is not kept.")), "{stdout}");
     let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
     assert_eq!(findings.last(), Some(&NOT_KEPT), "{stdout}");
+    assert_close_before_not_kept(&stdout, UNCLOSED, NOT_KEPT);
     assert_eq!(stdout.lines().last(), Some(FAULT), "{stdout}");
     assert!(!stdout.lines().chain(stderr.lines()).any(|line| line.contains("is saved")), "stdout={stdout}\nstderr={stderr}");
 }
