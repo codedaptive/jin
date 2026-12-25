@@ -111,6 +111,9 @@ mod members_tests;
 mod moved_since;
 #[cfg(test)]
 mod moved_since_tests;
+mod name_messages;
+#[cfg(test)]
+mod name_messages_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
