@@ -4,9 +4,9 @@
 fn error_told() {
     let stopped = cjin_runner::told_to_stop("pytest");
     let unsaved = format!("4:{stopped}\nstore not ready, results not kept: r\ntool fault: store-not-ready; slower path: p");
-    let saved = "cjin was told to stop: it ended 1 run and launched nothing more. What finished is saved.";
-    let unkept = "cjin was told to stop: it ended 1 run and launched nothing more. What finished is not kept.";
-    let none = "cjin was told to stop: it ended 0 runs and launched nothing more.";
+    let saved = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.";
+    let unkept = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
+    let none = "Jin was told to stop; it ended 0 runs and launched nothing more.";
     let told: &dyn Fn(usize) -> Option<String> =
         &|ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
     let silent: &dyn Fn(usize) -> Option<String> = &|_| None;

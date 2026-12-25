@@ -4,7 +4,7 @@ use cjin_report::Report;
 
 #[test]
 fn a_told_exit_5_ends_on_its_last_finding() {
-    let told = "cjin was told to stop: it ended 1 run and launched nothing more. Repeat the same command.";
+    let told = "Jin was told to stop; it ended 1 run and launched nothing more. Repeat the same command.";
     let core = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
     for (row, exit, stop_line, findings, stop_after) in [
         ("exit 5, no stop line", 5, None, vec!["x"], Some(told)),

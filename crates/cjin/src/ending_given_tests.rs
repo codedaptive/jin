@@ -12,6 +12,7 @@ fn core_s_told_line_is_given_whatever_the_stop_kind_and_a_bound_line_never_is() 
         ("core's told line in findings under a real stop", Some(StopKind::NotProven), Some("not proven: py:t"), Some(told), true),
         ("only a bound line in the stop line", Some(StopKind::Bound), Some(bound), None, false),
         ("only a bound line in findings", Some(StopKind::Bound), None, Some(bound), false),
+        ("cli's told line in findings", Some(StopKind::Told), None, Some("Jin was told to stop; it ended 1 run and launched nothing more."), true),
         ("only a run's own told line", Some(StopKind::Told), None, Some(ran.as_str()), false),
         ("none", None, None, None, false),
     ] {

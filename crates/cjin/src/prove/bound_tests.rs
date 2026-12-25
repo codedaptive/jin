@@ -101,11 +101,11 @@ fn close() {
             assert_eq!(report.findings, stop_text.then(|| cjin_runner::told_to_stop("git rev-parse")).into_iter().collect::<Vec<_>>());
         }
         let lines = report.findings.join("\n");
-        assert!(!lines.contains("cjin was told to stop:"), "{lines}");
+        assert!(!lines.contains("Jin was told to stop; it ended"), "{lines}");
         assert_eq!(report.stop_line.is_some(), stop_token.is_some(), "{:?}", report.stop_line);
         if let Some(token) = stop_token {
             let told = report.stop_line.as_deref().unwrap_or_default();
-            assert!(told.starts_with("cjin was told to stop: ") && told.contains(token), "{told}");
+            assert!(told.starts_with("Jin was told to stop; it ended ") && told.contains(token), "{told}");
         }
         if total_unknown {
             assert!(lines.contains("how many tests are left to run is not yet known; repeat: cjin prove --level zut --within 1s"), "{lines}");
@@ -115,7 +115,7 @@ fn close() {
     }
     let core = "Jin was told to stop; 1 run ended. Run the same command again to do the work. ccting status was told to stop";
     let repeat = "how many tests are left to run is not yet known; repeat: cjin prove --level zut --within 1s";
-    let told = "cjin was told to stop: it ended 1 run and launched nothing more.";
+    let told = "Jin was told to stop; it ended 1 run and launched nothing more.";
     for (stop_line, line_after, expected) in [
         (None, told, vec![repeat]),
         (Some(core), core, vec![repeat]),
@@ -135,7 +135,7 @@ fn close() {
     }
     for (faults, stop_line, initial, expected, text) in [
         (vec![ToolFault::test_file_missing()], None, 5, 4, vec![
-            "finding: cjin was told to stop: it ended 1 run and launched nothing more.",
+            "finding: Jin was told to stop; it ended 1 run and launched nothing more.",
             "0 tests: 0 answered, 0 ran, 0 remaining. exit 4",
             "tool fault: test-file-missing; slower path: The same command: the next listing drops a deleted file; if it repeats, report it",
         ]),
@@ -147,7 +147,7 @@ fn close() {
         ]),
         (vec![], None, 5, 5, vec![
             "0 tests: 0 answered, 0 ran, 0 remaining. exit 5",
-            "cjin was told to stop: it ended 1 run and launched nothing more.",
+            "Jin was told to stop; it ended 1 run and launched nothing more.",
         ]),
     ] {
         let mut report = Report {
@@ -161,7 +161,7 @@ fn close() {
     let ran = cjin_runner::told_to_stop("py:z/test_b.py::test_b");
     for (row, finding, expected) in [
         ("core's call line in findings", unkept, vec![unkept]),
-        ("only a run's own told line", ran.as_str(), vec![ran.as_str(), "cjin was told to stop: it ended 1 run and launched nothing more."]),
+        ("only a run's own told line", ran.as_str(), vec![ran.as_str(), "Jin was told to stop; it ended 1 run and launched nothing more."]),
     ] {
         let mut report = Report {
             exit: 4, stop_kind: Some(StopKind::Told), stop_kept: Some(false), findings: vec![finding.to_owned()],

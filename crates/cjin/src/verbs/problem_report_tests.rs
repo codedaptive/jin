@@ -83,8 +83,8 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
     let fault = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
     let stopped = cjin_runner::told_to_stop("the save");
     for (error, stop_line) in [
-        (format!("4:{store}\n{fault}"), "cjin was told to stop: it ended 0 runs and launched nothing more."),
-        (format!("4:{store}\n{stopped}\n{fault}"), "cjin was told to stop: it ended 1 run and launched nothing more. What finished is not kept."),
+        (format!("4:{store}\n{fault}"), "Jin was told to stop; it ended 0 runs and launched nothing more."),
+        (format!("4:{store}\n{stopped}\n{fault}"), "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."),
     ] {
         for json in [false, true] {
             let row = format!("{error} json={json}");
@@ -210,9 +210,9 @@ fn a_read_only_refusal_from_core_exits_4_internal() {
 #[test]
 fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
     let core = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
-    let unkept = "cjin was told to stop: it ended 1 run and launched nothing more. What finished is not kept.";
+    let unkept = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
     let core_found = "finding: Jin was told to stop; 1 run ended. Run the same command again to do the work.";
-    let unkept_found = "finding: cjin was told to stop: it ended 1 run and launched nothing more. What finished is not kept.";
+    let unkept_found = "finding: Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
     let refused = "a write reached a store Jin opened read-only and the store refused it (save_inventory).";
     let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
     let internal_said = "cjin: tool fault: internal; slower path: the tests run by their own tool, without Jin";
@@ -248,13 +248,13 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
 
 #[test]
 fn json_refusal_does_not_repeat_a_told_finding() {
-    let told_line = "cjin was told to stop: it ended 0 runs and launched nothing more.";
+    let told_line = "Jin was told to stop; it ended 0 runs and launched nothing more.";
     let report = Report { findings: vec![told_line.to_owned()], ..Report::default() };
     let told = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
     let report = problem_report(report, "4:refused", true, true, &told, &|| None).unwrap();
     assert_eq!(report.exit, 4);
     assert_eq!(report.findings, [told_line]);
-    assert!(!report.refusal.as_deref().unwrap().lines().any(|line| line.starts_with("cjin was told to stop: ")));
+    assert!(!report.refusal.as_deref().unwrap().lines().any(|line| line.starts_with("Jin was told to stop; it ended")));
 }
 
 #[test]
@@ -395,27 +395,59 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
 }
 
 #[test]
+fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
+    let stopped = cjin_runner::told_to_stop("pytest");
+    for (row, failed, error, expected) in [
+        ("build stop", false, "1:cargo build failed: crates/a", ["Jin was told to stop; it ended 0 runs and launched nothing more.", "cargo build failed: crates/a"]),
+        ("failed run", true, stopped.as_str(), ["Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", stopped.as_str()]),
+    ] {
+        let mut report = Report::default();
+        if failed {
+            report.ran.push(Ran {
+                case: TestCase {
+                    id: "py:test_a.py::test_a".into(), runner: "py".into(),
+                    kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
+                },
+                outcome: "fail".into(), why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
+                why: vec![], duration_ms: 0,
+            });
+        }
+        let told = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
+        let report = problem_report(report, error, true, true, &told, &|| None).unwrap();
+        assert_eq!(report.exit, 1, "{row}");
+        assert_eq!(report.findings, expected, "{row}");
+    }
+}
+
+#[test]
 fn a_told_line_made_after_the_ending_says_whether_what_finished_is_kept() {
     let stopped = cjin_runner::told_to_stop("pytest");
+    let unsaved = format!("4:{stopped}\nstore not ready, results not kept: r\ntool fault: store-not-ready; slower path: p");
     let missing = "tool fault: test-file-missing; slower path: The same command: the next listing drops a deleted file; if it repeats, report it";
     let missing_said = format!("cjin: {missing}");
     let missing_said = missing_said.as_str();
     let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
     for (row, error, stop_kept, expected) in [
         ("ended 1, saved", stopped.as_str(), Some(true), vec![
-            "cjin was told to stop: it ended 1 run and launched nothing more. What finished is saved.", stopped.as_str(), missing_said,
+            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", stopped.as_str(), missing_said,
         ]),
         ("ended 1, no mark", stopped.as_str(), None, vec![
-            "cjin was told to stop: it ended 1 run and launched nothing more. What finished is not kept.", stopped.as_str(), missing_said,
+            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", stopped.as_str(), missing_said,
+        ]),
+        ("ended 1, save failed, no mark", unsaved.as_str(), None, vec![
+            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.",
+            stopped.as_str(), "store not ready, results not kept: r", "cjin: tool fault: store-not-ready; slower path: p",
         ]),
         ("ended 1, core did not keep it", stopped.as_str(), Some(false), vec![
-            "cjin was told to stop: it ended 1 run and launched nothing more. What finished is not kept.", stopped.as_str(), missing_said,
+            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.", stopped.as_str(), missing_said,
         ]),
         ("ended 0, no clause", "4:x", None, vec![
-            "cjin was told to stop: it ended 0 runs and launched nothing more.", "x", internal, missing_said,
+            "Jin was told to stop; it ended 0 runs and launched nothing more.", "x", internal, missing_said,
         ]),
     ] {
-        let report = Report { faults: vec![cjin_cases::ToolFault::test_file_missing()], stop_kept, ..Report::default() };
+        let faults = if error == unsaved { vec![] } else { vec![cjin_cases::ToolFault::test_file_missing()] };
+        let report = Report { faults, stop_kept, ..Report::default() };
         let told = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
         let Err(text) = problem_report(report, error, false, true, &told, &|| None) else { panic!("{row}: text gave a report") };
         assert_eq!(text.lines().collect::<Vec<_>>(), expected, "{row}");

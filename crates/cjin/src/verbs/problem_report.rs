@@ -16,7 +16,7 @@ pub(crate) fn problem_report(
     held: &dyn Fn() -> Option<String>,
 ) -> Result<Report, String> {
     let ended = ended_runs(&report.ran, error);
-    let stop = told_kept(told(ended), ended, report.stop_kept.unwrap_or(false));
+    let stop = told_kept(told(ended), ended, crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error)));
     let (exit, message) = error_exit(error, allow_finding, &report.faults);
     let (exit, message, earlier) = match (exit, report.refusal.take()) {
         (5, Some(fault)) => (4, error_exit(&fault, false, &[]).1, Some(message)),
@@ -24,7 +24,7 @@ pub(crate) fn problem_report(
     };
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
     if exit == 4 {
-        let stop = stop.filter(|_| !told_given(&report));
+        let stop = stop.filter(|_| !crate::ending_given::ending_given(&report));
         let message = if report.exit == 1 && !json { message } else { first_met_last(message, &report.faults) };
         if report.exit == 4 && !json {
             let (mut lines, stop) = lines_before_fault(&report, stop.as_deref(), &[earlier.as_deref().unwrap_or_default(), &message]);
@@ -40,27 +40,34 @@ pub(crate) fn problem_report(
         report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));
     } else {
         report.refusal = earlier;
-        if exit == 1 {
-            stop_findings(&mut report, message);
-        } else {
+        let call_exit = report.exit;
+        if call_exit != 1 {
             report.findings.push(message);
+            super::told_on_error::told_on_error(&mut report, call_exit, stop);
+        } else {
+            super::told_on_error::told_on_error(&mut report, call_exit, stop);
+            if exit == 1 {
+                stop_findings(&mut report, message);
+            } else {
+                report.findings.push(message);
+            }
         }
-        super::told_on_error::told_on_error(&mut report, exit, stop);
     }
     crate::named_fault::named_fault(&mut report);
     Ok(report)
 }
 
-fn told_given(report: &Report) -> bool {
-    crate::ending_given::ending_given(report)
-        || report.stop_line.iter().chain(&report.findings).any(|line| line.starts_with(crate::stop_line::TOLD_LINE))
+fn cli_told(line: &str) -> bool {
+    line.strip_prefix(ENDING_STARTS[0]).is_some_and(|rest| rest.starts_with(crate::stop_line::TOLD_BODY))
 }
 
 fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a str]) -> (Vec<String>, Option<String>) {
     let mut said: Vec<&str> = said.iter().flat_map(|text| text.lines()).collect();
-    let core_told = crate::ending_given::ending_given(report) || said.iter().any(|line| line.starts_with(ENDING_STARTS[0]));
+    let core_told = report.stop_line.iter().chain(&report.findings).map(String::as_str)
+        .chain(said.iter().copied())
+        .any(|line| line.starts_with(ENDING_STARTS[0]) && !cli_told(line));
     let mut unsaid = |line: &&'a str| {
-        let told_twice = core_told && line.starts_with(crate::stop_line::TOLD_LINE);
+        let told_twice = core_told && cli_told(line);
         let new = !told_twice && !said.contains(line);
         if new {
             said.push(line);

@@ -157,8 +157,12 @@ fn forget_told_to_stop_while_pruning_says_what_it_forgot_then_one_stop_line() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.lines().any(|line| line == "forgot 1 observation of p:tests/test_forget.py::test_error."), "{out:?}");
     let last = stdout.lines().rfind(|line| !line.trim().is_empty()).unwrap();
-    assert!(last.starts_with("cjin was told to stop: it ended "), "{out:?}");
-    assert_eq!(stdout.lines().filter(|line| line.contains("cjin was told to stop")).count(), 1, "{out:?}");
+    assert!(last.starts_with("Jin was told to stop; it ended "), "{out:?}");
+    let told_index = stdout.lines().position(|line| line.starts_with("Jin was told to stop; ")).unwrap();
+    let run_index = stdout.lines().position(|line| line.contains("because Jin was told to stop")
+        && !line.starts_with("Jin was told to stop; "));
+    assert!(matches!(run_index, Some(index) if index < told_index), "{out:?}");
+    assert_eq!(stdout.lines().filter(|line| line.starts_with("Jin was told to stop; ")).count(), 1, "{out:?}");
     assert!(fixture.store(&id).observations_of(&[test.to_string()]).unwrap().is_empty());
 
     let repeat = forget(&fixture, repo.path(), test);

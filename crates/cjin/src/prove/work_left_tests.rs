@@ -42,7 +42,7 @@ fn deadline_after_launch() {
     }
     let cause = "Listing b was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
     let repeat = "2 tests are left to run; repeat: cjin prove --level zut";
-    let saved = "cjin was told to stop: it ended 2 runs and launched nothing more. What finished is saved.";
+    let saved = "Jin was told to stop; it ended 2 runs and launched nothing more. What finished is saved.";
     let bound_line = "the bound passed; tests left: py:z/test_b.py::test_b (1).";
     let bound_saved = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved.";
     let mut failures = Vec::new();

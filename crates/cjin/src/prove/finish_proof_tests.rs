@@ -15,7 +15,7 @@ const CORE: &str = "Jin was told to stop; 1 run ended. Run the same command agai
 fn finish_proof() {
     let temp = tempfile::tempdir().unwrap();
     let args = ProveArgs { plan: true, ..Default::default() };
-    let told = "cjin was told to stop: it ended 1 run and launched nothing more. What finished is saved.";
+    let told = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.";
     for (case, build_stop, exit, findings, stop_line) in [
         ("a build failure stop", true, 1, vec![told], None),
         ("no stop", false, 5, vec![], Some(told)),
@@ -90,7 +90,7 @@ fn the_ending_says_whether_what_finished_is_kept_once_something_launched() {
         ("a store cause", Some(CORE), None, Some(busy), RUNNING, 1, false, Some(unkept_line), Some(false), vec![busy]),
         ("nothing launched", Some(CORE), None, None, RUNNING, 0, true, Some(CORE), None, vec![]),
         ("cli's told line, saved", None, None, None, STOPPED, 1, true,
-            Some("cjin was told to stop: it ended 1 run and launched nothing more. What finished is saved."), Some(true), vec![]),
+            Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved."), Some(true), vec![]),
     ] {
         let bound = Bound::new(None, Instant::now()).with_stop(signal);
         let db = Memory::default();

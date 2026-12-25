@@ -208,7 +208,7 @@ fn stopped_prove_reports_failed_close_before_stop() {
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
     let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
     let close = findings.iter().position(|line| *line == UNCLOSED).unwrap_or_else(|| panic!("stdout={stdout}\nstderr={stderr}"));
-    let stop = findings.iter().position(|line| line.starts_with("finding: cjin was told to stop: it ended "))
+    let stop = findings.iter().position(|line| line.starts_with("finding: Jin was told to stop; it ended "))
         .unwrap_or_else(|| panic!("stdout={stdout}\nstderr={stderr}"));
     assert!(close < stop, "stdout={stdout}\nstderr={stderr}");
     if let Some(not_kept) = findings.iter().position(|line| *line == NOT_KEPT) {
