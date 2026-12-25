@@ -20,5 +20,6 @@ fn listing_stops_are_named_once_before_a_told_stop() {
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b", "py:c"]);
     assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:b: 1:b does not compile").count(), 1);
     assert_eq!(report.findings.iter().filter(|line| line.starts_with("py:a:")).count(), 0);
-    assert_eq!(report.findings.iter().filter(|line| line.starts_with("py:c:")).count(), 0);
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:c: c listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.").count(), 1);
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("py:c:")).count(), 1);
 }

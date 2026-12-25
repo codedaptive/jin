@@ -94,6 +94,12 @@ impl Run<'_> {
         let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _)| source)).cloned().collect();
         let gone = refused.fatal;
         name_messages(refused.messages, &named_by_stop, &mut report.findings);
+        if let (Some(_), Some((root, stop))) = (&gone, &stopped) {
+            let line = format!("{root}: {stop}");
+            if !report.findings.contains(&line) {
+                report.findings.push(line);
+            }
+        }
         self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
