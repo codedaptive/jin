@@ -32,6 +32,7 @@ mod live_ids;
 mod newest;
 mod newest_receipt;
 mod observations_where;
+mod open_as;
 mod prune;
 mod prune_all;
 mod prune_listings;
@@ -59,6 +60,7 @@ mod unsettled;
 mod version;
 mod deadline;
 mod with_deadline;
+mod with_first_commit;
 mod with_set_aside;
 #[cfg(test)]
 mod with_set_aside_tests;
