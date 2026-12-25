@@ -1,6 +1,9 @@
+mod all_left_out;
 mod declaration;
 mod from_error;
 mod is_left_out;
+mod not_asked_past_deadline;
+mod not_left_out;
 mod not_ready;
 mod not_yet_why;
 mod passage;
@@ -12,8 +15,11 @@ mod note;
 mod ting;
 mod ting_error;
 
+pub use all_left_out::all_left_out;
 pub use declaration::Declaration;
 pub use is_left_out::is_left_out;
+pub use not_asked_past_deadline::NOT_ASKED_PAST_DEADLINE;
+pub use not_left_out::not_left_out;
 pub use not_ready::NotReady;
 pub use not_yet_why::NotYetWhy;
 pub use passage::Passage;
@@ -26,9 +32,13 @@ pub use ting::Ting;
 pub use ting_error::TingError;
 
 #[cfg(test)]
+mod all_left_out_tests;
+#[cfg(test)]
 mod from_error_tests;
 #[cfg(test)]
 mod is_left_out_tests;
+#[cfg(test)]
+mod not_left_out_tests;
 #[cfg(test)]
 mod not_ready_tests;
 #[cfg(test)]

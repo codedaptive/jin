@@ -1,16 +1,25 @@
+mod after_stale;
+mod ask_until;
+mod asks_again;
 mod behind_names;
+mod build_note;
+mod calls_for_catch_up;
 mod catch_up;
 mod catch_up_asked;
 mod catch_up_by;
 mod catch_up_by_slot;
+mod catch_up_error;
 mod checkpoint;
 mod cli_ting;
+mod cut_answer;
+mod cut_or;
 mod cut_short;
 mod drop;
 mod effective_bound;
 mod ensure_index;
 mod ensure_sync;
 mod fill_slot;
+mod from_catch_up_error;
 mod from_env;
 mod grep_batch;
 mod grep_cut;
@@ -20,9 +29,14 @@ mod idle_clock;
 mod idle_pause;
 mod in_flight;
 mod incomplete_index;
+mod index_of_top;
+mod index_once;
+mod is_top;
 mod kept_on_silent;
 mod later;
 mod list_tests;
+mod lower_call_end;
+mod may_catch_up;
 mod must_end;
 mod named;
 mod new;
@@ -41,110 +55,83 @@ mod pending_stale;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
+mod reindex;
+mod reindex_when_fresh;
 mod required_fields;
 mod round_up_secs;
 mod run;
 mod split_capped;
 mod split_grep;
+mod stale_count;
+mod stale_left_out;
+mod stale_listing;
 mod start_verb;
 mod status;
 mod status_gap;
-mod status_work;
 mod status_in_flight;
 mod status_keys;
 mod status_read;
+mod status_work;
 mod stop_sync;
+mod timed_out;
 mod told_to_stop;
 mod too_old;
 mod unknown_form;
 mod wait_for_call;
 mod wait_ready;
 mod watch_sync;
+mod within;
+mod within_cut;
+mod without_stale;
 mod work_shown;
+mod worktree_mismatch;
 
-#[cfg(test)]
-mod behind_names_tests;
-
-#[cfg(test)]
-mod cut_short_tests;
-
-#[cfg(test)]
-mod effective_bound_tests;
-
-#[cfg(test)]
-mod ensure_index_tests;
-
-#[cfg(test)]
-mod ensure_sync_tests;
-
-#[cfg(test)]
-mod fill_slot_tests;
-
-#[cfg(test)]
-mod idle_pause_tests;
-
-#[cfg(test)]
-mod incomplete_index_tests;
-
-#[cfg(test)]
-mod kept_on_silent_tests;
-
-#[cfg(test)]
-mod new_tests;
-
-#[cfg(test)]
-mod not_read_in_time_tests;
-
-#[cfg(test)]
-mod nothing_indexed_tests;
-
-#[cfg(test)]
-mod old_version_tests;
-
-#[cfg(test)]
-mod parse_not_yet_tests;
-
-#[cfg(test)]
-mod parse_reach_tests;
-
-#[cfg(test)]
-mod parse_status_tests;
-
-#[cfg(test)]
-mod parse_tests_tests;
-
-#[cfg(test)]
-mod path_globs_tests;
-
-#[cfg(test)]
-mod pending_stale_tests;
-
-#[cfg(test)]
-mod preview_tests;
-
-#[cfg(test)]
-mod required_fields_tests;
-
-#[cfg(test)]
-mod round_up_secs_tests;
-
-#[cfg(test)]
-mod start_verb_tests;
-
-#[cfg(test)]
-mod status_in_flight_tests;
-
-#[cfg(test)]
-mod status_keys_tests;
-
-#[cfg(test)]
-mod told_to_stop_tests;
-
-#[cfg(test)]
-mod too_old_tests;
-
-#[cfg(test)]
-mod unknown_form_tests;
+#[cfg(test)] mod ask_until_tests;
+#[cfg(test)] mod asks_again_tests;
+#[cfg(test)] mod behind_names_tests;
+#[cfg(test)] mod build_note_tests;
+#[cfg(test)] mod calls_for_catch_up_tests;
+#[cfg(test)] mod cut_answer_tests;
+#[cfg(test)] mod cut_or_tests;
+#[cfg(test)] mod cut_short_tests;
+#[cfg(test)] mod effective_bound_tests;
+#[cfg(test)] mod ensure_index_tests;
+#[cfg(test)] mod ensure_sync_tests;
+#[cfg(test)] mod fill_slot_tests;
+#[cfg(test)] mod from_catch_up_error_tests;
+#[cfg(test)] mod idle_pause_tests;
+#[cfg(test)] mod incomplete_index_tests;
+#[cfg(test)] mod index_of_top_tests;
+#[cfg(test)] mod kept_on_silent_tests;
+#[cfg(test)] mod lower_call_end_tests;
+#[cfg(test)] mod new_tests;
+#[cfg(test)] mod not_read_in_time_tests;
+#[cfg(test)] mod nothing_indexed_tests;
+#[cfg(test)] mod old_version_tests;
+#[cfg(test)] mod parse_not_yet_tests;
+#[cfg(test)] mod parse_query_tests;
+#[cfg(test)] mod parse_reach_tests;
+#[cfg(test)] mod parse_status_tests;
+#[cfg(test)] mod parse_tests_tests;
+#[cfg(test)] mod path_globs_tests;
+#[cfg(test)] mod pending_stale_tests;
+#[cfg(test)] mod preview_tests;
+#[cfg(test)] mod reindex_tests;
+#[cfg(test)] mod required_fields_tests;
+#[cfg(test)] mod round_up_secs_tests;
+#[cfg(test)] mod stale_count_tests;
+#[cfg(test)] mod stale_listing_tests;
+#[cfg(test)] mod start_verb_tests;
+#[cfg(test)] mod status_in_flight_tests;
+#[cfg(test)] mod status_keys_tests;
+#[cfg(test)] mod timed_out_tests;
+#[cfg(test)] mod told_to_stop_tests;
+#[cfg(test)] mod too_old_tests;
+#[cfg(test)] mod unknown_form_tests;
+#[cfg(test)] mod within_cut_tests;
+#[cfg(test)] mod within_tests;
+#[cfg(test)] mod without_stale_tests;
+#[cfg(test)] mod worktree_mismatch_tests;
 
 pub use catch_up::CATCH_UP;
 pub use cli_ting::CliTing;

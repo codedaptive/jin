@@ -1,5 +1,6 @@
 use crate::{cut_short::cut_short, grep_cut::GrepCut, grep_query::GrepQuery, CliTing};
-use cjin_ting::{Declaration, TingError};
+use cjin_ting::{Declaration, NotReady, TingError};
+use std::collections::{BTreeMap, BTreeSet};
 
 const NAMES_AT_ONCE: usize = 100;
 
@@ -11,26 +12,38 @@ pub(crate) fn escape(name: &str) -> String {
 
 impl CliTing {
     pub(crate) fn grep_names(&self, names: &[String], under: &str, before: &str, declares: bool, until: Option<std::time::Instant>)
-        -> Result<std::collections::BTreeMap<String, Vec<Declaration>>, TingError> {
-        let mut out: std::collections::BTreeMap<String, Vec<Declaration>> = names.iter().map(|n| (n.clone(), Vec::new())).collect();
+        -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
+        let mut out: BTreeMap<String, Vec<Declaration>> = names.iter().map(|n| (n.clone(), Vec::new())).collect();
         let query = GrepQuery { under, before, declares, until };
         let mut cut = GrepCut::default();
         let mut todo = batches(names);
+        let mut unrun = BTreeSet::new();
         while let Some(batch) = todo.pop() {
             self.grep_batch(&query, &batch, &mut todo, &mut out, &mut cut)?;
             if cut.partial {
+                unrun.extend(batch.into_iter().chain(std::mem::take(&mut todo).into_iter().flatten()));
                 break;
             }
         }
-        if !cut.failed.is_empty() {
-            return Err(TingError::NotReady(cut_short(&cut.failed, declares, names, cut.partial)));
-        }
-        for list in out.values_mut() {
-            list.sort_by(|a, b| (&a.path, &a.qualified).cmp(&(&b.path, &b.qualified)));
-            list.dedup();
-        }
-        Ok(out)
+        Ok(out.into_iter().map(|(name, found)| {
+            let answer = placed(&name, found, &cut, &unrun, declares);
+            (name, answer)
+        }).collect())
     }
+}
+
+fn placed(name: &str, mut found: Vec<Declaration>, cut: &GrepCut, unrun: &BTreeSet<String>, declares: bool)
+    -> Result<Vec<Declaration>, NotReady> {
+    let names = [name.to_string()];
+    if let Some(leaves) = cut.failed.get(name) {
+        return Err(cut_short(leaves, declares, &names, cut.partial));
+    }
+    if unrun.contains(name) {
+        return Err(cut_short(&BTreeSet::new(), declares, &names, true));
+    }
+    found.sort_by(|a, b| (&a.path, &a.qualified).cmp(&(&b.path, &b.qualified)));
+    found.dedup();
+    Ok(found)
 }
 
 fn batches(names: &[String]) -> Vec<Vec<String>> {

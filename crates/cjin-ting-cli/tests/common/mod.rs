@@ -112,6 +112,21 @@ impl Drop for Holder {
     }
 }
 
+pub fn status_for_top(text: &str, top: &Path) -> String {
+    let mut answer: serde_json::Value = serde_json::from_str(text).unwrap();
+    if answer["initialized"] == true {
+        answer["projectPath"] = serde_json::json!(top);
+    }
+    if !answer["indexBuild"].is_null() {
+        answer["root"] = serde_json::json!(top);
+    }
+    answer.to_string()
+}
+
+pub fn ready_status(top: &Path) -> String {
+    format!(r#"{{"initialized":true,"projectPath":{},"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"built"}}}}"#, serde_json::to_string(top).unwrap())
+}
+
 pub fn stop_once_written(pid_file: PathBuf) -> std::thread::JoinHandle<String> {
     std::thread::spawn(move || {
         let end = Instant::now() + Duration::from_secs(20);

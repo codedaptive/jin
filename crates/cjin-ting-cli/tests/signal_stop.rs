@@ -13,11 +13,12 @@ use std::time::{Duration, Instant};
 fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
     let sync_dir = tempfile::tempdir().unwrap();
     let sync_script = sync_dir.path().join("ccting");
+    std::fs::write(sync_dir.path().join("ready.json"), common::ready_status(sync_dir.path())).unwrap();
     std::fs::write(&sync_script, format!(
-        "#!/bin/sh\nDIR={:?}\nif [ \"$1\" = sync ]; then\n    echo $$ > \"$DIR/syncpid\"\n    mkdir \"$DIR/sync-lock\" 2>/dev/null || exit 0\n    exec sleep 30\nfi\n[ \"$1 $2\" = \"checkpoint --json\" ] || exit 9\nif [ -d \"$DIR/sync-lock\" ]; then\n    echo '{{\"pending\":0,\"fresh\":true}}'\n    exit 0\nfi\necho '{{\"pending\":1,\"fresh\":false}}'\nexit 3\n", sync_dir.path()
+        "#!/bin/sh\nDIR={:?}\nif [ \"$1\" = status ]; then cat \"$DIR/ready.json\"; exit 0; fi\nif [ \"$1\" = sync ]; then\n    echo $$ > \"$DIR/syncpid\"\n    mkdir \"$DIR/sync-lock\" 2>/dev/null || exit 0\n    exec sleep 30\nfi\n[ \"$1 $2\" = \"checkpoint --json\" ] || exit 9\nif [ -d \"$DIR/sync-lock\" ]; then\n    echo '{{\"pending\":0,\"fresh\":true}}'\n    exit 0\nfi\necho '{{\"pending\":1,\"fresh\":false}}'\nexit 3\n", sync_dir.path()
     )).unwrap();
     std::fs::set_permissions(&sync_script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    CliTing::new(&sync_script, sync_dir.path()).with_catch_up(Duration::from_secs(20)).check_fresh(&BTreeSet::new()).unwrap();
+    CliTing::new(&sync_script, sync_dir.path()).with_catch_up(Duration::from_secs(20)).check_fresh(Instant::now() + Duration::from_secs(300), &BTreeSet::new()).unwrap();
     let sync_pid = std::fs::read_to_string(sync_dir.path().join("syncpid")).unwrap().trim().to_string();
     assert!(alive(&sync_pid), "the background sync was not running before the stop");
 
@@ -45,7 +46,6 @@ fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
     let error = answer.expect_err("a stopped call must not return its printed JSON");
     assert!(!matches!(error, TingError::NotReady(_)), "{error}");
     assert!(error.to_string().contains("because Jin was told to stop"), "{error}");
-    assert!(!error.to_string().contains("was stopped at the bound"), "{error}");
     let pid = std::fs::read_to_string(&pid_file).unwrap();
     assert!(gone(pid.trim()), "process {} outlived the stopped call", pid.trim());
     assert!(gone(&sync_pid), "the background sync outlived the stop");
@@ -55,5 +55,4 @@ fn stop_ends_the_in_flight_call_and_the_background_sync_and_prevents_another() {
     assert!(!matches!(error, TingError::NotFound), "{error}");
     assert!(!matches!(error, TingError::NotReady(_)), "{error}");
     assert!(error.to_string().contains("because Jin was told to stop"), "{error}");
-    assert!(!error.to_string().contains("was stopped at the bound"), "{error}");
 }

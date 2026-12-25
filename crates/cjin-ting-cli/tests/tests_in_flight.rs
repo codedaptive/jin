@@ -24,12 +24,12 @@ case "$1" in
     else echo '{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}'; fi ;;
   status)
     if [ -f "$DIR/synced" ]; then
-      echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}'
-    else echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":1,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}'; fi ;;
+      echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}'
+    else echo '{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{"added":1,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}'; fi ;;
   *) exit 9 ;;
 esac
 "#).with_question_bound(Duration::from_secs(2));
-    let result = ting.test_files();
+    let result = ting.test_files(&std::collections::BTreeSet::new());
     let count = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default().lines().count();
     assert_eq!(
         (result, count("sync-calls"), count("index-calls")),
@@ -68,6 +68,7 @@ fn incomplete_tests_are_asked_again_while_work_is_in_flight() {
     let mut failures = Vec::new();
     for (name, status, exit, retry) in cases {
         let dir = tempfile::tempdir().unwrap();
+        let status = common::status_for_top(status, dir.path());
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
@@ -83,7 +84,7 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#));
-        let actual = ting.test_files();
+        let actual = ting.test_files(&std::collections::BTreeSet::new());
         let (expected, calls) = if retry {
             (Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }]), 2)
         } else {
@@ -110,6 +111,7 @@ fn incomplete_tests_when_a_re_ask_runs_out() {
     let mut failures = Vec::new();
     for (name, status, exit, expected) in cases {
         let dir = tempfile::tempdir().unwrap();
+        let status = common::status_for_top(status, dir.path());
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
@@ -122,7 +124,7 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#)).with_question_bound(Duration::from_secs(10));
-        let actual = ting.test_files();
+        let actual = ting.test_files(&std::collections::BTreeSet::new());
         let count = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
         if actual != expected || count != 2 {
             failures.push(format!("{name}: expected {expected:?}, calls 2; got {actual:?}, calls {count}"));
@@ -142,6 +144,8 @@ fn incomplete_tests_stay_incomplete_when_nothing_is_in_flight() {
     let mut failures = Vec::new();
     for (name, status, tests_calls, sync_calls, bound) in cases {
         let dir = tempfile::tempdir().unwrap();
+        let status = common::status_for_top(status, dir.path());
+        let full = common::status_for_top(full, dir.path());
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
@@ -159,7 +163,7 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#)).with_question_bound(Duration::from_secs(bound));
-        let actual = ting.test_files();
+        let actual = ting.test_files(&std::collections::BTreeSet::new());
         let expected = Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into())));
         let asked = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
         let synced = std::fs::read_to_string(dir.path().join("sync-calls")).unwrap_or_default().lines().count();
@@ -178,13 +182,17 @@ fn incomplete_tests_after_catch_up_follow_later_status() {
     let full = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#;
     let pending = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":3,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#;
     let cases = [
-        ("idle before work completes", "none", Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }])),
-        ("idle after work shown", "running", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into())))),
-        ("idle after queued without place", "queued", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into())))),
+        ("idle before work completes", "none", Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }]), Some(3)),
+        ("idle after work shown", "running", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), Some(3)),
+        ("idle after queued without place", "queued", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), Some(3)),
+        ("failed layer after sync", "failed-layer", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), None),
+        ("failed index after sync", "failed-index", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), None),
     ];
     let mut failures = Vec::new();
-    for (name, show_work, expected) in cases {
+    for (name, show_work, expected, expected_count) in cases {
         let dir = tempfile::tempdir().unwrap();
+        let full = common::status_for_top(full, dir.path());
+        let pending = common::status_for_top(pending, dir.path());
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
@@ -201,9 +209,11 @@ case "$1" in
     if [ ! -f "$DIR/synced" ]; then echo '{pending}'
     else
       echo x >> "$DIR/status-after-sync"
+      if [ "{show_work}" = failed-layer ]; then echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"failed"}}}}'; exit 0; fi
+      if [ "{show_work}" = failed-index ]; then echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"built"}}}}'; exit 0; fi
       if [ "$(wc -l < "$DIR/status-after-sync")" -eq 1 ]; then
-        if [ "{show_work}" = running ]; then echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"running"}}}}'; exit 0; fi
-        if [ "{show_work}" = queued ]; then echo '{{"indexBuild":"queued","root":"/work"}}'; exit 75; fi
+        if [ "{show_work}" = running ]; then echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"running"}}}}'; exit 0; fi
+        if [ "{show_work}" = queued ]; then printf '{{"indexBuild":"queued","root":"%s"}}\n' "$DIR"; exit 75; fi
       fi
       echo '{full}'
     fi ;;
@@ -214,11 +224,11 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#));
-        let actual = ting.test_files();
+        let actual = ting.test_files(&std::collections::BTreeSet::new());
         let asked = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
         let synced = std::fs::read_to_string(dir.path().join("sync-calls")).unwrap_or_default().lines().count();
-        if actual != expected || asked != 3 || synced != 1 {
-            failures.push(format!("{name}: expected {expected:?}, 3 tests calls, 1 sync call; got {actual:?}, {asked} tests calls, {synced} sync calls"));
+        if actual != expected || !expected_count.map_or(asked > 2, |count| asked == count) || synced != 1 {
+            failures.push(format!("{name}: expected {expected:?}, tests calls {expected_count:?} (None means > 2), 1 sync call; got {actual:?}, {asked} tests calls, {synced} sync calls"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

@@ -9,8 +9,9 @@ use std::time::Duration;
 pub enum Expected {
     Mentions(&'static [&'static str]),
     Declarations(&'static [&'static str]),
-    CutShort(&'static str, &'static [&'static str]),
+    Placed(&'static [&'static str], &'static [(&'static str, Result<&'static [&'static str], &'static str>)]),
     Silent,
+    NothingIndexed(&'static str),
 }
 
 pub struct Case {
@@ -27,7 +28,7 @@ pub fn run_cases(cases: impl IntoIterator<Item = Case>, bound: Duration) {
         let result = std::panic::catch_unwind(|| {
             let temp = tempfile::tempdir().unwrap();
             let names: Vec<String> = match case.expected {
-                Expected::CutShort(_, names) => names.iter().map(|name| name.to_string()).collect(),
+                Expected::Placed(names, _) => names.iter().map(|name| name.to_string()).collect(),
                 _ => vec!["overlay".to_string()],
             };
             let (repo, program) = setup(
@@ -37,19 +38,26 @@ pub fn run_cases(cases: impl IntoIterator<Item = Case>, bound: Duration) {
             let end = std::time::Instant::now() + Duration::from_secs(3600);
             match case.expected {
                 Expected::Mentions(paths) => {
-                    let expected = BTreeMap::from([("overlay".to_string(), paths.iter().map(|p| p.to_string()).collect())]);
+                    let expected = BTreeMap::from([("overlay".to_string(), Ok(paths.iter().map(|p| p.to_string()).collect()))]);
                     assert_eq!(ting.mentioned_all(&names, case.under, end), Ok(expected));
                 }
                 Expected::Declarations(paths) => {
-                    let expected = BTreeMap::from([("overlay".to_string(), paths.iter().map(|p| Declaration {
+                    let expected = BTreeMap::from([("overlay".to_string(), Ok(paths.iter().map(|p| Declaration {
                         path: p.to_string(), qualified: "overlay".to_string(),
-                    }).collect())]);
+                    }).collect()))]);
                     assert_eq!(ting.declared_all(&names, case.under, end), Ok(expected));
                 }
-                Expected::CutShort(text, _) => {
-                    assert_eq!(ting.mentioned_all(&names, case.under, end), Err(TingError::NotReady(NotReady::CutShort(
-                        text.to_string(),
-                    ))), "{}", case.name);
+                Expected::Placed(_, entries) => {
+                    let expected: BTreeMap<_, _> = entries.iter().map(|(name, value)| {
+                        ((*name).to_string(), match value {
+                            Ok(paths) => Ok(paths.iter().map(|path| (*path).to_string()).collect::<Vec<_>>()),
+                            Err(text) => Err(NotReady::CutShort((*text).to_string())),
+                        })
+                    }).collect();
+                    assert_eq!(ting.mentioned_all(&names, case.under, end), Ok(expected), "{}", case.name);
+                }
+                Expected::NothingIndexed(folder) => {
+                    assert_eq!(ting.mentioned_all(&names, case.under, end), Err(TingError::NothingIndexedUnder(folder.to_string())), "{}", case.name);
                 }
                 Expected::Silent => {
                     assert_eq!(ting.mentioned_all(&names, case.under, end), Err(TingError::NotReady(NotReady::Silent(bound.as_secs()))));
@@ -79,7 +87,7 @@ pub fn setup(temp: &Path, tree: &[&str], body: &str, declarations: bool, multipl
     let (pattern, text) = if declarations {
         (r"\b(fn|func)\s+(overlay)\b", "fn overlay() {}")
     } else {
-        (r"\b(overlay)\b", "let overlay = 1;")
+        (r"\b(overlay)\b", "let overlay = underlay;")
     };
     let pattern_check = if multiple_names { "true".to_string() } else { format!("[ \"$3\" = '{pattern}' ]") };
     let script = format!(r##"#!/bin/sh

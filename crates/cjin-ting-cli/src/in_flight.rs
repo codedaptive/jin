@@ -6,6 +6,6 @@ impl CliTing {
         let Ok((exit, stdout, _)) = self.call(&["status", "--json", &self.top.to_string_lossy()], None, until) else {
             return StatusWork::Unread;
         };
-        status_in_flight(exit.success(), &stdout)
+        status_in_flight(exit.success(), &stdout, &self.top)
     }
 }

@@ -1,22 +1,35 @@
-use crate::{not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
-use cjin_ting::{NotReady, NotYetWhy};
+use crate::{calls_for_catch_up::calls_for_catch_up, index_of_top::index_of_top, not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, reindex::reindex, required_fields::required_fields, stale_count::stale_count, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form, without_stale::without_stale, worktree_mismatch::worktree_mismatch};
+use cjin_ting::NotReady;
 use serde_json::Value;
+use std::path::Path;
 
-pub(crate) const REINDEX_RECOMMENDED: &str = "reindex recommended";
-
-pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> (Result<(), NotReady>, StatusGap) {
+pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str, top: &Path) -> (Result<(), NotReady>, StatusGap, u64) {
     let mut gap = StatusGap::Read;
-    let answer = status_value(code, stdout, stderr, &mut gap).and_then(|status| readiness(&status, stdout, &mut gap));
-    (answer, gap)
+    let status = match status_value(code, stdout, stderr, top, &mut gap) {
+        Ok(status) => status,
+        Err(answer) => return (Err(answer), gap, u64::MAX),
+    };
+    let only_stale = readiness(&without_stale(&status), stdout, &mut StatusGap::Read).is_ok();
+    let answer = readiness(&status, stdout, &mut gap);
+    (answer, gap, if only_stale { stale_count(&status) } else { u64::MAX })
 }
 
-fn status_value(code: Option<i32>, stdout: &str, stderr: &str, gap: &mut StatusGap) -> Result<Value, NotReady> {
+fn status_value(code: Option<i32>, stdout: &str, stderr: &str, top: &Path, gap: &mut StatusGap) -> Result<Value, NotReady> {
     if let Some(version) = old_version(stdout) {
         return Err(NotReady::TooOld(version));
     }
-    if let Some((why, found)) = parse_not_yet(stdout).map_err(NotReady::Failed)? {
-        *gap = found;
-        return Err(NotReady::NotYet(why));
+    match parse_not_yet(stdout, top, "status") {
+        Ok(None) => {}
+        Ok(Some((why, found))) => {
+            *gap = found;
+            return Err(NotReady::NotYet(why));
+        }
+        Err(answer) => {
+            if matches!(answer, NotReady::Incomplete(_)) {
+                *gap = StatusGap::Unread;
+            }
+            return Err(answer);
+        }
     }
     if stderr.contains("Ting not initialized in ") {
         return Err(NotReady::NoIndex);
@@ -32,6 +45,10 @@ fn status_value(code: Option<i32>, stdout: &str, stderr: &str, gap: &mut StatusG
     if status["initialized"] == false {
         return Err(NotReady::NoIndex);
     }
+    if let Some((answer, found)) = worktree_mismatch(&status, stdout).or_else(|| index_of_top(&status, top, stdout).err()) {
+        *gap = found;
+        return Err(answer);
+    }
     Ok(status)
 }
 
@@ -43,6 +60,7 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
     let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
     let fields = [
         ("initialized", status["initialized"].is_null()),
+        ("projectPath", status["projectPath"].is_null()),
         ("version", status["version"].is_null()),
         ("rebuildInProgress", status["rebuildInProgress"].is_null()),
         ("state", status["index"]["state"].is_null()),
@@ -61,19 +79,34 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
         *gap = found;
         return Err(answer);
     }
-    let pending = pending_stale(status, &late);
     if required.is_err() {
-        if let Some(stale) = pending {
+        if let Some(stale) = calls_for_catch_up(status, &late) {
             return Err(stale);
         }
         *gap = StatusGap::Late;
         return required;
     }
-    index_state(status, &mut unknown)?;
-    if let Some(stale) = pending {
+    if let Err(answer) = index_state(status, &mut unknown) {
+        return Err(catch_up_first(status, &late, answer, gap));
+    }
+    if let Some(stale) = pending_stale(status, &late) {
         return Err(stale);
     }
-    reindex(status, || unknown(StatusGap::Unread))
+    reindex(status, &late, || unknown(StatusGap::Unread))
+}
+
+fn catch_up_first(status: &Value, late: &[&str], answer: NotReady, gap: &mut StatusGap) -> NotReady {
+    if !matches!(*gap, StatusGap::Read | StatusGap::UnknownState) {
+        return answer;
+    }
+    if let Some(stale) = calls_for_catch_up(status, late) {
+        *gap = StatusGap::Read;
+        return stale;
+    }
+    if *gap == StatusGap::Read && matches!(answer, NotReady::Failed(_)) {
+        *gap = StatusGap::Settled;
+    }
+    answer
 }
 
 fn late_in_known_form<'a>(status: &Value, read: &[&'a str]) -> Option<Vec<&'a str>> {
@@ -86,32 +119,16 @@ fn late_in_known_form<'a>(status: &Value, read: &[&'a str]) -> Option<Vec<&'a st
     not_read_in_time(status, read)
 }
 
-fn reindex(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
-    let index = &status["index"];
-    match (status["rebuildInProgress"].as_bool(), index["reindexRecommended"].as_bool(), index["filesNeedingReindex"].as_u64()) {
-        (Some(_), Some(_), Some(n)) if n > 0 => Err(NotReady::Stale(format!("files needing reindexing: {n}"))),
-        (Some(_), Some(true), Some(0)) => Err(NotReady::Stale(REINDEX_RECOMMENDED.into())),
-        (Some(_), Some(false), Some(0)) => Ok(()),
-        _ => Err(unknown()),
-    }
-}
-
 fn index_state(status: &Value, unknown: impl FnOnce(StatusGap) -> NotReady) -> Result<(), NotReady> {
     let state = &status["index"]["state"];
-    let result = match state.as_str() {
-        Some("indexing") => Err(NotReady::NotYet(NotYetWhy::Building)),
+    match state.as_str() {
         Some("partial") => Err(NotReady::Incomplete(reasons(status).unwrap_or_else(|| "index state partial".into()))),
         Some("failed") => Err(NotReady::Failed(reasons(status).unwrap_or_else(|| "index state failed".into()))),
-        Some("complete") => Ok(()),
-        Some(_) => return Err(unknown(StatusGap::UnknownState)),
-        None if state.is_null() => Ok(()),
-        None => return Err(unknown(StatusGap::Unread)),
-    };
-    if status["rebuildInProgress"] == true {
-        return Err(NotReady::NotYet(NotYetWhy::Building));
+        Some("complete") => completeness(status),
+        Some(_) => Err(unknown(StatusGap::UnknownState)),
+        None if state.is_null() => completeness(status),
+        None => Err(unknown(StatusGap::Unread)),
     }
-    result?;
-    completeness(status)
 }
 
 fn completeness(status: &Value) -> Result<(), NotReady> {

@@ -20,6 +20,7 @@ const READ: [&str; 8] =
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Seen {
     NoIndex,
+    Unreadable,
     Building,
     Stale,
     StaleIncomplete,
@@ -69,33 +70,63 @@ fn seen(raw: &Raw) -> Seen {
         return Seen::NoIndex;
     }
     let layer = v["layerBuild"]["state"].as_str();
-    if layer == Some("failed") {
-        return Seen::Failed;
-    }
-    if matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running"))
-        || v["indexJob"] == "rebuildingOrRemoving"
-        || (!v["layerBuild"].is_null() && !matches!(layer, Some("built" | "partial")))
-    {
-        return Seen::Building;
-    }
-    let names = v.get("notReadInTime").map(|parts| parts.as_array().filter(|parts| parts.iter().all(Value::is_string)));
+    let names = v.get("notReadInTime").filter(|parts| !parts.is_null()).map(|parts| parts.as_array().filter(|parts| parts.iter().all(Value::is_string)));
     if matches!(names, Some(None)) || !matches!(v["version"], Value::String(_) | Value::Null) || !matches!(v["initialized"], Value::Null | Value::Bool(true)) {
         return Seen::Unknown;
     }
+    let is_late = |name: &str| names.flatten().is_some_and(|parts| parts.iter().any(|part| part == name));
+    let counts = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
+    let (rebuild, recommended, files) = (&v["rebuildInProgress"], &v["index"]["reindexRecommended"], &v["index"]["filesNeedingReindex"]);
+    let left_out = [
+        ("initialized", v["initialized"].is_null()),
+        ("version", v["version"].is_null()),
+        ("rebuildInProgress", rebuild.is_null()),
+        ("state", v["index"]["state"].is_null()),
+        ("pendingChanges", counts.contains(&None)),
+        ("reindexRecommended", recommended.is_null()),
+        ("filesNeedingReindex", files.is_null()),
+    ];
+    if left_out.iter().any(|(name, absent)| *absent && !is_late(name)) {
+        return Seen::Unreadable;
+    }
+    let job_form_unread = |job: &str| {
+        !v[job].is_null() && (v[job]["state"].as_str().is_none() || (!v[job]["queuePlace"].is_null() && v[job]["queuePlace"].as_u64().is_none()))
+    };
+    if job_form_unread("layerBuild") || job_form_unread("indexSync") {
+        return Seen::Unreadable;
+    }
     let state = v["index"]["state"].as_str();
-    if !v["index"]["state"].is_null() && !matches!(state, Some("indexing" | "partial" | "complete" | "failed")) {
+    if !v["index"]["state"].is_null() && state.is_none() {
         return Seen::Unknown;
     }
-    if v["rebuildInProgress"] == true || state == Some("indexing") {
+    if matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running"))
+        || v["indexJob"] == "rebuildingOrRemoving"
+        || matches!(layer, Some("queued" | "running"))
+        || (!is_late("rebuildInProgress") && v["rebuildInProgress"] == true)
+        || (!is_late("state") && state == Some("indexing"))
+    {
         return Seen::Building;
+    }
+    if layer.is_some_and(|layer| !matches!(layer, "built" | "partial")) {
+        let pending = !is_late("pendingChanges") && counts.iter().flatten().any(|n| *n > 0);
+        let formed = (is_late("rebuildInProgress") || rebuild.is_boolean())
+            && (is_late("reindexRecommended") || recommended.is_boolean())
+            && (is_late("filesNeedingReindex") || files.is_u64());
+        let reindex = formed
+            && ((!is_late("filesNeedingReindex") && files.as_u64().is_some_and(|n| n > 0))
+                || (!is_late("reindexRecommended") && *recommended == true));
+        return match (pending || reindex, layer) {
+            (true, _) => Seen::Stale,
+            (false, Some("failed")) => Seen::Failed,
+            (false, _) => Seen::Building,
+        };
     }
     if !matches!(state, Some("partial" | "complete")) {
         return Seen::Unknown;
     }
     let late = names.flatten().is_some_and(|parts| parts.iter().any(|part| READ.iter().any(|name| part == *name)));
-    let pending = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
-    let (needing, recommended) = (v["index"]["filesNeedingReindex"].as_u64(), v["index"]["reindexRecommended"].as_bool());
-    let (Some(needing), Some(recommended), [Some(added), Some(modified), Some(removed)]) = (needing, recommended, pending) else {
+    let (needing, recommended) = (files.as_u64(), recommended.as_bool());
+    let (Some(needing), Some(recommended), [Some(added), Some(modified), Some(removed)]) = (needing, recommended, counts) else {
         return Seen::Unknown;
     };
     if late || v["rebuildInProgress"].is_null() || v["initialized"].is_null() || !v["version"].is_string() {
@@ -133,6 +164,7 @@ fn ready_fits(seen: Seen, answer: &Result<(), NotReady>) -> bool {
         (seen, answer),
         (Seen::Unknown, Err(_))
             | (Seen::NoIndex, Err(NotReady::NoIndex))
+            | (Seen::Unreadable, Err(NotReady::Incomplete(_)))
             | (Seen::Building, Err(NotReady::NotYet(_)))
             | (Seen::Stale, Err(NotReady::Stale(_)))
             | (Seen::StaleIncomplete, Err(NotReady::Stale(_) | NotReady::Incomplete(_)))
@@ -208,7 +240,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
     if acting {
         let before = (status(wrapper, top), tests(wrapper, top));
         let at = Instant::now();
-        let listed = ting.test_files().map(|files| files.len());
+        let listed = ting.test_files(&BTreeSet::new()).map(|files| files.len());
         let took = at.elapsed().as_millis();
         let after = (status(wrapper, top), tests(wrapper, top));
         let pair = (seen(&before.0), seen(&after.0));
@@ -224,7 +256,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
         }
         let before = status(wrapper, top);
         let at = Instant::now();
-        let waited = ting.await_ready(at + CAP);
+        let waited = ting.await_ready(at + CAP, &BTreeSet::new());
         let after = status(wrapper, top);
         let pair = (seen(&before), seen(&after));
         writeln!(log, "{} ms await_ready(+{} s) -> {waited:?} in {} ms; status {pair:?}; before {}; after {}",
@@ -263,7 +295,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
     }
     if acting {
         let at = Instant::now();
-        let fresh = ting.check_fresh(&BTreeSet::new());
+        let fresh = ting.check_fresh(Instant::now() + Duration::from_secs(300), &BTreeSet::new());
         let after = status(wrapper, top);
         writeln!(log, "{} ms check_fresh -> {fresh:?} in {} ms; status after {:?}: {}",
             ms(at), at.elapsed().as_millis(), seen(&after), brief(&after)).unwrap();

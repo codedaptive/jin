@@ -20,6 +20,8 @@ fn stale_incomplete_tests_catch_up_once() {
     let mut failures = Vec::new();
     for (name, stale, verb, wrong, silent_retry) in cases {
         let dir = tempfile::tempdir().unwrap();
+        let full = common::status_for_top(full, dir.path());
+        let stale = common::status_for_top(stale, dir.path());
         let program = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
   --version) [ "$#" = 1 ] || exit 9; echo '1.1.6 (abc)' ;;
@@ -49,7 +51,7 @@ case "$1" in
 esac
 "#)).with_catch_up(Duration::from_secs(10));
         let program = if silent_retry { program.with_question_bound(Duration::from_secs(10)) } else { program };
-        let actual = program.test_files();
+        let actual = program.test_files(&std::collections::BTreeSet::new());
         let expected = if silent_retry {
             Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)))
         } else {
@@ -73,7 +75,7 @@ case "$1" in
     echo '{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}' ;;
   status)
     [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9
-    echo '{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}' ;;
+    printf '{"initialized":true,"version":"1.1.6","projectPath":"%s","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}\n' "$DIR" ;;
   checkpoint)
     [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9
     echo '{"fresh":false,"pending":1}' ;;
@@ -82,7 +84,7 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#).with_question_bound(Duration::from_secs(10));
-    let actual = program.test_files();
+    let actual = program.test_files(&std::collections::BTreeSet::new());
     let expected = Err(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)));
     let tests_calls = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap_or_default().lines().count();
     let index_calls = std::fs::read_to_string(dir.path().join("index-calls")).unwrap_or_default().lines().count();

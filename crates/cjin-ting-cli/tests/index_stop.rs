@@ -41,7 +41,7 @@ case "$1" in
     echo '{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}' ;;
   status)
     [ "$#" = 3 ] && [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9
-    echo '{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}' ;;
+    printf '{"initialized":true,"version":"1.1.6","projectPath":"%s","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":true,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}\n' "$DIR" ;;
   index)
     [ "$#" = 2 ] && [ "$2" = "$DIR" ] || exit 9
     echo $$ > "$DIR/indexpid"
@@ -63,7 +63,7 @@ esac
         cjin_runner::request_stop();
         (index, holder, before)
     });
-    let answer = ting.test_files();
+    let answer = ting.test_files(&std::collections::BTreeSet::new());
     let (index, holder, before) = stopper.join().unwrap();
     assert!(answer.is_err(), "{answer:?}");
     assert!(gone(&index), "index {index} was still alive after the stop");

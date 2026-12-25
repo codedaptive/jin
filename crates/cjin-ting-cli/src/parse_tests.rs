@@ -1,5 +1,5 @@
 // codechi:test zut
-use cjin_ting::{stale_names, NotReady, TestFile, TestListing, TingError};
+use cjin_ting::{all_left_out, stale_names, NotReady, TestFile, TestListing, TingError};
 use std::collections::BTreeSet;
 use serde::Deserialize;
 
@@ -32,7 +32,7 @@ struct Reason {
     detail: String,
 }
 
-pub fn parse_tests(text: &str) -> Result<(TestListing, Option<NotReady>), TingError> {
+pub fn parse_tests(text: &str, left_out: &BTreeSet<String>) -> Result<(TestListing, Option<NotReady>), TingError> {
     let listing: Listing = serde_json::from_str(text).map_err(|e| TingError::Other(e.to_string()))?;
     if let (None, Some(message)) = (&listing.tests, listing.message) {
         return Err(TingError::NotReady(NotReady::Stale(message)));
@@ -50,6 +50,7 @@ pub fn parse_tests(text: &str) -> Result<(TestListing, Option<NotReady>), TingEr
     let tests = listing.tests.ok_or_else(|| TingError::Other("ccting tests answered without a tests list".into()))?;
     let mut seen = BTreeSet::new();
     stale.retain(|path| seen.insert(path.clone()));
+    let held = held.filter(|_| !all_left_out(&stale, 0, left_out));
     Ok((TestListing {
         files: tests.into_iter().map(|entry| TestFile { path: entry.path, level: entry.level }).collect(),
         stale,

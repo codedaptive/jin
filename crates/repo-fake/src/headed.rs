@@ -1,6 +1,6 @@
 use crate::before_read::before_read;
 use crate::Fake;
-use cjin_repo::{FileStates, Files, LiveSet, Repository};
+use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -10,6 +10,16 @@ impl Repository for Headed {
     fn head(&self, _: &Path) -> Result<Option<String>, String> {
         before_read()?;
         Ok(Some(self.1.clone()))
+    }
+
+    fn commit_of(&self, top: &Path, rev: &str) -> CommitAnswer {
+        if rev != "HEAD" {
+            return self.0.commit_of(top, rev);
+        }
+        match before_read() {
+            Ok(()) => CommitAnswer::Commit(self.1.clone()),
+            Err(e) => CommitAnswer::Fault(e),
+        }
     }
 
     fn live_set(&self, top: &Path) -> Result<Option<LiveSet>, String> {

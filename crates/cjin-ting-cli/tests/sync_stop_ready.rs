@@ -39,7 +39,7 @@ fn a_stop_during_await_ready_ends_the_running_sync_and_counts_it_with_the_call()
     let _cleanup = Cleanup(top.to_path_buf());
     let script = top.join("ccting");
     std::fs::write(&script, format!(
-        "#!/bin/sh\nDIR={top:?}\nif [ \"$1\" = sync ]; then\n    mkdir \"$DIR/lock\" 2>/dev/null || exit 0\n    echo $$ > \"$DIR/syncpid\"\n    trap '' TERM\n    sleep 30 &\n    echo $! > \"$DIR/grandchildpid\"\n    wait\nfi\n[ \"$1\" = status ] && [ \"$2\" = --json ] && [ \"$3\" = \"$DIR\" ] && [ \"$#\" = 3 ] || exit 9\nif [ -s \"$DIR/grandchildpid\" ]; then\n    touch \"$DIR/asking\"\n    exec sleep 30\nfi\necho '{{\"initialized\":true,\"version\":\"1.1.2\",\"rebuildInProgress\":false,\"index\":{{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}},\"pendingChanges\":{{\"added\":1,\"modified\":0,\"removed\":0}}}}'\n"
+        "#!/bin/sh\nDIR={top:?}\nif [ \"$1\" = sync ]; then\n    mkdir \"$DIR/lock\" 2>/dev/null || exit 0\n    echo $$ > \"$DIR/syncpid\"\n    trap '' TERM\n    sleep 30 &\n    echo $! > \"$DIR/grandchildpid\"\n    wait\nfi\n[ \"$1\" = status ] && [ \"$2\" = --json ] && [ \"$3\" = \"$DIR\" ] && [ \"$#\" = 3 ] || exit 9\nif [ -s \"$DIR/grandchildpid\" ]; then\n    touch \"$DIR/asking\"\n    exec sleep 30\nfi\nprintf '{{\"initialized\":true,\"projectPath\":\"%s\",\"version\":\"1.1.2\",\"rebuildInProgress\":false,\"index\":{{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}},\"pendingChanges\":{{\"added\":1,\"modified\":0,\"removed\":0}}}}\\n' \"$DIR\"\n"
     )).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let at = top.to_path_buf();
@@ -64,7 +64,7 @@ fn a_stop_during_await_ready_ends_the_running_sync_and_counts_it_with_the_call()
     });
     let answer = CliTing::new(&script, top)
         .with_ready_bound(Duration::from_secs(20))
-        .await_ready(Instant::now() + Duration::from_secs(20));
+        .await_ready(Instant::now() + Duration::from_secs(20), &std::collections::BTreeSet::new());
     let (sync_pid, grandchild_pid, before) = stopper.join().unwrap();
     assert!(answer.is_err(), "{answer:?}");
     assert!(ended(&sync_pid), "sync {sync_pid} was still alive after await_ready returned");

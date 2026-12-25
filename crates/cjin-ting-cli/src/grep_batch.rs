@@ -28,8 +28,8 @@ impl CliTing {
         let words = (!query.declares).then_some(batch);
         let answer = crate::parse_grep::parse_grep(&text, words)?;
         if answer.truncated {
-            if batch.len() == 1 {
-                return self.split_capped(&pattern, query.under, words, query.until, out, cut);
+            if let [name] = batch {
+                return self.split_capped(query, name, &pattern, words, out, cut);
             }
             let (first, second) = batch.split_at(batch.len() / 2);
             todo.push(first.to_vec());

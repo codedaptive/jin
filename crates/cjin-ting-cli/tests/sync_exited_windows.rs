@@ -1,6 +1,8 @@
 // codechi:test zit
 #![cfg(windows)]
 
+mod common;
+
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
 use std::path::PathBuf;
@@ -29,9 +31,11 @@ fn a_stop_leaves_an_exited_sync_alone_and_does_not_count_it_on_windows() {
     let top = dir.path();
     let _cleanup = Cleanup(top.to_path_buf());
     let script = top.join("ccting.cmd");
+    std::fs::write(top.join("ready.json"), common::ready_status(top)).unwrap();
     std::fs::write(&script, "@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0ting.ps1\" %*\r\nexit /b %errorlevel%\r\n").unwrap();
     std::fs::write(top.join("ting.ps1"), r#"
 $dir = $PSScriptRoot
+if ($args[0] -eq 'status') { [Console]::Out.Write((Get-Content -Raw -Encoding UTF8 -LiteralPath "$dir\ready.json")); exit 0 }
 if ($args[0] -eq 'sync') {
     try { New-Item -ItemType Directory -Path "$dir\sync-lock" -ErrorAction Stop | Out-Null } catch { exit 0 }
     $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
@@ -71,7 +75,7 @@ exit 3
             std::thread::sleep(Duration::from_millis(20));
         }
     });
-    let answer = CliTing::new(&script, top).with_catch_up(Duration::from_secs(20)).check_fresh(&std::collections::BTreeSet::new());
+    let answer = CliTing::new(&script, top).with_catch_up(Duration::from_secs(20)).check_fresh(Instant::now() + Duration::from_secs(300), &std::collections::BTreeSet::new());
     let (holder, before) = stopper.join().unwrap();
     assert!(answer.as_ref().is_err_and(|error| error.to_string().contains("because Jin was told to stop")), "{answer:?}");
     assert!(alive(holder), "holder {holder} was ended with an already exited sync");

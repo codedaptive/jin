@@ -2,9 +2,7 @@
 #[cfg(unix)]
 mod common;
 
-use cjin_ting::Ting;
-#[cfg(unix)]
-use cjin_ting::{NotReady, TingError};
+use cjin_ting::{NotReady, Ting, TingError};
 use cjin_ting_cli::CliTing;
 #[cfg(unix)]
 use common::{alive, gone, script};
@@ -19,7 +17,7 @@ fn r61_a_ting_call_that_never_reads_its_input_ends_at_the_bound() {
     let ting = CliTing::new(script(dir.path(), "exec sleep 30"), dir.path()).with_deadline(Some(Instant::now() + Duration::from_secs(1)));
     let changed: Vec<String> = (0..20_000).map(|n| format!("crates/some-crate/src/a/rather/long/path/to/file_{n}.rs")).collect();
     let answer = ting.reach(&changed);
-    assert!(answer.is_err_and(|e| e.to_string().contains("was stopped at the bound")));
+    assert_eq!(answer, Err(TingError::NotReady(NotReady::StoppedAtBound)));
 }
 
 #[cfg(unix)]
@@ -70,8 +68,7 @@ fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
     let dir = tempfile::tempdir().unwrap();
     let ting = CliTing::new(dir.path().join("absent-ccting"), dir.path()).with_deadline(Some(Instant::now()));
     let answer = ting.reach(&["a.rs".to_string()]);
-    assert!(answer.as_ref().is_err_and(|e| e.to_string().contains("was stopped at the bound")), "a call was started past the bound: {answer:?}");
-    assert!(answer.is_err_and(|e| e.to_string().ends_with("with every process it started.")));
+    assert_eq!(answer, Err(TingError::NotReady(NotReady::StoppedAtBound)), "a call was started past the bound");
 }
 
 #[cfg(unix)]
@@ -106,6 +103,25 @@ fn declared_all_and_mentioned_all_stop_at_their_end_not_the_question_bound() {
         let finished = ended.exists();
         if answer != Err(TingError::NotReady(NotReady::Silent(1))) || !stopped || finished {
             failures.push(format!("{name}: answer {answer:?}, pid {pid:?}, stopped {stopped}, ended {finished}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn declared_all_ending_with_within_is_its_own_limit_and_only_past_it_is_cut() {
+    let mut failures = Vec::new();
+    for (name, after, expected) in [
+        ("own end at the same moment as --within", Duration::ZERO, NotReady::Silent(1)),
+        ("own end after --within", Duration::from_secs(1), NotReady::StoppedAtBound),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let within = Instant::now() + Duration::from_secs(1);
+        let ting = CliTing::new(script(dir.path(), "exec sleep 30"), dir.path()).with_deadline(Some(within));
+        let answer = ting.declared_all(&["overlay".to_string()], "", within + after).map(|_| ());
+        if answer != Err(TingError::NotReady(expected.clone())) {
+            failures.push(format!("{name}: expected {expected:?}, got {answer:?}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

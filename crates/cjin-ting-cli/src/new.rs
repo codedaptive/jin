@@ -16,6 +16,7 @@ impl CliTing {
             catch_up: crate::CATCH_UP,
             ready_bound: crate::READY_BOUND,
             question_bound: crate::QUESTION_BOUND,
+            call_end: std::sync::Arc::default(),
         }
     }
 

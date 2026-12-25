@@ -6,15 +6,15 @@ use std::time::Instant;
 impl CliTing {
     pub(crate) fn split_grep(
         &self,
+        name: &str,
         pattern: &str,
         under: &str,
         words: Option<&[String]>,
         until: Option<Instant>,
         cut: &mut GrepCut,
     ) -> Result<Vec<(String, Declaration)>, TingError> {
-        let split = |of: &str| children(&self.top, of).filter(|paths| !paths.is_empty());
-        let Some(mut paths) = split(under) else {
-            cut.failed.insert(under.to_string());
+        let Some(mut paths) = children(&self.top, under).filter(|paths| !paths.is_empty()) else {
+            cut.failed.entry(name.to_string()).or_default().insert(under.to_string());
             return Ok(Vec::new());
         };
         let mut found = Vec::new();
@@ -26,17 +26,12 @@ impl CliTing {
                     cut.partial = true;
                     break;
                 }
-                Err(TingError::NothingIndexedUnder(_)) if !self.must_end() => continue,
                 Err(error) => return Err(error),
             };
             let answer = parse_grep(&text, words)?;
             found.extend(answer.found);
             if answer.truncated {
-                let Some(nested) = split(&path) else {
-                    cut.failed.insert(path);
-                    continue;
-                };
-                paths.extend(nested);
+                cut.failed.entry(name.to_string()).or_default().insert(path);
             }
         }
         Ok(found)
