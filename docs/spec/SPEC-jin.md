@@ -768,8 +768,10 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
 - **Idle.** When Ting says it is idle and its index is still incomplete, the question is answered at once as Ting not
   ready: nothing in flight will change it. Where this call asked Ting to catch up, idle counts only once Ting has shown
   that work in flight, or after 5 seconds. Shown means an answer of Ting's that names the work building, queued or
-  running. Pending changes, a recommended reindex, a status Jin could not read, read late, read in part or read only
-  as plain text, and an answer that Ting did not read in time or cannot yet tell, show nothing: each is still not yet.
+  running, in a state Jin knows for that part. Pending changes, a recommended reindex, a state value Jin does not know
+  (the index's, a layer's or a sync's, such as a sync said to be `building`), a status Jin could not read, read late,
+  read in part or read only as plain text, and an answer that Ting did not read in time or cannot yet tell, show
+  nothing: each is still not yet.
   The 5 seconds run from the call's latest sync or index ask, never from a wait that began before it.
 - **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`. A wait the
   bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
@@ -792,11 +794,12 @@ Ting is not ready for this run when, after that wait:
   In the readiness answer (`ccting status`) these differ within the one wait: a part left out and not named in
   `notReadInTime`, or a form Jin does not know, is Ting not ready at once, since asking again will not change it; a
   part named in `notReadInTime`, and a state value Jin does not know (above), are not yet, and make Ting not ready
-  only when the wait ends on them. A state that is not text, the index's or a layer's, and a queue place that is not
-  a whole number, wherever Ting gives one, are forms Jin does not know; a queue place Ting leaves out is no reason,
-  since Jin does not judge readiness by it. A part Ting gives as `null` is absent, read as above: a list given as
-  `null` is empty, a layer given as `null` is no layer, and a layer given with no state, or with its state `null`,
-  leaves its state out. Ting saying the index it answers from belongs to another worktree
+  only when the wait ends on them. A state that is not text, the index's, a layer's or a sync's (`indexSync`, whose
+  queued or running state is not yet), and a queue place that is not a whole number, wherever Ting gives one, are
+  forms Jin does not know; a queue place Ting leaves out is no reason, since Jin does not judge readiness by it. A
+  part Ting gives as `null` is absent, read as above: a list given as `null` is empty, a layer or sync given as
+  `null` is no layer or sync, and a layer or sync given with no state, or with its state `null`, leaves its state
+  out. Ting saying the index it answers from belongs to another worktree
   (`worktreeMismatch`) is an answer for another folder (above) only when it gives that part as an object; `null` or
   absent says no such thing;
 - it counts files needing reindexing above zero. That is Ting saying its index is stale, whatever else it recommends,
@@ -1139,9 +1142,17 @@ table that is not there reads as empty. The side files SQLite itself keeps besid
 write by Jin. The same holds for `proven` (rule 9.8). [answer]
 
 `--plan` never lets Cargo write a `Cargo.lock`, even one git would not track (rule 11.7): every `cargo` call it
-makes takes `--locked`. A root Cargo cannot answer for without writing one has tests not yet known (rule 9.4). `--plan`
-names it with that reason and with `cjin prove`, which may write the lock, as the next step, never says "no test" for
-it, goes on with the other roots, and exits 0 as above. [answer]
+makes takes `--locked`. A root whose lock git does not track, or that has none, and that Cargo cannot answer for
+without writing one has tests not yet known (rule 9.4). `--plan` names it with that reason and with `cjin prove`,
+which may write the lock, as the next step, never says "no test" for it, goes on with the other roots, and exits 0 as
+above. A tracked lock Cargo would have to change is the tool fault `lock-stale` here as in `prove` (rule 11.7), since
+`cjin prove` would meet it the same way. Any other error of a `cargo` call `--plan` makes is read the same way: one
+the tool fault table names (rule 13.1), such as `tool-failed` or `tool-missing`, is that fault, met as `prove` meets
+it; a listing or build question that starts and fails, which `prove` would meet as a failed listing or build (rule
+11.6), makes that root's tests not yet known, named with what Cargo said and with `cjin prove` as the next step, and
+`--plan` goes on with the other roots and exits 0. A root whose receipt still holds asks Cargo nothing: `--plan`
+says it is answered, as `prove` would (rule 9.6), whether or not a `Cargo.lock` is there. A lock git does not track is
+not what the receipt rests on (rules 4.16 and 11.8), so a missing one never makes such a root not yet known. [answer]
 
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
 
@@ -1769,6 +1780,12 @@ when it started. A Jin that finds such a mark checks that process. When it is go
 that started later, the mark is stale: Jin clears it, removes what that process left half made (a cache copy never
 moved into place), and goes on as if the mark were not there. Jin never waits on a stale mark, and goes around a
 live one by the path its rule names. [Bob]
+
+The id names a process that started later only when that process's start time is more than 2 seconds after the one
+the mark records. Within that it is the same process, and the mark is live: a start time read again can differ by
+rounding, and reading a live run as gone would remove its work, a harm no later call can undo, while the other error
+only leaves the mark for a later call. This margin is for marks alone; which process Jin may signal is rule 10.10's.
+[answer]
 
 A temporary folder Jin makes for a run (a scratch home for a test, a trace's scratch folder) is such a mark: its name
 carries Jin's own prefix, the process id and the start time. A later call that finds one under the temporary folder
@@ -2546,7 +2563,9 @@ every record of inputs that no kept result still uses.
     nothing one hour after its last write to the store. A call whose holds aged out stays aged out: its later saves
     still save, and its close settles nothing, so it never replaces what its folder's newest call holds. Why: two
     calls at once do not damage each other, and a call that worked and then could not save because another pruned
-    what it rested on is damaged.
+    what it rested on is damaged. A hold keeps a record from removal, never its standing: a receipt that rule 4.19
+    removes while another call holds it answers no call from that transaction on, the holding call included, and
+    nothing written later rests on it. It stays stored only until the hold ends, then goes as a removed receipt does.
   - Verbs that write nothing (`proven`, `show`, `--plan`) record nothing.
   - A folder is live while `git worktree list` names it and it is on disk. A commit is live while it is the tip of a
     local branch.
@@ -2568,6 +2587,10 @@ every record of inputs that no kept result still uses.
 
 12.6 A `prove` without `--plan`, an `init` or a `forget` records its start at its first write to the store. It closes
 that record when the call ends, including when the caller stops it. Rule 12.3 applies.
+
+A close that fails is feedback (rule 13.2): the call says so in one line with the reason, and its exit does not
+change. No answer rests on the close, and the record ages out one hour after the call's last write, as an unclosed
+one does (rule 12.5). A store that failed earlier in the call decides the exit as rule 7.8 says. [answer]
 
 The record names the process that made it, by its id and when it started. It records history. Rule 10.14 does not
 clear it. Jin neither waits on it nor goes around it. Jin keeps the newest 20 open records by start order. What an
@@ -2591,6 +2614,10 @@ it says nothing about the code, and a caller never treats it as a stop. [design,
 - **Exit 3 is never given** (rule 14.6).
 
 13.2 Feedback is a fact printed with the result. It never changes the exit code. [r19]
+
+It is printed whatever the call's exit, a tool fault included. In the text, each line of it comes first, in the order
+`--json` gives its findings; then the lines that end the call, each in the place its own rule gives it; then the last
+line, which on exit 4 is the tool fault's (rule 13.1). A call that ends as a tool fault never drops a finding. [answer]
 
 13.3 Output says only what is known, and only about this run. A count not yet known is printed as "not yet known",
 never as 0. Feedback about costly tests (slow, reading another zone, written inside a product file) names only tests
@@ -2639,7 +2666,7 @@ The tool faults, by their reason word:
 | `bad-config` | A `jin.toml` Jin cannot accept: not TOML, a table or key rule 2.8 does not name, or a value of the wrong form; the output names the file, the table and key, and what is wrong | That line fixed, then the same command | 2.8 |
 | `tool-missing` | A runner's test tool that is not installed | The tool installed, then the same command | 11.6 |
 | `no-package` | A Swift root with no `Package.swift` at it, or a Cargo root with no package at it and none inside it that its workspace lists | The package's manifest added at the root, or the root taken out of the runner's `roots` in `jin.toml` | 11.7 |
-| `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); or a test process that could not start after the permit said yes, such as a test program Jin could not copy to run (rule 15.3); a build or listing that starts and fails is not this (rule 11.6); the output names the tool or test program and the command | That command run by hand until it answers, then the same command | 11.1 |
+| `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); or a test process that could not start after the permit said yes, such as a test program Jin could not copy to run (rule 15.3); a build or listing that starts and fails is not this (rule 11.6), and a root's learn-calls (`cargo metadata`, `swift package describe`, `swift package dump-package`, rule 10.13) are its listing, so one that starts and fails, such as on a `Cargo.toml` Cargo cannot read, is a listing that fails; the output names the tool or test program and the command | That command run by hand until it answers, then the same command | 11.1 |
 | `build-timeout` | A build past its deadline | A longer `[limits] build` | 10.13 |
 | `listing-timeout` | A listing past its deadline | A longer `[limits] build` | 10.13, 11.6 |
 | `record-timeout` | Jin did not record a test run within its deadline | The same command; the cause is Jin's, report it | 10.13 |

@@ -18,7 +18,7 @@
   - **Read as written, needing no change:**
     - a receipt with no commits, which rule 6.3 never compares (4.8);
     - an old-style skip, told from an error by its kept output (4.23, 12.5);
-    - a result with no tool versions, which counts as current under 12.5, so the 14-to-15 `version_sets` rows need no
+    - a result with no tool versions, which counts as current under 12.5, so the `version_sets` rows need no
       upgrade.
 - **A store set aside.** A store of schema 2 to 4, or one whose next schema step would rewrite records:
   - Jin leaves it as it is, reads nothing from it, keeps its results in a new store beside it, and names it once by
