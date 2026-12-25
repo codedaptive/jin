@@ -178,12 +178,14 @@ fn incomplete_tests_after_catch_up_follow_later_status() {
     let full = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#;
     let pending = r#"{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{"added":3,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}"#;
     let cases = [
-        ("idle before work completes", "none", Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }])),
-        ("idle after work shown", "running", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into())))),
-        ("idle after queued without place", "queued", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into())))),
+        ("idle before work completes", "none", Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }]), Some(3)),
+        ("idle after work shown", "running", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), Some(3)),
+        ("idle after queued without place", "queued", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), Some(3)),
+        ("failed layer after sync", "failed-layer", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), None),
+        ("failed index after sync", "failed-index", Err(TingError::NotReady(NotReady::Incomplete("incomplete-index: indexing files".into()))), None),
     ];
     let mut failures = Vec::new();
-    for (name, show_work, expected) in cases {
+    for (name, show_work, expected, expected_count) in cases {
         let dir = tempfile::tempdir().unwrap();
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 case "$1" in
@@ -201,6 +203,8 @@ case "$1" in
     if [ ! -f "$DIR/synced" ]; then echo '{pending}'
     else
       echo x >> "$DIR/status-after-sync"
+      if [ "{show_work}" = failed-layer ]; then echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"failed"}}}}'; exit 0; fi
+      if [ "{show_work}" = failed-index ]; then echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"failed","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"built"}}}}'; exit 0; fi
       if [ "$(wc -l < "$DIR/status-after-sync")" -eq 1 ]; then
         if [ "{show_work}" = running ]; then echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"running"}}}}'; exit 0; fi
         if [ "{show_work}" = queued ]; then echo '{{"indexBuild":"queued","root":"/work"}}'; exit 75; fi
@@ -217,8 +221,8 @@ esac
         let actual = ting.test_files();
         let asked = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap().lines().count();
         let synced = std::fs::read_to_string(dir.path().join("sync-calls")).unwrap_or_default().lines().count();
-        if actual != expected || asked != 3 || synced != 1 {
-            failures.push(format!("{name}: expected {expected:?}, 3 tests calls, 1 sync call; got {actual:?}, {asked} tests calls, {synced} sync calls"));
+        if actual != expected || !expected_count.map_or(asked > 2, |count| asked == count) || synced != 1 {
+            failures.push(format!("{name}: expected {expected:?}, tests calls {expected_count:?} (None means > 2), 1 sync call; got {actual:?}, {asked} tests calls, {synced} sync calls"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));

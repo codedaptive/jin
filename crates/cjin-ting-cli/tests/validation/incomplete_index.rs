@@ -69,24 +69,34 @@ fn seen(raw: &Raw) -> Seen {
         return Seen::NoIndex;
     }
     let layer = v["layerBuild"]["state"].as_str();
-    if layer == Some("failed") {
-        return Seen::Failed;
-    }
-    if matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running"))
-        || v["indexJob"] == "rebuildingOrRemoving"
-        || (!v["layerBuild"].is_null() && !matches!(layer, Some("built" | "partial")))
-    {
-        return Seen::Building;
-    }
     let names = v.get("notReadInTime").map(|parts| parts.as_array().filter(|parts| parts.iter().all(Value::is_string)));
     if matches!(names, Some(None)) || !matches!(v["version"], Value::String(_) | Value::Null) || !matches!(v["initialized"], Value::Null | Value::Bool(true)) {
         return Seen::Unknown;
     }
     let state = v["index"]["state"].as_str();
-    if !v["index"]["state"].is_null() && !matches!(state, Some("indexing" | "partial" | "complete" | "failed")) {
+    if !v["index"]["state"].is_null() && state.is_none() {
         return Seen::Unknown;
     }
-    if v["rebuildInProgress"] == true || state == Some("indexing") {
+    let is_late = |name: &str| names.flatten().is_some_and(|parts| parts.iter().any(|part| part == name));
+    if (!is_late("indexSync") && !is_late("indexSync.state") && matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running")))
+        || (!is_late("indexJob") && v["indexJob"] == "rebuildingOrRemoving")
+        || (!is_late("layerBuild") && !is_late("layerBuild.state") && matches!(layer, Some("queued" | "running")))
+        || (!is_late("rebuildInProgress") && v["rebuildInProgress"] == true)
+        || (!is_late("state") && state == Some("indexing"))
+    {
+        return Seen::Building;
+    }
+    if is_late("layerBuild") || is_late("layerBuild.state") {
+        return Seen::Unknown;
+    }
+    if layer == Some("failed") {
+        let pending = ["added", "modified", "removed"].into_iter().any(|key| v["pendingChanges"][key].as_u64().is_some_and(|n| n > 0));
+        let stale = (!is_late("pendingChanges") && pending)
+            || (!is_late("filesNeedingReindex") && v["index"]["filesNeedingReindex"].as_u64().is_some_and(|n| n > 0))
+            || (!is_late("reindexRecommended") && v["index"]["reindexRecommended"] == true);
+        return if stale { Seen::Stale } else { Seen::Failed };
+    }
+    if !v["layerBuild"].is_null() && !matches!(layer, Some("built" | "partial")) {
         return Seen::Building;
     }
     if !matches!(state, Some("partial" | "complete")) {
