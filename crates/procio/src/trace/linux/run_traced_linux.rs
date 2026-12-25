@@ -42,7 +42,6 @@ pub(crate) fn run_traced_linux(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
 fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
-    use std::io::{self, Write};
     use std::time::Instant;
 
     use crate::kept_env::kept_env;
@@ -50,7 +49,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     use crate::other_load::other_load;
     use crate::outcome::Outcome;
     use crate::read_machine_cpu::read_machine_cpu;
-    use crate::remove_scratch_home::remove_scratch_home;
+    use crate::remove_entry::remove_entry;
     use crate::run_report::RunReport;
     use crate::scratch_env::scratch_env;
     use crate::trace::linux::spawn_traced::spawn_traced;
@@ -103,9 +102,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
         },
     };
     if let Some(home) = home {
-        if let Err(error) = remove_scratch_home(&home) {
-            let _ = writeln!(io::stderr(), "could not remove the scratch home {}: {error}", home.display());
-        }
+        remove_entry(&home, true);
     }
     let wall = start.elapsed();
     let after = read_machine_cpu();

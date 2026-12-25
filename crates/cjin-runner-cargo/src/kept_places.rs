@@ -1,14 +1,13 @@
 //! Ting's placements kept with the listing they were made for, so a later invocation answered by that stored listing
 //! places its tests the same way, never by a guess and never by another listing's placements.
 use super::Cargo;
-use cjin_rows::Row;
+use cjin_rows::{Row, WT};
+use std::collections::BTreeSet;
 
-/// How many listings of one package keep their placements.
 const KEPT: usize = 8;
 pub(super) const PLACE: &str = "place";
-/// A row naming a file that holds a test module alone, known by what compiled it.
-const MODULE: &str = "module";
-/// A row of the index of a package's kept listings: the key of a listing's placements.
+pub(super) const MODULE: &str = "module";
+pub(super) const BODY: &str = "body";
 pub(super) const KEY: &str = "key";
 
 impl Cargo<'_> {
@@ -27,6 +26,9 @@ impl Cargo<'_> {
         let modules = self.modules.lock().unwrap_or_else(|e| e.into_inner());
         kept.extend(modules.iter().filter(|file| cjin_cases::path_within(root, file)).map(|file| Row::new(MODULE, file, "")));
         drop(modules);
+        let files: BTreeSet<&str> = kept.iter().map(|r| if r.kind == PLACE { r.hash.as_str() } else { r.name.as_str() }).collect();
+        let bodies: BTreeSet<Row> = rows.iter().filter(|r| r.kind == WT && files.contains(r.name.as_str()) && cjin_runner::rows_current(self.ctx.evaluator, [*r])).filter_map(|r| self.body_row(&r.name)).collect();
+        kept.extend(bodies);
         kept.extend(rows.iter().cloned());
         self.store.save_build_reads(store, &unit, &key, &kept);
         let mut index = vec![Row::new(KEY, &key, "")];
@@ -43,7 +45,7 @@ impl Cargo<'_> {
             let unit = Self::placements_unit(root);
             for key in self.store.build_reads(store, &unit, KEY).unwrap_or_default().into_iter().filter(|r| r.kind == KEY) {
                 let rows = self.store.build_reads(store, &unit, &key.name).unwrap_or_default();
-                if !cjin_runner::rows_current(self.ctx.evaluator, rows.iter().filter(|r| r.kind != PLACE && r.kind != MODULE)) {
+                if !self.listing_holds(&rows) {
                     continue;
                 }
                 let mut placed = self.placed.lock().unwrap_or_else(|e| e.into_inner());

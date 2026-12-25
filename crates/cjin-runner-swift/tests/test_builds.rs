@@ -213,6 +213,40 @@ fn prune_removes_linked_products_of_a_changed_dependency() {
     ] { assert_eq!(filled.join(path).exists(), kept, "{path}"); }
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn prune_faults_on_failed_stale_removal() {
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let original = record();
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    for path in ["arch/debug/Lib.build/x", "arch/debug/LibTests.build/y"] {
+        file(&slot, path);
+    }
+    first.place("pkg", &original);
+    let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
+    let filled = second.hold("pkg").unwrap();
+    let target = filled.join("arch/debug/Lib.build");
+    let protected = target.join("x");
+    let mut changed = original;
+    changed.manifest = "changed".into();
+    assert!(Command::new("/usr/bin/chflags").arg("uchg").arg(&protected).status().unwrap().success());
+
+    let result = second.prune("pkg", &changed);
+    let other_exists = filled.join("arch/debug/LibTests.build").exists();
+    let lines = cjin_runner::take_removal_lines();
+    assert!(Command::new("/usr/bin/chflags").arg("nouchg").arg(&protected).status().unwrap().success());
+
+    assert!(result.is_err(), "{result:?}");
+    let error = result.unwrap_err().to_string();
+    let prefix = format!("could not remove {}: ", target.display());
+    assert!(error.starts_with(&prefix), "{error}");
+    assert!(error.contains(&std::io::Error::from_raw_os_error(1).to_string()), "{error}");
+    assert!(!other_exists);
+    assert!(!lines.iter().any(|line| line.starts_with(&prefix)), "{lines:?}");
+}
+
 #[test]
 fn prune_manifest_and_hyphenated_module_artifacts() {
     let dir = Sandbox::new();

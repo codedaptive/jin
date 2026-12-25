@@ -1,6 +1,6 @@
 use super::TestBuilds;
 use crate::{Record, caches::caches, evicted::evicted};
-use std::{fs, io::Write, path::Path, time::SystemTime};
+use std::{fs, path::Path, time::SystemTime};
 
 impl TestBuilds {
     pub fn place(&self, root: &str, now: &Record) {
@@ -15,9 +15,7 @@ impl TestBuilds {
         let temp = dir.join(format!(".tmp-{id}"));
         if fs::create_dir_all(&dir).and_then(|_| fs::create_dir(&temp)).is_err() { return; }
         let Ok(_lock) = cjin_runner::hold_copy(&temp) else {
-            if let Err(error) = procio::remove_scratch_home(&temp) {
-                let _ = writeln!(std::io::stderr(), "could not remove {}: {error}", temp.display());
-            }
+            procio::remove_entry(&temp, true);
             return;
         };
         let record = Record { commit: commit.clone(), ..now.clone() };
@@ -25,9 +23,7 @@ impl TestBuilds {
             .and_then(|_| fs::write(temp.join(".cjin-origin"), record.to_json()))
             .and_then(|_| fs::rename(&temp, destination));
         if result.is_err() {
-            if let Err(error) = procio::remove_scratch_home(&temp) {
-                let _ = writeln!(std::io::stderr(), "could not remove {}: {error}", temp.display());
-            }
+            procio::remove_entry(&temp, true);
             return;
         }
         trim(&dir);
@@ -36,8 +32,6 @@ impl TestBuilds {
 
 fn trim(dir: &Path) {
     for name in evicted(&caches(dir), 3) {
-        if let Err(error) = procio::remove_folder(dir, &name) {
-            let _ = writeln!(std::io::stderr(), "could not remove {}: {error}", dir.join(&name).display());
-        }
+        procio::note_removal(&dir.join(&name), procio::remove_folder(dir, &name));
     }
 }

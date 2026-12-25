@@ -123,6 +123,7 @@ pub use fed::Fed;
 pub use held_open_by::held_open_by;
 pub use pipes::Pipes;
 pub use procio::Holder;
+pub use procio::take_removals as take_removal_lines;
 mod resolved;
 pub use resolved::resolved;
 pub use run_bounded::run_bounded;

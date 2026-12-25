@@ -5,7 +5,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder};
-use std::io::{self, Write};
+use std::io;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -16,8 +16,8 @@ use crate::find_program::{find_program, seen};
 use crate::is_executable::is_executable;
 use crate::kept_env::kept_env;
 use crate::measured::Measured;
+use crate::remove_entry::remove_entry;
 use crate::outcome::Outcome;
-use crate::remove_scratch_home::remove_scratch_home;
 use crate::run_clean_watched::run_clean_watched;
 use crate::watch_run::watch_run;
 use crate::trace::macos::parse_report::parse_report;
@@ -74,15 +74,10 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     if let Some(program) = root.filter(|_| !complete) {
         unseen.push(Unseen { program, why: UnseenWhy::ReadLost });
     }
-    if let Err(error) = remove_scratch_home(&folder) {
-        let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
-    }
+    remove_entry(&folder, true);
     Measured { run: TracedRun { report, processes, read, kinds, unseen, tool_copies }, other_load }
 }
 
-/// Makes `jin-trace-<pid>-<nanos>-<counter>` under the system temp folder, its `reports` folder (both mode 0700,
-/// made with `create` so an existing folder is never reused) and the library in it. On a failure what was made is
-/// removed.
 fn make_trace_folder() -> io::Result<PathBuf> {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
     let name = format!("jin-trace-{}-{nanos}-{}", std::process::id(), NEXT_TRACE.fetch_add(1, Ordering::Relaxed));
@@ -95,9 +90,7 @@ fn make_trace_folder() -> io::Result<PathBuf> {
         .and_then(|()| fs::write(folder.join(REPORTS).join(INTACT), []))
         .and_then(|()| fs::write(folder.join(LIBRARY), TRACER_LIBRARY));
     if let Err(error) = filled {
-        if let Err(error) = remove_scratch_home(&folder) {
-            let _ = writeln!(io::stderr(), "could not remove the trace folder {}: {error}", folder.display());
-        }
+        remove_entry(&folder, true);
         return Err(error);
     }
     Ok(folder)

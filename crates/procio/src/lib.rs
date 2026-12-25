@@ -39,6 +39,7 @@ mod held_tree_end;
 mod held_tree_spawn;
 mod holder;
 mod is_executable;
+mod is_gone;
 #[cfg(any(unix, test))]
 mod jobserver_fds;
 #[cfg(any(unix, windows))]
@@ -114,6 +115,13 @@ mod reap_child;
 mod remove_folder;
 #[cfg(any(unix, windows))]
 mod remove_scratch_home;
+mod note_removal;
+mod removals;
+#[cfg(any(unix, windows))]
+mod remove_entry;
+#[cfg(any(unix, windows))]
+mod remove_entry_result;
+mod take_removals;
 mod request_stop;
 #[cfg(any(windows, test))]
 mod resolve_program;
@@ -235,6 +243,12 @@ pub use read_kind::ReadKind;
 pub use remove_folder::remove_folder;
 #[cfg(any(unix, windows))]
 pub use remove_scratch_home::remove_scratch_home;
+pub use note_removal::note_removal;
+#[cfg(any(unix, windows))]
+pub use remove_entry::remove_entry;
+#[cfg(any(unix, windows))]
+pub use remove_entry_result::remove_entry_result;
+pub use take_removals::take_removals;
 pub use request_stop::request_stop;
 pub use run::run;
 pub use run_report::RunReport;
@@ -360,6 +374,8 @@ mod spawn_writer_tests;
 mod stop_cause_now_tests;
 #[cfg(test)]
 mod stop_due_at_tests;
+#[cfg(test)]
+mod take_removals_tests;
 #[cfg(all(test, unix))]
 mod term_rounds_tests;
 #[cfg(all(test, unix))]

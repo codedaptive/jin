@@ -1,6 +1,6 @@
 use crate::HeldLock;
 use std::fs;
-use std::io::{self, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -29,15 +29,13 @@ impl RunFolder {
             }
             let lock_path = path.join(".cjin-lock");
             let file = fs::File::create_new(&lock_path).inspect_err(|_| {
-                let _ = fs::remove_dir(&path);
+                procio::note_removal(&path, fs::remove_dir(&path));
             })?;
             match HeldLock::try_hold(file) {
                 Ok(lock) if lock_path.try_exists()? => return Ok(Self { path, _lock: lock }),
                 Ok(_) | Err(fs::TryLockError::WouldBlock) => continue,
                 Err(fs::TryLockError::Error(e)) => {
-                    if let Err(error) = procio::remove_folder(parent, &name) {
-                        let _ = writeln!(io::stderr(), "could not remove {}: {error}", path.display());
-                    }
+                    procio::note_removal(&path, procio::remove_folder(parent, &name));
                     return Err(e);
                 }
             }
@@ -63,9 +61,7 @@ fn run_name(value: u64) -> String {
 impl Drop for RunFolder {
     fn drop(&mut self) {
         if let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name().and_then(|n| n.to_str())) {
-            if let Err(error) = procio::remove_folder(parent, name) {
-                let _ = writeln!(io::stderr(), "could not remove {}: {error}", self.path.display());
-            }
+            procio::note_removal(&self.path, procio::remove_folder(parent, name));
         }
     }
 }
