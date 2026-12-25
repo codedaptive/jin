@@ -6,10 +6,19 @@ impl Run<'_> {
     pub(crate) fn listing_failures<'a>(
         &self, nodes: impl IntoIterator<Item = &'a str>,
     ) -> Result<BTreeMap<String, Vec<(String, String)>>, String> {
-        unlistable_nodes(
+        let ids: Vec<&str> = nodes.into_iter().collect();
+        let mut failures = unlistable_nodes(
             self.world.store, &self.scope.states, &self.scope.left_out, &self.scope.left_out_folders,
             &crate::split_roots::split_roots(&self.world.config.runners, &self.scope.left_out, &self.scope.left_out_folders).0,
-            nodes, &|id, root| self.scope.overlaps(id, root), &self.skipped_listings,
-        )
+            ids.iter().copied(), &|id, root| self.scope.overlaps(id, root), &self.skipped_listings,
+        )?;
+        for id in ids {
+            for (source, why) in &self.unkept_listings {
+                if self.scope.overlaps(id, crate::path_of::path_of(source)) {
+                    failures.entry(id.to_owned()).or_default().push((source.clone(), why.clone()));
+                }
+            }
+        }
+        Ok(failures)
     }
 }

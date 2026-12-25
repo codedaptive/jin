@@ -10,8 +10,12 @@ impl Run<'_> {
                     continue;
                 }
                 let failed = refused.failed.contains(&source);
-                if refused.faulted.iter().any(|(root, _)| root == &source)
-                    || refused.tracer_faulted.contains(&source) || failed && runner.kind == "swift" {
+                let faulted = refused.faulted.iter().any(|(root, _)| root == &source);
+                if faulted || refused.tracer_faulted.contains(&source) || failed && runner.kind == "swift" {
+                    let why = refused.listing_why(&source);
+                    if failed && !faulted && !cjin_runner::at_bound(&why) {
+                        self.unkept_listings.insert(source.clone(), why);
+                    }
                     self.skipped_listings.insert(source);
                     continue;
                 }

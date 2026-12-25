@@ -42,6 +42,7 @@ pub(crate) struct Run<'a> {
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
     pub skipped_listings: BTreeSet<String>,
+    pub unkept_listings: BTreeMap<String, String>,
     pub unlistable_nodes: BTreeMap<String, Vec<(String, String)>>,
     pub blocked_nodes: BTreeMap<String, String>,
     pub holds_reported: bool,

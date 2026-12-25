@@ -90,7 +90,7 @@ impl Run<'_> {
         }
         let stopped = refused.stopped.clone();
         self.remember_listings(&configs, &refused)?;
-        let gone = crate::listing_fatal::listing_fatal(refused.fatal, report);
+        let gone = refused.fatal.filter(|fatal| fatal.starts_with("1:"));
         let stopped_root = stopped.as_ref().map(|(source, _)| format!("{source}:"));
         for message in refused.messages {
             if stopped_root.as_ref().is_none_or(|root| !message.starts_with(root.as_str())) && !report.findings.contains(&message) {

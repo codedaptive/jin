@@ -47,9 +47,6 @@ impl Run<'_> {
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
         };
         let world = self.world;
-        if let Some(source) = self.failed_for(id, level).filter(|_| !self.unlistable_nodes.contains_key(id)) {
-            return Ok(listing_block(source));
-        }
         let stored = match self.prepared.remove(&key) {
             Some(stored) => stored,
             None => self.prepare(id, level, &picked, report)?,
