@@ -18,6 +18,7 @@ pub struct CliTing {
     pub(crate) catch_up: Duration,
     pub(crate) ready_bound: Duration,
     pub(crate) question_bound: Duration,
+    pub(crate) call_end: std::sync::Arc<std::sync::Mutex<Option<Instant>>>,
 }
 
 impl Ting for CliTing {
@@ -25,21 +26,23 @@ impl Ting for CliTing {
         self.status(None)
     }
 
-    fn await_ready(&self, until: Instant) -> Result<(), NotReady> {
-        self.wait_ready(until)
+    fn await_ready(&self, until: Instant, left_out: &BTreeSet<String>) -> Result<(), NotReady> {
+        self.lower_call_end(until);
+        self.wait_ready(until, left_out)
     }
 
-    fn check_fresh(&self, left_out: &BTreeSet<String>) -> Result<(), TingError> {
-        self.catch_up(left_out)
+    fn check_fresh(&self, until: Instant, left_out: &BTreeSet<String>) -> Result<(), TingError> {
+        self.lower_call_end(until);
+        self.catch_up(Some(until), left_out, true).map_err(TingError::from)
     }
 
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
-        let (listing, held) = self.test_listing_and_reason()?;
+    fn test_files(&self, left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
+        let (listing, held) = self.test_listing_and_reason(left_out)?;
         held.map_or(Ok(listing.files), |reason| Err(TingError::NotReady(reason)))
     }
 
-    fn test_listing(&self) -> Result<TestListing, TingError> {
-        self.test_listing_and_reason().map(|(listing, _)| listing)
+    fn test_listing(&self, left_out: &BTreeSet<String>) -> Result<TestListing, TingError> {
+        self.test_listing_and_reason(left_out).map(|(listing, _)| listing)
     }
 
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError> {
@@ -97,13 +100,13 @@ impl Ting for CliTing {
 }
 
 impl CliTing {
-    fn test_listing_and_reason(&self) -> Result<(TestListing, Option<NotReady>), TingError> {
+    fn test_listing_and_reason(&self, left_out: &BTreeSet<String>) -> Result<(TestListing, Option<NotReady>), TingError> {
         self.later(None, |until| {
             let output = self.run(&["--version"], None, until)?;
             match too_old(&output) {
                 None => Err(TingError::Other(format!("cannot read a version from ccting --version: {:?}", output.trim()))),
                 Some(true) => Err(TingError::TooOld(output.split_whitespace().next().unwrap_or_default().into())),
-                Some(false) => self.list_tests(until),
+                Some(false) => self.list_tests(until, left_out),
             }
         })
     }

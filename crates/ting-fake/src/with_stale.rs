@@ -13,19 +13,19 @@ impl Ting for WithStale {
         self.fake.ready()
     }
 
-    fn await_ready(&self, until: Instant) -> Result<(), NotReady> {
-        self.fake.await_ready(until)
+    fn await_ready(&self, until: Instant, left_out: &BTreeSet<String>) -> Result<(), NotReady> {
+        self.fake.await_ready(until, left_out)
     }
 
-    fn check_fresh(&self, left_out: &BTreeSet<String>) -> Result<(), TingError> {
-        self.fake.check_fresh(left_out)
+    fn check_fresh(&self, until: Instant, left_out: &BTreeSet<String>) -> Result<(), TingError> {
+        self.fake.check_fresh(until, left_out)
     }
 
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
-        self.fake.test_files()
+    fn test_files(&self, left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
+        self.fake.test_files(left_out)
     }
 
-    fn test_listing(&self) -> Result<TestListing, TingError> {
+    fn test_listing(&self, _left_out: &BTreeSet<String>) -> Result<TestListing, TingError> {
         Ok(TestListing { files: self.fake.files.clone(), stale: self.stale.clone() })
     }
 

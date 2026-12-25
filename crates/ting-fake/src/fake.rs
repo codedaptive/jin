@@ -1,5 +1,5 @@
 use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, Ting, TingError};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
 pub struct Fake {
@@ -11,7 +11,7 @@ pub struct Fake {
 }
 
 impl Ting for Fake {
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
+    fn test_files(&self, _left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
         Ok(self.files.clone())
     }
 

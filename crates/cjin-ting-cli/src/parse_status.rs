@@ -1,20 +1,35 @@
-use crate::{calls_for_catch_up::calls_for_catch_up, not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, reindex::reindex, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
+use crate::{calls_for_catch_up::calls_for_catch_up, index_of_top::index_of_top, not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, reindex::reindex, required_fields::required_fields, stale_count::stale_count, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form, without_stale::without_stale, worktree_mismatch::worktree_mismatch};
 use cjin_ting::NotReady;
 use serde_json::Value;
+use std::path::Path;
 
-pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> (Result<(), NotReady>, StatusGap) {
+pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str, top: &Path) -> (Result<(), NotReady>, StatusGap, u64) {
     let mut gap = StatusGap::Read;
-    let answer = status_value(code, stdout, stderr, &mut gap).and_then(|status| readiness(&status, stdout, &mut gap));
-    (answer, gap)
+    let status = match status_value(code, stdout, stderr, top, &mut gap) {
+        Ok(status) => status,
+        Err(answer) => return (Err(answer), gap, u64::MAX),
+    };
+    let only_stale = readiness(&without_stale(&status), stdout, &mut StatusGap::Read).is_ok();
+    let answer = readiness(&status, stdout, &mut gap);
+    (answer, gap, if only_stale { stale_count(&status) } else { u64::MAX })
 }
 
-fn status_value(code: Option<i32>, stdout: &str, stderr: &str, gap: &mut StatusGap) -> Result<Value, NotReady> {
+fn status_value(code: Option<i32>, stdout: &str, stderr: &str, top: &Path, gap: &mut StatusGap) -> Result<Value, NotReady> {
     if let Some(version) = old_version(stdout) {
         return Err(NotReady::TooOld(version));
     }
-    if let Some((why, found)) = parse_not_yet(stdout).map_err(NotReady::Failed)? {
-        *gap = found;
-        return Err(NotReady::NotYet(why));
+    match parse_not_yet(stdout, top, "status") {
+        Ok(None) => {}
+        Ok(Some((why, found))) => {
+            *gap = found;
+            return Err(NotReady::NotYet(why));
+        }
+        Err(answer) => {
+            if matches!(answer, NotReady::Incomplete(_)) {
+                *gap = StatusGap::Unread;
+            }
+            return Err(answer);
+        }
     }
     if stderr.contains("Ting not initialized in ") {
         return Err(NotReady::NoIndex);
@@ -30,6 +45,10 @@ fn status_value(code: Option<i32>, stdout: &str, stderr: &str, gap: &mut StatusG
     if status["initialized"] == false {
         return Err(NotReady::NoIndex);
     }
+    if let Some((answer, found)) = worktree_mismatch(&status, stdout).or_else(|| index_of_top(&status, top, stdout).err()) {
+        *gap = found;
+        return Err(answer);
+    }
     Ok(status)
 }
 
@@ -41,6 +60,7 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
     let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
     let fields = [
         ("initialized", status["initialized"].is_null()),
+        ("projectPath", status["projectPath"].is_null()),
         ("version", status["version"].is_null()),
         ("rebuildInProgress", status["rebuildInProgress"].is_null()),
         ("state", status["index"]["state"].is_null()),

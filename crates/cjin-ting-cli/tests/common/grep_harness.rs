@@ -11,6 +11,7 @@ pub enum Expected {
     Declarations(&'static [&'static str]),
     Placed(&'static [&'static str], &'static [(&'static str, Result<&'static [&'static str], &'static str>)]),
     Silent,
+    NothingIndexed(&'static str),
 }
 
 pub struct Case {
@@ -54,6 +55,9 @@ pub fn run_cases(cases: impl IntoIterator<Item = Case>, bound: Duration) {
                         })
                     }).collect();
                     assert_eq!(ting.mentioned_all(&names, case.under, end), Ok(expected), "{}", case.name);
+                }
+                Expected::NothingIndexed(folder) => {
+                    assert_eq!(ting.mentioned_all(&names, case.under, end), Err(TingError::NothingIndexedUnder(folder.to_string())), "{}", case.name);
                 }
                 Expected::Silent => {
                     assert_eq!(ting.mentioned_all(&names, case.under, end), Err(TingError::NotReady(NotReady::Silent(bound.as_secs()))));

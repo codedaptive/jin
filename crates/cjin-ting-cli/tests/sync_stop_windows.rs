@@ -32,9 +32,11 @@ fn a_stop_ends_a_running_background_sync_and_counts_it_once_on_windows() {
     let top = dir.path();
     let _cleanup = Cleanup(top.to_path_buf());
     let script = top.join("ccting.cmd");
+    std::fs::write(top.join("ready.json"), common::ready_status(top)).unwrap();
     std::fs::write(&script, "@echo off\r\npowershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"%~dp0ting.ps1\" %*\r\nexit /b %errorlevel%\r\n").unwrap();
     std::fs::write(top.join("ting.ps1"), r#"
 $dir = $PSScriptRoot
+if ($args[0] -eq 'status') { [Console]::Out.Write((Get-Content -Raw -Encoding UTF8 -LiteralPath "$dir\ready.json")); exit 0 }
 if ($args[0] -eq 'sync') {
     try { New-Item -ItemType Directory -Path "$dir\sync-lock" -ErrorAction Stop | Out-Null } catch { exit 0 }
     $parent = (Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
@@ -51,7 +53,7 @@ Write-Output '{"pending":1,"fresh":false}'
 exit 3
 "#).unwrap();
     let ting = CliTing::new(&script, top).with_catch_up(Duration::from_secs(20));
-    ting.check_fresh(&std::collections::BTreeSet::new()).unwrap();
+    ting.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &std::collections::BTreeSet::new()).unwrap();
     let sync = pid(top, "syncpid");
     let grandchild = pid(top, "grandchildpid");
     assert!(alive(sync), "sync {sync} was not alive before the stop");

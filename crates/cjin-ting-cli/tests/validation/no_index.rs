@@ -95,8 +95,8 @@ fn logging_wrapper(temp: &Path, wrapper: &Path, log: &Path) -> PathBuf {
 
 fn control_paths(logged: &Path, repo: &Path, log: &Path) -> Vec<String> {
     let control = CliTing::new(logged, repo);
-    let ready = control.await_ready(Instant::now() + WAIT);
-    let listed = control.test_files();
+    let ready = control.await_ready(Instant::now() + WAIT, &std::collections::BTreeSet::new());
+    let listed = control.test_files(&std::collections::BTreeSet::new());
     match (&ready, &listed) {
         (Ok(()), Ok(files)) if !files.is_empty() => paths(files),
         _ => panic!(
@@ -171,7 +171,7 @@ fn a_worktree_without_an_index_gets_tings_own_answer_and_jin_widens_nothing() {
     fs::write(&log, "").unwrap();
     let start = Instant::now();
 
-    let first = CliTing::new(&logged, &second).await_ready(start + WAIT);
+    let first = CliTing::new(&logged, &second).await_ready(start + WAIT, &std::collections::BTreeSet::new());
     let first_ms = start.elapsed().as_millis();
     let first_calls = fs::read_to_string(&log).unwrap_or_default();
 
@@ -186,9 +186,9 @@ fn a_worktree_without_an_index_gets_tings_own_answer_and_jin_widens_nothing() {
     }
 
     let jin2 = CliTing::new(&logged, &second);
-    let last = jin2.await_ready(Instant::now() + WAIT);
+    let last = jin2.await_ready(Instant::now() + WAIT, &std::collections::BTreeSet::new());
     let last_ms = start.elapsed().as_millis();
-    let files = jin2.test_files();
+    let files = jin2.test_files(&std::collections::BTreeSet::new());
     let files_ms = start.elapsed().as_millis();
     let calls = fs::read_to_string(&log).unwrap_or_default();
     let (_, final_stdout, final_status) = raw(Command::new(&wrapper).args(["status", "--json"]).arg(&second));

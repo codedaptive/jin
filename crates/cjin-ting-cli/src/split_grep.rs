@@ -26,7 +26,6 @@ impl CliTing {
                     cut.partial = true;
                     break;
                 }
-                Err(TingError::NothingIndexedUnder(_)) if !self.must_end() => continue,
                 Err(error) => return Err(error),
             };
             let answer = parse_grep(&text, words)?;

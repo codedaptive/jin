@@ -1,0 +1,45 @@
+use crate::{catch_up_error::CatchUpError, index_once::index_once, pause_before_ask::pause_before_ask, reindex::REINDEX_RECOMMENDED, round_up_secs::round_up_secs, CliTing};
+use cjin_ting::{NotReady, TingError};
+use std::collections::BTreeSet;
+use std::process::Child;
+use std::time::Instant;
+
+impl CliTing {
+    pub(crate) fn reindex_when_fresh(
+        &self,
+        until: Instant,
+        slot: &mut Option<(Child, cjin_runner::Family)>,
+        left_out: &BTreeSet<String>,
+    ) -> Result<(), CatchUpError> {
+        self.ask_until(until, Some(until))?;
+        let end = self.within(until);
+        let unchanged = |state| CatchUpError::Unchanged(TingError::NotReady(state));
+        let mut indexing = false;
+        let mut last = None;
+        loop {
+            let (answer, gap, count) = self.status_read(Some(until));
+            let mut behind = false;
+            let state = match answer {
+                Ok(()) => return Ok(()),
+                Err(NotReady::Stale(why)) if why == REINDEX_RECOMMENDED => index_once(self, until, slot, &mut indexing)?,
+                Err(NotReady::Stale(_)) if !left_out.is_empty() && self.stale_left_out(count, until, left_out) => return Ok(()),
+                Err(stale @ NotReady::Stale(_)) => {
+                    behind = true;
+                    unchanged(stale)
+                }
+                Err(silent @ NotReady::Silent(_)) => return Err(last.unwrap_or_else(|| unchanged(silent))),
+                Err(state) if self.asks_again(&state, gap, until) => unchanged(state),
+                Err(state) => return Err(unchanged(state)),
+            };
+            if !pause_before_ask(end) {
+                return Err(self.cut_or(Some(until), state));
+            }
+            if behind {
+                self.ensure_sync(slot).map_err(CatchUpError::Unchanged)?;
+                let lasts = round_up_secs(end.saturating_duration_since(Instant::now()));
+                self.poll_checkpoint(until, Some(until), lasts, slot, left_out)?;
+            }
+            last = Some(state);
+        }
+    }
+}

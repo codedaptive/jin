@@ -45,6 +45,8 @@ fn status_in_flight_answers() {
     let mut recommended = full.clone();
     recommended["index"]["reindexRecommended"] = json!(true);
     let mid_sync = r#"{"initialized":true,"version":"1.1.6","projectPath":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo","indexPath":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo/.ccting","lastIndexed":"2026-12-21T23:42:20.114Z","fileCount":400,"nodeCount":1200,"edgeCount":1200,"dbSizeBytes":1138688,"walSizeBytes":0,"backend":"PersistenceKit (SQLite) — full WAL + search sidecar","journalMode":"wal","nodesByKind":{"file":400,"function":800},"languages":["rust"],"filesByLanguage":{"rust":400},"parsedFilesByLanguage":{"rust":400},"unparsedLanguages":[],"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"1.1.6","builtWithExtractionVersion":28,"currentExtractionVersion":28,"reindexRecommended":false,"frameworksChangedSinceIndex":null,"state":"complete","pendingRefs":0,"filesNeedingReindex":0,"filesWithParseErrors":0},"notReadInTime":["pendingChanges"],"indexState":[{"folder":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo","revision":"f62aeea49840209734038d332040e98a3f7bd714","writes":1}]}"#;
+    let mut mid_sync: serde_json::Value = serde_json::from_str(mid_sync).unwrap();
+    mid_sync["projectPath"] = json!("/work");
     let mut old_queued = full.clone();
     old_queued["version"] = json!("1.0.0");
     old_queued["layerBuild"] = json!({"state":"queued","queuePlace":4});
@@ -120,9 +122,9 @@ fn status_in_flight_answers() {
         ("old layerBuild failed", true, old_failed.to_string(), Idle),
         ("old layerBuild partial in flight", true, old_partial.to_string(), Idle),
         ("old layerBuild unknown state", true, old_unknown.to_string(), Idle),
-        ("ccting 1.1.6 mid-sync", true, mid_sync.into(), Unread),
+        ("ccting 1.1.6 mid-sync", true, mid_sync.to_string(), Unread),
         ("layerBuild queued place 4", true, with("layerBuild", json!({"state":"queued","queuePlace":4})), Busy(Queued(4))),
-        ("indexBuild queued exit 75", false, json!({"indexBuild":"queued","queuePlace":3}).to_string(), Busy(Queued(3))),
+        ("indexBuild queued exit 75", false, json!({"indexBuild":"queued","root":"/work","queuePlace":3}).to_string(), Busy(Queued(3))),
         ("indexBuild building exit 75", false, json!({"indexBuild":"building","root":"/work","message":"building"}).to_string(), Busy(Building)),
         ("indexBuild queued", true, json!({"indexBuild":"queued","root":"/work","message":"queued"}).to_string(), Busy(Building)),
         ("indexBuild unknown text", false, json!({"indexBuild":"rebuilding","root":"/work"}).to_string(), Unread),
@@ -156,7 +158,7 @@ fn status_in_flight_answers() {
     ];
     let mut failures = Vec::new();
     for (name, success, stdout, expected) in cases {
-        let actual = status_in_flight(success, &stdout);
+        let actual = status_in_flight(success, &stdout, std::path::Path::new("/work"));
         if actual != expected {
             failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }

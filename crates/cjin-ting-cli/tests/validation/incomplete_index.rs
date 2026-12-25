@@ -240,7 +240,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
     if acting {
         let before = (status(wrapper, top), tests(wrapper, top));
         let at = Instant::now();
-        let listed = ting.test_files().map(|files| files.len());
+        let listed = ting.test_files(&BTreeSet::new()).map(|files| files.len());
         let took = at.elapsed().as_millis();
         let after = (status(wrapper, top), tests(wrapper, top));
         let pair = (seen(&before.0), seen(&after.0));
@@ -256,7 +256,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
         }
         let before = status(wrapper, top);
         let at = Instant::now();
-        let waited = ting.await_ready(at + CAP);
+        let waited = ting.await_ready(at + CAP, &BTreeSet::new());
         let after = status(wrapper, top);
         let pair = (seen(&before), seen(&after));
         writeln!(log, "{} ms await_ready(+{} s) -> {waited:?} in {} ms; status {pair:?}; before {}; after {}",
@@ -295,7 +295,7 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
     }
     if acting {
         let at = Instant::now();
-        let fresh = ting.check_fresh(&BTreeSet::new());
+        let fresh = ting.check_fresh(Instant::now() + Duration::from_secs(300), &BTreeSet::new());
         let after = status(wrapper, top);
         writeln!(log, "{} ms check_fresh -> {fresh:?} in {} ms; status after {:?}: {}",
             ms(at), at.elapsed().as_millis(), seen(&after), brief(&after)).unwrap();

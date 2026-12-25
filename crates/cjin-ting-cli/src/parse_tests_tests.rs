@@ -104,6 +104,6 @@ fn listing_or_reason_for_no_answer() {
         (r#"{"indexState":[]}"#, Err(TingError::Other("ccting tests answered without a tests list".into()))),
     ];
     for (text, expected) in rows {
-        assert_eq!(parse_tests(text), expected, "{text}");
+        assert_eq!(parse_tests(text, &std::collections::BTreeSet::new()), expected, "{text}");
     }
 }

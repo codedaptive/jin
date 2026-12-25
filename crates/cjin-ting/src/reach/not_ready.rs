@@ -1,5 +1,5 @@
 use super::Reach;
-use crate::{is_left_out, stale_names, NotReady};
+use crate::{not_left_out, stale_names, NotReady};
 use std::collections::BTreeSet;
 
 impl Reach {
@@ -20,8 +20,7 @@ impl Reach {
             kept.extend(names);
         }
         kept.extend(self.stale.iter().cloned());
-        let mut seen = BTreeSet::new();
-        kept.retain(|path| !is_left_out(path, left_out) && seen.insert(path.clone()));
+        let kept = not_left_out(&kept, left_out);
         (!kept.is_empty()).then(|| NotReady::Stale(kept.join(", ")))
     }
 }

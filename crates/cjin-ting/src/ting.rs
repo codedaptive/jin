@@ -1,20 +1,25 @@
 use crate::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, TingError};
+use std::collections::BTreeSet;
 
 pub trait Ting {
     fn ready(&self) -> Result<(), NotReady> {
         Ok(())
     }
 
-    fn await_ready(&self, _until: std::time::Instant) -> Result<(), NotReady> {
+    fn await_ready(
+        &self,
+        _until: std::time::Instant,
+        _left_out: &std::collections::BTreeSet<String>,
+    ) -> Result<(), NotReady> {
         self.ready()
     }
 
-    fn check_fresh(&self, _left_out: &std::collections::BTreeSet<String>) -> Result<(), TingError> {
+    fn check_fresh(&self, _until: std::time::Instant, _left_out: &std::collections::BTreeSet<String>) -> Result<(), TingError> {
         Ok(())
     }
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError>;
-    fn test_listing(&self) -> Result<TestListing, TingError> {
-        Ok(TestListing { files: self.test_files()?, stale: Vec::new() })
+    fn test_files(&self, left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError>;
+    fn test_listing(&self, left_out: &BTreeSet<String>) -> Result<TestListing, TingError> {
+        Ok(TestListing { files: self.test_files(left_out)?, stale: Vec::new() })
     }
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError>;
     fn passage(&self, test: &str, zone_paths: &[String]) -> Result<Passage, TingError>;

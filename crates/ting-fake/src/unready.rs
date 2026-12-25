@@ -1,5 +1,5 @@
 use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, Ting, TingError};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Debug)]
 pub struct Unready {
@@ -11,7 +11,7 @@ impl Ting for Unready {
         Err(self.reason.clone())
     }
 
-    fn test_files(&self) -> Result<Vec<TestFile>, TingError> {
+    fn test_files(&self, _left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
         Err(TingError::NotReady(self.reason.clone()))
     }
 

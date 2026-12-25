@@ -1,5 +1,6 @@
 use crate::{idle_pause::idle_pause, incomplete_index::incomplete_index, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
 use cjin_ting::{NotReady, NotYetWhy, TestListing, TingError};
+use std::collections::BTreeSet;
 use std::process::Child;
 use std::sync::PoisonError;
 use std::time::Instant;
@@ -7,14 +8,14 @@ use std::time::Instant;
 type Listed = Result<(TestListing, Option<NotReady>), TingError>;
 
 impl CliTing {
-    pub(crate) fn list_tests(&self, until: Option<Instant>) -> Listed {
+    pub(crate) fn list_tests(&self, until: Option<Instant>, left_out: &BTreeSet<String>) -> Listed {
         let mut slot = None;
-        let answer = self.list_tests_with_slot(until, &mut slot);
+        let answer = self.list_tests_with_slot(until, &mut slot, left_out);
         if let Some((child, family)) = slot {
             if self.must_end() {
                 crate::stop_sync::stop_sync(child, family);
             } else {
-                self.watch_sync(child, family, until);
+                self.watch_sync(child, family, until.map(|until| self.within(until)));
             }
         }
         answer
@@ -24,15 +25,16 @@ impl CliTing {
         &self,
         until: Option<Instant>,
         slot: &mut Option<(Child, cjin_runner::Family)>,
+        left_out: &BTreeSet<String>,
     ) -> Listed {
         let ask = || self.run(&["tests", "--json", "-p"], None, until);
         let mut output = ask()?;
         loop {
-            let answer = parse_tests(&output);
+            let answer = parse_tests(&output, left_out);
             if !matches!(answer, Err(TingError::NotReady(NotReady::Incomplete(_)))) || !incomplete_index(&output) {
                 return answer;
             }
-            let (kept, ask_again) = self.kept_or_ask_again(answer, until, slot)?;
+            let (kept, ask_again) = self.kept_or_ask_again(answer, until, slot, left_out)?;
             if !ask_again {
                 return kept;
             }
@@ -48,21 +50,33 @@ impl CliTing {
         answer: Listed,
         until: Option<Instant>,
         slot: &mut Option<(Child, cjin_runner::Family)>,
+        left_out: &BTreeSet<String>,
     ) -> Result<(Listed, bool), TingError> {
         let not_yet = |why| Err(TingError::NotYet { folder: self.top.clone(), why });
+        let after_pause = |kept: Listed| match until {
+            Some(until) if pause_before_ask(self.within(until)) => (kept, true),
+            Some(_) => (kept.map_err(|error| self.cut_or(until, error)), false),
+            None => (kept, false),
+        };
         Ok(match self.in_flight(until.map(|u| u + crate::PAUSE)) {
             StatusWork::Stale(by) => {
-                let started = self.catch_up_by_slot(by, slot)?;
-                (not_yet(NotYetWhy::Building), started || until.is_some_and(pause_before_ask))
+                if self.catch_up_by_slot(by, until, slot, left_out)? {
+                    (not_yet(NotYetWhy::Building), true)
+                } else {
+                    after_pause(not_yet(NotYetWhy::Building))
+                }
             }
-            StatusWork::Unread => (not_yet(NotYetWhy::Building), until.is_some_and(pause_before_ask)),
+            StatusWork::Unread => after_pause(not_yet(NotYetWhy::Building)),
             StatusWork::Busy(why) => {
                 self.work_shown();
-                (not_yet(why), until.is_some_and(pause_before_ask))
+                after_pause(not_yet(why))
             }
             StatusWork::Idle => {
                 let clock = *self.idle.lock().unwrap_or_else(PoisonError::into_inner);
-                (answer, idle_pause(clock, Instant::now(), until).is_some_and(pause_before_ask))
+                match idle_pause(clock, Instant::now(), until) {
+                    Some(_) => after_pause(answer),
+                    None => (answer, false),
+                }
             }
             StatusWork::Failed => (answer, false),
         })
