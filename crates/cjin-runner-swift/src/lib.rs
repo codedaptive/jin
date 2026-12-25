@@ -1,7 +1,10 @@
+mod asked_versions;
 mod build;
+mod build_version;
 mod built;
 mod built_for;
 mod caches;
+mod case_root;
 mod covers_of;
 mod drop_stale_listing;
 mod evicted;
@@ -15,6 +18,7 @@ mod scratch;
 mod same_manifest;
 mod stale_targets;
 mod started_line;
+mod swift_version;
 mod working_place;
 mod test_builds;
 mod with_base;
@@ -67,8 +71,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 mod on_disk;
+mod units;
 use build::{Build, Untracked};
 pub use on_disk::on_disk;
+pub use units::units;
 
 pub struct Swift<'a> {
     pub ctx: Execution<'a>,
@@ -79,6 +85,7 @@ pub struct Swift<'a> {
     covers: Mutex<BTreeMap<(String, String), (Vec<Row>, BTreeSet<String>)>>,
     placed: Mutex<placed::Placed>,
     built: Mutex<BTreeMap<String, Result<Build, String>>>,
+    versions: Mutex<BTreeMap<(String, String), Result<String, String>>>,
     builds: TestBuilds,
     base_fault: Option<String>,
     notes: Mutex<BTreeSet<String>>,
@@ -98,7 +105,7 @@ impl<'a> Swift<'a> {
             builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None), base_fault: None,
             ctx, ting, ting_failed: OnceLock::new(), packages: Mutex::default(),
             listings: Mutex::default(), covers: Mutex::default(), placed: Mutex::default(),
-            built: Mutex::default(),
+            built: Mutex::default(), versions: Mutex::default(),
             notes: Mutex::default(), driver: OnceLock::new(),
             unplaced_holders: Mutex::default(), planning: false,
         }
@@ -274,6 +281,10 @@ fn shown(root: &str) -> &str {
 }
 
 impl Runner for Swift<'_> {
+    fn tool_versions(&self, runner: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> { self.asked_versions(runner, root) }
+
+    fn root_of(&self, runner: &RunnerConfig, case: &TestCase) -> Option<String> { self.case_root(runner, case) }
+
     fn ting_not_ready(&self) -> Option<TingError> { self.ting_failed.get().cloned() }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
@@ -419,31 +430,6 @@ impl Swift<'_> {
         let target = package.targets.iter().find(|t| t.test && t.folder == folder)?.clone();
         Some((package.root, target))
     }
-}
-
-pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path)
-    -> Result<Vec<(String, String, Vec<String>, bool)>, String> {
-    let mut read: BTreeMap<String, manifest::Manifest> = BTreeMap::new();
-    let mut out = Vec::new();
-    for root in roots {
-        let found = dumped(top, root, program, scratch, &mut read)?;
-        for place in &found.places {
-            let mut deps: Vec<String> = place.deps.iter()
-                .filter_map(|d| found.places.iter().find(|p| &p.name == d)).map(|p| p.folder.clone()).collect();
-            for (product, identity) in &place.products {
-                for (_, path) in manifest::locals_for(&found.locals, product, identity.as_deref()) {
-                    let Some(local) = inside_top(top, path) else { continue };
-                    let Ok(other) = dumped(top, &local, program, scratch, &mut read) else { continue };
-                    let Some((_, targets)) = other.products.iter().find(|(name, _)| name == product) else { continue };
-                    deps.extend(targets.iter().filter_map(|t| other.places.iter().find(|p| p.library && &p.name == t)).map(|p| p.folder.clone()));
-                }
-            }
-            deps.sort();
-            deps.dedup();
-            out.push((place.name.clone(), place.folder.clone(), deps, place.test));
-        }
-    }
-    Ok(out)
 }
 
 /// The targets of the package at `root` (a runner's root, `package_root`) as its manifest declares them, each with

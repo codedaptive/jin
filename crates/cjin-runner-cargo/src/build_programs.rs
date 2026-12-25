@@ -8,6 +8,7 @@ impl Cargo<'_> {
         if self.store.read_only {
             return Err(super::needs_build::needs_build(root));
         }
+        self.ask_versions(root, reason)?;
         let meta = self.hold_target(root, self.workspace_meta(root)?)?;
         let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         if self.reads.is_some() {

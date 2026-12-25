@@ -16,6 +16,7 @@ mod listing_fails;
 mod planning;
 mod rebuild;
 mod untraced_run;
+mod versions;
 use super::*;
 use cjin_runner_swift::Swift;
 use cjin_runner::ListingError;

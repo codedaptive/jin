@@ -44,7 +44,7 @@ fn record_drops_the_whole_file_run_only_for_left_out_reads() {
                     untracked: Vec::new(),
                 } }
             }).collect();
-        record(&launch, &db, "host", &mut report, runs, &mut omitted, &Latch::default());
+        record(&launch, &db, "host", &mut report, runs, &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
         assert_eq!(db.observations_of(&ids).unwrap().len(), saved, "{label}");
         if outcome == "skipped" {
             assert!(db.observations_of(&ids[..1]).unwrap().is_empty());

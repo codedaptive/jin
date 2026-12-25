@@ -14,7 +14,12 @@ use store_memory::Memory;
 
 pub(super) fn script(path: &Path, body: &str) {
     let shell = if cfg!(target_os = "macos") { "/opt/homebrew/bin/bash" } else { "/bin/bash" };
-    fs::write(path, format!("#!{shell}\nset -eu\n{body}\n")).unwrap();
+    let version = if path.ends_with("cargo") {
+        "if [[ \"${1:-}\" == -V ]]; then echo 'cargo 1.0.0 (stand-in)'; exit 0; fi\n"
+    } else {
+        ""
+    };
+    fs::write(path, format!("#!{shell}\nset -eu\n{version}{body}\n")).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 

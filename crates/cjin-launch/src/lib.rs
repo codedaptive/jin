@@ -13,6 +13,7 @@ mod refused;
 mod refused_tests;
 mod run_unit;
 mod run_watched;
+mod save_made_with;
 mod schedule;
 mod slow_line;
 mod watch_slow;
@@ -42,6 +43,8 @@ pub struct Launch {
     pub stopped: usize,
 }
 
+type Versions<'a> = dyn Fn(&TestCase) -> (String, Option<Vec<(String, String)>>) + Sync + 'a;
+
 const LEARNING: usize = 4;
 
 fn learn_programs(db: &dyn Store, case: &TestCase, programs: &[String], latch: &Latch) {
@@ -64,6 +67,7 @@ impl Launch {
         report: &mut Report,
         jobs: usize,
         ready: impl Fn(Duration) -> bool + Sync,
+        versions: impl Fn(&TestCase) -> (String, Option<Vec<(String, String)>>) + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     ) -> Result<(), String> {
         let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
@@ -100,7 +104,7 @@ impl Launch {
                     Err(()) => go_on = false,
                 }
             }
-            record::record(this, db, platform, report, completed, &mut read_left_out, &latch);
+            record::record(this, db, platform, report, completed, &mut read_left_out, &latch, &versions);
             go_on && left.result.is_ok()
         });
         left.launched = started;

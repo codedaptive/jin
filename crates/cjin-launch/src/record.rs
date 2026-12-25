@@ -56,20 +56,22 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
     }).collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn record(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch,
+    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch, versions: &Versions<'_>,
 ) {
     let (skipped, results): (Vec<_>, _) = runs.into_iter().partition(|done| done.run.outcome == "skipped");
-    record_results(launch, db, platform, report, results, read_left_out, latch);
+    record_results(launch, db, platform, report, results, read_left_out, latch, versions);
     for done in skipped {
         done.report(report, String::new());
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn record_results(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch,
+    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch, versions: &Versions<'_>,
 ) {
     if runs.is_empty() { return; }
     let dropped = left_out_reads(&runs, launch);
@@ -78,7 +80,7 @@ fn record_results(
         return;
     }
     let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
-    let mut ids = publish(launch, db, platform, &mut clean, latch).into_iter();
+    let mut ids = publish(launch, db, platform, &mut clean, latch, versions).into_iter();
     save_findings(launch, db, report, &runs, latch);
     for done in runs {
         let id = if done.run.untracked.is_empty() {
@@ -93,7 +95,8 @@ fn record_results(
 #[path = "untracked_runs.rs"]
 mod untracked_runs;
 
-fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed], latch: &Latch) -> Vec<String> {
+fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed],
+    latch: &Latch, versions: &Versions<'_>) -> Vec<String> {
     if runs.is_empty() { return Vec::new(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
@@ -108,11 +111,8 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Com
         }
         key
     }).collect();
-    let saved: Vec<_> = runs.iter().zip(&keys).map(|(done, key)| done.saved(platform, key)).collect();
-    db.save_runs(&saved).unwrap_or_else(|error| {
-        mark(latch, "save_runs", error);
-        Vec::new()
-    })
+    let saved = runs.iter().zip(&keys).map(|(done, key)| (done.case, done.saved(platform, key)));
+    save_made_with::save_made_with(db, saved, latch, versions)
 }
 
 fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], latch: &Latch) {

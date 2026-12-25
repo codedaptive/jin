@@ -73,7 +73,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         assert_eq!(scratch.parent().unwrap(), top.join(".git/ccjin"));
         assert!(scratch.is_dir());
         let cache = state.join("swift/package-cache");
-        for call in calls.lines().filter(|line| !Path::new(line).is_absolute()) {
+        for call in calls.lines().filter(|line| !Path::new(line).is_absolute() && *line != "--version") {
             assert!(call.contains(&format!("--scratch-path {} --cache-path {}", scratch.display(), cache.display())), "{call}");
         }
         let members = &result.group.as_ref().unwrap().2;

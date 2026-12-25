@@ -10,7 +10,8 @@ impl Cargo<'_> {
                 continue;
             }
             let error = match self.home_of(&owner) {
-                Ok(Home::Root) => match self.workspace_of(&owner) {
+                Ok(Home::Root) => match (if self.store.read_only { Ok(()) } else { self.ask_versions(&owner, reason) })
+                    .and_then(|()| self.workspace_of(&owner)) {
                     Ok(workspace) => {
                         packages.entry(workspace).or_default().push(owner);
                         continue;

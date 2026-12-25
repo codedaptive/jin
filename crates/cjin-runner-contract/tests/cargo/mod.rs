@@ -5,9 +5,15 @@ use cjin_runner_cargo::Cargo;
 use std::{env, fs, path::Path};
 use tracer_fake::Fake;
 
+#[cfg(unix)]
+mod build_root;
 mod builds_from;
 mod list_fails;
 mod lock_stale;
+#[cfg(unix)]
+mod newer_rustc;
+#[cfg(unix)]
+mod presence;
 mod read_only;
 mod required_features;
 mod review_k12;
@@ -93,17 +99,31 @@ fn cargo_lists_and_runs_one_case() {
         tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let cargo = Cargo::new(ctx);
-        cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
-        let meta = cargo.workspace_meta("sample").unwrap();
-        assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
-        let target = Path::new(meta["target_directory"].as_str().unwrap());
-        assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
-        assert!(target.is_dir());
-        assert!(!top.join("target").exists());
         let row = ctx.evaluator.now(WT, "sample/input");
         assert_eq!(row.hash, cjin_rows::blob_id(b"compiled"));
         let bad = "r:sample/unit/sample::two";
-        let unit = check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::asked", "r:sample/unit/sample::skipped"], &row);
+        let version = |program: &Path| {
+            let output = std::process::Command::new(program).current_dir(top.join("sample")).arg("-V").output().unwrap();
+            assert!(output.status.success());
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let driver = Path::new(env!("CARGO"));
+        let rustc = version(&driver.with_file_name(format!("rustc{}", env::consts::EXE_SUFFIX)));
+        let cargo_version = version(driver);
+        let expected = [
+            ("rustc", rustc.trim().strip_prefix("rustc ").unwrap()),
+            ("cargo", cargo_version.trim().strip_prefix("cargo ").unwrap()),
+        ];
+        let unit = crate::versions::check_versions(&cargo, config, Path::new("sample"), || {
+            cargo.prebuild_cargo(&config.roots.iter().map(|r| r.path.clone()).collect::<Vec<_>>());
+            let meta = cargo.workspace_meta("sample").unwrap();
+            assert!(std::sync::Arc::ptr_eq(&meta, &cargo.workspace_meta("sample").unwrap()));
+            let target = Path::new(meta["target_directory"].as_str().unwrap());
+            assert_eq!(target.parent().unwrap(), ctx.state.join("cargo-work"));
+            assert!(target.is_dir());
+            assert!(!top.join("target").exists());
+            check(&cargo, config, ID, &[bad, DOC], &["r:sample/unit/sample::asked", "r:sample/unit/sample::skipped"], &row)
+        }, Some(&expected));
         grouped::check_group(&cargo, config, ID, bad);
         let opened = cargo.run(&TestCase::parse(bad, config).unwrap()).unwrap();
         let compiled_in = opened.group.as_ref().is_some_and(|(_, _, members)| members.contains(&row));
