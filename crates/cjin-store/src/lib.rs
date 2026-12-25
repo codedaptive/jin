@@ -85,8 +85,10 @@ mod observation;
 mod observations;
 mod stored_observation;
 mod stored_outcome;
+mod build_time_after;
 mod build_times;
-pub use {build_times::build_times, observation::Observation, observations::Observations};
+pub use {build_time_after::build_time_after, build_times::build_times};
+pub use {observation::Observation, observations::Observations};
 pub use {stored_observation::StoredObservation, stored_outcome::StoredOutcome};
 #[derive(Default)]
 pub struct Registrations {
