@@ -2595,13 +2595,15 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 - every result that a receipt still in the store rests on;
 - each test's newest result when it is a failure, error or dispute, whatever code or versions made it: rule 6.7 picks
   the test by it, so removing it would let the failure go unseen;
-- each record Jin cannot read (rule 12.3), whether or not its key can be read, while it makes a kept result of its
-  test missing: removing it would let that older result answer. Once nothing it makes missing is kept, it decides
-  nothing and goes as any other record. Another rule here keeps it only where Jin can read what that rule needs: a
-  record whose code, versions, time or outcome cannot be read is not kept by a rule that needs it.
+- each record Jin cannot read (rule 12.3), whether or not its key or outcome can be read, while it makes a kept
+  result of its test missing: removing it would let that older result answer. Once nothing it makes missing is kept,
+  it decides nothing and goes as any other record. Another rule here keeps it only where Jin can read what that rule
+  needs: a record whose code, versions, time or outcome cannot be read is not kept by a rule that needs it.
 
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
-(rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead.
+(rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead. Nor does it rank:
+it is never a test's newest result, and it never makes its code one of the 2 newest codes. The newest result is the
+newest one `forget` did not clear.
 
 A dispute is kept whole while any of its results is kept: every result on its code that `forget` did not clear, the
 pass included.
