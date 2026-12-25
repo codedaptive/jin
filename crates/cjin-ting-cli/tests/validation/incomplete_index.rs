@@ -20,6 +20,7 @@ const READ: [&str; 8] =
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum Seen {
     NoIndex,
+    LeftOut,
     Building,
     Stale,
     StaleIncomplete,
@@ -73,14 +74,31 @@ fn seen(raw: &Raw) -> Seen {
     if matches!(names, Some(None)) || !matches!(v["version"], Value::String(_) | Value::Null) || !matches!(v["initialized"], Value::Null | Value::Bool(true)) {
         return Seen::Unknown;
     }
+    let is_late = |name: &str| names.flatten().is_some_and(|parts| parts.iter().any(|part| part == name));
+    let counts = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
+    let (rebuild, recommended, files) = (&v["rebuildInProgress"], &v["index"]["reindexRecommended"], &v["index"]["filesNeedingReindex"]);
+    let left_out = [
+        ("initialized", v["initialized"].is_null()),
+        ("version", v["version"].is_null()),
+        ("rebuildInProgress", rebuild.is_null()),
+        ("state", v["index"]["state"].is_null()),
+        ("pendingChanges", counts.contains(&None)),
+        ("reindexRecommended", recommended.is_null()),
+        ("filesNeedingReindex", files.is_null()),
+    ];
+    if left_out.iter().any(|(name, absent)| *absent && !is_late(name)) {
+        return Seen::LeftOut;
+    }
     let state = v["index"]["state"].as_str();
     if !v["index"]["state"].is_null() && state.is_none() {
         return Seen::Unknown;
     }
-    if ["layerBuild", "indexSync"].iter().any(|job| !v[job].is_null() && v[job]["state"].as_str().is_none()) {
+    let job_form_unknown = |job: &str| {
+        !v[job].is_null() && (v[job]["state"].as_str().is_none() || (!v[job]["queuePlace"].is_null() && v[job]["queuePlace"].as_u64().is_none()))
+    };
+    if job_form_unknown("layerBuild") || job_form_unknown("indexSync") {
         return Seen::Unknown;
     }
-    let is_late = |name: &str| names.flatten().is_some_and(|parts| parts.iter().any(|part| part == name));
     if (!is_late("indexSync") && !is_late("indexSync.state") && matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running")))
         || (!is_late("indexJob") && v["indexJob"] == "rebuildingOrRemoving")
         || (!is_late("layerBuild") && !is_late("layerBuild.state") && matches!(layer, Some("queued" | "running")))
@@ -93,12 +111,6 @@ fn seen(raw: &Raw) -> Seen {
         return Seen::Unknown;
     }
     if layer.is_some_and(|layer| !matches!(layer, "built" | "partial")) {
-        let counts = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
-        let (rebuild, recommended, files) = (&v["rebuildInProgress"], &v["index"]["reindexRecommended"], &v["index"]["filesNeedingReindex"]);
-        let left_out = [("pendingChanges", counts.contains(&None)), ("rebuildInProgress", rebuild.is_null()), ("reindexRecommended", recommended.is_null()), ("filesNeedingReindex", files.is_null())];
-        if left_out.iter().any(|(name, absent)| *absent && !is_late(name)) {
-            return Seen::Unknown;
-        }
         let pending = !is_late("pendingChanges") && counts.iter().flatten().any(|n| *n > 0);
         let formed = (is_late("rebuildInProgress") || rebuild.is_boolean())
             && (is_late("reindexRecommended") || recommended.is_boolean())
@@ -156,6 +168,7 @@ fn ready_fits(seen: Seen, answer: &Result<(), NotReady>) -> bool {
         (seen, answer),
         (Seen::Unknown, Err(_))
             | (Seen::NoIndex, Err(NotReady::NoIndex))
+            | (Seen::LeftOut, Err(NotReady::Incomplete(_)))
             | (Seen::Building, Err(NotReady::NotYet(_)))
             | (Seen::Stale, Err(NotReady::Stale(_)))
             | (Seen::StaleIncomplete, Err(NotReady::Stale(_) | NotReady::Incomplete(_)))
