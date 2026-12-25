@@ -42,7 +42,7 @@ fn reported_fail(kind: &TestKind, output: &str) -> bool {
             cargo_clear_failed(output, &names) == [true]
                 && matches!(cargo_finished(output, &names).0.as_slice(), [Some((outcome, _))] if outcome == "fail")
         }
-        _ => pytest_outcome(Some(1), output).0 == "fail",
+        _ => false,
     }
 }
 

@@ -73,7 +73,6 @@ fn single(
     let Some((outcome, output, _, _)) = own else {
         let reason = match run.reason {
             Some(Reason::Limit) => return Ok(run),
-            Some(Reason::Reported) if code.is_none() && run.outcome == "fail" => return Ok(run),
             Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
             _ => run_reason(false, code, None, false),
         };

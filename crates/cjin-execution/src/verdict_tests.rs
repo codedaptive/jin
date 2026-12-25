@@ -16,7 +16,7 @@ fn verdict_reasons() {
         (&cargo, None, None, "running 1 test\ntest a ... FAILED\n\nfailures:\n\n---- a stdout ----\nboom\n", true, None, true, "fail", Reason::Reported),
         (&cargo, None, None, "running 1 test\ntest a ... FAILED\n\nfailures:\n\n---- a stdout ----\nboom\n", true, None, false, "error", Reason::Limit),
         (&cargo, None, None, "running 1 test\ntest a ... FAILED\nok\n", true, None, true, "error", Reason::Limit),
-        (&pytest, None, None, "1 failed in 0.1s", true, None, true, "fail", Reason::Reported),
+        (&pytest, None, None, "running helper\n1 failed in 0.1s", true, None, true, "error", Reason::Limit),
         (&pytest, None, None, "", true, None, true, "error", Reason::Limit),
         (&pytest, None, None, "1 error in 0.1s", true, None, true, "error", Reason::Limit),
         (&cargo, None, None, "", true, Some(Stop::Bound), true, "error", Reason::Unclear),
