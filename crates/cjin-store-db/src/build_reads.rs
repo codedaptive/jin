@@ -1,4 +1,5 @@
 use super::predicates::{all_eq, eq, keys, values};
+use super::upsert_stamped::upsert_stamped;
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{text_of, Db, DbError, OpenMode};
@@ -45,7 +46,7 @@ impl BuildReads for Database {
         self.write("save_build_reads", |store| {
             let (now, _) = build_times(SystemTime::now());
             let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads), ("time", &now)], &[]);
-            store.upsert("crate_builds", row, &keys(&["unit", "artifact"])).map(|_| ()).map_err(Db::kit)
+            upsert_stamped(store, "crate_builds", row, &keys(&["unit", "artifact"]), "time").map(|_| ())
         }).map_err(|e| self.failure("save_build_reads", e))
     }
 

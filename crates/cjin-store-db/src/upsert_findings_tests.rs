@@ -17,6 +17,7 @@ struct Upserted {
     test: String,
     files: String,
     message: String,
+    row: Values,
 }
 
 struct Rows(Mutex<Vec<Upserted>>);
@@ -36,14 +37,19 @@ impl RowStore for Rows {
             test: text(&values, "test"),
             files: text(&values, "files"),
             message: text(&values, "message"),
+            row: values,
         });
         Ok(RowHandle::new(table, RowKey::nil()))
     }
 
     fn query(
-        &self, _: &str, _: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
+        &self, _: &str, which: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
     ) -> StorageResult<Vec<StorageRow>> {
-        unreachable!()
+        let Some(StoragePredicate::And(which)) = which else { panic!("the stand-in does not take {which:?}") };
+        let matches = |row: &Values| which.iter().all(|one| {
+            matches!(one, StoragePredicate::Eq(column, value) if row.get(&column.name) == Some(value))
+        });
+        Ok(self.0.lock().unwrap().iter().filter(|old| matches(&old.row)).map(|old| StorageRow::new(old.row.clone())).collect())
     }
 
     fn count(&self, _: &str, _: Option<&StoragePredicate>) -> StorageResult<usize> {
@@ -76,7 +82,7 @@ fn upsert_findings() {
     let feedback_row = (Some(SLOW_AB), "slow", "", "a\nb", "m");
     let cases = [
         ("feedback", vec![slow()], vec![feedback_row]),
-        ("same feedback twice", vec![slow(), slow()], vec![feedback_row; 2]),
+        ("same feedback twice", vec![slow(), slow()], vec![feedback_row]),
         (
             "events beside feedback",
             vec![event("e1"), slow(), event("e2")],
