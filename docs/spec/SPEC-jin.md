@@ -368,7 +368,10 @@ a pinned version (rule 11.8). A Cargo file above the repository's top is an inpu
   every input of that kind, so a change to any of them reaches it. Under Cargo, a result that lacks the row of a
   `Cargo.toml` in its chain, or of a declared file of its chain, is such a result. A file of the chain is compared
   with the state the receipt records for it; where no receipt records it, its state when the result was recorded is
-  not known, so it counts as changed (below), and the base is never taken in its place.
+  not known, so it counts as changed (below), and the base is never taken in its place. A test that belongs to more
+  than one node or level is compared at the receipt of each: the file counts as changed when any of them finds it
+  changed or records nothing for it. A partial receipt written while the test had no result, as after a skip, never
+  stood on it, so a later failure does not remove it (rule 4.19), and its record of the file is compared as any is.
 - **An unknown counts as in.** A stored result Jin cannot place in or out of that chain counts as in it; a test with
   no stored result is not such a result (rule 6.7). Its pick reason is `Jin cannot tell whether its stored result read
   <file>, which changed`. [answer]
@@ -715,7 +718,9 @@ exception, since a test Jin cannot place is not known to be written inside produ
 case 3.5 names (in no zone, with no level above the zones) it has no level to run at and is named and left out, as
 there. `prove` says once per run how many tests it could not place, and names them, so that a
 test Jin cannot trace to a file is seen and its design reviewed; `init --undeclared` names them by target (rule
-9.21). [answer]
+9.21). Those are the tests the run listed inside its scope (rule 6.1): a run never lists a root outside it to find
+them. A test in no run's scope, as one in no zone when `levels` has no level above the zones, is named by `init
+--undeclared`, and by rule 3.10 when its file changes. [answer]
 
 Where a rule speaks of a test's own file (rules 4.10 and 6.4), such a test's own file is every file its target is
 built from. Its result covers them, and a change to any of them selects it, as above. A file it was seen to read that
@@ -751,7 +756,9 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   until it is ready. Asking again is part of the one wait, by `ccting status` or `ccting checkpoint`, whichever the
   question reads. When Ting says a full reindex is recommended, `prove` asks it to rebuild its index of the checkout
   in full (`ccting index`), and that index takes the place of any further catching up: a sync already started stands,
-  so one wait holds at most one sync, then one index. Still recommended after the index is Ting not ready. Why: that flag
+  so one wait holds at most one sync, then one index. An answer that is also not yet for another reason (below), such
+  as a part named in `notReadInTime` or a state value Jin does not know, still gets the catching up it calls for.
+  Still recommended after the index is Ting not ready. Why: that flag
   covers a framework gained or an older extraction, after which Ting can miss edges into files it has not read again,
   so its reach can come back narrower.
 - **A later question that needs catching up.** A call holds at most one sync, then one index, as above. A later
@@ -763,7 +770,8 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   not read a part in time, or cannot yet tell, `prove` asks again. Each is not yet: never a stop on the first answer,
   and never idle.
 - **Ting's layer states.** `built` is ready. `queued` and `running` are not yet. `partial` is not yet while anything
-  is in flight, else Ting not ready at once. `failed` is Ting not ready, with Ting's message as the reason. A state
+  is in flight, else Ting not ready at once; an answer that names a part in `notReadInTime` cannot say nothing is in
+  flight, so `partial` in it is not yet. `failed` is Ting not ready, with Ting's message as the reason. A state
   Jin does not know is not yet, and never ready.
 - **Idle.** When Ting says it is idle and its index is still incomplete, the question is answered at once as Ting not
   ready: nothing in flight will change it. Where this call asked Ting to catch up, idle counts only once Ting has shown
@@ -1154,6 +1162,23 @@ it; a listing or build question that starts and fails, which `prove` would meet 
 says it is answered, as `prove` would (rule 9.6), whether or not a `Cargo.lock` is there. A lock git does not track is
 not what the receipt rests on (rules 4.16 and 11.8), so a missing one never makes such a root not yet known. [answer]
 
+Each such root gives one plan line for every zone and level whose picks need it. A root Cargo cannot answer for
+without writing its lock gives, with the runner's name and the root's folder as `roots` writes it:
+
+```text
+plan <zone> <level>: not yet known: Cargo cannot list the tests of <runner>:<root> without writing its Cargo.lock, and --plan writes nothing. cjin prove may write it: run cjin prove.
+```
+
+A `cargo` listing call that starts and fails gives the first line of what Cargo said:
+
+```text
+plan <zone> <level>: not yet known: Cargo could not list the tests of <runner>:<root> (<what Cargo said>). cjin prove meets it as a failed listing: run cjin prove.
+```
+
+The line stands in for the lines that root's tests would have given; the lines the zone's other roots give still
+print. In `--json` it is one entry of `planned`, the same text without the leading `plan `, as every plan line is;
+it adds no field. [answer]
+
 9.6 A run answered by a receipt says so in its last line: the tests the receipt holds are counted as answered. [r85]
 
 In the text report, a test answered from a stored result reads `answered <outcome> <test> (<reason>) (result <id>)`,
@@ -1439,6 +1464,10 @@ both are kept or neither is. When that write fails, nothing is forgotten, and th
 `store-not-ready` (exit 4) with the line `store not ready, nothing forgotten: <reason>`. Its slower path is the same
 command once the store is ready (rule 7.8). A tool fault from `forget` therefore always means it forgot nothing: no
 error or dispute was cleared and no reason was stored. Repeating the command is the way on.
+A `forget` told to stop after that write was kept, as while its prune asks git for the live folders and branches
+(rule 12.5), keeps what it cleared (rule 10.10): it says what it forgot, as it would had it ended on its own, then
+the one line that says it was told to stop, last, and exits 5. Exit 5 from `forget` can follow a clear; repeating
+the command is safe, since what it cleared is gone.
 [answer]
 
 ### `show`
@@ -2587,6 +2616,12 @@ every record of inputs that no kept result still uses.
 
 12.6 A `prove` without `--plan`, an `init` or a `forget` records its start at its first write to the store. It closes
 that record when the call ends, including when the caller stops it. Rule 12.3 applies.
+
+Each reads the commit `HEAD` names before that first write, so the record can name it (rule 12.5). A git call that
+fails there is the tool fault `git` (rule 13.1), met before anything is written. A repository with no commit yet, or
+whose `HEAD` names a commit git does not hold, has none to name: the record names no commit. Such a record is never
+one made at that commit (rule 12.5), not even beside another record that names none; it matches by its folder alone,
+and it is never a branch's newest call. [answer]
 
 A close that fails is feedback (rule 13.2): the call says so in one line with the reason, and its exit does not
 change. No answer rests on the close, and the record ages out one hour after the call's last write, as an unclosed
