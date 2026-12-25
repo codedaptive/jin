@@ -22,6 +22,7 @@ pub use record::Record;
 pub use built::Built;
 pub use test_builds::TestBuilds;
 mod command;
+mod learn;
 mod console;
 mod filter_args;
 mod holders;
@@ -177,8 +178,8 @@ impl<'a> Swift<'a> {
         } else {
             let scratch = self.scratch(root)?.to_string_lossy().into_owned();
             let cache = self.package_cache();
-            let described = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root), "listing-timeout")?;
-            let dump = command::run(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root), "listing-timeout")?;
+            let described = learn::learn(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "describe", "--type", "json"], &top.join(root))?;
+            let dump = learn::learn(swift, &["package", "--scratch-path", &scratch, "--cache-path", &cache, "dump-package"], &top.join(root))?;
             (described, dump)
         };
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
@@ -457,7 +458,7 @@ fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &
     }
     let swift = program.map(String::from).unwrap_or_else(|| "swift".into());
     let scratch = scratch.join(package_name::package_name(root)).to_string_lossy().into_owned();
-    let dump = command::run(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root), "listing-timeout")?;
+    let dump = learn::learn(&swift, &["package", "--scratch-path", &scratch, "dump-package"], &top.join(root))?;
     let found = manifest::manifest(top, root, &dump)?;
     read.insert(root.to_string(), found.clone());
     Ok(found)
