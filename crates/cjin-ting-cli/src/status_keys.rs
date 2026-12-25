@@ -1,4 +1,4 @@
-use crate::{not_read_in_time::not_read_in_time, pending_stale::pending_stale, required_fields::required_fields, status_gap::StatusGap, unknown_form::unknown_form};
+use crate::{calls_for_catch_up::calls_for_catch_up, not_read_in_time::not_read_in_time, required_fields::required_fields, status_gap::StatusGap, unknown_form::unknown_form};
 use cjin_ting::{NotReady, NotYetWhy::{Building, Queued}};
 use serde_json::Value;
 
@@ -19,7 +19,10 @@ pub(crate) fn status_keys(status: &Value, stdout: &str, late: &[&str]) -> Option
         Some("queued") => Some(queued(layer)),
         Some("running") => Some((NotReady::NotYet(Building), StatusGap::Read)),
         Some("partial") => index_work(status, late).or_else(|| late.is_empty().then(|| (partial(status, layer), StatusGap::Read))),
-        Some("failed") => Some((NotReady::Failed(layer_text(layer, "layer build failed")), StatusGap::Read)),
+        Some("failed") => Some(calls_for_catch_up(status, late).map_or_else(
+            || (NotReady::Failed(layer_text(layer, "layer build failed")), StatusGap::Settled),
+            |stale| (stale, StatusGap::Read),
+        )),
         Some(_) => Some((NotReady::NotYet(Building), StatusGap::UnknownState)),
     }
 }
@@ -44,7 +47,7 @@ fn partial(status: &Value, layer: &Value) -> NotReady {
     if status["rebuildInProgress"] == true || status["index"]["state"] == "indexing" {
         return NotReady::NotYet(Building);
     }
-    NotReady::Incomplete(layer_text(layer, "layer build partial"))
+    calls_for_catch_up(status, &[]).unwrap_or_else(|| NotReady::Incomplete(layer_text(layer, "layer build partial")))
 }
 
 fn layer_text(layer: &Value, head: &str) -> String {
@@ -60,7 +63,7 @@ fn index_work(status: &Value, late: &[&str]) -> Option<(NotReady, StatusGap)> {
         Some("queued") => Some(queued(sync)),
         Some("running") => Some((NotReady::NotYet(Building), StatusGap::Read)),
         _ if status["indexJob"] == "rebuildingOrRemoving" => Some((NotReady::NotYet(Building), StatusGap::Read)),
-        Some(_) => Some(pending_stale(status, late).map_or((NotReady::NotYet(Building), StatusGap::UnknownState), |stale| (stale, StatusGap::Read))),
+        Some(_) => Some(calls_for_catch_up(status, late).map_or((NotReady::NotYet(Building), StatusGap::UnknownState), |stale| (stale, StatusGap::Read))),
         None => None,
     }
 }
