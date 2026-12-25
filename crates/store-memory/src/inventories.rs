@@ -16,10 +16,16 @@ impl Inventories for Memory {
                 key: key.into(), rows: rows.to_vec(), tests: tests.to_vec(), ignored: ignored.to_vec(),
                 needs_features: needs_features.cloned(),
             };
-            state.seq += 1;
             let listing = (source.into(), key.into());
-            state.inventories.insert(listing.clone(), (state.seq, inv));
+            if state.inventories.get(&listing).map(|(_, saved)| saved) != Some(&inv) {
+                state.seq += 1;
+                state.inventories.insert(listing.clone(), (state.seq, inv));
+            }
             Ok(((), Held { listings: vec![listing], ..Held::default() }))
         })
     }
 }
+
+#[cfg(test)]
+#[path = "inventories_tests.rs"]
+mod tests;
