@@ -796,6 +796,10 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   and the call ends as rule 10.5 says for any bound: with nothing saved, which is the usual case since every
   question the run needs from Ting comes before the first launch (rule 7.8), as the tool fault `no-progress` (exit
   4), never exit 5; only a call that saved something first, such as a root's whole listing, exits 5.
+  Jin told to stop during the wait ends it only when told strictly before both the bound and the wait's own end; a
+  stop at the same moment as either counts as after it (rule 10.5). So when the stop, the bound and the wait's end
+  fall at one moment, the wait answers for itself: Ting not ready, the tool fault met first, which outranks the stop
+  (rule 9.1), and the line that says Jin was told to stop is named before the last line. [answer]
 
 Ting is not ready for this run when, after that wait:
 
