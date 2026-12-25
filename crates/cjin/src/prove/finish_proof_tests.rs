@@ -20,7 +20,7 @@ fn finish_proof() {
             &args, &bound, &mut report, &unresolved(temp.path()), &Memory::default(), &StoreCall::new(),
             (proved, None, None, build_stop),
         );
-        assert_eq!(saved, Ok(false), "{case}");
+        assert!(!saved, "{case}");
         assert_eq!(report.exit, exit, "{case}");
         assert_eq!(
             report.findings,
@@ -44,7 +44,7 @@ fn a_build_stop_names_a_repeated_fault_once() {
         (Proved { faults, ..Default::default() }, None, None, true),
     );
     let repeated = "t gave the same fault on two consecutive attempts. m";
-    assert_eq!(saved, Ok(true));
+    assert!(saved);
     assert_eq!(report.exit, 1);
     assert_eq!(report.findings, [repeated]);
     assert_eq!(db.findings().unwrap(), [("repeated fault".to_string(), repeated.to_string())]);

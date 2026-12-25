@@ -1,6 +1,8 @@
 // codechi:test zut
 use crate::with_call::with_call;
-use cjin_store::{CallKind, CallStart, Faults, Finding, History, Holder, Invocation, PendingTests, Prune, Pruned};
+use cjin_store::{
+    CallKind, CallStart, Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned,
+};
 use std::{cell::RefCell, path::Path};
 
 struct Recorder {
@@ -31,6 +33,10 @@ impl History for Recorder {
     fn prune_all(&self, _: &Prune) -> Result<Pruned, String> { unreachable!() }
     fn prune_after_stop(&self, _: &Prune) -> Result<(), String> { unreachable!() }
     fn hold_answered(&self, _: &[String], _: &[String], _: &[(String, String)]) -> Result<(), String> { unreachable!() }
+    fn prune(&self, _: &Prune) -> Result<(), String> { unreachable!() }
+    fn read_budget_passed(&self) -> bool { unreachable!() }
+    fn read_window(&self, _: std::time::Duration) -> bool { unreachable!() }
+    fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { unreachable!() }
 }
 
 #[test]
