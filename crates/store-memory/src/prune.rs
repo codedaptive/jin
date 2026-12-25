@@ -38,7 +38,7 @@ fn prune_test(
     let results: Vec<_> = selected(&state.runs, target)
         .flat_map(|((_, key), runs)| runs.iter().map(move |(obs, forgotten, _, made, time)| StoredResult {
             id: obs.id.clone(), key: key.clone(), outcome: obs.outcome.clone(), forgotten: *forgotten, made: made.clone(),
-            time: RecordTime::At(*time),
+            time: RecordTime::At(*time), unread: None,
         }))
         .collect();
     let Ok((removed, unused, emptied)) = to_remove(&codes, &results, current, held, live, open, |id| {

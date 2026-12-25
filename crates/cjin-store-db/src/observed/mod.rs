@@ -16,6 +16,7 @@ mod sets_of;
 mod time_of;
 mod unreadable_time;
 
+pub(crate) use decode::decode;
 pub(crate) use key_times::key_times;
 pub(crate) use keyless::keyless;
 pub(crate) use keyless_missing::keyless_missing;
@@ -23,4 +24,5 @@ pub(crate) use newest_time::newest_time;
 pub(crate) use observation_rows::observation_rows;
 pub(crate) use observed_in::observed_in;
 pub(crate) use record_missing::record_missing;
+pub(crate) use sets_of::sets_of;
 pub(crate) use unreadable_time::unreadable_time;

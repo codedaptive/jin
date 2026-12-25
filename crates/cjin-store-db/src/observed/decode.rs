@@ -3,7 +3,7 @@ use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Null, Text}};
 use cjin_store::{read_record, Observation};
 use super::sets::Sets;
 
-pub(super) fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<Observation, String> {
+pub(crate) fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<Observation, String> {
     let forgotten = match row.get("forgotten") {
         Some(Int(n)) => Some(*n),
         _ => None,

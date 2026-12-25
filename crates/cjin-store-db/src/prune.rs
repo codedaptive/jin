@@ -2,13 +2,13 @@ use super::held_results::held_results;
 use super::inputs::{among, among_ints, CHUNK};
 use super::live_held::live_held;
 use super::live_holders::LiveHolders;
-use super::observed::newest_time;
+use super::observed::{decode, newest_time, sets_of};
 use super::output_of::output_of;
 use super::predicates::{all_eq, eq, values};
 use super::sweep_sets::sweep_sets;
 use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_store::StoredResult;
+use cjin_store::{StoredResult, UNREADABLE_KEY};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
@@ -78,13 +78,19 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
             }
         }
     }
+    let sets = sets_of(store, &rows)?;
     Ok(rows.iter().map(|row| {
         let id = int_of(row, "versions");
+        let forgotten = matches!(row.get("forgotten"), Some(TypedValue::Int(flag)) if *flag != 0);
+        let unread = match row.get("key") {
+            _ if forgotten => None,
+            Some(TypedValue::Text(_)) => decode(row, Some(&sets)).err(),
+            _ => Some(UNREADABLE_KEY.into()),
+        };
         StoredResult {
-            id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"),
-            forgotten: int_of(row, "forgotten") != 0,
+            id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"), forgotten,
             made: made.get(&id).map(|key| (key.clone(), id)),
-            time: newest_time(row),
+            time: newest_time(row), unread,
         }
     }).collect())
 }
