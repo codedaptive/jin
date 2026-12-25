@@ -1,16 +1,9 @@
+use crate::code_times::code_times;
 use crate::group_status::GroupStatus;
+use crate::newest_failures::newest_failures;
+use crate::unread_to_remove::unread_to_remove;
 use crate::{KEPT_CODES, RecordTime, StoredResult};
-use code_times::code_times;
-use newest_failures::newest_failures;
 use std::collections::{BTreeMap, BTreeSet};
-use unread_to_remove::unread_to_remove;
-
-#[path = "code_times.rs"]
-mod code_times;
-#[path = "newest_failures.rs"]
-mod newest_failures;
-#[path = "unread_to_remove.rs"]
-mod unread_to_remove;
 
 type Classified<'a> = BTreeMap<&'a String, (GroupStatus, Vec<(&'a StoredResult, bool)>)>;
 
@@ -30,8 +23,7 @@ pub fn to_remove<E>(
         });
         groups.entry(&result.key).or_insert_with(Vec::new).push((result, older));
     }
-    let unread = results.iter().filter(|r| r.unread.is_some()).map(|r| &r.key).collect();
-    let times = code_times(codes, &groups, &unread);
+    let times = code_times(codes, &groups);
     let mut classified = Classified::new();
     for (key, rows) in groups {
         classified.insert(key, (GroupStatus::of(&rows, &output)?, rows));
@@ -63,7 +55,11 @@ pub fn to_remove<E>(
     };
     let failing = still_failing(&classified, &removed, &output)?;
     let kept: Vec<_> = results.iter().filter(|r| r.unread.is_none() && !removed.contains(&r.id)).collect();
-    let emptied = crate::emptied::emptied(&kept, &failing);
+    let unreadable: BTreeSet<_> = codes.iter().filter(|(_, time)| *time == RecordTime::Unreadable)
+        .map(|(key, _)| key).collect();
+    let emptied = crate::emptied::emptied(&kept, &failing, |r| {
+        if unreadable.contains(&r.key) { RecordTime::Unreadable } else { r.time }
+    });
     Ok((removed, unused, emptied))
 }
 

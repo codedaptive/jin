@@ -41,7 +41,7 @@ fn prune_all_ranks_uncleared_results() {
             store.save_runs_made_with(&[SavedRun { test: "aux", ..run("aux", "pass", &[]) }], "cargo", "root", &new).unwrap();
             store.prune_all(&Prune { versions: vec![( ("cargo".into(), "root".into()), new.to_vec())], ..prune() }).unwrap();
             assert_eq!(store.observation_of(&ids[target]).unwrap().is_some(), expected, "{case}: {name}");
-            assert_eq!(store.observation_of(&ids[3]).unwrap().is_some(), false, "{case}: {name}: cleared");
+            assert!(store.observation_of(&ids[3]).unwrap().is_none(), "{case}: {name}: cleared");
         }
     }
 }

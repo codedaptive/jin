@@ -22,7 +22,7 @@ fn empties_all_but_the_newest_pass_and_skip_by_time() {
     ] {
         let kept: Vec<_> = rows.iter().collect();
         let failing: Vec<String> = failing.into_iter().map(String::from).collect();
-        let answer = emptied(&kept, &failing.iter().collect());
+        let answer = emptied(&kept, &failing.iter().collect(), |r| r.time);
         assert_eq!(answer, expected.into_iter().map(String::from).collect::<BTreeSet<_>>(), "{case}");
     }
 }

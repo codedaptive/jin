@@ -4,15 +4,14 @@ use crate::RecordTime::At;
 
 #[test]
 fn a_code_ranks_by_what_forget_did_not_clear() {
-    for (case, rows, unread, expected) in [
-        ("no results", vec![], false, Some(At(9))),
-        ("only unread records", vec![], true, None),
-        ("newest stands", vec![(1, true, false), (2, false, false)], false, Some(At(9))),
-        ("newest cleared", vec![(1, false, false), (3, false, false), (5, true, false)], false, Some(At(3))),
-        ("tied with a cleared one", vec![(5, false, false), (5, true, false)], false, Some(At(9))),
-        ("all cleared", vec![(5, true, false)], false, None),
-        ("only older versions", vec![(5, false, true)], false, None),
-        ("current version cleared", vec![(1, true, false), (5, false, true)], false, None),
+    for (case, rows, expected) in [
+        ("no readable results", vec![], Some(At(9))),
+        ("newest stands", vec![(1, true, false), (2, false, false)], Some(At(9))),
+        ("newest cleared", vec![(1, false, false), (3, false, false), (5, true, false)], Some(At(3))),
+        ("tied with a cleared one", vec![(5, false, false), (5, true, false)], Some(At(9))),
+        ("all cleared", vec![(5, true, false)], None),
+        ("only older versions", vec![(5, false, true)], None),
+        ("current version cleared", vec![(1, true, false), (5, false, true)], None),
     ] {
         let codes = [("a".to_string(), At(9))];
         let results: Vec<_> = rows.into_iter().map(|(time, forgotten, older)| (StoredResult {
@@ -22,7 +21,6 @@ fn a_code_ranks_by_what_forget_did_not_clear() {
         if !results.is_empty() {
             groups.insert(&codes[0].0, results.iter().map(|(r, older)| (r, *older)).collect());
         }
-        let unread = unread.then_some(&codes[0].0).into_iter().collect();
-        assert_eq!(code_times(&codes, &groups, &unread).get(&codes[0].0).copied(), expected, "{case}");
+        assert_eq!(code_times(&codes, &groups).get(&codes[0].0).copied(), expected, "{case}");
     }
 }

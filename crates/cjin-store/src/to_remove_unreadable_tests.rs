@@ -5,8 +5,9 @@ use super::*;
 fn unreadable_times_fill_the_newest_slots_and_readable_codes_below_are_judged() {
     let readable: Vec<String> = (0..=KEPT_CODES - 2).map(|n| format!("r{n}")).collect();
     for (case, unreadable, expected_ids, expected_keys, expected_emptied) in [
-        ("two unreadable over readable", vec!["u1", "u2"], vec!["id-r0"], vec!["r0"], vec!["id-u1"]),
-        ("three unreadable alone", vec!["u1", "u2", "u3"], vec![], vec![], vec!["id-u1", "id-u2"]),
+        ("two unreadable over readable", vec!["u1", "u2"], vec!["id-r0"], vec!["r0"], vec![]),
+        ("one unreadable, older than a readable pass", vec!["u1"], vec![], vec![], vec!["id-r0"]),
+        ("three unreadable alone", vec!["u1", "u2", "u3"], vec![], vec![], vec![]),
     ] {
         let alone = unreadable.len() == 3;
         let mut codes: Vec<(String, RecordTime)> = unreadable.iter().map(|key| (key.to_string(), RecordTime::Unreadable)).collect();

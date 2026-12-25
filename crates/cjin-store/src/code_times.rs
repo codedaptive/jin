@@ -1,14 +1,13 @@
 use crate::{RecordTime, StoredResult};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub(crate) fn code_times<'a>(
     codes: &'a [(String, RecordTime)],
     groups: &BTreeMap<&String, Vec<(&StoredResult, bool)>>,
-    unread: &BTreeSet<&String>,
 ) -> BTreeMap<&'a String, RecordTime> {
     codes.iter().filter_map(|(key, registered)| {
         let Some(rows) = groups.get(key) else {
-            return (!unread.contains(key)).then_some((key, *registered));
+            return Some((key, *registered));
         };
         if !rows.iter().any(|(r, older)| !older && !r.forgotten) {
             return None;
