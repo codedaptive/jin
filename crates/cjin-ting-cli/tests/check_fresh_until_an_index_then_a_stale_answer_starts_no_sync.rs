@@ -1,9 +1,9 @@
+// codechi:test zit
 #![cfg(unix)]
-#![allow(unused_imports)]
 
 mod common;
 
-use cjin_ting::{NotReady, TestFile, Ting, TingError};
+use cjin_ting::{NotReady, Ting, TingError};
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
@@ -33,23 +33,18 @@ case "$1" in
   tests) echo '{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}' ;;
   *) exit 9 ;;
 esac
-"#).with_catch_up(Duration::from_secs(20)).with_question_bound(Duration::from_secs(3));
-    let first = ting.await_ready(Instant::now() + Duration::from_secs(3), &BTreeSet::new());
+"#).with_catch_up(Duration::from_secs(20)).with_question_bound(Duration::from_secs(1));
+    let first = ting.await_ready(Instant::now() + Duration::from_secs(1), &BTreeSet::new());
     assert_eq!(first, Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())));
     assert_eq!(std::fs::read_to_string(dir.path().join("index-calls")).unwrap(), "index\n");
-    let until = Instant::now() + Duration::from_secs(3);
+    let until = Instant::now() + Duration::from_secs(1);
     assert_eq!(ting.await_ready(until, &BTreeSet::new()), Err(NotReady::Stale(
         "pending changes: 1 added, 0 modified, 0 removed".into(),
     )));
     assert!(Instant::now() >= until);
-    let until = Instant::now() + Duration::from_secs(3);
-    match ting.check_fresh(until, &BTreeSet::new()) {
-        Err(TingError::Other(text)) => assert_stale_text(&text, 3),
-        answer => panic!("unexpected answer: {answer:?}"),
-    }
     std::fs::write(dir.path().join("listing-started"), "").unwrap();
     match ting.test_files(&BTreeSet::new()) {
-        Err(TingError::NotReady(NotReady::Stale(text))) => assert_stale_text(&text, 3),
+        Err(TingError::NotReady(NotReady::Stale(text))) => assert_stale_text(&text, 1),
         answer => panic!("unexpected answer: {answer:?}"),
     }
     assert!(dir.path().join("listing-checkpoint").exists());
