@@ -66,6 +66,9 @@ mod level_filter;
 mod level_filter_tests;
 mod linked_away;
 mod listed;
+mod needs_declaring;
+#[cfg(test)]
+mod needs_declaring_tests;
 mod new_test;
 mod own_uses;
 mod panic_fault;

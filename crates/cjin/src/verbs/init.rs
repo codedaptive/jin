@@ -185,6 +185,9 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }
     let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file);
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
+    let holders: BTreeSet<String> = unplaced.values().flatten().filter_map(|(_, holder)| holder.clone()).collect();
+    let holder_levels = super::declared_now::declared_now(&repo.top, &holders, &config.levels)?;
+    let holder_needs_line = |holder: &String| !matches!(holder_levels.get(holder), Some(Declared::Listed(_) | Declared::Unlisted(_)));
     tests.extend(declared.keys().cloned());
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
@@ -236,7 +239,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             if let Some(tests) = unplaced.get(file) {
                 let holders: BTreeSet<&Option<String>> = tests.iter().map(|(_, holder)| holder).collect();
                 match holders.into_iter().collect::<Vec<_>>().as_slice() {
-                    [Some(holder)] if needs_line(holder) => {
+                    [Some(holder)] if holder_needs_line(holder) => {
                         if let Some(marker) = cjin_procedure::comment_marker(holder) {
                             let level = proposed_level(&survey, file, placed_files.contains(file), &lowest, &zone_level, &above);
                             lines.push_str(&format!("{holder}\t{marker} codechi:test {level}\n"));
@@ -312,9 +315,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         survey.done.push(format!("{file}{declared_as} lies in no zone and uses {uses}: it is left outside the zones, a test \
             above them (codechi:test {above})."));
     }
-    if !missing.is_empty() {
+    let to_declare = missing.iter().filter(|f| super::needs_declaring::needs_declaring(f, &unplaced, &holder_needs_line)).count();
+    if to_declare > 0 {
         survey.done.push(format!("{} test files declare no level; cjin init --undeclared prints each with the line it needs \
-            (path, a tab, the line), from what it was measured to use.", missing.len()));
+            (path, a tab, the line), from what it was measured to use.", to_declare));
     }
     survey.notes.extend(notes);
     if let Some(text) = &pending {
