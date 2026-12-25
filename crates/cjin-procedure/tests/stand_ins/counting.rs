@@ -8,23 +8,29 @@ use store_memory::Memory;
 pub struct Counting<'a> {
     memory: &'a Memory,
     writes: Mutex<Vec<String>>,
+    holds: Mutex<Vec<(Vec<String>, Vec<String>, Vec<(String, String)>)>>,
     refuse: bool,
 }
 
 impl<'a> Counting<'a> {
     #[allow(dead_code)]
     pub fn new(memory: &'a Memory) -> Self {
-        Self { memory, writes: Mutex::default(), refuse: false }
+        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: false }
     }
 
     #[allow(dead_code)]
     pub fn refusing(memory: &'a Memory) -> Self {
-        Self { memory, writes: Mutex::default(), refuse: true }
+        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: true }
     }
 
     #[allow(dead_code)]
     pub fn into_writes(self) -> Vec<String> {
         self.writes.into_inner().unwrap()
+    }
+
+    #[allow(dead_code)]
+    pub fn into_holds(self) -> Vec<(Vec<String>, Vec<String>, Vec<(String, String)>)> {
+        self.holds.into_inner().unwrap()
     }
 }
 
@@ -120,8 +126,16 @@ impl History for Counting<'_> {
     record!(save_feedback(kind: &str, tests: &[String], message: &str) -> ());
     record!(save_finding(kind: &str, test: &str, files: &[String], message: &str) -> ());
     record!(save_invocation(call: &Invocation) -> ());
-    record!(start_call(pid: u32, started_ms: i64) -> i64);
-    record!(close_call(id: i64, holder: Option<&Holder>) -> ());
+    record!(start_call(start: &CallStart) -> ());
+    record!(close_call(holder: Option<&Holder>) -> ());
+    fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String> {
+        self.writes.lock().unwrap().push("hold_answered".into());
+        if self.refuse {
+            return Err(ReadOnlyRefusal::new("hold_answered").into());
+        }
+        self.holds.lock().unwrap().push((results.to_vec(), receipts.to_vec(), listings.to_vec()));
+        self.memory.hold_answered(results, receipts, listings)
+    }
     record!(prune(request: &Prune) -> ());
     record!(prune_all(prune: &Prune) -> Pruned);
     record!(prune_after_stop(prune: &Prune) -> ());

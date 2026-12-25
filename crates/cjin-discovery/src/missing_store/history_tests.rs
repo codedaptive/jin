@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::MissingStore;
-use cjin_store::{Deadline, History, Live, Observations, Prune, SavedRun, Unusable};
+use cjin_store::{CallKind, CallStart, Deadline, History, Live, Observations, Prune, SavedRun, Unusable};
 use std::time::Duration;
 use store_memory::Memory;
 
@@ -35,7 +35,8 @@ fn read_window_only_lifts_a_read_budget_stop() {
     for (case, lifts) in [("fault", false), ("budget", true)] {
         let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
         if case == "fault" {
-            memory.start_call(1, 1).unwrap();
+            memory.start_call(&CallStart { pid: 1, started_ms: 1, folder: "/work/top".into(), commit: None, kind: CallKind::Prove }).unwrap();
+            let _ = memory.save_pending("test", "reason", &[]);
         }
         let clock = || Duration::from_secs(7);
         let store = MissingStore::on_clock(&memory, &clock);

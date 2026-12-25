@@ -73,7 +73,10 @@ pub fn discover_picked<'a>(
             refused.visited.push(source.clone());
             let matching = found_stored.remove(&source).flatten();
             let (ids, excluded) = match matching {
-                Some(inventory) => (inventory.tests, inventory.ignored),
+                Some(inventory) => {
+                    db.hold_answered(&[], &[], &[(source, inventory.key)])?;
+                    (inventory.tests, inventory.ignored)
+                }
                 None => {
                     let found = match select(&runner.kind).list(runner, root) {
                         Ok(found) => found,
