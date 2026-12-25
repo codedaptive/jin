@@ -120,9 +120,12 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
             assert!(stopped.contains("py:b"), "{stopped}");
             assert!(!stopped.contains("py:a"), "{stopped}");
         } else if case != Case::CutReach {
-            let unlisted = stop.lines().find(|line| line.contains("root was listed:")).unwrap();
-            assert!(unlisted.contains("py:b"), "{unlisted}");
-            assert!(!unlisted.contains("py:a"), "{unlisted}");
+            let text = report.text();
+            assert!(!text.contains("root was listed:"), "{text}");
+            let bound = text.lines().find(|line| line.contains("roots not listed: ")).unwrap_or_else(|| panic!("{text}"));
+            let roots = bound.split_once("roots not listed: ").unwrap().1;
+            assert_eq!(roots.split([';', '.']).next(), Some("py:b"), "{text}");
+            assert_eq!(text.matches("roots not listed").count(), 1, "{text}");
         }
         assert_eq!(*repo.listed.lock().unwrap(), ["py:a"]);
         assert_eq!(proved.listings_saved, 1);
