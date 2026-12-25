@@ -17,6 +17,12 @@ mod saved_listings_tests;
 mod unusable_at;
 #[cfg(test)]
 mod missing_store_tests;
+#[cfg(test)]
+mod history_tests;
+#[cfg(test)]
+mod observations_tests;
+#[cfg(test)]
+mod receipts_tests;
 
 pub use store::MissingStore;
 

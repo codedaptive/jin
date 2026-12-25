@@ -1,6 +1,3 @@
-#[path = "history_tests.rs"]
-mod history_tests;
-
 use super::MissingStore;
 use cjin_store::{CallerEnv, Deadline, History, ReadOnlyRefusal, Receipt, Receipts, Store, Unusable};
 use std::sync::atomic::{AtomicU64, Ordering};

@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::MissingStore;
-use cjin_store::{CallKind, CallStart, Deadline, History, Live, Observations, Prune, SavedRun, Unusable};
+use cjin_store::{CallKind, CallStart, Deadline, History, Live, Observations, OpenCall, Prune, SavedRun, Unusable};
 use std::time::Duration;
 use store_memory::Memory;
 
@@ -130,6 +130,58 @@ fn prune_all_refuses_a_faulted_store() {
         }
         assert_eq!(store.prune_all(&prune).map(|_| ()), Err(Unusable::new(refused).to_string()), "{case}");
         assert_eq!(memory.output_for(&id).unwrap().as_deref(), Some("log"), "{case}");
+    }
+}
+
+#[test]
+fn prune() {
+    for (case, refused) in [("ready", None), ("plain", Some("disk full")), ("fault", Some("offline")), ("budget", None)] {
+        let memory = Memory::default();
+        let run = |key| SavedRun { test: "t", key, rows: &[], duration_ms: 1, platform: "local", outcome: "pass", output: "log", caller: "", group: None };
+        let id = memory.save_run(&run("k1")).unwrap();
+        memory.forget_test("t", &["k1".into()], None).unwrap();
+        for key in ["k2", "k3", "k4", "k5", "k6", "k7"] { memory.save_run(&run(key)).unwrap(); }
+        let store = MissingStore::new(&memory);
+        match case {
+            "plain" => store.write((), |_| Err("4:disk full".into())).unwrap(),
+            "fault" => store.read::<()>(|_| Err(Unusable::new("offline").to_string())),
+            "budget" => {
+                let expired = memory.clone().with_deadline(Deadline::new(Duration::ZERO));
+                store.read(|_| expired.findings());
+                assert!(memory.read_window(Deadline::DEFAULT));
+            }
+            _ => ()
+        }
+        let request = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
+        assert_eq!(store.prune(&request), refused.map_or(Ok(()), |r| Err(Unusable::new(r).to_string())), "{case}");
+        assert_eq!(memory.output_for(&id).unwrap().as_deref(), refused.map(|_| "log"), "{case}");
+    }
+}
+
+#[test]
+fn prune_inner_error_keeps_the_store_usable() {
+    let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    memory.start_call(&CallStart { pid: 1, started_ms: 1, folder: "/work/top".into(), commit: None, kind: CallKind::Prove }).unwrap();
+    memory.save_pending("test", "reason", &[]).unwrap();
+    let store = MissingStore::new(&memory);
+    let request = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
+    let inner = memory.prune(&request);
+    assert!(inner.is_err());
+    assert_eq!(store.prune(&request), inner);
+    assert!(!store.unusable());
+    assert_eq!(store.read(|_| Ok(7)), 7);
+}
+
+#[test]
+fn unclosed_calls() {
+    for (case, latched) in [("ready", false), ("latched", true)] {
+        let memory = Memory::default();
+        memory.start_call(&CallStart { pid: 42, started_ms: 123, folder: "/work/top".into(), commit: None, kind: CallKind::Prove }).unwrap();
+        memory.save_pending("test", "reason", &[]).unwrap();
+        let store = MissingStore::new(&memory);
+        if latched { store.read::<()>(|_| Err(Unusable::new("offline").to_string())); }
+        let expected = if latched { vec![] } else { vec![OpenCall { id: 1, pid: 42, started_ms: 123 }] };
+        assert_eq!(store.unclosed_calls(), Ok(expected), "{case}");
     }
 }
 
