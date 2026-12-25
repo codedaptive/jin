@@ -892,7 +892,9 @@ run (rule 5.5).
 
 - **It waits once, where waiting can help.** A store that was only too slow to read gets one more window, up to 300
   seconds altogether; one that cannot be opened, was written by a newer Jin, or failed stops at once. For Ting, Jin
-  waits up to 300 seconds for Ting to be ready (rule 7.7). Neither wait goes past `--within` (rule 10.3).
+  waits up to 300 seconds for Ting to be ready (rule 7.7). Neither wait goes past `--within` (rule 10.3). A call
+  that ends for another reason before the store's one more window is spent does not wait for it: a store that was
+  only slow then met no `store-not-ready`, and is neither named as a fault nor logged (rule 13.5). [answer]
 - **Then it stops, having run nothing.** If the store or Ting is still not ready, the call launches no test, writes
   no result or receipt, and ends as a tool fault (exit 4): the line `store not ready, nothing run: <reason>` or
   `Ting not ready, nothing run: <reason>` names the cause, before the tool fault's last line (rule 13.1). This holds for every way the store cannot be used, not only a slow one, and
@@ -3009,7 +3011,10 @@ where a signal at the same moment as the bound counts as after it):
 - **Before a stop.** It gives no moment until Jin has been told to stop.
 - **After a stop.** Once the stop is recorded, it gives a moment whenever runners says Jin has been told to stop, so
   the two answers agree from then on. Only while the stop is being recorded may one answer come before the other.
-- **The first one.** A later signal never moves it. [answer]
+- **The first one.** A later signal never moves it.
+- **When a fault was met.** The procedure gives the launcher the call's clock, and runners stamps each fault it hands
+  back with the moment it met it on that clock, so rule 15.1's met time is when the runner met it, however late the
+  procedure reads it. [answer]
 
 15.5 **The build chain of a case (runners) to the procedure.** Every runner answers, for a test case, the rows of the
 chain rule 4.13 names, so the procedure can tell a result older than that kind of input (rule 4.13):
