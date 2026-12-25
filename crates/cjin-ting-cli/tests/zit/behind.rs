@@ -97,7 +97,7 @@ esac
 }
 
 #[test]
-fn check_fresh_then_test_files_in_one_window_start_one_sync() {
+fn check_fresh_then_test_files_start_one_sync() {
     let dir = tempfile::tempdir().unwrap();
     #[cfg(unix)]
     let body = r#"

@@ -52,7 +52,7 @@ fn a_stop_leaves_an_exited_sync_alone_and_does_not_count_it() {
             std::thread::sleep(Duration::from_millis(20));
         }
     });
-    let answer = CliTing::new(&script, top).with_catch_up(Duration::from_secs(20)).check_fresh(Instant::now() + Duration::from_secs(300), &std::collections::BTreeSet::new());
+    let answer = CliTing::new(&script, top).check_fresh(Instant::now() + Duration::from_secs(20), &std::collections::BTreeSet::new());
     let (holder, before) = stopper.join().unwrap();
     assert!(answer.as_ref().is_err_and(|error| error.to_string().contains("because Jin was told to stop")), "{answer:?}");
     assert!(alive(&holder), "holder {holder} was ended with an already exited sync");
