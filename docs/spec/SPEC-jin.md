@@ -2378,6 +2378,8 @@ of those calls that wrote it ended, and other bytes or another mode are a change
 its first `cargo` call of the call, so it knows which calls wrote it; a write by anything else is a change, even with
 the same bytes and mode, and so is one Jin cannot tell the writer of. A call's write is one by `cargo`, `rustc` or a
 build script under it, never by a test or doc test program it runs: that is the code under test writing the file.
+A doc test run is `cargo test --doc` itself, so a write during it is the run's, judged against the lock as Jin
+recorded it before that run.
 Jin tells the writer from its trace, or, for a `cargo` call it runs untraced while no code under test runs (such as
 `cargo metadata`), by time: a write dated within that call is the call's.
 Why: Jin waits for each of its own calls to end, so it knows when each wrote the lock, and the margin is only for a
