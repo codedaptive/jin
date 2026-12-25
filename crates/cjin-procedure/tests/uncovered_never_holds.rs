@@ -59,6 +59,29 @@ fn prove_says_no_hold_for_an_uncovered_node() {
 }
 
 #[test]
+fn prove_says_no_hold_when_the_walk_stops_before_coverage() {
+    let (mut repo, _) = covered_receipt(false);
+    repo.reaches.remove("b/lib.rs");
+    let store = stand_ins::counting::Counting::refusing(&repo.store);
+    let (report, result) = repo.with_world(|world| {
+        let world = cjin_procedure::World { store: &store, ..*world };
+        let ask = cjin_procedure::Ask {
+            level: "zit".into(), zone: Some("b".into()), base: "HEAD".into(), jobs: 1,
+            ..Default::default()
+        };
+        let mut report = cjin_report::Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        (report, result)
+    });
+    let writes = store.into_writes();
+    assert!(writes.iter().any(|write| write == "hold_answered"), "{writes:?}");
+    assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
+    assert!(result.as_ref().is_err_and(|error| error.contains("hold_answered")), "{result:?}");
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:b ") && line.contains(" holds")), "{}", report.text());
+    assert_eq!(report.held, 0, "{}", report.text());
+}
+
+#[test]
 fn proven_says_no_hold_for_an_uncovered_node() {
     let mut failed = Vec::new();
     for (name, covered) in [("uncovered", false), ("covered", true)] {
