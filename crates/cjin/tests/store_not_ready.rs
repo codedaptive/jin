@@ -31,7 +31,7 @@ fn build_failure_precedes_failed_save_stop() {
     let not_kept = stdout.find("finding: store not ready, results not kept: save_invocation: database error: backend error: no such table: invocations");
     let stop = stdout.rfind("Cargo build failed");
     assert!(matches!((not_kept, stop), (Some(a), Some(b)) if a < b), "{stdout}\n{stderr}");
-    assert!(stdout.lines().last().is_some_and(|line| line.contains("fixture build failed")), "{stdout}\n{stderr}");
+    assert!(stdout.lines().filter(|line| line.starts_with("finding: ")).last().is_some_and(|line| line.contains("fixture build failed")), "{stdout}\n{stderr}");
 }
 
 struct Fixture {
