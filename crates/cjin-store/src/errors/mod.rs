@@ -1,3 +1,4 @@
+mod check_first_commit;
 mod deadline;
 mod deadline_check;
 mod deadline_check_save;
@@ -23,6 +24,7 @@ mod read_only_refusal_error;
 mod read_only_refusal_string;
 mod unusable;
 
+pub use check_first_commit::check_first_commit;
 pub use deadline::Deadline;
 pub use open_error::OpenError;
 pub use read_only_refusal::ReadOnlyRefusal;

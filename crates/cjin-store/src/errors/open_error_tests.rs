@@ -15,6 +15,8 @@ fn display() {
         (NotLocal { path: "proof.db".into(), file_system: "network".into() },
          "store unusable for this call: proof.db is on a network file system; keep the database on a local disk",
          Some("proof.db is on a network file system; keep the database on a local disk")),
+        (NotThisRepository { path: "proof.db".into(), recorded: "abc123".into(), asked: "def456".into() },
+         "the database proof.db records the repository abc123, not def456", None),
         (Busy("locked".into()), "store unusable for this call: the database stayed busy for 30 seconds (locked)",
          Some("the database stayed busy for 30 seconds (locked)")),
         (Unreadable("broken".into()), "store unusable for this call: database error: broken", Some("database error: broken")),

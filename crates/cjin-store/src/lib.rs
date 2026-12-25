@@ -1,5 +1,5 @@
 mod errors;
-pub use errors::{Deadline, Latch, OpenError, ReadOnlyRefusal, Unusable};
+pub use errors::{check_first_commit, Deadline, Latch, OpenError, ReadOnlyRefusal, Unusable};
 mod caller_env;
 mod caller_env_map;
 mod caller_env_value;
@@ -173,4 +173,5 @@ mod set_aside;
 pub use set_aside::SetAside;
 pub trait Store: Receipts + BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {
     fn set_aside(&self) -> Option<SetAside>;
+    fn first_commit(&self) -> Result<Option<String>, String>;
 }
