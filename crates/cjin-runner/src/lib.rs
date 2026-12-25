@@ -77,6 +77,9 @@ mod signal_name_tests;
 pub use signal_name::signal_name;
 mod exit_signal;
 pub use exit_signal::exit_signal;
+mod command_line;
+#[cfg(test)]
+mod command_line_tests;
 mod run_build;
 pub use run_build::run_build;
 mod run_listing;
