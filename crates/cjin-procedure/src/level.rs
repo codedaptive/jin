@@ -232,7 +232,8 @@ impl Run<'_> {
         let ignored = self.ignored.clone();
         let bound = self.bound;
         let untraced = Mutex::new(None::<Duration>);
-        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready, |unit| {
+        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready,
+            |case: &TestCase| crate::case_versions::case_versions(runners, config, case), |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {

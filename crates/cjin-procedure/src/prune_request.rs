@@ -15,7 +15,11 @@ pub fn prune_request(ctx: &PruneContext<'_>) -> Result<Prune, String> {
     };
     Ok(Prune {
         versions: ctx.config.runners.iter()
-            .map(|runner| (runner.name.clone(), ctx.runners.versions(&runner.kind)))
+            .flat_map(|runner| runner.roots.iter().filter_map(move |root| {
+                let root = cjin_runner::root_key(&root.path);
+                let tools = ctx.runners.versions(runner, &root)?;
+                Some(((runner.name.clone(), root), tools))
+            }))
             .collect(),
         live,
     })
