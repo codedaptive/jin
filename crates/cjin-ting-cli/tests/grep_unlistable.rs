@@ -3,7 +3,7 @@
 #[path = "common/grep_harness.rs"]
 mod grep_harness;
 
-use cjin_ting::{NotReady, Ting, TingError};
+use cjin_ting::{NotReady, Ting};
 use cjin_ting_cli::CliTing;
 use std::fs;
 use std::time::Duration;
@@ -31,8 +31,8 @@ esac"#,
         .mentioned_all(&["overlay".to_string()], "", std::time::Instant::now() + Duration::from_secs(3600));
     assert_eq!(
         answer,
-        Err(TingError::NotReady(NotReady::CutShort(
+        Ok([("overlay".to_string(), Err(NotReady::CutShort(
             "ccting grep cut its answer short at b for the mentions of overlay".into()
-        )))
+        )))].into())
     );
 }

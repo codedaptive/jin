@@ -98,6 +98,6 @@ fn declared_all_places_nested_tests_in_mounted_files() {
     let failures: Vec<_> = [
         ("x_nested_unique_name", "crates/k/src/x_tests.rs"),
         ("y_nested_unique_name", "crates/k/src/y_tests.rs"),
-    ].into_iter().filter_map(|(name, path)| check_declared(answer.get(name).map(Vec::as_slice), name, path)).collect();
+    ].into_iter().filter_map(|(name, path)| check_declared(answer.get(name).and_then(|value| value.as_ref().ok()).map(Vec::as_slice), name, path)).collect();
     assert!(failures.is_empty(), "{}\nraw answer: {answer:?}\nraw Ting JSON: {raw}", failures.join("\n"));
 }
