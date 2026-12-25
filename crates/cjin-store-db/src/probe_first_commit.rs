@@ -10,12 +10,12 @@ pub(super) fn probe_first_commit(path: &Path, name: &str, first_commit: &str) ->
     let read = OpenMode::ReadOnly;
     let recorded_at = |version| Db::open(path, &schema(read, version), read).and_then(|db| db.read(recorded_first_commit));
     let answer = match recorded_at(VERSION) {
-        Err(DbError::Older { found, .. }) if found >= FIRST_COMMIT => recorded_at(found),
+        Err(DbError::Older { found, .. } | DbError::Newer { found, .. }) if found >= FIRST_COMMIT => recorded_at(found),
         answer => answer,
     };
     match answer {
         Ok(recorded) => check_first_commit(path, name, first_commit, recorded.as_deref()).map(|_| ()),
-        Err(DbError::Missing(_) | DbError::Older { .. } | DbError::Newer { .. }) => Ok(()),
+        Err(DbError::Missing(_) | DbError::Older { .. }) => Ok(()),
         Err(error @ DbError::Backend(_)) => Err(backend_error(path, error)),
         Err(error) => Err(open_error(error)),
     }
