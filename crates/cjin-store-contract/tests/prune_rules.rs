@@ -107,6 +107,34 @@ fn prune_all_keeps_newest_keyless_error() {
 }
 
 #[test]
+fn prune_all_keeps_disputes_and_newest_known_failures_with_unread_records() {
+    for (case, first_outcome, last_key, damage, first_time, last_time) in [
+        ("unreadable versions form dispute", "pass", "a", "UPDATE observations SET versions=999 WHERE id=?1", 1, 5),
+        ("unknown flag does not displace failure", "fail", "x", "UPDATE observations SET forgotten='x' WHERE id=?1", 5, 6),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        let mut ids = Vec::new();
+        for (position, (key, outcome)) in [("a", first_outcome), ("b", "pass"), ("c", "pass"), ("d", "pass"), (last_key, "error")].into_iter().enumerate() {
+            let id = db.save_run(&run(key, outcome, &[])).unwrap();
+            let time = i64::try_from(position + 1).unwrap();
+            assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (&id, time)).unwrap(), 1, "{case}");
+            assert_eq!(sql.execute("UPDATE registrations SET time=?2 WHERE test='a' AND key=?1", (key, time)).unwrap(), 1, "{case}");
+            ids.push(id);
+        }
+        assert_eq!(sql.execute("UPDATE registrations SET time=1 WHERE test='a' AND key='a'", []).unwrap(), 1, "{case}");
+        for (id, time) in [(&ids[0], first_time), (&ids[4], last_time)] {
+            assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (id, time)).unwrap(), 1, "{case}");
+        }
+        assert_eq!(sql.execute(damage, [&ids[4]]).unwrap(), 1, "{case}");
+        for id in [&ids[0], &ids[4]] { support::assert_observation_rows(Some(&sql), id, 1); }
+        db.prune_all(&prune()).unwrap();
+        for id in [&ids[0], &ids[4]] { support::assert_observation_rows(Some(&sql), id, 1); }
+    }
+}
+
+#[test]
 fn prune_all_retains_unreadable_records_only_while_they_make_kept_results_missing() {
     for (case, damage, retain_older, expected) in [
         ("keyless newer than kept results", "UPDATE observations SET key=X'ff', time=50 WHERE id=?1", false, true),

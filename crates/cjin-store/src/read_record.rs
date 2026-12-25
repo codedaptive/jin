@@ -1,5 +1,5 @@
 use crate::known_outcome::known_outcome;
-use crate::{Observation, RecordTime, UNREADABLE_TIME};
+use crate::{Observation, RecordTime, UNREADABLE_FORGOTTEN, UNREADABLE_TIME};
 
 pub fn read_record(
     forgotten: Option<i64>,
@@ -9,7 +9,7 @@ pub fn read_record(
     build: impl FnOnce() -> Result<Option<String>, String>,
 ) -> Result<Observation, String> {
     if forgotten != Some(0) {
-        return Err("unreadable forgotten flag".into());
+        return Err(UNREADABLE_FORGOTTEN.into());
     }
     let id = id.ok_or("unreadable id")?;
     let time = time.ok_or(UNREADABLE_TIME)?;

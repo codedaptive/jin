@@ -142,6 +142,42 @@ fn ranking_and_unreadable_retention() {
             vec![row("unread", "a", "", false, 2, Some("unreadable outcome"))], vec![], "unread", true),
         ("unreadable time hides nothing", vec![("a", 1)],
             vec![StoredResult { time: RecordTime::Unreadable, ..row("unread", "a", "error", false, 2, Some("unreadable time")) }], vec![], "unread", true),
+        ("unreadable versions keep disputed pass", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 row("unread", "a", "error", false, 5, Some("unreadable versions"))], vec![], "a", false),
+        ("unreadable versions keep disputed error", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 row("unread", "a", "error", false, 5, Some("unreadable versions"))], vec![], "unread", false),
+        ("unreadable time keeps disputed pass", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 StoredResult { time: RecordTime::Unreadable, ..row("unread", "a", "error", false, 5, Some("unreadable time")) }], vec![], "a", false),
+        ("unknown flag cannot establish dispute", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 row("unread", "a", "error", false, 5, Some(crate::UNREADABLE_FORGOTTEN))], vec![], "a", true),
+        ("unreadable id displaces older failure", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "fail", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 row("", "x", "error", false, 5, Some("unreadable id"))], vec![], "a", true),
+        ("newest error with unreadable id is kept", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "fail", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 row("", "x", "error", false, 5, Some("unreadable id"))], vec![], "", false),
+        ("unknown flag does not displace older failure", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "fail", false, 5, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 row("unread", "x", "error", false, 6, Some(crate::UNREADABLE_FORGOTTEN))], vec![], "a", false),
+        ("newest error with unknown flag is kept", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
+            vec![row("a", "a", "fail", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
+                 row("unread", "x", "error", false, 5, Some(crate::UNREADABLE_FORGOTTEN))], vec![], "unread", false),
+        ("unknown flag cannot rank its code", vec![("a", 5), ("b", 2), ("c", 3)],
+            vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None),
+                 row("unread", "a", "error", false, 5, Some(crate::UNREADABLE_FORGOTTEN))], vec![], "a", true),
     ] {
         let codes = codes.into_iter().map(|(key, time)| (key.into(), RecordTime::At(time))).collect::<Vec<_>>();
         let live = live.into_iter().map(String::from).collect();
@@ -151,6 +187,22 @@ fn ranking_and_unreadable_retention() {
         }).unwrap();
         assert_eq!(answer.0.contains(target), removed, "{case}");
     }
+}
+
+#[test]
+fn a_pass_disputed_by_an_unread_error_keeps_its_output() {
+    let codes: Vec<_> = ["a", "b", "c", "d"].map(String::from).into_iter().zip((1..).map(RecordTime::At)).collect();
+    let results: Vec<_> = [
+        ("a", "a", "pass", None), ("b", "b", "pass", None), ("c", "c", "pass", None), ("d", "d", "pass", None),
+        ("unread", "a", "error", Some("unreadable versions")),
+    ].into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome, unread), time)| StoredResult {
+        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
+        unread: unread.map(String::from),
+    }).collect();
+    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+        Ok::<_, std::convert::Infallible>(Ok(None))
+    }).unwrap();
+    assert_eq!(answer, (BTreeSet::from(["b".into()]), BTreeSet::from(["b".into()]), BTreeSet::from(["c".into()])));
 }
 
 #[test]
