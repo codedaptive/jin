@@ -58,6 +58,10 @@ fn a_tests_column_in_an_unknown_shape_reads_as_missing() {
         assert!(inventories.is_ok(), "{value}");
         let inventories = inventories.unwrap();
         assert_eq!(inventories.iter().map(|inventory| inventory.key.as_str()).collect::<Vec<_>>(), ["other"], "{value}");
+        db.save_inventory_needing("src", "key", &rows, &["b".into()], &[], None).unwrap();
+        let inventories = db.inventories_of("src").unwrap();
+        assert_eq!(inventories.iter().map(|inventory| (inventory.key.as_str(), inventory.tests.clone())).collect::<Vec<_>>(),
+            [("key", vec!["b".to_string()]), ("other", vec!["a".to_string()])], "{value}");
     }
 }
 
