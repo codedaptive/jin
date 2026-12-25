@@ -3,7 +3,7 @@ use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{text_of, Db, DbError, OpenMode};
 use cjin_rows::Row;
-use cjin_store::{build_times, BuildReads};
+use cjin_store::{build_time_after, build_times, BuildReads};
 use std::time::SystemTime;
 
 impl BuildReads for Database {
@@ -43,8 +43,11 @@ impl BuildReads for Database {
         self.marked()?;
         let reads = super::encode_rows(rows).map_err(|e| self.failure("save_build_reads", e))?;
         self.write("save_build_reads", |store| {
-            let (now, _) = build_times(SystemTime::now());
-            let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads), ("time", &now)], &[]);
+            let which = all_eq("crate_builds", &[("unit", unit), ("artifact", artifact)]);
+            let stored = store.query_projected("crate_builds", &["time"], Some(&which), &[], Some(1), None)
+                .map_err(Db::kit)?;
+            let time = build_time_after(stored.first().map(|r| text_of(r, "time")).as_deref(), SystemTime::now());
+            let row = values(&[("unit", unit), ("artifact", artifact), ("reads", &reads), ("time", &time)], &[]);
             store.upsert("crate_builds", row, &keys(&["unit", "artifact"])).map(|_| ()).map_err(Db::kit)
         }).map_err(|e| self.failure("save_build_reads", e))
     }
