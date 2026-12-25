@@ -29,7 +29,6 @@ fn a_repeat_save_opens_one_call_record() {
     let mut failed = Vec::new();
     for (case, save) in SAVES {
         for backend in ["memory", "database"] {
-            if case == "save_build_reads" && backend == "memory" { continue; }
             let result = std::panic::catch_unwind(|| {
                 let dir = tempfile::tempdir().unwrap();
                 let memory = store_memory::Memory::default();
@@ -37,11 +36,6 @@ fn a_repeat_save_opens_one_call_record() {
                 let store: &dyn Store = if backend == "memory" { &memory } else { &database };
                 let rows = [Row::new(WT, "file", "hash")];
                 save(store, &rows).unwrap();
-                if backend == "database" {
-                    Connection::open(store_path(dir.path(), "proof")).unwrap().execute_batch(
-                        "UPDATE findings SET time=1; UPDATE crate_builds SET time='2000-01-01T00:00:00Z'; UPDATE inventory SET time=1;"
-                    ).unwrap();
-                }
                 assert!(store.unclosed_calls().unwrap().is_empty(), "{case} {backend}: before start");
                 store.start_call(&start(7, 70, "/work/first")).unwrap();
                 save(store, &rows).unwrap();
@@ -55,6 +49,14 @@ fn a_repeat_save_opens_one_call_record() {
 
 #[test]
 fn a_repeat_save_moves_the_stored_stamp() {
+    let assert_later = |case: &str, stamp: &str, before: &str| {
+        if case == "save_build_reads" {
+            assert!(stamp > before, "{case}: stamp {stamp} must be later than {before}");
+        } else {
+            assert!(stamp.parse::<i64>().unwrap() > before.parse::<i64>().unwrap(),
+                "{case}: stamp {stamp} must be later than {before}");
+        }
+    };
     let mut failed = Vec::new();
     for ((case, save), (query, aged)) in SAVES.into_iter().zip(STAMPS) {
         let result = std::panic::catch_unwind(|| {
@@ -73,9 +75,23 @@ fn a_repeat_save_moves_the_stored_stamp() {
             let stamp: String = sql.query_row(query, [], |row| row.get(0)).unwrap();
             let legacy: i64 = sql.query_row("SELECT COUNT(*) FROM inventory_rows WHERE source='src' AND key='key'", [], |row| row.get(0)).unwrap();
             assert_eq!(legacy, if case == "save_inventory_needing" { 0 } else { 1 }, "{case}: legacy inventory rows");
-            assert_ne!(stamp, aged, "{case}: stamp");
+            assert_later(case, &stamp, aged);
         });
-        if result.is_err() { failed.push(case); }
+        if result.is_err() { failed.push(format!("{case}: aged")); }
+    }
+    for ((case, save), (query, _)) in SAVES.into_iter().zip(STAMPS) {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            let rows = [Row::new(WT, "file", "hash")];
+            save(&store, &rows).unwrap();
+            let before: String = sql.query_row(query, [], |row| row.get(0)).unwrap();
+            save(&store, &rows).unwrap();
+            let stamp: String = sql.query_row(query, [], |row| row.get(0)).unwrap();
+            assert_later(case, &stamp, &before);
+        });
+        if result.is_err() { failed.push(format!("{case}: immediate")); }
     }
     assert!(failed.is_empty(), "stamp cases failed: {failed:?}");
 }
@@ -127,11 +143,6 @@ fn a_repeated_feedback_moves_to_the_end_of_the_findings() {
             let store: &dyn Store = if backend == "memory" { &memory } else { &database };
             store.save_feedback("slow", &["a".into()], "first a").unwrap();
             store.save_feedback("slow", &["b".into()], "b").unwrap();
-            if backend == "database" {
-                let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-                assert_eq!(sql.execute("UPDATE findings SET time=1 WHERE message='first a'", []).unwrap(), 1);
-                assert_eq!(sql.execute("UPDATE findings SET time=2 WHERE message='b'", []).unwrap(), 1);
-            }
             store.save_feedback("slow", &["a".into()], "first a").unwrap();
             assert_eq!(store.findings().unwrap(), [("slow".into(), "b".into()), ("slow".into(), "first a".into())], "{backend}");
         });
