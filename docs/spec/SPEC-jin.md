@@ -781,6 +781,9 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   read in part or read only as plain text, and an answer that Ting did not read in time or cannot yet tell, show
   nothing: each is still not yet.
   The 5 seconds run from the call's latest sync or index ask, never from a wait that began before it.
+  The same holds for the index or a layer `failed`, or `partial` with nothing in flight, and for an index Ting says is
+  incomplete: an answer that also calls for catching up (above) gets it first, whatever Ting says of its sync, and the
+  state then counts as idle does here.
 - **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`. A wait the
   bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
   the wait end at the same moment, it is Ting not ready.
@@ -2595,7 +2598,7 @@ every record of inputs that no kept result still uses.
     what it rested on is damaged. A hold keeps a record from removal, never its standing: a receipt that rule 4.19
     removes while another call holds it answers no call from that transaction on, the holding call included, and
     nothing written later rests on it. It stays stored only until the hold ends, then goes as a removed receipt does.
-  - Verbs that write nothing (`proven`, `show`, `--plan`) record nothing.
+  - Verbs that write nothing (`proven`, `show`, `tests-for`, `--plan`) record nothing.
   - A folder is live while `git worktree list` names it and it is on disk. A commit is live while it is the tip of a
     local branch.
   - Jin asks git for these once, in the call that prunes. When git does not answer in time, that call prunes nothing,
@@ -2623,8 +2626,8 @@ whose `HEAD` names a commit git does not hold, has none to name: the record name
 one made at that commit (rule 12.5), not even beside another record that names none; it matches by its folder alone,
 and it is never a branch's newest call. [answer]
 
-A close that fails is feedback (rule 13.2): the call says so in one line with the reason, and its exit does not
-change. No answer rests on the close, and the record ages out one hour after the call's last write, as an unclosed
+A close that fails is feedback (rule 13.2): the call says so in one line, `call not closed: <reason>`, with the
+reason as the store gave it, among the findings in the text report and in `--json`, and its exit does not change. No answer rests on the close, and the record ages out one hour after the call's last write, as an unclosed
 one does (rule 12.5). A store that failed earlier in the call decides the exit as rule 7.8 says. [answer]
 
 The record names the process that made it, by its id and when it started. It records history. Rule 10.14 does not
