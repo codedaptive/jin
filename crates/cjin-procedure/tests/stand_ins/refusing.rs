@@ -11,7 +11,7 @@ pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::syn
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
         let mut latched = self.7.lock().unwrap();
-        if self.11.recovers.is_some() && !self.11.opened.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.11.recovers.is_some() && !self.11.usable_while_passed && !self.11.opened.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(Unusable::new("read budget passed").to_string());
         }
         fault(&latched, self.4)?;
@@ -215,7 +215,9 @@ impl History for Refusing<'_> {
         opens
     }
     fn prune_after_stop(&self, _: &Prune) -> Result<(), String> {
+        self.11.prune_attempts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if self.11.recovers.is_none() { return Err("prune_after_stop: this store does not prune".into()); }
+        if let Some(reason) = &self.11.prune_fails { return Err(reason.clone()); }
         fault(&self.7.lock().unwrap(), self.4)?;
         self.11.prunes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(())

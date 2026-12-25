@@ -23,6 +23,7 @@ macro_rules! read_window_rows {
                 assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
                 assert!(report.ran.is_empty(), "{}", report.text());
                 assert_eq!(repo.reads_window.prunes.load(Relaxed), 1);
+                assert!(!report.findings.iter().any(|line| line.starts_with("prune not done: ")), "{}", report.text());
             }
         })+
     };
@@ -32,4 +33,86 @@ read_window_rows! {
     slow_reads_recover_without_widening: (true, 0, 300),
     spent_window_stops_then_prunes: (false, 0, 300),
     window_ends_300_s_after_the_call_starts: (false, 10, 290),
+}
+
+fn prune_feedback_case(launch: bool, latch_after_launch: bool) {
+    let run = |fails: bool| {
+        let mut repo = Repo::new();
+        repo.edit("a/src.py", "2");
+        repo.reads_window.recovers = Some(false);
+        repo.reads_window.usable_while_passed = launch;
+        if fails {
+            repo.reads_window.prune_fails = Some(if latch_after_launch {
+                "because Jin was told to stop".into()
+            } else {
+                "disk full".into()
+            });
+        }
+        if latch_after_launch {
+            repo.unusable_at = Some(("save_runs", "save failed".into()));
+        }
+        let (report, result) = repo.prove_picked_on_clock(&AtomicU64::new(0));
+        assert_eq!(repo.reads_window.prune_attempts.load(Relaxed), 1, "{}", report.text());
+        if launch {
+            assert!(!report.ran.is_empty(), "{}", report.text());
+        } else {
+            assert_eq!(result.as_ref().err().map(String::as_str), Some("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+        }
+        if latch_after_launch {
+            assert!(repo.reads_window.failure_seen.load(Relaxed), "{}", report.text());
+            assert!(result.as_ref().err().is_some_and(|error| error.contains("store not ready, results not kept: save failed")), "{result:?}; {}", report.text());
+        }
+        (report, result)
+    };
+    let (control, control_result) = run(false);
+    let (report, result) = run(true);
+    assert_eq!(report.exit, control.exit, "{}", report.text());
+    assert_eq!(result, control_result, "{}", report.text());
+    assert_eq!(report.faults.iter().map(|fault| &fault.reason).collect::<Vec<_>>(), control.faults.iter().map(|fault| &fault.reason).collect::<Vec<_>>(), "{}", report.text());
+    let expected = if latch_after_launch {
+        "prune not done: because Jin was told to stop; what it did not remove waits for the next prune"
+    } else {
+        "prune not done: disk full; what it did not remove waits for the next prune"
+    };
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("prune not done: ")).map(String::as_str).collect::<Vec<_>>(), [expected], "{}", report.text());
+    assert_eq!(report.text().lines().filter(|line| *line == format!("finding: {expected}")).count(), 1, "{}", report.text());
+}
+
+macro_rules! prune_feedback_rows {
+    ($($name:ident: ($launch:literal, $latch:literal)),+ $(,)?) => {
+        $(#[test] fn $name() { prune_feedback_case($launch, $latch); })+
+    };
+}
+
+prune_feedback_rows! {
+    prune_feedback_spent_window: (false, false),
+    prune_feedback_after_launch: (true, false),
+    prune_feedback_survives_stop_rewrite: (true, true),
+}
+
+#[test]
+fn prune_feedback_plan_does_not_prune() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.reads_window.recovers = Some(false);
+    repo.reads_window.prune_fails = Some("disk full".into());
+    let (report, result) = repo.prove("zut", Some("a"), true, false);
+    assert_eq!(result.as_ref().err().map(String::as_str), Some("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+    assert_eq!(repo.reads_window.totals.lock().unwrap().len(), 1, "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.starts_with("prune not done: ")), "{}", report.text());
+    assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);
+    assert_eq!(repo.reads_window.prune_attempts.load(Relaxed), 0);
+}
+
+#[test]
+fn prune_feedback_unspent_budget_does_not_prune() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.reads_window.prune_fails = Some("disk full".into());
+    let (report, result) = repo.prove_picked_on_clock(&AtomicU64::new(0));
+    assert!(result.is_ok(), "{result:?}; {}", report.text());
+    assert!(!report.ran.is_empty(), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.starts_with("prune not done: ")), "{}", report.text());
+    assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);
+    assert_eq!(repo.reads_window.prune_attempts.load(Relaxed), 0);
 }
