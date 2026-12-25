@@ -233,14 +233,14 @@ macro_rules! classification_without_listing_cut {
 
             let (report, _, result) = repo.prove_carried("zut", Some("a"), false, false);
             let text = report.text();
-            assert_eq!(report.exit, $exit, "{result:?}: {text}");
             assert!(report.pending.iter().any(|(case, _)| case.id == picked), "{text}");
-            let last = text.lines().last().unwrap_or("");
             if $bound {
+                assert_eq!(report.exit, $exit, "{result:?}: {text}");
+                let last = text.lines().last().unwrap_or("");
                 assert!(last.starts_with("the bound passed") && last.contains("tests left: ") && last.contains(&picked), "{text}");
                 assert!(!text.lines().any(|line| line.starts_with("Jin was told to stop")), "{text}");
             } else {
-                assert!(last.starts_with("tool fault: tool-failed; slower path: retry placement"), "{text}");
+                assert!(result.as_ref().err().is_some_and(|error| error.starts_with("4:") && error.contains("tool fault: tool-failed; slower path:")), "{result:?}: {text}");
             }
         })+
     };
@@ -390,6 +390,13 @@ macro_rules! pend_after_listing_cut {
             repo.cargo_roots.clear();
             repo.listing_rows = true;
             repo.edit("a/data.json", "1");
+            if $early != "none" {
+                repo.roots = ["a", "b", "b/late"].map(String::from).to_vec();
+                repo.edit("b/late/test_cut.py", "1");
+                repo.declared.push(("b/late/test_cut.py".into(), "zut".into()));
+                repo.outcomes.insert(stand_ins::id("b/late/test_cut.py"), "pass".into());
+                repo.reaches.insert("b/src.py".into(), vec!["b/test_b.py".into(), "b/late/test_cut.py".into()]);
+            }
             repo.base = repo.states.clone();
             let missing = "py:a/test_three.py::test_missing";
             repo.store.save_run(&SavedRun {
@@ -398,7 +405,7 @@ macro_rules! pend_after_listing_cut {
             }).unwrap();
             repo.edit("a/data.json", "2");
             repo.edit("b/src.py", "2");
-            let cut_root = if $early == "none" { "py:b" } else { "py:top" };
+            let cut_root = if $early == "none" { "py:b" } else { "py:b/late" };
             if $early == "fault" { repo.faulting.push("py:b".into()); }
             if $early == "broken" { repo.broken.push("py:b".into()); }
             if $cut == "bound" { repo.bounded_listings.push(cut_root.into()); }
@@ -423,7 +430,14 @@ macro_rules! pend_after_listing_cut {
                 (report, result)
             });
             let text = report.text();
-            assert_eq!(report.exit, $exit, "{result:?}: {text}");
+            if $early != "none" {
+                assert!(text.contains("b/late"), "{result:?}: {text}");
+            }
+            if $early == "broken" {
+                assert_eq!(result.as_ref().err().map(String::as_str), Some("1:b does not compile"), "{text}");
+            } else {
+                assert_eq!(report.exit, $exit, "{result:?}: {text}");
+            }
             let last = text.lines().last().unwrap_or("");
             assert!(last.starts_with($last), "{text}");
             let last_at = text.rfind(last).unwrap();
