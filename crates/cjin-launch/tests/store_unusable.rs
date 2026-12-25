@@ -5,7 +5,7 @@ use cjin_report::Report;
 use cjin_rows::{Row, WT};
 use cjin_runner::{RunError, TestRun};
 use cjin_store::*;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 use store_memory::Memory;
@@ -48,6 +48,9 @@ fn failing_store_passes_build_reads_suite_with_a_failure_it_never_triggers() {
 impl Store for FailingStore {
     fn set_aside(&self) -> Option<SetAside> {
         None
+    }
+    fn first_commit(&self) -> Result<Option<String>, String> {
+        self.check("first_commit", false)?; self.memory.first_commit()
     }
 }
 
@@ -136,11 +139,9 @@ impl Inventories for FailingStore {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
         self.check("inventories_of", false)?; self.memory.inventories_of(source)
     }
-    fn save_inventory(&self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String]) -> Result<(), String> {
-        self.check("save_inventory", true)?; self.memory.save_inventory(source, key, rows, tests, ignored)
-    }
     fn save_inventory_needing(
-        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&[String]>,
+        &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
+        needs_features: Option<&BTreeMap<String, String>>,
     ) -> Result<(), String> {
         self.check("save_inventory_needing", true)?; self.memory.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
     }
