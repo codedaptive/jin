@@ -1,6 +1,7 @@
-//! An open repository.
+mod commit_answer;
 mod file_states;
 mod live_set;
+pub use commit_answer::CommitAnswer;
 pub use file_states::FileStates;
 pub use live_set::LiveSet;
 
@@ -25,6 +26,7 @@ pub trait Repository {
     fn head(&self, _top: &std::path::Path) -> Result<Option<String>, String> {
         Ok(None)
     }
+    fn commit_of(&self, top: &std::path::Path, rev: &str) -> CommitAnswer;
     fn is_ancestor(&self, _top: &std::path::Path, _commit: &str) -> Result<bool, String> {
         Ok(false)
     }
