@@ -304,14 +304,17 @@ case "$1" in
     if [ -f "$DIR/sync-finished" ]; then touch "$DIR/index-after-sync"; fi
     touch "$DIR/indexed" ;;
   status)
+    if [ -f "$DIR/sync-started" ] && [ -f "$DIR/recommendation-seen" ] && [ ! -f "$DIR/sync-finished" ]; then
+      touch "$DIR/release-sync"
+      while [ ! -f "$DIR/sync-finished" ]; do sleep 0.05; done
+    fi
     if [ -f "$DIR/indexed" ]; then
       echo 'READY_STATUS'
     elif [ -f "$DIR/sync-finished" ] && [ ! -f "$DIR/stale-after-sync" ]; then
       touch "$DIR/stale-after-sync"
       echo 'STALE_STATUS'
     elif [ -f "$DIR/sync-started" ]; then
-      if [ -f "$DIR/recommendation-seen" ]; then touch "$DIR/release-sync";
-      else touch "$DIR/recommendation-seen"; fi
+      if [ ! -f "$DIR/recommendation-seen" ]; then touch "$DIR/recommendation-seen"; fi
       echo 'REINDEX_STATUS'
     else
       echo 'STALE_STATUS'
