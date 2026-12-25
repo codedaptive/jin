@@ -5,7 +5,7 @@ use super::*;
 use std::path::PathBuf;
 
 type Settled = (CallOrder, Arc<Holder>);
-type InvocationRow = (i64, String, String, String, i64, i64, i64, i64, i64);
+type InvocationRow = ((i64, i64), String, String, String, i64, i64, i64, i64, i64);
 
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct State {
@@ -32,6 +32,6 @@ pub(super) struct State {
     pub(super) inventories: BTreeMap<Key, (i64, StoredInventory)>,
     pub(super) faults: Faults,
     pub(super) pending: PendingTests,
-    pub(super) findings: Vec<(String, String, Option<Vec<String>>, i64)>,
+    pub(super) findings: Vec<(String, String, Option<Vec<String>>, (i64, i64))>,
     pub(super) invocations: Vec<InvocationRow>,
 }
