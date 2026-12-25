@@ -55,7 +55,9 @@ impl Runner for Cargo<'_> {
             let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
-            let names = cargo_list(binary, &top.join(root)).map_err(|e| pending(e, listed.tests.clone()))?;
+            let names = cargo_list(binary, &top.join(root)).map_err(|e| {
+                if e.starts_with("1:") { ListingError::Fatal(e) } else { pending(e, listed.tests.clone()) }
+            })?;
             let (kind, name) = target.split_once('/').unwrap_or_default();
             let source = target_src(&targets, top, kind, name).unwrap_or_else(|| {
                 cjin_cases::path_join(root, if kind == "test" { "tests" } else { "src" })
