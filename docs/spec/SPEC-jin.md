@@ -1521,7 +1521,8 @@ between them. [help, answer, Bob]
 one a report gives a row answered from or saved by a stored result (rule 9.6; `result_id` in `--json`), so a stored
 failure can always be read without running the test again. It is the evidence asked for by name, not a report, so
 rule 10.11 does not cut it further.
-- **An id the store does not hold** is the tool fault `usage`, naming the id.
+- **An id the store does not hold** is the tool fault `usage`, naming the id. A result `forget` cleared or a later
+  save replaced is one the store does not hold, before any prune as after (rule 12.5).
 - **A skip** has no output to show: `show` says the test did not run, and exits 0.
 - **A damaged record,** whose output or other fields Jin cannot read, is named as missing with its test and reason,
   is no fault, and `show` exits 0, as above (rule 12.3).
@@ -2604,6 +2605,11 @@ A result `forget` cleared is kept by none of these, a receipt resting on it and 
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead. Nor does it rank:
 it is never a test's newest result, and it never makes its code one of the 2 newest codes. The newest result is the
 newest one `forget` did not clear.
+
+A result `forget` cleared, or one a later save replaced (rules 4.23, 6.7 and 12.3), is gone from that write on, not
+from the prune that removes its rows: no read answers from it, its output included, and `show` with its id ends as for
+an id the store does not hold (rule 9.28), as it does once the prune has removed it. When a prune happens to run never
+changes an answer. [answer]
 
 A dispute is kept whole while any of its results is kept: every result on its code that `forget` did not clear, the
 pass included.
