@@ -25,4 +25,11 @@ fn recovers_store_errors_before_and_after_launch() {
     assert_eq!((proved.launched, proved.stopped), (3, 2));
     assert_eq!(proved.listings_saved, 2);
     assert_eq!(cause, "Stopped. What finished is not kept.\nstore not ready, results not kept: busy");
+    for error in [
+        "4:git failed\ntool fault: git; slower path: g\nstore not ready, results not kept: busy\ntool fault: store-not-ready; slower path: p",
+        "4:store not ready, results not kept: busy\ntool fault: store-not-ready; slower path: p\ngit failed\ntool fault: git; slower path: g",
+    ] {
+        assert!(store_failed(error, &Report::default(), 0).is_some(), "{error}");
+        assert!(!crate::saved::saved(error, false), "{error}");
+    }
 }
