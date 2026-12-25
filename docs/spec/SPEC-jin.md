@@ -2843,7 +2843,9 @@ not ready in a full run (rule 5.5), a program the tracer could not see through a
 check of stored results that reached its deadline (rule 10.13). This holds under `--full` too: a fault met is written
 whether or not it changed what ran. Jin writes the log at the program's edge; what it writes is each fault the call
 met: the one it ended on, each named before its last line (rule 9.1), `output-blocked` included, and each it went
-around. Every reason word of rule 13.1 can appear.
+around. Every reason word of rule 13.1 can appear. The slower paths are only the four above: a store Jin cannot use
+is never gone around (rule 7.8), so `store-not-ready` is the fault the call ends on or one named before its last
+line, met when the store first failed for the call. [answer]
 
 - **When.** Jin records when it meets each fault, and writes one line for each tool and reason in a call, whatever
   exit code the call ends with. The line's `time` and `minutes_lost` use the moment the fault was met, never the
