@@ -1,5 +1,7 @@
-use crate::Report;
+// codechi:test zut
+use crate::{LateFault, Report};
 use cjin_cases::ToolFault;
+use std::time::Instant;
 
 #[test]
 fn add_fault() {
@@ -31,5 +33,22 @@ fn add_fault() {
         }
         let faults: Vec<_> = report.faults.iter().map(|f| (f.reason.as_str(), f.slower_path.as_str())).collect();
         assert_eq!(faults, expected, "{row}");
+    }
+    for (row, late, early, expected, expected_late) in [
+        ("early after late, same reason", vec!["git"], "git", vec!["git"], vec![]),
+        ("early after late, other reason", vec!["git"], "build", vec!["build", "git"], vec!["git"]),
+        ("early replaces the second late", vec!["git", "build"], "build", vec!["build", "git"], vec!["git"]),
+    ] {
+        let mut report = Report::default();
+        let at = Instant::now();
+        for reason in late {
+            report.add_late_fault(LateFault { fault: ToolFault::new(reason, "first"), met: at });
+        }
+        report.add_fault(ToolFault::new(early, "next"));
+        let faults: Vec<_> = report.faults.iter().map(|f| f.reason.as_str()).collect();
+        assert_eq!(faults, expected, "{row}");
+        let late: Vec<_> = report.late_faults.iter().map(|l| l.fault.reason.as_str()).collect();
+        assert_eq!(late, expected_late, "{row}");
+        assert!(report.faults_outrank(), "{row}");
     }
 }

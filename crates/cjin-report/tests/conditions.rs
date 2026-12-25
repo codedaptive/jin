@@ -149,6 +149,8 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         ("fault", false, false, true, 0, false, 4),
         ("fault outranks work left", false, false, true, 1, true, 4),
         ("refusal outranks work left", false, true, false, 1, true, 4),
+        ("early fault outranks tests not yet known", false, false, true, 0, true, 4),
+        ("late fault with tests not yet known", false, false, true, 0, true, 5),
     ] {
         let mut report = Report { remaining, total_unknown: unknown, ..Default::default() };
         if failure {
@@ -162,7 +164,12 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         }
         report.refusal = refusal.then(|| "unseen".into());
         if fault {
-            report.add_fault(cjin_cases::ToolFault::new("git", "run git"));
+            let fault = cjin_cases::ToolFault::new("git", "run git");
+            if name == "late fault with tests not yet known" {
+                report.add_late_fault(cjin_report::LateFault { fault, met: std::time::Instant::now() });
+            } else {
+                report.add_fault(fault);
+            }
         }
         assert_eq!(exit_code(&report), expected, "{name}");
     }
@@ -180,13 +187,13 @@ fn report_fault_is_last_in_text_and_structured_in_json() {
         ("duplicate", vec![git.clone(), git], vec![git_line], git_json),
         ("none", vec![], vec![], serde_json::Value::Null),
     ] {
-        let mut report = Report { exit: if name == "two" { 4 } else { 0 }, ..Report::default() };
+        let mut report = Report { exit: if name == "none" { 0 } else { 4 }, ..Report::default() };
         for fault in faults {
             report.add_fault(fault);
         }
         let text = report.text();
         let mut lines = text.lines();
-        let summary = if name == "two" { "0 tests: 0 answered, 0 ran, 0 remaining. exit 4" } else { "0 tests: 0 answered, 0 ran, 0 remaining. exit 0" };
+        let summary = if name == "none" { "0 tests: 0 answered, 0 ran, 0 remaining. exit 0" } else { "0 tests: 0 answered, 0 ran, 0 remaining. exit 4" };
         assert_eq!(lines.next(), Some(summary), "{name}");
         assert_eq!(lines.collect::<Vec<_>>(), expected_lines, "{name}");
         let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
