@@ -16,18 +16,19 @@ pub(crate) fn watch_run(
     child: &mut Child,
     start: Instant,
     traced: &dyn Fn() -> Vec<u32>,
-) -> (Outcome, Option<Duration>) {
+) -> (Outcome, Option<Duration>, Option<Instant>) {
     let program = spec.cmd.program.to_string_lossy();
     let root = child.id();
     let mut tick = Tick::new(spec.hang_window);
     let ended_after_stop;
-    let (status, stopped) = loop {
+    let (status, stopped, seen) = loop {
         let read_from = start.elapsed();
         let rows = read_process_table();
         match rows.as_deref().map(|r| RootState::of(r, root)) {
             Some(RootState::Ended) => {
+                let seen = Instant::now();
                 ended_after_stop = crate::stop_requested();
-                break (stop_tree(child, spec, rows.as_deref(), traced), None);
+                break (stop_tree(child, spec, rows.as_deref(), traced), None, Some(seen));
             }
             Some(RootState::Running) => {}
             _ => {
@@ -36,13 +37,15 @@ pub(crate) fn watch_run(
                 #[cfg(not(target_os = "macos"))]
                 let ended = None;
                 if ended == Some(true) {
+                    let seen = Instant::now();
                     ended_after_stop = crate::stop_requested();
-                    break (stop_tree(child, spec, Some(&[]), traced), None);
+                    break (stop_tree(child, spec, Some(&[]), traced), None, Some(seen));
                 }
                 if ended.is_none() {
                     if let Some(status) = child.try_wait().transpose() {
+                        let seen = status.is_ok().then(Instant::now);
                         ended_after_stop = crate::stop_requested();
-                        break (status, None);
+                        break (status, None, seen);
                     }
                 }
             }
@@ -50,7 +53,7 @@ pub(crate) fn watch_run(
         let (cause, _) = tick.sample(spec, &program, root, rows, read_from, start);
         if let Some(cause) = cause {
             ended_after_stop = crate::stop_requested();
-            break (stop_tree(child, spec, None, traced), Some(cause));
+            break (stop_tree(child, spec, None, traced), Some(cause), None);
         }
         thread::sleep(spec.tick);
     };
@@ -62,5 +65,5 @@ pub(crate) fn watch_run(
     if ended_after_stop {
         crate::note_run_end();
     }
-    (outcome, cpu)
+    (outcome, cpu, seen)
 }

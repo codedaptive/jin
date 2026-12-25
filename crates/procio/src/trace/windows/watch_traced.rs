@@ -34,7 +34,7 @@ pub(crate) fn watch_traced(
     library: &[u16],
     joined: &mut Vec<(u32, Option<PathBuf>)>,
     unseen: &mut Vec<Unseen>,
-) -> (Outcome, Option<Duration>) {
+) -> (Outcome, Option<Duration>, Option<Instant>) {
     let job = match Job::assign(child) {
         Ok(job) => job,
         Err(error) => return not_started(spec, child, &error),
