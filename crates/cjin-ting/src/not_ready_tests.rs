@@ -13,6 +13,7 @@ fn display() {
         (NotYet(NotYetWhy::Queued(4)), "Ting has the index queued at place 4"),
         (NotYet(NotYetWhy::Silent(12)), "Ting did not answer within 12 s"),
         (Silent(60), "Ting did not answer within 60 s"),
+        (StoppedAtBound, "Ting was stopped at the call's --within bound; the same command asks again"),
         (Failed("busy".into()), "Ting failed: busy"),
         (CutShort("depth".into()), "Ting cut its answer short: depth"),
         (PlainText("oops".into()), "Ting answered plain text where JSON was asked: oops"),

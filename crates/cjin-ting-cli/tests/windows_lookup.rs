@@ -81,7 +81,7 @@ fn a_ccting_only_in_the_cwd_is_not_found_and_answers_missing() {
     std::env::set_var("PATH", "");
     let ting = CliTing::new("ccting", dir.path());
     assert_eq!(ting.ready(), Err(NotReady::Missing));
-    assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(5)), Err(NotReady::Missing));
+    assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(5), &std::collections::BTreeSet::new()), Err(NotReady::Missing));
 }
 
 #[test]
@@ -99,11 +99,14 @@ fn a_top_with_a_space_and_an_ampersand_reaches_a_cmd_shim_whole() {
             "@echo off\r\n",
             "@if \"%~1\"==\"sync\" goto sync\r\n",
             "@if not \"%~1\"==\"status\" exit /b 9\r\n",
+            "@setlocal EnableDelayedExpansion\r\n",
+            "@set \"JSON_TOP=%~3\"\r\n",
+            "@set \"JSON_TOP=!JSON_TOP:\\=\\\\!\"\r\n",
             "@if exist \"%~dp0got.txt\" goto ready\r\n",
-            "@echo {\"initialized\":true,\"version\":\"1.1.2\",\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0},\"pendingChanges\":{\"added\":1,\"modified\":0,\"removed\":0}}\r\n",
+            "@echo {\"initialized\":true,\"projectPath\":\"!JSON_TOP!\",\"version\":\"1.1.2\",\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0},\"pendingChanges\":{\"added\":1,\"modified\":0,\"removed\":0}}\r\n",
             "@exit /b 0\r\n",
             ":ready\r\n",
-            "@echo {\"initialized\":true,\"version\":\"1.1.2\",\"pendingChanges\":{\"added\":0,\"modified\":0,\"removed\":0},\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}}\r\n",
+            "@echo {\"initialized\":true,\"projectPath\":\"!JSON_TOP!\",\"version\":\"1.1.2\",\"pendingChanges\":{\"added\":0,\"modified\":0,\"removed\":0},\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":false,\"filesNeedingReindex\":0}}\r\n",
             "@exit /b 0\r\n",
             ":sync\r\n",
             "@setlocal EnableDelayedExpansion\r\n",
@@ -113,6 +116,6 @@ fn a_top_with_a_space_and_an_ampersand_reaches_a_cmd_shim_whole() {
         ),
     ).unwrap();
     set_path(&[&bin]);
-    assert_eq!(CliTing::new("ccting", &top).await_ready(Instant::now() + Duration::from_secs(20)), Ok(()));
+    assert_eq!(CliTing::new("ccting", &top).await_ready(Instant::now() + Duration::from_secs(20), &std::collections::BTreeSet::new()), Ok(()));
     assert_eq!(std::fs::read_to_string(bin.join("got.txt")).unwrap().trim(), top.to_string_lossy());
 }

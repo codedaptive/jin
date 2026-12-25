@@ -13,7 +13,7 @@ impl CliTing {
         let now = Instant::now();
         let until = effective_bound(end, now, self.question_bound);
         ask(Some(until)).map_err(|error| match error {
-            TingError::Other(_) if self.must_end() => error,
+            TingError::Other(_) if cjin_runner::stop_requested() => error,
             TingError::NothingIndexedUnder(_) => error,
             _ => TingError::NotReady(NotReady::from_error(
                 error,

@@ -1,4 +1,5 @@
 mod blobs;
+mod commit_of;
 mod file_states;
 mod file_states_error;
 #[cfg(test)]
@@ -39,7 +40,7 @@ use tracked_files::tracked_files;
 use untracked_files::untracked_files;
 
 const READ_OPTIONS: [&str; 4] = ["-c", "diff.autoRefreshIndex=false", "--no-optional-locks", "--no-replace-objects"];
-use cjin_repo::{FileStates, Files, Repo, Repository};
+use cjin_repo::{CommitAnswer, FileStates, Files, Repo, Repository};
 use cjin_repo::LiveSet;
 mod head;
 mod head_line;
@@ -54,6 +55,9 @@ pub struct Git;
 impl Repository for Git {
     fn head(&self, top: &Path) -> Result<Option<String>, String> {
         head::head(top)
+    }
+    fn commit_of(&self, top: &Path, rev: &str) -> CommitAnswer {
+        commit_of::commit_of(top, rev)
     }
     fn is_ancestor(&self, top: &Path, commit: &str) -> Result<bool, String> {
         is_ancestor::is_ancestor(top, commit)

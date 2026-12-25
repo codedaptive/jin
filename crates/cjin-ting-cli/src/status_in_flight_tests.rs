@@ -13,6 +13,8 @@ fn status_in_flight_answers() {
     });
     let mut unknown_layer = full.clone();
     unknown_layer["layerBuild"]["state"] = json!("building");
+    let mut unknown_layer_pending = unknown_layer.clone();
+    unknown_layer_pending["pendingChanges"]["added"] = json!(3);
     let mut partial_layer = full.clone();
     partial_layer["layerBuild"]["state"] = json!("partial");
     let mut partial_layer_queued = partial_layer.clone();
@@ -43,6 +45,8 @@ fn status_in_flight_answers() {
     let mut recommended = full.clone();
     recommended["index"]["reindexRecommended"] = json!(true);
     let mid_sync = r#"{"initialized":true,"version":"1.1.6","projectPath":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo","indexPath":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo/.ccting","lastIndexed":"2026-12-21T23:42:20.114Z","fileCount":400,"nodeCount":1200,"edgeCount":1200,"dbSizeBytes":1138688,"walSizeBytes":0,"backend":"PersistenceKit (SQLite) — full WAL + search sidecar","journalMode":"wal","nodesByKind":{"file":400,"function":800},"languages":["rust"],"filesByLanguage":{"rust":400},"parsedFilesByLanguage":{"rust":400},"unparsedLanguages":[],"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"1.1.6","builtWithExtractionVersion":28,"currentExtractionVersion":28,"reindexRecommended":false,"frameworksChangedSinceIndex":null,"state":"complete","pendingRefs":0,"filesNeedingReindex":0,"filesWithParseErrors":0},"notReadInTime":["pendingChanges"],"indexState":[{"folder":"/Users/claude/devlop/team-jin/workcrews/edges/scratchpad/ff-sev3-probe-repo","revision":"f62aeea49840209734038d332040e98a3f7bd714","writes":1}]}"#;
+    let mut mid_sync: serde_json::Value = serde_json::from_str(mid_sync).unwrap();
+    mid_sync["projectPath"] = json!("/work");
     let mut old_queued = full.clone();
     old_queued["version"] = json!("1.0.0");
     old_queued["layerBuild"] = json!({"state":"queued","queuePlace":4});
@@ -64,7 +68,26 @@ fn status_in_flight_answers() {
     let mut late_sync = full.clone();
     late_sync["indexSync"] = json!({});
     late_sync["notReadInTime"] = json!(["indexSync.state"]);
+    let mut unknown_files = reindex.clone();
+    unknown_files["indexSync"] = json!({"state":"building"});
+    let mut unknown_recommended = recommended.clone();
+    unknown_recommended["indexSync"] = json!({"state":"building"});
+    let mut failed_pending = index_failed.clone();
+    failed_pending["pendingChanges"]["added"] = json!(3);
+    let mut unknown_files_rebuilding = unknown_files.clone();
+    unknown_files_rebuilding["rebuildInProgress"] = json!(true);
+    let mut failed_running = failed.clone();
+    failed_running["indexSync"] = json!({"state":"running"});
+    let mut unknown_index_pending = stale.clone();
+    unknown_index_pending["index"]["state"] = json!("building");
     let cases = [
+        ("unknown sync with files and rebuilding", true, unknown_files_rebuilding.to_string(), Busy(Building)),
+        ("failed layer with running sync", true, failed_running.to_string(), Busy(Building)),
+        ("unknown index with pending", true, unknown_index_pending.to_string(), Stale(Sync)),
+        ("layer unknown state with pending", true, unknown_layer_pending.to_string(), Stale(Sync)),
+        ("unknown sync with files", true, unknown_files.to_string(), Stale(Sync)),
+        ("unknown sync with recommendation", true, unknown_recommended.to_string(), Stale(Index)),
+        ("failed index with pending", true, failed_pending.to_string(), Stale(Sync)),
         ("layer missing state", true, with("layerBuild", json!({})), Failed),
         ("layer null state", true, with("layerBuild", json!({"state":null})), Failed),
         ("layer late state", true, late_layer.to_string(), Unread),
@@ -99,9 +122,9 @@ fn status_in_flight_answers() {
         ("old layerBuild failed", true, old_failed.to_string(), Idle),
         ("old layerBuild partial in flight", true, old_partial.to_string(), Idle),
         ("old layerBuild unknown state", true, old_unknown.to_string(), Idle),
-        ("ccting 1.1.6 mid-sync", true, mid_sync.into(), Unread),
+        ("ccting 1.1.6 mid-sync", true, mid_sync.to_string(), Unread),
         ("layerBuild queued place 4", true, with("layerBuild", json!({"state":"queued","queuePlace":4})), Busy(Queued(4))),
-        ("indexBuild queued exit 75", false, json!({"indexBuild":"queued","queuePlace":3}).to_string(), Busy(Queued(3))),
+        ("indexBuild queued exit 75", false, json!({"indexBuild":"queued","root":"/work","queuePlace":3}).to_string(), Busy(Queued(3))),
         ("indexBuild building exit 75", false, json!({"indexBuild":"building","root":"/work","message":"building"}).to_string(), Busy(Building)),
         ("indexBuild queued", true, json!({"indexBuild":"queued","root":"/work","message":"queued"}).to_string(), Busy(Building)),
         ("indexBuild unknown text", false, json!({"indexBuild":"rebuilding","root":"/work"}).to_string(), Unread),
@@ -114,7 +137,7 @@ fn status_in_flight_answers() {
         ("indexSync running", true, with("indexSync", json!({"state":"running"})), Busy(Building)),
         ("indexSync unknown state", true, with("indexSync", json!({"state":"building"})), Unread),
         ("partial with late pendingChanges", true, late_partial.to_string(), Unread),
-        ("indexing with late pendingChanges", true, late_indexing.to_string(), Unread),
+        ("indexing with late pendingChanges", true, late_indexing.to_string(), Busy(Building)),
         ("indexJob", true, with("indexJob", json!("rebuildingOrRemoving")), Busy(Building)),
         ("index indexing", true, indexing.to_string(), Busy(Building)),
         ("rebuild in progress", true, rebuilding.to_string(), Busy(Building)),
@@ -124,8 +147,8 @@ fn status_in_flight_answers() {
         ("failed status", false, full.to_string(), Unread),
         ("not json", true, "not json".into(), Unread),
         ("array", true, "[]".into(), Failed),
-        ("layerBuild failed", true, failed.to_string(), Failed),
-        ("index failed", true, index_failed.to_string(), Failed),
+        ("layerBuild failed", true, failed.to_string(), Idle),
+        ("index failed", true, index_failed.to_string(), Idle),
         ("full built", true, full.to_string(), Idle),
         ("index partial", true, partial.to_string(), Idle),
         ("pending changes", true, stale.to_string(), Stale(Sync)),
@@ -135,7 +158,7 @@ fn status_in_flight_answers() {
     ];
     let mut failures = Vec::new();
     for (name, success, stdout, expected) in cases {
-        let actual = status_in_flight(success, &stdout);
+        let actual = status_in_flight(success, &stdout, std::path::Path::new("/work"));
         if actual != expected {
             failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }

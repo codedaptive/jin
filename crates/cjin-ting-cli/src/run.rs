@@ -1,14 +1,14 @@
-use crate::{parse_not_yet::parse_not_yet, preview::preview, CliTing};
+use crate::{build_note::build_note, preview::preview, CliTing};
 use cjin_ting::{NotReady, TingError};
 use std::ffi::OsString;
 use std::io::{ErrorKind, Write};
 use std::process::{ExitStatus, Stdio};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 impl CliTing {
     pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>, until: Option<Instant>) -> Result<String, TingError> {
         let (status, stdout, stderr) = self.call(args, changed, until)?;
-        if let Some((why, _)) = parse_not_yet(&stdout).map_err(TingError::Other)? {
+        if let Some(why) = build_note(&stdout, &self.top, args.first().copied().unwrap_or_default())? {
             return Err(TingError::NotYet { folder: self.top.clone(), why });
         }
         if !status.success() {
@@ -34,7 +34,7 @@ impl CliTing {
     ) -> Result<(ExitStatus, String, String), TingError> {
         crate::refuse_after_stop::refuse_after_stop(args)?;
         if self.past_deadline() {
-            return Err(stopped(args));
+            return Err(self.timed_out(until, Duration::ZERO));
         }
         let cmd = procio::Cmd {
             args: args.iter().map(OsString::from).collect(),
@@ -79,11 +79,4 @@ impl CliTing {
     pub(crate) fn past_deadline(&self) -> bool {
         self.deadline.is_some_and(|end| Instant::now() >= end)
     }
-}
-
-pub(crate) fn stopped(args: &[&str]) -> TingError {
-    TingError::Other(format!(
-        "ccting {} was stopped at the bound --within gave this invocation, with every process it started.",
-        args.join(" ")
-    ))
 }

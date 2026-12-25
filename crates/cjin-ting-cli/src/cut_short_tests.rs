@@ -16,6 +16,14 @@ type Row = (
 fn cut_short_lists_leaves_and_names() {
     let cases: &[Row] = &[
         (
+            "window ran out before an answer",
+            &[],
+            false,
+            &["overlay"],
+            true,
+            "ccting grep did not answer for the mentions of overlay before the window ran out",
+        ),
+        (
             "one leaf",
             &["top.rs"],
             false,
