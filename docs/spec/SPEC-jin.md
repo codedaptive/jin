@@ -2393,6 +2393,9 @@ of those calls that wrote it ended, and other bytes or another mode are a change
 its first `cargo` call of the call, so it knows which calls wrote it; a write by anything else is a change, even with
 the same bytes and mode, and so is one Jin cannot tell the writer of. A call's write is one by `cargo`, `rustc` or a
 build script under it, never by a test or doc test program it runs: that is the code under test writing the file.
+The folder that holds the lock is dated the same way for that write: when its entries are those Jin recorded, but
+for the lock that Jin's own calls created or wrote, the margin does not date it and it has not changed; any other
+entry added, removed or renamed is a change.
 A doc test run is `cargo test --doc` itself, so a write during it is the run's, judged against the lock as Jin
 recorded it before that run: its bytes, mode, change stamp and file identity. Any of them different is a change, so a
 rewrite that leaves the same bytes is seen too.
