@@ -1634,8 +1634,11 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   git has named the change, there is no work Jin can name either, so there is no bound line. [answer]
 
 10.6 One test has a limit of 30 seconds, or the `[limits] test` that `jin.toml` sets (rule 2.8); a file run of
-several tests has that limit for each. A test that passes its
-own limit is stored as its error, with feedback that it is slow, so the next call does not launch it again. A file run
+several tests has that limit for each. A test that goes past its own limit gets feedback that it is slow, whatever
+its result. One whose failure the run had reported clearly keeps that failure as its result (rule 5.10); any other
+is stored as its error. Either way the next call does not launch it again for the same code (rule 4.18). The
+feedback is printed with the result and is never part of it (rule 13.2): it comes from the limit the run was
+stopped at, and no stored row carries its text. A file run
 of several tests whose tool lets it end itself at a test's limit or at the bound, as pytest's does, is given 5
 seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). [r52, r61, r88, answer, Bob]
 
@@ -1810,7 +1813,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 
 | What waits | Deadline | Past it |
 | --- | --- | --- |
-| A test, or each test of a file run | 30 seconds, or `[limits] test` (rules 2.8, 10.6) | The test is stored as its error, and the feedback names the limit and the `[limits] test` line that would give it more. |
+| A test, or each test of a file run | 30 seconds, or `[limits] test` (rules 2.8, 10.6) | The test is stored as its error, unless the run had reported its failure clearly, which stays its result (rule 10.6); either way the feedback names the limit and the `[limits] test` line that would give it more. |
 | A file run that ended itself at a test's limit or at the bound | 5 seconds (rule 10.6) | Jin stops it, with every process it started (rule 10.10). |
 | A build, or a root's listing time | 6 minutes, or `[limits] build` (rules 2.8, 10.6) | That root is the tool fault `build-timeout`, or `listing-timeout` for a listing; the other roots go on. The slower path is a longer `[limits] build`. |
 | Jin's own work recording one test run (hashing what it covers, attributing reads) | 60 seconds (rule 12.3) | That run's tests keep no result and are named once, `Jin could not record this run in time: <step>`; the call launches the rest and ends as the tool fault `record-timeout` (exit 4) unless a found failure exits 1 first. The save itself is one store write, timed as below. |
