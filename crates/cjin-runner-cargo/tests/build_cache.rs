@@ -8,7 +8,7 @@ use cjin_execution::Execution;
 use cjin_rows::RowSource;
 use cjin_runner::Runner;
 use cjin_runner_cargo::Cargo;
-use common::{git, rerun_with_cargo};
+use common::{file_bytes, git, rerun_with_cargo};
 use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, time::{Duration, UNIX_EPOCH}};
 use store_memory::Memory;
 
@@ -193,21 +193,6 @@ fn evaluator_row(top: &Path, name: &str) -> cjin_rows::Row {
     Evaluator::new(top).set_up().unwrap().now(cjin_rows::WT, name)
 }
 
-fn tree(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
-    fn visit(root: &Path, dir: &Path, files: &mut std::collections::BTreeMap<PathBuf, Vec<u8>>) {
-        for entry in fs::read_dir(dir).unwrap() {
-            let path = entry.unwrap().path();
-            let name = path.file_name().unwrap().to_string_lossy();
-            if [".cjin-lock", ".cjin-origin"].contains(&name.as_ref()) { continue; }
-            if path.is_dir() { visit(root, &path, files); }
-            else { files.insert(path.strip_prefix(root).unwrap().to_path_buf(), fs::read(&path).unwrap()); }
-        }
-    }
-    let mut files = std::collections::BTreeMap::new();
-    visit(root, root, &mut files);
-    files
-}
-
 #[test]
 fn build_cache_new_keeps_three_newest_commits() {
     if rerun_with_cargo("build_cache_new_keeps_three_newest_commits") { return; }
@@ -259,8 +244,8 @@ fn simultaneous_builds_place_one_whole_cache() {
     let store = Memory::default();
     let start = std::sync::Barrier::new(2);
     let (first, second) = std::thread::scope(|s| {
-        let first = s.spawn(|| { start.wait(); inspect_build(&a, &state, Some(&sha), Some(&store), |dir| (dir.to_owned(), tree(dir))) });
-        let second = s.spawn(|| { start.wait(); inspect_build(&a, &state, Some(&sha), Some(&store), |dir| (dir.to_owned(), tree(dir))) });
+        let first = s.spawn(|| { start.wait(); inspect_build(&a, &state, Some(&sha), Some(&store), |dir| (dir.to_owned(), file_bytes(dir))) });
+        let second = s.spawn(|| { start.wait(); inspect_build(&a, &state, Some(&sha), Some(&store), |dir| (dir.to_owned(), file_bytes(dir))) });
         (first.join().unwrap(), second.join().unwrap())
     });
     let [(first, _, (a_dir, a_tree)), (second, _, (b_dir, b_tree))] = [first, second];
@@ -276,7 +261,7 @@ fn simultaneous_builds_place_one_whole_cache() {
     let cache = workspace_cache(&state);
     let entries: Vec<_> = fs::read_dir(&cache).unwrap().map(|e| e.unwrap().file_name()).collect();
     assert_eq!(entries, [std::ffi::OsString::from(&sha)]);
-    let cached = tree(&cache.join(&sha));
+    let cached = file_bytes(&cache.join(&sha));
     assert!(!cached.is_empty());
     for name in ["debug/libone.rlib", "debug/libtwo.rlib"] {
         assert!(cached.contains_key(Path::new(name)), "{name}");
