@@ -177,15 +177,17 @@ fn older_versioned_pass_and_unreadable_error_in_a_kept_code_are_pruned() {
 
 #[test]
 fn a_forgotten_result_goes_while_its_old_receipt_stays() {
-    both(|db| {
+    support::both_handles_inspected(|open, _, sql| {
+        let db = open();
         let id = db.save_run(&run("k1", "pass", &[])).unwrap();
         let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
         let receipt_id = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
         db.forget_test("a", &["k1".into()], None).unwrap();
-        for i in 2..=7 {
-            db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
-        }
+        let newer: Vec<_> = (2..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
+        support::assert_observation_rows(sql, &id, 1);
         assert_eq!(db.prune_all(&prune()).unwrap().results, 5);
+        support::assert_observation_rows(sql, &id, 0);
+        for kept in &newer[4..] { assert!(db.observation_of(kept).unwrap().is_some()); }
         assert!(db.receipt(&receipt_id).unwrap().is_some());
     });
 }
@@ -486,19 +488,22 @@ fn removing_a_receipt_removes_the_old_result_only_it_held() {
 
 #[test]
 fn releasing_a_pass_also_removes_an_unheld_forgotten_error() {
-    both(|db| {
-        db.save_run(&run("k1", "error", &[Row::new(WT, "k1", "k1")])).unwrap();
+    support::both_handles_inspected(|open, _, sql| {
+        let db = open();
+        let error = db.save_run(&run("k1", "error", &[Row::new(WT, "k1", "k1")])).unwrap();
         let pass = db.save_run(&run("k2", "pass", &[Row::new(WT, "k2", "k2")])).unwrap();
         let held = HeldTest { test: "a".into(), result: pass.clone(), outcome: "pass".into() };
         let old = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
-        for key in ["k3", "k4", "k5", "k6", "k7"] {
-            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
-        }
+        let newer: Vec<_> = ["k3", "k4", "k5", "k6", "k7"].into_iter()
+            .map(|key| db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap()).collect();
         db.forget_test("a", &["k1".into()], None).unwrap();
         for code in ["c2", "c3", "c4", "c5", "c6"] {
             db.save_receipt(&receipt("n", code, vec![], &[])).unwrap();
         }
+        support::assert_observation_rows(sql, &error, 1);
         assert_eq!(db.prune_all(&prune()).unwrap().results, 5);
+        support::assert_observation_rows(sql, &error, 0);
+        for kept in &newer[3..] { assert!(db.observation_of(kept).unwrap().is_some()); }
         assert_eq!(db.receipt(&old).unwrap(), None);
         assert_eq!(db.output_for(&pass).unwrap(), None);
     });
@@ -755,7 +760,8 @@ fn no_live_set_prunes_nothing() {
 #[test]
 fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
     for kind in ["receipt", "dispute", "forgotten"] {
-        both(|db| {
+        support::both_handles_inspected(|open, _, sql| {
+            let db = open();
             let pass = db.save_run(&run("k1", if kind == "forgotten" { "error" } else { "pass" }, &[])).unwrap();
             let fail = if kind == "dispute" { Some(db.save_run(&run("k1", "fail", &[])).unwrap()) } else { None };
             let old_receipt = if kind == "receipt" { Some(db.save_receipt(&receipt("n", "c1", vec![], &[])).unwrap()) } else { None };
@@ -765,13 +771,17 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
             db.hold_answered(&["held".into()], &[], &[]).unwrap();
             db.close_call(Some(&holder)).unwrap();
+            let mut newer = Vec::new();
             for i in 2..=7 {
-                db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
+                newer.push(db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap());
                 if kind == "receipt" { db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap(); }
             }
+            if kind == "forgotten" { support::assert_observation_rows(sql, &pass, 1); }
             let removed = db.prune_all(&Prune { live: Some(Live { folders: vec![holder.folder], commits: vec![] }), ..prune() }).unwrap();
             if kind == "forgotten" {
                 assert_eq!(removed.results, 5, "{kind}");
+                support::assert_observation_rows(sql, &pass, 0);
+                for kept in &newer[4..] { assert!(db.observation_of(kept).unwrap().is_some(), "{kind}"); }
             } else {
                 assert_eq!(db.observation_of(&pass).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())), "{kind}");
                 assert!(db.output_for(&pass).unwrap().is_some(), "{kind}");

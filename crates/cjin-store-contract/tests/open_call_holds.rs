@@ -305,7 +305,7 @@ fn open_call_saves_survive_another_calls_prune() {
 
 #[test]
 fn replacing_save_keeps_another_calls_held_result_until_close() {
-    both_handles(|open, _| {
+    support::both_handles_inspected(|open, _, sql| {
         let a = open();
         let b = open();
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
@@ -315,9 +315,16 @@ fn replacing_save_keeps_another_calls_held_result_until_close() {
         let observations = b.observations_of(&["a".into()]).unwrap();
         let ids: Vec<_> = support::read(observations.get(&("a".into(), "k".into())).unwrap()).iter().map(|item| &item.id).collect();
         assert_eq!(ids, vec![&replacement[0]]);
+        assert_eq!(b.output_for(&result), Ok(None));
+        assert_eq!(b.observation_of(&result), Ok(None));
+        support::assert_observation_rows(sql, &result, 1);
         assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 1);
         a.close_call(None).unwrap();
         assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 0);
     });
 }
 
@@ -492,16 +499,23 @@ fn a_deferred_parent_is_no_link_in_a_later_chain() {
 
 #[test]
 fn replacing_save_releases_another_calls_held_result_after_age_out() {
-    both_handles(|open, age| {
+    support::both_handles_inspected(|open, age, sql| {
         let a = open();
         let b = open();
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         a.hold_answered(&[result.clone()], &[], &[]).unwrap();
-        b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let replacement = b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        assert_eq!(b.output_for(&result), Ok(None));
+        assert_eq!(b.observation_of(&result), Ok(None));
+        support::assert_observation_rows(sql, &result, 1);
         assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 1);
         age();
         assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 0);
     });
 }
 
@@ -524,15 +538,22 @@ fn failing_save_does_not_defer_for_an_aged_out_call() {
 
 #[test]
 fn own_replacing_save_keeps_its_held_result_until_close() {
-    both_handles(|open, _| {
+    support::both_handles_inspected(|open, _, sql| {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
-        a.save_run(&run("k", "pass", &[])).unwrap();
-        a.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        let result = a.save_run(&run("k", "pass", &[])).unwrap();
+        let replacement = a.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        assert_eq!(b.output_for(&result), Ok(None));
+        assert_eq!(b.observation_of(&result), Ok(None));
+        support::assert_observation_rows(sql, &result, 1);
         assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 1);
         a.close_call(None).unwrap();
         assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 0);
     });
 }
 

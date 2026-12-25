@@ -38,10 +38,15 @@ fn prune_all_ranks_uncleared_results() {
             let kept = if keep_older { vec![ids[target].clone()] } else { vec![] };
             store.save_runs_replacing(&[], "", "", &[], &[("a".into(), vec![clear_key.into()])], &kept).unwrap();
             let new = [("compiler".into(), "new".into())];
-            store.save_runs_made_with(&[SavedRun { test: "aux", ..run("aux", "pass", &[]) }], "cargo", "root", &new).unwrap();
+            let aux = store.save_runs_made_with(&[SavedRun { test: "aux", ..run("aux", "pass", &[]) }], "cargo", "root", &new).unwrap();
+            support::assert_observation_rows(connection, &ids[3], 1);
             let removed = store.prune_all(&Prune { versions: vec![( ("cargo".into(), "root".into()), new.to_vec())], ..prune() }).unwrap();
             assert_eq!(store.observation_of(&ids[target]).unwrap().is_some(), expected, "{case}: {name}");
             assert_eq!(removed.results, if keep_older { 2 } else { 1 }, "{case}: {name}: cleared");
+            support::assert_observation_rows(connection, &ids[3], 0);
+            for id in ids[if keep_older { 1 } else { 0 }..3].iter().chain(&aux) {
+                assert!(store.observation_of(id).unwrap().is_some(), "{case}: {name}: {id}");
+            }
         }
     }
 }
@@ -62,6 +67,35 @@ fn prune_all_keeps_newest_error_without_registration() {
     assert_eq!(sql.execute("DELETE FROM registrations WHERE test='a' AND key='orphan'", []).unwrap(), 1);
     db.prune_all(&prune()).unwrap();
     assert!(db.observation_of(&ids[3]).unwrap().is_some());
+}
+
+#[test]
+fn prune_all_keeps_newest_keyless_error() {
+    for (case, forget_keyed) in [("readable results remain", false), ("no readable results remain", true)] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        let mut ids = Vec::new();
+        for (position, (key, outcome)) in [("a", "pass"), ("b", "pass"), ("x", "error")].into_iter().enumerate() {
+            let id = db.save_run(&run(key, outcome, &[])).unwrap();
+            let time = i64::try_from(position + 1).unwrap();
+            assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (&id, time)).unwrap(), 1, "{case}");
+            assert_eq!(sql.execute("UPDATE registrations SET time=?2 WHERE test='a' AND key=?1", (key, time)).unwrap(), 1, "{case}");
+            ids.push(id);
+        }
+        if forget_keyed {
+            assert_eq!(db.forget_test("a", &["a".into(), "b".into()], None).unwrap(), 2, "{case}");
+        }
+        assert_eq!(sql.execute("UPDATE observations SET key=X'ff' WHERE id=?1", [&ids[2]]).unwrap(), 1, "{case}");
+        support::assert_observation_rows(Some(&sql), &ids[2], 1);
+        db.prune_all(&prune()).unwrap();
+        support::assert_observation_rows(Some(&sql), &ids[2], 1);
+        if forget_keyed {
+            for id in &ids[..2] { support::assert_observation_rows(Some(&sql), id, 0); }
+        } else {
+            assert!(db.observation_of(&ids[1]).unwrap().is_some(), "{case}");
+        }
+    }
 }
 
 #[test]
