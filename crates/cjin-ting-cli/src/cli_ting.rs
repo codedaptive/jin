@@ -14,7 +14,6 @@ pub struct CliTing {
     pub(crate) synced: std::sync::atomic::AtomicBool,
     pub(crate) indexed: std::sync::atomic::AtomicBool,
     pub(crate) idle: std::sync::Mutex<crate::idle_clock::IdleClock>,
-    pub(crate) catch_up: Duration,
     pub(crate) idle_floor: Duration,
     pub(crate) ready_bound: Duration,
     pub(crate) question_bound: Duration,

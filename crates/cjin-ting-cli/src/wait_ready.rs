@@ -1,5 +1,5 @@
-use crate::{kept_on_silent::kept_on_silent, pause_before_ask::pause_before_ask, CliTing};
-use cjin_ting::{NotReady, NotYetWhy};
+use crate::{kept_on_silent::kept_on_silent, no_answer_state::no_answer_state, pause_before_ask::pause_before_ask, CliTing};
+use cjin_ting::NotReady;
 use std::collections::BTreeSet;
 use std::process::Child;
 use std::time::Instant;
@@ -34,7 +34,7 @@ impl CliTing {
                     None => return Ok(()),
                     Some(stale) => stale,
                 },
-                Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => kept_on_silent(last.take(), silent),
+                Err(silent) if no_answer_state(&silent) => kept_on_silent(last.take(), silent),
                 Err(state) if self.asks_again(&state, gap, until) => state,
                 Err(error) => return Err(error),
             };
