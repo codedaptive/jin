@@ -24,4 +24,15 @@ impl cjin_store::Store for MissingStore<'_> {
     fn set_aside(&self) -> Option<cjin_store::SetAside> {
         self.inner.set_aside()
     }
+
+    fn first_commit(&self) -> Result<Option<String>, String> {
+        if let Some(reason) = self.unusable_reason() {
+            return Err(cjin_store::Unusable::new(reason).to_string());
+        }
+        self.call(|store| store.first_commit()).inspect_err(|error| {
+            if let Some(problem) = cjin_store::Unusable::of(error) {
+                self.mark_unusable(problem, false);
+            }
+        })
+    }
 }

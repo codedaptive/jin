@@ -22,7 +22,7 @@ fn saved_listings() {
             store.read::<()>(|_| Err(Unusable::new("deadline").into()));
         }
         for source in sources {
-            store.save_inventory(source, "key", &[], &[], &[]).unwrap();
+            store.save_inventory_needing(source, "key", &[], &[], &[], None).unwrap();
         }
         assert_eq!(store.saved_listings(), expected, "{name}");
     }

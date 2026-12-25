@@ -8,7 +8,7 @@ use store_memory::Memory;
 fn gone_files_rows() {
     let db = Memory::default();
     let rows = [Row::new(WT, "p/a.py", "old")];
-    db.save_inventory("r:p", "k", &rows, &["r:t".into()], &[]).unwrap();
+    db.save_inventory_needing("r:p", "k", &rows, &["r:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
         test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
         output: "", caller: "test", group: None,

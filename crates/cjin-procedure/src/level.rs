@@ -40,16 +40,13 @@ impl Run<'_> {
         let picked = match self.decided.get(&key) {
             Some(Decision::Holds { receipt, .. }) => return Ok(match self.blocked_nodes.get(id) {
                 Some(source) => listing_block(source),
-                None if self.uncovered.contains(id) => uncovered(),
+                None if self.uncovered.as_ref().is_some_and(|nodes| nodes.contains(id)) => uncovered(),
                 None => Step::Holds(receipt.clone()),
             }),
             Some(Decision::Picked(picked)) => picked.clone(),
             None => return Ok(Step::Blocked(format!("{level} was not decided in {id}"))),
         };
         let world = self.world;
-        if let Some(source) = self.failed_for(id, level).filter(|_| !self.unlistable_nodes.contains_key(id)) {
-            return Ok(listing_block(source));
-        }
         let stored = match self.prepared.remove(&key) {
             Some(stored) => stored,
             None => self.prepare(id, level, &picked, report)?,
@@ -102,7 +99,7 @@ impl Run<'_> {
         if let Some((test, _)) = report.left_out.iter().find(|(test, _)| picked.failure_holds.contains_key(test)) {
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({test} was left out)")));
         }
-        if self.uncovered.contains(id) {
+        if self.uncovered.as_ref().is_some_and(|nodes| nodes.contains(id)) {
             return Ok(uncovered());
         }
         if let Some(source) = self.blocked_nodes.get(id) {

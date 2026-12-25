@@ -216,13 +216,13 @@ fn holding_keys_places_lacking_chain_rows() {
                 repo.states.insert(plain.into(), "1".into());
                 repo.base.insert(plain.into(), "1".into());
                 let runner = if label == "unzoned cargo unit folder" { "rs:top" } else if node == "repo" { "py:top" } else { "rs:a" };
-                cjin_store::Inventories::save_inventory(&repo.store, runner, "listed", &[], &[test.into()], &[]).unwrap();
+                cjin_store::Inventories::save_inventory_needing(&repo.store, runner, "listed", &[], &[test.into()], &[], None).unwrap();
             }
             if label == "undeclared cargo test folder" {
                 repo.undeclared.push("a/tests/plain_tests.rs".into());
                 repo.states.insert("a/tests/plain_tests.rs".into(), "1".into());
                 repo.base.insert("a/tests/plain_tests.rs".into(), "1".into());
-                cjin_store::Inventories::save_inventory(&repo.store, "rs:a", "listed", &[], &[test.into()], &[]).unwrap();
+                cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[], &[test.into()], &[], None).unwrap();
             }
             let manifest = if node == "repo" { "top/Cargo.toml" } else { MANIFEST };
             repo.states.insert(manifest.into(), "2".into());
@@ -401,7 +401,7 @@ fn placeless_holding_and_clearable_keys() {
             } else {
                 repo.inline.insert(test.into(), "top/src/".into());
                 repo.undeclared.push(file.into());
-                cjin_store::Inventories::save_inventory(&repo.store, "py:top", "listed", &[], &[test.into()], &[]).unwrap();
+                cjin_store::Inventories::save_inventory_needing(&repo.store, "py:top", "listed", &[], &[test.into()], &[], None).unwrap();
             }
             repo.states.insert(file.into(), "1".into());
             repo.base.insert(file.into(), "1".into());
@@ -451,7 +451,7 @@ fn older_chain_without_receipt() {
             repo.listing_rows = true;
             repo.outcomes.insert(TEST.into(), "fail".into());
             repo.chains.insert(TEST.into(), chain);
-            cjin_store::Inventories::save_inventory(&repo.store, "rs:a", "listed", &[], &[TEST.into()], &[]).unwrap();
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "listed", &[], &[TEST.into()], &[], None).unwrap();
             let rows = [Row::new(WT, "a/one_tests.rs", "1")];
             let key = format!("{}seeded-failure", cjin_store::CARGO_EVIDENCE);
             cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {

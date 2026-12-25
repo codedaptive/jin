@@ -141,3 +141,126 @@ fn listed_picks_still_run_beside_an_unlistable_root() {
     assert_eq!(report.exit, 1, "{}", report.text());
     assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
 }
+
+#[test]
+fn a_fatal_fault_listing_still_runs_the_listed_roots() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.broken.push("4:py:a".into());
+    repo.edit("a/src.py", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(result.is_ok(), "{result:?}; {}", report.text());
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
+    assert!(report.refusal.as_deref().is_some_and(|refusal| refusal.contains("listing-timeout")), "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    let notes = repo.store.findings().unwrap();
+    assert!(!notes.iter().any(|(kind, message)| kind == "listing" && message.starts_with("py:a\t")), "{notes:?}");
+}
+
+#[test]
+fn a_failed_swift_root_still_runs_the_listed_roots() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["b".into()];
+    repo.swift_roots = vec!["a".into()];
+    repo.failing.push("sw:a/".into());
+    for file in ["a/Tests/ShopTests/CartTests.swift", "a/Sources/Cart.swift"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+    }
+    let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal".to_string();
+    repo.declared.push(("a/Tests/ShopTests/CartTests.swift".into(), "zut".into()));
+    repo.outcomes.insert(test.clone(), "pass".into());
+    repo.inline.insert(test.clone(), "a/Tests/ShopTests/".into());
+    repo.compiled.insert(test, vec!["a/Sources/Cart.swift".into()]);
+    repo.reaches.insert("a/Sources/Cart.swift".into(), vec!["a/Tests/ShopTests/CartTests.swift".into()]);
+    repo.edit("a/Sources/Cart.swift", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(result.is_ok(), "{result:?}; {}", report.text());
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(report.stop_line.as_deref().is_some_and(|line| line.contains("the last listing of sw:a") && line.contains("failed for the files it holds now")),"{}", report.text());
+    assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn a_failed_swift_build_still_runs_the_listed_roots() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["b".into()];
+    repo.swift_roots = vec!["a".into()];
+    repo.broken.push("1:sw:a/".into());
+    for file in ["a/Tests/ShopTests/CartTests.swift", "a/Sources/Cart.swift"] {
+        repo.states.insert(file.into(), "1".into());
+        repo.base.insert(file.into(), "1".into());
+    }
+    let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal".to_string();
+    repo.declared.push(("a/Tests/ShopTests/CartTests.swift".into(), "zut".into()));
+    repo.outcomes.insert(test.clone(), "pass".into());
+    repo.inline.insert(test.clone(), "a/Tests/ShopTests/".into());
+    repo.compiled.insert(test, vec!["a/Sources/Cart.swift".into()]);
+    repo.reaches.insert("a/Sources/Cart.swift".into(), vec!["a/Tests/ShopTests/CartTests.swift".into()]);
+    repo.edit("a/Sources/Cart.swift", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
+    let error = result.err().unwrap_or_default();
+    assert!(error.starts_with("1:a/") && error.ends_with(" does not compile"), "{error}; {}", report.text());
+    assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
+}
+
+#[test]
+fn a_build_failure_after_a_tool_fault_still_ends_the_call() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.broken.push("4:py:a".into());
+    repo.broken.push("1:py:b".into());
+    repo.placement_error = Some(cjin_ting::TingError::NotReady(cjin_ting::NotReady::Incomplete("partial".into())));
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    let error = result.err().unwrap_or_default();
+    assert!(error.starts_with("1:b does not compile"), "{error}; {}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
+}
+
+#[test]
+fn a_carried_build_failure_outranks_a_later_placement_error() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.broken.push("1:py:a".into());
+    repo.placement_error = Some(cjin_ting::TingError::NotReady(cjin_ting::NotReady::Incomplete("partial".into())));
+    repo.edit("a/src.py", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:a"), "{}", report.text());
+    let error = result.err().unwrap_or_default();
+    assert!(error.starts_with("1:a does not compile"), "{error}; {}", report.text());
+}
+
+#[test]
+fn a_gone_test_under_a_failed_build_still_runs_the_listed_roots() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.broken.push("1:py:a".into());
+    let test = stand_ins::id("a/test_old.py");
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[], None).unwrap();
+    cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+        output: "", caller: "prove", group: None,
+    }).unwrap();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/test_b.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
+    let error = result.err().unwrap_or_default();
+    assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "{error}");
+}

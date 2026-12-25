@@ -8,6 +8,16 @@ impl Run<'_> {
             return Ok(());
         }
         self.holds_reported = true;
+        let uncovered: BTreeSet<String> = match &self.uncovered {
+            Some(nodes) => nodes.clone(),
+            None => match crate::uncovered::uncovered(self.world, &self.scope, false) {
+                Ok(found) => found.into_iter().map(|(node, _, _)| node).collect(),
+                Err(error) => {
+                    crate::record_fault::record_fault(report, &error);
+                    return Err(error);
+                }
+            },
+        };
         let mut first_error = None;
         let mut unreadable = BTreeSet::new();
         for key in &self.order {
@@ -16,7 +26,7 @@ impl Run<'_> {
                 self.blocked_nodes.entry(id.clone()).or_insert_with(|| source.clone());
             }
             let Decision::Holds { receipt, tests, complete } = &self.decided[key] else { continue };
-            if self.blocked_nodes.contains_key(id) || unreadable.contains(id) {
+            if self.blocked_nodes.contains_key(id) || unreadable.contains(id) || uncovered.contains(id) {
                 continue;
             }
             if !listings_checked {

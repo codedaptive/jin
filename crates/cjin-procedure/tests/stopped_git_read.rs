@@ -24,7 +24,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         }
         if earlier == "failing" {
             let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1"), cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "-")];
-            cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, &[stand_ins::id("a/test_old.py")], &[]).unwrap();
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, &[stand_ins::id("a/test_old.py")], &[], None).unwrap();
         }
         let (report, proved) = repo.prove("zut", None, false, false);
         assert_eq!(*repo.listed.lock().unwrap(), listed, "{name}");
@@ -46,14 +46,14 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     let (report, proved) = repo.prove("zut", None, false, false);
     assert_eq!(proved.unwrap_err(), "1:a does not compile");
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b"]);
-    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a does not compile").count(), 1);
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a does not compile").count(), 0);
 
     let test = stand_ins::id("a/test_old.py");
     let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/test_old.py", "1")];
     let mut repo = Repo::new();
     repo.broken.push("1:py:a".into());
     repo.stopping.push("py:b".into());
-    cjin_store::Inventories::save_inventory(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[]).unwrap();
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[], None).unwrap();
     cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
         test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
         output: "", caller: "prove", group: None,
@@ -63,5 +63,6 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     let (report, proved) = repo.prove("zut", None, false, false);
     let error = proved.err().unwrap_or_default();
     assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "gone test before stop: {error}");
-    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: 1:a does not compile").count(), 1, "gone test before stop: {:?}", report.findings);
+    assert!(error.contains("a does not compile"), "gone test before stop: {error}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: 1:a does not compile").count(), 0, "gone test before stop: {:?}", report.findings);
 }

@@ -70,6 +70,7 @@ pub struct Report {
     pub left_out: Vec<(String, String)>,
     pub last_results: std::collections::BTreeMap<String, String>,
     pub size: Option<String>,
+    pub default_base: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
     pub stop_line: Option<String>,
@@ -105,7 +106,8 @@ impl Answer {
 
 impl Report {
     pub fn text(&self) -> String {
-        let mut lines: Vec<String> = self.size.iter().cloned().collect();
+        let mut lines: Vec<String> =
+            self.size.iter().chain(self.size.as_ref().and(self.default_base.as_ref())).cloned().collect();
         let skipped = self.skipped();
         for r in self.ran.iter().filter(|r| r.outcome != "skipped") {
             lines.push(r.line());

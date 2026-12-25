@@ -1,5 +1,7 @@
 use crate::builds_product::builds_product;
 use crate::{listed_as, undeclared_test_file};
+use crate::name_messages::name_messages;
+use crate::name_stopped_root::name_stopped_root;
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
@@ -39,7 +41,7 @@ impl Listed {
 }
 
 impl Run<'_> {
-    pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<(), String> {
+    pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<Option<String>, String> {
         let world = self.world;
         let (without_level, mut feedback) = self.feedback_wanted()?;
         let mut wanted = BTreeMap::<String, BTreeSet<String>>::new();
@@ -59,7 +61,7 @@ impl Run<'_> {
         let configs = self.unlisted_configs(&wanted);
         let feedback_configs = self.unlisted_configs(&feedback);
         if configs.is_empty() && feedback_configs.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
@@ -90,28 +92,12 @@ impl Run<'_> {
         }
         let stopped = refused.stopped.clone();
         self.remember_listings(&configs, &refused)?;
-        let mut gone = None;
-        if let Some(fatal) = refused.fatal {
-            if stopped.is_none() {
-                report.findings.extend(refused.findings);
-                return Err(fatal);
-            }
-            if fatal.starts_with("1:") {
-                gone = Some(fatal);
-            } else {
-                let fault = fatal.trim_start_matches("4:");
-                report.add_fault(cjin_cases::ToolFault::from_text(fault).unwrap_or_else(cjin_cases::ToolFault::internal));
-                report.refusal = Some(report.refusal.take().into_iter().chain([fault.to_owned()]).collect::<Vec<_>>().join("\n"));
-            }
-        }
-        let stopped_root = stopped.as_ref().map(|(source, _)| format!("{source}:"));
-        for message in refused.messages {
-            if stopped_root.as_ref().is_none_or(|root| !message.starts_with(root.as_str())) && !report.findings.contains(&message) {
-                report.findings.push(message);
-            }
-        }
+        let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _)| source)).cloned().collect();
+        let gone = refused.fatal;
+        name_messages(refused.messages, &named_by_stop, &mut report.findings);
         self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
+        name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         if let Some((_, stop)) = stopped {
@@ -177,7 +163,7 @@ impl Run<'_> {
         }
         self.note_undeclared(undeclared, &unplaced_left, &without_level, report);
         report.findings.extend(self.empty_declared());
-        Ok(())
+        Ok(gone)
     }
 
     pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, String> {

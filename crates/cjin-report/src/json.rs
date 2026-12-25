@@ -38,7 +38,8 @@ impl Report {
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
             "findings": self.findings, "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
             "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size, "wide": self.wide,
-            "set_aside": self.set_aside.as_ref().map(|(old, new)| json!({"old": old.to_string_lossy(), "new": new.to_string_lossy()}))
+            "set_aside": self.set_aside.as_ref().map(|(old, new)| json!({"old": old.to_string_lossy(), "new": new.to_string_lossy()})),
+            "default_base": self.default_base
         });
         report.to_string()
     }

@@ -8,23 +8,15 @@ impl Refused {
     pub(crate) fn refuse_listing(
         &mut self, error: ListingError, runner: &RunnerConfig, root: &str, tool: &dyn Runner,
         db: &dyn Store, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
-    ) -> Result<Option<Vec<TestCase>>, String> {
+    ) -> Result<Vec<TestCase>, String> {
         let source = format!("{}:{root}", runner.name);
         match error {
             ListingError::Fatal(error) => self.refuse_fatal(source, error, db, current)?,
-            ListingError::Pending { message, .. } if error.stopped() => {
-                self.failed.push(source.clone());
-                let shown = bounded_listing(&message);
-                self.messages.push(format!("{source}: {shown}"));
-                self.whole.push(format!("{source}: {message}"));
-                self.stopped = Some((source, shown));
-                return Ok(None);
-            }
             ListingError::Pending { message, tests, tracer_fault: true } => {
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));
                 self.whole.push(format!("{source}: {message}"));
                 self.tracer_faulted.push(source);
-                return Ok(Some(unique_cases(&tests, runner).collect()));
+                return Ok(unique_cases(&tests, runner).collect());
             }
             ListingError::Pending { message, mut tests, tracer_fault: false } => {
                 self.failed.push(source.clone());
@@ -39,7 +31,7 @@ impl Refused {
                 self.pending.extend(unique_cases(&tests, runner).map(|case| (case, vec![reason.clone()])));
             }
         }
-        Ok(Some(Vec::new()))
+        Ok(Vec::new())
     }
 }
 
