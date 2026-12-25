@@ -2388,14 +2388,21 @@ its first `cargo` call of the call, so it knows which calls wrote it; a write by
 the same bytes and mode, and so is one Jin cannot tell the writer of. A call's write is one by `cargo`, `rustc` or a
 build script under it, never by a test or doc test program it runs: that is the code under test writing the file.
 A doc test run is `cargo test --doc` itself, so a write during it is the run's, judged against the lock as Jin
-recorded it before that run.
+recorded it before that run: its bytes, mode, change stamp and file identity. Any of them different is a change, so a
+rewrite that leaves the same bytes is seen too.
 Jin tells the writer from its trace, or, for a `cargo` call it runs untraced while no code under test runs (such as
 `cargo metadata`), by time: a write dated within that call is the call's. No code under test means none of any Jin call
 using the same state folder, this one or another running at once (rule 12.1): a test of another call that is running
 at either end of the untraced call, or starts and ends within it, makes a write within it a change. A test whose call
-has ended, killed included, is not running. In a traced window, a write that no trace names `cargo`, `rustc` or a
-build script for is one Jin cannot tell the writer of, so it is a change. A call that runs no test (`--plan`,
-`proven`) has no test to show.
+has ended, killed included, is not running. Code under test includes a listing that imports the repository's test
+code, such as `pytest --collect-only`; a listing that runs no test body, such as a Cargo test binary's `--list`, is
+not. Jin keeps each running test's mark, and a count of the tests started, in the state folder (`test-runs/`), never
+in the repository, and a call removes its own marks as its tests end. A call that runs no test (`--plan`, `proven`)
+makes no mark. In a traced window, a write that no trace names `cargo`, `rustc` or a build script for is one Jin
+cannot tell the writer of, so it is a change, and so is a write in a traced window that a test of another call was
+running in, as for an untraced call. A write by a process outside Jin that no trace sees and no mark shows, in a
+window where Jin's own call also wrote the lock, cannot be told apart from that call's write and is taken as the
+call's.
 Why: Jin waits for each of its own calls to end, so it knows when each wrote the lock, and the margin is only for a
 write whose time Jin can read from a stamp alone. [answer]
 
