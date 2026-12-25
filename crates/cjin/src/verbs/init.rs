@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) fn init(args: &[String]) -> i32 {
     match super::init_progress::Progress::around(|progress| run(args, progress)) {
         Ok(text) => crate::answer::answer(&text, 0),
-        Err(e) => super::command_error(&e),
+        Err(e) => super::init_exit::init_exit(&e),
     }
 }
 
@@ -78,7 +78,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }).collect();
     progress.stage(&format!("reading the build units and listing the tests of {roots} runner roots ({}; nothing else is \
         built).", builds.join("; ")));
-    let tagged = |e: String| if e.starts_with("4:") { e } else { format!("4:{e}") };
+    let tagged = |e: String| if e.starts_with("1:") || e.starts_with("4:") { e } else { format!("4:{e}") };
     let states = Git.file_states(&repo.top).map_err(crate::git_fault::git_fault)?;
     let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != "-").map(|(f, _)| f.clone()).collect();
     let mut survey = Survey { files, done, ..Survey::default() };
