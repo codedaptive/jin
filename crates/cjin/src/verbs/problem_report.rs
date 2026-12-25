@@ -22,7 +22,13 @@ pub(crate) fn problem_report(
         let stop = stop_said(usize::from(ended), kept);
         if report.exit == 4 && !json {
             let mut lines: Vec<_> = report.findings.iter().map(|finding| finding_line(finding)).collect();
-            lines.push(format!("cjin: {}", first_fault_last(earlier, stop, message)));
+            let text = first_fault_last(earlier, stop, message);
+            let text = match (report.default_base.as_deref(), text.rsplit_once('\n')) {
+                (Some(line), Some((head, last))) => format!("{head}\n{line}\n{last}"),
+                (Some(line), None) => format!("{line}\n{text}"),
+                (None, _) => text,
+            };
+            lines.push(format!("cjin: {text}"));
             return Err(lines.join("\n"));
         }
         report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));

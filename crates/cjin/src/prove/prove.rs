@@ -5,7 +5,7 @@ use crate::with_joined_runners::with_joined_runners;
 use crate::{with_call::with_call, with_prune_context::with_prune_context};
 use ccsrv_db::OpenMode;
 use cjin_cases::ToolFault;
-use cjin_procedure::{Ask, Proved, World};
+use cjin_procedure::{Ask, DefaultBase, Proved, World};
 use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
 use cjin_store::Store;
@@ -46,27 +46,28 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
                 &format!("jin.toml declares no zone {name} (zones: {}).", names.join(", "))));
         }
     }
-    let base = match &args.base {
-        Some(base) => base.clone(),
+    let (base, default) = match &args.base {
+        Some(base) => (base.clone(), DefaultBase::None),
         None => super::default_base::default_base(&repo.top)?,
     };
+    report.default_base = default.line(&base);
     let commit = super::base_commit::base_commit(args.plan, || cjin_runner::commit_of(&repo.top, &base))?;
     let config = package_roots(&Git, &repo.top, config)?;
-    prove_in(open_context_with(!args.plan, Some(config))?, args, bound, (base, commit), report, proved)
+    prove_in(open_context_with(!args.plan, Some(config))?, args, bound, (base, commit, default), report, proved)
 }
 
 fn prove_in(
-    ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit): (String, Option<String>), report: &mut Report,
-    proved: &mut Proved,
+    ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit, default): (String, Option<String>, DefaultBase),
+    report: &mut Report, proved: &mut Proved,
 ) -> Result<(), String> {
     ctx.evaluator.set_up()?;
     let call = if args.json { StoreCall::reporting() } else { StoreCall::new() };
     let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
-        *report = Report::default();
+        *report = Report { default_base: default.line(&base), ..Report::default() };
         let kind = super::prove_call_kind::prove_call_kind(args.plan);
         let head = || crate::head_commit::head_commit(&ctx.repo.top);
         let (result, unclosed) = with_call(store, kind, &ctx.repo.top, head, |store| {
-            prove_with(args, bound, (base.clone(), commit.clone()), report, &ctx, store, &call, proved)
+            prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, &call, proved)
         });
         super::close_finding::close_finding(&mut report.findings, unclosed);
         result
@@ -79,8 +80,8 @@ fn prove_in(
 }
 
 fn prove_with(
-    args: &ProveArgs, bound: &Bound, (base, commit): (String, Option<String>), report: &mut Report, ctx: &Context,
-    db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved,
+    args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, Option<String>, DefaultBase),
+    report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved,
 ) -> Result<(), String> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
@@ -101,7 +102,7 @@ fn prove_with(
         let ask = Ask {
             level: args.level.clone(), zone: args.zone.clone(), base,
             plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
-            include_ignored: args.include_ignored,
+            include_ignored: args.include_ignored, default_base,
         };
         let prune = |report: &mut Report| {
             with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report))

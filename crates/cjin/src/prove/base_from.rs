@@ -1,6 +1,7 @@
 use crate::tool_fault::tool_fault;
+use cjin_procedure::DefaultBase;
 
-pub(super) fn base_from(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Result<String, String> {
+pub(super) fn base_from(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Result<(String, DefaultBase), String> {
     let upstream = match first(&["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}"]) {
         Ok(name) => name,
         Err(error) if cjin_runner::ended_by_stop(&error) => return Err(error),
@@ -13,10 +14,12 @@ pub(super) fn base_from(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Re
             }
         }
     };
-    first(&["merge-base", "HEAD", "@{upstream}"]).map_err(|error| base_error(error, Some(&upstream)))
+    first(&["merge-base", "HEAD", "@{upstream}"])
+        .map(|base| (base, DefaultBase::None))
+        .map_err(|error| base_error(error, Some(&upstream)))
 }
 
-fn fork_point(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Result<String, String> {
+fn fork_point(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Result<(String, DefaultBase), String> {
     let optional = |args: &[&str]| match first(args) {
         Ok(answer) => Ok(Some(answer)),
         Err(error) if error.trim_end() == format!("git {}:", args.join(" ")) => Ok(None),
@@ -27,10 +30,10 @@ fn fork_point(first: &dyn Fn(&[&str]) -> Result<String, String>) -> Result<Strin
             continue;
         }
         if let Some(base) = optional(&["merge-base", "HEAD", branch])? {
-            return Ok(base);
+            return Ok((base, DefaultBase::ForkPoint));
         }
     }
-    Ok("HEAD".into())
+    Ok(("HEAD".into(), DefaultBase::Head))
 }
 
 fn base_error(error: String, upstream: Option<&str>) -> String {

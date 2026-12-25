@@ -76,7 +76,7 @@ esac
         }
         let id = cjin_repo_git::open_repo(top).unwrap().id;
         let store = cjin_store_db::store_path(state.path(), &id);
-        drop(cjin_store_db::open_store(state.path(), &id, ccsrv_db::OpenMode::Write).unwrap());
+        drop(cjin_store_db::open_store(state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap());
         Self { repo, state, store }
     }
 
@@ -141,7 +141,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     f.write_test("a", "def test_a():\n    pass");
     f.commit();
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
-    let db = cjin_store_db::open_store(f.state.path(), &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:z/test_a.py::test_a";
     let result = db.save_run(&SavedRun {
         test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None,
@@ -163,7 +163,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
     assert!(stderr.lines().any(|line| line == "cjin: store not ready, nothing forgotten: forget_test: database error: backend error: refused by the row"), "{stderr}");
     assert_eq!(stderr.lines().last(), Some(FAULT), "{stderr}");
-    let db = cjin_store_db::open_store(f.state.path(), &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
     let rows = &observations[&(test.to_string(), "k".to_string())];
     assert_eq!(rows.len(), 1);

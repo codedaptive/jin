@@ -58,6 +58,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
             )),
             tracked,
             state_folder: top.join("state"),
+            name: "test".into(),
             state: top.join("state/test"),
             tools: None,
         };

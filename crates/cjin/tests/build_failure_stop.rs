@@ -21,7 +21,7 @@ fn build_failure_finishes_the_call() {
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert_eq!(output.status.code(), Some(1), "{case}: {stdout}\n{stderr}");
             assert!(stdout.contains("Cargo build failed") && stdout.contains("fixture build failed"), "{case}: {stdout}\n{stderr}");
-            let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
+            let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
             match case {
                 "invocation" => {
                     let path = cjin_store_db::store_path(fixture.state.path(), &fixture.id);

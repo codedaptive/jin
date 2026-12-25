@@ -1,7 +1,8 @@
 use super::base_from::base_from;
+use cjin_procedure::DefaultBase;
 
 enum Want {
-    Base(&'static str),
+    Base(&'static str, DefaultBase),
     Stop,
     Fault(&'static str, &'static str),
 }
@@ -23,20 +24,20 @@ fn base_from_takes_upstream_then_fork_point_from_develop_then_head() {
     let bad_verify_remote = "git rev-parse --verify -q refs/remotes/origin/develop: fatal: bad object";
     let unasked = Err("unasked");
     let rows = [
-        ("detached, neither ref", Err(detached), Ok("HEAD"), unasked, Err(no_local), unasked, Err(no_remote), unasked, Want::Base("HEAD")),
-        ("no upstream, neither ref", Err(unset), Ok("main"), unasked, Err(no_local), unasked, Err(no_remote), unasked, Want::Base("HEAD")),
-        ("upstream", Ok("origin/main"), unasked, Ok("abc123"), unasked, unasked, unasked, unasked, Want::Base("abc123")),
+        ("detached, neither ref", Err(detached), Ok("HEAD"), unasked, Err(no_local), unasked, Err(no_remote), unasked, Want::Base("HEAD", DefaultBase::Head)),
+        ("no upstream, neither ref", Err(unset), Ok("main"), unasked, Err(no_local), unasked, Err(no_remote), unasked, Want::Base("HEAD", DefaultBase::Head)),
+        ("upstream", Ok("origin/main"), unasked, Ok("abc123"), unasked, unasked, unasked, unasked, Want::Base("abc123", DefaultBase::None)),
         ("head question fails", Err(detached), Err("git rev-parse --abbrev-ref HEAD: failed"), unasked, unasked, unasked, unasked, unasked, Want::Fault(detached, git)),
         ("head question stops", Err(detached), Err(stop.as_str()), unasked, unasked, unasked, unasked, unasked, Want::Stop),
         ("upstream question fails", Err("git rev-parse: failed"), Ok("main"), unasked, unasked, unasked, unasked, unasked, Want::Fault("git rev-parse: failed", git)),
         ("upstream question stops", Err(stop.as_str()), unasked, unasked, unasked, unasked, unasked, unasked, Want::Stop),
         ("upstream unrelated", Ok("origin/main"), unasked, Err(no_upstream_base), unasked, unasked, unasked, unasked, Want::Fault(no_upstream_base, "tool fault: git; slower path: the same command with --base <revision>")),
-        ("local fork point", Err(unset), Ok("main"), unasked, Ok("develop-id"), Ok("f0rk01"), unasked, unasked, Want::Base("f0rk01")),
-        ("remote fork point", Err(unset), Ok("main"), unasked, Err(no_local), unasked, Ok("remote-id"), Ok("f0rk02"), Want::Base("f0rk02")),
-        ("unrelated local, remote fork point", Err(unset), Ok("main"), unasked, Ok("develop-id"), Err(unrelated), Ok("remote-id"), Ok("f0rk03"), Want::Base("f0rk03")),
-        ("unrelated local, no remote", Err(unset), Ok("main"), unasked, Ok("develop-id"), Err(unrelated), Err(no_remote), unasked, Want::Base("HEAD")),
-        ("detached local fork point", Err(detached), Ok("HEAD"), unasked, Ok("develop-id"), Ok("f0rk04"), unasked, unasked, Want::Base("f0rk04")),
-        ("both unrelated", Err(unset), Ok("main"), unasked, Ok("develop-id"), Err(unrelated), Ok("remote-id"), Err(unrelated_remote), Want::Base("HEAD")),
+        ("local fork point", Err(unset), Ok("main"), unasked, Ok("develop-id"), Ok("f0rk01"), unasked, unasked, Want::Base("f0rk01", DefaultBase::ForkPoint)),
+        ("remote fork point", Err(unset), Ok("main"), unasked, Err(no_local), unasked, Ok("remote-id"), Ok("f0rk02"), Want::Base("f0rk02", DefaultBase::ForkPoint)),
+        ("unrelated local, remote fork point", Err(unset), Ok("main"), unasked, Ok("develop-id"), Err(unrelated), Ok("remote-id"), Ok("f0rk03"), Want::Base("f0rk03", DefaultBase::ForkPoint)),
+        ("unrelated local, no remote", Err(unset), Ok("main"), unasked, Ok("develop-id"), Err(unrelated), Err(no_remote), unasked, Want::Base("HEAD", DefaultBase::Head)),
+        ("detached local fork point", Err(detached), Ok("HEAD"), unasked, Ok("develop-id"), Ok("f0rk04"), unasked, unasked, Want::Base("f0rk04", DefaultBase::ForkPoint)),
+        ("both unrelated", Err(unset), Ok("main"), unasked, Ok("develop-id"), Err(unrelated), Ok("remote-id"), Err(unrelated_remote), Want::Base("HEAD", DefaultBase::Head)),
         ("local verify stops", Err(unset), Ok("main"), unasked, Err(stop.as_str()), unasked, unasked, unasked, Want::Stop),
         ("local merge stops", Err(unset), Ok("main"), unasked, Ok("develop-id"), Err(stop.as_str()), unasked, unasked, Want::Stop),
         ("remote verify stops", Err(unset), Ok("main"), unasked, Err(no_local), unasked, Err(stop.as_str()), unasked, Want::Stop),
@@ -62,7 +63,7 @@ fn base_from_takes_upstream_then_fork_point_from_develop_then_head() {
             said.map(str::to_string).map_err(str::to_string)
         });
         let matches = match want {
-            Want::Base(base) => answer.as_deref() == Ok(base),
+            Want::Base(base, kind) => answer.as_ref().is_ok_and(|said| said.0 == base && said.1 == kind),
             Want::Stop => answer.as_ref() == Err(&stop),
             Want::Fault(cause, fault) => answer.as_ref().is_err_and(|said| said.contains(cause) && said.ends_with(fault)),
         };

@@ -15,6 +15,7 @@ fn prune_borrows_the_context_and_any_supplied_runners() {
         )),
         tracked,
         state_folder: top.join("state"),
+        name: "test".into(),
         state: top.join("state/test"),
         tools: None,
     };

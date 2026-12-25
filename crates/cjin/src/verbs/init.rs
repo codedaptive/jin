@@ -94,7 +94,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
                 }
             }
             "swift" => {
-                let scratch = crate::context::state_folder()?.join(&repo.id).join("swift-init");
+                let state_folder = crate::context::state_folder()?;
+                let scratch = state_folder.join(crate::context::repo_name(&state_folder, &repo.id)).join("swift-init");
                 for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref(), &scratch).map_err(tagged)? {
                     survey.units.push((folder.clone(), Some(deps.clone())));
                     if !test {

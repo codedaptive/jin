@@ -71,6 +71,28 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
 }
 
 #[test]
+fn a_default_base_line_comes_just_before_the_fault_line() {
+    let fork = "no upstream: taken against the fork point from develop (f0rk01); give --base <rev> to take another";
+    let prefixed_fork = "cjin: no upstream: taken against the fork point from develop (f0rk01); give --base <rev> to take another";
+    let fault = "tool fault: git; slower path: the same command once git answers";
+    for (name, error, want) in [
+        (
+            "cause then fault",
+            format!("4:git rev-parse HEAD: failed\n{fault}"),
+            vec!["cjin: git rev-parse HEAD: failed", fork, fault],
+        ),
+        ("fault alone", format!("4:{fault}"), vec![prefixed_fork, fault]),
+    ] {
+        let report = Report { default_base: Some(fork.into()), ..Report::default() };
+        let Err(text) = problem_report(report, &error, false, true) else { panic!("{name}: text gave a report") };
+        assert_eq!(text.lines().collect::<Vec<_>>(), want, "{name}");
+        let report = Report { default_base: Some(fork.into()), ..Report::default() };
+        let json: serde_json::Value = serde_json::from_str(&problem_report(report, &error, true, true).unwrap().json()).unwrap();
+        assert_eq!(json["default_base"], fork, "{name}");
+    }
+}
+
+#[test]
 fn a_read_only_refusal_from_core_exits_4_internal() {
     let refusal = cjin_store::ReadOnlyRefusal::new("save_inventory").to_string();
     let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";

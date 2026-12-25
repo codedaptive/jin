@@ -16,7 +16,7 @@ fn forget_in_sets_up_rows_only_for_stored_registrations() {
         ctx.repo.top = unborn.path().into();
         let test = String::from("example");
         if stored {
-            let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, OpenMode::Write).unwrap();
+            let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, &ctx.repo.id, OpenMode::Write).unwrap();
             db.save_run(&SavedRun {
                 test: &test, key: "key", rows: &[cjin_rows::Row::new("wt", "example.rs", "hash")],
                 duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "test", group: None,

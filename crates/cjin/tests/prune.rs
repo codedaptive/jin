@@ -37,7 +37,7 @@ impl PruneFixture {
 }
 
 fn seed(state: &Path, id: &str) {
-    let db = cjin_store_db::open_store(state, id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(state, id, id, ccsrv_db::OpenMode::Write).unwrap();
     let output = "x".repeat(200_000);
     for i in 1..=7 {
         db.save_run(&SavedRun {
@@ -101,7 +101,7 @@ fn concurrent_prunes_preserve_the_store() {
     }
     assert!(successes > 0);
     assert_eq!(removed, 5);
-    let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
+    let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
     let observations = db.observations_of(&["p:test".into()]).unwrap();
     assert_eq!(observations.values().map(Vec::len).sum::<usize>(), 2);
 }
