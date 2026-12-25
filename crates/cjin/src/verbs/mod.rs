@@ -1,6 +1,7 @@
 mod caught;
 #[cfg(test)]
 mod caught_tests;
+mod command_ending;
 mod command_error;
 mod declared_now;
 mod dispatch;
