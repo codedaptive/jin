@@ -7,7 +7,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
     let mut failures = Vec::new();
     for (body, prefix, detail) in [
         ("echo 'error: cannot convert value of type String to Int' >&2; exit 1\n", "1:", Some("error: cannot convert value of type String to Int")),
-        ("kill -9 $$\n", "4:", None),
+        ("kill -9 $$\n", "1:", Some("signal SIGKILL")),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
