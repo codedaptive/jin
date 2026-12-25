@@ -124,15 +124,15 @@ fn fresh_listing(
         return None;
     }
     let listing = list();
+    let told = cjin_runner::stop_requested();
     let error = match &listing {
-        Err(ListingError::Fatal(m)) if m.starts_with("4:") => return Some(listing),
-        Err(ListingError::Fatal(message) | ListingError::Pending { message, .. }) => Some(message.as_str()),
+        Err(ListingError::Fatal(message) | ListingError::Pending { message, .. }) => Some(listing_text(message)),
         Ok(_) => None,
     };
     let bound = error.filter(|m| cjin_runner::at_bound(m));
     let roots = bound.map_or_else(Vec::new, |_| unlisted());
-    if let Some(stop) = listing_stop::listing_stop(source, error, cjin_runner::stop_requested(), &roots) {
-        refused.record_stop(source.to_owned(), stop, bound);
+    if let Some(stop) = listing_stop::listing_stop(source, error, told, &roots) {
+        refused.record_stop(source.to_owned(), stop, if told { None } else { bound });
         return None;
     }
     Some(listing)

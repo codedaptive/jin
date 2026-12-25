@@ -8,6 +8,7 @@ fn keep_fatal_keeps_the_first_stop_and_demotes_faults() {
         (vec!["bad root"], "1:bad root", vec![], vec!["a: bad root"]),
         (vec!["bad root", "1:compile"], "1:bad root", vec![], vec!["a: bad root", "b: 1:compile"]),
         (vec!["1:compile", named], "1:compile", vec![("b", named)], vec!["a: 1:compile"]),
+        (vec![named, named], "4:x\ntool fault: tool-missing; slower path: y", vec![("b", named)], vec!["a: x\ntool fault: tool-missing; slower path: y"]),
         (vec!["1:compile", "1:link"], "1:compile", vec![], vec!["a: 1:compile", "b: 1:link"]),
         (vec![named, "bad root"], "1:bad root", vec![("a", named)], vec!["b: bad root"]),
         (vec![named, "bad root", "1:compile"], "1:bad root", vec![("a", named)], vec!["b: bad root", "c: 1:compile"]),

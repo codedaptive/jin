@@ -43,5 +43,8 @@ fn a_deadline_faults_its_root_and_the_bound_ends_the_call() {
     assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), ["r:b/unit/lib::one"]);
     assert_eq!(listed, ["r:b"]);
     assert!(db.inventories_of("s:a").unwrap().is_empty());
-    assert_eq!(discover().unwrap_err(), ERROR);
+    let (_, _, _, refused) = discover().unwrap();
+    assert_eq!(refused.faulted, [("s:a".to_string(), "swift build was stopped at the 360 s deadline, with every process it started.\ntool fault: listing-timeout; slower path: a longer [limits] build".to_string())]);
+    assert_eq!(refused.stopped, None);
+    assert_eq!(refused.failed, ["s:a"]);
 }

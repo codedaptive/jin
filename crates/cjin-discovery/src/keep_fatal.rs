@@ -8,7 +8,7 @@ impl Refused {
         let cause = listing_cause(cause);
         let fault = cause.strip_prefix("4:");
         match (self.fatal.as_deref(), fault) {
-            (Some(first), Some(text)) if first.starts_with("1:") => {
+            (Some(first), Some(text)) if first.starts_with("1:") || first.starts_with("4:") => {
                 self.faulted.push((source, text.to_owned()));
                 return;
             }

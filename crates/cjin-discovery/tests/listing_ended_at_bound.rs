@@ -30,6 +30,31 @@ impl Runner for Fake {
     }
 }
 
+struct FatalBound(AtomicUsize);
+
+impl Runner for FatalBound {
+    fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(ListingError::Fatal("4:swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into()))
+    }
+
+    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
+    fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+}
+
+#[test]
+fn fatal_listing_ended_at_bound_names_the_cut_roots() {
+    let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
+    let runner = FatalBound(AtomicUsize::new(0));
+    let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false).unwrap();
+    assert_eq!(runner.0.load(Ordering::SeqCst), 1);
+    let (source, text) = refused.stopped.unwrap();
+    assert_eq!(source, "s:a");
+    assert!(!text.starts_with("4:"), "{text}");
+    assert!(text.contains("before 2 roots were listed: s:a, s:b"), "{text}");
+    assert!(refused.faulted.is_empty());
+}
+
 #[test]
 fn last_listing_ended_at_bound_is_a_stop() {
     let db = Memory::default();

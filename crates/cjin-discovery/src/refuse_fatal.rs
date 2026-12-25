@@ -8,9 +8,6 @@ impl Refused {
         &mut self, held: &mut Vec<(String, String, String)>, source: String, error: String,
         db: &dyn Store, current: &dyn Fn(&Row) -> String,
     ) -> Result<(), String> {
-        if error.starts_with("4:") && (cjin_runner::stop_requested() || timed_out_at_bound(&error)) {
-            return Err(bounded_listing(&error));
-        }
         self.failed.push(source.clone());
         let shown = bounded_listing(&error);
         if let Some(message) = shown.strip_prefix("4:").filter(|message| ToolFault::from_text(message).is_some()) {
@@ -29,9 +26,4 @@ impl Refused {
         self.keep_fatal(held, source, message, whole, cause);
         Ok(())
     }
-}
-
-fn timed_out_at_bound(error: &str) -> bool {
-    crate::past_bound() && (cjin_runner::at_bound(error)
-        || ToolFault::from_text(error).is_some_and(|fault| fault.reason == "listing-timeout"))
 }

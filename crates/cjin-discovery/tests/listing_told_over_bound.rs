@@ -41,4 +41,5 @@ fn told_stop_takes_precedence_over_bound_listing() {
     assert_eq!(refused.stopped, Some(("s:a".into(), cjin_runner::told_to_stop("s:a listing"))));
     assert!(!refused.stopped.as_ref().unwrap().1.contains("--within"));
     assert!(refused.faulted.is_empty());
+    assert_eq!(refused.messages, ["s:a: s:a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
 }
