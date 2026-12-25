@@ -17,28 +17,14 @@ fn lookup_in_sets_up_rows_only_for_requested_files() {
 }
 
 #[test]
-fn tests_json_names_the_store_set_aside_or_null() {
+fn tests_json_names_set_aside_null() {
     let test = json!({"test": "py:test_a.py::test_a", "file": "src/a.py", "outcome": "pass"});
-    for (case, set_aside, expected) in [
-        (
-            "set aside",
-            Some(("/r/.cjin/store.db".into(), "/r/.cjin/store-2.db".into())),
-            json!({
-                "version": 1,
-                "tests": [{"test": "py:test_a.py::test_a", "file": "src/a.py", "outcome": "pass"}],
-                "set_aside": {"old": "/r/.cjin/store.db", "new": "/r/.cjin/store-2.db"},
-            }),
-        ),
-        (
-            "none",
-            None,
-            json!({
-                "version": 1,
-                "tests": [{"test": "py:test_a.py::test_a", "file": "src/a.py", "outcome": "pass"}],
-                "set_aside": null,
-            }),
-        ),
-    ] {
-        assert_eq!(super::tests_json(std::slice::from_ref(&test), set_aside), expected, "{case}");
-    }
+    assert_eq!(
+        super::tests_json(std::slice::from_ref(&test)),
+        json!({
+            "version": 1,
+            "tests": [{"test": "py:test_a.py::test_a", "file": "src/a.py", "outcome": "pass"}],
+            "set_aside": null,
+        })
+    );
 }

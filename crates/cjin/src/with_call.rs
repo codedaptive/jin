@@ -1,3 +1,4 @@
+use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 use cjin_store::{CallKind, CallStart, History};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -12,18 +13,12 @@ pub(crate) fn with_call<H: History + ?Sized, T>(
     let Some(kind) = kind else { return (body(db), None) };
     let started = commit()
         .and_then(|commit| call_start(kind, folder, commit))
-        .and_then(|start| db.start_call(&start).map_err(start_failed));
+        .and_then(|start| db.start_call(&start).map_err(|e| store_not_ready_nothing_run(&e)));
     if let Err(error) = started {
         return (Err(error), None);
     }
     let result = body(db);
     (result, db.close_call(None).err().map(|e| format!("call not closed: {e}")))
-}
-
-fn start_failed(error: String) -> String {
-    crate::store_not_ready::store_not_ready(&format!(
-        "{}{}", cjin_cases::STORE_NOT_READY_NOTHING_RUN, crate::unusable_reason::unusable_reason(&error)
-    ))
 }
 
 fn call_start(kind: CallKind, folder: &Path, commit: Option<String>) -> Result<CallStart, String> {

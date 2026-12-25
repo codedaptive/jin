@@ -1,8 +1,7 @@
 use crate::store_call::StoreCall;
-use crate::store_not_ready::store_not_ready;
-use crate::unusable_reason::unusable_reason;
+use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 use ccsrv_db::OpenMode;
-use cjin_cases::{ToolFault, STORE_NOT_READY, STORE_NOT_READY_NOTHING_RUN};
+use cjin_cases::{ToolFault, STORE_NOT_READY};
 use cjin_store::{OpenError, Store};
 use store_memory::Memory;
 
@@ -15,13 +14,11 @@ pub(crate) fn run_with<D: Store + Sync, T>(
     let result = match opened {
         Ok(db) => body(&db),
         Err(OpenError::Missing(_)) if mode == OpenMode::ReadOnly => body(&Memory::default().with_deadline(call.deadline())),
-        Err(error) => return Err(store_not_ready(&format!("{}{}", STORE_NOT_READY_NOTHING_RUN, unusable_reason(&error.to_string())))),
+        Err(error) => return Err(store_not_ready_nothing_run(&error.to_string())),
     };
     match result {
         Err(e) if ToolFault::from_text(&e).is_some_and(|fault| fault.reason == STORE_NOT_READY) => Err(e),
-        Err(e) if call.heard(&e) => Err(call.refusal().unwrap_or_else(|| {
-            store_not_ready(&format!("{}{}", STORE_NOT_READY_NOTHING_RUN, unusable_reason(&e)))
-        })),
+        Err(e) if call.heard(&e) => Err(call.refusal().unwrap_or_else(|| store_not_ready_nothing_run(&e))),
         other => call.refusal().map_or(other, Err),
     }
 }

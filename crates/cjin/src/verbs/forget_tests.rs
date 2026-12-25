@@ -6,7 +6,7 @@ use cjin_store::{Observations, RegistrationIndex, SavedRun};
 #[test]
 fn forget_in_sets_up_rows_only_for_stored_registrations() {
     for (case, stored, expected) in [
-        ("nothing stored", false, Ok(None)),
+        ("nothing stored", false, Ok((None, None))),
         ("registration stored", true, Err(unresolved_fault())),
     ] {
         let temp = tempfile::tempdir().unwrap();

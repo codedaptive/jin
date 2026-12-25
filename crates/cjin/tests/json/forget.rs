@@ -132,6 +132,40 @@ fn forget_clears_the_error_and_leaves_a_skip_beside_it() {
     assert_eq!(left.keys().map(|(_, key)| key.as_str()).collect::<Vec<_>>(), ["other"]);
 }
 
+#[cfg(unix)]
+#[test]
+fn forget_told_to_stop_while_pruning_says_what_it_forgot_then_one_stop_line() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let (fixture, repo, id) = forget_repo();
+    add_pytest_runner(repo.path());
+    let test = "p:tests/test_forget.py::test_error";
+    seed(&fixture, &id, test, &[("k", "error")], "");
+
+    let git = std::process::Command::new("sh").args(["-c", "command -v git"]).output().unwrap();
+    assert!(git.status.success(), "{git:?}");
+    let git = std::fs::canonicalize(String::from_utf8(git.stdout).unwrap().trim()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("git");
+    std::fs::write(&script, "#!/bin/sh\nworktree=0\nlist=0\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    worktree) worktree=1 ;;\n    list) list=1 ;;\n  esac\ndone\nif [ \"$worktree\" = 1 ] && [ \"$list\" = 1 ]; then\n  kill -INT \"$PPID\"\n  exec sleep 5\nfi\nexec \"$CJIN_TEST_REAL_GIT\" \"$@\"\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths(std::iter::once(dir.path().to_path_buf()).chain(std::env::split_paths(&path))).unwrap();
+    let out = forget_command(&fixture, repo.path()).env("PATH", path).env("CJIN_TEST_REAL_GIT", git)
+        .args([test, "--because", "flaky machine"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(5), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.lines().any(|line| line == "forgot 1 observation of p:tests/test_forget.py::test_error."), "{out:?}");
+    let last = stdout.lines().rfind(|line| !line.trim().is_empty()).unwrap();
+    assert!(last.starts_with("cjin was told to stop: it ended "), "{out:?}");
+    assert_eq!(stdout.lines().filter(|line| line.contains("cjin was told to stop")).count(), 1, "{out:?}");
+    assert!(fixture.store(&id).observations_of(&[test.to_string()]).unwrap().is_empty());
+
+    let repeat = forget(&fixture, repo.path(), test);
+    assert_eq!(repeat.status.code(), Some(0), "{repeat:?}");
+    assert!(String::from_utf8_lossy(&repeat.stdout).contains("has no result on this tree; nothing to forget."), "{repeat:?}");
+}
+
 #[test]
 fn forget_clears_the_error_of_a_test_no_runner_takes_beside_its_pass() {
     let (fixture, repo, id) = forget_repo();

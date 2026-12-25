@@ -177,6 +177,29 @@ fn failed_save_stops_later_launches_and_keeps_no_receipt() {
 }
 
 #[test]
+fn stopped_prove_reports_failed_close_before_stop() {
+    let f = Fixture::new();
+    f.write_test("a", &format!(
+        "{}\nimport signal\ndef test_b():\n    assert os.path.exists({:?})\n    open({:?}, 'w').write('started')\n    os.kill(os.getppid(), signal.SIGTERM)\n    time.sleep(600)",
+        f.damage("first", None), f.state.path().join("first").to_str().unwrap(), f.state.path().join("stop").to_str().unwrap()
+    ));
+    f.commit();
+    let out = f.prove(&["--full", "--because", "x", "--jobs", "1"]);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(f.state.path().join("first").exists() && f.state.path().join("stop").exists(), "stdout={stdout}\nstderr={stderr}");
+    assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
+    let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
+    let close = findings.iter().position(|line| *line == UNCLOSED).unwrap_or_else(|| panic!("stdout={stdout}\nstderr={stderr}"));
+    let stop = findings.iter().position(|line| line.starts_with("finding: cjin was told to stop: it ended "))
+        .unwrap_or_else(|| panic!("stdout={stdout}\nstderr={stderr}"));
+    assert!(close < stop, "stdout={stdout}\nstderr={stderr}");
+    if let Some(not_kept) = findings.iter().position(|line| *line == NOT_KEPT) {
+        assert!(close < not_kept, "stdout={stdout}\nstderr={stderr}");
+    }
+}
+
+#[test]
 fn failed_invocation_save_after_results_were_saved_is_not_silent() {
     let f = Fixture::new();
     f.write_test("a", &format!("import sqlite3\ndef test_a():\n    con = sqlite3.connect({:?})\n    con.execute('DROP TABLE invocations')\n    con.commit()\n    con.close()", f.store.to_str().unwrap()));

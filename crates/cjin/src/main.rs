@@ -29,6 +29,7 @@ mod refusal_fault;
 #[cfg(test)]
 mod refusal_fault_tests;
 mod removal_findings;
+mod repeat_said;
 mod run_with;
 mod runners;
 mod save_failed;
@@ -43,6 +44,7 @@ mod stop_said;
 mod stop_signals;
 mod store_call;
 mod store_not_ready;
+mod store_not_ready_nothing_run;
 mod store_opened;
 mod ting_refusal;
 #[cfg(test)]
@@ -89,8 +91,7 @@ fn main() {
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {
         if let Some(line) = stop_said::stop_said(0, saved::saved("", SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst))) {
-            let repeat = if exit == 5 { " Repeat the same command." } else { "" };
-            eprintln!("{line}{repeat}");
+            eprintln!("{}", if exit == 5 { repeat_said::repeat_said(&line) } else { line });
         }
     }
     std::process::exit(exit);

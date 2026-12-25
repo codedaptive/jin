@@ -46,6 +46,7 @@ mod init_measure_tests;
 mod init_questions_tests;
 #[cfg(test)]
 mod init_zoned_tests;
+mod judged;
 mod left_out_lines;
 #[cfg(test)]
 mod left_out_lines_tests;

@@ -8,39 +8,10 @@ use ccsrv_db::OpenMode;
 use cjin_repo::{FileStates, Repository};
 use cjin_repo_git::Git;
 use cjin_report::Report;
-use cjin_store::{CallKind, Counted, Observation};
-use std::collections::{HashMap, HashSet};
+use super::judged::{judged, Judged};
+use cjin_store::CallKind;
+use std::collections::HashSet;
 use std::time::Instant;
-
-#[derive(Default)]
-struct Judged<'a> {
-    kept: Vec<&'a Observation>,
-    held: Vec<String>,
-    missing: Vec<String>,
-}
-
-fn judged<'a>(
-    test: &str,
-    observations: &'a HashMap<(String, String), Vec<Observation>>,
-    holding: HashSet<String>,
-    output: impl Fn(&str) -> Result<Option<String>, String>,
-) -> Result<Judged<'a>, String> {
-    let mut judged = Judged::default();
-    for ((t, key), rows) in observations {
-        if t != test {
-            continue;
-        }
-        match cjin_store::counted(rows, &output)? {
-            Counted::Missing(id) => judged.missing.push(id),
-            Counted::Kept(results) if !results.is_empty() && holding.contains(key) => {
-                judged.kept.extend(results);
-                judged.held.push(key.clone());
-            }
-            Counted::Kept(_) => {}
-        }
-    }
-    Ok(judged)
-}
 
 pub(crate) fn forget(args: &[String]) -> i32 {
     let test = args.iter().find(|a| !a.starts_with("--"));
@@ -60,10 +31,20 @@ pub(crate) fn forget(args: &[String]) -> i32 {
         forget_in(ctx, &states, test, because, &mut feedback)
     });
     match done {
-        Ok(count) => {
+        Ok((count, stop)) => {
             let mut text = format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0)));
             text.extend(feedback.iter().map(|line| super::finding_line::finding_line(line) + "\n"));
-            crate::answer::answer(&text, 0)
+            let Some(e) = stop else {
+                return crate::answer::answer(&text, 0);
+            };
+            let (exit, message, ended) = crate::error_exit::error_exit(&e, false);
+            if exit != 5 {
+                return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false);
+            }
+            let kept = crate::saved::saved(&e, crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst));
+            let line = crate::stop_said::stop_said(usize::from(ended), kept)
+                .map_or(message, |line| crate::repeat_said::repeat_said(&line));
+            crate::answer::answer(&format!("{text}{line}\n"), 5)
         }
         Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false),
     }
@@ -71,7 +52,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
 
 fn forget_in(
     ctx: Context, states: &FileStates, test: &str, because: &str, feedback: &mut Vec<String>,
-) -> Result<Option<usize>, String> {
+) -> Result<(Option<usize>, Option<String>), String> {
     let started = Instant::now();
     let clock = move || started.elapsed();
     let events = |_| (Default::default(), false);
@@ -113,7 +94,7 @@ fn forget_in(
             let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
             keys.extend(held.into_iter().filter(|key| !keys.contains(key)).collect::<Vec<_>>());
             if keys.is_empty() {
-                return Ok(None);
+                return Ok((None, None));
             }
             ctx.evaluator.set_up()?;
             let count = db.forget_test(test, &keys, Some(because)).map_err(|e| {
@@ -128,8 +109,10 @@ fn forget_in(
             });
             feedback.extend(said.findings);
             crate::removal_findings::removal_findings(feedback);
-            pruned?;
-            Ok(Some(count))
+            match pruned {
+                Err(e) if cjin_runner::ended_by_stop(&e) => Ok((Some(count), Some(e))),
+                other => other.map(|()| (Some(count), None)),
+            }
         });
         feedback.extend(unclosed);
         result

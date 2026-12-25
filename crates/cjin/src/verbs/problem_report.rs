@@ -31,7 +31,7 @@ pub(crate) fn problem_report(
         report.findings.push(message);
         if exit == 5 {
             if let Some(line) = stop_said(usize::from(ended), kept) {
-                report.findings.push(format!("{line} Repeat the same command."));
+                report.findings.push(crate::repeat_said::repeat_said(&line));
             }
         }
     }
