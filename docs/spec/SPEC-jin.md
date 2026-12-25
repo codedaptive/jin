@@ -2597,7 +2597,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   the test by it, so removing it would let the failure go unseen;
 - each record Jin cannot read (rule 12.3), whether or not its key can be read, while it makes a kept result of its
   test missing: removing it would let that older result answer. Once nothing it makes missing is kept, it decides
-  nothing and goes as any other record.
+  nothing and goes as any other record. Another rule here keeps it only where Jin can read what that rule needs: a
+  record whose code, versions, time or outcome cannot be read is not kept by a rule that needs it.
 
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead.
