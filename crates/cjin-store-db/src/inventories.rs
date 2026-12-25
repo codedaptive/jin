@@ -1,5 +1,4 @@
 use super::predicates::*;
-use super::upsert_stamped::upsert_stamped;
 use super::Database;
 use ccsrv_db::persistence_kit::TypedValue;
 use ccsrv_db::{int_of, text_of, Db};
@@ -58,11 +57,7 @@ impl Inventories for Database {
             let time = last.map_or(now, |last| now.max(last + 1));
             inventory.insert("time".into(), TypedValue::Int(time));
             store.delete("inventory_rows", &all_eq("inventory_rows", &[("source", source), ("key", key)])).map_err(Db::kit)?;
-            if replaced.is_empty() {
-                upsert_stamped(store, "inventory", inventory, &identity, "time")?;
-            } else {
-                store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
-            }
+            store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())?;
             Ok(Held { listings: vec![(source.into(), key.into())], ..Held::default() })
         }).map_err(|e| self.failure("save_inventory_needing", e))
