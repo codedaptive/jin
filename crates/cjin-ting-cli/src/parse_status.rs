@@ -1,8 +1,6 @@
-use crate::{calls_for_catch_up::calls_for_catch_up, not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
+use crate::{calls_for_catch_up::calls_for_catch_up, not_read_in_time::not_read_in_time, old_version::old_version, parse_not_yet::parse_not_yet, pending_stale::pending_stale, preview::preview, reindex::reindex, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
 use cjin_ting::{NotReady, NotYetWhy};
 use serde_json::Value;
-
-pub(crate) const REINDEX_RECOMMENDED: &str = "reindex recommended";
 
 pub(crate) fn parse_status(code: Option<i32>, stdout: &str, stderr: &str) -> (Result<(), NotReady>, StatusGap) {
     let mut gap = StatusGap::Read;
@@ -74,7 +72,7 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
     if let Some(stale) = pending_stale(status, &late) {
         return Err(stale);
     }
-    reindex(status, || unknown(StatusGap::Unread))
+    reindex(status, &late, || unknown(StatusGap::Unread))
 }
 
 fn catch_up_first(status: &Value, late: &[&str], answer: NotReady, gap: &mut StatusGap) -> NotReady {
@@ -98,16 +96,6 @@ fn late_in_known_form<'a>(status: &Value, read: &[&'a str]) -> Option<Vec<&'a st
         return None;
     }
     not_read_in_time(status, read)
-}
-
-pub(crate) fn reindex(status: &Value, unknown: impl FnOnce() -> NotReady) -> Result<(), NotReady> {
-    let index = &status["index"];
-    match (status["rebuildInProgress"].as_bool(), index["reindexRecommended"].as_bool(), index["filesNeedingReindex"].as_u64()) {
-        (Some(_), Some(_), Some(n)) if n > 0 => Err(NotReady::Stale(format!("files needing reindexing: {n}"))),
-        (Some(_), Some(true), Some(0)) => Err(NotReady::Stale(REINDEX_RECOMMENDED.into())),
-        (Some(_), Some(false), Some(0)) => Ok(()),
-        _ => Err(unknown()),
-    }
 }
 
 fn index_state(status: &Value, unknown: impl FnOnce(StatusGap) -> NotReady) -> Result<(), NotReady> {
