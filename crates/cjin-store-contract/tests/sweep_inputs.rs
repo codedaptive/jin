@@ -166,13 +166,11 @@ fn pruning_removes_programs_only_for_tests_without_registrations() {
 
 #[test]
 fn pruning_preserves_pending_and_feedback_but_discards_old_events() {
-    let check = |store: &dyn Store, sql: Option<&Connection>| {
+    let check = |store: &dyn Store, age: &dyn Fn()| {
         store.save_finding("error", "a", &[], "old event").unwrap();
         store.save_pending("a", "waiting", &[]).unwrap();
         store.save_feedback("per_case", &["a".into()], "feedback").unwrap();
-        if let Some(sql) = sql {
-            sql.execute("UPDATE findings SET time=1 WHERE kind='error'", []).unwrap();
-        }
+        age();
         for _ in 0..25 {
             store.save_invocation(&Invocation { caller: "caller", kind: "prove", reason: "", picked: 0,
                 answered: 0, ran: 0, refused: 0, seconds: 0 }).unwrap();
@@ -183,11 +181,14 @@ fn pruning_preserves_pending_and_feedback_but_discards_old_events() {
         assert!(findings.contains(&("per_case".into(), "feedback".into())));
         assert!(!findings.contains(&("error".into(), "old event".into())));
     };
-    check(&Memory::default(), None);
+    let memory = Memory::default();
+    check(&memory, &|| memory.age_findings("error", 1));
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    check(&db, Some(&sql));
+    check(&db, &|| {
+        sql.execute("UPDATE findings SET time=1 WHERE kind='error'", []).unwrap();
+    });
 }
 
 #[test]

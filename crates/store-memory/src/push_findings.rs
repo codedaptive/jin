@@ -1,5 +1,5 @@
-use super::{now_ms::now_ms, State};
-use cjin_store::Finding;
+use super::State;
+use cjin_store::{now_ms, Finding};
 
 pub(super) fn push_findings(state: &mut State, findings: &[Finding]) {
     for finding in findings {
