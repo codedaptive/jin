@@ -6,6 +6,9 @@ mod gone_files;
 #[cfg(test)]
 mod gone_files_tests;
 mod gone_tests;
+mod keep_fatal;
+#[cfg(test)]
+mod keep_fatal_tests;
 mod listing_why;
 #[cfg(test)]
 mod listing_why_tests;

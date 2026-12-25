@@ -4,7 +4,7 @@ impl Refused {
     pub(crate) fn pending_reason(&mut self, source: &str, message: String, lines: Vec<(String, String)>, picked: &dyn Fn(&str) -> bool) -> String {
         let (selected, other): (Vec<_>, Vec<_>) = lines.into_iter().partition(|(test, _)| picked(test));
         if !selected.is_empty() {
-            self.fatal.get_or_insert_with(|| bounded_listing(&diagnosis(selected, message.clone())));
+            self.keep_fatal(bounded_listing(&diagnosis(selected, message.clone())));
         }
         let composed = diagnosis(other, message.clone());
         let shown = bounded_listing(&composed);

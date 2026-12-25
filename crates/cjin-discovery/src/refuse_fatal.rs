@@ -28,7 +28,7 @@ impl Refused {
         if let Some(fault) = cause.strip_prefix("4:") {
             self.faulted.push((source, fault.to_owned()));
         }
-        self.fatal.get_or_insert(cause);
+        self.keep_fatal(cause);
         Ok(())
     }
 }
