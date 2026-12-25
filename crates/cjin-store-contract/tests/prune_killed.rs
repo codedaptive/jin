@@ -26,7 +26,7 @@ fn hold_prune_lock() {
 #[test]
 fn a_prune_killed_mid_walk_leaves_nothing_half_made_and_no_lock() {
     let dir = tempfile::tempdir().unwrap();
-    let write = || open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let write = || open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let store = write();
     let ids = ["k1", "k2", "k3", "k4", "k5", "k6", "k7"]
         .map(|key| store.save_run(&support::run(key, "pass", &[])).unwrap());

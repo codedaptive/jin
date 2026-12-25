@@ -114,7 +114,7 @@ fn cut_error_with_skip_head_remains_a_result() {
 #[test]
 fn database_old_style_skip_survives_prune_whole_memory_has_no_old_rows() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let id = db.save_run(&run("old", "error", &[])).unwrap();
     let text = format!("the test was skipped when run\n{}", "z".repeat(70_000));
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -168,7 +168,7 @@ fn pruning_does_not_reclassify_a_cut_real_error_from_its_head() {
 #[test]
 fn database_unsettled_among_does_not_need_output_rows_memory_cannot_delete_output_rows() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for (test, outcome, output) in [
         ("pass", "pass", "log"),
         ("fail", "fail", "failure"),

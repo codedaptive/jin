@@ -7,21 +7,21 @@ use super::predicates::{all_eq, values};
 use super::release_call::release_call;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{Db, DbError};
-use cjin_store::{hold_times, CallState, Held};
+use cjin_store::{hold_times, next_call, CallState, CallWrite, Held};
 use std::time::SystemTime;
 
-pub(super) fn call_written(store: &dyn RowStore, state: &CallState, held: &Held) -> Result<CallState, DbError> {
+pub(super) fn call_written(store: &dyn RowStore, state: &CallState, held: &Held, wrote: bool) -> Result<CallState, DbError> {
     let (now, cutoff) = hold_times(SystemTime::now());
-    let (start, id) = match state {
-        CallState::Untagged | CallState::AgedOut(..) => return Ok(state.clone()),
-        CallState::Tagged(start) => (start, open_call_record(store, start, &now)?),
-        CallState::Open(start, id) => {
-            if !call_fresh(store, *id, &cutoff)? {
+    let (start, id) = match next_call(state, wrote) {
+        CallWrite::Nothing => return Ok(state.clone()),
+        CallWrite::Open(start) => (start, open_call_record(store, start, &now)?),
+        CallWrite::Renew(start, id) => {
+            if !call_fresh(store, id, &cutoff)? {
                 release_call(store, &id.to_string())?;
-                return Ok(CallState::AgedOut(start.clone(), *id));
+                return Ok(CallState::AgedOut(start.clone(), id));
             }
-            store.update("calls", values(&[("last_write", &now)], &[]), &among_ints("calls", "id", &[*id])).map_err(Db::kit)?;
-            (start, *id)
+            store.update("calls", values(&[("last_write", &now)], &[]), &among_ints("calls", "id", &[id])).map_err(Db::kit)?;
+            (start, id)
         }
     };
     let name = id.to_string();

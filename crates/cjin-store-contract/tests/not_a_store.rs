@@ -22,7 +22,7 @@ fn non_sqlite_store_is_unreadable_without_changing_bytes() {
         if let Some(bytes) = bytes {
             fs::write(&path, bytes).unwrap();
         }
-        match (bytes, open_store(dir.path(), "proof", mode)) {
+        match (bytes, open_store(dir.path(), "proof", "proof", mode)) {
             (Some(_), Err(OpenError::Unreadable(why))) => {
                 if !why.contains(path.to_string_lossy().as_ref()) {
                     failed.push(format!("{label}: store path missing from {why:?}"));
@@ -56,7 +56,7 @@ fn non_sqlite_store_with_key_beside_keeps_the_key_reason() {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, bytes).unwrap();
         fs::create_dir(path.parent().unwrap().join("db.key")).unwrap();
-        match open_store(dir.path(), "proof", mode) {
+        match open_store(dir.path(), "proof", "proof", mode) {
             Err(OpenError::Unreadable(why)) => {
                 if !why.contains("db.key") || why.contains("is not a store") {
                     failed.push(format!("{label}: expected key reason, got {why:?}"));

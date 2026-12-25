@@ -8,15 +8,15 @@ fn existing_version_reopens_read_only() {
     let id = "proof";
     let path = store_path(dir.path(), id);
     assert_eq!(path, dir.path().join("proof.db"));
-    drop(open_store(dir.path(), id, OpenMode::Write).unwrap());
+    drop(open_store(dir.path(), id, id, OpenMode::Write).unwrap());
     assert!(path.exists());
-    open_store(dir.path(), id, OpenMode::ReadOnly).unwrap();
+    open_store(dir.path(), id, id, OpenMode::ReadOnly).unwrap();
 }
 #[test]
 fn future_jin_schema_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let id = "future";
-    drop(open_store(dir.path(), "current", OpenMode::Write).unwrap());
+    drop(open_store(dir.path(), "current", "current", OpenMode::Write).unwrap());
     let oldest = SchemaDeclaration::new("ccjin", 1, vec![]);
     let Err(DbError::Newer { found: current, .. }) = Db::open(&store_path(dir.path(), "current"), &oldest, OpenMode::ReadOnly) else {
         panic!("a store this Jin writes reads as newer than schema 1");
@@ -24,7 +24,7 @@ fn future_jin_schema_is_refused() {
     let schema = SchemaDeclaration::new("ccjin", current + 1, vec![]);
     drop(Db::open(&store_path(dir.path(), id), &schema, OpenMode::Write).unwrap());
     for mode in [OpenMode::Write, OpenMode::ReadOnly] {
-        let message = open_store(dir.path(), id, mode).err().expect("future schema").to_string();
+        let message = open_store(dir.path(), id, id, mode).err().expect("future schema").to_string();
         assert!(message.contains("newer"), "{message}");
     }
 }
@@ -33,7 +33,7 @@ fn future_jin_schema_is_refused() {
 fn only_an_unfinished_proof_announces_a_continuation() {
     use cjin_store::{History, Invocation};
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "batch", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "batch", "batch", OpenMode::Write).unwrap();
     assert!(!db.continuing_proof().unwrap());
     for (kind, refused, answered, ran, more) in [
         ("record", 0, 1, 60, false),
@@ -51,7 +51,7 @@ fn only_an_unfinished_proof_announces_a_continuation() {
 fn the_newest_registration_is_the_one_saved_last_even_within_one_millisecond() {
     use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "sequence", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "sequence", "sequence", OpenMode::Write).unwrap();
     let test = "p:quick";
     for round in 0..20 {
         for key in ["older", "newer"] {

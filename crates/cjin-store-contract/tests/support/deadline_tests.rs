@@ -8,7 +8,7 @@ fn budgeted(limit: Duration, check: impl Fn(&dyn Store, Deadline)) {
     check(&Memory::default().with_deadline(deadline.clone()), deadline);
     let dir = tempfile::tempdir().unwrap();
     let deadline = Deadline::new(limit);
-    let db = open_store(dir.path(), "proof", Write).unwrap().with_deadline(deadline.clone());
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap().with_deadline(deadline.clone());
     check(&db, deadline);
 }
 
@@ -37,7 +37,7 @@ fn hotfix_stop_read_budget_passed_reports_only_a_budget_latch() {
 #[test]
 fn hotfix_stop_read_budget_passed_is_false_after_database_faults() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let path = store_path(dir.path(), "proof");
     Connection::open(&path).unwrap().execute_batch("DROP TABLE registration_rows").unwrap();
     let error = db.rows_of("a", "k").unwrap_err();
@@ -114,13 +114,13 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
 #[test]
 fn hotfix_stop_prune_after_stop_does_not_change_a_faulted_database() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let id = db.save_run(&run("k1", "pass", &[])).unwrap();
     db.forget_test("a", &["k1".into()], None).unwrap();
     for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
         db.save_run(&run(key, "pass", &[])).unwrap();
     }
-    let stopped = open_store(dir.path(), "proof", Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
+    let stopped = open_store(dir.path(), "proof", "proof", Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
     stopped.start_call(&support::start(1, 1, "/work")).unwrap();
     stopped.hold_answered(&[], &[], &[]).unwrap();
     let error = stopped.rows_of("a", "k").unwrap_err();
@@ -203,7 +203,7 @@ fn a_save_past_its_bound_marks_the_handle() {
 #[test]
 fn a_broken_newest_set_answers_unusable_and_unrelated_reads_and_writes_go_on() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows = [Row::new(WT, "data", "old")];
     db.save_run(&run("k", "pass", &rows)).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -223,7 +223,7 @@ fn a_broken_newest_set_answers_unusable_and_unrelated_reads_and_writes_go_on() {
 #[test]
 fn a_spent_handle_does_not_recreate_the_database() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
     let path = store_path(dir.path(), "proof");
     std::fs::remove_file(&path).unwrap();
     for suffix in ["-wal", "-shm"] {

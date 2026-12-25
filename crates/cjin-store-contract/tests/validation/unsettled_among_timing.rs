@@ -26,7 +26,7 @@ fn unsettled_among_reads_a_large_store_within_the_60_s_call_read_budget() {
                     });
                 }
             }
-            let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             let start = Instant::now();
             let saved = db.save_runs(&runs);
             let took = start.elapsed();
@@ -36,7 +36,7 @@ fn unsettled_among_reads_a_large_store_within_the_60_s_call_read_budget() {
                 "seed write failed under the 60 s store write deadline (SPEC 10.13): ids={ids}, elapsed={took:?}, result={saved:?}");
         }
         let seed_took = seed_start.elapsed();
-        let db = open_store(dir.path(), "proof", OpenMode::ReadOnly).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap();
         let start = Instant::now();
         let found = db.unsettled_among(&prefixes);
         let took = start.elapsed();

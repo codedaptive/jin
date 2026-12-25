@@ -1,5 +1,6 @@
 use super::Walk;
-use crate::live::{exists, live};
+use crate::exists::exists;
+use crate::live::live;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
 use cjin_rows::{Row, GROUP};

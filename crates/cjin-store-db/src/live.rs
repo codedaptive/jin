@@ -1,3 +1,4 @@
+use crate::exists::exists;
 use crate::inputs::{among, among_ints, CHUNK};
 use crate::predicates::{all_eq, eq};
 use ccsrv_db::persistence_kit::{RowStore, StoragePredicate};
@@ -9,10 +10,6 @@ type Group = (String, String);
 
 pub(crate) fn live(store: &dyn RowStore, group: &Row) -> Result<bool, DbError> {
     group_kept((group.name.clone(), group.hash.clone()), |key| named_by(store, key))
-}
-
-pub(crate) fn exists(store: &dyn RowStore, table: &str, pairs: &[(&str, &str)]) -> Result<bool, DbError> {
-    Ok(!store.query(table, Some(&all_eq(table, pairs)), &[], Some(1), None).map_err(Db::kit)?.is_empty())
 }
 
 fn named_by(store: &dyn RowStore, group: &Group) -> Result<NamedBy<Group>, DbError> {

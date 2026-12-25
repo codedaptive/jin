@@ -30,7 +30,7 @@ struct Sequence<'a> {
 
 impl<'a> Sequence<'a> {
     fn new(state: &Path, id: &str, test: &'a str, top: &'a Path, folders: &'a [PathBuf; 2], contended: bool) -> Result<Self, String> {
-        let db = open_store(state, id, OpenMode::Write).map_err(|e| format!("{test} open_store: {e}"))?;
+        let db = open_store(state, id, id, OpenMode::Write).map_err(|e| format!("{test} open_store: {e}"))?;
         Ok(Self { db, test, top, folders, first: String::new(), latest: None, contended })
     }
 
@@ -138,11 +138,11 @@ fn run_schedule(state: &Path, id: &str, folders: &[PathBuf; 2], names: [&str; 2]
 }
 
 fn answers(state: &Path, id: &str, folders: &[PathBuf; 2], schedule: Schedule) -> Result<[Answer; 2], String> {
-    drop(open_store(state, id, OpenMode::Write).map_err(|e| format!("open_store: {e}"))?);
+    drop(open_store(state, id, id, OpenMode::Write).map_err(|e| format!("open_store: {e}"))?);
     let names = ["one:t", "two:t"];
     let [one, two] = run_schedule(state, id, folders, names, schedule);
     let sequences = [one?, two?];
-    let db = open_store(state, id, OpenMode::Write).map_err(|e| format!("open_store: {e}"))?;
+    let db = open_store(state, id, id, OpenMode::Write).map_err(|e| format!("open_store: {e}"))?;
     let mut out = Vec::new();
     for (name, (first, latest)) in names.into_iter().zip(sequences) {
         let observations = db.observations_of(&[name.into()])?.into_iter().map(|((_, key), values)| {

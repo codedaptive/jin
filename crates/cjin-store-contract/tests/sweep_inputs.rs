@@ -9,10 +9,46 @@ use rusqlite::Connection;
 use std::time::Duration;
 use support::{both, prune, run};
 
+type GroupCase<'a> = (Vec<(&'a str, Vec<Row>)>, Vec<Row>, bool, Vec<&'a str>);
+
+#[test]
+fn pruning_removes_dead_group_link_sharing_a_kept_result_set() {
+    let check = |store: &dyn Store| {
+        let rows = [Row::new(WT, "member", "v")];
+        store.save_run(&SavedRun { group: Some(("dead", "h", &rows)), ..run("k", "pass", &rows) }).unwrap();
+        store.prune(&prune()).unwrap();
+        assert!(store.groups_of(&[("dead".into(), "h".into())]).unwrap().is_empty());
+        assert_eq!(store.rows_of("a", "k").unwrap(), rows);
+    };
+    both(check);
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    check(&store);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let count: i64 = sql.query_row(
+        "SELECT count(*) FROM input_links WHERE scope='group' AND owner='dead' AND key='h'",
+        [], |r| r.get(0),
+    ).unwrap();
+    assert_eq!(count, 0);
+}
+
+#[test]
+fn built_from_ignores_legacy_rows_shadowed_by_group_link_database_only_as_memory_keeps_no_legacy_groups() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let rows = [Row::new(GROUP, "g", "v")];
+    let members = [Row::new(WT, "member", "m")];
+    store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute("INSERT INTO groups VALUES ('g','v','wt','legacy','l')", []).unwrap();
+    assert!(store.built_from(WT, "legacy", None).unwrap().is_empty());
+    assert_eq!(store.built_from(WT, "member", None).unwrap(), [("a".into(), "k".into())].into());
+}
+
 #[test]
 fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("INSERT INTO input_rows VALUES (999999,'wt','orphan','h');
@@ -31,14 +67,14 @@ fn pruning_sweeps_unreferenced_input_rows_and_row_hashes() {
 #[test]
 fn pruning_resumes_sweeping_more_than_one_chunk_of_input_rows() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for id in 1_000_000..1_000_450 {
         sql.execute("INSERT INTO input_rows VALUES (?1,'wt','orphan','h')", [id]).unwrap();
     }
     assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_rows WHERE name='orphan'", [], |r| r.get(0)).unwrap(), 450);
-    let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+    let budgeted = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()
         .with_deadline(Deadline::new(Duration::ZERO));
     budgeted.prune(&prune()).unwrap();
     let cursor = || sql.query_row::<i64, _, _>("SELECT count(*) FROM prune_cursor", [], |r| r.get(0)).unwrap();
@@ -56,14 +92,14 @@ fn pruning_resumes_sweeping_more_than_one_chunk_of_input_rows() {
 #[test]
 fn pruning_empties_legacy_blocks_without_reimporting_them() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute("INSERT INTO input_blocks VALUES (0, ?1)", ["[[\"wt\",\"orphan\",\"h\"]]"]).unwrap();
     store.prune(&prune()).unwrap();
     assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_blocks", [], |r| r.get(0)).unwrap(), 0);
     drop(store);
-    let reopened = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let reopened = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_rows WHERE name='orphan'", [], |r| r.get(0)).unwrap(), 0);
     assert_eq!(reopened.rows_of("a", "k").unwrap(), [Row::new(WT, "kept", "h")]);
 }
@@ -71,9 +107,9 @@ fn pruning_empties_legacy_blocks_without_reimporting_them() {
 #[test]
 fn pruning_sweeps_only_unreached_legacy_groups() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_run(&run("k", "pass", &[Row::new(GROUP, "input", "h")])).unwrap();
-    store.save_inventory("py", "listing", &[Row::new(WT, "inventory", "v")], &[], &[]).unwrap();
+    store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "v")], &[], &[], None).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for name in ["input", "path", "registration", "inventory", "parent", "child", "orphan"] {
         sql.execute("INSERT INTO groups VALUES (?1,'h','wt','member','v')", [name]).unwrap();
@@ -101,7 +137,7 @@ fn every_prune_drops_legacy_rows_of_a_linked_group_and_reads_its_members_through
     ];
     for (entry, run_prune) in prunes {
         let dir = tempfile::tempdir().unwrap();
-        let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+        let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
         let members = [Row::new(WT, "member", "m")];
         let rows = [Row::new(WT, "module", "one"), Row::new(GROUP, "g", "v")];
         store.save_run(&SavedRun { group: Some(("g", "v", &members)), ..run("k", "pass", &rows) }).unwrap();
@@ -149,7 +185,7 @@ fn pruning_preserves_pending_and_feedback_but_discards_old_events() {
     };
     check(&Memory::default(), None);
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     check(&db, Some(&sql));
 }
@@ -157,7 +193,7 @@ fn pruning_preserves_pending_and_feedback_but_discards_old_events() {
 #[test]
 fn pruning_keeps_only_the_newest_twenty_invocations() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for i in 1..=25 {
         store.save_invocation(&Invocation { caller: "caller", kind: "prove", reason: "", picked: i,
             answered: 0, ran: 0, refused: 0, seconds: 0 }).unwrap();
@@ -198,7 +234,7 @@ fn pruning_removes_unlinked_input_sets_and_their_groups() {
     });
 
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     plant_set(&sql, 1_000_000, Row::new(WT, "orphan", "h"));
@@ -224,7 +260,7 @@ fn pruning_keeps_input_sets_named_by_results_listings_and_groups() {
         let rows = [Row::new(WT, "result", "r"), Row::new(GROUP, "g", "h")];
         let members = [Row::new(WT, "member", "m")];
         store.save_run(&SavedRun { group: Some(("g", "h", &members)), ..run("k", "pass", &rows) }).unwrap();
-        store.save_inventory("py", "listing", &[Row::new(WT, "inventory", "i")], &["test".into()], &[]).unwrap();
+        store.save_inventory_needing("py", "listing", &[Row::new(WT, "inventory", "i")], &["test".into()], &[], None).unwrap();
         if let Some(sql) = sql {
             let position: i64 = sql.query_row("SELECT position FROM input_rows WHERE kind='group' AND name='g' AND hash='h'", [], |r| r.get(0)).unwrap();
             let members = serde_json::to_string(&vec![usize::try_from(position).unwrap()]).unwrap();
@@ -251,7 +287,7 @@ fn pruning_keeps_input_sets_named_by_results_listings_and_groups() {
     };
     both(|store| check(store, None));
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     check(&store, Some(&sql));
 }
@@ -274,7 +310,7 @@ fn pruning_keeps_groups_only_where_a_reader_reaches_a_legacy_row() {
     ] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
-            let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             let group = plant_set(&sql, 1_000_000, Row::new(WT, "member", "h"));
@@ -297,18 +333,18 @@ fn pruning_keeps_groups_only_where_a_reader_reaches_a_legacy_row() {
 #[test]
 fn pruning_keeps_only_groups_reached_from_kept_results() {
     let mut failed = Vec::new();
-    for case in ["result", "linked group", "transitive", "own link", "cycle", "same prune chain"] {
+    for case in ["result", "linked group", "transitive", "own link", "cycle", "same prune chain", "same prune chain without child"] {
         for backend in ["memory", "database"] {
             let result = std::panic::catch_unwind(|| {
                 let dir = tempfile::tempdir().unwrap();
                 let memory = Memory::default();
-                let database = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+                let database = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
                 let store: &dyn Store = if backend == "memory" { &memory } else { &database };
                 let member = Row::new(WT, "member", "v");
                 let a = Row::new(GROUP, "a", "h");
                 let b = Row::new(GROUP, "b", "h");
                 let c = Row::new(GROUP, "c", "h");
-                let (groups, roots, discard, kept): (Vec<(&str, Vec<Row>)>, Vec<Row>, bool, Vec<&str>) = match case {
+                let (groups, roots, discard, kept): GroupCase = match case {
                     "result" => (vec![("a", vec![member.clone()])], vec![a.clone()], false, vec!["a"]),
                     "linked group" => (vec![("a", vec![b.clone()]), ("b", vec![member.clone()])],
                         vec![a.clone()], false, vec!["a", "b"]),
@@ -316,7 +352,7 @@ fn pruning_keeps_only_groups_reached_from_kept_results() {
                         vec![a.clone()], false, vec!["a", "b", "c"]),
                     "own link" => (vec![("a", vec![member.clone()])], vec![], false, vec![]),
                     "cycle" => (vec![("a", vec![b.clone()]), ("b", vec![a.clone()])], vec![a.clone()], true, vec![]),
-                    "same prune chain" => (vec![("a", vec![c.clone()]), ("c", vec![member.clone()])],
+                    "same prune chain" | "same prune chain without child" => (vec![("a", vec![c.clone()]), ("c", vec![member.clone()])],
                         vec![a.clone()], true, vec![]),
                     _ => unreachable!(),
                 };
@@ -328,7 +364,7 @@ fn pruning_keeps_only_groups_reached_from_kept_results() {
                 let current = [("compiler".into(), "2".into())];
                 store.save_runs_made_with(&[run("root", "pass", &roots)], "cargo", &old).unwrap();
                 if case == "same prune chain" {
-                    store.save_runs_made_with(&[run("z-child", "pass", &[c.clone()])], "cargo", &old).unwrap();
+                    store.save_runs_made_with(&[run("z-child", "pass", std::slice::from_ref(&c))], "cargo", &old).unwrap();
                 }
                 if discard {
                     for key in ["new1", "new2", "new3", "new4"] {
@@ -356,7 +392,7 @@ fn pruning_drops_legacy_groups_without_a_readable_reference() {
     for case in ["bare input row", "missing test set", "missing inventory set", "same prune legacy chain"] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
-            let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             if case == "same prune legacy chain" {
                 let old = [("compiler".into(), "1".into())];
                 let current = [("compiler".into(), "2".into())];
@@ -376,7 +412,7 @@ fn pruning_drops_legacy_groups_without_a_readable_reference() {
             }
             store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
             if case == "missing inventory set" {
-                store.save_inventory("py", "listing", &[Row::new(WT, "listed", "h")], &[], &[]).unwrap();
+                store.save_inventory_needing("py", "listing", &[Row::new(WT, "listed", "h")], &[], &[], None).unwrap();
             }
             let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
             sql.execute("INSERT INTO groups VALUES ('legacy','h','wt','member','v')", []).unwrap();
@@ -401,12 +437,12 @@ fn pruning_drops_legacy_groups_without_a_readable_reference() {
 #[test]
 fn relisting_replaces_earlier_format_inventory_rows() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("INSERT INTO inventory VALUES ('py','listing','[[\"old\"],[]]',1);
         INSERT INTO inventory_rows VALUES ('py','listing','wt','old','h');").unwrap();
     let rows = [Row::new(WT, "new", "v")];
-    store.save_inventory("py", "listing", &rows, &["new-test".into()], &[]).unwrap();
+    store.save_inventory_needing("py", "listing", &rows, &["new-test".into()], &[], None).unwrap();
     let listings = store.inventories_of("py").unwrap();
     assert_eq!(listings.len(), 1);
     assert_eq!(listings[0].key, "listing");
@@ -418,7 +454,7 @@ fn relisting_replaces_earlier_format_inventory_rows() {
 #[test]
 fn pruning_resumes_orphan_sets_and_group_cascades_after_deadline() {
     let dir = tempfile::tempdir().unwrap();
-    let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_run(&run("k", "pass", &[Row::new(WT, "kept", "h")])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     for position in 1_000_000..1_000_450 {
@@ -432,7 +468,7 @@ fn pruning_resumes_orphan_sets_and_group_cascades_after_deadline() {
     let count = |table: &str| sql.query_row::<i64, _, _>(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap();
     assert_eq!(count("input_sets"), 454);
     assert_eq!(count("input_members"), 454);
-    let budgeted = || open_store(dir.path(), "proof", OpenMode::Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
+    let budgeted = || open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_deadline(Deadline::new(Duration::ZERO));
     budgeted().prune(&prune()).unwrap();
     assert_eq!(count("prune_cursor"), 1);
     for _ in 0..100 {

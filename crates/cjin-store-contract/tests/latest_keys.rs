@@ -61,7 +61,7 @@ fn latest_keys_never_falls_back_from_an_unusable_newest_key() {
 #[test]
 fn tied_unusable_newest_key_in_database() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
     db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
     drop(db);
@@ -70,7 +70,7 @@ fn tied_unusable_newest_key_in_database() {
         assert!(sql.execute(statement, []).unwrap() > 0, "{statement}");
     }
     drop(sql);
-    let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     let expected = HashMap::from([("a".into(), Newest::Unusable)]);
     assert_eq!(db.latest_keys(&["a".into()]).unwrap(), expected);
     let registrations = db.registrations_of(&["a".into()]).unwrap();
@@ -129,7 +129,7 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
 #[test]
 fn tied_unusable_newest_is_unsettled_in_database() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     db.save_run(&run("old", "pass", &[Row::new(WT, "one", "one")])).unwrap();
     db.save_run(&run("new", "pass", &[Row::new(WT, "two", "two")])).unwrap();
     db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
@@ -139,7 +139,7 @@ fn tied_unusable_newest_is_unsettled_in_database() {
         assert!(sql.execute(statement, []).unwrap() > 0, "{statement}");
     }
     drop(sql);
-    let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     assert_eq!(db.unsettled_among(&["b".into()]).unwrap(), BTreeSet::new());
     assert_eq!(db.unsettled_among(&["".into()]).unwrap(), BTreeSet::from(["a".to_string()]));
 }
@@ -174,7 +174,7 @@ fn a_damaged_set_owner_is_picked_for_any_path() {
             "UPDATE _storagekit_migrations SET version=11 WHERE kit_id='ccjin'; ALTER TABLE crate_builds DROP COLUMN time; DROP TABLE calls; DROP TABLE call_ids;",
         )] {
             let dir = tempfile::tempdir().unwrap();
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             db.save_run(&SavedRun {
                 group: Some(("g", "v", &[Row::new(WT, "member", "m")])),
                 ..run("k", "pass", &[Row::new(GROUP, "g", "v")])
@@ -186,7 +186,7 @@ fn a_damaged_set_owner_is_picked_for_any_path() {
             }
             sql.execute_batch(older).unwrap();
             drop(sql);
-            let db = open_store(dir.path(), "proof", mode).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", mode).unwrap();
             for path in ["member", "elsewhere", "member", "elsewhere"] {
                 let expected = BTreeSet::from([("a".to_string(), "k".to_string())]);
                 let actual = db.tests_for_paths(path, None);

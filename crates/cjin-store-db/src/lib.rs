@@ -4,6 +4,7 @@ mod remove_call;
 mod call_fresh;
 mod call_state;
 mod call_written;
+mod counting_store;
 mod close_call_record;
 mod hold_items;
 mod hold_row;
@@ -68,6 +69,7 @@ mod prune;
 mod prune_listings;
 mod prune_receipts;
 mod live;
+mod exists;
 mod linked;
 mod sweep_sets;
 mod build_reads;
@@ -105,25 +107,33 @@ mod deadline;
 mod with_deadline;
 mod open_store;
 mod open_at;
+mod recorded_first_commit;
+mod probe_first_commit;
+mod adopt_first_commit;
 mod probe;
 mod backend_error;
 mod fate;
 mod known_schema;
 mod digest_set_aside;
 mod digested_rows;
+mod encode_rows;
+mod decode_rows;
 mod value_tables;
 mod set_aside;
 mod not_a_store;
 mod store_path;
 mod new_store_path;
 
+use decode_rows::decode_rows;
+use encode_rows::encode_rows;
 pub use open_store::open_store;
 pub use store_path::store_path;
 
 pub struct Database(
     Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>, std::sync::Mutex<cjin_store::CallState>,
 );
-const VERSION: i32 = 15;
+const VERSION: i32 = 16;
+const FIRST_COMMIT: i32 = 16;
 const CALL_HOLDS: i32 = 15;
 const BUILD_WRITES: i32 = 14;
 const BUILD_TIME: i32 = 13;
@@ -141,16 +151,4 @@ fn open_error(error: DbError) -> OpenError {
         DbError::Busy(why) => OpenError::Busy(why),
         DbError::Backend(why) => OpenError::Unreadable(why),
     }
-}
-
-/// Encode a snapshot without tying the row interface to a storage format.
-fn encode_rows(rows: &[cjin_rows::Row]) -> Result<String, String> {
-    let fields: Vec<_> = rows.iter().map(|r| [&r.kind, &r.name, &r.hash]).collect();
-    serde_json::to_string(&fields).map_err(|e| e.to_string())
-}
-
-/// Read a complete snapshot or report the malformed record.
-fn decode_rows(text: &str) -> Result<Vec<cjin_rows::Row>, String> {
-    let rows: Vec<[String; 3]> = serde_json::from_str(text).map_err(|e| e.to_string())?;
-    Ok(rows.into_iter().map(|[kind, name, hash]| cjin_rows::Row { kind, name, hash }).collect())
 }

@@ -138,7 +138,7 @@ fn replaced_key_without_a_run_is_forgotten_and_unreplaced_key_stands() {
 #[test]
 fn failed_save_keeps_the_old() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let old_id = db.save_run(&run("k", "fail", &[])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     sql.execute_batch("CREATE TRIGGER refuse_outputs BEFORE INSERT ON outputs BEGIN SELECT RAISE(ABORT, 'replacing refused'); END;").unwrap();
@@ -147,7 +147,7 @@ fn failed_save_keeps_the_old() {
         "replacement must fail at the output write with replacing refused, got {result:?}");
     sql.execute_batch("DROP TRIGGER refuse_outputs;").unwrap();
     drop(db);
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let observations = db.observations_of(&["a".into()]).unwrap();
     assert_eq!(observations.len(), 1, "the failed replacement must leave only the old key");
     assert_eq!(observations.get(&("a".into(), "k".into())), Some(&vec![Observation {

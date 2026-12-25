@@ -21,10 +21,10 @@ fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> R
 fn prune_keeps_each_roots_listings_on_its_newest_codes() {
     both(|db| {
         for key in ["b-old", "b-new"] {
-            db.save_inventory("b", key, &[Row::new(WT, "f.py", key)], &["t".to_string()], &[]).unwrap();
+            db.save_inventory_needing("b", key, &[Row::new(WT, "f.py", key)], &["t".to_string()], &[], None).unwrap();
         }
         for i in 0..KEPT_CODES + 2 {
-            db.save_inventory("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[]).unwrap();
+            db.save_inventory_needing("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[], None).unwrap();
         }
         db.prune(&prune()).unwrap();
         let mut a: Vec<_> = db.inventories_of("a").unwrap().into_iter().map(|listing| listing.key).collect();
@@ -39,9 +39,9 @@ fn prune_keeps_each_roots_listings_on_its_newest_codes() {
 #[test]
 fn a_removed_listing_takes_its_record_of_inputs() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for i in 0..KEPT_CODES + 2 {
-        db.save_inventory("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[]).unwrap();
+        db.save_inventory_needing("a", &format!("k{i:02}"), &[Row::new(WT, "f.py", format!("h{i}"))], &["t".to_string()], &[], None).unwrap();
     }
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -50,7 +50,7 @@ fn a_removed_listing_takes_its_record_of_inputs() {
         sql.execute("INSERT INTO inventory_rows VALUES (?1,?2,'wt','module','one')", ["a", key]).unwrap();
     }
     drop(sql);
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     db.prune(&prune()).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let remaining: i64 = sql.query_row("SELECT count(*) FROM input_links WHERE scope='inventory' AND owner='a'", [], |row| row.get(0)).unwrap();
@@ -66,12 +66,12 @@ fn a_removed_listing_takes_its_record_of_inputs() {
 #[test]
 fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for i in 0..60 {
         db.save_receipt(&receipt(&format!("n{i:02}"), "c1", vec![], &[])).unwrap();
     }
     let ids: Vec<_> = (1..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
-    let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+    let budgeted = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()
         .with_deadline(Deadline::new(Duration::ZERO));
     assert_eq!(budgeted.prune(&prune()), Ok(()));
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -96,12 +96,12 @@ fn prune_past_its_budget_stops_keeps_the_cursor_and_returns_ok() {
 #[test]
 fn a_forgotten_result_on_a_deferred_code_goes_in_the_first_step() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let ids: Vec<_> = (0..32).map(|i| {
         db.save_run(&run(&format!("k{i:02}"), if i == 25 { "error" } else { "pass" }, &[])).unwrap()
     }).collect();
     assert_eq!(db.forget_test("a", &["k25".into()], None).unwrap(), 1);
-    let budgeted = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+    let budgeted = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()
         .with_deadline(Deadline::new(Duration::ZERO));
     assert_eq!(budgeted.prune(&prune()), Ok(()));
     assert_eq!(db.output_for(&ids[25]).unwrap(), None);
@@ -117,7 +117,7 @@ fn a_forgotten_result_on_a_deferred_code_goes_in_the_first_step() {
 #[test]
 fn replacing_a_deadline_keeps_the_unusable_mark() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap()
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()
         .with_deadline(Deadline::new(Duration::ZERO));
     assert!(db.start_call(&support::start(1, 1, "/work")).is_ok() && db.hold_answered(&[], &[], &[]).is_ok());
     let db = db.with_deadline(Deadline::new(Deadline::DEFAULT));
@@ -132,7 +132,7 @@ fn replacing_a_deadline_keeps_the_unusable_mark() {
 #[test]
 fn unreadable_error_does_not_keep_a_dispute_during_prune() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let error = db.save_run(&run("k1", "error", &[])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
@@ -151,7 +151,7 @@ fn unreadable_error_does_not_keep_a_dispute_during_prune() {
 #[test]
 fn older_versioned_pass_and_unreadable_error_in_a_kept_code_are_pruned() {
     let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let memory = Memory::default();
     for (store, connection) in [(&db as &dyn cjin_store::Store, Some(&sql)), (&memory as &dyn cjin_store::Store, None)] {
@@ -573,13 +573,13 @@ fn live_holder_and_newest_call_determine_retention() {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
             let holder = Holder { folder: "/work/one".into(), commit: Some("head".into()), results: vec![id.clone()], receipts: vec![], listings: vec![] };
             db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
-            db.hold_answered(&[], &[], &[]).unwrap();
+            db.hold_answered(&["held".into()], &[], &[]).unwrap();
             db.close_call(Some(&holder)).unwrap();
             if replaced {
                 let next = Holder { folder: if kind == "folder" { holder.folder.clone() } else { "/work/two".into() },
                     commit: if kind == "commit" { holder.commit.clone() } else { Some("other".into()) }, results: vec![], receipts: vec![], listings: vec![] };
                 db.start_call(&support::start(2, 2, next.folder.to_str().unwrap())).unwrap();
-                db.hold_answered(&[], &[], &[]).unwrap();
+                db.hold_answered(&["held".into()], &[], &[]).unwrap();
                 db.close_call(Some(&next)).unwrap();
             }
             for key in ["k2", "k3", "k4", "k5", "k6"] { db.save_run(&run(key, "pass", &[])).unwrap(); }
@@ -602,7 +602,7 @@ fn a_holder_with_no_commit_records_the_folder_only() {
             let id = db.save_run(&run("k1", "pass", &[])).unwrap();
             let holder = Holder { folder: "/work".into(), commit: None, results: vec![id.clone()], receipts: vec![], listings: vec![] };
             db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
-            db.hold_answered(&[], &[], &[]).unwrap();
+            db.hold_answered(&["held".into()], &[], &[]).unwrap();
             db.close_call(Some(&holder)).unwrap();
             for i in 2..=7 {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
@@ -648,7 +648,7 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
             let holder = Holder { folder: "/work".into(), commit: Some("head".into()),
                 results: vec![fail.clone().unwrap_or_else(|| pass.clone())], receipts: old_receipt.iter().cloned().collect(), listings: vec![] };
             db.start_call(&support::start(1, 1, holder.folder.to_str().unwrap())).unwrap();
-            db.hold_answered(&[], &[], &[]).unwrap();
+            db.hold_answered(&["held".into()], &[], &[]).unwrap();
             db.close_call(Some(&holder)).unwrap();
             for i in 2..=7 {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();

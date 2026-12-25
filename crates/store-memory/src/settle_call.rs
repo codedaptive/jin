@@ -15,8 +15,7 @@ impl State {
         }
         let Held { results, receipts, listings } = std::mem::take(held);
         self.settle(order, &Holder {
-            folder: start.folder.clone(), commit: cjin_store::known_commit(start.commit.as_deref()).map(str::to_owned),
-            results, receipts, listings,
+            folder: start.folder.clone(), commit: start.commit.clone(), results, receipts, listings,
         });
     }
 }

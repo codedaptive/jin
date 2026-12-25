@@ -22,14 +22,10 @@ pub(super) fn sweep_orphans(store: &dyn RowStore, after: &[String]) -> Result<Op
     }
     let mut orphans = BTreeSet::new();
     for digest in digests {
-        let named = links.remove(&digest).unwrap_or_default();
-        if named.iter().any(|link| text_of(link, "scope") != "group") {
-            continue;
-        }
         let mut kept = false;
-        for link in &named {
-            let (owner, key) = (text_of(link, "owner"), text_of(link, "key"));
-            if live(store, &Row::new(GROUP, &owner, &key))? {
+        for link in links.remove(&digest).unwrap_or_default() {
+            let (owner, key) = (text_of(&link, "owner"), text_of(&link, "key"));
+            if text_of(&link, "scope") != "group" || live(store, &Row::new(GROUP, &owner, &key))? {
                 kept = true;
             } else {
                 store.delete("input_links", &all_eq("input_links", &[("scope", "group"), ("owner", &owner), ("key", &key)])).map_err(Db::kit)?;

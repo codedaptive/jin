@@ -22,11 +22,61 @@ fn receipt(code: &str) -> Receipt {
 }
 
 fn listing(store: &dyn Store, key: &str) {
-    store.save_inventory("source", key, &[Row::new(WT, "file", key)], &[], &[]).unwrap();
+    store.save_inventory_needing("source", key, &[Row::new(WT, "file", key)], &[], &[], None).unwrap();
 }
 
 fn has_listing(store: &dyn Store, key: &str) -> bool {
     store.inventories_of("source").unwrap().iter().any(|item| item.key == key)
+}
+
+#[test]
+fn call_record_opens_only_for_a_changed_row_or_a_hold() {
+    let mut failed = Vec::new();
+    for (case, expected) in [
+        ("no change", 0), ("add row", 1), ("change row", 1), ("remove row", 1), ("same program", 0),
+        ("same build writes", 0), ("other build writes", 1), ("hold answer", 1), ("forget", 1),
+    ] {
+        for backend in ["memory", "database"] {
+            let result = std::panic::catch_unwind(|| {
+                let dir = tempfile::tempdir().unwrap();
+                let memory = store_memory::Memory::default();
+                let database = open_store(dir.path(), "proof", "proof", Write).unwrap();
+                let store: &dyn Store = if backend == "memory" { &memory } else { &database };
+                let id = if matches!(case, "hold answer" | "forget") {
+                    store.save_run(&run("k", "pass", &[])).unwrap()
+                } else {
+                    String::new()
+                };
+                match case {
+                    "change row" | "remove row" => store.save_pending("a", "waiting", &[]).unwrap(),
+                    "same program" => store.learn_program("test", "program").unwrap(),
+                    "same build writes" | "other build writes" => {
+                        store.save_build_writes("unit", &["file-a".into(), "file-b".into()]).unwrap();
+                    },
+                    _ => (),
+                }
+                assert!(store.unclosed_calls().unwrap().is_empty(), "{case} {backend}: before start");
+                let mut call = start(7, 70, "/work/first");
+                if case == "forget" { call.kind = CallKind::Forget; }
+                store.start_call(&call).unwrap();
+                match case {
+                    "no change" => store.clear_pending(&["never-pending"]).unwrap(),
+                    "add row" => store.save_pending("a", "waiting", &[]).unwrap(),
+                    "change row" => store.save_pending("a", "changed", &[]).unwrap(),
+                    "remove row" => store.clear_pending(&["a"]).unwrap(),
+                    "same program" => store.learn_program("test", "program").unwrap(),
+                    "same build writes" => store.save_build_writes("unit", &["file-a".into(), "file-b".into()]).unwrap(),
+                    "other build writes" => store.save_build_writes("unit", &["file-c".into()]).unwrap(),
+                    "hold answer" => store.hold_answered(&[id], &[], &[]).unwrap(),
+                    "forget" => { assert_eq!(store.forget_test("a", &["k".into()], None).unwrap(), 1); },
+                    _ => unreachable!(),
+                }
+                assert_eq!(store.unclosed_calls().unwrap().len(), expected, "{case} {backend}");
+            });
+            if result.is_err() { failed.push(format!("{case}: {backend}")); }
+        }
+    }
+    assert_eq!(failed, Vec::<String>::new(), "call recording cases failed");
 }
 
 #[test]
@@ -68,7 +118,7 @@ fn call_record_fields_are_written_on_the_first_write() {
         (CallKind::Forget, None, "forget", None),
     ] {
         let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         let mut call = start(7, 70, "/work/r");
         call.commit = commit.map(str::to_string);
@@ -128,8 +178,8 @@ fn each_write_refreshes_the_open_call_hold_time() {
 #[test]
 fn refused_receipt_does_not_open_or_settle_a_call() {
     let dir = tempfile::tempdir().unwrap();
-    let earlier = open_store(dir.path(), "proof", Write).unwrap();
-    let other = open_store(dir.path(), "proof", Write).unwrap();
+    let earlier = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let other = open_store(dir.path(), "proof", "proof", Write).unwrap();
     earlier.start_call(&start(1, 1, "/work/d")).unwrap();
     let held = earlier.save_run(&run("held", "pass", &[])).unwrap();
     earlier.close_call(Some(&holder("/work/d", vec![held.clone()], vec![]))).unwrap();
@@ -138,7 +188,7 @@ fn refused_receipt_does_not_open_or_settle_a_call() {
     for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
     let disputed = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(),
         vec![HeldTest { test: "a".into(), result: pass, outcome: "pass".into() }], vec![]).unwrap();
-    let tagged = open_store(dir.path(), "proof", Write).unwrap();
+    let tagged = open_store(dir.path(), "proof", "proof", Write).unwrap();
     tagged.start_call(&start(2, 2, "/work/d")).unwrap();
     let error = tagged.save_receipt(&disputed).unwrap_err();
     assert!(error.starts_with(cjin_store::REFUSED_RECEIPT), "{error}");
@@ -200,7 +250,7 @@ fn open_call_saves_survive_another_calls_prune() {
         for key in ["l2", "l3"] { listing(&*b, key); }
         let newer: Vec<_> = ["c2", "c3"].iter().map(|code| b.save_receipt(&receipt(code)).unwrap()).collect();
         b.start_call(&start(2, 2, "/work/b")).unwrap();
-        b.hold_answered(&[], &[], &[]).unwrap();
+        b.hold_answered(&["held".into()], &[], &[]).unwrap();
         b.prune_all(&prune()).unwrap();
         for id in ids { assert!(b.observation_of(&id).unwrap().is_some()); }
         assert!(b.receipt(&receipt_id).unwrap().is_some());
@@ -563,7 +613,7 @@ fn prove_close_settles_its_own_holds() {
             for key in ["new1", "new2"] { b.save_run(&run(key, "pass", &[])).unwrap(); }
             for key in ["new-listing1", "new-listing2"] { listing(&*b, key); }
             b.start_call(&start(2, 2, "/work/b")).unwrap();
-            b.hold_answered(&[], &[], &[]).unwrap();
+            b.hold_answered(&["held".into()], &[], &[]).unwrap();
             b.prune_all(&Prune { live: Some(Live { folders: folders.clone(), commits: commits.clone() }), ..prune() }).unwrap();
             for id in ids { assert!(b.observation_of(&id).unwrap().is_some(), "{case}: {id}"); }
             assert!(has_listing(&*b, "old-listing"), "{case}");
@@ -640,7 +690,7 @@ fn init_and_forget_close_settle_nothing() {
             for key in ["new1", "new2"] { b.save_run(&run(key, "pass", &[])).unwrap(); }
             for key in ["new-listing1", "new-listing2"] { listing(&*b, key); }
             b.start_call(&start(2, 2, "/work/b")).unwrap();
-            b.hold_answered(&[], &[], &[]).unwrap();
+            b.hold_answered(&["held".into()], &[], &[]).unwrap();
             b.prune_all(&live("/work/p")).unwrap();
             for id in ids { assert!(b.observation_of(&id).unwrap().is_none(), "{kind:?}: {id}"); }
             assert!(!has_listing(&*b, "old-listing"), "{kind:?}");
@@ -678,7 +728,7 @@ fn trimmed_open_call_still_holds_its_result() {
         for pid in 2..=21 {
             let handle = open();
             handle.start_call(&start(pid, i64::from(pid), "/work/other")).unwrap();
-            handle.hold_answered(&[], &[], &[]).unwrap();
+            handle.hold_answered(&["held".into()], &[], &[]).unwrap();
             newer.push(handle);
         }
         assert!(other.unclosed_calls().unwrap().iter().all(|call| call.pid != 1));
@@ -700,7 +750,7 @@ fn settling_same_folder_does_not_remove_an_open_calls_holds() {
         a.start_call(&start(1, 1, "/work/f")).unwrap();
         let old = a.save_run(&run("old", "pass", &[])).unwrap();
         b.start_call(&start(2, 2, "/work/f")).unwrap();
-        b.hold_answered(&[], &[], &[]).unwrap();
+        b.hold_answered(&["held".into()], &[], &[]).unwrap();
         b.close_call(Some(&holder("/work/f", vec![], vec![]))).unwrap();
         for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
         other.prune_all(&live("/work/f")).unwrap();
@@ -718,7 +768,7 @@ fn closed_holder_keeps_its_old_listing() {
         let b = open();
         for key in ["held", "unheld", "new1", "new2"] { listing(&*b, key); }
         a.start_call(&start(1, 1, "/work/a")).unwrap();
-        a.hold_answered(&[], &[], &[]).unwrap();
+        a.hold_answered(&["held".into()], &[], &[]).unwrap();
         a.close_call(Some(&holder("/work/a", vec![], vec![("source".into(), "held".into())]))).unwrap();
         b.prune_all(&live("/work/a")).unwrap();
         assert!(has_listing(&*b, "held"));

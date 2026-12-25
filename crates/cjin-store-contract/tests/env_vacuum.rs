@@ -11,7 +11,7 @@ fn version_ten_set_aside_leaves_no_raw_env_bytes_and_vacuums_once() {
     let path = store_path(dir.path(), "proof");
     let token = "hunter2-raw-vacuum-value-";
     let raw = token.repeat(400);
-    let db = open_store(dir.path(), "proof", Write).unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let rows = [Row::new(ENV, "SECRET_A", raw)];
     db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
     db.save_build_reads("unit", "artifact", &rows).unwrap();
@@ -22,7 +22,7 @@ fn version_ten_set_aside_leaves_no_raw_env_bytes_and_vacuums_once() {
     drop(sql);
     assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value must be present before the set-aside");
 
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     assert!(!std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value remains in the set-aside store file");
     let mut wal = path.as_os_str().to_os_string();
     wal.push("-wal");
@@ -39,7 +39,7 @@ fn version_ten_set_aside_leaves_no_raw_env_bytes_and_vacuums_once() {
     drop(sql);
     assert!(std::fs::read(&path).unwrap().windows(canary.len()).any(|bytes| bytes == canary.as_bytes()), "canary must be present before the second open");
 
-    drop(open_store(dir.path(), "proof", Write).unwrap());
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     assert!(std::fs::read(&path).unwrap().windows(canary.len()).any(|bytes| bytes == canary.as_bytes()), "second open must not vacuum away the canary");
 }
 
@@ -51,7 +51,7 @@ fn a_version_ten_set_aside_keeps_an_undecodable_block_unchanged() {
         let path = store_path(dir.path(), "proof");
         let token = "hunter2-undecodable-block-token-";
         let raw = format!("not json {}", token.repeat(400));
-        let db = open_store(dir.path(), "proof", Write).unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
         let rows = [Row::new(WT, "file", "hash")];
         db.save_inventory_needing("source", "inventory", &rows, &["a".into()], &[], None).unwrap();
         db.save_build_reads("unit", "artifact", &rows).unwrap();
@@ -66,7 +66,7 @@ fn a_version_ten_set_aside_keeps_an_undecodable_block_unchanged() {
         drop(sql);
         assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "{case}: raw token must be present before the set-aside");
 
-        let opened = open_store(dir.path(), "proof", Write);
+        let opened = open_store(dir.path(), "proof", "proof", Write);
         if let Err(error) = &opened {
             failed.push(format!("{case}: writing open must succeed: {error:?}"));
         }
@@ -88,7 +88,7 @@ fn a_version_ten_set_aside_keeps_an_undecodable_block_unchanged() {
 fn slot_one_marker_resumes_with_vacuum_and_deletes_the_marker() {
     let dir = tempfile::tempdir().unwrap();
     let path = store_path(dir.path(), "resume");
-    drop(open_store(dir.path(), "resume", Write).unwrap());
+    drop(open_store(dir.path(), "resume", "resume", Write).unwrap());
 
     let token = "hunter2-slot-one-resume-value-";
     let raw = token.repeat(400);
@@ -99,7 +99,7 @@ fn slot_one_marker_resumes_with_vacuum_and_deletes_the_marker() {
     drop(sql);
     assert!(std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value must sit in free pages before the resume");
 
-    drop(open_store(dir.path(), "resume", Write).unwrap());
+    drop(open_store(dir.path(), "resume", "resume", Write).unwrap());
     assert!(!std::fs::read(&path).unwrap().windows(token.len()).any(|bytes| bytes == token.as_bytes()), "raw value remains in the store file after the slot-1 resume");
     let mut wal = path.as_os_str().to_os_string();
     wal.push("-wal");

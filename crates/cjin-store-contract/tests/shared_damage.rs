@@ -17,7 +17,7 @@ fn damage_to_a_shared_input_makes_every_record_reading_it_missing_in_database() 
     ] {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
-            let db = open_store(dir.path(), "proof", Write).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             db.save_run(&run("old", "pass", &[Row::new(WT, "f", "f")])).unwrap();
             db.save_run(&run("new", "pass", &new_rows)).unwrap();
             drop(db);
@@ -31,7 +31,7 @@ fn damage_to_a_shared_input_makes_every_record_reading_it_missing_in_database() 
                 assert_eq!(sql.execute("DELETE FROM input_rows WHERE name='f'", []).unwrap(), 1, "{case}: delete shared row");
             }
             drop(sql);
-            let db = open_store(dir.path(), "proof", ReadOnly).unwrap();
+            let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
             let expected = HashMap::from([("a".into(), Newest::Unusable)]);
             assert_eq!(db.latest_keys(&["a".into()]).unwrap(), expected, "{case}: latest keys");
             let registrations = db.registrations_of(&["a".into()]).unwrap();

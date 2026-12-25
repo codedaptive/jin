@@ -8,13 +8,13 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
-pub(super) const VERSION: i64 = 15;
+pub(super) const VERSION: i64 = 16;
 
 #[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&Memory::default());
     let dir = tempfile::tempdir().unwrap();
-    check(&open_store(dir.path(), "proof", OpenMode::Write).unwrap());
+    check(&open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
 }
 #[allow(dead_code)]
 pub(super) fn start(pid: u32, started_ms: i64, folder: &str) -> CallStart {
@@ -26,8 +26,8 @@ pub(super) fn both_handles(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dyn Fn()
     let memory = Memory::default();
     check(&|| Box::new(memory.reopen()), &|| memory.pass_time(std::time::Duration::from_secs(3601)));
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", OpenMode::Write).unwrap());
-    check(&|| Box::new(open_store(dir.path(), "proof", OpenMode::Write).unwrap()), &|| {
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    check(&|| Box::new(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()), &|| {
         Connection::open(store_path(dir.path(), "proof")).unwrap()
             .execute("UPDATE holds SET id='2000-01-01T00:00:00Z' WHERE holder='call' AND what='written'", []).unwrap();
     });
@@ -38,8 +38,8 @@ pub(super) fn both_handles_timed(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dy
     let memory = Memory::default();
     check(&|| Box::new(memory.reopen()), &|by| memory.pass_time(by));
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", OpenMode::Write).unwrap());
-    check(&|| Box::new(open_store(dir.path(), "proof", OpenMode::Write).unwrap()), &|by| {
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    check(&|| Box::new(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()), &|by| {
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         let shift = format!("-{} seconds", by.as_secs());
         assert_eq!(sql.execute("UPDATE holds SET id=strftime('%Y-%m-%dT%H:%M:%SZ', id, ?1) WHERE holder='call' AND what='written'", [&shift]).unwrap(), 1);
@@ -54,8 +54,8 @@ pub(super) fn both_latched_handles(limit: std::time::Duration, check: impl Fn(&d
     check(&memory.reopen().with_deadline(deadline.clone()), &memory.reopen(), deadline);
     let dir = tempfile::tempdir().unwrap();
     let deadline = Deadline::new(limit);
-    let stopped = open_store(dir.path(), "proof", OpenMode::Write).unwrap().with_deadline(deadline.clone());
-    let other = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+    let stopped = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_deadline(deadline.clone());
+    let other = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     check(&stopped, &other, deadline);
 }
 
@@ -71,7 +71,7 @@ pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], 
     }));
     let database = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let dir = tempfile::tempdir().unwrap();
-        let store = open_store(dir.path(), "proof", OpenMode::Write).unwrap();
+        let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
         seed(&store);
         drop(store);
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -83,7 +83,7 @@ pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], 
             assert!(sql.execute(statement, params![test, key]).unwrap() > 0, "{case}: database {item:?}");
         }
         drop(sql);
-        check(&open_store(dir.path(), "proof", OpenMode::ReadOnly).unwrap());
+        check(&open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap());
     }));
     assert!(memory.is_ok() && database.is_ok(), "{case}: memory {}, database {}", if memory.is_ok() { "pass" } else { "FAIL" }, if database.is_ok() { "pass" } else { "FAIL" });
 }
