@@ -45,7 +45,8 @@ pub(crate) fn wait_on(
         match child.try_wait() {
             Ok(Some(status)) => {
                 let after_stop = signals().0;
-                break (Ok(if told.sent() { WaitEnd::Stopped } else { WaitEnd::Exited(status) }), after_stop);
+                let stopped = told.sent() || (after_stop && !status.success());
+                break (Ok(if stopped { WaitEnd::Stopped } else { WaitEnd::Exited(status) }), after_stop);
             }
             Err(error) => {
                 let after_stop = signals().0;
