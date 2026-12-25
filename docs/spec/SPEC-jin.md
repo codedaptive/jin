@@ -1564,6 +1564,11 @@ ended at a deadline the bound cut short, is counted as work left, as rule 10.10 
 deadline ended it decides this, never whether the bound had passed by the time Jin looked: a listing or build that
 ran its whole limit, ending before the bound's end or at the same moment, is `listing-timeout` or `build-timeout`,
 and only one whose own limit would have ended strictly after the bound's end was cut short by the bound (rule 10.6).
+A listing or build that ends on its own, with its own exit, is judged by when Jin first sees that exit, since Jin
+learns of an exit only when it looks: seen after the bound passed, it is the bound's and counts as work left, whatever
+its exit code, and the next call that reaches it finds its own result. Jin sends no stop to a process it has seen
+end. A git call that ends on its own keeps its own result: an exit that is git's answer (such as `merge-base
+--is-ancestor` saying no) is an answer, and a git failure is a fault met when Jin sees it, ranked as rule 9.1 says.
 A placement question (where a test is declared, rule 7.5) is the one Ting call the bound ends that leaves no work of
 its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
 whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
