@@ -7,6 +7,97 @@ use cjin_ting::{NotReady, Ting};
 use std::time::{Duration, Instant};
 
 #[test]
+fn await_ready_classifies_work_and_catch_up() {
+    let cases = [
+        ("work then idle", "work_idle", 3, 1, 0, "incomplete"),
+        ("idle without catch-up", "idle", 1, 0, 0, "incomplete"),
+        ("unknown index state", "unknown_index", 2, 0, 0, "ready"),
+        ("unknown layer is not work", "unknown_layer", 4, 1, 0, "ready"),
+        ("queued without place", "queued", 2, 0, 0, "ready"),
+        ("pending after index", "index_pending", 0, 0, 1, "stale"),
+    ];
+    let mut failures = Vec::new();
+    for (name, case, statuses, syncs, indexes, expected) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let script = r#"
+case "$1" in
+  sync) echo x >> "$DIR/sync-calls"; exit 0 ;;
+  index) echo x >> "$DIR/index-calls"; exit 0 ;;
+  status) [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9 ;;
+  *) exit 9 ;;
+esac
+echo x >> "$DIR/status-calls"
+n=$(wc -l < "$DIR/status-calls" | tr -d ' ')
+state=complete
+pending=0
+recommend=false
+layer=built
+case "CASE:$n" in
+  work_idle:1|unknown_layer:1) pending=1 ;;
+  work_idle:2) layer=running ;;
+  work_idle:3|idle:1|unknown_layer:3) state=partial ;;
+  unknown_layer:2) layer=warming ;;
+  unknown_index:1) state=warming ;;
+  queued:1) echo '{"indexBuild":"queued","root":"/work"}'; exit 75 ;;
+  index_pending:1) recommend=true ;;
+  index_pending:*) pending=1 ;;
+esac
+printf '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":%s,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"%s","reindexRecommended":%s,"filesNeedingReindex":0},"layerBuild":{"state":"%s"}}\n' "$pending" "$state" "$recommend" "$layer"
+"#.replace("CASE", case);
+        let ting = common::scripted_ting(dir.path(), &script);
+        let actual = ting.await_ready(Instant::now() + Duration::from_secs(2));
+        let count = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default().lines().count();
+        let got_statuses = count("status-calls");
+        let got_syncs = count("sync-calls");
+        let got_indexes = count("index-calls");
+        let matches = match expected {
+            "ready" => actual == Ok(()),
+            "incomplete" => matches!(&actual, Err(NotReady::Incomplete(why)) if why == "index state partial"),
+            "stale" => matches!(&actual, Err(NotReady::Stale(why)) if why == "pending changes: 1 added, 0 modified, 0 removed"),
+            _ => false,
+        };
+        if !matches || (statuses != 0 && got_statuses != statuses) || got_syncs != syncs || got_indexes != indexes {
+            failures.push(format!("{name}: got {actual:?}, {got_statuses} statuses, {got_syncs} syncs, {got_indexes} indexes"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn await_ready_layer_without_state_at_once() {
+    let cases = [
+        ("missing state", "{}", "null", "ccting status left out: layerBuild.state"),
+        ("null state while syncing", r#"{"state":null}"#, r#"{"state":"running"}"#, "ccting status left out: layerBuild.state"),
+        ("numeric state", r#"{"state":5}"#, "null", "ccting status gave a state Jin does not know: "),
+        ("fractional place", r#"{"state":"queued","queuePlace":2.5}"#, "null", "ccting status gave a state Jin does not know: "),
+        ("running fractional place", r#"{"state":"running","queuePlace":2.5}"#, "null", "ccting status gave a state Jin does not know: "),
+    ];
+    let mut failures = Vec::new();
+    for (name, layer, sync, expected) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let script = r#"
+case "$1" in
+  sync) echo x >> "$DIR/sync-calls"; exit 0 ;;
+  index) echo x >> "$DIR/index-calls"; exit 0 ;;
+  status) [ "$2" = --json ] && [ "$3" = "$DIR" ] || exit 9 ;;
+  *) exit 9 ;;
+esac
+echo x >> "$DIR/status-calls"
+echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":LAYER,"indexSync":INDEX_SYNC}'
+"#.replace("LAYER", layer).replace("INDEX_SYNC", sync);
+        let ting = common::scripted_ting(dir.path(), &script);
+        let actual = ting.await_ready(Instant::now() + Duration::from_secs(10));
+        let count = |file: &str| std::fs::read_to_string(dir.path().join(file)).unwrap_or_default().lines().count();
+        let counts = (count("status-calls"), count("sync-calls"), count("index-calls"));
+        let matches = matches!(&actual, Err(NotReady::Incomplete(why)) if if expected.ends_with(": ") { why.starts_with(expected) } else { why == expected });
+        if !matches || counts != (1, 0, 0) {
+            failures.push(format!("{name}: got {actual:?}, calls {counts:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn stale_syncs_with_the_top_then_becomes_ready() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"

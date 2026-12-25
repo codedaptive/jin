@@ -49,7 +49,39 @@ fn status_in_flight_answers() {
     old_partial["indexSync"] = json!({"state":"queued","queuePlace":2});
     let mut old_unknown = old_queued.clone();
     old_unknown["layerBuild"] = json!({"state":"building"});
+    let with = |key: &str, value| {
+        let mut status = full.clone();
+        status[key] = value;
+        status.to_string()
+    };
+    let mut late_layer = full.clone();
+    late_layer["layerBuild"] = json!({});
+    late_layer["notReadInTime"] = json!(["layerBuild.state"]);
     let cases = [
+        ("layer missing state", true, with("layerBuild", json!({})), Unread),
+        ("layer null state", true, with("layerBuild", json!({"state":null})), Unread),
+        ("layer late state", true, late_layer.to_string(), Unread),
+        ("layer numeric state", true, with("layerBuild", json!({"state":5})), Unread),
+        ("layer boolean state", true, with("layerBuild", json!({"state":true})), Unread),
+        ("layer text form", true, with("layerBuild", json!("built")), Unread),
+        ("layer numeric form", true, with("layerBuild", json!(5)), Unread),
+        ("layer negative place", true, with("layerBuild", json!({"state":"queued","queuePlace":-1})), Unread),
+        ("layer fractional place", true, with("layerBuild", json!({"state":"queued","queuePlace":2.5})), Unread),
+        ("layer running fractional place", true, with("layerBuild", json!({"state":"running","queuePlace":2.5})), Unread),
+        ("layer failed fractional place", true, with("layerBuild", json!({"state":"failed","queuePlace":2.5})), Unread),
+        ("layer partial fractional place", true, with("layerBuild", json!({"state":"partial","queuePlace":2.5})), Unread),
+        ("layer built fractional place", true, with("layerBuild", json!({"state":"built","queuePlace":2.5})), Unread),
+        ("sync running fractional place", true, with("indexSync", json!({"state":"running","queuePlace":2.5})), Unread),
+        ("layer float place", true, with("layerBuild", json!({"state":"queued","queuePlace":2.0})), Unread),
+        ("layer text place", true, with("layerBuild", json!({"state":"queued","queuePlace":"3"})), Unread),
+        ("sync negative place", true, with("indexSync", json!({"state":"queued","queuePlace":-1})), Unread),
+        ("sync fractional place", true, with("indexSync", json!({"state":"queued","queuePlace":2.5})), Unread),
+        ("sync float place", true, with("indexSync", json!({"state":"queued","queuePlace":2.0})), Unread),
+        ("sync text place", true, with("indexSync", json!({"state":"queued","queuePlace":"3"})), Unread),
+        ("sync whole place", true, with("indexSync", json!({"state":"queued","queuePlace":3})), Busy(Queued(3))),
+        ("layer null place", true, with("layerBuild", json!({"state":"queued","queuePlace":null})), Busy(Building)),
+        ("sync null place", true, with("indexSync", json!({"state":"queued","queuePlace":null})), Busy(Building)),
+        ("null layer", true, with("layerBuild", json!(null)), Idle),
         ("old layerBuild queued", true, old_queued.to_string(), Idle),
         ("old layerBuild failed", true, old_failed.to_string(), Idle),
         ("old layerBuild partial in flight", true, old_partial.to_string(), Idle),
@@ -58,10 +90,11 @@ fn status_in_flight_answers() {
         ("layerBuild queued place 4", true, json!({"layerBuild":{"state":"queued","queuePlace":4}}).to_string(), Busy(Queued(4))),
         ("indexBuild queued exit 75", false, json!({"indexBuild":"queued","queuePlace":3}).to_string(), Busy(Queued(3))),
         ("indexBuild building exit 75", false, json!({"indexBuild":"building","root":"/work","message":"building"}).to_string(), Busy(Building)),
-        ("indexBuild queued", true, json!({"indexBuild":"queued","root":"/work","message":"queued"}).to_string(), Unread),
+        ("indexBuild queued", true, json!({"indexBuild":"queued","root":"/work","message":"queued"}).to_string(), Busy(Building)),
+        ("indexBuild unknown text", false, json!({"indexBuild":"rebuilding","root":"/work"}).to_string(), Unread),
         ("layerBuild queued", true, json!({"layerBuild":{"state":"queued"}}).to_string(), Busy(Building)),
         ("layerBuild running", true, json!({"layerBuild":{"state":"running"}}).to_string(), Busy(Building)),
-        ("layerBuild unknown state", true, unknown_layer.to_string(), Busy(Building)),
+        ("layerBuild unknown state", true, unknown_layer.to_string(), Unread),
         ("layerBuild partial idle", true, partial_layer.to_string(), Idle),
         ("layerBuild partial in flight", true, partial_layer_queued.to_string(), Busy(Queued(2))),
         ("indexSync queued", true, json!({"indexSync":{"state":"queued"}}).to_string(), Busy(Building)),

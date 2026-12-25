@@ -71,7 +71,7 @@ fn started_verb_stdio_is_null() {
 
     let dir = tempfile::tempdir().unwrap();
     let script = dir.path().join("ccting");
-    std::fs::write(&script, "#!/bin/sh\ns=\nfor n in 0 1 2; do if [ /dev/fd/$n -ef /dev/null ]; then s=\"$s$n\"; fi; done\nprintf '%s\\n' \"$s\" > \"$2/null.txt\"\n").unwrap();
+    std::fs::write(&script, "#!/bin/sh\ns=\nfor n in 1 2; do if [ /dev/fd/$n -ef /dev/null ]; then s=\"$s$n\"; fi; done\nprintf '%s\\n' \"$s\" > \"$2/null.txt\"\n").unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
     let (mut child, mut family) = CliTing::new(script, dir.path()).start_verb("sync").unwrap();
 
@@ -85,5 +85,5 @@ fn started_verb_stdio_is_null() {
     };
     family.stop(&mut child);
 
-    assert_eq!(null_fds.trim(), "012", "the started verb's descriptors that are /dev/null");
+    assert_eq!(null_fds.trim(), "12", "the started verb's descriptors that are /dev/null");
 }

@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::status_keys::status_keys;
+use crate::{status_gap::StatusGap::{Late, Read, UnknownState, Unread}, status_keys::status_keys};
 use cjin_ting::{NotReady::{Failed, Incomplete, NotYet}, NotYetWhy::{Building, Queued}};
 use serde_json::json;
 
@@ -7,32 +7,52 @@ use serde_json::json;
 fn status_keys_in_priority_order() {
     let mut failures = Vec::new();
     for (status, expected) in [
-        (json!({"layerBuild":{"state":"queued","queuePlace":7}}), Some(NotYet(Queued(7)))),
-        (json!({"layerBuild":{"state":"queued"}}), Some(NotYet(Building))),
-        (json!({"layerBuild":{"state":"running"}}), Some(NotYet(Building))),
+        (json!({"layerBuild":{"state":"queued","queuePlace":7}}), Some((NotYet(Queued(7)), Read))),
+        (json!({"layerBuild":{"state":"queued"}}), Some((NotYet(Building), Read))),
+        (json!({"layerBuild":{"state":"queued","queuePlace":null}}), Some((NotYet(Building), Read))),
+        (json!({"layerBuild":{"state":"running"}}), Some((NotYet(Building), Read))),
         (json!({"layerBuild":{"state":"failed","message":"busy"},"indexSync":{"state":"running"}}),
-            Some(Failed("layer build failed: busy".into()))),
-        (json!({"layerBuild":{"state":"failed","error":"busy"}}), Some(Failed("layer build failed".into()))),
-        (json!({"layerBuild":{"state":"failed","message":"busy"}}), Some(Failed("layer build failed: busy".into()))),
+            Some((Failed("layer build failed: busy".into()), Read))),
+        (json!({"layerBuild":{"state":"failed","error":"busy"}}), Some((Failed("layer build failed".into()), Read))),
+        (json!({"layerBuild":{"state":"failed","message":"busy"}}), Some((Failed("layer build failed: busy".into()), Read))),
         (json!({"layerBuild":{"state":"built"}}), None),
-        (json!({"layerBuild":{"state":"building"}}), Some(NotYet(Building))),
-        (json!({"layerBuild":{}}), Some(NotYet(Building))),
-        (json!({"layerBuild":{"state":5}}), Some(NotYet(Building))),
-        (json!({"layerBuild":{"state":"partial"}}), Some(Incomplete("layer build partial".into()))),
-        (json!({"layerBuild":{"state":"partial","message":"x"}}), Some(Incomplete("layer build partial: x".into()))),
-        (json!({"layerBuild":{"state":"partial"},"indexSync":{"state":"queued","queuePlace":2}}), Some(NotYet(Queued(2)))),
-        (json!({"layerBuild":{"state":"partial"},"indexSync":{"state":"running"}}), Some(NotYet(Building))),
-        (json!({"layerBuild":{"state":"partial"},"indexJob":"rebuildingOrRemoving"}), Some(NotYet(Building))),
-        (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":true}), Some(NotYet(Building))),
-        (json!({"layerBuild":{"state":"partial"},"index":{"state":"indexing"}}), Some(NotYet(Building))),
-        (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":false,"index":{"state":"complete"}}), Some(Incomplete("layer build partial".into()))),
-        (json!({"indexSync":{"state":"queued","queuePlace":3},"indexJob":"rebuildingOrRemoving"}), Some(NotYet(Queued(3)))),
-        (json!({"indexSync":{"state":"queued"}}), Some(NotYet(Building))),
-        (json!({"indexSync":{"state":"running"}}), Some(NotYet(Building))),
-        (json!({"indexJob":"rebuildingOrRemoving"}), Some(NotYet(Building))),
+        (json!({"layerBuild":{"state":"building"}}), Some((NotYet(Building), UnknownState))),
+        (json!({"layerBuild":{}}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
+        (json!({"layerBuild":{"state":null},"indexSync":{"state":"running"}}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
+        (json!({"layerBuild":{},"notReadInTime":["layerBuild"]}), Some((Incomplete("ccting status did not read in time: layerBuild".into()), Late))),
+        (json!({"layerBuild":{"state":null},"notReadInTime":["layerBuild.state"]}), Some((Incomplete("ccting status did not read in time: layerBuild.state".into()), Late))),
+        (json!({"layerBuild":{},"notReadInTime":5}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{},"notReadInTime":5}"#.into()), Unread))),
+        (json!({"layerBuild":{"state":5}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"state":5}}"#.into()), Unread))),
+        (json!({"layerBuild":"built"}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":"built"}"#.into()), Unread))),
+        (json!({"layerBuild":5}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":5}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":-1,"state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":-1,"state":"queued"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":2.5,"state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":2.5,"state":"queued"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":2.0,"state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":2.0,"state":"queued"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":"3","state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":"3","state":"queued"}}"#.into()), Unread))),
+        (json!({"indexSync":{"queuePlace":-1,"state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"indexSync":{"queuePlace":-1,"state":"queued"}}"#.into()), Unread))),
+        (json!({"indexSync":{"queuePlace":2.5,"state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"indexSync":{"queuePlace":2.5,"state":"queued"}}"#.into()), Unread))),
+        (json!({"indexSync":{"queuePlace":2.0,"state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"indexSync":{"queuePlace":2.0,"state":"queued"}}"#.into()), Unread))),
+        (json!({"indexSync":{"queuePlace":"3","state":"queued"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"indexSync":{"queuePlace":"3","state":"queued"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":2.5,"state":"running"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":2.5,"state":"running"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":2.5,"state":"failed"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":2.5,"state":"failed"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":2.5,"state":"partial"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":2.5,"state":"partial"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"queuePlace":2.5,"state":"built"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"queuePlace":2.5,"state":"built"}}"#.into()), Unread))),
+        (json!({"indexSync":{"queuePlace":2.5,"state":"running"}}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"indexSync":{"queuePlace":2.5,"state":"running"}}"#.into()), Unread))),
+        (json!({"layerBuild":{"state":"partial"}}), Some((Incomplete("layer build partial".into()), Read))),
+        (json!({"layerBuild":{"state":"partial","message":"x"}}), Some((Incomplete("layer build partial: x".into()), Read))),
+        (json!({"layerBuild":{"state":"partial"},"indexSync":{"state":"queued","queuePlace":2}}), Some((NotYet(Queued(2)), Read))),
+        (json!({"layerBuild":{"state":"partial"},"indexSync":{"state":"running"}}), Some((NotYet(Building), Read))),
+        (json!({"layerBuild":{"state":"partial"},"indexJob":"rebuildingOrRemoving"}), Some((NotYet(Building), Read))),
+        (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":true}), Some((NotYet(Building), Read))),
+        (json!({"layerBuild":{"state":"partial"},"index":{"state":"indexing"}}), Some((NotYet(Building), Read))),
+        (json!({"layerBuild":{"state":"partial"},"rebuildInProgress":false,"index":{"state":"complete"}}), Some((Incomplete("layer build partial".into()), Read))),
+        (json!({"indexSync":{"state":"queued","queuePlace":3},"indexJob":"rebuildingOrRemoving"}), Some((NotYet(Queued(3)), Read))),
+        (json!({"indexSync":{"state":"queued"}}), Some((NotYet(Building), Read))),
+        (json!({"indexSync":{"state":"running"}}), Some((NotYet(Building), Read))),
+        (json!({"indexJob":"rebuildingOrRemoving"}), Some((NotYet(Building), Read))),
         (json!({}), None),
     ] {
-        let actual = status_keys(&status);
+        let actual = status_keys(&status, &status.to_string());
         if actual != expected {
             failures.push(format!("{status}: expected {expected:?}, got {actual:?}"));
         }

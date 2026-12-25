@@ -8,7 +8,7 @@ type PendingState = (TingError, Option<Vec<String>>);
 pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>) -> Result<Option<PendingState>, TingError> {
     let top = ting.top.to_string_lossy();
     let (status, stdout, stderr) = ting.call(&["checkpoint", "--json", &top], None, window)?;
-    if let Some(why) = parse_not_yet(&stdout).map_err(TingError::Other)? {
+    if let Some((why, _)) = parse_not_yet(&stdout).map_err(TingError::Other)? {
         return Ok(Some((TingError::NotYet { folder: ting.top.clone(), why }, None)));
     }
     if stderr.contains("Ting not initialized in ") {

@@ -11,6 +11,8 @@ impl CliTing {
             watchers: std::sync::Mutex::new(Vec::new()),
             window: std::sync::OnceLock::new(),
             synced: std::sync::atomic::AtomicBool::new(false),
+            indexed: std::sync::atomic::AtomicBool::new(false),
+            idle: std::sync::Mutex::default(),
             catch_up: crate::CATCH_UP,
             ready_bound: crate::READY_BOUND,
             question_bound: crate::QUESTION_BOUND,

@@ -1,6 +1,8 @@
 mod behind_names;
 mod catch_up;
+mod catch_up_asked;
 mod catch_up_by;
+mod catch_up_by_slot;
 mod checkpoint;
 mod cli_ting;
 mod cut_short;
@@ -14,6 +16,7 @@ mod grep_batch;
 mod grep_cut;
 mod grep_names;
 mod grep_query;
+mod idle_clock;
 mod idle_pause;
 mod in_flight;
 mod incomplete_index;
@@ -52,9 +55,11 @@ mod status_read;
 mod stop_sync;
 mod told_to_stop;
 mod too_old;
+mod unknown_form;
 mod wait_for_call;
 mod wait_ready;
 mod watch_sync;
+mod work_shown;
 
 #[cfg(test)]
 mod behind_names_tests;
@@ -133,6 +138,9 @@ mod told_to_stop_tests;
 
 #[cfg(test)]
 mod too_old_tests;
+
+#[cfg(test)]
+mod unknown_form_tests;
 
 pub use catch_up::CATCH_UP;
 pub use cli_ting::CliTing;

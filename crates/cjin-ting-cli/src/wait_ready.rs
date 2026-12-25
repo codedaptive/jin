@@ -4,6 +4,7 @@ use crate::round_up_secs::round_up_secs;
 use crate::{parse_status::REINDEX_RECOMMENDED, pause_before_ask::pause_before_ask, status_gap::StatusGap, CliTing};
 use cjin_ting::{NotReady, NotYetWhy};
 use std::process::Child;
+use std::sync::PoisonError;
 use std::time::{Duration, Instant};
 
 impl CliTing {
@@ -22,54 +23,50 @@ impl CliTing {
     }
 
     fn poll_ready(&self, end: Instant, sync: &mut Option<(Child, cjin_runner::Family)>) -> Result<(), NotReady> {
-        let from_error = |error| {
-            NotReady::from_error(error, Duration::from_secs(round_up_secs(
-                self.ready_bound.min(end.saturating_duration_since(Instant::now())),
-            )))
-        };
         let mut last = None;
-        let mut indexed = false;
-        let mut synced_here = false;
-        let mut asked = None;
-        let mut work_seen = false;
         loop {
             let (answer, gap) = self.status_read(Some(end));
             let state = match answer {
                 Ok(()) => return Ok(()),
-                Err(NotReady::Stale(why)) if why == REINDEX_RECOMMENDED => {
-                    if !indexed {
-                        let at = Instant::now();
-                        indexed = self.ensure_index(sync).map_err(from_error)?;
-                        if indexed {
-                            asked = Some(at);
-                            work_seen = false;
-                        }
-                    }
-                    NotReady::Stale(why)
-                }
-                Err(stale @ NotReady::Stale(_)) => {
-                    if !synced_here {
-                        synced_here = true;
-                        asked = Some(Instant::now());
-                        work_seen = false;
-                    }
-                    self.ensure_sync(sync).map_err(from_error)?;
-                    stale
-                }
+                Err(NotReady::Stale(why)) => self.catch_up_stale(why, end, sync)?,
                 Err(silent @ (NotReady::Silent(_) | NotReady::NotYet(NotYetWhy::Silent(_)))) => kept_on_silent(last.take(), silent),
-                Err(pending @ NotReady::NotYet(_)) => {
-                    work_seen |= asked.is_some();
-                    pending
-                }
-                Err(late @ NotReady::Incomplete(_)) if gap == StatusGap::Late => late,
-                Err(idle @ NotReady::Incomplete(_))
-                    if gap == StatusGap::Read && idle_pause(asked, work_seen, Instant::now(), Some(end)).is_some() => idle,
+                Err(state) if self.asks_again(&state, gap, end) => state,
                 Err(error) => return Err(error),
             };
             if !pause_before_ask(end) {
                 return Err(state);
             }
             last = Some(state);
+        }
+    }
+
+    fn catch_up_stale(
+        &self,
+        why: String,
+        end: Instant,
+        sync: &mut Option<(Child, cjin_runner::Family)>,
+    ) -> Result<NotReady, NotReady> {
+        let started = if why == REINDEX_RECOMMENDED { self.ensure_index(sync) } else { self.ensure_sync(sync) };
+        match started {
+            Ok(_) => Ok(NotReady::Stale(why)),
+            Err(error) => Err(NotReady::from_error(error, Duration::from_secs(round_up_secs(
+                self.ready_bound.min(end.saturating_duration_since(Instant::now())),
+            )))),
+        }
+    }
+
+    fn asks_again(&self, state: &NotReady, gap: StatusGap, end: Instant) -> bool {
+        match (state, gap) {
+            (NotReady::NotYet(_), StatusGap::Read) => {
+                self.work_shown();
+                true
+            }
+            (NotReady::NotYet(_), _) | (NotReady::Incomplete(_), StatusGap::Late | StatusGap::UnknownState) => true,
+            (NotReady::Incomplete(_), StatusGap::Read) => {
+                let clock = *self.idle.lock().unwrap_or_else(PoisonError::into_inner);
+                idle_pause(clock, Instant::now(), Some(end)).is_some()
+            }
+            _ => false,
         }
     }
 }

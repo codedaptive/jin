@@ -7,18 +7,17 @@ pub(crate) fn status_in_flight(success: bool, stdout: &str) -> StatusWork {
         return StatusWork::Idle;
     }
     match parse_not_yet(stdout) {
-        Ok(Some(why)) => return StatusWork::Busy(why),
+        Ok(Some((why, StatusGap::Read))) => return StatusWork::Busy(why),
         Ok(None) if success => {}
         _ => return StatusWork::Unread,
     }
     let Ok(status @ Value::Object(_)) = serde_json::from_str(stdout) else {
         return StatusWork::Unread;
     };
-    let (answer, gap) = match status_keys(&status) {
-        Some(error) => (Err(error), StatusGap::Read),
-        None => parse_status(Some(0), stdout, ""),
-    };
-    match (answer, gap) {
+    let reading = status_keys(&status, stdout)
+        .map_or_else(|| parse_status(Some(0), stdout, ""), |(error, gap)| (Err(error), gap));
+    match reading {
+        (_, StatusGap::UnknownState) => StatusWork::Unread,
         (Err(NotReady::NotYet(why)), _) => StatusWork::Busy(why),
         (Err(NotReady::Stale(why)), _) => StatusWork::Stale(if why == crate::parse_status::REINDEX_RECOMMENDED {
             CatchUpBy::Index

@@ -65,6 +65,34 @@ fn r92_jin_waits_for_ting_to_catch_up_before_refusing() {
 
 mod common;
 
+#[cfg(unix)]
+#[test]
+fn check_fresh_sync_holds_later_idle_test_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let ting = common::scripted_ting(dir.path(), r#"
+case "$1" in
+  --version) echo '1.1.6 (abc)' ;;
+  checkpoint)
+    echo x >> "$DIR/checkpoints"
+    if [ "$(wc -l < "$DIR/checkpoints")" -eq 1 ]; then echo '{"pending":1,"fresh":false}'; exit 3; fi
+    echo '{"pending":0,"fresh":true}' ;;
+  sync) echo x >> "$DIR/sync-calls" ;;
+  status) echo '{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":"built"}}' ;;
+  tests)
+    echo x >> "$DIR/tests-calls"
+    if [ "$(wc -l < "$DIR/tests-calls")" -eq 1 ]; then
+      echo '{"tests":[],"completeness":{"complete":false,"reasons":[{"kind":"incomplete-index","detail":"indexing files"}]}}'
+    else echo '{"tests":[{"path":"tests/example.rs","level":"zit"}],"completeness":{"complete":true,"reasons":[]}}'; fi ;;
+  *) exit 9 ;;
+esac
+"#).with_catch_up(Duration::from_secs(2)).with_question_bound(Duration::from_secs(2));
+    assert_eq!(ting.check_fresh(&BTreeSet::new()), Ok(()));
+    let result = ting.test_files();
+    let calls = std::fs::read_to_string(dir.path().join("tests-calls")).unwrap_or_default().lines().count();
+    let syncs = std::fs::read_to_string(dir.path().join("sync-calls")).unwrap_or_default().lines().count();
+    assert_eq!((result, calls, syncs), (Ok(vec![TestFile { path: "tests/example.rs".into(), level: Some("zit".into()) }]), 2, 1));
+}
+
 #[test]
 fn check_fresh_then_test_files_in_one_window_start_one_sync() {
     let dir = tempfile::tempdir().unwrap();
@@ -286,7 +314,7 @@ fn unreadable_index_build_note_is_a_ting_fault() {
         let ting = common::scripted_ting(dir.path(), &format!(r#"
 if [ "$1" = sync ]; then touch "$DIR/sync"; exit 0; fi
 [ "$1 $2 $3 $4 $5 $6" = "{command}" ] || [ "$1 $2" = "{command}" ] || exit 9
-printf '{{"indexBuild":"queued","root":"%s"}}\n' "$DIR"
+printf '{{"indexBuild":"queued","root":"%s","queuePlace":"unknown"}}\n' "$DIR"
 exit {status}
 "#));
         let error = if command == "checkpoint --json" {

@@ -8,8 +8,9 @@ fn status_answers() {
     let mut failures = Vec::new();
     for (code, stdout, stderr, expected) in [
         (Some(1), r#"{"indexBuild":"building"}"#, "", Err(NotYet(Building))),
-        (Some(1), r#"{"indexBuild":"queued"}"#, "", Err(Failed(
-            r#"ccting answered an index build note Jin cannot read: {"indexBuild":"queued"}"#.into()))),
+        (Some(1), r#"{"indexBuild":"queued"}"#, "", Err(NotYet(Building))),
+        (Some(1), r#"{"indexBuild":"queued","queuePlace":"x"}"#, "", Err(Failed(
+            r#"ccting answered an index build note Jin cannot read: {"indexBuild":"queued","queuePlace":"x"}"#.into()))),
         (Some(1), "", "Ting not initialized in /tmp", Err(NoIndex)),
         (Some(1), "", "Failed to get status: busy\n", Err(Failed("Failed to get status: busy".into()))),
         (Some(3), "", "", Err(Failed("ccting status exited 3 and printed nothing".into()))),
@@ -65,6 +66,23 @@ fn status_answers() {
             Err(NotYet(Queued(163)))),
         (Some(0), r#"{"initialized":true,"version":"1.1.4","projectPath":"/w/a","indexPath":"/w/a/.ccting","layerBuild":{"state":"building"}}"#, "",
             Err(NotYet(Building))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{}}"#, "",
+            Err(Incomplete("ccting status left out: layerBuild.state".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":null},"indexSync":{"state":"running"}}"#, "",
+            Err(Incomplete("ccting status left out: layerBuild.state".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{},"notReadInTime":["layerBuild.state"]}"#, "",
+            Err(Incomplete("ccting status did not read in time: layerBuild.state".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{"state":null},"notReadInTime":["layerBuild"]}"#, "",
+            Err(Incomplete("ccting status did not read in time: layerBuild".into()))),
+        (Some(0), r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{},"notReadInTime":["layerBuild","layerBuild.state"]}"#, "",
+            Err(Incomplete("ccting status did not read in time: layerBuild, layerBuild.state".into()))),
+        (Some(0), r#"{"layerBuild":{"state":5}}"#, "", Err(Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"state":5}}"#.into()))),
+        (Some(0), r#"{"layerBuild":{"state":true}}"#, "", Err(Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"state":true}}"#.into()))),
+        (Some(0), r#"{"layerBuild":"built"}"#, "", Err(Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":"built"}"#.into()))),
+        (Some(0), r#"{"layerBuild":5}"#, "", Err(Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":5}"#.into()))),
+        (Some(0), r#"{"layerBuild":{},"notReadInTime":"layerBuild"}"#, "", Err(Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{},"notReadInTime":"layerBuild"}"#.into()))),
+        (Some(0), r#"{"layerBuild":{},"notReadInTime":[5]}"#, "", Err(Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{},"notReadInTime":[5]}"#.into()))),
+        (Some(0), r#"{"layerBuild":{"state":"queued","queuePlace":2.5}}"#, "", Err(Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{"state":"queued","queuePlace":2.5}}"#.into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"failed"}}"#, "", Err(Failed("layer build failed".into()))),
         (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"built"},"pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Ok(())),
         (Some(0), r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"partial"},"pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, "", Err(Incomplete("layer build partial".into()))),
@@ -85,6 +103,7 @@ fn status_answers() {
 
 #[test]
 fn status_names_its_gap() {
+    let mut failures = Vec::new();
     for (stdout, expected) in [
         (r#"{"initialized":true,"version":"1.1.2","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false},"notReadInTime":["filesNeedingReindex"]}"#, StatusGap::Late),
         (r#"{"initialized":true,"version":"1.1.4","projectPath":"/o/wo/a","indexPath":"/o/wo/a/.ccting","lastIndexed":"2026-12-19T04:16:09.415Z","pendingChanges":{"added":0,"modified":0,"removed":0},"worktreeMismatch":null,"rebuildInProgress":false,"index":{"builtWithVersion":"0.2.0","builtWithExtractionVersion":28,"currentExtractionVersion":28,"state":"complete"},"notReadInTime":["reindexRecommended","frameworksChangedSinceIndex","filesNeedingReindex","filesWithParseErrors"]}"#, StatusGap::Late),
@@ -96,9 +115,22 @@ fn status_names_its_gap() {
         (r#"{"initialized":true,"version":"1.1.2","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, StatusGap::Late),
         (r#"{"initialized":true,"index":{"state":"partial"}}"#, StatusGap::Read),
         (r#"{"initialized":true,"index":{"state":"complete"},"completeness":{"complete":false,"reasons":[{"kind":"gap","detail":"a.rs"},{"kind":"pending","detail":""}]}}"#, StatusGap::Read),
-        (r#"{"initialized":true,"index":{"state":"unknown"}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"index":{"state":"unknown"}}"#, StatusGap::UnknownState),
+        (r#"{"initialized":true,"index":{"state":5}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.6","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"layerBuild":{},"notReadInTime":["layerBuild.state"]}"#, StatusGap::Late),
+        (r#"{"layerBuild":{"state":5}}"#, StatusGap::Unread),
+        (r#"{"layerBuild":{"state":"queued","queuePlace":2.5}}"#, StatusGap::Unread),
+        (r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"building"}}"#, StatusGap::UnknownState),
+        (r#"{"initialized":true,"version":"1.1.6","layerBuild":{"state":"running"}}"#, StatusGap::Read),
+        (r#"{"indexBuild":"rebuilding"}"#, StatusGap::UnknownState),
+        (r#"{"indexBuild":"queued"}"#, StatusGap::Read),
         (r#"{"initialized":true,"index":{"state":"complete"},"pendingChanges":{"added":1,"modified":2,"removed":3}}"#, StatusGap::Read),
     ] {
-        assert_eq!(parse_status(Some(0), stdout, "").1, expected, "{stdout}");
+        let actual = parse_status(Some(0), stdout, "").1;
+        if actual != expected {
+            failures.push(format!("{stdout}: expected {expected:?}, got {actual:?}"));
+        }
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -8,7 +8,7 @@ use std::time::Instant;
 impl CliTing {
     pub(crate) fn run(&self, args: &[&str], changed: Option<&[String]>, until: Option<Instant>) -> Result<String, TingError> {
         let (status, stdout, stderr) = self.call(args, changed, until)?;
-        if let Some(why) = parse_not_yet(&stdout).map_err(TingError::Other)? {
+        if let Some((why, _)) = parse_not_yet(&stdout).map_err(TingError::Other)? {
             return Err(TingError::NotYet { folder: self.top.clone(), why });
         }
         if !status.success() {

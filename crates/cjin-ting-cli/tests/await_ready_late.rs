@@ -28,6 +28,8 @@ fn late_status_waits_within_the_bound() {
         ("late then full", "late", true, Ok(()), 2, Some(2)),
         ("late through bound", "late", false, Err(NotReady::Incomplete("ccting status did not read in time: pendingChanges, reindexRecommended, filesNeedingReindex".into())), 2, None),
         ("missing field", "missing", false, Err(NotReady::Incomplete("ccting status left out: filesNeedingReindex".into())), 1, Some(1)),
+        ("late layer state through bound", "layer_state", false, Err(NotReady::Incomplete("ccting status did not read in time: layerBuild.state".into())), 2, None),
+        ("late layer then full", "layer", true, Ok(()), 2, Some(2)),
     ];
     let mut failures = Vec::new();
     for (name, kind, becomes_full, expected, minimum, exact) in cases {
@@ -39,6 +41,9 @@ if [ "{becomes_full}" = true ] && [ "$(wc -l < "$DIR/calls")" -ge 2 ]; then
     echo '{{"initialized":true,"version":"1.1.6","projectPath":"/work","indexPath":"/work/.ccting","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"built"}}}}'
 elif [ "{kind}" = late ]; then
     echo '{{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"index":{{"state":"complete"}},"notReadInTime":["pendingChanges","reindexRecommended","filesNeedingReindex"]}}'
+elif [ "{kind}" = layer_state ] || [ "{kind}" = layer ]; then
+    if [ "{kind}" = layer_state ]; then late=layerBuild.state; else late=layerBuild; fi
+    echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{}},"notReadInTime":["'"$late"'"]}}'
 else
     echo '{{"initialized":true,"version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false}}}}'
 fi

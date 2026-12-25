@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::idle_pause::idle_pause;
+use crate::{idle_clock::IdleClock, idle_pause::idle_pause};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -18,7 +18,7 @@ fn idle_pause_answers() {
     ];
     let mut failures = Vec::new();
     for (name, asked, work_seen, now, until, expected) in cases {
-        let actual = idle_pause(asked, work_seen, now, until);
+        let actual = idle_pause(IdleClock { asked, work_seen }, now, until);
         if actual != expected {
             failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }
