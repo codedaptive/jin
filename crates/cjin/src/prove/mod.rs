@@ -18,6 +18,8 @@ mod default_base;
 mod feedback_of;
 mod finish;
 mod finish_proof;
+#[cfg(test)]
+mod finish_proof_read_only_tests;
 mod kept;
 mod prove;
 mod prove_args;
