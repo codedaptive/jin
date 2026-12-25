@@ -2,7 +2,7 @@
 mod history_tests;
 
 use super::MissingStore;
-use cjin_store::{CallerEnv, Deadline, ReadOnlyRefusal, Receipt, Receipts, Unusable};
+use cjin_store::{CallerEnv, Deadline, History, ReadOnlyRefusal, Receipt, Receipts, Store, Unusable};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use store_memory::Memory;
@@ -36,6 +36,21 @@ digest_rows! {
         assert_eq!(store.config_digest_of_receipt("id"), Ok(None));
         assert!(store.unusable());
     }
+}
+
+#[test]
+fn first_commit_unusable_marks_the_store() {
+    let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+    let store = MissingStore::new(&memory);
+    let error = store.first_commit().unwrap_err();
+    assert!(Unusable::of(&error).is_some(), "{error}");
+    assert!(store.unusable());
+    assert!(store.read_budget_passed());
+    let mut calls = 0;
+    assert_eq!(store.read(|_| { calls += 1; Ok(5) }), 0);
+    assert_eq!(calls, 0);
+    let again = store.first_commit().unwrap_err();
+    assert_eq!(Unusable::of(&again).map(|problem| problem.reason), store.unusable_reason());
 }
 
 #[test]

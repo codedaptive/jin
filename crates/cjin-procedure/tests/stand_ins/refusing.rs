@@ -45,6 +45,11 @@ impl Store for Refusing<'_> {
     fn set_aside(&self) -> Option<SetAside> {
         self.12.clone()
     }
+
+    fn first_commit(&self) -> Result<Option<String>, String> {
+        check_unusable!(self);
+        self.0.first_commit()
+    }
 }
 
 impl Refusing<'_> {

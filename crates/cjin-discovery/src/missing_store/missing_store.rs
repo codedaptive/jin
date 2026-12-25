@@ -20,7 +20,7 @@ impl<'a> MissingStore<'a> {
         }
     }
 
-    fn call<T>(&self, operation: impl FnOnce(&(dyn Store + Sync)) -> T) -> T {
+    pub(super) fn call<T>(&self, operation: impl FnOnce(&(dyn Store + Sync)) -> T) -> T {
         if let Some(now) = self.clock {
             self.first_call.get_or_init(now);
         }

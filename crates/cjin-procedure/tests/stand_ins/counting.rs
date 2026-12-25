@@ -58,6 +58,8 @@ impl Store for Counting<'_> {
     fn set_aside(&self) -> Option<SetAside> {
         None
     }
+
+    read!(first_commit() -> Option<String>);
 }
 
 impl Receipts for Counting<'_> {
