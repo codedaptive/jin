@@ -31,6 +31,7 @@ impl<'a> Runners<'a> {
             Some(ting) => cargo.with_ting(ting),
             None => cargo,
         };
+        let cargo = if plan { cargo.read_only() } else { cargo };
         Self { cargo, python: Pytest(execution), swift }
     }
 
