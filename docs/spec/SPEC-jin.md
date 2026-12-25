@@ -458,11 +458,13 @@ pass, never a failure and never an error.
 - The text report and `--json` give the same reason when a stored result answers as when it was made. In `--json`
   the field is `reason`. Where the reason was never recorded, its value is `null`.
 - A skipped test has no result (rule 4.23): its reason is `null` in `--json` and the text gives it none. In the text
-  a test that ran reads `ran <outcome> <seconds>s <test>`, then `(<reason>)` when one was recorded; a prose why
-  follows on one line under it, indented four spaces, before the output.
+  a test that ran reads `ran <outcome> <seconds>s <test>`, then `(<reason>)` when one was recorded; the run's why, for
+  any outcome that has one, follows under it, one line per entry, each indented four spaces, bounded as the row's
+  `why` in `--json` is (rule 9.6), before the output.
 
 The reason changes no outcome. A stored reason Jin cannot read makes its record one Jin cannot read, so the record
-is missing (rule 12.3), never shown as having no reason (`null`). That is the only way a reason touches a result.
+is missing (rule 12.3), never shown as having no reason (`null`). A stored value that is none of the five reasons,
+such as `signal` with no name, is one Jin cannot read. That is the only way a reason touches a result.
 [Bob, answer]
 
 4.25 A path Jin may not read is unreadable, never absent. A file whose bytes Jin may not read, or a path in a folder
@@ -1217,10 +1219,11 @@ rules.
 - **A row** has `test`, `outcome`, `result_id`, `answered`, `disputed`, `seconds` and `why`, and may carry
   `message`. A row for a test that ran in this call, or that a stored result answered, also has `reason`: its word
   (rule 4.24), the same in both, or `null` where none was recorded or the test was skipped.
-  - `why` is always present, `[]` when empty, and carries the run's why on fail and error rows. It holds short prose
-    lines, one per entry, each saying what happened or what to do; never the test's output, which stays in `output`,
-    bounded by rule 10.11. A pytest error row's why is the error's last line, bounded as rule 10.11 bounds a test's
-    output, or `pytest reported an error; see the output` when there is none.
+  - `why` is always present, `[]` when empty, and carries the run's why on every row whose outcome has one, as the
+    text report shows it (rule 4.24). It holds short prose lines, one per entry, each saying what happened or what to
+    do; never the test's output, which stays in `output`, bounded by rule 10.11. A pytest error row's why is the
+    error's last line, bounded as rule 10.11 bounds a test's output, or `pytest reported an error; see the output`
+    when there is none.
   - A row's why lists at most 10 reasons, then `and <n> more` with the exact count of those not shown; the text
     report's not-run and plan lines show the same. A changed folder is one reason: `it is built from the files of
     <folder>, and <n> changed files lie under it`, or `and 1 changed file lies under it` when there is one.
