@@ -120,7 +120,7 @@ fn prove_with(
             (Err(error), None) if build_stop => {
                 let Proved { launched, stopped, listings_saved, ref faults } = *proved;
                 let copy = Proved { launched, stopped, listings_saved, faults: faults.clone() };
-                if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, (copy, None, None, true)) == Ok(true) {
+                if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, (copy, None, None, true)) {
                     prune(report).ok();
                 }
                 return Err(error);
@@ -132,7 +132,7 @@ fn prove_with(
                 return Err(error);
             }
         };
-        if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof)? {
+        if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) {
             prune(report)?;
         }
         Ok(())

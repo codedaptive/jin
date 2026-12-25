@@ -9,28 +9,20 @@ use std::time::Instant;
 pub(super) fn finish_proof(
     args: &ProveArgs, bound: &Bound, report: &mut Report, ctx: &Context, db: &dyn Store, call: &StoreCall,
     (proved, mut cause, mut fault, build_stop): (Proved, Option<String>, Option<ToolFault>, bool),
-) -> Result<bool, String> {
+) -> bool {
     crate::refusal_fault::refusal_fault(report);
     let mut kept = super::kept::kept(report, cause.as_deref());
     let mut saved = false;
     let close = |kept, report: &mut Report| bound.close(args, proved.launched, proved.stopped, proved.listings_saved, kept, report);
     if kept && !args.plan {
         let save = || save(args, ctx, db, report, &proved.faults, bound.started);
-        match save_outcome(call.why_unusable(), save, |e| call.refuse(e)) {
-            Ok(None) => saved = true,
-            Ok(Some(lost)) => {
+        match save_outcome(call.why_unusable(), save) {
+            None => saved = true,
+            Some(lost) => {
                 kept = false;
                 crate::SAVE_LOST.store(true, std::sync::atomic::Ordering::SeqCst);
                 fault = ToolFault::from_text(&crate::store_not_ready::store_not_ready(&lost));
                 cause = Some(lost);
-            }
-            Err(refusal) if build_stop => {
-                kept = false;
-                report.findings.extend(refusal.trim_start_matches("4:").lines().map(str::to_owned));
-            }
-            Err(refusal) => {
-                close(false, report);
-                return Err(refusal);
             }
         }
     }
@@ -45,7 +37,7 @@ pub(super) fn finish_proof(
         report.exit = 1;
         close(kept, report);
     }
-    Ok(saved)
+    saved
 }
 
 fn save(
