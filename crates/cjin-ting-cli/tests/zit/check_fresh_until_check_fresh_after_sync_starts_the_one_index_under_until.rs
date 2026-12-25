@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[test]
-fn check_fresh_after_the_window_starts_the_one_index_under_until() {
+fn check_fresh_after_sync_starts_the_one_index_under_until() {
     let mut failures = Vec::new();
     for name in ["clears", "persistent"] {
         let result = std::panic::catch_unwind(|| {
@@ -34,14 +34,12 @@ esac
             let began = Instant::now();
             assert_eq!(ting.check_fresh(began + Duration::from_secs(10), &BTreeSet::new()), Ok(()), "{name}");
             assert!(!dir.path().join("index-calls").exists(), "{name}");
-            let ting = ting.with_catch_up(Duration::from_millis(300));
-            std::thread::sleep((began + Duration::from_millis(500)).saturating_duration_since(Instant::now()));
             std::fs::write(dir.path().join("recommend"), "").unwrap();
             let stamps = dir.path().join("ask-stamps");
             std::fs::write(&stamps, "").unwrap();
-            let window = Duration::from_secs(2);
-            let until = Instant::now() + window;
-            let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + window).as_millis();
+            let wait = Duration::from_secs(2);
+            let until = Instant::now() + wait;
+            let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + wait).as_millis();
             let answer = ting.check_fresh(until, &BTreeSet::new());
             if name == "persistent" {
                 assert_eq!(answer, Err(TingError::NotReady(NotReady::Stale("reindex recommended".into()))), "{name}");

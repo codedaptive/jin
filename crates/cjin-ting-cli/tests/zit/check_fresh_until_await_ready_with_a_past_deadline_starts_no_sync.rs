@@ -4,13 +4,15 @@
 
 use crate::common;
 
-use cjin_ting::{NotReady, TestFile, Ting, TingError};
+use cjin_ting::{NotReady, TestFile, Ting, TingError, NOT_ASKED_PAST_DEADLINE};
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 #[test]
 fn await_ready_with_a_past_deadline_starts_no_sync() {
+    let mut failures = Vec::new();
     for within_past in [false, true] {
+        let result = std::panic::catch_unwind(|| {
         let dir = tempfile::tempdir().unwrap();
         let past = Instant::now() - Duration::from_secs(1);
         let ting = common::scripted_ting(dir.path(), r#"
@@ -23,6 +25,9 @@ fn await_ready_with_a_past_deadline_starts_no_sync() {
         let answer = ting.await_ready(past, &BTreeSet::new());
         common::settled(dir.path());
         assert!(!dir.path().join("synced").exists(), "within_past={within_past}: sync started");
-        assert_eq!(answer, Err(NotReady::Silent(1)), "within_past={within_past}");
+        assert_eq!(answer, Err(NotReady::Failed(NOT_ASKED_PAST_DEADLINE.into())), "within_past={within_past}");
+        });
+        if result.is_err() { failures.push(within_past); }
     }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
 }

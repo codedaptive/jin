@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 #[test]
-fn an_index_longer_than_the_window_is_not_cut_at_the_window_end() {
+fn a_background_index_can_finish_before_until() {
     let dir = tempfile::tempdir().unwrap();
     let ting = common::scripted_ting(dir.path(), r#"
 case "$1" in
@@ -28,7 +28,7 @@ case "$1" in
     echo "{\"initialized\":true,\"projectPath\":\"$DIR\",\"version\":\"1.1.6\",\"pendingChanges\":{\"added\":0,\"modified\":0,\"removed\":0},\"rebuildInProgress\":false,\"index\":{\"state\":\"complete\",\"reindexRecommended\":$recommended,\"filesNeedingReindex\":0}}" ;;
   *) exit 9 ;;
 esac
-"#).with_catch_up(Duration::from_secs(1)).with_question_bound(Duration::from_secs(3));
+"#).with_question_bound(Duration::from_secs(3));
     let began = Instant::now();
     assert_eq!(ting.check_fresh(began + Duration::from_secs(8), &BTreeSet::new()), Ok(()));
     assert!(!dir.path().join("index-done").exists());

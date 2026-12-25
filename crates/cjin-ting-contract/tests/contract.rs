@@ -480,7 +480,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
    default { exit 9 }
  }
 "#;
-        let cli = script(dir.path(), body).with_catch_up(Duration::from_secs(5)).with_question_bound(Duration::from_secs(3));
+        let cli = script(dir.path(), body).with_question_bound(Duration::from_secs(3));
         let fake = Fake::default();
         let with_stale = WithStale { fake: Fake::default(), stale: vec!["src/a.rs".into()] };
         for (implementation, ting, is_cli) in [
@@ -492,10 +492,10 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
                 let expected = if is_cli { Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())) } else { Ok(()) };
                 assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(1), &std::collections::BTreeSet::new()), expected, "{name}, {implementation}");
             }
-            let window = Duration::from_secs(if index_first || persistent { 3 } else { 10 });
+            let wait = Duration::from_secs(if index_first || persistent { 3 } else { 10 });
             let began = Instant::now();
-            let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + window).as_millis();
-            let answer = ting.check_fresh(began + window, &std::collections::BTreeSet::new());
+            let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + wait).as_millis();
+            let answer = ting.check_fresh(began + wait, &std::collections::BTreeSet::new());
             if is_cli && index_first {
                 match answer {
                     Err(TingError::Other(text)) => {
@@ -508,7 +508,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
                 }
             } else if is_cli && persistent {
                 assert_eq!(answer, Err(TingError::NotReady(NotReady::Stale("reindex recommended".into()))), "{name}, {implementation}");
-                assert!(began.elapsed() >= window - Duration::from_millis(250), "{name}, {implementation}");
+                assert!(began.elapsed() >= wait - Duration::from_millis(250), "{name}, {implementation}");
                 let stamps = fs::read_to_string(dir.path().join("ask-stamps")).unwrap();
                 assert!(!stamps.is_empty(), "{name}, {implementation}");
                 assert!(stamps.lines().all(|stamp| stamp.parse::<u128>().unwrap() < bound + cjin_ting_cli::PAUSE.as_millis()), "{name}, {implementation}: {stamps:?} after {bound}");

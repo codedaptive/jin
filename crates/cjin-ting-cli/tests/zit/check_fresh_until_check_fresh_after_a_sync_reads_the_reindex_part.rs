@@ -60,7 +60,6 @@ case "$1" in
   *) exit 9 ;;
 esac
 "#.replace("READY_STATUS", &common::ready_status(dir.path())))
-                .with_catch_up(Duration::from_secs(3))
                 .with_question_bound(Duration::from_secs(3))
                 .with_deadline(within_secs.map(|seconds| began + Duration::from_secs(seconds)));
             let left_out = if name == "left_out" { BTreeSet::from(["gen".to_string()]) } else { BTreeSet::new() };
