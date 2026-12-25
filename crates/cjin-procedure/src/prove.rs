@@ -182,19 +182,21 @@ impl Run<'_> {
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         let gone = self.list(&borrowed, report)?;
-        self.report_unlistable(&nodes, report)?;
-        report_ignored(self, report)?;
-        self.check_placement()?;
-        if !self.ask.include_ignored {
-            for (id, level, picked) in &picks {
-                let key = (id.clone(), level.clone());
-                let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
-                self.forget_reached(picked, &reaches[&key], changed, id, level)?;
+        let rest = (|| -> Result<(), String> {
+            self.report_unlistable(&nodes, report)?;
+            report_ignored(self, report)?;
+            self.check_placement()?;
+            if !self.ask.include_ignored {
+                for (id, level, picked) in &picks {
+                    let key = (id.clone(), level.clone());
+                    let changed = self.scope.changed.get(&key).map(|c| c.files.as_slice()).unwrap_or_default();
+                    self.forget_reached(picked, &reaches[&key], changed, id, level)?;
+                }
             }
-        }
-        crate::store_ready::store_ready(self.missing)?;
-        self.run_nodes(&nodes, report)?;
-        gone.map_or(Ok(()), Err)
+            crate::store_ready::store_ready(self.missing)?;
+            self.run_nodes(&nodes, report)
+        })();
+        gone.map_or(rest, Err)
     }
 
     fn pick_unheld(picked: &mut Selection, unheld: Vec<String>, receipt: &str) {
