@@ -37,7 +37,7 @@ fn failed_listing_stops_its_root_and_preserves_other_roots() {
         let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(&state));
-        let runner = Swift::new(ctx, Some(&ting), 1);
+        let runner = Swift::new(ctx, Some(&ting));
         match runner.list(&config, "app") {
             Err(ListingError::Fatal(message)) if !bounded && message.starts_with("1:") && message.contains(expected) => {}
             Err(ListingError::Pending { message, .. }) if bounded && cjin_runner::at_bound(&message) && !message.starts_with("1:") => {}
