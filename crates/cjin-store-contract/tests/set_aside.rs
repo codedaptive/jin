@@ -63,7 +63,7 @@ fn memory_and_database_answer_the_same_set_aside() {
 #[test]
 fn old_stores_are_set_aside_with_only_env_values_digested() {
     let mut failed = Vec::new();
-    for number in [1, 2, 5, 6, 7, 10] {
+    for number in 1..=10 {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let old = store_path(dir.path(), "proof");
@@ -153,7 +153,7 @@ fn a_failed_open_after_the_set_aside_still_names_it() {
         Err(error) => error,
         Ok(_) => panic!("opening the new store should fail"),
     };
-    assert_eq!(error.set_aside(), Some(&SetAside { old: dir.path().join("proof.db"), new: dir.path().join("proof.2.db") }));
+    assert_eq!(error.set_aside(), Some(&SetAside { old: old.clone(), new }));
     match &error {
         OpenError::AfterSetAside { error: inner, .. } => assert_eq!(error.to_string(), inner.to_string()),
         other => panic!("expected AfterSetAside, got {other:?}"),
@@ -165,7 +165,7 @@ fn a_failed_open_after_the_set_aside_still_names_it() {
 #[test]
 fn read_only_uses_the_new_store_without_touching_the_old_one() {
     let mut failed = Vec::new();
-    for number in [1, 2, 5, 6, 7, 10] {
+    for number in 1..=10 {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let old = store_path(dir.path(), "proof");
@@ -193,7 +193,7 @@ fn read_only_uses_the_new_store_without_touching_the_old_one() {
 #[test]
 fn set_aside_without_env_values_does_not_write_the_old_file() {
     let mut failed = Vec::new();
-    for number in [1, 2, 5, 6, 7, 10] {
+    for number in 1..=10 {
         let result = std::panic::catch_unwind(|| {
             let dir = tempfile::tempdir().unwrap();
             let old = store_path(dir.path(), "proof");
