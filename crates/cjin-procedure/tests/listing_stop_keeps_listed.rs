@@ -10,7 +10,7 @@ use cjin_ting::{NotReady, Passage, Reach, TestFile, Ting, TingError};
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use stand_ins::Repo;
+use stand_ins::{in_order, Repo};
 
 struct Interrupted<'a> {
     inner: &'a dyn Runners,
@@ -114,12 +114,12 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         let mut report = Report::default();
         let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);
         let stop = result.err().into_iter().chain(report.findings.iter().cloned()).collect::<Vec<_>>().join("\n");
-        assert!(stop.contains("py:b"), "{stop}");
+        assert!(case == Case::CutReach || stop.contains("py:b"), "{stop}");
         if told {
             let stopped = stop.lines().find(|line| line.contains("because Jin was told to stop")).unwrap();
             assert!(stopped.contains("py:b"), "{stopped}");
             assert!(!stopped.contains("py:a"), "{stopped}");
-        } else {
+        } else if case != Case::CutReach {
             let unlisted = stop.lines().find(|line| line.contains("root was listed:")).unwrap();
             assert!(unlisted.contains("py:b"), "{unlisted}");
             assert!(!unlisted.contains("py:a"), "{unlisted}");
@@ -128,10 +128,18 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         assert_eq!(proved.listings_saved, 1);
         if case == Case::CutReach {
             let text = report.text();
-            let reason = if told { "py:b listing was stopped, with every process it started" } else { "py:b listing was stopped at the bound" };
-            assert!(text.contains(reason), "{text}");
-            assert!(!text.contains("while Jin waited for Ting"), "{text}");
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", world.top.display());
+            assert_eq!(text.matches(&wait).count(), usize::from(!told), "{text}");
             assert_eq!(report.stop_kind, Some(if told { cjin_report::StopKind::Told } else { cjin_report::StopKind::Bound }), "{text}");
+            let order = if told {
+                ["finding: py:b listing was stopped, with every process it started", "\nJin was told to stop; "]
+            } else {
+                [wait.as_str(), "\nthe bound passed"]
+            };
+            assert!(in_order(&text, &order), "{text}");
+            let last = text.lines().last().unwrap();
+            assert_eq!(report.stop_line.as_deref(), Some(last), "{text}");
+            assert!(last.contains(if told { "py:b listing was stopped, with" } else { "py:b listing was stopped at the bound" }), "{text}");
         }
         if case == Case::CutPickedId {
             assert!(!report.findings.iter().any(|line| line.contains("no listing names it now")), "{}", report.text());

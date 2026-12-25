@@ -124,8 +124,8 @@ fn named_with_stop(report: &mut Report, result: Result<(), String>, error: &str)
     }
     if !failed && report.stop_kind.is_some_and(StopKind::is_ending) {
         if let Some(line) = report.stop_line.take() {
-            let bound = report.stop_kind == Some(StopKind::Bound);
-            let wait = report.findings.iter().position(|finding| bound && is_ting_wait_line(finding))
+            let wait = report.findings.iter()
+                .position(|finding| report.stop_kind == Some(StopKind::Bound) && is_ting_wait_line(finding))
                 .map(|at| report.findings.remove(at));
             report.findings.splice(0..0, wait.into_iter().chain([line]));
         }

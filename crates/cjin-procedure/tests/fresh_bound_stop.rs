@@ -25,6 +25,7 @@ fn fresh_question_stopped_at_bound_stops_without_progress() {
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
     assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."]);
     assert!(in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
+    assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
     assert!(!refusal.contains("test runs started") && !refusal.contains("tool fault:"), "{refusal}");
     assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
     assert!(!report.text().contains("Ting not ready"), "{}", report.text());

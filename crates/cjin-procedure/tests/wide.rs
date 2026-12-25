@@ -83,6 +83,7 @@ fn stops_do_not_start_a_wide_proof() {
             && report.findings.iter().any(|finding| finding == &waited)
             && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
             && in_order(&report.text(), &[&waited, "0 test runs started, and neither", "tool fault: no-progress"])
+            && report.text().matches(&waited).count() == 1
             && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"));
         if !ended || !report.ran.is_empty() || report.wide.is_some()
             || (expected == 4 && (!bound_fault || !bound_refusal)) {
@@ -108,6 +109,7 @@ fn change_bound_after_git_names_only_changed_zone_roots() {
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
     assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."]);
     assert!(in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
+    assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());
 }
 
@@ -167,6 +169,7 @@ fn placement_bound_keeps_the_attempt_fault() {
         let refusal = report.refusal.as_deref().is_some_and(|text| {
             text.lines().eq([wait.as_str(), "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."])
                 && in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
+                && report.text().matches(&wait).count() == 1
                 && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
                 && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"))
         });

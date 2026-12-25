@@ -9,7 +9,10 @@ impl Run<'_> {
         let mut pending: BTreeSet<String> = report.pending.iter().map(|(case, _)| case.id.clone()).collect();
         for (id, level, picked) in selections {
             let stored = match self.prepare(id, level, picked, report) {
-                Err(error) if is_ting_wait_line(&error) => return Ok(()),
+                Err(error) if is_ting_wait_line(&error) => {
+                    self.wait_cut = Some(error);
+                    return Ok(());
+                }
                 prepared => prepared?,
             };
             report.findings.extend(stored.foreign);

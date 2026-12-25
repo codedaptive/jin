@@ -96,6 +96,9 @@ mod ignored_line;
 #[cfg(test)]
 mod ignored_line_tests;
 mod ignored_owner;
+mod is_ting_wait_line;
+#[cfg(test)]
+mod is_ting_wait_line_tests;
 mod known;
 mod left_by;
 #[cfg(test)]
@@ -228,6 +231,9 @@ mod told_line_tests;
 mod name_told;
 #[cfg(test)]
 mod name_told_tests;
+mod name_wait_line;
+#[cfg(test)]
+mod name_wait_line_tests;
 mod with_store;
 mod exit_one;
 #[cfg(test)]
@@ -277,12 +283,10 @@ mod target_owner;
 mod target_owner_tests;
 mod ting_error;
 mod ting_until;
-mod is_ting_wait_line;
-#[cfg(test)]
-mod is_ting_wait_line_tests;
 mod ting_wait_line;
 #[cfg(test)]
 mod ting_wait_line_tests;
+mod ting_wait_parts;
 mod bound_stop;
 mod call_scope;
 #[cfg(test)]

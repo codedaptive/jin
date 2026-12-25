@@ -1,6 +1,6 @@
-pub(crate) const WAIT_START: &str = "the --within bound passed while Jin waited for Ting to be ready for ";
-pub(crate) const WAIT_END: &str = "; the wait was stopped.";
+use crate::ting_wait_parts::TING_WAIT_PARTS;
 
 pub(crate) fn ting_wait_line(top: &std::path::Path) -> String {
-    format!("{WAIT_START}{}{WAIT_END}", top.display())
+    let [start, end] = TING_WAIT_PARTS;
+    format!("{start}{}{end}", top.display())
 }
