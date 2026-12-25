@@ -2971,8 +2971,8 @@ per call answers whether a test process may start now, as rules 7.8, 10.3 and 10
 where a signal at the same moment as the bound counts as after it):
 
 - **Before a stop.** It gives no moment until Jin has been told to stop.
-- **After a stop.** It gives a moment whenever runners says Jin has been told to stop, so the two answers never
-  disagree.
+- **After a stop.** Once the stop is recorded, it gives a moment whenever runners says Jin has been told to stop, so
+  the two answers agree from then on. Only while the stop is being recorded may one answer come before the other.
 - **The first one.** A later signal never moves it. [answer]
 
 15.5 **The build chain of a case (runners) to the procedure.** Every runner answers, for a test case, the rows of the
