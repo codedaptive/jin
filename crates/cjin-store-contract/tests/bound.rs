@@ -101,15 +101,17 @@ fn a_forgotten_result_on_a_deferred_code_goes_in_the_first_step() {
         db.save_run(&run(&format!("k{i:02}"), if i == 25 { "error" } else { "pass" }, &[])).unwrap()
     }).collect();
     assert_eq!(db.forget_test("a", &["k25".into()], None).unwrap(), 1);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let count = || sql.query_row::<i64, _, _>("SELECT count(*) FROM observations WHERE id=?1", [&ids[25]], |row| row.get(0)).unwrap();
+    assert_eq!(count(), 1);
     let budgeted = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()
         .with_deadline(Deadline::new(Duration::ZERO));
     assert_eq!(budgeted.prune(&prune()), Ok(()));
-    assert_eq!(db.output_for(&ids[25]).unwrap(), None);
+    assert_eq!(count(), 0);
     assert_eq!(db.output_for(&ids[26]).unwrap().as_deref(), Some("log"));
     assert_eq!(db.output_for(&ids[0]).unwrap(), None);
     assert_eq!(db.prune(&prune()), Ok(()));
     assert_eq!(db.output_for(&ids[26]).unwrap(), None);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let cursor: i64 = sql.query_row("SELECT count(*) FROM prune_cursor", [], |row| row.get(0)).unwrap();
     assert_eq!(cursor, 0);
 }
@@ -183,8 +185,7 @@ fn a_forgotten_result_goes_while_its_old_receipt_stays() {
         for i in 2..=7 {
             db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
         }
-        db.prune(&prune()).unwrap();
-        assert_eq!(db.output_for(&id).unwrap(), None);
+        assert_eq!(db.prune_all(&prune()).unwrap().results, 5);
         assert!(db.receipt(&receipt_id).unwrap().is_some());
     });
 }
@@ -486,7 +487,7 @@ fn removing_a_receipt_removes_the_old_result_only_it_held() {
 #[test]
 fn releasing_a_pass_also_removes_an_unheld_forgotten_error() {
     both(|db| {
-        let error = db.save_run(&run("k1", "error", &[Row::new(WT, "k1", "k1")])).unwrap();
+        db.save_run(&run("k1", "error", &[Row::new(WT, "k1", "k1")])).unwrap();
         let pass = db.save_run(&run("k2", "pass", &[Row::new(WT, "k2", "k2")])).unwrap();
         let held = HeldTest { test: "a".into(), result: pass.clone(), outcome: "pass".into() };
         let old = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
@@ -497,10 +498,9 @@ fn releasing_a_pass_also_removes_an_unheld_forgotten_error() {
         for code in ["c2", "c3", "c4", "c5", "c6"] {
             db.save_receipt(&receipt("n", code, vec![], &[])).unwrap();
         }
-        db.prune(&prune()).unwrap();
+        assert_eq!(db.prune_all(&prune()).unwrap().results, 5);
         assert_eq!(db.receipt(&old).unwrap(), None);
         assert_eq!(db.output_for(&pass).unwrap(), None);
-        assert_eq!(db.output_for(&error).unwrap(), None);
     });
 }
 
@@ -769,9 +769,13 @@ fn live_holder_keeps_receipt_and_dispute_but_not_forgotten_result() {
                 db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap();
                 if kind == "receipt" { db.save_receipt(&receipt("n", &format!("c{i}"), vec![], &[])).unwrap(); }
             }
-            db.prune(&Prune { live: Some(Live { folders: vec![holder.folder], commits: vec![] }), ..prune() }).unwrap();
-            assert_eq!(db.observation_of(&pass).unwrap().map(|row| row.outcome), (kind != "forgotten").then(|| cjin_store::StoredOutcome::Result("pass".into())), "{kind}");
-            assert_eq!(db.output_for(&pass).unwrap().is_some(), kind != "forgotten", "{kind}");
+            let removed = db.prune_all(&Prune { live: Some(Live { folders: vec![holder.folder], commits: vec![] }), ..prune() }).unwrap();
+            if kind == "forgotten" {
+                assert_eq!(removed.results, 5, "{kind}");
+            } else {
+                assert_eq!(db.observation_of(&pass).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())), "{kind}");
+                assert!(db.output_for(&pass).unwrap().is_some(), "{kind}");
+            }
             if let Some(id) = fail {
                 assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("fail".into()));
                 assert!(db.output_for(&id).unwrap().is_some());

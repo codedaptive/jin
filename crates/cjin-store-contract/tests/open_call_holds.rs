@@ -315,11 +315,9 @@ fn replacing_save_keeps_another_calls_held_result_until_close() {
         let observations = b.observations_of(&["a".into()]).unwrap();
         let ids: Vec<_> = support::read(observations.get(&("a".into(), "k".into())).unwrap()).iter().map(|item| &item.id).collect();
         assert_eq!(ids, vec![&replacement[0]]);
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_some());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
         a.close_call(None).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_none());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
     });
 }
 
@@ -501,11 +499,9 @@ fn replacing_save_releases_another_calls_held_result_after_age_out() {
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         a.hold_answered(&[result.clone()], &[], &[]).unwrap();
         b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_some());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
         age();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_none());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
     });
 }
 
@@ -532,13 +528,11 @@ fn own_replacing_save_keeps_its_held_result_until_close() {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
-        let result = a.save_run(&run("k", "pass", &[])).unwrap();
+        a.save_run(&run("k", "pass", &[])).unwrap();
         a.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_some());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
         a.close_call(None).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_none());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
     });
 }
 

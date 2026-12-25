@@ -39,9 +39,9 @@ fn prune_all_ranks_uncleared_results() {
             store.save_runs_replacing(&[], "", "", &[], &[("a".into(), vec![clear_key.into()])], &kept).unwrap();
             let new = [("compiler".into(), "new".into())];
             store.save_runs_made_with(&[SavedRun { test: "aux", ..run("aux", "pass", &[]) }], "cargo", "root", &new).unwrap();
-            store.prune_all(&Prune { versions: vec![( ("cargo".into(), "root".into()), new.to_vec())], ..prune() }).unwrap();
+            let removed = store.prune_all(&Prune { versions: vec![( ("cargo".into(), "root".into()), new.to_vec())], ..prune() }).unwrap();
             assert_eq!(store.observation_of(&ids[target]).unwrap().is_some(), expected, "{case}: {name}");
-            assert!(store.observation_of(&ids[3]).unwrap().is_none(), "{case}: {name}: cleared");
+            assert_eq!(removed.results, if keep_older { 2 } else { 1 }, "{case}: {name}: cleared");
         }
     }
 }

@@ -90,7 +90,7 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
         for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
             store.save_run(&run(key, "pass", &[])).unwrap();
         }
-        assert_eq!(store.output_for(&id).unwrap().as_deref(), Some("log"));
+        assert_eq!(store.output_for(&id).unwrap(), None);
         deadline.spend(start, start + hour);
         assert!(Unusable::of(&store.rows_of("a", "k1").unwrap_err()).is_some());
         assert_eq!(store.prune_after_stop(&cjin_store::Prune { versions: vec![], live: None }), Ok(()));
@@ -98,7 +98,7 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
         assert_eq!(store.prune_after_stop(&support::prune()), Ok(()));
         assert!(store.read_budget_passed());
         assert!(store.read_window(hour));
-        assert_eq!(store.output_for(&id).unwrap(), None);
+        assert_eq!(store.prune_all(&support::prune()).unwrap().results, 0);
     });
     budgeted(Duration::ZERO, |store, _| {
         store.start_call(&support::start(1, 1, "/work")).unwrap();

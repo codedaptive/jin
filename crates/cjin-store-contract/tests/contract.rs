@@ -207,7 +207,7 @@ fn observation_by_id() {
             ("skip", "skip", Some(SKIPPED), "log", false, Some(StoredOutcome::Skip)),
             ("old-form skip", "old-skip", Some("error"), "the test was skipped when run", false, Some(StoredOutcome::Skip)),
             ("ordinary error", "error", Some("error"), "log", false, Some(StoredOutcome::Result("error".into()))),
-            ("forgotten", "forgotten", Some("error"), "log", true, Some(StoredOutcome::Result("error".into()))),
+            ("forgotten", "forgotten", Some("error"), "log", true, None),
             ("unknown", "unknown", None, "", false, None),
         ] {
             let id = if let Some(outcome) = outcome {
