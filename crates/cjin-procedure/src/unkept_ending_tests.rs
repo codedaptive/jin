@@ -41,6 +41,26 @@ fn a_failed_save_at_exit_4_names_the_stop_once() {
 }
 
 #[test]
+fn a_failed_save_never_ends_on_a_late_fault() {
+    let git = "tool fault: git; slower path: retry";
+    for (label, early, last) in [
+        ("only a late fault", None, STORE_FAULT),
+        ("an early fault behind a late one", Some(cjin_cases::ToolFault::new("git", "retry")), git),
+    ] {
+        let mut report = Report { exit: 5, ..Report::default() };
+        report.add_late_fault(cjin_report::LateFault {
+            fault: cjin_cases::ToolFault::new("tool-failed", "retry placement"), met: std::time::Instant::now(),
+        });
+        if let Some(fault) = early {
+            report.add_fault(fault);
+        }
+        assert_eq!(unkept_ending(&mut report, Ok(()), "database unavailable"), Err(format!("4:{SAVE}\n{last}")), "{label}");
+        assert_eq!(report.exit, 4, "{label}");
+        assert!(report.faults.iter().any(|fault| fault.reason == "tool-failed"), "{label}");
+    }
+}
+
+#[test]
 fn a_found_failure_in_the_result_exits_1_and_names_it_without_its_tag() {
     let told_unkept = format!("{TOLD}. What finished is not kept.");
     for (label, exit, stop_line, kind, expected_findings) in [
@@ -94,7 +114,8 @@ fn a_disputed_receipt_after_a_told_or_bound_ending_is_the_stop_at_exit_1() {
         assert!(ending_at < text.rfind(dispute).unwrap_or(0), "{label}: {text}");
         let json = report.json();
         assert!(json.contains(&format!("\"stop_line\":\"{dispute}\"")), "{label}: {json}");
-        assert!(json.contains(&format!("\"findings\":[\"{unkept}\",\"Ting not ready: gone\",\"{SAVE}\"]")), "{label}: {json}");
+        let named = [unkept, "Ting not ready: gone", SAVE, "tool fault: ting-not-ready; slower path: wait for Ting", STORE_FAULT];
+        assert!(json.contains(&format!("\"findings\":[\"{}\"]", named.join("\",\""))), "{label}: {json}");
     }
 }
 
@@ -137,7 +158,8 @@ fn a_failure_after_a_told_or_bound_ending_is_the_stop_at_exit_1() {
         assert!(ending_at < text.rfind(failure).unwrap_or(0), "{label}: {text}");
         let json = report.json();
         assert!(json.contains(&format!("\"stop_line\":\"{failure}\"")), "{label}: {json}");
-        assert!(json.contains(&format!("\"findings\":[\"{unkept}\",\"Ting not ready: gone\",\"{SAVE}\"]")), "{label}: {json}");
+        let named = [unkept, "Ting not ready: gone", SAVE, "tool fault: ting-not-ready; slower path: wait for Ting", STORE_FAULT];
+        assert!(json.contains(&format!("\"findings\":[\"{}\"]", named.join("\",\""))), "{label}: {json}");
         assert!(json.contains("\"work_stopped\":null"), "{label}: {json}");
     }
 }

@@ -1,11 +1,17 @@
-use cjin_report::Report;
+use cjin_report::{LateFault, Report};
 use std::mem::take;
 
 pub(crate) fn restart_report<T>(report: &mut Report, retry: impl FnOnce(&mut Report) -> T) -> T {
-    let Report { faults, findings, slower_paths, .. } = take(report);
+    let Report { faults, late_faults, findings, slower_paths, .. } = take(report);
     let result = retry(report);
-    for fault in faults.into_iter().chain(take(&mut report.faults)) {
-        report.add_fault(fault);
+    let retried = (take(&mut report.faults), take(&mut report.late_faults));
+    for (faults, marks) in [(faults, late_faults), retried] {
+        for fault in faults {
+            match marks.iter().find(|mark| mark.fault.reason == fault.reason) {
+                Some(mark) => report.add_late_fault(LateFault { fault, met: mark.met }),
+                None => report.add_fault(fault),
+            }
+        }
     }
     for finding in findings.into_iter().chain(take(&mut report.findings)) {
         if !report.findings.contains(&finding) {

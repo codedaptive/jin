@@ -1,7 +1,7 @@
 use crate::builds_product::builds_product;
-use crate::cases::{id_path, FileKind, Listed};
+use crate::cases::{FileKind, Listed};
+use crate::listed_in::listed_in;
 use crate::prove::Run;
-use crate::scope::within;
 use crate::unplaced_left_out::unplaced_left_out;
 use crate::{listed_as, undeclared_test_file, Declared};
 use cjin_cases::{RunnerConfig, TestCase};
@@ -17,9 +17,16 @@ impl Run<'_> {
         let mut undeclared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
         let mut unplaced_left: BTreeSet<String> = BTreeSet::new();
-        for case in tests {
+        let mut tests = tests.into_iter();
+        while let Some(case) = tests.next() {
             let Some(config) = self.world.config.runner(&case.runner).cloned() else { continue };
-            let file = runners.runner(&config.kind).file_of(&case)?;
+            let file = match runners.runner(&config.kind).file_of(&case) {
+                Ok(file) => file,
+                Err(error) => {
+                    self.listing_cut.unclassified = std::iter::once(case).chain(tests).collect();
+                    return Err(error);
+                }
+            };
             let mut holder = None;
             let kind = if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
@@ -44,11 +51,8 @@ impl Run<'_> {
             if unplaced_left_out(&self.scope.tree, self.ask.zone.is_some(), kind, &file) {
                 unplaced_left.insert(case.id.clone());
             }
-            let path = id_path(&case);
-            let listed_in = configs.iter().chain(feedback_configs).filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| &r.path))
-                .filter(|target| within(std::slice::from_ref(*target), &path) || path.ends_with('/') && within(&[path.trim_end_matches('/').to_string()], target))
-                .max_by_key(|target| target.len()).cloned();
-            let Some(target) = listed_in else { continue };
+            let targets = configs.iter().chain(feedback_configs).filter(|c| c.name == config.name).flat_map(|c| c.roots.iter().map(|r| r.path.as_str()));
+            let Some(target) = listed_in(&case, targets) else { continue };
             self.listed.entry(format!("{}:{target}", config.name)).or_default().push(Listed { case, file, kind, holder });
         }
         if !unplaced.is_empty() {

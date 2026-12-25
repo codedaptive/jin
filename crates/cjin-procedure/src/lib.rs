@@ -275,7 +275,10 @@ mod stopped;
 mod stopped_tests;
 mod stored;
 mod unbuilt;
+mod target_answer;
 mod target_contains;
+mod target_may_contain;
+mod call_stopped;
 mod target_level;
 #[cfg(test)]
 mod target_level_tests;
@@ -296,6 +299,28 @@ mod unlisted_roots;
 #[cfg(test)]
 mod unlisted_roots_tests;
 mod walk_stop;
+mod listing_cut;
+#[cfg(test)]
+mod listing_cut_tests;
+mod cut_listing;
+mod cut_ending;
+mod listed_in;
+#[cfg(test)]
+mod listed_in_tests;
+mod pend_picks;
+#[cfg(test)]
+mod pend_picks_tests;
+mod pend_unclassified;
+mod changed_files;
+mod listed_reasons;
+#[cfg(test)]
+mod listed_reasons_tests;
+mod why_left;
+mod why_listed;
+mod why_unclassified;
+mod why_picked;
+#[cfg(test)]
+mod why_picked_tests;
 mod walked_roots;
 #[cfg(test)]
 mod walked_roots_tests;
