@@ -2545,7 +2545,10 @@ the root is listed again where it is needed (rule 10.6), never answered from an 
     it is saved, and stored as skipped before the cut. A stored error whose output carries the cut marker is an error.
     A row an older Jin stored as an old-style skip keeps its whole output, since that output is what shows the skip.
 - **Calls and what they found.** The store keeps the 20 newest calls. A finding recorded before the oldest kept call
-  is removed; a finding still pending, and the feedback findings (rule 13), stay until they are settled.
+  began is removed; a finding still pending, and the feedback findings (rule 13), stay until they are settled. The
+  call that prunes counts as kept from its own start, even before its record is saved, so the cut is the earlier of
+  the oldest kept call's start and its own: no call loses what it found, such as a `--full --because` reason, to a
+  prune, its own included. [answer]
 - **Learned programs** of a test that has no registration left are removed.
 - **Build records** (what a unit was built from, rule 11.10, and which files its traced build wrote, rule 12.2) are
   kept while a call saved or used them within the last 7 days. A removed one is a missing one: the unit is built again
