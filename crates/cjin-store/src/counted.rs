@@ -22,10 +22,11 @@ pub fn counted<'a, E: std::fmt::Display>(
             Ok(_) if unread.is_empty() || !kept.is_empty() => kept.push(observation),
             Ok(_) => continue,
             Err(e) if crate::Unusable::of(&e.to_string()).is_some() => return Err(e),
-            Err(e) => unread.push((observation.id.clone(), e.to_string())),
+            Err(e) => unread.push((observation, e.to_string())),
         }
     }
-    unread.reverse();
+    unread.sort_by(|(a, _), (b, _)| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
+    let unread: Vec<_> = unread.into_iter().map(|(observation, reason)| (observation.id.clone(), reason)).collect();
     if kept.is_empty() && !unread.is_empty() {
         return Ok(Counted::Missing(unread));
     }

@@ -9,6 +9,8 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
         row("real", "error", 4), row("z", "pass", 5), row("a", "fail", 6),
         row("missing", "error", 7), row("unusable", "error", 8), row("empty", "error", 9), row("older", "error", 10)];
     let [skip, pytest, legacy, real, z, a, missing, unusable, empty, older] = &rows;
+    let tie_z = row("tie-z", "error", 11);
+    let tie_a = row("tie-a", "error", 11);
     let named = |ids: &[&str]| Ok(Counted::Missing(ids.iter().map(|id| (id.to_string(), "unreadable".to_string())).collect()));
     for (seen, expected) in [
         (vec![], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
@@ -21,6 +23,9 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
         (vec![missing, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("missing".into(), "unreadable".into())] })),
         (vec![z, missing, a], Ok(Counted::Kept { kept: vec![z, a], unread: vec![("missing".into(), "unreadable".into())] })),
         (vec![older, missing, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())] })),
+        (vec![missing, older], named(&["older", "missing"])),
+        (vec![missing, older, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())] })),
+        (vec![&tie_z, &tie_a], named(&["tie-a", "tie-z"])),
         (vec![z, missing], named(&["missing"])),
         (vec![z, missing, skip], named(&["missing"])),
         (vec![z, missing, pytest], named(&["missing"])),
