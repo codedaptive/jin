@@ -6,11 +6,15 @@ mod scratch_ting;
 mod throwaway_repo;
 #[path = "support/build_failure.rs"]
 mod build_failure;
+#[path = "support/interpreter.rs"]
+mod interpreter;
 
 use cjin_store::{Observations, SavedRun};
+use interpreter::interpreter;
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::{Command, Output}};
 
 const FAULT: &str = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
+const STDERR_FAULT: &str = "cjin: tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
 const NOT_KEPT: &str = "finding: store not ready, results not kept: save_runs: database error: backend error: no such table: observations";
 const UNCLOSED: &str = "finding: call not closed: store unusable for this call: save_runs: database error: backend error: no such table: observations";
 
@@ -47,13 +51,7 @@ impl Fixture {
         let top = repo.path();
         fs::create_dir_all(top.join("z")).unwrap();
         fs::create_dir(state.path().join("home")).unwrap();
-        let pytest = std::env::var_os("PATH").and_then(|path| {
-            std::env::split_paths(&path).map(|dir| dir.join("pytest")).find(|file| file.is_file())
-        });
-        let python = pytest.map(|path| {
-            let script = fs::read_to_string(path).unwrap();
-            script.lines().next().unwrap().strip_prefix("#!").unwrap().trim().to_string()
-        }).unwrap_or_else(|| "python3".to_string());
+        let python = interpreter();
         fs::write(top.join("jin.toml"), format!(
             "levels = [\"zut\", \"zit\", \"rit\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"z\"]\n[[zone]]\nname = \"z\"\npaths = [\"z\"]\n", serde_json::to_string(&python).unwrap()
         )).unwrap();
@@ -123,9 +121,9 @@ macro_rules! before_launch {
             let out = f.prove($args);
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert_eq!(out.status.code(), Some(4), "stdout={} stderr={stderr}", String::from_utf8_lossy(&out.stdout));
-            let expected = format!("cjin: store not ready, nothing run: the database {} has schema {}, newer than this program's {version}; install the newer program", f.store.display(), version + 1);
+            let expected = format!("store not ready, nothing run: the database {} has schema {}, newer than this program's {version}; install the newer program", f.store.display(), version + 1);
             assert_eq!(stderr.lines().next(), Some(expected.as_str()), "{stderr}");
-            assert_eq!(stderr.lines().last(), Some(FAULT), "{stderr}");
+            assert_eq!(stderr.lines().last(), Some(STDERR_FAULT), "{stderr}");
             assert!(!marker.exists());
             assert_eq!(fs::read(&f.store).unwrap(), before);
         }
@@ -161,8 +159,8 @@ fn failed_forget_write_leaves_observations_unchanged() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
-    assert!(stderr.lines().any(|line| line == "cjin: store not ready, nothing forgotten: forget_test: database error: backend error: refused by the row"), "{stderr}");
-    assert_eq!(stderr.lines().last(), Some(FAULT), "{stderr}");
+    assert!(stderr.lines().any(|line| line == "store not ready, nothing forgotten: forget_test: database error: backend error: refused by the row"), "{stderr}");
+    assert_eq!(stderr.lines().last(), Some(STDERR_FAULT), "{stderr}");
     let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
     let rows = &observations[&(test.to_string(), "k".to_string())];

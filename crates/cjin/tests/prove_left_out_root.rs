@@ -3,6 +3,8 @@
 mod scratch_ting;
 #[path = "support/sparse_repo.rs"]
 mod sparse_repo;
+#[path = "support/write.rs"]
+mod write;
 
 use scratch_ting::ScratchTing;
 use sparse_repo::sparse_repo;
@@ -13,7 +15,7 @@ use std::process::Command;
 fn a_sparse_prove_names_a_left_out_cargo_root_once_and_exits_4() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    sparse_repo(top, &["crates/a", "crates/b"]);
+    sparse_repo(top, &["crates/a", "crates/b"], &[], "crates/a");
     assert!(!top.join("crates/b").exists());
     fs::write(top.join("jin.toml"), "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'rs'\nkind = 'cargo'\n\
         roots = ['crates/a', 'crates/b']\n\n[[zone]]\nname = 'a'\npaths = ['crates/a']\n").unwrap();
