@@ -3,7 +3,7 @@ mod stand_ins;
 use cjin_store::Receipts;
 use stand_ins::{id, Repo};
 
-fn covered_receipt() -> (Repo, String) {
+fn covered_receipt(record_read: bool) -> (Repo, String) {
     let mut repo = Repo::new();
     repo.roots.retain(|root| root != "b");
     repo.roots.push("b/tests".into());
@@ -13,6 +13,9 @@ fn covered_receipt() -> (Repo, String) {
     repo.base.insert(test.into(), "test-b".into());
     repo.blobs.insert("test-b".into(), "# codechi:test zut\npass\n".into());
     repo.outcomes.insert(id(test), "pass".into());
+    if record_read {
+        repo.reads.insert(id(test), vec!["b/lib.rs".into()]);
+    }
     repo.edit("b/lib.rs", "2");
     repo.reaches.insert("b/lib.rs".into(), vec![test.into()]);
     let (report, result) = repo.prove("zut", Some("b"), false, true);
@@ -29,7 +32,7 @@ fn prove_says_no_hold_for_an_uncovered_node() {
     let mut failed = Vec::new();
     for (name, plan) in [("prove", false), ("plan", true)] {
         if std::panic::catch_unwind(|| {
-            let (mut repo, receipt) = covered_receipt();
+            let (mut repo, receipt) = covered_receipt(false);
             repo.reaches.remove("b/lib.rs");
             let (report, result, writes) = repo.counted_prove("zit", Some("b"), plan);
             result.unwrap();
@@ -60,10 +63,11 @@ fn proven_says_no_hold_for_an_uncovered_node() {
     let mut failed = Vec::new();
     for (name, covered) in [("uncovered", false), ("covered", true)] {
         if std::panic::catch_unwind(|| {
-            let (mut repo, _) = covered_receipt();
+            let (mut repo, _) = covered_receipt(covered);
             if !covered {
                 repo.reaches.remove("b/lib.rs");
             }
+            repo.ting_forbidden = true;
             let (report, result) = repo.proven("zut", Some("b"));
             result.unwrap();
             let holds = report.receipts.iter().any(|line| line.starts_with("zone:b ") && line.contains(" holds"));
