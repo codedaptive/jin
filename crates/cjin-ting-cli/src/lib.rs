@@ -42,6 +42,7 @@ mod pending_stale;
 mod poll_checkpoint;
 mod preview;
 mod refuse_after_stop;
+mod reindex;
 mod required_fields;
 mod round_up_secs;
 mod run;
@@ -65,6 +66,8 @@ mod work_shown;
 
 #[cfg(test)]
 mod behind_names_tests;
+#[cfg(test)]
+mod calls_for_catch_up_tests;
 #[cfg(test)]
 mod cut_short_tests;
 #[cfg(test)]
@@ -103,6 +106,8 @@ mod path_globs_tests;
 mod pending_stale_tests;
 #[cfg(test)]
 mod preview_tests;
+#[cfg(test)]
+mod reindex_tests;
 #[cfg(test)]
 mod required_fields_tests;
 #[cfg(test)]
