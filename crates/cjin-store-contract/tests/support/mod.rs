@@ -91,6 +91,7 @@ pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], 
 pub(super) fn prune() -> Prune {
     Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }
 }
+#[allow(dead_code)]
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
     SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, output: "log", caller: "test", group: None }
 }
