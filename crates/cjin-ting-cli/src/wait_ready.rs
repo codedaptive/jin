@@ -62,7 +62,7 @@ impl CliTing {
                 true
             }
             (NotReady::NotYet(_), _) | (NotReady::Incomplete(_), StatusGap::Late | StatusGap::UnknownState) => true,
-            (NotReady::Incomplete(_), StatusGap::Read) => {
+            (NotReady::Incomplete(_), StatusGap::Read) | (NotReady::Failed(_), StatusGap::Settled) => {
                 let clock = *self.idle.lock().unwrap_or_else(PoisonError::into_inner);
                 idle_pause(clock, Instant::now(), Some(end)).is_some()
             }
