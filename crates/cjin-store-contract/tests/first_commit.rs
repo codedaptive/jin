@@ -49,24 +49,33 @@ fn mismatched_short_name_is_refused_without_changing_the_store() {
         });
         assert_eq!(memory.first_commit(), Ok(Some(A.to_string())));
 
-        for (label, mode) in [("write", Write), ("read-only", ReadOnly)] {
-            let dir = tempfile::tempdir().unwrap();
-            drop(open_store(dir.path(), SHORT, A, Write).unwrap());
-            let path = store_path(dir.path(), SHORT);
-            let before = std::fs::read(&path).unwrap();
-            let error = match open_store(dir.path(), SHORT, asked, mode) {
-                Err(error) => error,
-                Ok(db) => {
-                    drop(db);
-                    panic!("{label} accepted {asked}");
+        for held in [false, true] {
+            for (mode_label, mode) in [("write", Write), ("read-only", ReadOnly)] {
+                let label = format!("{mode_label}, {asked}, held-wal={held}");
+                let dir = tempfile::tempdir().unwrap();
+                drop(open_store(dir.path(), SHORT, A, Write).unwrap());
+                let path = store_path(dir.path(), SHORT);
+                let writer = held.then(|| hold_wal(&path));
+                let before = files_in(dir.path());
+                if held {
+                    assert!(before.get(Path::new("aaaaaaaaaaaa.db-wal")).is_some_and(|wal| !wal.is_empty()), "{label}: WAL has no records");
                 }
-            };
-            assert_eq!(error, OpenError::NotThisRepository {
-                path: path.clone(), recorded: A.into(), asked: asked.into(),
-            }, "{label}, {asked}");
-            assert_eq!(std::fs::read(&path).unwrap(), before, "{label}, {asked}");
-            let db = open_store(dir.path(), SHORT, A, ReadOnly).unwrap();
-            assert_eq!(db.first_commit(), Ok(Some(A.to_string())), "{label}, {asked}");
+                let error = match open_store(dir.path(), SHORT, asked, mode) {
+                    Err(error) => error,
+                    Ok(db) => {
+                        drop(db);
+                        panic!("{label} accepted {asked}");
+                    }
+                };
+                assert_eq!(error, OpenError::NotThisRepository {
+                    path: path.clone(), recorded: A.into(), asked: asked.into(),
+                }, "{label}");
+                assert_stored_files_unchanged(&before, &files_in(dir.path()), &label);
+                let db = open_store(dir.path(), SHORT, A, ReadOnly).unwrap();
+                assert_eq!(db.first_commit(), Ok(Some(A.to_string())), "{label}");
+                drop(db);
+                drop(writer);
+            }
         }
     }
 }
@@ -137,30 +146,59 @@ fn files_in(state: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     }).collect()
 }
 
+fn assert_stored_files_unchanged(before: &BTreeMap<PathBuf, Vec<u8>>, after: &BTreeMap<PathBuf, Vec<u8>>, label: &str) {
+    for (name, bytes) in before {
+        if !name.to_string_lossy().ends_with("-shm") {
+            assert_eq!(after.get(name), Some(bytes), "{label}: {} changed or disappeared", name.display());
+        }
+    }
+    for (name, bytes) in after {
+        if !before.contains_key(name) {
+            let name_text = name.to_string_lossy();
+            assert!(name_text.ends_with("-shm") || (name_text.ends_with("-wal") && bytes.is_empty()),
+                "{label}: unexpected new file or nonempty WAL {}", name.display());
+        }
+    }
+}
+
+fn hold_wal(path: &Path) -> Connection {
+    let connection = Connection::open(path).unwrap();
+    connection.execute_batch("PRAGMA wal_autocheckpoint=0; CREATE TABLE held_wal(x); INSERT INTO held_wal VALUES (1);").unwrap();
+    connection
+}
+
 #[test]
 fn mismatched_short_name_is_refused_for_set_aside_without_changing_any_file() {
-    for (label, mode) in [("write", Write), ("read-only", ReadOnly)] {
-        let dir = tempfile::tempdir().unwrap();
-        let old = store_path(dir.path(), SHORT);
-        let new = dir.path().join("aaaaaaaaaaaa.2.db");
-        drop(open_store(dir.path(), SHORT, A, Write).unwrap());
-        let sql = Connection::open(&old).unwrap();
-        sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE store_identity; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
-        drop(sql);
-        let db = open_store(dir.path(), SHORT, A, Write).unwrap();
-        assert_eq!(db.first_commit(), Ok(Some(A.to_string())));
-        drop(db);
-        assert!(new.exists(), "{label}");
-        std::fs::remove_file(dir.path().join("aaaaaaaaaaaa.set-aside-lock")).unwrap();
-        let before = files_in(dir.path());
-        let error = match open_store(dir.path(), SHORT, B, mode) {
-            Err(error) => error,
-            Ok(_) => panic!("{label} accepted {B}"),
-        };
-        assert_eq!(error, OpenError::NotThisRepository {
-            path: new, recorded: A.into(), asked: B.into(),
-        }, "{label}");
-        assert_eq!(files_in(dir.path()), before, "{label}");
-        assert!(!dir.path().join("aaaaaaaaaaaa.set-aside-lock").exists(), "{label}");
+    for held in [false, true] {
+        for (mode_label, mode) in [("write", Write), ("read-only", ReadOnly)] {
+            let label = format!("{mode_label}, {B}, held-wal={held}");
+            let dir = tempfile::tempdir().unwrap();
+            let old = store_path(dir.path(), SHORT);
+            let new = dir.path().join("aaaaaaaaaaaa.2.db");
+            drop(open_store(dir.path(), SHORT, A, Write).unwrap());
+            let sql = Connection::open(&old).unwrap();
+            sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE store_identity; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
+            drop(sql);
+            let db = open_store(dir.path(), SHORT, A, Write).unwrap();
+            assert_eq!(db.first_commit(), Ok(Some(A.to_string())));
+            drop(db);
+            assert!(new.exists(), "{label}");
+            std::fs::remove_file(dir.path().join("aaaaaaaaaaaa.set-aside-lock")).unwrap();
+            let writer = held.then(|| hold_wal(&new));
+            let before = files_in(dir.path());
+            if held {
+                assert!(before.get(Path::new("aaaaaaaaaaaa.2.db-wal")).is_some_and(|wal| !wal.is_empty()), "{label}: WAL has no records");
+            }
+            let error = match open_store(dir.path(), SHORT, B, mode) {
+                Err(error) => error,
+                Ok(_) => panic!("{label} accepted {B}"),
+            };
+            assert_eq!(error, OpenError::NotThisRepository {
+                path: new, recorded: A.into(), asked: B.into(),
+            }, "{label}");
+            assert_stored_files_unchanged(&before, &files_in(dir.path()), &label);
+            assert!(!dir.path().join("aaaaaaaaaaaa.set-aside-lock").exists(), "{label}");
+            drop(writer);
+        }
     }
 }
