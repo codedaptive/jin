@@ -1,8 +1,9 @@
+use super::observed::cleared;
 use super::predicates::{all_eq, eq, values};
 use super::Database;
 use super::set_cache::SetCache;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow};
-use ccsrv_db::{int_of, text_of, Db, DbError};
+use ccsrv_db::{text_of, Db, DbError};
 use cjin_store::Forgetting;
 
 impl Database {
@@ -32,7 +33,7 @@ fn mark_rows(store: &dyn RowStore, rows: Vec<StorageRow>, forgetting: &Forgettin
     let mut count = 0;
     for row in rows {
         let id = text_of(&row, "id");
-        if int_of(&row, "forgotten") != 0 || !forgetting.forgets(&id, &text_of(&row, "outcome")) {
+        if cleared(&row) || !forgetting.forgets(&id, &text_of(&row, "outcome")) {
             continue;
         }
         count += store.update("observations", values(&[], &[("forgotten", 1)]), &eq("observations", "id", &id))

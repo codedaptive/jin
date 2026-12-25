@@ -32,11 +32,13 @@ impl Observations for Memory {
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.access("output_for", true, |state| Ok(run_by_id(state, id).map(|(_, run)| run.2.clone())))
+        self.access("output_for", true, |state| {
+            Ok(run_by_id(state, id).filter(|(_, run)| !run.1).map(|(_, run)| run.2.clone()))
+        })
     }
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
         self.access("observation_of", true, |state| {
-            let Some(((test, key), (obs, _, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
+            let Some(((test, key), (obs, false, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
             let Ok(outcome) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
             Ok(Some(StoredObservation { id: obs.id.clone(), test: test.clone(), key: key.clone(), time: RecordTime::At(*time), outcome }))
         })

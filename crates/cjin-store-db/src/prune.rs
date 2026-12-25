@@ -2,7 +2,7 @@ use super::held_results::held_results;
 use super::inputs::{among, among_ints, CHUNK};
 use super::live_held::live_held;
 use super::live_holders::LiveHolders;
-use super::observed::{decode, newest_time, sets_of};
+use super::observed::{cleared, decode, newest_time, sets_of};
 use super::output_of::output_of;
 use super::predicates::{all_eq, eq, values};
 use super::sweep_sets::sweep_sets;
@@ -81,7 +81,7 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
     let sets = sets_of(store, &rows)?;
     Ok(rows.iter().map(|row| {
         let id = int_of(row, "versions");
-        let forgotten = matches!(row.get("forgotten"), Some(TypedValue::Int(flag)) if *flag != 0);
+        let forgotten = cleared(row);
         let unread = match row.get("key") {
             _ if forgotten => None,
             Some(TypedValue::Text(_)) => decode(row, Some(&sets)).err(),

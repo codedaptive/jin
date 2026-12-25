@@ -1,6 +1,7 @@
+use super::cleared::cleared;
 use super::groups::Groups;
 use super::newest_time::newest_time;
-use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Text}};
+use ccsrv_db::persistence_kit::{StorageRow, TypedValue::Text};
 use cjin_store::{made_missing, RecordTime, UNREADABLE_KEY};
 use super::record_id::record_id;
 use std::collections::HashMap;
@@ -11,7 +12,7 @@ pub(crate) fn keyless<'a>(
     let mut groups = Groups::new();
     let mut unknown = Vec::new();
     for row in rows {
-        if matches!(row.get("forgotten"), Some(Int(n)) if *n != 0) {
+        if cleared(row) {
             continue;
         }
         if let Some(Text(key)) = row.get("key") {

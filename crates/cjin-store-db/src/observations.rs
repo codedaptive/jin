@@ -1,5 +1,5 @@
 use super::observation_of::observation_of;
-use super::observed::observed_in;
+use super::observed::{cleared, observed_in};
 use super::output_of::output_of;
 use super::predicates::eq;
 use super::upsert_findings::upsert_findings;
@@ -70,8 +70,13 @@ impl Observations for Database {
         }).map_err(|e| self.failure("unsettled_among", e))
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        self.read("output_for", |store| output_of(store, id))
-            .map_err(|e| self.failure("output_for", e))?
+        self.read("output_for", |store| {
+            let rows = store.query("observations", Some(&eq("observations", "id", id)), &[], None, None).map_err(Db::kit)?;
+            if rows.first().is_some_and(cleared) {
+                return Ok(Ok(None));
+            }
+            output_of(store, id)
+        }).map_err(|e| self.failure("output_for", e))?
     }
 
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
