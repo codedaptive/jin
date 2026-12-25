@@ -7,7 +7,10 @@ impl Refused {
             self.faulted.push((source, text.to_owned()));
             return;
         }
-        self.fatal.get_or_insert(cause);
+        if self.fatal.is_none() {
+            self.fatal = Some(cause);
+            self.fatal_source = Some(source);
+        }
         self.messages.push(message);
         self.whole.push(whole);
     }

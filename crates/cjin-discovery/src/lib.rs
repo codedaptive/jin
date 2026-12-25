@@ -49,6 +49,7 @@ pub struct Refused {
     pub whole: Vec<String>,
     pub findings: Vec<String>,
     pub fatal: Option<String>,
+    pub fatal_source: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
     pub tracer_faulted: Vec<String>,

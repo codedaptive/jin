@@ -33,13 +33,14 @@ impl Runner for PendingAfterFault {
 
 #[test]
 fn listing_first_fault_ends_the_call() {
-    for (name, listings, fatal, faulted, messages, failed) in [
+    for (name, listings, fatal, fatal_source, faulted, messages, failed) in [
         (
             "tagged then untagged",
             vec![
                 ("a", "4:a could not run\ntool fault: tool-missing; slower path: install it"),
                 ("b", "b holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
             ],
+            None,
             None,
             vec![
                 ("s:a", "a could not run\ntool fault: tool-missing; slower path: install it"),
@@ -54,6 +55,7 @@ fn listing_first_fault_ends_the_call() {
                 ("a", "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
                 ("b", "4:b could not run\ntool fault: tool-missing; slower path: install it"),
             ],
+            None,
             None,
             vec![
                 ("s:a", "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
@@ -70,6 +72,7 @@ fn listing_first_fault_ends_the_call() {
                 ("c", "1:c does not compile"),
             ],
             Some("1:c does not compile"),
+            Some("s:c"),
             vec![
                 ("s:a", "a could not run\ntool fault: tool-missing; slower path: install it"),
                 ("s:b", "b holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
@@ -85,6 +88,7 @@ fn listing_first_fault_ends_the_call() {
                 ("c", "1:c does not compile"),
             ],
             Some("1:c does not compile"),
+            Some("s:c"),
             vec![
                 ("s:a", "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
                 ("s:b", "b could not run\ntool fault: tool-missing; slower path: install it"),
@@ -104,6 +108,7 @@ fn listing_first_fault_ends_the_call() {
             &[config], &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false,
         ).unwrap();
         assert_eq!(refused.fatal.as_deref(), fatal, "{name}: fatal");
+        assert_eq!(refused.fatal_source.as_deref(), fatal_source, "{name}: fatal source");
         assert_eq!(
             refused.faulted.iter().map(|(source, text)| (source.as_str(), text.as_str())).collect::<Vec<_>>(),
             faulted,
@@ -128,6 +133,7 @@ fn picked_gone_stop_outranks_an_earlier_untagged_fault() {
         &configs, &|_| &PendingAfterFault, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
     ).unwrap();
     assert_eq!(refused.fatal.as_deref(), Some("1:s:t tests b/a.py, which no longer exists. Delete the test or point it at the new file.\nboom"));
+    assert_eq!(refused.fatal_source.as_deref(), Some("s:b"));
     assert_eq!(refused.faulted, [("s:a".into(), "a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into())]);
     assert_eq!(refused.failed, ["s:a", "s:b"]);
 }
@@ -158,10 +164,10 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
         &configs, &|_| &PendingAfterStop, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
     ).unwrap();
     assert_eq!(refused.fatal.as_deref(), Some("1:a does not compile"));
+    assert_eq!(refused.fatal_source.as_deref(), Some("s:a"));
     assert_eq!(refused.messages, [
         "s:a: 1:a does not compile",
         "s:b: s:t tests b/a.py, which no longer exists. Delete the test or point it at the new file.\nboom",
-        "s:b: boom",
     ]);
     assert_eq!(refused.failed, ["s:a", "s:b"]);
 }
