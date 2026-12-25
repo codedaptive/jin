@@ -4,7 +4,7 @@ use super::release_call::release_call;
 use super::remove_call::remove_call;
 use super::settle::settle;
 use super::Database;
-use cjin_store::{hold_times, CallKind, CallState, Holder};
+use cjin_store::{call_order, hold_times, proving, CallState, Holder};
 use std::time::SystemTime;
 
 impl Database {
@@ -12,8 +12,8 @@ impl Database {
         let mut state = self.call_state();
         if let CallState::Open(start, id) | CallState::AgedOut(start, id) = &*state {
             self.write_guarded("close_call", Self::marked, |store| {
-                if start.kind == CallKind::Prove && call_fresh(store, *id, &hold_times(SystemTime::now()).1)? {
-                    let order = (start.started_ms, start.pid, *id);
+                if proving(&state) && call_fresh(store, *id, &hold_times(SystemTime::now()).1)? {
+                    let order = call_order(start, *id);
                     match holder {
                         Some(holder) => settle(store, holder, order)?,
                         None => settle(store, &own_holds(store, start, *id)?, order)?,

@@ -4,6 +4,7 @@ mod remove_call;
 mod call_fresh;
 mod call_state;
 mod call_written;
+mod counting_store;
 mod close_call_record;
 mod hold_items;
 mod hold_row;

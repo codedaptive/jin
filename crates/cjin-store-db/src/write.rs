@@ -1,7 +1,9 @@
 use super::call_written::call_written;
+use super::counting_store::CountingStore;
 use super::{Database, DbError};
 use ccsrv_db::persistence_kit::RowStore;
 use cjin_store::Held;
+use std::sync::atomic::AtomicUsize;
 use std::time::Instant;
 
 impl Database {
@@ -17,8 +19,11 @@ impl Database {
     ) -> Result<T, DbError> {
         let mut state = self.call_state();
         let (out, next) = self.write_guarded(call, guard, |store| {
-            let (out, held) = block(store)?;
-            Ok((out, held.map(|held| call_written(store, &state, &held)).transpose()?))
+            let mut counting = CountingStore { store, changed: AtomicUsize::new(0) };
+            let (out, held) = block(&counting)?;
+            let changed = *counting.changed.get_mut() > 0;
+            let next = held.map(|held| call_written(store, &state, &held, changed || held != Held::default())).transpose()?;
+            Ok((out, next))
         })?;
         if let Some(next) = next {
             *state = next;
