@@ -659,6 +659,12 @@ impl Runners for Fakes<'_> {
     }
 }
 
+fn listing_matches(entries: &[String], key: &str) -> bool {
+    entries.iter().any(|entry| {
+        entry == key || entry.strip_suffix('/').is_some_and(|base| key == base || key.starts_with(entry.as_str()))
+    })
+}
+
 impl Runner for Fakes<'_> {
     fn chain(&self, case: &TestCase) -> Chain {
         self.chains.get(&case.id).cloned().unwrap_or(Chain::NoChain)
@@ -676,14 +682,14 @@ impl Runner for Fakes<'_> {
             listed.push(key.clone());
             listed.iter().filter(|entry| *entry == &key).count() == 1
         };
-        if self.failing.contains(&format!("{}:{root}", runner.name)) {
+        if listing_matches(&self.failing, &key) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
         if self.broken.contains(&format!("4:{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
                 tool fault: listing-timeout; slower path: a longer [limits] build")));
         }
-        if self.broken.contains(&format!("1:{}:{root}", runner.name)) {
+        if listing_matches(&self.broken, &format!("1:{key}")) {
             return Err(ListingError::Fatal(format!("1:{root} does not compile")));
         }
         if self.broken.contains(&format!("{}:{root}", runner.name)) {

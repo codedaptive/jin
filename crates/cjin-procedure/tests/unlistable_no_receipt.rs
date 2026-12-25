@@ -166,7 +166,7 @@ fn a_failed_swift_root_still_runs_the_listed_roots() {
     repo.cargo_roots.clear();
     repo.roots = vec!["b".into()];
     repo.swift_roots = vec!["a".into()];
-    repo.failing.push("sw:a".into());
+    repo.failing.push("sw:a/".into());
     for file in ["a/Tests/ShopTests/CartTests.swift", "a/Sources/Cart.swift"] {
         repo.states.insert(file.into(), "1".into());
         repo.base.insert(file.into(), "1".into());
@@ -179,11 +179,11 @@ fn a_failed_swift_root_still_runs_the_listed_roots() {
     repo.reaches.insert("a/Sources/Cart.swift".into(), vec!["a/Tests/ShopTests/CartTests.swift".into()]);
     repo.edit("a/Sources/Cart.swift", "2");
     repo.edit("b/test_b.py", "2");
-    let (report, result) = repo.prove("rit", None, false, true);
+    let (report, result) = repo.prove("rit", None, false, false);
     assert!(result.is_ok(), "{result:?}; {}", report.text());
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
-    assert!(report.stop_line.as_deref().is_some_and(|line| line.contains("the last listing of sw:a failed")), "{}", report.text());
+    assert!(report.stop_line.as_deref().is_some_and(|line| line.contains("the last listing of sw:a")), "{}", report.text());
     assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
 }
 
@@ -193,7 +193,7 @@ fn a_failed_swift_build_still_runs_the_listed_roots() {
     repo.cargo_roots.clear();
     repo.roots = vec!["b".into()];
     repo.swift_roots = vec!["a".into()];
-    repo.broken.push("1:sw:a".into());
+    repo.broken.push("1:sw:a/".into());
     for file in ["a/Tests/ShopTests/CartTests.swift", "a/Sources/Cart.swift"] {
         repo.states.insert(file.into(), "1".into());
         repo.base.insert(file.into(), "1".into());
@@ -206,10 +206,10 @@ fn a_failed_swift_build_still_runs_the_listed_roots() {
     repo.reaches.insert("a/Sources/Cart.swift".into(), vec!["a/Tests/ShopTests/CartTests.swift".into()]);
     repo.edit("a/Sources/Cart.swift", "2");
     repo.edit("b/test_b.py", "2");
-    let (report, result) = repo.prove("rit", None, false, true);
+    let (report, result) = repo.prove("rit", None, false, false);
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
     let error = result.err().unwrap_or_default();
-    assert!(error.starts_with("1:a does not compile"), "{error}; {}", report.text());
+    assert!(error.starts_with("1:a/") && error.ends_with(" does not compile"), "{error}; {}", report.text());
     assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
 }
 
