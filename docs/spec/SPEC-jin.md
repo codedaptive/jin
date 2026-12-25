@@ -461,7 +461,9 @@ pass, never a failure and never an error.
   a test that ran reads `ran <outcome> <seconds>s <test>`, then `(<reason>)` when one was recorded; a prose why
   follows on one line under it, indented four spaces, before the output.
 
-The reason changes no outcome. [Bob, answer]
+The reason changes no outcome. A stored reason Jin cannot read makes its record one Jin cannot read, so the record
+is missing (rule 12.3), never shown as having no reason (`null`). That is the only way a reason touches a result.
+[Bob, answer]
 
 4.25 A path Jin may not read is unreadable, never absent. A file whose bytes Jin may not read, or a path in a folder
 Jin may not search, has a state of its own: unreadable. A permission problem is never a removal, and Jin never reports
@@ -1569,14 +1571,18 @@ learns of an exit only when it looks: seen after the bound passed, it is the bou
 its exit code, and the next call that reaches it finds its own result. Jin sends no stop to a process it has seen
 end. A git or Ting call that ends on its own keeps its own result, since it asks a question and saves no work: an
 exit that is git's answer (such as `merge-base --is-ancestor` saying no) or an answer Ting gave (rule 7.7) is an
-answer, and a failure of either is a fault met when Jin sees it, ranked as rule 9.1 says.
+answer, and a failure of either is a fault met when Jin sees it, ranked as rule 9.1 says. A runner's version
+question (rule 12.5), such as Cargo's `rustc -vV`, is a question in the same way: its failure is `tool-failed` (rule
+13.1), met when Jin sees it. Any other program Jin runs to make a build is part of that build.
 A placement question (where a test is declared, rule 7.5) is the one Ting call the bound ends that leaves no work of
 its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
 whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
 finished. A placement the bound cut is never by itself a reason to exit 5. A tool fault
-the call met that the bound did not cause (a tool that is not installed, a git call that failed on its own) still
-outranks exit 5 (rule 9.1), whether it came before the bound passed or after: repeating the same command would meet
-it again, so exit 5's promise does not hold. [answer]
+the call met that the bound did not cause (a tool that is not installed, a git call that failed on its own) outranks
+exit 5 only when met strictly before the bound passed (rule 9.1). One met at that moment or after is named and logged
+(rule 13.5), and the call still exits 5: the same command meets it again, before its own bound, and then it outranks.
+A listing or build Jin first sees end after the bound passed is none of these: it is the bound's, as above, and
+nothing is taken from its exit, so it names no fault. [answer]
 
 10.4 Under `--within`, a file whose selected tests' stored durations add up to more than the time left is passed over
 while another file that can run and fits is waiting. A test with no stored duration adds nothing: Jin never assumes
@@ -1828,7 +1834,8 @@ the program has exited, Jin reads its output for at most 2 seconds more, and und
   what it leaves running is left.
 - **What is said.** Each call says it in one line. The line names, once each, the programs whose output was held open
   after they exited and the processes that held it, by program and process id where the system tells which process.
-  It says that what came later was not read.
+  It says that what came later was not read. A listing or build that is the bound's (rule 10.3) gets no such line:
+  its exit is not judged, and its output was read only up to the bound, not for the 2 seconds after an exit.
 
 [creator, answer]
 
@@ -2024,7 +2031,8 @@ never absent.
   <name>` as the cause (rule 4.24). A signal Jin sent ends it as the rule that sent it: the build limit
   (`build-timeout` or `listing-timeout`, rule 10.13), the bound (work left, rule 10.3) or a stop (counted among the
   runs Jin ended, rule 10.10). Once Jin was told to stop, whatever ends a build or listing after that counts as ended
-  (rule 10.10), a signal Jin did not send included.
+  (rule 10.10), a signal Jin did not send included. In the same way, a build or listing that Jin first sees end after
+  the bound passed is the bound's, work left (rule 10.3), whatever ended it, a signal Jin did not send included.
 - **The tool is missing.** That is the tool fault `tool-missing`, naming the tool. The slower path is the tool
   installed, then the same command.
 - **The listing passed its deadline.** That is the tool fault `listing-timeout` (rule 10.13).
