@@ -77,9 +77,7 @@ pub use open_call::OpenCall;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
-pub use listings_to_remove::listings_to_remove;
-pub use receipts_to_remove::receipts_to_remove;
-pub use to_remove::to_remove;
+pub use {listings_to_remove::listings_to_remove, receipts_to_remove::receipts_to_remove, to_remove::to_remove};
 mod readable;
 #[cfg(test)] mod readable_tests;
 pub use readable::readable;
@@ -113,6 +111,7 @@ pub use {classify_outcome::classify_outcome, failed_tests::failed_tests, output_
 mod observation;
 mod observations;
 mod observed;
+mod known_outcome;
 mod read_record;
 pub use read_record::read_record;
 mod stored_observation;

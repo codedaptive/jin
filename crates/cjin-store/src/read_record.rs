@@ -1,4 +1,5 @@
-use crate::{Observation, RecordTime, SKIPPED, UNREADABLE_TIME};
+use crate::known_outcome::known_outcome;
+use crate::{Observation, RecordTime, UNREADABLE_TIME};
 
 pub fn read_record(
     forgotten: Option<i64>,
@@ -13,7 +14,7 @@ pub fn read_record(
     let id = id.ok_or("unreadable id")?;
     let time = time.ok_or(UNREADABLE_TIME)?;
     let outcome = outcome.ok_or("unreadable outcome")?;
-    if !matches!(outcome, "pass" | "fail" | "error" | SKIPPED) {
+    if !known_outcome(outcome) {
         return Err("unknown outcome".into());
     }
     Ok(Observation {

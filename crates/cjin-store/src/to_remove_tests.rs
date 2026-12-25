@@ -134,6 +134,14 @@ fn ranking_and_unreadable_retention() {
         ("keyless error older than kept failure", vec![("a", 2), ("b", 4)],
             vec![row("unread", "", "error", false, 1, Some(crate::UNREADABLE_KEY)),
                  row("a", "a", "pass", false, 2, None), row("b", "b", "fail", false, 4, None)], vec![], "unread", true),
+        ("newest error with unreadable versions", vec![("a", 1)],
+            vec![row("unread", "a", "error", false, 2, Some("unreadable versions"))], vec![], "unread", false),
+        ("newest error with unreadable build", vec![("a", 1)],
+            vec![row("unread", "a", "error", false, 2, Some("unreadable build"))], vec![], "unread", false),
+        ("newest unreadable outcome hides nothing", vec![("a", 1)],
+            vec![row("unread", "a", "", false, 2, Some("unreadable outcome"))], vec![], "unread", true),
+        ("unreadable time hides nothing", vec![("a", 1)],
+            vec![StoredResult { time: RecordTime::Unreadable, ..row("unread", "a", "error", false, 2, Some("unreadable time")) }], vec![], "unread", true),
     ] {
         let codes = codes.into_iter().map(|(key, time)| (key.into(), RecordTime::At(time))).collect::<Vec<_>>();
         let live = live.into_iter().map(String::from).collect();

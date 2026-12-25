@@ -1,8 +1,9 @@
 use crate::code_times::code_times;
 use crate::group_status::GroupStatus;
+use crate::known_outcome::known_outcome;
 use crate::newest_failures::newest_failures;
 use crate::unread_to_remove::unread_to_remove;
-use crate::{KEPT_CODES, RecordTime, StoredResult, UNREADABLE_KEY};
+use crate::{KEPT_CODES, RecordTime, StoredResult};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Classified<'a> = BTreeMap<&'a String, (GroupStatus, Vec<(&'a StoredResult, bool)>)>;
@@ -44,7 +45,9 @@ pub fn to_remove<E>(
         Some(recent) => {
             let rows = classified.values()
                 .flat_map(|(status, rows)| rows.iter().map(move |(r, _)| (*r, status.disputed)))
-                .chain(results.iter().filter(|r| r.unread.as_deref() == Some(UNREADABLE_KEY)).map(|r| (r, false)));
+                .chain(results.iter().filter(|r| {
+                    r.unread.is_some() && r.time != RecordTime::Unreadable && known_outcome(&r.outcome)
+                }).map(|r| (r, false)));
             let failures = newest_failures(rows, &output)?;
             let chosen = |r: &StoredResult| standing(r) || failures.contains(&r.id);
             let mut removed = expired(&classified, &recent, chosen);
