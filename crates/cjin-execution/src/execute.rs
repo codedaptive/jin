@@ -51,7 +51,7 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
-    let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit);
+    let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit, cases < 2);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
     let lost = super::missing_file::missing_file(case, &run, &outcome);
     ctx.evaluator.forget();
