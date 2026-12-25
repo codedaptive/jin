@@ -24,7 +24,7 @@ macro_rules! listing_cases {
             if $cut {
                 let (root, text) = refused.stopped.as_ref().unwrap();
                 assert_eq!(root, "r:a");
-                assert!(text.contains("before 1 root was listed: r:a"), "{text}");
+                assert!(cjin_runner::at_bound(text) && !text.contains("root was listed"), "{text}");
                 assert!(refused.pending.is_empty());
             } else {
                 assert!(refused.stopped.is_none());

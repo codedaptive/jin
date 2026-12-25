@@ -1,35 +1,58 @@
 use crate::attempt::attempt;
 use crate::restart_report::restart_report;
+use crate::stop_of::stop_of;
 use crate::ting_not_ready::ting_not_ready;
+use crate::ting_not_ready_nothing_run::TING_NOT_READY_NOTHING_RUN;
 use crate::wide_reason::TING;
 use crate::{Ask, BoundedRows, World};
 use cjin_discovery::MissingStore;
-use cjin_report::Report;
+use cjin_report::{Report, StopKind};
 
 pub(crate) fn ting_result(
     first: Result<(), String>, world: &World, missing: &MissingStore, bound: &BoundedRows,
     ask: &Ask, report: &mut Report, state: &mut crate::attempt_state::AttemptState,
 ) -> Result<(), String> {
-    use crate::stop::Stop;
-    match first {
-        Err(error) if error.starts_with(TING) => {
-            let reason = &error[TING.len()..];
-            if state.proved.launched != 0 || !report.ran.is_empty() {
-                let not_ready = ting_not_ready();
-                report.add_fault(not_ready.clone());
-                Err(not_ready.error(&format!("Ting not ready: {reason}")))
-            } else if crate::stop_ending::stop_ending(Stop::of(reason), reason, report) {
-                Ok(())
-            } else if ask.full && !ask.because.is_empty() {
-                report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
-                report.findings.push("Ting not ready".into());
-                restart_report(report, |report| attempt(world, missing, bound, ask, true, report, state))
-            } else {
-                let not_ready = ting_not_ready();
-                report.add_fault(not_ready.clone());
-                Err(not_ready.error(&format!("Ting not ready, nothing run: {reason}")))
-            }
+    let error = match first {
+        Err(error) if error.starts_with(TING) => error,
+        other => return other,
+    };
+    let reason = &error[TING.len()..];
+    let launched = state.proved.launched != 0 || !report.ran.is_empty();
+    let saved = state.proved.listings_saved > 0 || !report.ran.is_empty();
+    match stop_of(reason) {
+        Some(StopKind::Bound) => {
+            bound_ending(world, state, reason, saved, report);
+            Ok(())
         }
-        other => other,
+        Some(StopKind::Told) => {
+            crate::stop_ending::stop_ending(StopKind::Told, reason, &[], state.proved.launched, state.proved.stopped + 1, saved, report);
+            Ok(())
+        }
+        _ if launched => ting_stop(report, "Ting not ready", reason, *state.unlistable),
+        _ if ask.full && !ask.because.is_empty() => {
+            report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
+            report.findings.push("Ting not ready".into());
+            restart_report(report, |report| attempt(world, missing, bound, ask, true, report, state))
+        }
+        _ => ting_stop(report, TING_NOT_READY_NOTHING_RUN, reason, *state.unlistable),
     }
+}
+
+fn bound_ending(world: &World, state: &mut crate::attempt_state::AttemptState, reason: &str, saved: bool, report: &mut Report) {
+    crate::bound_stop::bound_stop(world, state, reason, state.proved.launched, saved, report);
+    for cause in std::mem::take(&mut state.placement_causes) {
+        if !report.findings.contains(&cause) {
+            report.findings.push(cause);
+        }
+    }
+}
+
+fn ting_stop(report: &mut Report, line: &str, reason: &str, unlistable: bool) -> Result<(), String> {
+    let not_ready = ting_not_ready();
+    report.add_fault(not_ready.clone());
+    let stop = format!("{line}: {reason}");
+    if unlistable {
+        return Err(format!("1:{stop}"));
+    }
+    Err(not_ready.error(&stop))
 }

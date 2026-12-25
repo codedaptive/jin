@@ -78,6 +78,7 @@ fn block() {
     proved.unwrap();
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 1);
+    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Failed));
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
     assert_eq!(report.not_run, [
         "zone:a zit: not run; zut did not hold in zone:a (1 did not pass).",

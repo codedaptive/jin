@@ -26,7 +26,7 @@ impl Runner for Fake {
 }
 
 #[test]
-fn listing_past_the_bound_lists_nothing_and_names_every_root() {
+fn listing_past_the_bound_lists_nothing_and_stops_at_the_first_root() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into(), "c".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0));
@@ -36,11 +36,7 @@ fn listing_past_the_bound_lists_nothing_and_names_every_root() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     let (_, _, _, refused) = result.unwrap();
     assert_eq!(refused.failed, ["s:a"]);
-    let (source, text) = refused.stopped.unwrap();
-    assert_eq!(source, "s:a");
-    assert!(!text.starts_with("4:"), "{text}");
-    assert!(text.contains("stopped at the bound"), "{text}");
-    assert!(text.contains("s:a"), "{text}");
-    assert!(text.contains("s:b"), "{text}");
-    assert!(text.contains("s:c"), "{text}");
+    let stop = "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
+    assert!(cjin_runner::at_bound(stop));
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), stop.to_string())));
 }

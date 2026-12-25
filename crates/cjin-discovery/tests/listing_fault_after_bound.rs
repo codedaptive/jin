@@ -41,6 +41,5 @@ fn listing_fault_after_bound_stays_a_fault() {
     assert_eq!(refused.faulted, [("s:a".to_string(), ERROR[2..].to_string())]);
     let (source, text) = refused.stopped.unwrap();
     assert_eq!(source, "s:b");
-    assert!(text.contains("s:b"), "{text}");
-    assert!(!text.contains("s:a"), "{text}");
+    assert_eq!(text, "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
 }

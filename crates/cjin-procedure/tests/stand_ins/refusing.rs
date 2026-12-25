@@ -240,6 +240,9 @@ impl History for Refusing<'_> {
     }
     fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String> {
         check_unusable!(self);
+        if let Some((_, reason)) = self.11.hold_fails.as_ref().filter(|(id, _)| results.contains(id)) {
+            return Err(reason.clone());
+        }
         self.0.hold_answered(results, receipts, listings)
     }
     fn read_budget_passed(&self) -> bool {

@@ -73,7 +73,7 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
     if picked.is_empty() {
         return Ok(Vec::new());
     }
-    let judged = stored(world, scope, id, level, changed, picked, &files, false)?;
+    let judged = stored(world, scope, id, level, changed, picked, &files)?;
     let mut failed: Vec<_> = judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass")
         .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
     failed.extend(judged.not_shown.into_iter().map(|(test, outcome)| (test, Failure { outcome, holds: false })));

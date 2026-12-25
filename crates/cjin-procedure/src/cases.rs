@@ -89,6 +89,8 @@ impl Run<'_> {
         }
         let stopped = refused.stopped.clone();
         self.remember_listings(&configs, &refused)?;
+        crate::record_whole_listings::record_whole_listings(&mut self.listed, &refused);
+        self.refused_roots.extend(crate::refused_roots::refused_roots(&refused));
         let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _)| source)).cloned().collect();
         let gone = refused.fatal;
         name_messages(refused.messages, &named_by_stop, &mut report.findings);
@@ -115,8 +117,11 @@ impl Run<'_> {
         }
         self.classify_listed(tests, &configs, &feedback_configs, &without_level, report)?;
         if let Some((_, stop)) = stopped {
-            let pended = self.pend_listed(selections, report);
-            return Err(gone.or(pended.err()).unwrap_or(stop));
+            let pended = self.pend_listed(selections, report).err();
+            if gone.is_some() || pended.as_deref().is_none_or(cjin_runner::at_bound) {
+                self.listing_bound = cjin_runner::at_bound(&stop).then(|| stop.clone());
+            }
+            return Err(gone.or(pended).unwrap_or(stop));
         }
         report.findings.extend(self.empty_declared());
         Ok(gone)

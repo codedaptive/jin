@@ -1,6 +1,5 @@
 use crate::current_declared::current_declared;
 use crate::ting_error::ting_error;
-use crate::wide_reason::TING;
 use crate::declaration_edits::declaration_edits;
 use crate::outside_moved::outside_moved;
 use crate::product_place::product_place;
@@ -10,7 +9,7 @@ use cjin_repo::FileStates;
 use cjin_cases::ToolFault;
 use cjin_rows::ABSENT;
 use cjin_store::Receipt;
-use cjin_ting::{Reach, TestFile, TingError};
+use cjin_ting::{NotReady, Reach, TestFile, TingError};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -46,15 +45,21 @@ pub(crate) struct Scope {
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
     test_paths: RefCell<Option<BTreeSet<String>>>,
+    until: std::time::Instant,
 }
 
 impl Scope {
     pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
-        Self::open(world, ask, false, false, &mut Vec::new())
+        let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, None);
+        read.map_err(crate::git_fault::git_fault)?;
+        let until = crate::ting_until::ting_until(std::time::Instant::now(), std::time::Duration::ZERO);
+        Self::open(world, ask, paths, until, false, false, &mut Vec::new(), &mut None)
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn open(
-        world: &World, ask: &Ask, no_ting: bool, query_ting: bool, findings: &mut Vec<String>,
+        world: &World, ask: &Ask, paths: crate::left_out_paths::LeftOutPaths, until: std::time::Instant, no_ting: bool, query_ting: bool,
+        findings: &mut Vec<String>, touched: &mut Option<(Vec<String>, bool)>,
     ) -> Result<Scope, String> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
@@ -96,7 +101,8 @@ impl Scope {
             ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
                 .error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
         })?;
-        let (left_out, tracked, left_out_folders) = crate::sparse_paths::sparse_paths(world.repo, world.top)?;
+        *touched = Some(crate::touched_zones::touched_zones(&world.config.zones, &states, &base, !repo_levels.is_empty()));
+        let crate::left_out_paths::LeftOutPaths { left_out, tracked, folders: left_out_folders } = paths;
         let test_paths = (!query_ting).then(|| files.into_iter()
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
         let mut scope = Scope {
@@ -104,7 +110,7 @@ impl Scope {
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
-            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), test_paths: RefCell::new(test_paths),
+            declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), test_paths: RefCell::new(test_paths), until,
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
@@ -279,12 +285,17 @@ impl Scope {
     }
 
     fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, String> {
-        let reach = world.ting.reach(files).map_err(ting_error)?;
+        let fail = |error: TingError| ting_error(error, world.top);
+        let mut reach = world.ting.reach(files).map_err(fail)?;
+        if matches!(reach.not_ready(&self.left_out), Some(NotReady::Stale(_))) {
+            world.ting.check_fresh(self.until, &self.left_out).map_err(fail)?;
+            reach = world.ting.reach(files).map_err(fail)?;
+        }
         if let Some(reason) = reach.not_ready(&self.left_out) {
-            return Err(format!("{TING}{reason}"));
+            return Err(fail(TingError::NotReady(reason)));
         }
         if !reach.complete && reach.notes.is_empty() {
-            return Err(format!("{TING}{}", cjin_ting::NotReady::Incomplete("its answer was not complete".into())));
+            return Err(fail(TingError::NotReady(NotReady::Incomplete("its answer was not complete".into()))));
         }
         Ok(reach)
     }
@@ -396,9 +407,9 @@ impl Scope {
         if let Some(paths) = self.test_paths.borrow().as_ref() {
             return Ok(paths.clone());
         }
-        let files = match world.ting.test_files() {
-            Err(error @ TingError::NotReady(_)) => self.listed_past_left_out(world).ok_or_else(|| ting_error(error))?,
-            listed => listed.map_err(ting_error)?,
+        let files = match world.ting.test_files(&self.left_out) {
+            Err(error @ TingError::NotReady(_)) => self.listed_past_left_out(world).ok_or_else(|| ting_error(error, world.top))?,
+            listed => listed.map_err(|error| ting_error(error, world.top))?,
         };
         let paths: BTreeSet<String> = files.into_iter().map(|file| file.path).collect();
         *self.test_paths.borrow_mut() = Some(paths.clone());
@@ -406,7 +417,7 @@ impl Scope {
     }
 
     fn listed_past_left_out(&self, world: &World) -> Option<Vec<TestFile>> {
-        let listing = world.ting.test_listing().ok()?;
+        let listing = world.ting.test_listing(&self.left_out).ok()?;
         let stale = Reach { stale: listing.stale, ..Reach::default() };
         (!stale.stale.is_empty() && stale.not_ready(&self.left_out).is_none()).then_some(listing.files)
     }

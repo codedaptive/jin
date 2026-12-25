@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_ting::{NotReady, TingError::*};
-use stand_ins::{ran, Question::*, Repo};
+use stand_ins::{in_order, ran, Question::*, Repo};
 use std::sync::atomic::Ordering::Relaxed;
 
 #[test]
@@ -35,6 +35,18 @@ fn proven_never_asks_ting() {
 }
 
 #[test]
+fn proven_reports_left_out_read_failure_as_git_fault() {
+    let mut repo = Repo::new();
+    repo.git_fails.insert("left_out_files", "boom".into());
+    let (_, result) = repo.proven("zut", Some("a"));
+    let error = result.unwrap_err();
+    assert!(error.starts_with("4:"), "{error}");
+    assert!(error.contains("boom"), "{error}");
+    assert!(error.contains("tool fault: git"), "{error}");
+    assert!(!error.contains("tool fault: internal"), "{error}");
+}
+
+#[test]
 fn proven_does_not_add_zone_claims_to_a_root_failure() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
@@ -53,11 +65,10 @@ fn proven_does_not_add_zone_claims_to_a_root_failure() {
 
 #[test]
 fn stops_do_not_start_a_wide_proof() {
-    let bound = "ccting status was stopped at the bound --within gave this invocation";
     let signal = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
     let mut failures = Vec::new();
     for (question, error, expected) in [
-        (Fresh, NotReady(NotReady::Failed(bound.into())), 4),
+        (Fresh, NotReady(NotReady::StoppedAtBound), 4),
         (Fresh, NotReady(NotReady::Failed(signal.into())), 5),
         (Reach("a/src.py"), Other("ccting reach was ended because Jin was told to stop, ...".into()), 5),
     ] {
@@ -67,10 +78,13 @@ fn stops_do_not_start_a_wide_proof() {
         let (report, proved, result) = repo.prove_carried("zut", None, false, false);
         let ended = result.is_ok() && report.exit == expected && proved.launched == 0;
         let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
-        let bound_refusal = report.refusal.as_deref().is_some_and(|line| {
-            line.contains("the bound passed before the first test could be launched; 0 test runs started")
-                && line.contains(bound)
-        });
+        let waited = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+        let bound_refusal = report.refusal.is_none()
+            && report.findings.iter().any(|finding| finding == &waited)
+            && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
+            && in_order(&report.text(), &[&waited, "0 test runs started, and neither", "tool fault: no-progress"])
+            && report.text().matches(&waited).count() == 1
+            && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"));
         if !ended || !report.ran.is_empty() || report.wide.is_some()
             || (expected == 4 && (!bound_fault || !bound_refusal)) {
             failures.push(format!("{expected:?}: {result:?} {}", report.text()));
@@ -80,28 +94,55 @@ fn stops_do_not_start_a_wide_proof() {
 }
 
 #[test]
+fn change_bound_after_git_names_only_changed_zone_roots() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((Reach("a/src.py"), NotReady(NotReady::StoppedAtBound)));
+    let (report, proved, result) = repo.prove_carried("zut", None, false, false);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
+    assert!(repo.git_reads.lock().unwrap().contains(&"file_states_at"));
+    assert!(repo.listed.lock().unwrap().is_empty());
+    assert_eq!(proved.launched, 0);
+    let refusal = report.refusal.as_deref().unwrap_or("");
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."]);
+    assert!(in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
+    assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());
+}
+
+#[test]
 fn placement_stop_keeps_the_walk_report() {
     let stop = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
     let mut failures = Vec::new();
-    for (file, fault, error, exit, refusal, stopped) in [
-        ("a/src.py", true, Other(stop.into()), 4, Some("py:b: b listing"), true),
-        ("a/src.py", false, Other(stop.into()), 5, None, true),
-    ] {
+    for (name, fault, exit) in [("listing fault before signal", true, 4), ("no fault", false, 5)] {
         let mut repo = Repo::new();
-        repo.edit(file, "2");
+        repo.edit("a/src.py", "2");
         if fault {
             repo.edit("b/src.py", "2");
             repo.faulting.push("py:b".into());
         }
-        repo.placement_error = Some(error);
-        let (report, result) = repo.prove("zut", None, false, false);
-        let kept = match refusal {
-            Some(token) => report.refusal.as_deref().is_some_and(|line| line.contains(token)),
-            None => report.refusal.is_none(),
+        repo.placement_error = Some(Other(stop.into()));
+        let (report, proved, result) = repo.prove_carried("zut", None, false, false);
+        let text = report.text();
+        let json = report.json();
+        let told = "Jin was told to stop; 1 run ended.";
+        let ending = if fault {
+            report.faults.iter().any(|item| item.reason == "listing-timeout")
+                && report.refusal.as_deref().is_some_and(|line| line.contains("py:b: b listing"))
+                && text.find(told).zip(text.rfind("\ntool fault: listing-timeout")).is_some_and(|(told, fault)| told < fault)
+                && text.lines().last().is_some_and(|line| line.starts_with("tool fault: listing-timeout"))
+        } else {
+            report.refusal.is_none() && text.lines().last().is_some_and(|line| {
+                line.starts_with(told) && json.contains(&format!("\"work_stopped\":\"{line}\""))
+            })
         };
-        if result.is_err() || report.exit != exit || report.wide.is_some() || !kept
-            || report.findings.iter().any(|line| line == stop) != stopped {
-            failures.push(format!("{file} fault={fault}: expected exit {exit}, got {}; wide {:?}; {result:?} {}", report.exit, report.wide, report.text()));
+        if result.is_err() || proved.launched != 0 || report.exit != exit || report.wide.is_some()
+            || !json.contains("\"stop_line\":null") || !report.findings.iter().any(|line| line == stop)
+            || text.matches("Jin was told to stop; ").count() != 1 || !text.contains(told) || !ending {
+            failures.push(format!("{name}: expected exit {exit}; {result:?}; {text}"));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -109,7 +150,6 @@ fn placement_stop_keeps_the_walk_report() {
 
 #[test]
 fn placement_bound_keeps_the_attempt_fault() {
-    let bound = "ccting placement was stopped at the bound --within gave this invocation";
     let mut failures = Vec::new();
     for fault in [true, false] {
         let mut repo = Repo::new();
@@ -118,13 +158,21 @@ fn placement_bound_keeps_the_attempt_fault() {
             repo.edit("b/src.py", "2");
             repo.faulting.push("py:b".into());
         }
-        repo.placement_error = Some(Other(bound.into()));
+        let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
+        cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
+        cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None).unwrap();
+        repo.placement_error = Some(NotReady(NotReady::StoppedAtBound));
         let (report, proved, result) = repo.prove_carried("zut", None, false, false);
         let kept = report.faults.iter().any(|item| item.reason == "listing-timeout");
         let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
-        let ended = result.is_ok() && proved.launched == 0;
-        let refusal = report.refusal.as_deref().is_some_and(|line| {
-            line.contains("the bound passed before the first test could be launched; 0 test runs started")
+        let ended = result.is_ok() && proved.launched == 0 && proved.listings_saved == 0;
+        let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+        let refusal = report.refusal.as_deref().is_some_and(|text| {
+            text.lines().eq([wait.as_str(), "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."])
+                && in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
+                && report.text().matches(&wait).count() == 1
+                && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
+                && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"))
         });
         if !ended || report.exit != 4 || report.wide.is_some() || !report.ran.is_empty()
             || kept != fault || !no_progress || report.faults.len() != if fault { 2 } else { 1 } || !refusal {
@@ -132,6 +180,168 @@ fn placement_bound_keeps_the_attempt_fault() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+macro_rules! placement_cut_case {
+    ($name:ident, $error:expr, $check:expr) => {
+        #[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.edit("a/src.py", "2");
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None).unwrap();
+            repo.placement_errors.insert("pytest".into(), NotReady(NotReady::StoppedAtBound));
+            repo.placement_errors.insert("cargo".into(), $error);
+            let (report, proved, result) = repo.prove_carried("zut", None, false, false);
+            assert!(result.is_ok(), "{result:?} {}", report.text());
+            assert_eq!(proved.launched, 0, "{}", report.text());
+            assert_eq!(report.exit, 4, "{}", report.text());
+            assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
+            assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
+            assert!(report.refusal.as_deref().is_some_and(|line| line.contains("tests left: py:a/test_one.py::test_one")), "{}", report.text());
+            ($check)(&report);
+        }
+    };
+}
+
+placement_cut_case!(bound_then_ting_not_ready_names_both, NotReady(NotReady::NoIndex), |report: &cjin_report::Report| {
+    assert!(report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line == "Ting not ready, nothing run: Ting has no index of this folder: run ccting init"), "{}", report.text());
+});
+
+placement_cut_case!(bound_then_git_fault_names_cause_first, Other("gone\ntool fault: git; slower path: retry".into()), |report: &cjin_report::Report| {
+    let text = report.text();
+    assert!(report.faults.iter().any(|fault| fault.reason == "git"), "{text}");
+    assert!(text.find("gone").zip(text.find("tool fault:")).is_some_and(|(cause, fault)| cause < fault), "{text}");
+});
+
+placement_cut_case!(bound_then_told_keeps_the_bound_first, Other("ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()), |report: &cjin_report::Report| {
+    let text = report.text();
+    let wait = text.find("refused: the --within bound passed while Jin waited for Ting to be ready for ").unwrap();
+    let bound = text.find("\nthe bound passed").unwrap();
+    let told = text.find("because Jin was told to stop").unwrap();
+    let fault = text.find("tool fault: no-progress").unwrap();
+    assert!(wait < bound && bound < told && told < fault, "{text}");
+    assert!(report.stop_line.is_none(), "{text}");
+});
+
+#[test]
+fn placement_bound_with_no_work_left_then_told_names_the_stop() {
+    let mut repo = Repo::new();
+    let placed = "py:a/test_one.py::test_one";
+    let widened = "py:a/test_three.py::test_three";
+    let raw_told = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
+    repo.cargo_roots.clear();
+    repo.outcomes.retain(|test, _| test == placed || test == widened);
+    repo.inline.insert(widened.into(), "a/".into());
+    repo.edit("a/src.py", "2");
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
+    for test in [placed, widened] {
+        cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+            test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+            outcome: "pass", output: "", caller: "prove", group: None,
+        }).unwrap();
+    }
+    repo.placement_errors.insert("pytest".into(), NotReady(NotReady::StoppedAtBound));
+    repo.placement_errors.insert("cargo".into(), Other(raw_told.into()));
+    let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
+    let text = report.text();
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert_eq!(proved.listings_saved, 1, "{text}");
+    assert_eq!(proved.launched, 0, "{text}");
+    assert!(report.pending.is_empty(), "{text}");
+    assert!(!text.lines().any(|line| line.starts_with("the bound passed") || line.starts_with("refused: the bound passed")), "{text}");
+    assert_eq!(text.matches("Jin was told to stop; ").count(), 1, "{text}");
+    assert!(text.contains("Jin was told to stop; 1 run ended."), "{text}");
+    assert!(report.findings.iter().any(|line| line == raw_told), "{text}");
+    assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
+    assert!(report.refusal.is_none(), "{text}");
+    let json = report.json();
+    assert!(json.contains("\"stop_line\":null"), "{json}");
+    assert!(text.lines().last().is_some_and(|line| {
+        line.starts_with("Jin was told to stop; 1 run ended.")
+            && json.contains(&format!("\"work_stopped\":\"{line}\""))
+    }), "{text}\n{json}");
+    assert_eq!(report.exit, 5, "{text}");
+}
+
+macro_rules! placement_bound_cached_then_told {
+    ($($name:ident: $outcome:expr, $fault:expr, $exit:expr),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            let placed = "py:a/test_one.py::test_one";
+            let raw_told = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
+            repo.edit("a/src.py", "2");
+            if $fault {
+                repo.edit("b/src.py", "2");
+                repo.faulting.push("py:b".into());
+            }
+            let rows = [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")];
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached", &rows, &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
+            cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None).unwrap();
+            cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
+                test: placed, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+                outcome: $outcome, output: "", caller: "prove", group: None,
+            }).unwrap();
+            repo.placement_errors.insert("pytest".into(), NotReady(NotReady::StoppedAtBound));
+            repo.placement_errors.insert("cargo".into(), Other(raw_told.into()));
+            let (report, proved, result) = repo.prove_carried("zut", None, false, false);
+            let text = report.text();
+            let json = report.json();
+            let told = "Jin was told to stop; 1 run ended.";
+            assert!(result.is_ok(), "{result:?}: {text}");
+            assert_eq!(proved.listings_saved, 0, "{text}");
+            assert_eq!(proved.launched, 0, "{text}");
+            assert!(report.answered.iter().any(|(case, answer)| case.id == placed && answer.outcome == $outcome), "{text}");
+            assert!(report.pending.is_empty(), "{text}");
+            assert!(!text.lines().any(|line| line.starts_with("the bound passed") || line.starts_with("refused: the bound passed")), "{text}");
+            assert_eq!(report.exit, $exit, "{text}");
+            assert_eq!(text.matches("Jin was told to stop; ").count(), 1, "{text}");
+            assert!(text.contains(told), "{text}");
+            if $fault {
+                assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{text}");
+                assert!(text.find(told).zip(text.rfind("\ntool fault: listing-timeout")).is_some_and(|(told, fault)| told < fault), "{text}");
+                assert!(text.lines().last().is_some_and(|line| line.starts_with("tool fault: listing-timeout")), "{text}");
+            } else if $outcome == "fail" {
+                assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
+                assert!(report.stop_line.is_some(), "{text}");
+                let line = report.stop_line.as_deref().unwrap();
+                assert!(line.contains("answered fail") && line.contains(placed), "{text}");
+                assert!(text.find(told).zip(text.rfind(line)).is_some_and(|(told, stop)| told < stop), "{text}");
+                assert_eq!(text.lines().last(), Some(line), "{text}");
+                assert!(json.contains(&format!("\"stop_line\":\"{line}\"")), "{json}");
+            } else {
+                assert!(report.refusal.is_none(), "{text}");
+                assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
+                assert!(report.stop_line.is_some(), "{text}");
+                let line = report.stop_line.as_deref().unwrap();
+                assert!(line.starts_with(told), "{text}");
+                assert_eq!(text.lines().last(), Some(line), "{text}");
+                assert!(json.contains(&format!("\"work_stopped\":\"{line}\"")), "{json}");
+            }
+        })+
+    };
+}
+
+placement_bound_cached_then_told! {
+    cached_pass_bound_without_work_then_told: "pass", false, 5,
+    cached_failure_bound_without_work_then_told: "fail", false, 1,
+    earlier_listing_fault_bound_without_work_then_told: "pass", true, 4,
+}
+
+#[test]
+fn plan_with_a_bound_cut_exits_0() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.placement_error = Some(NotReady(NotReady::StoppedAtBound));
+    let (report, proved, result) = repo.prove_carried("zut", None, true, false);
+    assert!(result.is_ok(), "{result:?} {}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
+    assert_eq!(proved.launched, 0, "{}", report.text());
+    assert!(report.stop_line.is_none() && report.stop_kind.is_none(), "{}", report.text());
+    assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
 }
 
 #[test]

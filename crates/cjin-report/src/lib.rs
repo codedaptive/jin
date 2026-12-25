@@ -29,6 +29,9 @@ mod answer_line;
 #[cfg(test)]
 mod answer_line_tests;
 mod first_stop;
+mod real_stop;
+#[cfg(test)]
+mod real_stop_tests;
 mod failed;
 #[cfg(test)]
 mod failed_tests;
@@ -44,11 +47,41 @@ pub use set_aside_line::set_aside_line;
 pub use not_kept::NotKept;
 pub use not_kept_reason::NotKeptReason;
 pub use ran::Ran;
+mod stop_kind;
+pub use stop_kind::StopKind;
+mod stop_kind_is_ending;
+#[cfg(test)]
+mod stop_kind_is_ending_tests;
+mod stop_kind_is_real;
+#[cfg(test)]
+mod stop_kind_is_real_tests;
 mod skipped;
+mod complete_ending;
+#[cfg(test)]
+mod complete_ending_tests;
+mod ending_line;
+#[cfg(test)]
+mod ending_line_tests;
+mod ending_starts;
+mod kept_clause;
+#[cfg(test)]
+mod kept_clause_tests;
+mod kept_line;
+#[cfg(test)]
+mod kept_line_tests;
+mod kept_lines;
+#[cfg(test)]
+mod kept_lines_tests;
+pub use ending_starts::ENDING_STARTS;
+pub use kept_clause::kept_clause;
+pub use kept_line::kept_line;
+pub use kept_lines::kept_lines;
 #[cfg(test)]
 mod json_tests;
 #[cfg(test)]
 mod text_tests;
+#[cfg(test)]
+mod tail_tests;
 pub mod finish;
 use cjin_cases::{TestCase, ToolFault};
 
@@ -74,6 +107,8 @@ pub struct Report {
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
     pub stop_line: Option<String>,
+    pub stop_kind: Option<StopKind>,
+    pub stop_kept: Option<bool>,
     pub slower_paths: Vec<SlowerPath>,
     pub wide: Option<String>,
     pub refusal: Option<String>,

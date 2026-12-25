@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_procedure::{prune_request, PruneContext, Runners};
 use cjin_cases::{JinConfig, RunnerConfig};
-use cjin_repo::{FileStates, Files, LiveSet, Repository};
+use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use cjin_store::{CallKind, CallStart, History, Holder, Observations, SavedRun};
 use std::path::{Path, PathBuf};
 use store_memory::Memory;
@@ -13,6 +13,7 @@ impl Repository for Repo {
     fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
     fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
     fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
 }
 
 struct DefaultVersions;

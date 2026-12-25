@@ -1,6 +1,6 @@
 // codechi:test zut
 use crate::tracked_files::tracked_files;
-use cjin_repo::{FileStates, Files, Repository};
+use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -16,6 +16,7 @@ impl Repository for Repo {
 
     fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
     fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
 }
 
 #[test]

@@ -1,27 +1,47 @@
 // codechi:test zut
-use crate::{ran_line_tests::row, Answer, Report};
+use crate::{ran_line_tests::row, Answer, Report, StopKind};
 
-macro_rules! cases {
-    ($($name:ident: ($answered:expr, $ran:expr, $prior:expr, $expected:expr)),+ $(,)?) => {
-        $(#[test]
-        fn $name() {
-            let mut report = Report {
-                answered: ["fail", "pass", "skipped", "disputed", "error"].map(|outcome| {
-                    (row(outcome).case, Answer { outcome: outcome.into(), result_id: "abc".into(), message: String::new() })
-                }).into(),
-                ran: ["fail", "skipped", "pass", "error", "fail"].map(row).into(),
-                stop_line: $prior.map(String::from),
-                ..Report::default()
-            };
-            report.first_stop($answered, $ran);
-            assert_eq!(report.stop_line.as_deref(), $expected);
-        })+
-    };
-}
+const TOLD: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
+const BOUND: &str = "the bound passed. cut";
 
-cases! {
-    stored_before_ran: (1, 0, None::<&str>, Some("answered disputed py:t (result abc)")),
-    first_new_run: (6, 1, None::<&str>, Some("ran error 0.12s py:t")),
-    beyond_both: (6, 6, None::<&str>, None),
-    keep_earlier_stop: (0, 0, Some("build failed"), Some("build failed")),
+#[test]
+fn the_first_failure_is_the_stop_unless_a_real_stop_holds_it() {
+    for (label, answered, ran, prior, expected, kind, findings, exit, named) in [
+        ("stored before ran", 1, 0, None, Some("answered disputed py:t (result abc)"), Some(StopKind::Failed), vec![], 5, None),
+        ("first new run", 6, 1, None, Some("ran error 0.12s py:t"), Some(StopKind::Failed), vec![], 5, None),
+        ("beyond both", 6, 6, None, None, None, vec![], 5, None),
+        ("an earlier stop keeps the line; the later failure is named by its ran row", 6, 0, Some(("build failed", StopKind::Listing)),
+            Some("build failed"), Some(StopKind::Listing), vec![], 5, Some("ran fail  0.12s py:t")),
+        ("an earlier stop keeps the line over a failed answer; the answer is named by its answered row", 0, 0,
+            Some(("build failed", StopKind::Listing)), Some("build failed"), Some(StopKind::Listing), vec![], 5,
+            Some("answered fail py:t (result abc)")),
+        ("a failure after told takes the line", 6, 1, Some((TOLD, StopKind::Told)), Some("ran error 0.12s py:t"),
+            Some(StopKind::Failed), vec![TOLD], 1, None),
+        ("a failure after bound takes the line", 1, 0, Some((BOUND, StopKind::Bound)), Some("answered disputed py:t (result abc)"),
+            Some(StopKind::Failed), vec![BOUND], 1, None),
+        ("told stays with no failure", 6, 6, Some((TOLD, StopKind::Told)), Some(TOLD), Some(StopKind::Told), vec![], 5, None),
+    ] {
+        let mut report = Report {
+            exit: 5,
+            answered: ["fail", "pass", "skipped", "disputed", "error"].map(|outcome| {
+                (row(outcome).case, Answer { outcome: outcome.into(), result_id: "abc".into(), message: String::new() })
+            }).into(),
+            ran: ["fail", "skipped", "pass", "error", "fail"].map(row).into(),
+            stop_line: prior.map(|(line, _)| line.to_owned()),
+            stop_kind: prior.map(|(_, kind)| kind),
+            ..Report::default()
+        };
+        report.first_stop(answered, ran);
+        assert_eq!(report.stop_line.as_deref(), expected, "{label}");
+        assert_eq!(report.stop_kind, kind, "{label}");
+        assert_eq!(report.findings, findings, "{label}");
+        assert_eq!(report.exit, exit, "{label}");
+        if let Some(named) = named {
+            let text = report.text();
+            let lines: Vec<&str> = text.lines().collect();
+            let at = lines.iter().position(|line| *line == named);
+            assert!(at.is_some_and(|at| at + 1 < lines.len()), "{label}: {named:?} before the last line in {lines:?}");
+            assert_eq!(lines.last().copied(), expected, "{label}");
+        }
+    }
 }

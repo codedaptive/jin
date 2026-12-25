@@ -26,12 +26,6 @@ mod refuse_fatal_tests;
 mod refuse_listing;
 #[cfg(test)]
 mod refuse_listing_tests;
-mod unlisted_at_bound;
-#[cfg(test)]
-mod unlisted_at_bound_tests;
-mod unreached_roots;
-#[cfg(test)]
-mod unreached_roots_tests;
 pub use missing_store::MissingStore;
 
 use cjin_cases::{RunnerConfig, TestCase};
@@ -88,10 +82,8 @@ pub fn discover_picked<'a>(
                     (inventory.tests, inventory.ignored)
                 }
                 None => {
-                    let unlisted = || std::iter::once(source.clone())
-                        .chain(unreached_roots::unreached_roots(configs, &found_stored)).collect();
                     let list = || select(&runner.kind).list(runner, root);
-                    let found = match fresh_listing(&mut refused, &source, unlisted, list) {
+                    let found = match fresh_listing(&mut refused, &source, list) {
                         None => break 'walk,
                         Some(Ok(found)) => found,
                         Some(Err(error)) => {
@@ -113,14 +105,13 @@ pub fn discover_picked<'a>(
 }
 
 fn fresh_listing(
-    refused: &mut Refused, source: &str, unlisted: impl FnOnce() -> Vec<String>,
-    list: impl FnOnce() -> Result<Discovery, ListingError>,
+    refused: &mut Refused, source: &str, list: impl FnOnce() -> Result<Discovery, ListingError>,
 ) -> Option<Result<Discovery, ListingError>> {
     let told = cjin_runner::stop_requested();
     if told || past_bound() {
         let stop = if told { cjin_runner::told_to_stop(&format!("{source} listing")) }
-            else { unlisted_at_bound::unlisted_at_bound(&unlisted()) };
-        refused.record_stop(source.to_owned(), stop, None);
+            else { cjin_runner::stopped_text("a listing", std::time::Duration::ZERO, true, "") };
+        refused.record_stop(source.to_owned(), stop);
         return None;
     }
     let listing = list();
@@ -129,10 +120,8 @@ fn fresh_listing(
         Err(ListingError::Fatal(message) | ListingError::Pending { message, .. }) => Some(listing_text(message)),
         Ok(_) => None,
     };
-    let bound = error.filter(|m| cjin_runner::at_bound(m));
-    let roots = bound.map_or_else(Vec::new, |_| unlisted());
-    if let Some(stop) = listing_stop::listing_stop(source, error, told, &roots) {
-        refused.record_stop(source.to_owned(), stop, if told { None } else { bound });
+    if let Some(stop) = listing_stop::listing_stop(source, error, told) {
+        refused.record_stop(source.to_owned(), stop);
         return None;
     }
     Some(listing)

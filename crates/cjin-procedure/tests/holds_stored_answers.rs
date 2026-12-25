@@ -1,13 +1,15 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_store::{Inventories, Observations, Receipts};
+use cjin_rows::{Row, WT};
+use cjin_store::{Inventories, Observations, Receipts, SavedRun};
+use cjin_ting::{NotReady, TingError};
 use stand_ins::{id, Repo};
 
 #[test]
 fn prove_holds_answers_from_stored_records() {
     let mut failures = Vec::new();
-    for name in ["receipt answers the node", "stored results answer tests", "listing answered from", "nothing answers from storage"] {
+    for name in ["receipt answers the node", "plan over a receipt", "stored results answer tests", "listing answered from", "nothing answers from storage"] {
         let outcome = std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
             if name == "stored results answer tests" {
@@ -51,6 +53,14 @@ fn prove_holds_answers_from_stored_records() {
             if name != "nothing answers from storage" {
                 repo.prove("zut", Some("a"), false, false).1.unwrap();
             }
+            if name == "plan over a receipt" {
+                let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().id();
+                let (report, result, writes) = repo.counted_prove("zut", Some("a"), true);
+                result.unwrap();
+                assert!(report.receipts.iter().any(|line| line.contains(&receipt[..12]) && line.contains(" holds")), "{name}: {}", report.text());
+                assert!(!writes.iter().any(|write| write == "hold_answered"), "{name}: {writes:?}");
+                return;
+            }
             let receipt = (name == "receipt answers the node").then(|| {
                 repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().id()
             });
@@ -75,6 +85,133 @@ fn prove_holds_answers_from_stored_records() {
             } else {
                 assert!(holds.is_empty(), "{name}: {holds:?}");
             }
+        });
+        match outcome {
+            Ok(()) => eprintln!("{name}: passed"),
+            Err(_) => {
+                eprintln!("{name}: failed");
+                failures.push(name);
+            }
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
+fn placement_cut_holds_stored_answers() {
+    let placed = id("a/test_one.py");
+    let widened = id("a/test_three.py");
+    let mut failures = Vec::new();
+    for (name, stored) in [
+        ("cut with a test left", vec![&placed]),
+        ("cut with every test answered", vec![&placed, &widened]),
+    ] {
+        let outcome = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.outcomes.retain(|test, _| *test == placed || *test == widened);
+            repo.inline.insert(widened.clone(), "a/".into());
+            repo.edit("a/src.py", "2");
+            let rows = [Row::new(WT, "a/src.py", "2")];
+            let mut expected: Vec<String> = stored.iter().map(|test| repo.store.save_run(&SavedRun {
+                test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
+                outcome: "pass", output: "", caller: "prove", group: None,
+            }).unwrap()).collect();
+            expected.sort();
+            repo.placement_error = Some(TingError::NotReady(NotReady::StoppedAtBound));
+            let (report, result, holds) = repo.prove_holds("zut", Some("a"));
+            result.unwrap();
+            assert!(report.ran.is_empty(), "{name}: {}", report.text());
+            assert_eq!(report.answered.len(), stored.len(), "{name}: {}", report.text());
+            let mut held: Vec<Vec<String>> = holds.into_iter().map(|(results, _, _)| results).filter(|results| !results.is_empty()).collect();
+            held.iter_mut().for_each(|results| results.sort());
+            assert_eq!(held, [expected], "{name}: {}", report.text());
+        });
+        match outcome {
+            Ok(()) => eprintln!("{name}: passed"),
+            Err(_) => {
+                eprintln!("{name}: failed");
+                failures.push(name);
+            }
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
+fn failed_hold_ends_store_not_ready() {
+    let placed = id("a/test_one.py");
+    let widened = id("a/test_three.py");
+    let other = id("b/test_b.py");
+    let told_line = "Jin was told to stop; 1 run ended. Run the same command again to do the work. ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
+    let fault = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
+    let mut failures = Vec::new();
+    for (name, bound, told, later_node, listing_kept, earlier) in [
+        ("before the first launch", None, false, false, false, "pass"),
+        ("before the first launch, in a later node", None, false, true, false, "pass"),
+        ("before the first launch, after a stored failure", None, false, true, false, "fail"),
+        ("at the cut", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one, py:a/test_three.py::test_three (2); 0 test runs started."), false, false, false, "pass"),
+        ("at the cut, in a later node", Some("the bound passed before the first test could be launched; tests left: py:b/test_b.py::test_b, py:a/test_three.py::test_three (2); 0 test runs started."), false, true, false, "pass"),
+        ("at the cut, then told", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one, py:a/test_three.py::test_three (2); 0 test runs started."), true, false, false, "pass"),
+        ("at the cut, nothing saved", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."), false, false, true, "pass"),
+    ] {
+        let outcome = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.outcomes.retain(|test, _| [&placed, &widened, &other].contains(&test));
+            repo.inline.insert(widened.clone(), "a/".into());
+            let save = |repo: &Repo, test: &str, source: &str, outcome: &str| repo.store.save_run(&SavedRun {
+                test, key: "stored", rows: &[Row::new(WT, source, "2")], duration_ms: 1, platform: "test",
+                outcome, output: "", caller: "prove", group: None,
+            }).unwrap();
+            repo.edit("a/src.py", "2");
+            let mut refused = save(&repo, &placed, "a/src.py", earlier);
+            if later_node {
+                repo.edit("b/src.py", "2");
+                refused = save(&repo, &other, "b/src.py", "pass");
+            }
+            repo.reads_window.hold_fails = Some((refused, "disk I/O error".into()));
+            if listing_kept {
+                repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], std::slice::from_ref(&placed), &[], None).unwrap();
+            }
+            if bound.is_some() {
+                repo.placement_errors.insert("pytest".into(), TingError::NotReady(NotReady::StoppedAtBound));
+            }
+            if told {
+                repo.placement_errors.insert("cargo".into(), TingError::Other("ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
+            }
+            let (report, result) = repo.prove("zut", (!later_node).then_some("a"), false, false);
+            let text = report.text();
+            assert!(repo.started_cases.lock().unwrap().is_empty(), "{name}: {text}");
+            assert!(report.ran.is_empty(), "{name}: {text}");
+            let answered: Vec<&String> = report.answered.iter().map(|(case, _)| &case.id).collect();
+            assert_eq!(answered, if later_node { vec![&placed] } else { vec![] }, "{name}: {text}");
+            let pending: Vec<&String> = report.pending.iter().map(|(case, _)| &case.id).collect();
+            let left = if later_node { vec![&other, &widened] } else if listing_kept { vec![&placed] } else { vec![&placed, &widened] };
+            assert_eq!(pending, left, "{name}: {text}");
+            assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(),
+                if listing_kept { vec!["store-not-ready", "no-progress"] } else { vec!["store-not-ready"] }, "{name}: {text}");
+            if earlier == "fail" {
+                assert_eq!(report.exit, 1, "{name}: {text}");
+                assert!(report.stop_line.as_deref().is_some_and(|line| line.starts_with("answered fail py:a/test_one.py::test_one")), "{name}: {text}");
+                assert_eq!(text.lines().last(), report.stop_line.as_deref(), "{name}: {text}");
+                assert!(text.lines().any(|line| line == fault), "{name}: {text}");
+            } else {
+                assert_eq!(report.exit, 4, "{name}: {text}");
+                assert!(report.stop_line.is_none(), "{name}: {text}");
+                assert_eq!(text.lines().last(), Some(fault), "{name}: {text}");
+            }
+            assert!(!text.contains("store not ready, nothing run"), "{name}: {text}");
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+            let lines: Vec<&str> = report.refusal.iter().chain(&report.findings).flat_map(|named| named.lines()).collect();
+            assert_eq!(lines.iter().position(|line| *line == wait), bound.map(|_| 0), "{name}: {text}");
+            assert_eq!(lines.iter().position(|line| line.starts_with("the bound passed")), bound.map(|_| 1), "{name}: {text}");
+            if let Some(bound) = bound {
+                assert_eq!(lines[1], bound, "{name}: {text}");
+            }
+            assert_eq!(text.matches(&wait).count(), usize::from(bound.is_some()), "{name}: {text}");
+            assert_eq!(report.findings.iter().any(|line| line == told_line), told, "{name}: {text}");
+            assert_eq!(result, Err(format!("4:store not ready, nothing run: disk I/O error\n{fault}")), "{name}: {text}");
         });
         match outcome {
             Ok(()) => eprintln!("{name}: passed"),

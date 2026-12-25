@@ -15,7 +15,9 @@ impl Report {
                 .chain(self.stop_line.iter().cloned())
                 .collect();
         }
+        let stop = self.stop_line.iter().filter(|_| self.exit == 4).cloned();
         summary
+            .chain(stop)
             .chain(self.faults.iter().skip(1).map(ToolFault::line))
             .chain(default_base)
             .chain(self.faults.first().map(ToolFault::line))

@@ -46,10 +46,5 @@ fn listing_bound_preserves_an_earlier_fault() {
     assert_eq!(refused.faulted, [("s:a".to_string(), ERROR[2..].to_string())]);
     let (source, text) = refused.stopped.unwrap();
     assert_eq!(source, "s:c");
-    assert!(!text.starts_with("4:"), "{text}");
-    assert!(text.contains("stopped at the bound"), "{text}");
-    assert!(text.contains("s:c"), "{text}");
-    assert!(text.contains("s:d"), "{text}");
-    assert!(!text.contains("s:a"), "{text}");
-    assert!(!text.contains("s:b"), "{text}");
+    assert_eq!(text, "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
 }
