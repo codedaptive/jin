@@ -263,6 +263,27 @@ fn init_stops_with_exit_1_when_cargo_cannot_list_a_root() {
 
 #[cfg(unix)]
 #[test]
+fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "Cargo.toml", "[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+    write(top, "src/lib.rs", "pub fn one() -> i32 { 1 }\n");
+    write(top, "tests/broken.rs", "#[test]\nfn does_not_build() {\n    let x: i32 = \"text\";\n}\n");
+    write(top, ".gitignore", ".ccting/\ntarget/\n");
+    commit_all(top);
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = init(top, &ting);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("mismatched types"), "{text}");
+    assert!(!text.contains("listing-incomplete") && !text.lines().any(|line| line.starts_with("tool fault:")), "{text}");
+    assert!(!top.join("jin.toml").exists(), "{text}");
+}
+
+#[cfg(unix)]
+#[test]
 fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
     let dir = tempfile::tempdir().unwrap();
     let tools = tempfile::tempdir().unwrap();
