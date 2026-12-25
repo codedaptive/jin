@@ -35,7 +35,7 @@ esac
     std::fs::write(dir.path().join("behind"), "").unwrap();
     let marker = dir.path().join("after-wait");
     let mark_after_wait = std::thread::spawn(move || {
-        std::thread::sleep((until + Duration::from_secs(1)).saturating_duration_since(Instant::now()));
+        std::thread::sleep((until + cjin_ting_cli::PAUSE / 2).saturating_duration_since(Instant::now()));
         std::fs::write(marker, "").unwrap();
     });
     let answer = ting.test_files(&BTreeSet::new());
