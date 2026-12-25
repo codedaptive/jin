@@ -185,9 +185,13 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }
     let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file);
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
-    let holders: BTreeSet<String> = unplaced.values().flatten().filter_map(|(_, holder)| holder.clone()).collect();
-    let holder_levels = super::declared_now::declared_now(&repo.top, &holders, &config.levels)?;
-    let holder_needs_line = |holder: &String| !matches!(holder_levels.get(holder), Some(Declared::Listed(_) | Declared::Unlisted(_)));
+    let holder_levels = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
+    for (holder, declaration) in &holder_levels {
+        if let Declared::Unlisted(word) = declaration {
+            eprintln!("cjin init: {}", super::unlisted_line::unlisted_line(holder, word, &config.levels));
+        }
+    }
+    let holder_needs_line = |holder: &String| needs_line(holder) && !matches!(holder_levels.get(holder), Some(Declared::Listed(_) | Declared::Unlisted(_)));
     tests.extend(declared.keys().cloned());
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
@@ -237,16 +241,17 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         let mut gaps = Vec::new();
         for file in &missing {
             if let Some(tests) = unplaced.get(file) {
-                let holders: BTreeSet<&Option<String>> = tests.iter().map(|(_, holder)| holder).collect();
-                match holders.into_iter().collect::<Vec<_>>().as_slice() {
-                    [Some(holder)] if holder_needs_line(holder) => {
+                if !super::needs_declaring::needs_declaring(file, &unplaced, &holder_needs_line) {
+                    continue;
+                }
+                match super::sole_holder::sole_holder(tests) {
+                    Some(holder) => {
                         if let Some(marker) = cjin_procedure::comment_marker(holder) {
                             let level = proposed_level(&survey, file, placed_files.contains(file), &lowest, &zone_level, &above);
                             lines.push_str(&format!("{holder}\t{marker} codechi:test {level}\n"));
                         }
                     }
-                    [Some(_)] => {}
-                    _ => gaps.push(super::unplaced_gap::unplaced_gap(file, tests)),
+                    None => gaps.push(super::unplaced_gap::unplaced_gap(file, tests)),
                 }
                 continue;
             }

@@ -24,6 +24,7 @@ mod held_open_said;
 #[cfg(test)]
 mod held_open_said_tests;
 mod help;
+mod holder_levels;
 mod init;
 mod init_added;
 mod init_ceiling;
@@ -96,6 +97,9 @@ mod shown;
 mod shown_id;
 #[cfg(test)]
 mod shown_id_tests;
+mod sole_holder;
+#[cfg(test)]
+mod sole_holder_tests;
 mod stored_output;
 #[cfg(test)]
 mod stored_output_tests;
