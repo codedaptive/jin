@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 const KEYGEN: &str = "/usr/bin/ssh-keygen";
 const HELPER_ARGS: [&str; 5] = ["--ignored", "--exact", "helper_reads_files", "--nocapture", "--test-threads=1"];
@@ -165,8 +165,12 @@ fn traced_run_sees_the_program_and_its_child() {
             expected.insert(path);
         }
 
+        let before = Instant::now();
         let result: TracedRun = run_traced(&spec(cmd, &logs), &CleanRun::default());
+        let after = Instant::now();
         assert_eq!(result.report.outcome, Outcome::Exited { code: 0 }, "marked {marked}");
+        let seen = result.report.seen.expect("traced exit was not seen");
+        assert!((before..=after).contains(&seen), "marked {marked}");
         let reads: BTreeSet<_> = result.read.into_iter().filter(|path| path.starts_with(&dir)).collect();
         assert_eq!(reads, expected, "marked {marked}");
         assert!(result.unseen.is_empty(), "marked {marked}: {:?}", result.unseen);

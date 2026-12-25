@@ -89,6 +89,32 @@ impl Drop for LeftoverGuard {
     }
 }
 
+#[test]
+fn run_logged_records_when_its_root_exit_is_seen() {
+    for (name, unix, windows, outcome) in [
+        ("success", "exit 0", "exit /b 0", Outcome::Exited { code: 0 }),
+        ("failure", "exit 7", "exit /b 7", Outcome::Exited { code: 7 }),
+        ("hung", "sleep 60", "ping -n 60 127.0.0.1 >nul", Outcome::Hung),
+        ("over limit", "sleep 60", "ping -n 60 127.0.0.1 >nul", Outcome::OverLimit),
+    ] {
+        let dir = TempDir::new();
+        let mut run_spec = spec(shell(unix, windows), &dir);
+        if name == "over limit" {
+            run_spec.limit = Some(Duration::from_secs(1));
+        }
+        let before = Instant::now();
+        let report = run_logged(&run_spec);
+        let after = Instant::now();
+        assert_eq!(report.outcome, outcome, "{name}");
+        if matches!(outcome, Outcome::Exited { .. }) {
+            let seen = report.seen.expect(name);
+            assert!((before..=after).contains(&seen), "{name}");
+        } else {
+            assert_eq!(report.seen, None, "{name}");
+        }
+    }
+}
+
 struct ChildGuard(Child);
 
 impl Drop for ChildGuard {

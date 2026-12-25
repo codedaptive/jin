@@ -1,7 +1,5 @@
 // codechi:test zut
-//! What the Swift runner reads, on plain text: a package description, XCTest's lines, Swift Testing's xUnit file; and
-//! where Ting places a listed test.
-use cjin_runner_swift::{owner_and_name, place, testing, xctest};
+use cjin_runner_swift::{owner_and_name, place_among, testing, xctest};
 use cjin_ting::Declaration;
 
 #[test]
@@ -77,25 +75,20 @@ fn the_swift_testing_xunit_file_gives_each_test_its_end_and_a_parameterised_test
 }
 
 #[test]
-fn ting_places_a_listed_test_in_the_one_file_of_its_target_that_declares_it() {
+fn a_listed_test_is_placed_in_the_one_file_of_its_target_that_declares_it() {
     let at = |path: &str, qualified: &str| Declaration { path: path.into(), qualified: qualified.into() };
-    let ting = ting_fake::Fake {
-        declarations: [
-            ("testMore".to_string(), vec![at("T/Core/PriceMore.swift", "PriceTests::testMore"), at("T/Other/X.swift", "PriceTests::testMore")]),
-            ("scales".to_string(), vec![at("T/Core/Round.swift", "scales"), at("T/Core/Round.swift", "scales")]),
-            ("up".to_string(), vec![at("T/Core/A.swift", "Rounding::up"), at("T/Core/B.swift", "Other::up")]),
-            ("twice".to_string(), vec![at("T/Core/A.swift", "twice"), at("T/Core/B.swift", "twice")]),
-        ].into(),
-        ..Default::default()
-    };
+    let more = [at("T/Core/PriceMore.swift", "PriceTests::testMore"), at("T/Other/X.swift", "PriceTests::testMore")];
+    let scales = [at("T/Core/Round.swift", "scales"), at("T/Core/Round.swift", "scales")];
+    let up = [at("T/Core/A.swift", "Rounding::up"), at("T/Core/B.swift", "Other::up")];
+    let twice = [at("T/Core/A.swift", "twice"), at("T/Core/B.swift", "twice")];
     assert_eq!(owner_and_name("Core", "Core.Outer/Rounding/up(by:)"), Some((Some("Rounding".into()), "up".into())));
-    assert_eq!(place(&ting, "Core", "Core.PriceTests/testMore", "T/Core").as_deref(), Ok("T/Core/PriceMore.swift"),
+    assert_eq!(place_among(&more, "Core", "Core.PriceTests/testMore", "T/Core").as_deref(), Ok("T/Core/PriceMore.swift"),
         "a method declared in an extension is placed in the extension's file");
-    assert_eq!(place(&ting, "Core", "Core.scales(n:)", "T/Core").as_deref(), Ok("T/Core/Round.swift"));
-    assert_eq!(place(&ting, "Core", "Core.Rounding/up()", "T/Core").as_deref(), Ok("T/Core/A.swift"));
-    let none = place(&ting, "Core", "Core.missing()", "T/Core").unwrap_err();
+    assert_eq!(place_among(&scales, "Core", "Core.scales(n:)", "T/Core").as_deref(), Ok("T/Core/Round.swift"));
+    assert_eq!(place_among(&up, "Core", "Core.Rounding/up()", "T/Core").as_deref(), Ok("T/Core/A.swift"));
+    let none = place_among(&[], "Core", "Core.missing()", "T/Core").unwrap_err();
     assert!(none.starts_with("Core.missing(): Ting places no declaration of it in T/Core") && none.contains("incomplete"), "{none}");
-    let two = place(&ting, "Core", "Core.twice()", "T/Core").unwrap_err();
+    let two = place_among(&twice, "Core", "Core.twice()", "T/Core").unwrap_err();
     assert!(two.contains("Ting places it in 2 files"), "{two}");
 }
 

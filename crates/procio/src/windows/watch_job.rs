@@ -19,7 +19,7 @@ pub(crate) fn watch_job(
     job: &Job,
     start: Instant,
     on_tick: &mut dyn FnMut(),
-) -> (Outcome, Option<Duration>) {
+) -> (Outcome, Option<Duration>, Option<Instant>) {
     let program = spec.cmd.program.to_string_lossy();
     let mut watch = HangWatch::new(spec.hang_window);
     let mut last_cpu = None;
@@ -28,12 +28,13 @@ pub(crate) fn watch_job(
     let mut copied_err = 0u64;
     let mut alive_at = Duration::ZERO;
     let ended_after_stop;
-    let (status, stopped) = loop {
+    let (status, stopped, seen) = loop {
         on_tick();
         if let Some(status) = child.try_wait().transpose() {
+            let seen = status.is_ok().then(Instant::now);
             ended_after_stop = crate::stop_requested();
             job.terminate();
-            break (status, None);
+            break (status, None, seen);
         }
         let read_from = start.elapsed();
         let tree_cpu = job.cpu();
@@ -47,7 +48,7 @@ pub(crate) fn watch_job(
         if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu, crate::stop_due()) {
             ended_after_stop = crate::stop_requested();
             job.terminate();
-            break (child.wait(), Some(cause));
+            break (child.wait(), Some(cause), None);
         }
         if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {
             let _ = writeln!(io::stderr(), "{}", alive_line(&program, elapsed, output_len));
@@ -68,5 +69,5 @@ pub(crate) fn watch_job(
     if ended_after_stop {
         crate::note_run_end();
     }
-    (outcome, job.cpu().or(last_cpu))
+    (outcome, job.cpu().or(last_cpu), seen)
 }

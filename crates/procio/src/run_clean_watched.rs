@@ -17,7 +17,7 @@ use crate::RunSpec;
 pub(crate) fn run_clean_watched(
     spec: &RunSpec,
     clean: &CleanRun,
-    watch: impl FnOnce(&RunSpec, &mut Child, Instant) -> (Outcome, Option<Duration>),
+    watch: impl FnOnce(&RunSpec, &mut Child, Instant) -> (Outcome, Option<Duration>, Option<Instant>),
 ) -> Measured<RunReport> {
     let start = Instant::now();
     let before = read_machine_cpu();
@@ -26,7 +26,8 @@ pub(crate) fn run_clean_watched(
             Ok(home) => Some(home),
             Err(error) => {
                 let reason = format!("could not make the scratch home: {error}");
-                let run = RunReport { outcome: Outcome::CouldNotStart { reason }, wall: start.elapsed(), cpu: None };
+                let run =
+                    RunReport { outcome: Outcome::CouldNotStart { reason }, wall: start.elapsed(), cpu: None, seen: None };
                 return Measured { run, other_load: None };
             }
         }
@@ -35,10 +36,10 @@ pub(crate) fn run_clean_watched(
     };
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), cfg!(windows)));
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
-    let (outcome, cpu) = match spawn_logged(&spec.cmd, &spec.log, spec.stderr_log.as_deref(), kept.as_deref(), &extra)
+    let (outcome, cpu, seen) = match spawn_logged(&spec.cmd, &spec.log, spec.stderr_log.as_deref(), kept.as_deref(), &extra)
     {
         Ok(mut child) => watch(spec, &mut child, start),
-        Err(outcome) => (outcome, None),
+        Err(outcome) => (outcome, None, None),
     };
     if let Some(home) = home {
         remove_entry(&home, true);
@@ -46,5 +47,5 @@ pub(crate) fn run_clean_watched(
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: RunReport { outcome, wall, cpu }, other_load }
+    Measured { run: RunReport { outcome, wall, cpu, seen }, other_load }
 }

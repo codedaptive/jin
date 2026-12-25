@@ -14,4 +14,7 @@ cjin-runner = { path = "../cjin-runner" }
 cjin-ting = { path = "../cjin-ting" }
 
 [dev-dependencies]
+cjin-evaluator = { path = "../cjin-evaluator" }
+cjin-tracer-procio = { path = "../cjin-tracer-procio" }
+tempfile = "3"
 ting-fake = { path = "../ting-fake" }
