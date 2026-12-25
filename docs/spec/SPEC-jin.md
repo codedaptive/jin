@@ -1603,7 +1603,10 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   ends the call as `no-progress` (exit 4), with the line that says it was told to stop named before the fault lines.
   When both end a call that exits 5, the first met is the last line and the other is named before it. A bound whose
   cut left no work (the bound line, below) ended nothing, so it does not come first here: a signal after it makes the
-  call one told to stop, exit 5, ending on its one told line, with no `no-progress` and no bound line. [answer]
+  call one told to stop, exit 5, ending on its one told line, with no `no-progress` and no bound line. The same rule
+  names what ended each test run, build, listing or git call the two cut: the bound when it passed first or at the
+  same moment, the stop only when Jin was told to stop strictly before, so no part says it was stopped by one end
+  when the other came first. [answer]
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
   not listed), before any stop or fault lines, on exit 1, 4 or 5 alike. When the cut left none, there is no such
   line, and the call ends as its finished work decides. There is one such line per message. It names the work left
@@ -1637,8 +1640,8 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 several tests has that limit for each. A test that goes past its own limit gets feedback that it is slow, whatever
 its result. One whose failure the run had reported clearly keeps that failure as its result (rule 5.10); any other
 is stored as its error. Either way the next call does not launch it again for the same code (rule 4.18). The
-feedback is printed with the result and is never part of it (rule 13.2): it comes from the limit the run was
-stopped at, and no stored row carries its text. A file run
+feedback is printed with the result and is never part of it (rule 13.2): it comes from the limit the test went
+past, whether the run was stopped there or ran on to finish, and no stored row carries its text. A file run
 of several tests whose tool lets it end itself at a test's limit or at the bound, as pytest's does, is given 5
 seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). [r52, r61, r88, answer, Bob]
 
