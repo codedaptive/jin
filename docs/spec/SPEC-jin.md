@@ -1088,15 +1088,16 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), a run was not kept because a file it read or is built from changed while it ran (rule 12.2), or a receipt was not written because the code it would cover changed before it was saved, so it no longer holds. Repeat the same command. |
 
 9.1 A stop outranks a tool fault, and both outrank exit 5. The stop here is exit 1's (a test failed, a build
-failed); being told to stop (rule 10.10) is exit 5, so a tool fault met before the signal outranks it. So does a
-save of what finished that fails after the signal: it is no run Jin ended (rule 10.10), and nothing went around it,
-since what it would have kept is lost. Every call names each tool fault it met, whatever it exits
-with. On exit 5 these are only faults it went around, since one it did not would outrank exit 5; they are named
-before the last line, which still says the work stopped before it was done (exit 5, not a stop). A call that ends in a
-stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
-or listing failed, with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a call nothing stopped
-ends on the first fault met. A root `proven` cannot list is the reason its node does not hold (rule 9.7), not a fault
-met.
+failed); being told to stop (rule 10.10), or a bound that leaves work (rule 10.3), is exit 5, so a tool fault outranks
+it only when met strictly before the work stopped: before the signal or the bound, whichever came first. One met at
+that moment or after does not. A save of what finished that fails after the signal or the bound still outranks exit
+5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Every call
+names each tool fault it met, whatever it exits with. On exit 5 these are the faults it went around and those met
+once the work had stopped; they are named before the last line, which still says the work stopped before it was
+done (exit 5, not a stop). A call that ends in a stop ends on the line of the first stop it met; the other stops it
+met (each failing test, and each root whose build or listing failed, with its own text, rule 11.6) and the faults it
+met are named before it, first met first. Only a call nothing stopped ends on the first fault met. A root `proven`
+cannot list is the reason its node does not hold (rule 9.7), not a fault met.
 
 A test the call picked that neither ran, answered from a stored result, stayed pending, was left out, nor is gone
 (rule 6.8) is a fault in Jin: the call ends as the tool fault `internal` (exit 4), naming each such test. It never
@@ -1263,6 +1264,11 @@ A node whose tests lie in a root that cannot be listed does not hold, so it is e
 lists and builds nothing (rule 11.6), so a failed build, a missing tool or a listing past its deadline is never a tool
 fault of its own. Where a kept listing says why the root cannot be listed, `proven` says so. For a partial receipt,
 `proven` names how many tests it holds, says the rest are not proven, and exits 1. [answer]
+
+`proven` never judges which runner covers a file (rule 11.9), so it asks Ting nothing (rule 7.7). It needs no such
+judgement: a node holding a changed file that no runner covers got no receipt from `prove` (rules 11.9 and 4.3), and a
+later change to any file of a zone makes its receipt stop matching (rule 4.8). So the receipt that matches is the
+answer, and `proven` never names a file as `no-runner`. [answer]
 
 9.8 `proven` writes and creates nothing: no database, no folder, no tool link, no build. It opens the store only to
 read, as rule 9.5 says. [r38, answer]
@@ -1558,6 +1564,12 @@ ended at a deadline the bound cut short, is counted as work left, as rule 10.10 
 deadline ended it decides this, never whether the bound had passed by the time Jin looked: a listing or build that
 ran its whole limit, ending before the bound's end or at the same moment, is `listing-timeout` or `build-timeout`,
 and only one whose own limit would have ended strictly after the bound's end was cut short by the bound (rule 10.6).
+A listing or build that ends on its own, with its own exit, is judged by when Jin first sees that exit, since Jin
+learns of an exit only when it looks: seen after the bound passed, it is the bound's and counts as work left, whatever
+its exit code, and the next call that reaches it finds its own result. Jin sends no stop to a process it has seen
+end. A git or Ting call that ends on its own keeps its own result, since it asks a question and saves no work: an
+exit that is git's answer (such as `merge-base --is-ancestor` saying no) or an answer Ting gave (rule 7.7) is an
+answer, and a failure of either is a fault met when Jin sees it, ranked as rule 9.1 says.
 A placement question (where a test is declared, rule 7.5) is the one Ting call the bound ends that leaves no work of
 its own: each name it left unanswered is unplaced, as a name Ting cut short is (rule 7.7), and its listing stays
 whole. Its tests are tests of their target as a whole, and they are work left only when they are selected and not
@@ -1614,8 +1626,11 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   same moment, the stop only when Jin was told to stop strictly before, so no part says it was stopped by one end
   when the other came first. [answer]
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
-  not listed), before any stop or fault lines, on exit 1, 4 or 5 alike. When the cut left none, there is no such
-  line, and the call ends as its finished work decides. There is one such line per message. It names the work left
+  not listed), before any stop or fault lines, on exit 1, 4 or 5 alike, except where it is the line that ends the
+  call: on exit 5 with the bound first, it is the last line, which says the work stopped before it was done, so the
+  faults the call went around come before it (rule 9.1), and the default-base line just before it (rule 9.3). When
+  the cut left none, there is no such line, and the call ends as its finished work decides. There is one such line
+  per message. It names the work left
   once, in at most two kinds: tests left (their names, then their count), which holds every test the bound left
   unfinished, including the tests of a run it kept from starting; and roots not listed. It counts no runs: a run is
   one file's test process (rule 10.4), and the tests left already name every test such a run holds. When no test
@@ -2378,8 +2393,25 @@ of those calls that wrote it ended, and other bytes or another mode are a change
 its first `cargo` call of the call, so it knows which calls wrote it; a write by anything else is a change, even with
 the same bytes and mode, and so is one Jin cannot tell the writer of. A call's write is one by `cargo`, `rustc` or a
 build script under it, never by a test or doc test program it runs: that is the code under test writing the file.
+The folder that holds the lock is dated the same way for that write: when its entries are those Jin recorded, but
+for the lock that Jin's own calls created or wrote, the margin does not date it and it has not changed; any other
+entry added, removed or renamed is a change.
+A doc test run is `cargo test --doc` itself, so a write during it is the run's, judged against the lock as Jin
+recorded it before that run: its bytes, mode, change stamp and file identity. Any of them different is a change, so a
+rewrite that leaves the same bytes is seen too.
 Jin tells the writer from its trace, or, for a `cargo` call it runs untraced while no code under test runs (such as
-`cargo metadata`), by time: a write dated within that call is the call's.
+`cargo metadata`), by time: a write dated within that call is the call's. No code under test means none of any Jin call
+using the same state folder, this one or another running at once (rule 12.1): a test of another call that is running
+at either end of the untraced call, or starts and ends within it, makes a write within it a change. A test whose call
+has ended, killed included, is not running. Code under test includes a listing that imports the repository's test
+code, such as `pytest --collect-only`; a listing that runs no test body, such as a Cargo test binary's `--list`, is
+not. Jin keeps each running test's mark, and a count of the tests started, in the state folder (`test-runs/`), never
+in the repository, and a call removes its own marks as its tests end. A call that runs no test (`--plan`, `proven`)
+makes no mark. In a traced window, a write that no trace names `cargo`, `rustc` or a build script for is one Jin
+cannot tell the writer of, so it is a change, and so is a write in a traced window that a test of another call was
+running in, as for an untraced call. A write by a process outside Jin that no trace sees and no mark shows, in a
+window where Jin's own call also wrote the lock, cannot be told apart from that call's write and is taken as the
+call's.
 Why: Jin waits for each of its own calls to end, so it knows when each wrote the lock, and the margin is only for a
 write whose time Jin can read from a stamp alone. [answer]
 
@@ -2651,7 +2683,9 @@ every record of inputs that no kept result still uses.
   makes them, in bounded batches.
   - A write here is a save that adds, changes or removes a stored row, or adds a hold; a save that does none of these
     is no write, and the record opens in the same transaction as the first one that does. The repository's id, which
-    a writing open records in a database that records none (rule 12.1), is no write here.
+    a writing open records in a database that records none (rule 12.1), is no write here. A save that differs from the
+    stored row only in the time Jin stamps on it changes nothing: the row stays as it was, its stamp included, and
+    the save is no write. No rule reads a time that a save repeating the same row would move.
   - The folder is the worktree's path; a detached `HEAD` or uncommitted edits count as that folder.
   - At its close a `prove` call's holds replace what earlier calls in that folder or at that commit recorded, unless a
     call that started later has closed there. Calls are ordered by start time, then process id, then record number:
@@ -2713,7 +2747,11 @@ it says nothing about the code, and a caller never treats it as a stop. [design,
 
 - **The exit and the last line.** The verb exits 4, and its last line is `tool fault: <reason>; slower path: <what to
   do instead>`. The reason is one word from the table below. The slower path is a command or a line to add, written
-  out in full. `--json` gives the two as `fault.reason` and `fault.slower_path`.
+  out in full. `--json` gives the two as `fault.reason` and `fault.slower_path`. Where Jin writes the ending on
+  standard error, this line, and no other line of the ending, starts with the program's name: `cjin: tool fault:
+  <reason>; slower path: <what to do instead>`. Every line before it, the default-base line (rule 9.3), the faults
+  named before it and the feedback lines (rule 13.2) included, is printed as its own rule quotes it, without the name.
+  A report on standard output is Jin's alone, so its last line is the tool fault's line as quoted, without the name.
 - **What comes before it.** The output names the cause as a fact, and never who should act (rule 1.4).
 - **One per call.** A call that meets more than one names each in its output and ends on the first it met. A stop
   outranks them all (rule 9.1).
