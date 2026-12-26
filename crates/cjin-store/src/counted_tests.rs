@@ -5,44 +5,71 @@ use crate::{RecordTime, Unusable};
 #[test]
 fn keeps_non_skips_in_order_and_reports_unreadable_output() {
     let row = |id: &str, outcome: &str, time| Observation { id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time) };
-    let rows = [row("skip", "skipped", 1), row("pytest", "error", 2), row("legacy", "error", 3),
-        row("real", "error", 4), row("z", "pass", 5), row("a", "fail", 6),
-        row("missing", "error", 7), row("unusable", "error", 8), row("empty", "error", 9), row("older", "error", 10)];
-    let [skip, pytest, legacy, real, z, a, missing, unusable, empty, older] = &rows;
-    let tie_z = row("tie-z", "error", 11);
-    let tie_a = row("tie-a", "error", 11);
-    let named = |ids: &[&str]| Ok(Counted::Missing(ids.iter().map(|id| (id.to_string(), "unreadable".to_string())).collect()));
-    for (seen, expected) in [
-        (vec![], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
-        (vec![skip], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
-        (vec![pytest], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
-        (vec![legacy], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
-        (vec![real], Ok(Counted::Kept { kept: vec![real], unread: vec![] })),
-        (vec![empty], Ok(Counted::Kept { kept: vec![empty], unread: vec![] })),
-        (vec![z, pytest, real, a], Ok(Counted::Kept { kept: vec![z, real, a], unread: vec![] })),
-        (vec![missing, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("missing".into(), "unreadable".into())] })),
-        (vec![z, missing, a], Ok(Counted::Kept { kept: vec![z, a], unread: vec![("missing".into(), "unreadable".into())] })),
-        (vec![older, missing, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())] })),
-        (vec![missing, older], named(&["older", "missing"])),
-        (vec![missing, older, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())] })),
-        (vec![&tie_z, &tie_a], named(&["tie-a", "tie-z"])),
-        (vec![z, missing], named(&["missing"])),
-        (vec![z, missing, skip], named(&["missing"])),
-        (vec![z, missing, pytest], named(&["missing"])),
-        (vec![older, z, skip, missing, pytest, real, a, legacy, empty], Ok(Counted::Kept { kept: vec![z, real, a, empty], unread: vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())] })),
-        (vec![older, z, pytest, a, skip, missing], named(&["older", "missing"])),
-        (vec![missing, unusable], Err(Unusable::new("deadline").to_string())),
-        (vec![unusable, z], Err(Unusable::new("deadline").to_string())),
-        (vec![unusable, missing], Err(Unusable::new("deadline").to_string())),
+    let rows = [row("skip", "skipped", 1), row("pytest", "error", 2), row("legacy", "error", 6),
+        row("real", "error", 7), row("z", "pass", 5), row("a", "fail", 9),
+        row("missing", "error", 3), row("unusable", "error", 0), row("empty", "error", 12), row("older", "error", 4),
+        row("gone-pass", "pass", 14), row("damaged-fail", "fail", 12), row("new-pass", "pass", 13), row("damaged-pass", "pass", 15)];
+    let [skip, pytest, legacy, real, z, a, missing, unusable, empty, older, gone_pass, damaged_fail, new_pass, damaged_pass] = &rows;
+    let late_skip = row("late-skip", "skipped", 10);
+    let late_pytest = row("pytest", "error", 6);
+    let later_pytest = row("pytest", "error", 11);
+    let late_missing = row("missing", "error", 8);
+    let early_older = row("older", "error", 2);
+    let newest_missing = row("missing", "error", 11);
+    let late_unusable = row("unusable", "error", 11);
+    let mixed_skip = row("skip", "skipped", 6);
+    let mixed_missing = row("missing", "error", 7);
+    let mixed_pytest = row("pytest", "error", 8);
+    let mixed_real = row("real", "error", 9);
+    let mixed_a = row("a", "fail", 10);
+    let mixed_legacy = row("legacy", "error", 11);
+    let tie_z = row("tie-z", "error", 14);
+    let tie_a = row("tie-a", "error", 14);
+    for (case, seen, expected) in [
+        ("empty", vec![], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
+        ("gone pass", vec![gone_pass], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
+        ("damaged fail", vec![damaged_fail], Ok(Counted::Missing(vec![("damaged-fail".into(), "unreadable".into())]))),
+        ("damaged pass", vec![damaged_pass], Ok(Counted::Missing(vec![("damaged-pass".into(), "unreadable".into())]))),
+        ("gone error", vec![empty], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
+        ("skip", vec![skip], Ok(Counted::Skipped(skip))),
+        ("pytest skip", vec![pytest], Ok(Counted::Skipped(pytest))),
+        ("legacy skip", vec![legacy], Ok(Counted::Skipped(legacy))),
+        ("newer plain skip", vec![legacy, &late_skip], Ok(Counted::Skipped(&late_skip))),
+        ("newer legacy skip", vec![skip, legacy], Ok(Counted::Skipped(legacy))),
+        ("newer pytest skip", vec![skip, pytest], Ok(Counted::Skipped(pytest))),
+        ("pass between skips", vec![skip, z, legacy], Ok(Counted::Skipped(legacy))),
+        ("gone pass after skip", vec![skip, gone_pass], Ok(Counted::Skipped(skip))),
+        ("error", vec![real], Ok(Counted::Kept { kept: vec![real], unread: vec![] })),
+        ("pass then skip", vec![z, &late_skip], Ok(Counted::Skipped(&late_skip))),
+        ("fail then skip", vec![a, &late_skip], Ok(Counted::Kept { kept: vec![a], unread: vec![] })),
+        ("error then skip", vec![real, &late_skip], Ok(Counted::Kept { kept: vec![real], unread: vec![] })),
+        ("pass skip pass", vec![z, &late_skip, new_pass], Ok(Counted::Kept { kept: vec![new_pass], unread: vec![] })),
+        ("pass fail skip", vec![z, a, &late_skip], Ok(Counted::Kept { kept: vec![a], unread: vec![] })),
+        ("pytest skip then pass", vec![pytest, z], Ok(Counted::Kept { kept: vec![z], unread: vec![] })),
+        ("mixed skips", vec![z, &late_pytest, real, a], Ok(Counted::Kept { kept: vec![real, a], unread: vec![] })),
+        ("older unread", vec![missing, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("missing".into(), "unreadable".into())] })),
+        ("unread between results", vec![z, &late_missing, a], Ok(Counted::Kept { kept: vec![z, a], unread: vec![("missing".into(), "unreadable".into())] })),
+        ("unread sorted by time", vec![&early_older, missing, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("missing".into(), "unreadable".into()), ("older".into(), "unreadable".into())] })),
+        ("all unread", vec![missing, older], Ok(Counted::Missing(vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())]))),
+        ("unread before pass", vec![missing, older, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())] })),
+        ("unread ties by id", vec![&tie_z, &tie_a], Ok(Counted::Missing(vec![("tie-a".into(), "unreadable".into()), ("tie-z".into(), "unreadable".into())]))),
+        ("newer unread", vec![z, &late_missing], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("newer unread and skip", vec![z, &late_missing, &late_skip], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("newer unread and pytest skip", vec![z, &late_missing, &later_pytest], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("mixed unread and skips", vec![older, z, &mixed_skip, &mixed_missing, &mixed_pytest, &mixed_real, &mixed_a, &mixed_legacy, empty], Ok(Counted::Kept { kept: vec![&mixed_real, &mixed_a], unread: vec![("missing".into(), "unreadable".into()), ("older".into(), "unreadable".into())] })),
+        ("newest unread after skips", vec![older, z, &late_pytest, a, &late_skip, &newest_missing], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into()), ("older".into(), "unreadable".into())]))),
+        ("newest unusable", vec![missing, &late_unusable], Err(Unusable::new("deadline").to_string())),
+        ("older unusable with pass", vec![unusable, z], Err(Unusable::new("deadline").to_string())),
+        ("older unusable with unread", vec![unusable, missing], Err(Unusable::new("deadline").to_string())),
     ] {
         let result = counted(seen.iter().copied(), |id| match id {
             "pytest" => Ok(Some("1 skipped in 1s".into())),
             "legacy" => Ok(Some("the test was skipped when run".into())),
-            "real" => Ok(Some("assertion failed".into())),
-            "empty" => Ok(None),
+            "real" | "z" | "a" | "new-pass" | "skip" | "late-skip" => Ok(Some("assertion failed".into())),
+            "empty" | "gone-pass" => Ok(None),
             "unusable" => Err(Unusable::new("deadline").to_string()),
             _ => Err("unreadable".to_string()),
         });
-        assert_eq!(result, expected, "{seen:?}");
+        assert_eq!(result, expected, "{case}: {seen:?}");
     }
 }

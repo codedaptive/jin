@@ -17,17 +17,19 @@ impl GroupStatus {
         let mut unreadable = false;
         let mut counts_for_retention = false;
         for (r, older) in rows {
+            if r.forgotten {
+                continue;
+            }
             match r.outcome.as_str() {
                 SKIPPED => continue,
-                "pass" => pass |= !r.forgotten,
-                _ if r.forgotten && *older => continue,
+                "pass" => pass = true,
                 _ => match output(&r.id)? {
-                    Err(_) => unreadable |= !r.forgotten,
+                    Err(_) => unreadable = true,
                     Ok(text) => {
                         if classify_outcome(r.outcome.clone(), || Ok::<_, E>(text))? == StoredOutcome::Skip {
                             continue;
                         }
-                        other |= !r.forgotten;
+                        other = true;
                     }
                 },
             }

@@ -45,7 +45,7 @@ impl Database {
                 .collect::<Result<Vec<_>, _>>()
         }, |store, records, replaced| {
             forget(store)?;
-            let versions = super::version_set::version_set(store, runner, root, tools)?;
+            let versions = if runner.is_empty() { 0 } else { super::version_set::version_set(store, runner, root, tools)? };
             for record in records {
                 record.write(store, &identity, versions, self.7.as_deref())?;
             }

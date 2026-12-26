@@ -131,8 +131,8 @@ fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
 #[test]
 fn damaged_output_is_missing_without_marking_the_store() {
     for (damage, reason) in [
-        ("DELETE FROM outputs WHERE id=?1", "output_for: the observation has no output row"),
-        ("UPDATE outputs SET text=X'00ff' WHERE id=?1", "output_for: the stored output is not text"),
+        ("DELETE FROM outputs WHERE id=?1", "its output cannot be read"),
+        ("UPDATE outputs SET text=X'00ff' WHERE id=?1", "its output cannot be decoded"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
@@ -160,6 +160,21 @@ fn damaged_output_is_missing_without_marking_the_store() {
         );
         assert_eq!(db.output_for(&unrelated_id), Ok(Some("unrelated failure".into())), "{damage}");
         assert_eq!(db.output_for("unknown"), Ok(None), "{damage}");
+    }
+}
+
+#[test]
+fn observation_of_reports_damaged_pass_output() {
+    for (damage, reason) in [
+        ("DELETE FROM outputs WHERE id=?1", "its output cannot be read"),
+        ("UPDATE outputs SET text=X'00ff' WHERE id=?1", "its output cannot be decoded"),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
+        let id = db.save_run(&run("k", "pass", &[])).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        assert_eq!(sql.execute(damage, [&id]).unwrap(), 1, "{damage}");
+        assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Damaged(reason.into()), "{damage}");
     }
 }
 

@@ -7,6 +7,7 @@ pub enum Counted<'a> {
         unread: Vec<(String, String)>,
     },
     Missing(Vec<(String, String)>),
+    Skipped(&'a Observation),
 }
 
 pub fn counted<'a, E: std::fmt::Display>(
@@ -15,20 +16,34 @@ pub fn counted<'a, E: std::fmt::Display>(
 ) -> Result<Counted<'a>, E> {
     let mut kept = Vec::new();
     let mut unread = Vec::new();
+    let mut newest_skip = None;
     let mut pending: Vec<_> = seen.into_iter().collect();
     while let Some(observation) = pending.pop() {
-        match classify_outcome(observation.outcome.clone(), || output(&observation.id)) {
-            Ok(StoredOutcome::Skip) => continue,
-            Ok(_) if unread.is_empty() || !kept.is_empty() => kept.push(observation),
-            Ok(_) => continue,
+        let text = match output(&observation.id) {
+            Ok(Some(text)) => text,
+            Ok(None) => continue,
             Err(e) if crate::Unusable::of(&e.to_string()).is_some() => return Err(e),
-            Err(e) => unread.push((observation, e.to_string())),
+            Err(e) => {
+                unread.push((observation, e.to_string()));
+                continue;
+            }
+        };
+        match classify_outcome(observation.outcome.clone(), || Ok::<_, E>([text]))? {
+            StoredOutcome::Skip => {
+                newest_skip.get_or_insert(observation);
+            }
+            _ if newest_skip.is_some() && observation.outcome == "pass" => continue,
+            _ if unread.is_empty() || !kept.is_empty() => kept.push(observation),
+            _ => continue,
         }
     }
     unread.sort_by(|(a, _), (b, _)| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
     let unread: Vec<_> = unread.into_iter().map(|(observation, reason)| (observation.id.clone(), reason)).collect();
     if kept.is_empty() && !unread.is_empty() {
         return Ok(Counted::Missing(unread));
+    }
+    if let Some(skip) = newest_skip.filter(|_| kept.is_empty()) {
+        return Ok(Counted::Skipped(skip));
     }
     kept.reverse();
     Ok(Counted::Kept { kept, unread })

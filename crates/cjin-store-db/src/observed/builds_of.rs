@@ -1,3 +1,4 @@
+use super::set_build::set_build;
 use crate::inputs::{among_ints, CHUNK};
 use ccsrv_db::persistence_kit::{RowStore, StorageRow, TypedValue};
 use ccsrv_db::{Db, DbError};
@@ -28,7 +29,7 @@ fn build(row: &StorageRow) -> Result<Option<String>, String> {
     };
     let tools = serde_json::from_str::<Vec<(String, String)>>(tools)
         .map_err(|_| "unreadable tools")?;
-    Ok(cjin_store::set_build(runner, &tools))
+    Ok(set_build(runner, &tools))
 }
 
 #[cfg(test)]

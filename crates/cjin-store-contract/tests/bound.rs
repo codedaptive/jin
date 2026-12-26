@@ -584,7 +584,7 @@ fn learned_versions_remove_older_results_only_from_their_root() {
 }
 
 #[test]
-fn a_result_made_by_another_jin_build_is_not_aged_out_by_retention() {
+fn runnerless_result_without_a_build_survives_prune_with_a_cjin_version() {
     both(|db| {
         let id = db.save_runs_made_with(
             &[run("k1", "pass", &[])], "", ".", &[("cjin".into(), "cjin 0.0.0 (0123456789ab)".into())],
@@ -593,7 +593,7 @@ fn a_result_made_by_another_jin_build_is_not_aged_out_by_retention() {
             versions: vec![(("".into(), ".".into()), vec![("cjin".into(), "cjin 2.0.15 (exe-0123456789abcdef01234567)".into())])],
             ..prune()
         }).unwrap();
-        assert!(db.output_for(&id).unwrap().is_some());
+        assert_eq!(db.observation_of(&id).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
     });
 }
 

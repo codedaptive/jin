@@ -8,19 +8,15 @@ pub(super) fn observation_of(store: &dyn RowStore, id: &str) -> Result<Option<St
     let which = eq("observations", "id", id);
     let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
     let Some(row) = rows.first().filter(|row| !cleared(row)) else { return Ok(None) };
-    enum OutputError {
-        Database(DbError),
-        Damaged(String),
-    }
     let outcome = match row.get("outcome") {
-        Some(TypedValue::Text(value)) => match classify_outcome(value.clone(), || {
-            output_of(store, id).map_err(OutputError::Database)?.map_err(OutputError::Damaged)
-        }) {
-            Ok(outcome) => outcome,
-            Err(OutputError::Damaged(message)) => StoredOutcome::Damaged(message),
-            Err(OutputError::Database(error)) => return Err(error),
+        Some(TypedValue::Text(value)) => match output_of(store, id)? {
+            Ok(output) => {
+                let Ok(outcome) = classify_outcome(value.clone(), || Ok::<_, std::convert::Infallible>(output));
+                outcome
+            }
+            Err(reason) => StoredOutcome::Damaged(reason),
         },
-        _ => StoredOutcome::Damaged("observation_of: the stored outcome is not text".into()),
+        _ => StoredOutcome::Damaged("its outcome cannot be read".into()),
     };
     Ok(Some(StoredObservation {
         id: text_of(row, "id"),

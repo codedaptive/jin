@@ -93,7 +93,7 @@ fn forget_test_leaves_older_unreadable_output() {
     assert_eq!(rows[1].id, newer_id, "newest record");
     assert_eq!(counted(rows.iter(), |id| db.output_for(id)), Ok(Counted::Kept {
         kept: vec![&rows[1]],
-        unread: vec![(older_id.clone(), "output_for: the observation has no output row".into())],
+        unread: vec![(older_id.clone(), "its output cannot be read".into())],
     }), "older unreadable output");
     db.forget_test("a", &["k".into()], None).unwrap();
     let after = db.observations_of(&["a".into()]).unwrap();

@@ -1,10 +1,10 @@
-use super::observed::cleared;
+use super::observed::{cleared, stored_result};
 use super::output_of::output_of;
 use super::predicates::{all_eq, eq};
 use super::standing::standing;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{text_of, Db, DbError};
-use cjin_store::{classify_outcome, Receipt, StoredOutcome, REFUSED_RECEIPT};
+use cjin_store::{classify_outcome, flag_unknown, Receipt, StoredOutcome, REFUSED_RECEIPT};
 
 pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option<String>, DbError> {
     for held in &receipt.tests {
@@ -12,7 +12,7 @@ pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option
         let Some(result) = found.first() else { continue };
         let same = all_eq("observations", &[("test", &held.test), ("key", &text_of(result, "key"))]);
         let beside = store.query("observations", Some(&same), &[], None, None).map_err(Db::kit)?;
-        for o in beside.iter().filter(|o| !cleared(o)) {
+        for o in beside.iter().filter(|o| !cleared(o) && !flag_unknown(&stored_result(o, None, None))) {
             let outcome = text_of(o, "outcome");
             if outcome == "pass" {
                 continue;

@@ -52,6 +52,36 @@ fn prune_all_ranks_uncleared_results() {
 }
 
 #[test]
+fn prune_all_cleared_error_does_not_promote_skip_code() {
+    let dir = tempfile::tempdir().unwrap();
+    let memory = Memory::default();
+    let database = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (name, store, connection) in [
+        ("memory", &memory as &dyn Store, None),
+        ("database", &database as &dyn Store, Some(&sql)),
+    ] {
+        let mut ids = Vec::new();
+        for (position, (key, outcome)) in [("a", "pass"), ("b", "pass"), ("c", "pass"), ("d", "skipped"), ("d", "error")].into_iter().enumerate() {
+            let id = store.save_run(&run(key, outcome, &[])).unwrap();
+            if let Some(connection) = connection {
+                let time = i64::try_from(position + 1).unwrap();
+                assert_eq!(connection.execute("UPDATE observations SET time=?2 WHERE id=?1", (&id, time)).unwrap(), 1);
+                assert_eq!(connection.execute("UPDATE registrations SET time=?2 WHERE test='a' AND key=?1", (key, time)).unwrap(), 1);
+            }
+            ids.push(id);
+        }
+        store.save_runs_replacing(&[], "", "", &[], &[("a".into(), vec!["d".into()])], &[ids[3].clone()]).unwrap();
+        assert!(store.observation_of(&ids[3]).unwrap().is_some(), "{name}: skip");
+        assert!(store.observation_of(&ids[4]).unwrap().is_none(), "{name}: cleared error");
+        store.prune_all(&prune()).unwrap();
+        for id in &ids[1..3] {
+            assert!(store.observation_of(id).unwrap().is_some(), "{name}: result {id}");
+        }
+    }
+}
+
+#[test]
 fn prune_all_keeps_newest_error_without_registration() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();

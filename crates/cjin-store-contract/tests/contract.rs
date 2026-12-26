@@ -32,8 +32,9 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
             "unknown word" => db.save_run(&run("k3", "bogus", &[])).unwrap(),
             "tools not json" | "dangling set" => {
                 let id = db.save_runs_made_with(
-                    &[run("k3", "pass", &[])], "", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
+                    &[run("k3", "pass", &[])], "cargo", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
                 ).unwrap().pop().unwrap();
+                assert_eq!(sql.execute("UPDATE version_sets SET runner='' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
                 let damage = if case == "tools not json" {
                     "UPDATE version_sets SET tools='not json' WHERE runner=''"
                 } else {
@@ -126,8 +127,9 @@ fn unsettled_among_offers_a_test_with_a_record_it_cannot_read() {
             }
             "bad set" | "readable pass, good set" => {
                 db.save_runs_made_with(
-                    &[run("k1", "pass", &[])], "", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
+                    &[run("k1", "pass", &[])], "cargo", "", &[("cjin".into(), "cjin 2.0.15 (0123456789ab)".into())],
                 ).unwrap();
+                assert_eq!(sql.execute("UPDATE version_sets SET runner='' WHERE runner='cargo'", []).unwrap(), 1, "{case}");
                 if case == "bad set" {
                     assert_eq!(sql.execute("UPDATE version_sets SET tools='not json' WHERE runner=''", []).unwrap(), 1, "{case}");
                 }

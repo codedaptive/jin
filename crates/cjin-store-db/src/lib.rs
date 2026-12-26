@@ -6,6 +6,8 @@ mod call_fresh;
 mod call_state;
 mod call_written;
 mod counting_store;
+mod damaged_calls;
+mod readable_call;
 mod close_call_record;
 mod hold_items;
 mod hold_row;
