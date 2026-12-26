@@ -1,4 +1,4 @@
-use crate::PathKind;
+use crate::{PathKind, PathShape};
 use std::{
     fs::{File, Metadata},
     path::Path,
@@ -24,13 +24,11 @@ fn kind_after_failed_open(path: &Path) -> PathKind {
 }
 
 fn require_regular(meta: &Metadata) -> Result<(), PathKind> {
-    if meta.is_dir() {
-        return Err(PathKind::Directory);
+    match PathShape::from(meta) {
+        PathShape::Directory => Err(PathKind::Directory),
+        PathShape::Special => Err(PathKind::Special),
+        PathShape::Regular | PathShape::Absent | PathShape::Unreadable => Ok(()),
     }
-    if !meta.is_file() {
-        return Err(PathKind::Special);
-    }
-    Ok(())
 }
 
 #[cfg(unix)]

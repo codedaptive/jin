@@ -1,7 +1,7 @@
 // codechi:test rit
 #![cfg(unix)]
 
-use read_regular::{look, read_regular, PathKind, PathRead};
+use read_regular::{look, read_regular, shape, PathKind, PathRead, PathShape};
 use std::{
     ffi::CString,
     fs,
@@ -31,57 +31,33 @@ fn require_non_root() {
     assert_ne!(uid, 0, "the mode-000 rows need a non-root user: root reads a mode-000 file; run as non-root");
 }
 
-fn agree(kind: PathKind, read: &PathRead) -> bool {
-    match kind {
-        PathKind::Regular { readable: true } => matches!(read, PathRead::Bytes { .. }),
-        PathKind::Regular { readable: false } => matches!(read, PathRead::Unreadable),
-        PathKind::Directory => matches!(read, PathRead::Directory),
-        PathKind::Special => matches!(read, PathRead::Special),
-        PathKind::Absent => matches!(read, PathRead::Absent),
-        PathKind::Unreadable => matches!(read, PathRead::Unreadable),
-    }
-}
-
 #[test]
-fn read_regular_gives_unreadable_where_bytes_may_not_be_read() {
+fn shape_look_and_read_regular_agree() {
     require_non_root();
-    let dir = scratch("read_regular_unreadable");
-    let rows: Vec<_> = ["denied", "loop"].into_iter()
-        .map(|name| (name, read_regular(&dir.join(name))))
-        .collect();
-    cleanup(&dir);
-    for (name, actual) in rows {
-        assert_eq!(actual, PathRead::Unreadable, "{name}");
-    }
-}
-
-#[test]
-fn look_and_read_regular_agree() {
-    require_non_root();
-    let dir = scratch("look_read_agreement");
+    let dir = scratch("shape_look_read_agreement");
     fs::write(dir.join("file"), b"interface bytes").unwrap();
     fs::set_permissions(dir.join("file"), fs::Permissions::from_mode(0o755)).unwrap();
     fs::create_dir(dir.join("folder")).unwrap();
     let fifo = CString::new(dir.join("fifo").as_os_str().as_bytes()).unwrap();
     // SAFETY: fifo is a NUL-terminated string that outlives the call.
     let made = unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) };
-    let rows: Vec<_> = [
-        ("file", PathKind::Regular { readable: true }),
-        ("denied", PathKind::Regular { readable: false }),
-        ("fifo", PathKind::Special),
-        ("folder", PathKind::Directory),
-        ("missing", PathKind::Absent),
-        ("loop", PathKind::Unreadable),
-    ].into_iter()
-        .map(|(name, expected)| (name, expected, look(&dir.join(name)), read_regular(&dir.join(name))))
-        .collect();
+    let rows = [
+        ("file", PathShape::Regular, PathKind::Regular { readable: true }, PathRead::Bytes { bytes: b"interface bytes".to_vec(), executable: true }),
+        ("denied", PathShape::Regular, PathKind::Regular { readable: false }, PathRead::Unreadable),
+        ("fifo", PathShape::Special, PathKind::Special, PathRead::Special),
+        ("folder", PathShape::Directory, PathKind::Directory, PathRead::Directory),
+        ("missing", PathShape::Absent, PathKind::Absent, PathRead::Absent),
+        ("loop", PathShape::Unreadable, PathKind::Unreadable, PathRead::Unreadable),
+    ].map(|(name, expected_shape, expected_kind, expected_read)| {
+        (name, expected_shape, expected_kind, expected_read,
+            shape(&dir.join(name)), look(&dir.join(name)), read_regular(&dir.join(name)))
+    });
     cleanup(&dir);
     assert_eq!(made, 0, "mkfifo");
-    for (name, expected, kind, read) in rows {
-        assert_eq!(kind, expected, "{name}: look");
-        assert!(agree(kind, &read), "{name}: {kind:?} and {read:?}");
-        if name == "file" {
-            assert_eq!(read, PathRead::Bytes { bytes: b"interface bytes".to_vec(), executable: true }, "{name}");
-        }
-    }
+    let failures: Vec<_> = rows.into_iter().filter_map(|(name, expected_shape, expected_kind, expected_read, actual_shape, actual_kind, actual_read)| {
+        (actual_shape != expected_shape || actual_kind != expected_kind || actual_read != expected_read).then(|| {
+            format!("{name}: expected {expected_shape:?}, {expected_kind:?}, {expected_read:?}; got {actual_shape:?}, {actual_kind:?}, {actual_read:?}")
+        })
+    }).collect();
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
