@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::declaration_edits;
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
+use cjin_runner::RunFault;
 use std::collections::BTreeMap;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -11,13 +12,13 @@ const NEW: &str = "89abcdef0123456789abcdef0123456789abcdef";
 struct Repo;
 
 impl Repository for Repo {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> { unreachable!() }
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> { unreachable!() }
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
-    fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
-    fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
-    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn files(&self, _: &Path) -> Result<Files, RunFault> { unreachable!() }
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> { unreachable!() }
+    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, RunFault> { unreachable!() }
 
-    fn blobs(&self, _: &Path, _: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    fn blobs(&self, _: &Path, _: &[String]) -> Result<BTreeMap<String, Vec<u8>>, RunFault> {
         Ok(BTreeMap::from([
             (OLD.into(), b"fn x() {}\n".to_vec()),
             (NEW.into(), b"// codechi:test zut\nfn x() {}\n".to_vec()),

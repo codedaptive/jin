@@ -2,6 +2,7 @@
 use super::current_declared;
 use crate::Declared;
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
+use cjin_runner::RunFault;
 use std::collections::BTreeMap;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -11,13 +12,13 @@ const SOCKET_BLOB: &str = "0123456789abcdef0123456789abcdef01234567";
 struct Repo;
 
 impl Repository for Repo {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> { unreachable!() }
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> { unreachable!() }
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
-    fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
-    fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
-    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn files(&self, _: &Path) -> Result<Files, RunFault> { unreachable!() }
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> { unreachable!() }
+    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, RunFault> { unreachable!() }
 
-    fn blobs(&self, _: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    fn blobs(&self, _: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, RunFault> {
         Ok(ids.iter().filter(|id| id.as_str() == SOCKET_BLOB)
             .map(|id| (id.clone(), b"// codechi:test zit\n".to_vec())).collect())
     }
