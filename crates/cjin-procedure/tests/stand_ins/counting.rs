@@ -128,6 +128,9 @@ impl History for Counting<'_> {
     read!(pending_of(tests: &[String]) -> PendingTests);
     read!(findings() -> Vec<(String, String)>);
     read!(unclosed_calls() -> Vec<OpenCall>);
+    fn unread_calls(&self) -> Vec<Unread> {
+        self.memory.unread_calls()
+    }
     record!(save_pending(test: &str, reason: &str, inputs: &[Row]) -> ());
     record!(clear_pending(tests: &[&str]) -> ());
     record!(update_faults(completed: &[&str], faults: &Faults) -> Faults);

@@ -428,6 +428,7 @@ mod unlisted_configs;
 mod unplaced_left_out;
 #[cfg(test)]
 mod unplaced_left_out_tests;
+mod unread_lines;
 mod unread_records;
 mod unrun_ignored;
 mod unsettled_among;
@@ -473,5 +474,6 @@ pub use prune_request::prune_request;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;
+pub use unread_lines::unread_lines;
 pub use unread_records::unread_records;
 pub use world::{Runners, World};

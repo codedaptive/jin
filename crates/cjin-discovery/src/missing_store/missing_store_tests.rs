@@ -128,6 +128,12 @@ impl Inventories for FirstCommitFailure {
 
 impl History for FirstCommitFailure {
     fn read_budget_passed(&self) -> bool { false }
+    fn unread_calls(&self) -> Vec<Unread> {
+        vec![
+            Unread { kind: UnreadKind::CallRecord, name: "call 7".into(), reason: "unreadable started_ms".into() },
+            Unread { kind: UnreadKind::Hold, name: "hold 3".into(), reason: "unknown holder kind".into() },
+        ]
+    }
     unused_methods! {
         fn pending_of(&self, _tests: &[String]) -> Result<PendingTests, String>;
         fn save_pending(&self, _test: &str, _reason: &str, _inputs: &[Row]) -> Result<(), String>;
@@ -165,6 +171,22 @@ macro_rules! first_commit_rows {
 first_commit_rows! {
     first_commit_plain_error_marks_store_unusable: "disk I/O error", "disk I/O error", "store unusable for this call: disk I/O error";
     first_commit_unusable_error_marks_store_unusable: "store unusable for this call: deadline", "deadline", "store unusable for this call: deadline";
+}
+
+#[test]
+fn unread_calls() {
+    let listed = vec![
+        Unread { kind: UnreadKind::CallRecord, name: "call 7".into(), reason: "unreadable started_ms".into() },
+        Unread { kind: UnreadKind::Hold, name: "hold 3".into(), reason: "unknown holder kind".into() },
+    ];
+    for (case, latched, reason) in [("ready", false, None), ("latched", true, Some("offline"))] {
+        let inner = FirstCommitFailure("unused".into());
+        let store = MissingStore::new(&inner);
+        if latched { store.read::<()>(|_| Err(Unusable::new("offline").to_string())); }
+        assert_eq!(store.unread_calls(), listed, "{case}");
+        assert_eq!(store.unusable(), reason.is_some(), "{case}");
+        assert_eq!(store.unusable_reason().as_deref(), reason, "{case}");
+    }
 }
 
 #[test]

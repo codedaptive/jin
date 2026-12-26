@@ -257,6 +257,9 @@ impl Inventories for Refusing<'_> {
 }
 
 impl History for Refusing<'_> {
+    fn unread_calls(&self) -> Vec<Unread> {
+        self.0.unread_calls()
+    }
     fn start_call(&self, start: &CallStart) -> Result<(), String> {
         check_unusable!(self);
         self.0.start_call(start)
