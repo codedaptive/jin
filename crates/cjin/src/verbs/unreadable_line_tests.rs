@@ -1,11 +1,31 @@
 use super::unreadable_line::unreadable_line;
+use std::collections::BTreeSet;
 
 #[test]
-fn names_unreadable_file_without_a_declaration_line() {
-    for file in ["tests/a.rs", "some folder/test_b.py"] {
-        let line = unreadable_line(file);
-        assert!(line.contains(file), "{line}");
-        assert!(line.contains("unreadable"), "{line}");
-        assert!(!line.contains("codechi:test"), "{line}");
+fn names_unreadable_file_and_dependent_tests() {
+    let mut failed = Vec::new();
+    for (label, file, ids) in [
+        ("no tests", "tests/a.rs", vec![]),
+        ("one test", "tests/a.rs", vec!["cargo:tests/a.rs::x"]),
+        ("two tests", "tests/a.rs", vec!["cargo:tests/a.rs::x", "py:tests/test_b.py::test_b"]),
+        ("space in path", "some folder/test_b.py", vec!["py:tests/test_b.py::test_b"]),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let tests: BTreeSet<String> = ids.iter().map(|id| (*id).to_string()).collect();
+            let line = unreadable_line(file, &tests);
+            assert!(line.contains(file), "{label}: {line}");
+            assert!(line.contains("unreadable"), "{label}: {line}");
+            assert!(!line.contains("codechi:test"), "{label}: {line}");
+            assert!(!line.contains('\n'), "{label}: {line}");
+            let mut previous = 0;
+            for id in &tests {
+                assert_eq!(line.matches(id).count(), 1, "{label}: {line}");
+                let position = line.find(id).unwrap();
+                assert!(position >= previous, "{label}: {line}");
+                previous = position + id.len();
+            }
+        });
+        if result.is_err() { failed.push(label); }
     }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
