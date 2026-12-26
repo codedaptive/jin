@@ -1,38 +1,12 @@
-use read_regular::PathKind;
+use crate::manifest_probe::manifest_probe;
 use std::path::Path;
 
 pub fn detected_runners(top: &Path) -> Vec<String> {
-    let mut tables = Vec::new();
-    if let Some(notes) = manifest_notes(top, &["Cargo.toml"]) {
-        tables.push(format!("{notes}[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]"));
-    }
-    if let Some(notes) = manifest_notes(top, &["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"]) {
-        let root = ["tests", "test"]
-            .into_iter()
-            .find(|d| read_regular::look(&top.join(d)) == PathKind::Directory)
-            .unwrap_or(".");
-        tables.push(format!("{notes}[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"{root}\"]"));
-    }
-    if let Some(notes) = manifest_notes(top, &["Package.swift"]) {
-        tables.push(format!("{notes}[[runner]]\nname = \"swift\"\nkind = \"swift\"\nroots = [\".\"]"));
+    let (mut tables, unclaimed) = manifest_probe(top);
+    if let Some(first) = tables.first_mut() {
+        first.insert_str(0, &unclaimed);
     }
     tables
-}
-
-fn manifest_notes(top: &Path, names: &[&str]) -> Option<String> {
-    let mut present = false;
-    let mut notes = String::new();
-    for name in names {
-        match read_regular::look(&top.join(name)) {
-            PathKind::Regular { readable: true } => {}
-            PathKind::Regular { readable: false } | PathKind::Unreadable => {
-                notes.push_str(&format!("# {name} is unreadable: Jin may not read it.\n"));
-            }
-            PathKind::Directory | PathKind::Special | PathKind::Absent => continue,
-        }
-        present = true;
-    }
-    present.then_some(notes)
 }
 
 #[cfg(all(test, unix))]

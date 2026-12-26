@@ -3,6 +3,7 @@ mod check_levels;
 mod check_zones;
 mod detected;
 pub use detected::detected_runners;
+mod manifest_probe;
 mod template_for;
 pub use template_for::template_for;
 use cjin_cases::JinConfig;
