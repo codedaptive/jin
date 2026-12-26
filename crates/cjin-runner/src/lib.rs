@@ -1,7 +1,10 @@
 mod held_lock;
 pub use held_lock::HeldLock;
 mod sibling_lock;
+mod sibling_lock_drop;
 mod sibling_lock_existing;
+mod sibling_lock_path;
+mod sibling_lock_path_for;
 mod sibling_lock_take;
 pub use sibling_lock::SiblingLock;
 mod run_folder;
