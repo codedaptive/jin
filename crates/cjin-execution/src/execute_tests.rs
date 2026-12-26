@@ -407,7 +407,8 @@ fn interpreter_starts_cover_every_tracked_file() {
     let same = "/usr/bin/python (NotInjected)";
     let windows = "C:/Python/python.exe (NotInjected)";
     let other = "/opt/x/python (NotInjected)";
-    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 17] = [
+    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 18] = [
+        ("untraced python child under a traced root", true, None, &["/usr/bin/python3 (NotInjected)"], Some("/usr/bin/python3"), None, &["/usr/bin/python3 (NotInjected)"]),
         ("same-named child before the tool's own entry", false, None, &[same, "python (TracerCannotStart)"], Some("/usr/bin/python"), Some("python (TracerCannotStart)"), &[same]),
         ("same-named child of an untraced tool", false, None, &[same, same], Some("/usr/bin/python"), Some(same), &[]),
         ("same-named child elsewhere", false, None, &[same, other], Some("/opt/x/python"), Some(same), &[other]),
