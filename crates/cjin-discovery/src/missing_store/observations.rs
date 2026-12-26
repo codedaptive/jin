@@ -1,9 +1,9 @@
 use super::MissingStore;
-use cjin_store::{Observations, Observed, SavedRun, Store, StoredObservation, Unusable};
+use cjin_store::{Observations, Recorded, SavedRun, Store, StoredObservation, Unusable};
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for MissingStore<'_> {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Recorded>>, String> {
         Ok(self.read(|s| s.observations_of(tests)))
     }
 
@@ -38,8 +38,8 @@ impl Observations for MissingStore<'_> {
         self.write(String::new(), |s| s.save_run(run))
     }
 
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.write(0, |s| s.forget_passes(tests))
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
+        self.write(0, |s| s.clear_tests(tests))
     }
 
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {

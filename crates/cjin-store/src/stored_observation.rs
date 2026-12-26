@@ -7,4 +7,5 @@ pub struct StoredObservation {
     pub key: String,
     pub time: crate::RecordTime,
     pub outcome: StoredOutcome,
+    pub reason: Option<cjin_rows::Reason>,
 }

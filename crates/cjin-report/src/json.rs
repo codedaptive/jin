@@ -1,3 +1,4 @@
+use super::reason_json::reason_json;
 use super::{result_id, CheckDeadline, Report};
 use cjin_cases::bound_message;
 use super::{NotKept, NotKeptReason};
@@ -8,18 +9,16 @@ impl Report {
         let mut tests: Vec<_> = self
             .answered
             .iter()
-            .map(|(case, a)| entry(&case.id, result_id(&a.result_id), &a.outcome, 0.0, true, &[], &a.message))
+            .map(|(case, a)| {
+                let mut row = entry(&case.id, result_id(&a.result_id), &a.outcome, 0.0, true, &[], &a.message);
+                row["reason"] = reason_json(a.reason.as_ref());
+                row
+            })
             .collect();
         tests.extend(self.ran.iter().map(|r| {
-            let diagnosis = match r.outcome.as_str() {
-                "fail" | "error" => crate::run_why::run_why(&r.why_error),
-                _ => None,
-            };
-            let why: Vec<_> = diagnosis.into_iter().chain(cjin_cases::shown_reasons(&r.why)).collect();
-            with_not_kept(
-                entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &why, &r.output),
-                self.not_kept.get(&r.case.id),
-            )
+            let mut row = entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &crate::why_lines::why_lines(r), &r.output);
+            row["reason"] = reason_json(r.reason.as_ref().filter(|_| r.outcome != "skipped"));
+            with_not_kept(row, self.not_kept.get(&r.case.id))
         }));
         tests.extend(self.pending.iter().map(|(case, why)| {
             with_not_kept(

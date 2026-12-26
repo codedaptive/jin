@@ -136,7 +136,7 @@ fn partial_classification_keeps_its_root_listed_and_names_its_pick_left() {
     let picked = stand_ins::id("a/test_three.py");
     repo.store.save_run(&SavedRun {
         test: &picked, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
-        platform: "test", outcome: "pass", output: "", caller: "prove", group: None,
+        platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
     }).unwrap();
     repo.edit("a/data.json", "2");
     repo.edit("b/src.py", "2");
@@ -325,7 +325,7 @@ fn pend_fault_keeps_folder_test_built_from_outside_target_pending() {
     let missing = "py:a/test_three.py::test_missing";
     repo.store.save_run(&SavedRun {
         test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
-        platform: "test", outcome: "pass", output: "", caller: "prove", group: None,
+        platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
     }).unwrap();
     repo.edit("a/data.json", "2");
     repo.edit("b/gen/shared.rs", "2");
@@ -361,7 +361,7 @@ fn pend_fault_in_first_selection_keeps_second_selection_pending() {
     let missing = "py:a/test_three.py::test_missing";
     repo.store.save_run(&SavedRun {
         test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
-        platform: "test", outcome: "pass", output: "", caller: "prove", group: None,
+        platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
     }).unwrap();
     repo.edit("a/data.json", "2");
     repo.edit("b/src.py", "2");
@@ -401,7 +401,7 @@ macro_rules! pend_after_listing_cut {
             let missing = "py:a/test_three.py::test_missing";
             repo.store.save_run(&SavedRun {
                 test: missing, key: "stored", rows: &[Row::new(WT, "a/data.json", "1")], duration_ms: 1,
-                platform: "test", outcome: "pass", output: "", caller: "prove", group: None,
+                platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
             }).unwrap();
             repo.edit("a/data.json", "2");
             repo.edit("b/src.py", "2");

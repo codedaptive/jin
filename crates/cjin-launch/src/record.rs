@@ -19,6 +19,7 @@ impl Completed<'_> {
             duration_ms: run.duration_ms,
             platform,
             outcome: &run.outcome,
+            reason: run.reason.clone(),
             output: &run.output,
             caller: "cjin",
             group: run.group.as_ref().map(|(n, h, m)| (n.as_str(), h.as_str(), m.as_slice())),
@@ -37,7 +38,9 @@ impl Completed<'_> {
             run.rows.extend(members);
         }
         report.ran.push(Ran {
-            case: case.clone(), outcome: run.outcome, why_error: run.why,
+            case: case.clone(),
+            reason: if cjin_store::saved_outcome(&run.outcome, &run.output) == cjin_store::SKIPPED { None } else { run.reason },
+            outcome: run.outcome, why_error: run.why,
             seconds: run.duration_ms as f64 / 1000.0, result_id, output: run.output,
             rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
         });

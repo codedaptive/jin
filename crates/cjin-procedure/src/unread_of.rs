@@ -1,11 +1,13 @@
-use crate::{newest_own::newest_own, record_reasons::record_reasons, unread::Unread, unread_records};
-use cjin_store::{Newest, Observed, Registrations, StoredObservation, UNREADABLE_KEY};
+use crate::{
+    newest_own::newest_own, record_reasons::record_reasons, recorded_parts::recorded_parts, unread::Unread, unread_records,
+};
+use cjin_store::{Newest, Recorded, Registrations, StoredObservation, UNREADABLE_KEY};
 use std::collections::HashMap;
 
 pub(crate) fn unread_of(
     test: &str,
     regs: &Registrations,
-    histories: &HashMap<(String, String), Observed>,
+    histories: &HashMap<(String, String), Vec<Recorded>>,
     output: &dyn Fn(&str) -> Result<Option<String>, String>,
     record: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
 ) -> Result<Option<Unread>, String> {
@@ -13,8 +15,10 @@ pub(crate) fn unread_of(
     let mut records = Vec::new();
     if let Some((key, reason)) = registration_reason(regs, test) {
         let newest = match histories.get(&(test.to_owned(), key.to_owned())) {
-            Some(Observed::Read(rows)) => newest_own(rows, &[], output, &record)?,
-            Some(Observed::Missing(history)) => newest_own(&history.readable, &history.unread, output, &record)?,
+            Some(history) => {
+                let (readable, own) = recorded_parts(history);
+                newest_own(&readable, &own, output, &record)?
+            }
             None => None,
         };
         match newest {

@@ -5,7 +5,7 @@ use cjin_store::{StoredObservation, StoredOutcome, Unusable};
 #[test]
 fn observation_read_separates_unknown_ids_from_store_errors() {
     let record = StoredObservation {
-        id: "r1".into(), test: "p:t".into(), key: "k".into(), time: cjin_store::RecordTime::At(1), outcome: StoredOutcome::Skip,
+        id: "r1".into(), test: "p:t".into(), key: "k".into(), time: cjin_store::RecordTime::At(1), outcome: StoredOutcome::Skip, reason: None,
     };
     assert_eq!(observation_read("r1", Ok(Some(record.clone()))), Ok(record));
     for (read, expected) in [

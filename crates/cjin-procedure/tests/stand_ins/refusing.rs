@@ -137,23 +137,14 @@ impl BuildReads for Refusing<'_> {
 }
 
 impl Observations for Refusing<'_> {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Recorded>>, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }
         let mut observations = self.0.observations_of(tests)?;
-        for observed in observations.values_mut() {
-            if let Observed::Read(rows) = observed {
-                let mut unread = Vec::new();
-                let mut readable = Vec::new();
-                for row in rows.iter() {
-                    if let Some((_, reason)) = self.14.iter().find(|(id, _)| id == &row.id) {
-                        unread.push((row.id.clone(), reason.clone()));
-                    } else {
-                        readable.push(row.clone());
-                    }
-                }
-                if !unread.is_empty() {
-                    *observed = Observed::Missing(MissingHistory { unread, readable });
+        for recorded in observations.values_mut().flatten() {
+            if let Recorded::Read(row) = recorded {
+                if let Some((_, reason)) = self.14.iter().find(|(id, _)| id == &row.id) {
+                    *recorded = Recorded::Damaged(DamagedRecord { time: row.time, id: row.id.clone(), reason: reason.clone() });
                 }
             }
         }
@@ -187,9 +178,9 @@ impl Observations for Refusing<'_> {
         check_unusable!(self, "save_runs_replacing");
         self.0.save_runs_replacing(runs, runner, root, tools, replaced, kept)
     }
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
         check_unusable!(self);
-        self.0.forget_passes(tests)
+        self.0.clear_tests(tests)
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         check_unusable!(self);

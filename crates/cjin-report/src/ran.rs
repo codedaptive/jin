@@ -4,6 +4,7 @@ pub struct Ran {
     pub case: TestCase,
     pub outcome: String,
     pub why_error: String,
+    pub reason: Option<cjin_rows::Reason>,
     pub seconds: f64,
     pub result_id: String,
     pub output: String,

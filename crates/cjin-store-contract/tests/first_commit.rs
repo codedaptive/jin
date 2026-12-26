@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode::{ReadOnly, Write};
-use cjin_store::{OpenError, Store};
+use cjin_store::{OpenError, SetAside, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::collections::BTreeMap;
@@ -81,18 +81,24 @@ fn mismatched_short_name_is_refused_without_changing_the_store() {
 }
 
 #[test]
-fn version_sixteen_read_only_refuses_another_repository() {
+fn version_sixteen_probes_identity_before_set_aside() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let path = store_path(dir.path(), SHORT);
     let sql = Connection::open(&path).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
+    drop_serial(&sql);
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build; ALTER TABLE observations DROP COLUMN reason;").unwrap();
     drop(sql);
-    let error = match open_store(dir.path(), SHORT, B, ReadOnly) {
-        Err(error) => error,
-        Ok(_) => panic!("read-only version sixteen accepted another repository"),
-    };
-    assert_eq!(error, OpenError::NotThisRepository { path, recorded: A.into(), asked: B.into() });
+    let before = std::fs::read(&path).unwrap();
+    for mode in [ReadOnly, Write] {
+        let error = match open_store(dir.path(), SHORT, B, mode) {
+            Err(error) => error,
+            Ok(_) => panic!("version sixteen accepted another repository"),
+        };
+        assert_eq!(error, OpenError::NotThisRepository { path: path.clone(), recorded: A.into(), asked: B.into() });
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(!dir.path().join("aaaaaaaaaaaa.2.db").exists());
+    }
 }
 
 #[test]
@@ -101,7 +107,7 @@ fn newer_schema_refuses_another_repository_without_writing() {
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let path = store_path(dir.path(), SHORT);
     let sql = Connection::open(&path).unwrap();
-    assert_eq!(sql.execute("UPDATE _storagekit_migrations SET version=20 WHERE kit_id='ccjin'", []).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE _storagekit_migrations SET version=22 WHERE kit_id='ccjin'", []).unwrap(), 1);
     drop(sql);
     let mut failed = Vec::new();
     for (label, mode) in [("write", Write), ("read-only", ReadOnly)] {
@@ -122,7 +128,7 @@ fn newer_schema_refuses_another_repository_without_writing() {
         Err(error) => error,
         Ok(_) => panic!("read-only accepted a newer schema"),
     };
-    assert_eq!(error, OpenError::Newer { path, found: 20, ours: 19 });
+    assert_eq!(error, OpenError::Newer { path, found: 22, ours: 21 });
     assert!(failed.is_empty(), "mismatched repository cases failed: {failed:?}");
 }
 
@@ -168,21 +174,35 @@ fn full_id_name_does_not_check_or_replace_a_recorded_id() {
 }
 
 #[test]
-fn version_fifteen_reads_without_identity_and_writes_upgrade_and_adopt() {
+fn version_fifteen_without_identity_is_set_aside_and_new_store_adopts() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
-    let sql = Connection::open(store_path(dir.path(), SHORT)).unwrap();
-    sql.execute_batch("DROP TABLE store_identity; UPDATE _storagekit_migrations SET version=15 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
+    let old = store_path(dir.path(), SHORT);
+    let new = dir.path().join("aaaaaaaaaaaa.2.db");
+    let sql = Connection::open(&old).unwrap();
+    drop_serial(&sql);
+    sql.execute_batch("DROP TABLE store_identity; UPDATE _storagekit_migrations SET version=15 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build; ALTER TABLE observations DROP COLUMN reason;").unwrap();
     drop(sql);
-    let db = open_store(dir.path(), SHORT, A, ReadOnly).unwrap();
-    assert_eq!(db.first_commit(), Ok(None));
-    drop(db);
+    let before = std::fs::read(&old).unwrap();
+    assert!(matches!(open_store(dir.path(), SHORT, A, ReadOnly), Err(OpenError::Missing(path)) if path == new));
     let db = open_store(dir.path(), SHORT, A, Write).unwrap();
+    assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
     assert_eq!(db.first_commit(), Ok(Some(A.to_string())));
     drop(db);
-    let sql = Connection::open(store_path(dir.path(), SHORT)).unwrap();
+    assert_eq!(std::fs::read(&old).unwrap(), before);
+    let sql = Connection::open(&new).unwrap();
     let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, 19);
+    assert_eq!(version, 21);
+}
+
+fn drop_serial(sql: &Connection) {
+    for table in ["observations", "outputs", "holds"] {
+        sql.execute_batch(&format!("DROP INDEX IF EXISTS {table}_serial;")).unwrap();
+        let count: i64 = sql.query_row(&format!("SELECT count(*) FROM pragma_table_info('{table}') WHERE name='serial'"), [], |row| row.get(0)).unwrap();
+        if count != 0 {
+            sql.execute_batch(&format!("ALTER TABLE {table} DROP COLUMN serial;")).unwrap();
+        }
+    }
 }
 
 fn files_in(state: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
@@ -223,6 +243,7 @@ fn mismatched_short_name_is_refused_for_set_aside_without_changing_any_file() {
             let new = dir.path().join("aaaaaaaaaaaa.2.db");
             drop(open_store(dir.path(), SHORT, A, Write).unwrap());
             let sql = Connection::open(&old).unwrap();
+            drop_serial(&sql);
             sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE store_identity; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
             drop(sql);
             let db = open_store(dir.path(), SHORT, A, Write).unwrap();

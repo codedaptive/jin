@@ -39,18 +39,17 @@ impl Observations for Memory {
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
         self.access("observation_of", true, |state| {
             let Some(((test, key), (obs, false, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
-            let Ok(outcome) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
-            Ok(Some(StoredObservation { id: obs.id.clone(), test: test.clone(), key: key.clone(), time: RecordTime::At(*time), outcome }))
+            let (outcome, reason) = match state.unreadable.get(id) {
+                Some(why) => (StoredOutcome::Damaged(why.clone()), None),
+                None => (classify_outcome(obs.outcome.clone(), || Ok::<_, String>([output]))?, obs.reason.clone()),
+            };
+            Ok(Some(StoredObservation {
+                id: obs.id.clone(), test: test.clone(), key: key.clone(), time: RecordTime::At(*time), outcome, reason,
+            }))
         })
     }
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Observed>, String> {
-        self.access("observations_of", true, |state| {
-            Ok(Self::observations_where(state, Some(tests))?.into_iter()
-                .map(|(key, rows)| {
-                    let lost = state.lost.contains(&key);
-                    (key, observed_history(Vec::new(), rows, lost))
-                }).collect())
-        })
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Recorded>>, String> {
+        self.access("observations_of", true, |state| Ok(Self::observations_where(state, tests)))
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         self.access("unsettled_among", true, |state| Ok(unsettled::unsettled(state, prefixes)))
@@ -66,9 +65,12 @@ impl Observations for Memory {
             Ok(forgotten)
         })
     }
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.access("forget_passes", false, |state| {
-            Ok(tests.iter().map(|(test, keys)| forget_keys(state, test, keys, &Forgetting::passes())).sum())
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
+        self.access("clear_tests", false, |state| {
+            Ok(tests.iter().map(|test| {
+                let keys: Vec<_> = state.runs.keys().filter(|(name, _)| name == test).map(|(_, key)| key.clone()).collect();
+                forget_keys(state, test, &keys, &Forgetting::every())
+            }).sum())
         })
     }
 }

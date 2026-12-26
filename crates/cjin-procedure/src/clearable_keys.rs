@@ -1,10 +1,10 @@
 use crate::answer_of::answer_of;
-use cjin_store::{counted, Counted, Observed};
+use cjin_store::{counted, Counted, Recorded};
 use std::collections::{BTreeSet, HashMap};
 
 pub fn clearable_keys(
     test: &str,
-    observations: &HashMap<(String, String), Observed>,
+    observations: &HashMap<(String, String), Vec<Recorded>>,
     unreadable_inputs: Option<&BTreeSet<String>>,
     output: &dyn Fn(&str) -> Result<Option<String>, String>,
 ) -> Result<Vec<String>, String> {

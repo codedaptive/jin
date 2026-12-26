@@ -2,7 +2,8 @@
 use crate::outcome::Left;
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::Report;
-use cjin_runner::{told_to_stop, Reason, RunError, RunFault, StopKind, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{told_to_stop, RunError, RunFault, StopKind, TestRun};
 use crate::Latch;
 use store_memory::Memory;
 

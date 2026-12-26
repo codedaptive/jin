@@ -1,15 +1,16 @@
-use super::{backend_error::backend_error, open_error, VERSION};
+use super::{backend_error::backend_error, line::holds_table, open_error, VERSION};
 use ccsrv_db::persistence_kit::SchemaDeclaration;
 use ccsrv_db::{Db, DbError, OpenMode};
 use cjin_store::OpenError;
 use std::path::Path;
 
 pub(super) fn probe(path: &Path) -> Result<Option<i32>, OpenError> {
-    if !path.is_file() {
+    if !holds_table(path)? {
         return Ok(None);
     }
     match Db::open(path, &SchemaDeclaration::new("ccjin", VERSION, Vec::new()), OpenMode::ReadOnly) {
-        Ok(_) | Err(DbError::Missing(_) | DbError::Older { found: 0, .. }) => Ok(None),
+        Ok(_) => Ok(Some(VERSION)),
+        Err(DbError::Missing(_)) => Ok(None),
         Err(DbError::Older { found, .. }) => Ok(Some(found)),
         Err(error @ DbError::Backend(_)) => Err(backend_error(path, error)),
         Err(error) => Err(open_error(error)),

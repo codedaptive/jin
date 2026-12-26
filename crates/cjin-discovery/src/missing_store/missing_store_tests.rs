@@ -91,7 +91,7 @@ impl BuildReads for FirstCommitFailure {
 
 impl Observations for FirstCommitFailure {
     unused_methods! {
-        fn observations_of(&self, _tests: &[String]) -> Result<HashMap<(String, String), Observed>, String>;
+        fn observations_of(&self, _tests: &[String]) -> Result<HashMap<(String, String), Vec<Recorded>>, String>;
         fn unsettled_among(&self, _prefixes: &[String]) -> Result<BTreeSet<String>, String>;
         fn output_for(&self, _id: &str) -> Result<Option<String>, String>;
         fn observation_of(&self, _id: &str) -> Result<Option<StoredObservation>, String>;
@@ -99,7 +99,7 @@ impl Observations for FirstCommitFailure {
         fn save_runs_made_with(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String>;
         fn save_runs_replacing(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)], _replaced: &[(String, Vec<String>)], _kept: &[String]) -> Result<Vec<String>, String>;
         fn forget_test(&self, _test: &str, _keys: &[String], _because: Option<&str>) -> Result<usize, String>;
-        fn forget_passes(&self, _tests: &[(String, Vec<String>)]) -> Result<usize, String>;
+        fn clear_tests(&self, _tests: &[String]) -> Result<usize, String>;
     }
 }
 

@@ -47,7 +47,7 @@ impl Database {
             forget(store)?;
             let versions = if runner.is_empty() { 0 } else { super::version_set::version_set(store, runner, root, tools)? };
             for record in records {
-                record.write(store, &identity, versions, self.7.as_deref())?;
+                record.write(store, &identity, versions, self.1.as_deref())?;
             }
             let mut unread = vec![];
             let removed = super::remove_standing_on::remove_standing_on(store, &failed, own, &mut unread);

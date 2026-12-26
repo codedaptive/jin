@@ -45,7 +45,7 @@ impl History for Database {
     }
 
     fn unread_calls(&self) -> Vec<Unread> {
-        self.8.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|met| met.unread.clone()).collect()
+        self.7.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|met| met.unread.clone()).collect()
     }
 
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {

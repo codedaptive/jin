@@ -1,26 +1,26 @@
 // codechi:test zut
 use super::unread_of;
 use crate::{failure::Failure, missing_record_lines::missing_record_lines, unread_line::unread_line};
-use cjin_store::{MissingHistory, Newest, Observation, Observed, RecordTime, Registrations};
+use cjin_store::{DamagedRecord, Newest, Observation, RecordTime, Recorded, Registrations, StoredObservation};
 use std::collections::{BTreeMap, HashMap};
 
-fn read(id: &str, outcome: &str) -> Observed {
-    Observed::Read(vec![Observation { id: id.into(), outcome: outcome.into(), time: RecordTime::At(1), cjin: None }])
+fn read(id: &str, outcome: &str) -> Vec<Recorded> {
+    vec![Recorded::Read(Observation { id: id.into(), outcome: outcome.into(), time: RecordTime::At(1), cjin: None, reason: None })]
 }
 
-fn damaged(id: &str, reason: &str) -> Observed {
-    Observed::Missing(MissingHistory { unread: vec![(id.into(), reason.into())], readable: vec![] })
+fn damaged(id: &str, reason: &str) -> Vec<Recorded> {
+    vec![Recorded::Damaged(DamagedRecord { id: id.into(), time: RecordTime::At(1), reason: reason.into() })]
 }
 
-fn check_unread(newest: Newest, histories: Vec<(&str, Observed)>, expected: Option<(&str, Vec<&str>)>) {
+fn check_unread(newest: Newest, histories: Vec<(&str, Vec<Recorded>)>, expected: Option<(&str, Vec<&str>)>) {
     let output = |id: &str| if id == "f" { Err("its output cannot be decoded".to_string()) } else { Ok(Some(String::new())) };
-    let record = |id: &str| if id == "gone" { Ok(None) } else { Err("damaged".to_string()) };
+    let record = |_: &str| Err::<Option<StoredObservation>, _>("damaged".to_string());
     let regs = Registrations {
         latest_key: HashMap::from([("t".into(), newest)]),
         missing: HashMap::from([("t".into(), BTreeMap::from([("k".into(), "its inputs cannot be read".into())]))]),
         ..Registrations::default()
     };
-    let observations: HashMap<(String, String), Observed> = histories.into_iter()
+    let observations: HashMap<(String, String), Vec<Recorded>> = histories.into_iter()
         .map(|(key, history)| (("t".into(), key.into()), history)).collect();
     let actual = unread_of("t", &regs, &observations, &output, record).unwrap().map(|unread| {
         let line = unread_line(&unread);
@@ -46,9 +46,7 @@ unread_rows! {
         Some(("t: result Jin cannot read (damaged; its inputs cannot be read)", vec!["node: a stored record cannot be read (damaged; its inputs cannot be read); it is missing, so node is not proven."]))),
     registration_with_own_damaged_output: (Newest::Unusable("k".into()), vec![("k", read("f", "fail"))],
         Some(("t: result Jin cannot read (its inputs cannot be read; its output cannot be decoded)", vec!["node: a stored record cannot be read (its inputs cannot be read; its output cannot be decoded); it is missing, so node is not proven."]))),
-    registration_with_gone_record: (Newest::Unusable("k".into()), vec![("k", damaged("gone", "bad date"))],
-        Some(("t: result Jin cannot read (its inputs cannot be read)", vec!["node: a stored record cannot be read (its inputs cannot be read); it is missing, so node is not proven."]))),
-    registration_with_empty_history: (Newest::Unusable("k".into()), vec![("k", Observed::Missing(MissingHistory { unread: vec![], readable: vec![] }))],
+    registration_with_empty_history: (Newest::Unusable("k".into()), vec![("k", vec![])],
         Some(("t: result Jin cannot read (its inputs cannot be read)", vec!["node: a stored record cannot be read (its inputs cannot be read); it is missing, so node is not proven."]))),
     usable_newest: (Newest::Usable("k".into()), vec![("k", read("p", "pass")), ("old", damaged("o", "bad date"))],
         Some(("t: result Jin cannot read (bad date)", vec!["node: a stored record cannot be read (bad date); it is missing, so node is not proven."]))),

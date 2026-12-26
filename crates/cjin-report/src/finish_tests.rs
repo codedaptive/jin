@@ -14,7 +14,7 @@ macro_rules! exit_code_rows {
                 "early" => report.add_fault(ToolFault::new("wait-error", "retry")),
                 "failed" => report.ran.push(Ran {
                     case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-                    outcome: "fail".into(), why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                    outcome: "fail".into(), why_error: String::new(), reason: None, seconds: 0.0, result_id: String::new(),
                     output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                     why: vec![], duration_ms: 0,
                 }),

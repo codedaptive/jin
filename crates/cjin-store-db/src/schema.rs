@@ -12,6 +12,14 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
     if version >= super::BUILD {
         observations.push(C::text("build").nullable());
     }
+    if version >= super::REASON {
+        observations.push(C::text("reason").nullable());
+    }
+    let mut outputs = vec![C::text("id"), C::text("text")];
+    if version >= super::SERIAL {
+        observations.push(C::int("serial"));
+        outputs.push(C::int("serial"));
+    }
     let mut tables = vec![
         t("inventory", vec![C::text("source"), C::text("key"), C::text("tests"), C::int("time")], &["source", "key"]),
         t("inventory_rows", [vec![C::text("source"), C::text("key")], row_cols()].concat(), &["source", "key", "kind", "name"]),
@@ -23,7 +31,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         t("registration_rows", [vec![C::text("test"), C::text("key")], row_cols()].concat(), &["test", "key", "kind", "name"]),
         t("paths", [row_cols(), vec![C::text("test"), C::text("key")]].concat(), &["kind", "name", "hash", "test", "key"]),
         t("observations", observations, &["id"]),
-        t("outputs", vec![C::text("id"), C::text("text")], &["id"]),
+        t("outputs", outputs, &["id"]),
         t(
             "invocations",
             vec![
@@ -86,7 +94,10 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         index("receipt_states_sequence", "receipt_states", &["sequence"]),
         index("invocations_id", "invocations", &["id"]),
     ];
-    let mut migrations = Vec::new();
-    super::later_steps::later_steps(mode, version, &mut tables, &mut indices, &mut migrations);
-    SchemaDeclaration::new("ccjin", version, tables).with_indices(indices).with_migrations(migrations)
+    if version >= super::SERIAL {
+        indices.push(index("observations_serial", "observations", &["serial"]).unique());
+        indices.push(index("outputs_serial", "outputs", &["serial"]).unique());
+    }
+    super::later_steps::later_steps(version, &mut tables, &mut indices);
+    SchemaDeclaration::new("ccjin", version, tables).with_indices(indices)
 }

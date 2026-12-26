@@ -1,5 +1,5 @@
-use crate::{Reason, StopKind, TestRun};
-use cjin_rows::Row;
+use crate::{StopKind, TestRun};
+use cjin_rows::{Reason, Row};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RunError {

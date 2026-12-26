@@ -6,7 +6,7 @@ use cjin_report::Answer;
 #[test]
 fn newest_outcome_not_shown_to_hold() {
     let answer = |outcome: &str| StoredResult::Answer(Answer {
-        outcome: outcome.into(), result_id: "newest".into(), message: String::new(),
+        outcome: outcome.into(), reason: None, result_id: "newest".into(), message: String::new(),
     });
     for (holds, newest, expected) in [
         (true, answer("fail"), None),

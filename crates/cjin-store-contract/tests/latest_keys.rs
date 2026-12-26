@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{History, Newest, Observations, Paths, RegistrationIndex, SavedRun, UNREADABLE_INPUTS, UNREADABLE_TIME};
+use cjin_store::{Newest, Observations, Paths, RegistrationIndex, SavedRun, UNREADABLE_INPUTS, UNREADABLE_TIME};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -156,12 +156,12 @@ fn a_key_whose_newest_record_was_forgotten_is_timed_by_its_standing_record_again
 }
 
 #[test]
-fn a_key_whose_only_newer_record_was_forgotten_is_not_picked_on_its_strength() {
+fn a_cleared_result_does_not_make_its_key_the_latest() {
     both(|db| {
-        db.save_run(&run("first", "error", &[])).unwrap();
+        db.save_run(&run("first", "fail", &[])).unwrap();
         db.save_run(&run("second", "pass", &[])).unwrap();
         db.save_run(&run("first", "pass", &[])).unwrap();
-        assert_eq!(db.forget_passes(&[("a".into(), vec!["first".into()])]), Ok(1));
+        assert_eq!(db.forget_test("a", &["first".into()], None), Ok(2));
         let tests = ["a".into()];
         let expected = HashMap::from([("a".into(), Newest::Usable("second".into()))]);
         assert_eq!(db.latest_keys(&tests).unwrap(), expected);
@@ -184,8 +184,11 @@ fn a_key_whose_records_were_all_forgotten_is_not_made_missing_by_another_keys_un
         damaged(case, Write, |db| {
             for saved in order {
                 db.save_run(saved).unwrap();
+                if saved.key == "k" {
+                    db.save_run(&run("k", "fail", &k_inputs)).unwrap();
+                }
             }
-            assert_eq!(db.forget_test("a", &["k".into()], None).unwrap(), 1, "{case}");
+            assert_eq!(db.forget_test("a", &["k".into()], None).unwrap(), 2, "{case}");
         }, &damage, |db| {
             let tests = ["a".into()];
             let expected: BTreeMap<String, String> = missing.iter().map(|key| ((*key).into(), UNREADABLE_INPUTS.into())).collect();
@@ -297,7 +300,7 @@ fn unsettled_among_names_a_test_whose_newest_record_is_unusable_even_when_it_pas
             db.save_run(&run("new", outcome, &[Row::new(WT, "two", "two")])).unwrap();
             db.save_run(&SavedRun { test: "b", ..run("plain", "pass", &[]) }).unwrap();
             if forget {
-                assert_eq!(db.forget_test("a", &["old".into(), "new".into()], None).unwrap(), 2, "{case}");
+                assert_eq!(db.clear_tests(&["a".into()]).unwrap(), 2, "{case}");
             }
         }, &damage, |db| {
             assert_eq!(db.unsettled_among(&["b".into()]).unwrap(), BTreeSet::new(), "{case}: b");
@@ -349,10 +352,7 @@ fn a_damaged_set_owner_is_picked_for_any_path() {
         ]),
         ("missing row", vec!["DELETE FROM input_rows WHERE name='member'"]),
     ] {
-        for (label, mode, older) in [("ReadOnly", ReadOnly, ""), ("Write", Write, ""), (
-            "ReadOnly at version 11 without calls", ReadOnly,
-            "UPDATE _storagekit_migrations SET version=11 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE crate_builds DROP COLUMN time; ALTER TABLE observations DROP COLUMN build; DROP TABLE calls; DROP TABLE call_ids;",
-        )] {
+        for (label, mode) in [("ReadOnly", ReadOnly), ("Write", Write)] {
             let dir = tempfile::tempdir().unwrap();
             let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
             db.save_run(&SavedRun {
@@ -364,7 +364,6 @@ fn a_damaged_set_owner_is_picked_for_any_path() {
             for statement in &statements {
                 assert!(sql.execute(statement, []).unwrap() > 0, "{case}: {statement}");
             }
-            sql.execute_batch(older).unwrap();
             drop(sql);
             let db = open_store(dir.path(), "proof", "proof", mode).unwrap();
             for path in ["member", "elsewhere", "member", "elsewhere"] {
@@ -373,24 +372,6 @@ fn a_damaged_set_owner_is_picked_for_any_path() {
                 if actual.as_ref() != Ok(&expected) {
                     failed.push(format!("{case}, {label}, {path}: {actual:?}"));
                 }
-            }
-            if label.starts_with("ReadOnly at version") {
-                let calls = db.unclosed_calls();
-                if calls != Ok(Vec::new()) { failed.push(format!("{case}, {label}, unclosed_calls: {calls:?}")); }
-                let mut check = |stage| {
-                    let sql = Connection::open_with_flags(
-                        store_path(dir.path(), "proof"), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-                    ).unwrap();
-                    for table in ["calls", "call_ids"] {
-                        let count: i64 = sql.query_row(
-                            "SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?1", [table], |row| row.get(0),
-                        ).unwrap();
-                        if count != 0 { failed.push(format!("{case}, {label}, {stage}: {table} exists")); }
-                    }
-                };
-                check("open");
-                drop(db);
-                check("dropped");
             }
         }
     }

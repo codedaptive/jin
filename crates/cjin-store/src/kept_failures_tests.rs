@@ -4,8 +4,9 @@ use crate::RecordTime::{At, Unreadable};
 
 #[test]
 fn an_unknown_flag_is_kept_as_the_newest_failure_and_displaces_nothing() {
+    let serials = std::cell::Cell::new(1);
     let row = |id: &str, key: &str, outcome: &str, time, unread: Option<&str>| StoredResult {
-        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
+        serial: serials.replace(serials.get() + 1), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
         unread: unread.map(String::from),
     };
     let flag = Some("unreadable forgotten flag");

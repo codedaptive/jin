@@ -29,7 +29,7 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
         let db = Memory::default();
         let runs = cases.iter().map(|(case, ..)| (case, SavedRun {
             test: &case.id, key: "key", rows: &[], duration_ms: 1, platform: "host",
-            outcome: "pass", output: "", caller: "cjin", group: None,
+            outcome: "pass", reason: None, output: "", caller: "cjin", group: None,
         }));
         let ids = save_made_with(&db, runs, &Latch::default(), &|case| {
             let (_, root, version) = cases.iter().find(|(c, ..)| c.id == case.id).unwrap();

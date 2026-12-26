@@ -4,8 +4,9 @@ use crate::RecordTime::{At, Unreadable};
 
 #[test]
 fn empties_all_but_the_newest_pass_and_skip_by_time() {
+    let serials = std::cell::Cell::new(1);
     let row = |id: &str, key: &str, outcome: &str, forgotten, time| StoredResult {
-        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten, made: None, time, unread: None,
+        serial: serials.replace(serials.get() + 1), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten, made: None, time, unread: None,
     };
     for (case, rows, failing, expected) in [
         ("older pass", vec![row("p1", "a", "pass", false, At(1)), row("p3", "c", "pass", false, At(3))], vec![], vec!["p1"]),
@@ -23,6 +24,8 @@ fn empties_all_but_the_newest_pass_and_skip_by_time() {
         let kept: Vec<_> = rows.iter().collect();
         let failing: Vec<String> = failing.into_iter().map(String::from).collect();
         let answer = emptied(&kept, &failing.iter().collect(), |r| r.time);
-        assert_eq!(answer, expected.into_iter().map(String::from).collect::<BTreeSet<_>>(), "{case}");
+        let expected: BTreeSet<i64> = expected.into_iter()
+            .map(|id| rows.iter().find(|row| row.id == id).unwrap().serial).collect();
+        assert_eq!(answer, expected, "{case}");
     }
 }

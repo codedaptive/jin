@@ -1,27 +1,30 @@
 use super::missing_newest::missing_newest;
+use super::missing_unread::missing_unread;
+use super::newest_reads::newest_reads;
 use super::tests_for_missing::tests_for_missing;
 use super::unread_reasons::unread_reasons;
-use cjin_procedure::answer_of;
-use cjin_store::{counted, timed_unread, Counted, Observed, RecordTime, Registrations, StoredObservation};
+use cjin_procedure::{answer_of, recorded_parts};
+use cjin_rows::Reason;
+use cjin_store::{counted, timed_unread, Counted, RecordTime, Recorded, Registrations, StoredObservation};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 fn missing_answer(
     pairs: &[(String, String)],
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
-) -> Result<Option<(RecordTime, String, String)>, String> {
+) -> Result<Option<(RecordTime, String, String, Option<Reason>)>, String> {
     let newest = timed_unread(pairs, observation_of)?.into_iter().map(|(time, ..)| time).max();
-    Ok(Some((newest.unwrap_or(RecordTime::Unreadable), String::new(), "none".to_string())))
+    Ok(Some((newest.unwrap_or(RecordTime::Unreadable), String::new(), "none".to_string(), None)))
 }
 
 #[allow(clippy::type_complexity)]
 pub(super) fn test_answers<'k>(
     test: &str,
     keys: impl IntoIterator<Item = &'k str>,
-    observations: &HashMap<(String, String), Observed>,
+    observations: &HashMap<(String, String), Vec<Recorded>>,
     output: impl Fn(&str) -> Result<Option<String>, String>,
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
     registrations: impl FnOnce() -> Result<Registrations, String>,
-) -> Result<BTreeMap<String, (Option<(RecordTime, String, String)>, String)>, String> {
+) -> Result<BTreeMap<String, (Option<(RecordTime, String, String, Option<Reason>)>, String)>, String> {
     let regs = registrations()?;
     let keyless_pairs = regs.unread.get(test).map(Vec::as_slice).unwrap_or_default();
     let mut keys: BTreeSet<&str> = keys.into_iter().collect();
@@ -33,22 +36,29 @@ pub(super) fn test_answers<'k>(
     let (mut newest, mut unread) = (Vec::new(), Vec::new());
     for key in &keys {
         let joined = if key.is_empty() { keyless_pairs } else { &[] };
-        let (latest, found) = match observations.get(&(test.to_owned(), key.to_string())) {
-            Some(Observed::Read(rows)) => {
-                let (latest, mut pairs) = match counted(rows, &output)? {
+        let parts = observations.get(&(test.to_owned(), key.to_string())).map(|records| {
+            let (readable, damaged) = recorded_parts(records);
+            (newest_reads(records, readable.clone()), readable, damaged)
+        });
+        let (latest, found) = match parts {
+            Some((Some(live), readable, damaged)) => {
+                let (latest, mut pairs) = match counted(&live, &output)? {
                     Counted::Kept { kept, unread } => {
                         let latest = kept.last().zip(answer_of(&kept))
-                            .map(|(row, answer)| (row.time, answer.result_id, answer.outcome));
+                            .map(|(row, answer)| (row.time, answer.result_id, answer.outcome, answer.reason));
                         (latest, unread)
                     }
-                    Counted::Skipped(skip) => (Some((skip.time, skip.id.clone(), "skipped".to_string())), Vec::new()),
-                    Counted::Missing(pairs) => (missing_answer(&pairs, &observation_of)?, pairs),
+                    Counted::Skipped(skip) => (Some((skip.time, skip.id.clone(), "skipped".to_string(), None)), Vec::new()),
+                    Counted::Missing(_) => {
+                        let pairs = missing_unread(&damaged, &readable, &output)?;
+                        (missing_answer(&pairs, &observation_of)?, pairs)
+                    }
                 };
                 pairs.extend_from_slice(joined);
-                (latest, tests_for_missing(&regs, test, key, pairs, rows, &output, &observation_of)?)
+                (latest, tests_for_missing(&regs, test, key, pairs, &live, &output, &observation_of)?)
             }
-            Some(Observed::Missing(history)) => {
-                let mut found = missing_newest(test, key, history, &regs, &output, &observation_of)?;
+            Some((None, readable, damaged)) => {
+                let mut found = missing_newest(test, key, &damaged, &readable, &regs, &output, &observation_of)?;
                 let latest = missing_answer(&found.0, &observation_of)?;
                 found.0.extend_from_slice(joined);
                 (latest, found)

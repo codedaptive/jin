@@ -11,7 +11,7 @@ use cjin_report::Report;
 use cjin_runner::RunFault;
 use super::judge::judge;
 use super::judged::Judged;
-use cjin_store::CallKind;
+use cjin_store::{counted, CallKind, Counted, Observation};
 use std::collections::HashSet;
 use std::time::Instant;
 
@@ -81,16 +81,16 @@ fn forget_in(
                 })?;
             }
             let observations = db.observations_of(named)?;
-            let Judged { kept, held, mut unreadable } = judge(
+            let Judged { pooled, held, mut unreadable } = judge(
                 test, &regs, &observations, holding, |id| db.output_for(id), |id| db.observation_of(id),
             )?;
             let keyless = unreadable.remove("");
             for reasons in unreadable.into_values().chain(keyless) {
                 call.record_unreadable(test, &reasons);
             }
-            if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
+            if let Some(outcome) = refused(pooled, |id| db.output_for(id))? {
                 return Err(format!(
-                    "4:{test} has a {held}. forget clears only an error or a dispute.\n\
+                    "4:{test} has a {outcome}. forget clears only an error or a dispute.\n\
                      tool fault: not-forgettable; slower path: prove after the change"
                 ).into());
             }
@@ -122,6 +122,18 @@ fn forget_in(
         feedback.extend(lines);
         result
     })
+}
+
+fn refused(
+    pooled: Vec<&Observation>,
+    output: impl Fn(&str) -> Result<Option<String>, String>,
+) -> Result<Option<String>, String> {
+    let Counted::Kept { kept, .. } = counted(pooled, output)? else {
+        return Ok(None);
+    };
+    Ok(cjin_procedure::answer_of(&kept)
+        .map(|answer| answer.outcome)
+        .filter(|outcome| matches!(outcome.as_str(), "pass" | "fail")))
 }
 
 #[cfg(test)]

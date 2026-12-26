@@ -1,4 +1,5 @@
-use super::{digested_rows::digested_rows, open_at::open_at, open_error, value_tables::value_tables};
+use super::{digested_rows::digested_rows, env_digest_pending::env_digest_pending, schema::schema, value_tables::value_tables};
+use super::{line::{create_store, holds_table}, open_error, ENV_DIGEST};
 use ccsrv_db::persistence_kit::{Column, RowStore, SchemaDeclaration, StoragePredicate, TableDeclaration};
 use ccsrv_db::{Db, DbError, OpenMode};
 use cjin_store::{OpenError, SetAside};
@@ -12,7 +13,7 @@ pub(super) fn digest_set_aside(
     let unreadable = |e: std::io::Error| OpenError::Unreadable(format!("{}: {e}", lock_path.display()));
     let file = File::options().create(true).write(true).truncate(false).open(&lock_path).map_err(unreadable)?;
     file.lock().map_err(unreadable)?;
-    if std::fs::symlink_metadata(new).is_ok() {
+    if holds_table(new)? {
         return Ok(());
     }
     let written = digest_values(old, version).map_err(open_error)?;
@@ -20,11 +21,13 @@ pub(super) fn digest_set_aside(
     if let Some(db) = written {
         db.vacuum().map_err(open_error)?;
     }
-    drop(open_at(new, None, OpenMode::Write)?);
-    Ok(())
+    create_store(new)
 }
 
 fn digest_values(old: &Path, version: i32) -> Result<Option<Db>, DbError> {
+    if version >= ENV_DIGEST && !rewrite_unfinished(old, version)? {
+        return Ok(None);
+    }
     let mut tables = value_tables(version);
     let holding = open(old, version, &tables, OpenMode::ReadOnly)?.read(|store| {
         let mut holding = Vec::new();
@@ -42,6 +45,12 @@ fn digest_values(old: &Path, version: i32) -> Result<Option<Db>, DbError> {
     let db = open(old, version, &tables, OpenMode::Write)?;
     db.write(|store| tables.iter().try_for_each(|(table, column)| replace(store, table, column)))?;
     Ok(Some(db))
+}
+
+fn rewrite_unfinished(old: &Path, version: i32) -> Result<bool, DbError> {
+    let tables: Vec<_> = schema(OpenMode::ReadOnly, version).tables.into_iter()
+        .filter(|table| table.name == "env_digest_pending").map(|table| (table, "slot")).collect();
+    Ok(open(old, version, &tables, OpenMode::ReadOnly)?.read(env_digest_pending)?.is_some())
 }
 
 fn open(old: &Path, version: i32, tables: &[(TableDeclaration, &str)], mode: OpenMode) -> Result<Db, DbError> {

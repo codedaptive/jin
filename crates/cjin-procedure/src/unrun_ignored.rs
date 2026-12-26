@@ -17,9 +17,9 @@ impl Run<'_> {
         let observations = world.store.observations_of(&tests).map_err(|e| format!("4:{e}"))?;
         let mut unrun = Vec::new();
         for test in &tests {
-            let newest = latest.get(test).and_then(|n| n.usable()).and_then(|key| observations.get(&(test.clone(), key.to_string())));
-            let answer = observed_answer(newest, |id| world.store.output_for(id),
-                |id| world.store.observation_of(id))
+            let newest = latest.get(test).and_then(|n| n.usable())
+                .and_then(|key| observations.get(&(test.clone(), key.to_string()))).map(Vec::as_slice);
+            let answer = observed_answer(newest, |id| world.store.output_for(id))
                 .map_err(|e| format!("4:{e}"))?;
             if !matches!(answer, crate::stored_result::StoredResult::Answer(answer) if answer.outcome == "pass") {
                 unrun.push(test.clone());

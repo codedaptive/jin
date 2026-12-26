@@ -4,7 +4,7 @@ use super::Database;
 
 impl Database {
     pub(super) fn meet(&self, found: Vec<Unmet>) {
-        let mut met = self.8.lock().unwrap_or_else(|e| e.into_inner());
+        let mut met = self.7.lock().unwrap_or_else(|e| e.into_inner());
         for mut unmet in found {
             match met.iter_mut().find(|held| held.key == unmet.key) {
                 Some(held) => {

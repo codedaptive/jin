@@ -1,5 +1,5 @@
 use super::*;
-use cjin_runner::Reason;
+use cjin_rows::Reason;
 
 impl Cargo<'_> {
     pub(super) fn run_part(

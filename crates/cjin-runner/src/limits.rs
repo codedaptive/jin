@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 pub fn past_limit(run: &mut crate::TestRun, own_ms: i64) {
     if run.outcome == "pass" && u128::try_from(own_ms).is_ok_and(|ms| ms > test_deadline().as_millis()) {
         run.outcome = "error".into();
-        run.reason = Some(crate::Reason::Limit);
+        run.reason = Some(cjin_rows::Reason::Limit);
         run.why = slow_test(Some(own_ms));
     }
 }

@@ -2,7 +2,7 @@
 mod stand_ins;
 
 use cjin_rows::{Row, CLAIM};
-use cjin_store::{Observations, Observed, RegistrationIndex};
+use cjin_store::{Observations, Recorded, RegistrationIndex};
 use stand_ins::Repo;
 
 const KEPT: &str = "py:a/test_one.py::test_one";
@@ -33,7 +33,10 @@ macro_rules! bounded_cases {
                 assert_eq!(report.ran[0].outcome, "error", "bounded kept ignored failure");
                 assert_eq!(report.ran[0].why_error, "an ignored test failed; Jin cannot tell a failing live service from failing code");
                 let observations = repo.store.observations_of(&[KEPT.into()]).unwrap();
-                let Observed::Read(runs) = &observations[&(KEPT.into(), key.clone())] else { panic!("missing kept run") };
+                let runs: Vec<_> = observations[&(KEPT.into(), key.clone())].iter().map(|recorded| {
+                    let Recorded::Read(run) = recorded else { panic!("missing kept run") };
+                    run
+                }).collect();
                 assert_eq!(runs[0].outcome, "error");
             } else {
                 let claim = Row::new(CLAIM, "a/src.py", "2");

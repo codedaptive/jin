@@ -26,7 +26,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
         case: case("b"),
         outcome: "fail".into(),
         seconds: 1.,
-        why_error: String::new(),
+        why_error: String::new(), reason: None,
         output: "bad".into(),
         result_id: "2".into(),
         rows: vec![],
@@ -42,6 +42,7 @@ fn report_distinguishes_ran_from_disputed_answers() {
             case("a"),
             Answer {
                 outcome: "disputed".into(),
+                reason: None,
                 result_id: "1".into(),
                 message: "child failed".into(),
             },
@@ -84,11 +85,11 @@ fn reports_bound_only_failure_messages_in_both_formats() {
         match source {
             "ran" => report.ran.push(Ran {
                 case: case(source), outcome: outcome.into(), output: output.clone(), result_id: "1".into(),
-                why_error: String::new(), seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(),
+                why_error: String::new(), reason: None, seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: 0,
             }),
             "answered" => report.answered.push((case(source), Answer {
-                outcome: outcome.into(), result_id: "2".into(), message: output.clone(),
+                outcome: outcome.into(), reason: None, result_id: "2".into(), message: output.clone(),
             })),
             _ => report.pending.push((case(source), vec![])),
         }
@@ -125,7 +126,7 @@ fn bounds_the_display_suffix_by_lines_and_bytes() {
         let mut report = Report::default();
         report.ran.push(Ran {
             case: TestCase { id: name.into(), runner: "p".into(), kind: TestKind::Pytest { node: name.into() } },
-            outcome: "fail".into(), output: input, result_id: "1".into(), why_error: String::new(),
+            outcome: "fail".into(), output: input, result_id: "1".into(), why_error: String::new(), reason: None,
             seconds: 0., rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
         });
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
@@ -157,10 +158,10 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         if failure {
             let case = TestCase { id: "p:x".into(), runner: "p".into(), kind: TestKind::Pytest { node: "x".into() } };
             if name == "ran failure" {
-                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), seconds: 0., result_id: "r".into(),
+                report.ran.push(Ran { case, outcome: "fail".into(), why_error: String::new(), reason: None, seconds: 0., result_id: "r".into(),
                     output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0 });
             } else {
-                report.answered.push((case, Answer { outcome: "fail".into(), result_id: "r".into(), message: String::new() }));
+                report.answered.push((case, Answer { outcome: "fail".into(), reason: None, result_id: "r".into(), message: String::new() }));
             }
         }
         report.refusal = refusal.then(|| "unseen".into());
@@ -298,10 +299,10 @@ fn the_size_comes_first_in_the_text_and_is_in_the_json() {
 fn text_says_what_ran_then_what_was_answered_then_what_did_not_run_then_what_was_refused() {
     let case = |id: &str| TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } };
     let ran = cjin_report::Ran {
-        case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), seconds: 0.1, result_id: "1".into(),
+        case: case("p:ran"), outcome: "pass".into(), why_error: String::new(), reason: None, seconds: 0.1, result_id: "1".into(),
         output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 100,
     };
-    let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "2".into(), message: String::new() };
+    let answer = cjin_report::Answer { outcome: "pass".into(), reason: None, result_id: "2".into(), message: String::new() };
     let report = Report {
         ran: vec![ran],
         answered: vec![(case("p:answered"), answer)],

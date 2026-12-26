@@ -24,14 +24,14 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
     record(&Launch::default(), &db, "host", &mut report, runs, &mut vec![], &Latch::default(), &|_| (".".to_string(), None));
     let saved = db.observations_of(&[first.id.clone(), clean.id.clone(), last.id.clone()]).unwrap();
     assert_eq!(saved.len(), 1);
-    let ((test, _), observations) = saved.iter().next().unwrap();
-    let cjin_store::Observed::Read(observations) = observations else { panic!("{test}: observations missing") };
+    let ((test, _), history) = saved.iter().next().unwrap();
+    let [cjin_store::Recorded::Read(newest)] = history.as_slice() else { panic!("{test}: expected one readable record, got {history:?}") };
     assert_eq!(test, &clean.id);
-    assert!(!observations[0].id.is_empty());
+    assert!(!newest.id.is_empty());
     assert_eq!(report.ran.iter().map(|ran| {
         (&ran.case, ran.outcome.as_str(), ran.result_id.as_str())
     }).collect::<Vec<_>>(), [
-        (&first, "pass", ""), (&clean, "pass", observations[0].id.as_str()), (&last, "fail", ""),
+        (&first, "pass", ""), (&clean, "pass", newest.id.as_str()), (&last, "fail", ""),
     ]);
     assert_eq!(report.findings.len(), 2);
     assert!(report.findings[1].starts_with(&last.id));

@@ -6,7 +6,7 @@ use std::time::Duration;
 use store_memory::Memory;
 
 fn run(key: &str) -> SavedRun<'_> {
-    SavedRun { test: "t", key, rows: &[], duration_ms: 1, platform: "local", outcome: "pass", output: "log", caller: "", group: None }
+    SavedRun { test: "t", key, rows: &[], duration_ms: 1, platform: "local", outcome: "pass", output: "log", caller: "", group: None, reason: None }
 }
 
 #[test]
@@ -17,7 +17,7 @@ fn observation_of() {
         let store = MissingStore::new(&memory);
         if latched { store.read::<()>(|_| Err(Unusable::new("offline").to_string())); }
         let expected = if latched { None } else { Some(StoredObservation {
-            id: "1".into(), test: "t".into(), key: "k".into(), time: RecordTime::At(1), outcome: StoredOutcome::Result("pass".into()),
+            id: "1".into(), test: "t".into(), key: "k".into(), time: RecordTime::At(1), outcome: StoredOutcome::Result("pass".into()), reason: None,
         }) };
         assert_eq!(store.observation_of(&id), Ok(expected), "{case}");
     }
@@ -94,13 +94,13 @@ fn save_runs_replacing() {
 }
 
 #[test]
-fn forget_passes() {
+fn clear_tests() {
     for (case, latched) in [("ready", false), ("latched", true)] {
         let memory = Memory::default();
         memory.save_run(&run("k")).unwrap();
         let store = MissingStore::new(&memory);
         if latched { store.read::<()>(|_| Err(Unusable::new("offline").to_string())); }
-        assert_eq!(store.forget_passes(&[("t".into(), vec!["k".into()])]), Ok(if latched { 0 } else { 1 }), "{case}");
+        assert_eq!(store.clear_tests(&["t".into()]), Ok(if latched { 0 } else { 1 }), "{case}");
         assert_eq!(memory.observations_of(&["t".into()]).unwrap().is_empty(), !latched, "{case}");
     }
 }

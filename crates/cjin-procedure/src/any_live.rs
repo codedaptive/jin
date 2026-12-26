@@ -1,18 +1,13 @@
-use cjin_store::{Observation, Observed, StoredObservation};
+use cjin_store::Recorded;
 
 pub(crate) fn any_live(
-    observed: Option<&Observed>,
+    observed: Option<&[Recorded]>,
     output: impl Fn(&str) -> Result<Option<String>, String>,
-    record: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
 ) -> bool {
-    let live = |rows: &[Observation]| rows.iter().any(|row| !matches!(output(&row.id), Ok(None)));
-    match observed {
-        Some(Observed::Read(rows)) => live(rows),
-        Some(Observed::Missing(h)) => {
-            live(&h.readable) || h.unread.iter().any(|(id, _)| !matches!(record(id), Ok(None)))
-        }
-        None => false,
-    }
+    observed.unwrap_or_default().iter().any(|record| match record {
+        Recorded::Damaged(_) => true,
+        Recorded::Read(read) => !matches!(output(&read.id), Ok(None)),
+    })
 }
 
 #[cfg(test)]

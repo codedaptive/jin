@@ -1,43 +1,29 @@
 // codechi:test zut
-use super::{observed_answer, Observed, StoredResult};
+use super::{observed_answer, StoredResult};
 use cjin_report::Answer;
-use cjin_store::{MissingHistory, Observation, RecordTime, StoredObservation, StoredOutcome};
+use cjin_store::{DamagedRecord, Observation, RecordTime, Recorded};
 
 #[test]
 fn observed_answer_rows() {
-    let pass = Observation { id: "p".into(), outcome: "pass".into(), time: RecordTime::At(1), cjin: None };
-    for (observed, expected) in [
-        (None, StoredResult::Nothing),
-        (Some(Observed::Read(vec![pass.clone()])), StoredResult::Answer(Answer {
-            outcome: "pass".into(), result_id: "p".into(), message: "".into(),
+    let read = |id: &str, outcome: &str, time| Recorded::Read(Observation {
+        id: id.into(), outcome: outcome.into(), time: RecordTime::At(time), cjin: None, reason: None,
+    });
+    let damaged = |id: &str, time| Recorded::Damaged(DamagedRecord {
+        id: id.into(), time, reason: "damaged".into(),
+    });
+    let fail = || StoredResult::Answer(Answer { outcome: "fail".into(), result_id: "f".into(), message: String::new(), reason: None });
+    for (name, observed, expected) in [
+        ("none", None, StoredResult::Nothing),
+        ("pass", Some(vec![read("p", "pass", 1)]), StoredResult::Answer(Answer {
+            outcome: "pass".into(), result_id: "p".into(), message: String::new(), reason: None,
         })),
-        (Some(Observed::Missing(MissingHistory { unread: vec![], readable: vec![] })), StoredResult::Missing),
-        (Some(Observed::Missing(MissingHistory {
-            unread: vec![("a".into(), "bad date".into())],
-            readable: vec![pass],
-        })), StoredResult::Missing),
+        ("only damaged", Some(vec![damaged("d", RecordTime::At(1))]), StoredResult::Missing),
+        ("unreadable date", Some(vec![read("p", "pass", 1), damaged("d", RecordTime::Unreadable)]), StoredResult::Missing),
+        ("older damage", Some(vec![damaged("early", RecordTime::At(0)), read("f", "fail", 1)]), fail()),
+        ("newer damage", Some(vec![damaged("early", RecordTime::At(0)), read("f", "fail", 1), damaged("late", RecordTime::At(2))]), StoredResult::Missing),
+        ("tied damage", Some(vec![read("f", "fail", 1), damaged("d", RecordTime::At(1))]), StoredResult::Missing),
     ] {
-        assert_eq!(observed_answer(observed.as_ref(), |_| Ok(Some(String::new())), |_| Err("bad date".into())), Ok(expected), "{observed:?}");
-    }
-}
-
-#[test]
-fn a_readable_failure_answers_only_when_newer_than_every_unread_record() {
-    let fail = || StoredResult::Answer(Answer { outcome: "fail".into(), result_id: "f".into(), message: "".into() });
-    for (unread, expected) in [
-        (vec!["early"], fail()),
-        (vec!["late", "early"], StoredResult::Missing),
-        (vec!["early", "late"], StoredResult::Missing),
-        (vec!["gone"], fail()),
-    ] {
-        let history = Observed::Missing(MissingHistory {
-            unread: unread.iter().map(|id| ((*id).into(), "damaged".into())).collect(),
-            readable: vec![Observation { id: "f".into(), outcome: "fail".into(), time: RecordTime::At(1), cjin: None }],
-        });
-        let answer = observed_answer(Some(&history), |_| Ok(Some(String::new())), |id| Ok((id != "gone").then(|| StoredObservation {
-            id: id.into(), test: "t".into(), key: "k".into(), time: RecordTime::At(if id == "late" { 2 } else { 0 }),
-            outcome: StoredOutcome::Damaged("damaged".into()),
-        })));
-        assert_eq!(answer, Ok(expected), "{unread:?}");
+        assert_eq!(observed_answer(observed.as_deref(), |_| Ok(Some(String::new()))), Ok(expected), "{name}");
+        println!("{name}: passed");
     }
 }

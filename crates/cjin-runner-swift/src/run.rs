@@ -1,8 +1,8 @@
 use super::*;
 use crate::finished::finished;
 use crate::reported::reported;
-use cjin_rows::{DECL, ENV};
-use cjin_runner::{wait_watched, Reason, Waited};
+use cjin_rows::{Reason, DECL, ENV};
+use cjin_runner::{wait_watched, Waited};
 use std::time::Instant;
 
 fn tool_fault(fault: RunFault) -> RunFault {

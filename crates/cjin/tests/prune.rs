@@ -41,7 +41,7 @@ fn seed(state: &Path, id: &str) {
     for i in 1..=7 {
         db.save_run(&SavedRun {
             test: "p:test", key: &format!("k{i}"), rows: &[], duration_ms: 1,
-            platform: "p", outcome: "pass", output: &output, caller: "test", group: None,
+            platform: "p", outcome: "pass", reason: None, output: &output, caller: "test", group: None,
         }).unwrap();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
@@ -102,9 +102,9 @@ fn concurrent_prunes_preserve_the_store() {
     assert_eq!(removed, 5);
     let db = cjin_store_db::open_store(fixture.state.path(), cjin_store_db::repo_folder_name(&fixture.id, cfg!(windows)), &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
     let observations = db.observations_of(&["p:test".into()]).unwrap();
-    assert_eq!(observations.values().map(|observed| match observed {
-        cjin_store::Observed::Read(rows) => rows.len(),
-        cjin_store::Observed::Missing(_) => panic!("{observations:?}"),
+    assert_eq!(observations.values().flatten().map(|record| match record {
+        cjin_store::Recorded::Read(_) => 1,
+        cjin_store::Recorded::Damaged(_) => panic!("{observations:?}"),
     }).sum::<usize>(), 2);
 }
 

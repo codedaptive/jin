@@ -1,7 +1,7 @@
-use super::{inputs::Inputs, predicates::*};
-use ccsrv_db::persistence_kit::RowStore;
+use super::{inputs::Inputs, next_serial::next_serial, predicates::*};
+use ccsrv_db::persistence_kit::{RowStore, TypedValue};
 use ccsrv_db::{int_of, Db, DbError};
-use cjin_store::{now_ms, output_cut, saved_outcome, SavedRun};
+use cjin_store::{now_ms, output_cut, saved_outcome, saved_reason, SavedRun};
 
 pub(super) struct Record {
     test: String,
@@ -21,10 +21,13 @@ impl Record {
         }
         let time = now_ms();
         let identity = [("test", run.test), ("key", run.key)];
-        let observation = values(
+        let mut observation = values(
             &[("id", id), identity[0], identity[1], ("outcome", saved_outcome(run.outcome, run.output)), ("caller", run.caller)],
             &[("forgotten", 0), ("time", time)],
         );
+        if let Some(reason) = saved_reason(run) {
+            observation.insert("reason".into(), TypedValue::Text(reason.to_string()));
+        }
         let output = values(&[("id", id), ("text", &output_cut(run.output))], &[]);
         Ok(Self {
             test: run.test.to_string(), key: run.key.to_string(), platform: run.platform.to_string(), duration_ms: run.duration_ms,
@@ -33,20 +36,23 @@ impl Record {
     }
 
     pub fn write(mut self, store: &dyn RowStore, identity: &[String], versions: i64, build: Option<&str>) -> Result<(), DbError> {
-        self.observation.insert("versions".into(), ccsrv_db::persistence_kit::TypedValue::Int(versions));
+        self.observation.insert("versions".into(), TypedValue::Int(versions));
         if let Some(build) = build {
-            self.observation.insert("build".into(), ccsrv_db::persistence_kit::TypedValue::Text(build.to_string()));
+            self.observation.insert("build".into(), TypedValue::Text(build.to_string()));
         }
         let which = eq("registrations", "test", &self.test);
         let last = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
             .iter().map(|row| int_of(row, "time")).max();
         let time = last.map_or(self.time, |last| self.time.max(last + 1));
-        self.observation.insert("time".into(), ccsrv_db::persistence_kit::TypedValue::Int(time));
+        self.observation.insert("time".into(), TypedValue::Int(time));
         let registration = values(
             &[("test", self.test.as_str()), ("key", self.key.as_str()), ("platform", self.platform.as_str())],
             &[("duration_ms", self.duration_ms), ("time", time)],
         );
         store.upsert("registrations", registration, identity).map_err(Db::kit)?;
+        let serial = TypedValue::Int(next_serial(store, &["observations", "outputs"])?);
+        self.observation.insert("serial".into(), serial.clone());
+        self.output.insert("serial".into(), serial);
         store.insert("observations", self.observation).map_err(Db::kit)?;
         store.insert("outputs", self.output).map_err(Db::kit)?;
         Ok(())

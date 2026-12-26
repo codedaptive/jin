@@ -130,7 +130,7 @@ fn held_failure_reading_a_left_out_path_answers() {
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"),
             Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+        duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
     }).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
@@ -152,7 +152,7 @@ fn held_failure_whose_own_file_is_left_out_answers() {
     repo.sparse = vec!["a/test_one.py".into()];
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+        duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
     }).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
@@ -177,7 +177,7 @@ fn stale_failure_reading_a_left_out_path_is_left_out_with_no_receipt() {
     repo.sparse = vec!["a/data.py".into()];
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(WT, "a/data.py", "1"), Row::new(WT, "a/other.py", "0")],
-        duration_ms: 1, platform: "test", outcome: "fail", output: "failed", caller: "prove", group: None,
+        duration_ms: 1, platform: "test", outcome: "fail", reason: None, output: "failed", caller: "prove", group: None,
     }).unwrap();
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", Some("a"), false, false);

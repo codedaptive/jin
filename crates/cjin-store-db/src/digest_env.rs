@@ -1,19 +1,15 @@
+use super::env_digest_pending::env_digest_pending;
 use super::predicates::{eq, keys, values};
 use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
-use ccsrv_db::{int_of, text_of, Db, DbError};
+use ccsrv_db::{text_of, Db, DbError};
 use cjin_rows::{env_digest, ENV};
 
 const PENDING: &str = "env_digest_pending";
 const REWRITE: i64 = 0;
 const VACUUM: i64 = 1;
 
-fn pending(store: &dyn RowStore) -> Result<Option<i64>, DbError> {
-    let rows = store.query(PENDING, None, &[], Some(1), None).map_err(Db::kit)?;
-    Ok(rows.first().map(|row| int_of(row, "slot")))
-}
-
 pub(super) fn digest_env(db: &Db) -> Result<(), DbError> {
-    match db.read(pending)? {
+    match db.read(env_digest_pending)? {
         Some(REWRITE) if db.write(rewrite)? => (),
         Some(VACUUM) => (),
         _ => return Ok(()),
@@ -26,7 +22,7 @@ pub(super) fn digest_env(db: &Db) -> Result<(), DbError> {
 }
 
 fn rewrite(store: &dyn RowStore) -> Result<bool, DbError> {
-    let slot = pending(store)?;
+    let slot = env_digest_pending(store)?;
     if slot == Some(REWRITE) {
         rewrite_values(store, "inventory_rows", "hash", &["source", "key", "kind", "name"])?;
         rewrite_values(store, "registration_rows", "hash", &["test", "key", "kind", "name"])?;

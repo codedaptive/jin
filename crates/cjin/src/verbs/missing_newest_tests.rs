@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::missing_newest::missing_newest;
-use cjin_store::{MissingHistory, Newest, Observation, RecordTime::At, Registrations, StoredObservation, StoredOutcome};
+use cjin_store::{Newest, Observation, RecordTime::At, Registrations, StoredObservation, StoredOutcome};
 
 #[test]
 fn every_unread_record_comes_back_with_the_registration_on_the_newest_own_one() {
@@ -17,14 +17,12 @@ fn every_unread_record_comes_back_with_the_registration_on_the_newest_own_one() 
         let mut regs = Registrations::default();
         regs.latest_key.insert("t".into(), Newest::Unusable(latest.into()));
         regs.missing.insert("t".into(), [("k".into(), "unreadable inputs".into())].into());
-        let history = MissingHistory {
-            unread: owned(&unread),
-            readable: readable.into_iter()
-                .map(|id: &str| Observation { time: At(20), id: id.into(), outcome: "error".into(), cjin: None }).collect(),
-        };
-        let actual = missing_newest("t", "k", &history, &regs, |_| Err("not text".into()), |id| Ok(Some(StoredObservation {
+        let readable: Vec<_> = readable.into_iter().map(|id: &str| Observation {
+            time: At(20), id: id.into(), outcome: "error".into(), cjin: None, reason: None,
+        }).collect();
+        let actual = missing_newest("t", "k", &owned(&unread), &readable, &regs, |_| Err("not text".into()), |id| Ok(Some(StoredObservation {
             id: id.into(), test: "t".into(), key: "k".into(), outcome: StoredOutcome::Skip,
-            time: At(if id == "keyless" { 30 } else { 10 }),
+            time: At(if id == "keyless" { 30 } else { 10 }), reason: None,
         })));
         let registration = registration.map(|(id, reason): (Option<&str>, &str)| (id.map(String::from), reason.to_string()));
         assert_eq!(actual, Ok((owned(&expected), registration)), "{case}");

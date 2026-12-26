@@ -68,8 +68,8 @@ pub fn holding_keys(
     let observations = store.observations_of(&[test.to_owned()]).map_err(|e| format!("4:{e}"))?;
     let cargo = matches!(case.kind, TestKind::Cargo { .. });
     keys.iter().filter(|(key, _)| !cargo || key.starts_with(CARGO_EVIDENCE)).filter_map(|(key, stored)| {
-        let seen = observations.get(&(test.to_owned(), key.clone()));
-        let passed = || passed(seen, |id| store.output_for(id), |id| store.observation_of(id));
+        let seen = observations.get(&(test.to_owned(), key.clone())).map(Vec::as_slice);
+        let passed = || passed(seen, |id| store.output_for(id));
         let older = Older { chain: &chain, passed: &passed, reaches: &reaches };
         holds_everywhere(&judges, stored, &groups, &claims, &older).map_err(cjin_runner::RunFault::Failed)
             .map(|holds| holds.then(|| key.clone())).transpose()

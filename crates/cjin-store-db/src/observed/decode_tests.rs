@@ -2,6 +2,7 @@
 use super::decode;
 use crate::observed::sets::Sets;
 use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Blob, Float, Int, Null, Text}};
+use cjin_rows::Reason;
 use cjin_store::{Observation, RecordTime};
 use std::collections::HashMap;
 
@@ -30,8 +31,32 @@ fn decode_cases() {
         ].into() };
         row.values.extend(own.map(|own| (String::from("build"), own)));
         let expected = expected.map(|build| Observation {
-            id: "id".into(), time: RecordTime::At(7), outcome: "pass".into(), cjin: build.map(str::to_string),
+            id: "id".into(), time: RecordTime::At(7), outcome: "pass".into(), cjin: build.map(str::to_string), reason: None,
         }).map_err(str::to_string);
-        assert_eq!(decode(&row, builds), expected, "{label}");
+        let output = StorageRow::from_pairs([("text", Text("log".into()))]);
+        assert_eq!(decode(&row, builds, Some(&output)), expected, "{label}");
+    }
+}
+
+#[test]
+fn decode_reason_and_output() {
+    let log = || Some(Text("log".into()));
+    for (label, reason, output, expected) in [
+        ("reason", Text("exit 3".into()), log(), Ok(Some(Reason::Exit(3)))),
+        ("no reason", Null, log(), Ok(None)),
+        ("blob reason", Blob(vec![0]), log(), Err("its reason is not text")),
+        ("unknown reason", Text("Exit 3".into()), log(), Err("its reason is not one Jin writes")),
+        ("blob output", Null, Some(Blob(vec![0])), Err("its output cannot be decoded")),
+        ("missing output", Null, None, Err("its output cannot be read")),
+    ] {
+        let row = StorageRow::from_pairs([
+            ("id", Text("id".into())), ("time", Int(7)), ("outcome", Text("fail".into())),
+            ("forgotten", Int(0)), ("versions", Int(0)), ("reason", reason),
+        ]);
+        let output = output.map(|text| StorageRow::from_pairs([("text", text)]));
+        let expected = expected.map(|reason| Observation {
+            id: "id".into(), time: RecordTime::At(7), outcome: "fail".into(), cjin: None, reason,
+        }).map_err(str::to_string);
+        assert_eq!(decode(&row, None, output.as_ref()), expected, "{label}");
     }
 }

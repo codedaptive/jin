@@ -146,23 +146,6 @@ fn writing_open_records_the_schema_version() {
 }
 
 #[test]
-fn writing_open_upgrades_version_eleven_builds_without_losing_them() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_build_reads("unit", "artifact", &rows()).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let has_time: i64 = sql.query_row("SELECT count(*) FROM pragma_table_info('crate_builds') WHERE name='time'", [], |r| r.get(0)).unwrap();
-    if has_time == 1 { sql.execute_batch("ALTER TABLE crate_builds DROP COLUMN time").unwrap(); }
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=11 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
-    drop(sql);
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert_eq!(time(&sql), None);
-    assert_eq!(db.build_reads("unit", "artifact").unwrap(), Some(rows()));
-}
-
-#[test]
 fn writing_open_keeps_no_prune_running_table() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), "proof", "proof", Write).unwrap());

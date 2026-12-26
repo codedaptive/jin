@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
-use cjin_store::{counted, Counted, History, Observation, Observations, Observed, RecordTime, Store};
+use cjin_store::{counted, Counted, History, Observation, Observations, RecordTime, Recorded, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::{params, Connection};
 mod support;
@@ -47,7 +47,11 @@ fn damaged_database_observations_name_each_record() {
         assert_eq!(sql.execute("UPDATE observations SET time=1, outcome='bad' WHERE id=?1", [&first]).unwrap(), 1);
         assert_eq!(sql.execute(statement, [&id]).unwrap(), 1, "{case}");
         let seen = db.observations_of(&["a".into()]).unwrap();
-        assert_eq!(seen[&("a".into(), "key".into())], Observed::Missing(cjin_store::MissingHistory { unread: vec![(first, "unknown outcome".into()), (id.clone(), expected.into())], readable: vec![] }), "{case}");
+        let unread: Vec<_> = seen[&("a".into(), "key".into())].iter().map(|record| match record {
+            Recorded::Damaged(damaged) => (damaged.id.clone(), damaged.reason.clone()),
+            Recorded::Read(row) => panic!("{case}: readable {row:?}"),
+        }).collect();
+        assert_eq!(unread, [(first, "unknown outcome".into()), (id.clone(), expected.into())], "{case}");
         if case == "unreadable time" {
             assert_eq!(db.observation_of(&id).unwrap().unwrap().time, RecordTime::Unreadable, "{case}");
         }
@@ -86,7 +90,7 @@ fn counted_treats_unreadable_times_as_tied() {
     let rows: Vec<_> = ids.iter().map(|id| {
         let stored = db.observation_of(id).unwrap().unwrap();
         assert_eq!(stored.time, RecordTime::Unreadable);
-        Observation { id: stored.id, time: stored.time, outcome: "fail".into(), cjin: None }
+        Observation { id: stored.id, time: stored.time, outcome: "fail".into(), cjin: None, reason: None }
     }).collect();
     for (case, seen) in [
         ("kept then damaged", vec![&rows[0], &rows[1]]),
@@ -112,17 +116,14 @@ fn forget_test_leaves_older_unreadable_output() {
     assert_eq!(sql.execute("UPDATE observations SET time=2 WHERE id=?1", [&newer_id]).unwrap(), 1, "newer time");
     assert_eq!(sql.execute("DELETE FROM outputs WHERE id=?1", [&older_id]).unwrap(), 1, "damage older output");
     let before = db.observations_of(&["a".into()]).unwrap();
-    let rows = read(&before[&("a".into(), "k".into())]);
-    assert_eq!(rows.len(), 2, "both records before forget");
-    assert_eq!(rows[1].id, newer_id, "newest record");
-    assert_eq!(counted(rows.iter(), |id| db.output_for(id)), Ok(Counted::Kept {
-        kept: vec![&rows[1]],
-        unread: vec![(older_id.clone(), "its output cannot be read".into())],
-    }), "older unreadable output");
-    db.forget_test("a", &["k".into()], None).unwrap();
+    let rows = &before[&("a".into(), "k".into())];
+    assert!(matches!(rows.as_slice(), [Recorded::Damaged(older), Recorded::Read(newer)]
+        if older.id == older_id && older.reason == "its output cannot be read" && newer.id == newer_id),
+        "both records before forget: {rows:?}");
+    assert_eq!(db.forget_test("a", &["k".into()], None).unwrap(), 0);
     let after = db.observations_of(&["a".into()]).unwrap();
-    assert!(after.contains_key(&("a".into(), "k".into())), "unreadable record remains");
-    let remaining = read(&after[&("a".into(), "k".into())]);
-    assert_eq!(remaining.len(), 1, "one unreadable record remains");
-    assert_eq!(remaining[0].id, older_id, "only older unreadable record remains");
+    let remaining = &after[&("a".into(), "k".into())];
+    assert!(matches!(remaining.as_slice(), [Recorded::Damaged(older), Recorded::Read(newer)]
+        if older.id == older_id && older.reason == "its output cannot be read" && newer.id == newer_id),
+        "unreadable error and undisputed pass remain: {remaining:?}");
 }

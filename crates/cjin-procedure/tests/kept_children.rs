@@ -32,7 +32,7 @@ fn root_does_not_keep_an_unsound_out_of_scope_zone() {
                 let rows = [Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"]), Row::new(WT, "b/src.py", "1")];
                 repo.store.save_run(&SavedRun {
                     test: &test, key: "newer-failure", rows: &rows, duration_ms: 1, platform: "test",
-                    outcome: "fail", output: "failure", caller: "prove", group: None,
+                    outcome: "fail", reason: None, output: "failure", caller: "prove", group: None,
                 }).unwrap();
             }
             assert_eq!(repo.store.receipt_for("zone:b", "zit", &zone.code).unwrap().map(|receipt| receipt.id()),

@@ -18,7 +18,7 @@ fn a_gone_record_is_dropped_and_every_other_keeps_its_time() {
             "unusable" => Err(unusable.clone()),
             _ => Ok(Some(StoredObservation {
                 id: id.into(), test: "t".into(), key: "k".into(), time: RecordTime::At(id.parse().unwrap()),
-                outcome: StoredOutcome::Damaged("bad".into()),
+                outcome: StoredOutcome::Damaged("bad".into()), reason: None,
             })),
         });
         let expected = expected.map(|rows| rows.into_iter()

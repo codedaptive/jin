@@ -21,7 +21,7 @@ pub(super) fn mixed(bounded: bool) {
         };
         assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["fail", "pass"]);
         for run in &runs {
-            assert_eq!(run.reason, Some(cjin_runner::Reason::Reported));
+            assert_eq!(run.reason, Some(cjin_rows::Reason::Reported));
             covers_hidden(run);
         }
         let notes = runner.notes();

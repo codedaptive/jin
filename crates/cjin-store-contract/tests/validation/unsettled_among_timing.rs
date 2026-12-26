@@ -21,7 +21,7 @@ fn unsettled_among_reads_a_large_store_within_the_60_s_call_read_budget() {
                 for (j, key) in keys.iter().enumerate() {
                     let outcome = if (i + j) % 10 != 0 { "pass" } else if i % 2 == 0 { "error" } else { "fail" };
                     runs.push(SavedRun {
-                        test: name, key, rows: &[], duration_ms: 1, platform: "p", outcome,
+                        test: name, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None,
                         output: if outcome == "pass" { "" } else { "boom" }, caller: "test", group: None,
                     });
                 }

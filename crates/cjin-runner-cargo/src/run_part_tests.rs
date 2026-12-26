@@ -1,6 +1,7 @@
-use super::{unfinished, Reason, RunError, TestCase, TestRun};
+use super::{unfinished, RunError, TestCase, TestRun};
 use cjin_cases::TestKind;
 use cjin_execution::Stop;
+use cjin_rows::Reason;
 
 #[test]
 fn unfinished_reasons() {

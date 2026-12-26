@@ -55,7 +55,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     repo.stopping.push("py:b".into());
     cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[], None).unwrap();
     cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
-        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+        test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
         output: "", caller: "prove", group: None,
     }).unwrap();
     repo.edit("a/src.py", "2");

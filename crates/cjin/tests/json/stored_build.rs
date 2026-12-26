@@ -1,6 +1,6 @@
 // codechi:test rit
 use super::*;
-use cjin_store::{Observed, Observations};
+use cjin_store::Observations;
 use cjin_store_db::open_store;
 
 #[test]
@@ -22,7 +22,8 @@ fn prove_stores_the_cjin_build_on_each_observation() {
     assert!(!observed.is_empty(), "{observed:?}");
     let expected = format!("cjin {} ({id})", env!("CARGO_PKG_VERSION"));
     for seen in observed.values() {
-        let Observed::Read(rows) = seen else { panic!("{seen:?}") };
+        let (damaged, rows) = split(seen);
+        assert!(damaged.is_empty(), "{seen:?}");
         assert!(!rows.is_empty());
         for row in rows {
             let Some(build) = &row.cjin else { panic!("{row:?}") };

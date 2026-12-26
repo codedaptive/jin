@@ -21,7 +21,7 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
                     crate::with_store::with_store(&ctx, OpenMode::Write, &crate::store_call::StoreCall::new(), &mut |db| {
                         db.save_runs(&[SavedRun {
                             test: "reader_t", key: "key", rows: &[Row::new(WT, "tests/b.rs", "hash")],
-                            duration_ms: 1, platform: "test", outcome: "pass", output: "", caller: "test", group: None,
+                            duration_ms: 1, platform: "test", outcome: "pass", reason: None, output: "", caller: "test", group: None,
                         }]).map(|_| ()).map_err(RunFault::from)
                     }).unwrap();
                 }

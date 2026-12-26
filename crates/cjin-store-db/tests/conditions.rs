@@ -74,7 +74,7 @@ fn the_newest_registration_is_the_one_saved_last_even_within_one_millisecond() {
     let test = "p:quick";
     for round in 0..20 {
         for key in ["older", "newer"] {
-            let run = SavedRun { test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "t", group: None };
+            let run = SavedRun { test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "t", group: None, reason: None };
             db.save_run(&run).unwrap();
             let regs = db.registrations_of(&[test.to_string()]).unwrap();
             let Newest::Usable(latest) = &regs.latest_key[test] else {

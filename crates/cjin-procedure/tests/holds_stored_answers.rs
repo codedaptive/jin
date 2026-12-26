@@ -2,7 +2,7 @@
 mod stand_ins;
 
 use cjin_rows::{Row, WT};
-use cjin_store::{Inventories, Observations, Observed, Receipts, SavedRun};
+use cjin_store::{Inventories, Observations, Receipts, Recorded, SavedRun};
 use cjin_ting::TingError;
 use stand_ins::{id, Repo};
 
@@ -35,10 +35,10 @@ fn prove_holds_answers_from_stored_records() {
                 assert_eq!(first.exit, 5, "{name}: {}", first.text());
                 let test_ids = [id(tests[0]), id(tests[1])];
                 let observations = repo.store.observations_of(&test_ids).unwrap();
-                let mut expected: Vec<String> = observations.values().flat_map(|observed| {
-                    let Observed::Read(runs) = observed else { panic!("{name}: missing observations") };
-                    runs
-                }).map(|observation| observation.id.clone()).collect();
+                let mut expected: Vec<String> = observations.values().flatten().map(|recorded| {
+                    let Recorded::Read(observation) = recorded else { panic!("{name}: missing observations") };
+                    observation.id.clone()
+                }).collect();
                 expected.sort();
                 assert_eq!(expected.len(), 2, "{name}");
                 let (report, result, holds) = repo.prove_holds("zut", Some("c"));
@@ -118,7 +118,7 @@ fn placement_cut_holds_stored_answers() {
             let rows = [Row::new(WT, "a/src.py", "2")];
             let mut expected: Vec<String> = stored.iter().map(|test| repo.store.save_run(&SavedRun {
                 test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
-                outcome: "pass", output: "", caller: "prove", group: None,
+                outcome: "pass", output: "", caller: "prove", reason: None, group: None,
             }).unwrap()).collect();
             expected.sort();
             repo.placement_error = Some(stand_ins::ting_cut());
@@ -165,7 +165,7 @@ fn failed_hold_ends_store_not_ready() {
             repo.inline.insert(widened.clone(), "a/".into());
             let save = |repo: &Repo, test: &str, source: &str, outcome: &str| repo.store.save_run(&SavedRun {
                 test, key: "stored", rows: &[Row::new(WT, source, "2")], duration_ms: 1, platform: "test",
-                outcome, output: "", caller: "prove", group: None,
+                outcome, output: "", caller: "prove", reason: None, group: None,
             }).unwrap();
             repo.edit("a/src.py", "2");
             let mut refused = save(&repo, &placed, "a/src.py", earlier);

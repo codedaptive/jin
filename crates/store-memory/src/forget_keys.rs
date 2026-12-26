@@ -1,33 +1,39 @@
-use super::{Run, State};
-use cjin_store::{clearing, Forgetting, Observed};
+use super::State;
+use cjin_store::{pooled_forgettable, Forgetting, Recorded};
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
 pub(super) fn forget_keys(state: &mut State, test: &str, keys: &[String], forgetting: &Forgetting) -> usize {
-    let leaves_unread = forgetting.leaves_unread();
+    let cleared = forgetting.leaves_unread().then(|| ids_to_clear(state, test, keys));
     let mut count = 0;
     for key in keys {
-        let id = (test.into(), key.clone());
-        let Some(records) = state.runs.get_mut(&id) else { continue };
-        let cleared = leaves_unread.then(|| ids_to_clear(records, state.lost.contains(&id)));
-        for r in records {
-            if r.1 || !forgetting.forgets(&r.0.id, &r.0.outcome)
-                || cleared.as_ref().is_some_and(|ids| !ids.contains(&r.0.id))
+        let Some(records) = state.runs.get_mut(&(test.into(), key.clone())) else { continue };
+        for (obs, forgotten, ..) in records {
+            let outcome = (!state.unreadable.contains_key(&obs.id)).then_some(obs.outcome.as_str());
+            if *forgotten || !forgetting.forgets(&obs.id, outcome)
+                || cleared.as_ref().is_some_and(|ids| !ids.contains(&obs.id))
             {
                 continue;
             }
-            r.1 = true;
+            *forgotten = true;
             count += 1;
         }
     }
     count
 }
 
-fn ids_to_clear(records: &[Run], lost: bool) -> HashSet<String> {
-    let seen = Observed::Read(records.iter().map(|r| r.0.clone()).collect());
-    let outputs: HashMap<_, _> = records.iter().map(|r| (r.0.id.as_str(), r.2.as_str())).collect();
-    let Ok(cleared) = clearing(&seen, lost, |id| {
-        Ok::<_, Infallible>(outputs.get(id).copied().map(str::to_owned))
+fn ids_to_clear(state: &State, test: &str, keys: &[String]) -> HashSet<String> {
+    let mut outputs: HashMap<&str, &str> = HashMap::new();
+    let mut groups = Vec::new();
+    for key in keys {
+        let id = (test.into(), key.clone());
+        let Some(records) = state.runs.get(&id) else { continue };
+        let readable = records.iter().filter(|r| !r.1 && !state.unreadable.contains_key(&r.0.id));
+        outputs.extend(readable.clone().map(|r| (r.0.id.as_str(), r.2.as_str())));
+        groups.push((state.lost.contains(&id), readable.map(|r| Recorded::Read(r.0.clone())).collect()));
+    }
+    let Ok(cleared) = pooled_forgettable(&groups, |record| {
+        Ok::<_, Infallible>(outputs.get(record.id.as_str()).copied().map(str::to_owned))
     });
     cleared.into_iter().map(|r| r.id.clone()).collect()
 }

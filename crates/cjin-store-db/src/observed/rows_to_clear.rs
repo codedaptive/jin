@@ -1,35 +1,43 @@
-use super::{decode::decode, sets_of::sets_of};
-use crate::output_of::output_of;
+use super::{cleared::cleared, decode::decode, output_rows::output_rows, output_text::output_text, sets_of::sets_of};
 use crate::Database;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow};
-use ccsrv_db::{text_of, DbError};
-use cjin_store::{clearing, Observed};
-use std::cell::RefCell;
-use std::collections::HashSet;
+use ccsrv_db::{int_of, DbError};
+use cjin_store::{pooled_forgettable, Observation, Recorded};
+use std::collections::{HashMap, HashSet};
+use std::ptr::from_ref;
 
 impl Database {
     pub(crate) fn rows_to_clear(
-        &self, store: &dyn RowStore, lost: bool, rows: Vec<StorageRow>,
+        &self, store: &dyn RowStore, groups: Vec<(bool, Vec<StorageRow>)>,
     ) -> Result<Vec<StorageRow>, DbError> {
-        let sets = Some(sets_of(store, &rows)?);
-        let (decoded, mut rows): (Vec<_>, Vec<_>) = rows.into_iter().filter_map(|row| {
-            let record = decode(&row, sets.as_ref()).ok()?;
-            Some((record, row))
-        }).unzip();
-        let seen = Observed::Read(decoded);
-        let failure = RefCell::new(None);
-        let cleared = clearing(&seen, lost, |id| match output_of(store, id) {
-            Ok(output) => output,
-            Err(error) => {
-                failure.borrow_mut().get_or_insert(error);
-                Ok(None)
+        let mut rows = Vec::new();
+        let mut outputs: HashMap<i64, StorageRow> = HashMap::new();
+        let mut serials = Vec::new();
+        let mut read = Vec::new();
+        for (lost, mut group) in groups {
+            group.retain(|row| !cleared(row));
+            let sets = sets_of(store, &group)?;
+            outputs.extend(output_rows(store, &group)?);
+            let mut seen = Vec::new();
+            for row in &group {
+                let serial = int_of(row, "serial");
+                let Ok(record) = decode(row, Some(&sets), outputs.get(&serial)) else { continue };
+                serials.push(serial);
+                seen.push(Recorded::Read(record));
             }
-        });
-        if let Some(error) = failure.into_inner() {
-            return Err(error);
+            read.push((lost, seen));
+            rows.extend(group);
         }
-        let ids: HashSet<_> = cleared.map_err(DbError::Backend)?.into_iter().map(|r| r.id.as_str()).collect();
-        rows.retain(|row| ids.contains(text_of(row, "id").as_str()));
+        let serials: HashMap<_, _> = read.iter().flat_map(|(_, seen)| seen).zip(serials)
+            .filter_map(|(record, serial)| match record {
+                Recorded::Read(record) => Some((from_ref(record), serial)),
+                Recorded::Damaged(_) => None,
+            }).collect();
+        let serial_of = |record: &Observation| serials.get(&from_ref(record)).copied();
+        let mut chosen: HashSet<_> = pooled_forgettable(&read, |record| {
+            output_text(serial_of(record).and_then(|serial| outputs.get(&serial))).map(|text| Some(text.to_string()))
+        }).map_err(DbError::Backend)?.into_iter().filter_map(serial_of).collect();
+        rows.retain(|row| chosen.remove(&int_of(row, "serial")));
         Ok(rows)
     }
 }

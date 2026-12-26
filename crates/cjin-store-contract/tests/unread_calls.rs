@@ -176,9 +176,9 @@ macro_rules! damaged_own_holds {
 }
 
 damaged_own_holds!(
-    (listing_not_json, "INSERT INTO holds (holder,name,what,id) VALUES ('call','2','listing','not json')", "call 2 listing", "its listing cannot be read"),
-    (result_blob, "INSERT INTO holds (holder,name,what,id) VALUES ('call','2','result',X'ff')", "call 2 result", "its id cannot be read"),
-    (what_blob, "INSERT INTO holds (holder,name,what,id) VALUES ('call','2',X'ff','unused')", "call 2 ?", "what it holds cannot be read"),
+    (listing_not_json, "INSERT INTO holds (holder,name,what,id,serial) VALUES ('call','2','listing','not json',100)", "call 2 listing", "its listing cannot be read"),
+    (result_blob, "INSERT INTO holds (holder,name,what,id,serial) VALUES ('call','2','result',X'ff',100)", "call 2 result", "its id cannot be read"),
+    (what_blob, "INSERT INTO holds (holder,name,what,id,serial) VALUES ('call','2',X'ff','unused',100)", "call 2 ?", "what it holds cannot be read"),
 );
 
 #[test]
@@ -188,8 +188,8 @@ fn unknown_holder_is_named_and_doomed_holder_is_not() {
     let id = store.save_run(&run("old", "pass", &[])).unwrap();
     for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[])).unwrap(); }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id) VALUES ('stranger','x','result',?1)", [&id]).unwrap(), 1);
-    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id) VALUES ('doomed','','result',?1)", [&id]).unwrap(), 1);
+    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES ('stranger','x','result',?1,100)", [&id]).unwrap(), 1);
+    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES ('doomed','','result',?1,101)", [&id]).unwrap(), 1);
     store.prune_all(&live()).unwrap();
     store.prune_all(&live()).unwrap();
     assert_eq!(store.unread_calls(), vec![Unread {
@@ -205,8 +205,8 @@ fn distinct_holds_with_the_same_display_are_each_named_once() {
     let id = store.save_run(&run("old", "pass", &[])).unwrap();
     for key in ["new1", "new2"] { store.save_run(&run(key, "pass", &[])).unwrap(); }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id) VALUES (X'01',X'01','result',?1)", [&id]).unwrap(), 1);
-    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id) VALUES (X'02',X'02','result',?1)", [&id]).unwrap(), 1);
+    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES (X'01',X'01','result',?1,100)", [&id]).unwrap(), 1);
+    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES (X'02',X'02','result',?1,101)", [&id]).unwrap(), 1);
     store.prune_all(&live()).unwrap();
     store.prune_all(&live()).unwrap();
     assert_eq!(store.unread_calls(), vec![Unread {
@@ -236,8 +236,8 @@ macro_rules! damaged_holder_names {
 }
 
 damaged_holder_names!(
-    (folder_name_blob, "INSERT INTO holds (holder,name,what,id) VALUES ('folder',X'ff','result',?1)", "folder ? result"),
-    (commit_name_blob, "INSERT INTO holds (holder,name,what,id) VALUES ('commit',X'ff','result',?1)", "commit ? result"),
+    (folder_name_blob, "INSERT INTO holds (holder,name,what,id,serial) VALUES ('folder',X'ff','result',?1,100)", "folder ? result"),
+    (commit_name_blob, "INSERT INTO holds (holder,name,what,id,serial) VALUES ('commit',X'ff','result',?1,100)", "commit ? result"),
 );
 
 #[test]
@@ -246,7 +246,7 @@ fn unknown_holder_is_named_only_when_a_holder_is_live() {
     let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let id = store.save_run(&run("newest", "pass", &[])).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id) VALUES ('stranger','x','result',?1)", [&id]).unwrap(), 1);
+    assert_eq!(sql.execute("INSERT INTO holds (holder,name,what,id,serial) VALUES ('stranger','x','result',?1,100)", [&id]).unwrap(), 1);
     store.prune_all(&prune()).unwrap();
     assert_eq!(store.unread_calls(), vec![]);
     store.prune_all(&live()).unwrap();

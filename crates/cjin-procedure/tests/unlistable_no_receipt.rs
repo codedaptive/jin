@@ -258,7 +258,7 @@ fn a_gone_test_under_a_failed_build_still_runs_the_listed_roots() {
     cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "old", &rows, std::slice::from_ref(&test), &[], None).unwrap();
     cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
         test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
-        output: "", caller: "prove", group: None,
+        output: "", caller: "prove", group: None, reason: None,
     }).unwrap();
     repo.edit("a/src.py", "2");
     repo.edit("b/test_b.py", "2");

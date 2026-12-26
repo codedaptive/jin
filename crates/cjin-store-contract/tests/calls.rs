@@ -1,34 +1,7 @@
 // codechi:test zit
 #[allow(dead_code)]
 mod support;
-use ccsrv_db::OpenMode::Write;
-use cjin_store::{History, Observations, Prune, StoredOutcome};
-use cjin_store_db::{open_store, store_path};
-use rusqlite::Connection;
-use support::{both_handles_inspected, prune, run, start};
-
-#[test]
-fn writing_open_upgrades_version_sixteen_without_reclassifying_old_results() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let v1 = [("compiler".into(), "1".into())];
-    let v2 = [("compiler".into(), "2".into())];
-    let old = db.save_runs_made_with(&[run("old", "pass", &[])], "cargo", "crates/a", &v1).unwrap()[0].clone();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
-    drop(sql);
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, support::VERSION);
-    let root: i64 = sql.query_row("SELECT count(*) FROM pragma_table_info('version_sets') WHERE name='root'", [], |row| row.get(0)).unwrap();
-    assert_eq!(root, 1);
-    drop(sql);
-    db.save_runs_made_with(&[run("new", "pass", &[])], "cargo", "crates/a", &v2).unwrap();
-    db.prune(&Prune { versions: vec![(("cargo".into(), "crates/a".into()), v2.to_vec())], ..prune() }).unwrap();
-    assert_eq!(db.observation_of(&old).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
-}
+use support::{both_handles_inspected, start};
 
 #[test]
 fn only_the_newest_twenty_unclosed_calls_remain() {

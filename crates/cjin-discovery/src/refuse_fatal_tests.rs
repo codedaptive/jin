@@ -31,7 +31,7 @@ fn refuse_fatal_rows() {
             db.save_inventory_needing(source, "k", &rows, &["r:t".into()], &[], None).unwrap();
             db.save_run(&SavedRun {
                 test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
-                output: "", caller: "test", group: None,
+                output: "", caller: "test", group: None, reason: None,
             }).unwrap();
         }
         let mut refused = Refused::default();

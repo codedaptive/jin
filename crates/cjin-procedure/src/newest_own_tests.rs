@@ -4,7 +4,7 @@ use cjin_store::{Observation, RecordTime, StoredObservation, StoredOutcome, UNRE
 
 fn check_newest(readable: Vec<(&str, i64)>, own: Vec<(&str, &str)>, expected: Option<&str>) {
     let readable: Vec<Observation> = readable.into_iter()
-        .map(|(id, time)| Observation { id: id.into(), outcome: "pass".into(), time: RecordTime::At(time), cjin: None }).collect();
+        .map(|(id, time)| Observation { id: id.into(), outcome: "pass".into(), time: RecordTime::At(time), cjin: None, reason: None }).collect();
     let own: Vec<(String, String)> = own.into_iter().map(|(id, reason)| (id.into(), reason.into())).collect();
     let output = |id: &str| Ok((id != "no output").then(String::new));
     let record = |id: &str| {
@@ -16,7 +16,7 @@ fn check_newest(readable: Vec<(&str, i64)>, own: Vec<(&str, &str)>, expected: Op
         };
         Ok(Some(StoredObservation {
             id: id.into(), test: "t".into(), key: "k".into(), time: RecordTime::At(time),
-            outcome: StoredOutcome::Damaged("bad".into()),
+            outcome: StoredOutcome::Damaged("bad".into()), reason: None,
         }))
     };
     assert_eq!(newest_own(&readable, &own, output, record), Ok(expected.map(String::from)));
@@ -49,7 +49,7 @@ fn outputs_are_read_before_a_record_read_latches() {
         latched.set(true);
         Ok(None)
     };
-    let readable = [Observation { id: "r".into(), outcome: "pass".into(), time: RecordTime::At(5), cjin: None }];
+    let readable = [Observation { id: "r".into(), outcome: "pass".into(), time: RecordTime::At(5), cjin: None, reason: None }];
     let own = [("u at 9".to_string(), "bad".to_string())];
     assert_eq!(newest_own(&readable, &own, output, record), Ok(Some("r".into())));
 }

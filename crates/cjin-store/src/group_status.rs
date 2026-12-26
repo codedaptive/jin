@@ -10,7 +10,7 @@ pub(crate) struct GroupStatus {
 impl GroupStatus {
     pub(crate) fn of<E>(
         rows: &[(&StoredResult, bool)],
-        output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
+        output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
     ) -> Result<Self, E> {
         let mut pass = false;
         let mut other = false;
@@ -23,7 +23,7 @@ impl GroupStatus {
             match r.outcome.as_str() {
                 SKIPPED => continue,
                 "pass" => pass = true,
-                _ => match output(&r.id)? {
+                _ => match output(r.serial)? {
                     Err(_) => unreadable = true,
                     Ok(text) => {
                         if classify_outcome(r.outcome.clone(), || Ok::<_, E>(text))? == StoredOutcome::Skip {

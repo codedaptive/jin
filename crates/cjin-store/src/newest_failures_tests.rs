@@ -5,8 +5,9 @@ use crate::UNREADABLE_KEY;
 
 #[test]
 fn only_the_newest_results_that_fail_or_are_disputed_are_named() {
+    let serials = std::cell::Cell::new(1);
     let row = |id: &str, outcome: &str, forgotten, time: RecordTime, disputed| (StoredResult {
-        id: id.into(), key: "a".into(), outcome: outcome.into(), forgotten, made: None, time, unread: None,
+        serial: serials.replace(serials.get() + 1), id: id.into(), key: "a".into(), outcome: outcome.into(), forgotten, made: None, time, unread: None,
     }, disputed);
     let keyless = |id: &str, outcome: &str, time| (StoredResult {
         key: String::new(), unread: Some(UNREADABLE_KEY.into()), ..row(id, outcome, false, time, false).0
@@ -24,8 +25,9 @@ fn only_the_newest_results_that_fail_or_are_disputed_are_named() {
         ("two records without an id", vec![row("", "error", false, At(1), false), row("p", "pass", false, At(2), false), row("", "error", false, At(3), false)], vec![""]),
         ("keyless error older than a failure", vec![keyless("u", "error", At(1)), row("f", "fail", false, At(2), false)], vec!["f"]),
     ] {
-        let answer = newest_failures(rows.iter().map(|(r, disputed)| (r, *disputed)), &|id| {
-            Ok::<_, std::convert::Infallible>(Ok((id == "legacy").then(|| "the test was skipped when run".into())))
+        let answer = newest_failures(rows.iter().map(|(r, disputed)| (r, *disputed)), &|serial| {
+            let legacy = rows.iter().any(|(r, _)| r.serial == serial && r.id == "legacy");
+            Ok::<_, std::convert::Infallible>(Ok(legacy.then(|| "the test was skipped when run".into())))
         }).unwrap();
         let named: Vec<_> = rows.iter().map(|(r, _)| r).filter(|r| answer.contains(&std::ptr::from_ref(*r))).map(|r| r.id.as_str()).collect();
         assert_eq!(named, expected, "{case}");

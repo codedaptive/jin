@@ -1,5 +1,5 @@
 use super::run_reason;
-use crate::Reason::*;
+use cjin_rows::Reason::*;
 
 #[test]
 fn reason_precedence() {

@@ -25,7 +25,7 @@ fn the_first_failure_is_the_stop_unless_a_real_stop_holds_it() {
         let mut report = Report {
             exit: 5,
             answered: ["fail", "pass", "skipped", "disputed", "error"].map(|outcome| {
-                (row(outcome).case, Answer { outcome: outcome.into(), result_id: "abc".into(), message: String::new() })
+                (row(outcome).case, Answer { outcome: outcome.into(), result_id: "abc".into(), message: String::new(), reason: None })
             }).into(),
             ran: ["fail", "skipped", "pass", "error", "fail"].map(row).into(),
             stop_line: prior.map(|(line, _)| line.to_owned()),

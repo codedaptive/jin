@@ -4,6 +4,7 @@ mod add_met_faults;
 #[cfg(test)]
 mod add_met_faults_tests;
 mod answer_of;
+mod answering;
 mod ask;
 mod attempt;
 mod attempt_state;
@@ -73,6 +74,7 @@ mod distinct_reasons;
 mod group_reasons;
 mod missing_record_lines;
 mod record_reasons;
+mod recorded_parts;
 mod unread;
 mod unread_line;
 mod unread_of;
@@ -98,6 +100,7 @@ mod finish_left_out_tests;
 mod folder_reason;
 #[cfg(test)]
 mod folder_reason_tests;
+mod forget_every_result;
 mod forget_reached;
 mod git_read_error;
 #[cfg(test)]
@@ -468,6 +471,7 @@ pub use clearable_keys::clearable_keys;
 pub use distinct_reasons::distinct_reasons;
 pub use newest_own::newest_own;
 pub use record_reasons::record_reasons;
+pub use recorded_parts::recorded_parts;
 pub use holding_keys::holding_keys;
 pub use known::Known;
 pub use listed_as::listed_as;

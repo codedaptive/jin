@@ -74,7 +74,7 @@ fn repo_at_cut(slow: bool, cached: bool) -> Repo {
     let members = [Row::new(WT, "a/src.py", "1")];
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(GROUP, "inputs", "hash")], duration_ms: 1,
-        platform: "test", outcome: "pass", output: "", caller: "prove", group: Some(("inputs", "hash", &members)),
+        platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: Some(("inputs", "hash", &members)),
     }).unwrap();
     repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
     repo.unusable_at = Some(("groups_of", "disk I/O error".into()));

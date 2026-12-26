@@ -132,7 +132,7 @@ fn picked_gone_stop_outranks_an_earlier_untagged_fault() {
     db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
         test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
-        output: "", caller: "test", group: None,
+        output: "", caller: "test", group: None, reason: None,
     }).unwrap();
     let (_, _, _, refused) = discover_picked(
         &configs, &|_| &PendingAfterFault, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",
@@ -165,7 +165,7 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
     db.save_inventory_needing("s:b", "k", &rows, &["s:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
         test: "s:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
-        output: "", caller: "test", group: None,
+        output: "", caller: "test", group: None, reason: None,
     }).unwrap();
     let (_, _, _, refused) = discover_picked(
         &configs, &|_| &PendingAfterStop, &|_| {}, &|_| ABSENT.into(), &db, &|test| test == "s:t",

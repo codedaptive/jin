@@ -2,7 +2,7 @@
 mod support;
 
 use ccsrv_db::OpenMode;
-use cjin_store::{Observations, Observed, Prune, Store};
+use cjin_store::{damaged_records, Observations, Prune, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use store_memory::Memory;
@@ -93,49 +93,6 @@ fn a_runnerless_save_records_no_build() {
 }
 
 #[test]
-fn writing_open_upgrades_a_version_17_store_and_preserves_runs() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let old = db.save_run(&run("old", "pass", &[])).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=17 WHERE kit_id='ccjin'; ALTER TABLE observations DROP COLUMN build;").unwrap();
-    drop(sql);
-    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_build(Some("cjin new".into()));
-    let new = db.save_run(&run("new", "pass", &[])).unwrap();
-    let observed = db.observations_of(&["a".into()]).unwrap();
-    for (key, id, expected) in [("old", old, None), ("new", new, Some("cjin new"))] {
-        let rows = read(&observed[&("a".into(), key.into())]);
-        assert_eq!(rows.len(), 1, "{key}");
-        assert_eq!(rows[0].id, id, "{key}");
-        assert_eq!(rows[0].cjin.as_deref(), expected, "{key}");
-    }
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, support::VERSION);
-}
-
-#[test]
-fn read_only_open_leaves_version_17_unchanged_and_reads_the_run() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let id = db.save_run(&run("old", "pass", &[])).unwrap();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=17 WHERE kit_id='ccjin'; ALTER TABLE observations DROP COLUMN build;").unwrap();
-    drop(sql);
-    let db = open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap();
-    let observed = db.observations_of(&["a".into()]).unwrap();
-    let rows = read(&observed[&("a".into(), "old".into())]);
-    assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].id, id);
-    assert_eq!(rows[0].cjin, None);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |row| row.get(0)).unwrap();
-    assert_eq!(version, 17);
-}
-
-#[test]
 fn unreadable_build_makes_the_record_missing() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
@@ -143,9 +100,10 @@ fn unreadable_build_makes_the_record_missing() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET build=X'ff' WHERE id=?1", [&id]).unwrap(), 1);
     let observed = db.observations_of(&["a".into()]).unwrap();
-    let Observed::Missing(missing) = &observed[&("a".into(), "k".into())] else { panic!("unreadable build must make the record missing") };
-    assert_eq!(missing.unread.len(), 1);
-    assert_eq!(missing.unread[0].0, id);
+    let missing = damaged_records(&observed[&("a".into(), "k".into())]);
+    assert!(!missing.is_empty(), "unreadable build must make the record missing");
+    assert_eq!(missing.len(), 1);
+    assert_eq!(missing[0].id, id);
 }
 
 #[test]

@@ -46,7 +46,7 @@ esac
         let db = cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap();
         db.save_run(&SavedRun {
             test: "p:error", key: "error", rows: &[], duration_ms: 1, platform: "p",
-            outcome: "error", output: "failed", caller: "test", group: None,
+            outcome: "error", reason: None, output: "failed", caller: "test", group: None,
         }).unwrap();
         db.start_call(&CallStart {
             pid: u32::MAX, started_ms: 1, folder: repo.path().join("other"),
@@ -54,7 +54,7 @@ esac
         }).unwrap();
         db.save_run(&SavedRun {
             test: "p:held", key: "held", rows: &[], duration_ms: 1, platform: "p",
-            outcome: "pass", output: "", caller: "test", group: None,
+            outcome: "pass", reason: None, output: "", caller: "test", group: None,
         }).unwrap();
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(state.path(), name)).unwrap();
@@ -139,7 +139,7 @@ fn prune_names_two_alike_call_records_each() {
         }).unwrap();
         db.save_run(&SavedRun {
             test: "p:third", key: "third", rows: &[], duration_ms: 1, platform: "p",
-            outcome: "pass", output: "", caller: "test", group: None,
+            outcome: "pass", reason: None, output: "", caller: "test", group: None,
         }).unwrap();
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(fixture.state.path(), name)).unwrap();

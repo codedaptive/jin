@@ -16,8 +16,8 @@ fn cleared_results_no_longer_answer_by_id() {
             let old = store.save_run(&run("k", "pass", &[])).unwrap();
             let kept = match case {
                 "forget" => {
+                    assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 1);
                     let kept = store.save_run(&run("other", "fail", &[])).unwrap();
-                    assert_eq!(store.forget_test("a", &["k".into()], None).unwrap(), 1);
                     kept
                 }
                 "replace with run" => store.save_runs_replacing(

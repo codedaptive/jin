@@ -78,7 +78,7 @@ macro_rules! manifest_without_result_cases {
                 if $saved {
                     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
                         test, key: "old-key", rows: &[], duration_ms: 1, platform: "",
-                        outcome: "pass", output: "", caller: "", group: None,
+                        outcome: "pass", reason: None, output: "", caller: "", group: None,
                     }]).unwrap();
                 }
                 repo.answers.insert((test.into(), file.into()), $answer);
@@ -128,7 +128,7 @@ macro_rules! listing_members_cases {
                     let group = cjin_rows::group_row(&format!("build:{test}"), &members);
                     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
                         test, key: "old-key", rows: std::slice::from_ref(&group), duration_ms: 1, platform: "",
-                        outcome: "pass", output: "", caller: "", group: Some((&group.name, &group.hash, &members)),
+                        outcome: "pass", reason: None, output: "", caller: "", group: Some((&group.name, &group.hash, &members)),
                     }]).unwrap();
                 }
                 repo.answers.insert((test.into(), $file.into()), $answer);

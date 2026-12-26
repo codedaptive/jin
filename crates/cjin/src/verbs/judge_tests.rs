@@ -1,33 +1,40 @@
 // codechi:test zut
 use super::judge::judge;
-use cjin_store::{MissingHistory, Newest, Observation, Observed, RecordTime::At, Registrations, StoredObservation, StoredOutcome, Unusable};
+use cjin_store::{DamagedRecord, Newest, Observation, RecordTime::At, Recorded, Registrations, StoredObservation, StoredOutcome, Unusable};
 use std::collections::HashMap;
+
+fn damaged(id: &str, time: i64, reason: &str) -> Recorded {
+    Recorded::Damaged(DamagedRecord { time: At(time), id: id.into(), reason: reason.into() })
+}
+
+fn read(id: &str, time: i64) -> Recorded {
+    Recorded::Read(Observation { time: At(time), id: id.into(), outcome: "error".into(), cjin: None, reason: None })
+}
 
 #[test]
 fn the_latest_unusable_keys_reason_joins_its_newest_own_record_or_stands_alone() {
-    let older = Observation { time: At(10), id: "old".into(), outcome: "error".into(), cjin: None };
-    let damaged = ("new".to_string(), "unknown outcome".to_string());
-    for (mut unread, readable, lost, gone, expected) in [
-        (vec![("old".into(), "unreadable inputs".into())], vec![], true, false, "unknown outcome; unreadable inputs"),
-        (vec![], vec![], true, false, "unknown outcome; unreadable inputs"),
-        (vec![], vec![], true, true, "unreadable inputs"),
-        (vec![], vec![older.clone()], true, false, "unknown outcome; unreadable inputs; bad output"),
-        (vec![], vec![older], false, false, "unknown outcome; bad output"),
+    let newest = damaged("new", 20, "unknown outcome");
+    for (mut records, lost, gone, expected) in [
+        (vec![damaged("old", 10, "unreadable inputs")], true, false, "unknown outcome; unreadable inputs"),
+        (vec![], true, false, "unknown outcome; unreadable inputs"),
+        (vec![], true, true, "unreadable inputs"),
+        (vec![read("old", 10)], true, false, "unknown outcome; unreadable inputs; bad output"),
+        (vec![read("old", 10)], false, false, "unknown outcome; bad output"),
     ] {
-        unread.push(damaged.clone());
+        records.push(newest.clone());
         let mut regs = Registrations::default();
         if lost {
             regs.missing.insert("t".into(), [("a".into(), "unreadable inputs".into())].into());
             regs.latest_key.insert("t".into(), Newest::Unusable("a".into()));
         }
         let rows = HashMap::from([
-            (("t".into(), "a".into()), Observed::Missing(MissingHistory { unread, readable })),
-            (("t".into(), "b".into()), Observed::Missing(MissingHistory { unread: vec![damaged.clone()], readable: vec![] })),
+            (("t".into(), "a".into()), records),
+            (("t".into(), "b".into()), vec![newest.clone()]),
         ]);
         let result = judge("t", &regs, &rows, Default::default(), |_| Err("bad output".into()), |id| {
             Ok((!gone).then(|| StoredObservation {
                 id: id.into(), test: "t".into(), key: "a".into(), time: At(if id == "old" { 10 } else { 20 }),
-                outcome: StoredOutcome::Damaged("broken".into()),
+                outcome: StoredOutcome::Damaged("broken".into()), reason: None,
             }))
         }).unwrap();
         assert_eq!(result.unreadable, [("a".into(), expected.into())].into(), "{expected}");
@@ -39,27 +46,70 @@ fn a_registration_reason_joins_a_shared_record_under_the_first_key() {
     let mut regs = Registrations::default();
     regs.missing.insert("t".into(), [("b".into(), "unreadable inputs".into())].into());
     regs.latest_key.insert("t".into(), Newest::Unusable("b".into()));
-    let shared = ("shared".to_string(), "unknown outcome".to_string());
+    let shared = damaged("shared", 20, "unknown outcome");
     let rows = HashMap::from([
-        (("t".into(), "a".into()), Observed::Missing(MissingHistory { unread: vec![shared.clone()], readable: vec![] })),
-        (("t".into(), "b".into()), Observed::Missing(MissingHistory { unread: vec![shared], readable: vec![] })),
+        (("t".into(), "a".into()), vec![shared.clone()]),
+        (("t".into(), "b".into()), vec![shared]),
     ]);
     let result = judge("t", &regs, &rows, Default::default(), |_| Ok(Some("output".into())), |id| {
         Ok(Some(StoredObservation {
             id: id.into(), test: "t".into(), key: "b".into(), time: At(20),
-            outcome: StoredOutcome::Damaged("unknown outcome".into()),
+            outcome: StoredOutcome::Damaged("unknown outcome".into()), reason: None,
         }))
     }).unwrap();
     assert_eq!(result.unreadable, [("a".into(), "unknown outcome; unreadable inputs".into())].into());
 }
 
 #[test]
+fn older_damage_is_named_while_a_newer_result_is_kept() {
+    let rows = HashMap::from([(("t".into(), "a".into()), vec![damaged("old", 10, "unknown outcome"), read("new", 20)])]);
+    let result = judge("t", &Registrations::default(), &rows, ["a".into()].into(),
+        |_| Ok(Some("output".into())), |id| Ok(Some(StoredObservation {
+            id: id.into(), test: "t".into(), key: "a".into(), time: At(10),
+            outcome: StoredOutcome::Damaged("unknown outcome".into()), reason: None,
+        }))).unwrap();
+    let [row] = result.pooled.as_slice() else { panic!("{:?}", result.pooled) };
+    assert_eq!(row.id, "new");
+    assert_eq!(row.time, At(20));
+    assert_eq!(row.outcome, "error");
+    assert_eq!(result.held, ["a"]);
+    assert_eq!(result.unreadable, [("a".into(), "unknown outcome".into())].into());
+}
+
+#[test]
+fn pooled_holds_only_holding_keys_whose_own_answer_is_not_missing() {
+    let skip = Recorded::Read(Observation {
+        time: At(20), id: "skip".into(), outcome: "skipped".into(), cjin: None, reason: None,
+    });
+    let mut failures = Vec::new();
+    for (case, history, holding, output, expected) in [
+        ("missing", vec![read("bad", 20)], true, Err("not text"), vec![]),
+        ("skipped with damage", vec![damaged("old", 10, "broken"), skip.clone()], true, Ok(Some("output")), vec![]),
+        ("skipped without damage", vec![skip], true, Ok(Some("output")), vec!["skip"]),
+        ("empty kept with damage", vec![damaged("old", 10, "broken"), read("gone", 20)], true, Ok(None), vec![]),
+        ("empty kept without damage", vec![read("gone", 20)], true, Ok(None), vec!["gone"]),
+        ("kept", vec![read("kept", 20)], true, Ok(Some("output")), vec!["kept"]),
+        ("not holding", vec![read("kept", 20)], false, Ok(Some("output")), vec![]),
+    ] {
+        let rows = HashMap::from([(("t".into(), "k".into()), history)]);
+        let held = if holding { ["k".into()].into() } else { Default::default() };
+        let result = judge("t", &Registrations::default(), &rows, held,
+            |_| output.map(|text| text.map(str::to_owned)).map_err(str::to_owned), |_| Ok(None));
+        match result {
+            Ok(judged) => {
+                let ids: Vec<_> = judged.pooled.iter().map(|row| row.id.as_str()).collect();
+                if ids != expected { failures.push(format!("{case}: expected {expected:?}, got {ids:?}")); }
+            }
+            Err(error) => failures.push(format!("{case}: {error}")),
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
 fn a_store_fault_stops_judgment() {
-    let history = MissingHistory {
-        unread: vec![("bad".into(), "unknown outcome".into())],
-        readable: vec![Observation { time: At(1), id: "old".into(), outcome: "error".into(), cjin: None }],
-    };
-    let rows = HashMap::from([(("t".into(), "a".into()), Observed::Missing(history))]);
+    let records = vec![read("old", 1), damaged("bad", 2, "unknown outcome")];
+    let rows = HashMap::from([(("t".into(), "a".into()), records)]);
     for output in [true, false] {
         let error = Unusable::new("fault").to_string();
         let result = judge("t", &Registrations::default(), &rows, Default::default(),

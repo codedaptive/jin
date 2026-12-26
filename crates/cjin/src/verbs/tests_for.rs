@@ -3,6 +3,7 @@ use super::file_levels::file_levels;
 use super::file_outcome::file_outcome;
 use super::level_filter::level_filter;
 use super::stored_place::stored_place;
+use super::test_line::test_line;
 use crate::context::Context;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
@@ -32,14 +33,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
             let text = if json_out {
                 format!("{}\n", tests_json(&tests))
             } else {
-                tests.iter().map(|t| {
-                    format!(
-                        "{} {} {}\n",
-                        t["file"].as_str().unwrap_or(""),
-                        t["outcome"].as_str().unwrap_or(""),
-                        t["test"].as_str().unwrap_or("")
-                    )
-                }).collect::<String>()
+                tests.iter().map(test_line).collect::<String>()
             };
             crate::answer::answer(&text, 0)
         }
@@ -124,10 +118,10 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
                 answers.insert(test, answers_for(db, call, test, keys)?);
             }
             let found = &answers[test];
-            let (id, outcome) = file_outcome(reached.iter().map(|key| &found[key].0))
-                .unwrap_or_else(|| (String::new(), "none".into()));
+            let (id, outcome, reason) = file_outcome(reached.iter().map(|key| &found[key].0))
+                .unwrap_or_else(|| (String::new(), "none".into(), None));
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
-                "result_id": id, "outcome": outcome, "time": 0}));
+                "result_id": id, "outcome": outcome, "reason": reason.map(|reason| reason.to_string()), "time": 0}));
         }
         Ok((tests, count - known.len()))
     })

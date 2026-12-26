@@ -84,7 +84,7 @@ impl BuildReads for Counting<'_> {
 }
 
 impl Observations for Counting<'_> {
-    read!(observations_of(tests: &[String]) -> HashMap<(String, String), Observed>);
+    read!(observations_of(tests: &[String]) -> HashMap<(String, String), Vec<Recorded>>);
     read!(unsettled_among(prefixes: &[String]) -> BTreeSet<String>);
     read!(output_for(id: &str) -> Option<String>);
     read!(observation_of(id: &str) -> Option<StoredObservation>);
@@ -95,7 +95,7 @@ impl Observations for Counting<'_> {
         runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String]
     ) -> Vec<String>);
     record!(forget_test(test: &str, keys: &[String], because: Option<&str>) -> usize);
-    record!(forget_passes(tests: &[(String, Vec<String>)]) -> usize);
+    record!(clear_tests(tests: &[String]) -> usize);
 }
 
 impl RegistrationIndex for Counting<'_> {

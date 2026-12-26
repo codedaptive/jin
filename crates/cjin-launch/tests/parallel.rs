@@ -8,6 +8,10 @@ use cjin_store::{History, Observations, RegistrationIndex};
 use std::sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Barrier};
 use store_memory::Memory;
 
+#[path = "support/newest_read.rs"]
+mod newest_read;
+use newest_read::newest_read;
+
 fn cases() -> Vec<(TestCase, Vec<String>)> {
     (0..6).map(|i| {
         let node = i.to_string();
@@ -93,8 +97,7 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     assert_eq!(observations.len(), 5);
     let index = db.registrations_of(&ids).unwrap().latest_key;
     let cjin_store::Newest::Usable(key) = &index["p:2"] else { panic!("p:2: newest unusable") };
-    let cjin_store::Observed::Read(read) = &observations[&("p:2".into(), key.clone())] else { panic!("p:2: observations missing") };
-    assert_eq!(read[0].outcome, "error");
+    assert_eq!(newest_read("p:2", &observations[&("p:2".to_string(), key.clone())]).outcome, "error");
     assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
     assert_eq!(report.findings.len(), 6);
     assert!(report.findings.iter().any(|f| f == "edited") && report.findings.iter().any(|f| f == "unknown test p:2"));

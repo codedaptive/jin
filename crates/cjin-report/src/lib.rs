@@ -59,6 +59,7 @@ mod ran_line_tests;
 #[cfg(test)]
 mod first_stop_tests;
 mod run_why;
+mod why_lines;
 mod set_aside_line;
 #[cfg(test)]
 mod set_aside_line_tests;
@@ -127,12 +128,11 @@ pub mod finish;
 mod finish_tests;
 use cjin_cases::{TestCase, ToolFault};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Answer {
-    pub outcome: String,
-    pub result_id: String,
-    pub message: String,
-}
+mod answer;
+mod reason_json;
+mod reason_suffix;
+pub use answer::Answer;
+use reason_suffix::reason_suffix;
 
 #[derive(Default)]
 pub struct Report {
@@ -174,15 +174,6 @@ fn result_id(id: &str) -> Option<&str> {
     (!id.is_empty()).then_some(id)
 }
 
-impl Answer {
-    fn append_text(&self, case: &TestCase, lines: &mut Vec<String>) {
-        lines.push(self.line(case));
-        if self.outcome != "pass" {
-            lines.extend(bound_message(self.message.trim()).lines().map(|l| format!("    {l}")));
-        }
-    }
-}
-
 impl Report {
     pub fn text(&self) -> String {
         let mut lines: Vec<String> =
@@ -190,6 +181,7 @@ impl Report {
         let skipped = self.skipped();
         for r in self.ran.iter().filter(|r| r.outcome != "skipped") {
             lines.push(r.line());
+            lines.extend(why_lines::why_lines(r).iter().flat_map(|why| why.lines()).map(|l| format!("    {l}")));
             if r.outcome != "pass" {
                 lines.extend(bound_message(r.output.trim()).lines().map(|l| format!("    {l}")));
             }

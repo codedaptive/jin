@@ -8,6 +8,110 @@ mod support;
 use support::{prune, run};
 
 #[test]
+fn prune_all_removes_only_expired_serials_with_unreadable_ids() {
+    for (case, damage_old, damage_new, text_empty_database_only) in [
+        ("removed unreadable id", true, false, false),
+        ("kept unreadable id", false, true, false),
+        ("two unreadable ids", true, true, false),
+        ("removed blob beside kept empty text id, database only", true, false, true),
+    ] {
+        support::both_with_id_damage(|store, damage, tick, sql| {
+            if text_empty_database_only && sql.is_none() { return; }
+            let mut ids = Vec::new();
+            for key in ["a", "b", "c"] {
+                ids.push(store.save_run(&run(key, "pass", &[])).unwrap());
+                tick();
+            }
+            if damage_old { damage(&ids[0]); }
+            if damage_new { damage(&ids[2]); }
+            if text_empty_database_only {
+                assert_eq!(sql.unwrap().execute("UPDATE observations SET id='' WHERE id=?1", [&ids[2]]).unwrap(), 1, "{case}");
+            }
+            store.prune_all(&prune()).unwrap();
+            if let Some(sql) = sql {
+                let count: i64 = sql.query_row("SELECT count(*) FROM observations", [], |row| row.get(0)).unwrap();
+                assert_eq!(count, 2, "{case}");
+                if damage_old {
+                    let count: i64 = sql.query_row("SELECT count(*) FROM observations WHERE id=?1", [ids[0].as_bytes()], |row| row.get(0)).unwrap();
+                    assert_eq!(count, 0, "{case}");
+                }
+                if damage_new {
+                    let count: i64 = sql.query_row("SELECT count(*) FROM observations WHERE id=?1", [ids[2].as_bytes()], |row| row.get(0)).unwrap();
+                    assert_eq!(count, 1, "{case}");
+                }
+                if text_empty_database_only {
+                    let count: i64 = sql.query_row("SELECT count(*) FROM observations WHERE id='' AND typeof(id)='text'", [], |row| row.get(0)).unwrap();
+                    assert_eq!(count, 1, "{case}");
+                }
+            }
+            let history = store.observations_of(&["a".into()]).unwrap();
+            assert!(!history.contains_key(&("a".into(), "a".into())), "{case}");
+            assert_eq!(history.get(&("a".into(), "b".into())).map(Vec::len), Some(1), "{case}");
+            assert_eq!(history.get(&("a".into(), "c".into())).map(Vec::len), Some(1), "{case}");
+        });
+    }
+}
+
+#[test]
+fn prune_all_keeps_outputs_for_a_held_unreadable_id_and_a_normal_memory_record() {
+    support::both_with_id_damage(|store, damage, tick, sql| {
+        let older = store.save_run(&SavedRun { output: "old", ..run("k", "pass", &[]) }).unwrap();
+        tick();
+        let newer = store.save_run(&SavedRun { output: "x", ..run("k", "pass", &[]) }).unwrap();
+        damage(&older);
+        let readable = if let Some(sql) = sql {
+            assert_eq!(sql.execute("UPDATE observations SET id='' WHERE id=?1", [&newer]).unwrap(), 1);
+            assert_eq!(sql.execute("UPDATE outputs SET id='' WHERE id=?1", [&newer]).unwrap(), 1);
+            ""
+        } else {
+            newer.as_str()
+        };
+        store.start_call(&support::start(7, 70, "/work/live")).unwrap();
+        store.hold_answered(&[String::new()], &[], &[]).unwrap();
+        store.close_call(Some(&Holder { folder: "/work/live".into(), commit: None, results: vec![String::new()], receipts: vec![], listings: vec![] })).unwrap();
+        store.prune_all(&Prune { live: Some(Live { folders: vec!["/work/live".into()], commits: vec![] }), ..prune() }).unwrap();
+        assert_eq!(store.output_for(readable).unwrap().as_deref(), Some("x"));
+        if let Some(sql) = sql {
+            let output: String = sql.query_row("SELECT text FROM outputs WHERE serial=(SELECT serial FROM observations WHERE id=?1)", [older.as_bytes()], |row| row.get(0)).unwrap();
+            assert_eq!(output, "old");
+        } else {
+            assert_eq!(store.output_for("").unwrap().as_deref(), Some("old"));
+        }
+    });
+}
+
+#[test]
+fn prune_all_keeps_damage_while_it_hides_a_held_result() {
+    support::both_with_damage(|store, damage, tick| {
+        let older = store.save_run(&run("k", "pass", &[])).unwrap();
+        store.start_call(&support::start(7, 70, "/work/live")).unwrap();
+        store.hold_answered(std::slice::from_ref(&older), &[], &[]).unwrap();
+        store.close_call(Some(&Holder { folder: "/work/live".into(), commit: None, results: vec![older.clone()], receipts: vec![], listings: vec![] })).unwrap();
+        tick();
+        let old = [("compiler".into(), "old".into())];
+        let bad = store.save_runs_made_with(&[run("k", "pass", &[])], "cargo", "root", &old).unwrap().remove(0);
+        damage(&bad);
+        tick();
+        store.save_run(&run("b", "pass", &[])).unwrap();
+        tick();
+        store.save_run(&run("c", "pass", &[])).unwrap();
+        tick();
+        let new = [("compiler".into(), "new".into())];
+        let policy = Prune { versions: vec![(("cargo".into(), "root".into()), new.to_vec())], live: Some(Live { folders: vec!["/work/live".into()], commits: vec![] }) };
+        store.prune_all(&policy).unwrap();
+        let history = store.observations_of(&["a".into()]).unwrap();
+        let rows = &history[&(String::from("a"), String::from("k"))];
+        assert!(matches!(&rows[..], [cjin_store::Recorded::Read(a), cjin_store::Recorded::Damaged(b)] if a.id == older && b.id == bad));
+        tick();
+        let newer = store.save_runs_made_with(&[run("k", "pass", &[])], "cargo", "root", &new).unwrap().remove(0);
+        store.prune_all(&policy).unwrap();
+        let history = store.observations_of(&["a".into()]).unwrap();
+        let rows = &history[&(String::from("a"), String::from("k"))];
+        assert!(matches!(&rows[..], [cjin_store::Recorded::Read(a), cjin_store::Recorded::Read(b)] if a.id == older && b.id == newer));
+    });
+}
+
+#[test]
 fn prune_all_ranks_uncleared_results() {
     for (case, runs, target, clear_key, keep_older, expected) in [
         ("cleared newest error leaves failure", [("b", "pass"), ("c", "pass"), ("a", "fail"), ("d", "error")], 2, "d", false, true),
@@ -115,14 +219,14 @@ fn prune_all_keeps_newest_keyless_error() {
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         let mut ids = Vec::new();
         for (position, (key, outcome)) in [("a", "pass"), ("b", "pass"), ("x", "error")].into_iter().enumerate() {
+            if forget_keyed && key == "x" {
+                assert_eq!(db.clear_tests(&["a".into()]).unwrap(), 2, "{case}");
+            }
             let id = db.save_run(&run(key, outcome, &[])).unwrap();
             let time = i64::try_from(position + 1).unwrap();
             assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (&id, time)).unwrap(), 1, "{case}");
             assert_eq!(sql.execute("UPDATE registrations SET time=?2 WHERE test='a' AND key=?1", (key, time)).unwrap(), 1, "{case}");
             ids.push(id);
-        }
-        if forget_keyed {
-            assert_eq!(db.forget_test("a", &["a".into(), "b".into()], None).unwrap(), 2, "{case}");
         }
         assert_eq!(sql.execute(damage, [&ids[2]]).unwrap(), 1, "{case}");
         support::assert_observation_rows(Some(&sql), &ids[2], 1);

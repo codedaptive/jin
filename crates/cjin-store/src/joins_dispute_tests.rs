@@ -13,7 +13,7 @@ fn a_record_joins_when_its_code_outcome_and_flag_can_be_read() {
         ("unknown flag", "a", "error", false, Some("unreadable forgotten flag"), false),
     ] {
         let result = StoredResult {
-            id: "r".into(), key: key.into(), outcome: outcome.into(), forgotten, made: None,
+            serial: 1, id: "r".into(), key: key.into(), outcome: outcome.into(), forgotten, made: None,
             time: crate::RecordTime::At(1), unread: unread.map(String::from),
         };
         assert_eq!(joins_dispute(&result), expected, "{case}");

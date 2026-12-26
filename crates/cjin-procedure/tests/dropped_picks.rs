@@ -580,7 +580,7 @@ fn picked_gone_reader_stops_without_hiding_an_unpicked_reader() {
     let picked = [files[0].clone(), Row::new(WT, "a/test_one.py", "1")];
     for (test, rows) in [(&tests[0], &picked[..]), (&tests[1], &files[1..])] {
         repo.store.save_run(&SavedRun {
-            test, key: "old", rows, duration_ms: 1, platform: "test", outcome: "pass",
+            test, key: "old", rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
             output: "", caller: "prove", group: None,
         }).unwrap();
     }
@@ -610,7 +610,7 @@ fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
         }
         repo.store.save_inventory_needing("py:a", "old", &inventory_rows, std::slice::from_ref(&test), &[], None).unwrap();
         repo.store.save_run(&SavedRun {
-            test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+            test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
             output: "", caller: "prove", group: None,
         }).unwrap();
         let (report, proved) = repo.prove("zut", Some("a"), false, false);

@@ -53,9 +53,6 @@ impl BuildReads for Database {
     }
 
     fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
-        if matches!(self.1, super::ENV_DIGEST | super::BUILD_TIME) {
-            return Ok(Vec::new());
-        }
         let which = eq("build_writes", "unit", unit);
         self.read("build_writes", |store| {
             let rows = store.query("build_writes", Some(&which), &[], Some(1), None).map_err(Db::kit)?;

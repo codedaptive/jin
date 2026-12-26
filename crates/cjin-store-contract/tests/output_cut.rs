@@ -166,7 +166,7 @@ fn pruning_does_not_reclassify_a_cut_real_error_from_its_head() {
 }
 
 #[test]
-fn database_unsettled_among_does_not_need_output_rows_memory_cannot_delete_output_rows() {
+fn database_unsettled_among_includes_tests_with_missing_output_rows() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     for (test, outcome, output) in [
@@ -179,5 +179,5 @@ fn database_unsettled_among_does_not_need_output_rows_memory_cannot_delete_outpu
     }
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("DELETE FROM outputs", []).unwrap(), 4);
-    assert_eq!(store.unsettled_among(&["".into()]).unwrap(), ["error".into(), "fail".into()].into());
+    assert_eq!(store.unsettled_among(&["".into()]).unwrap(), ["error".into(), "fail".into(), "pass".into(), "skip".into()].into());
 }

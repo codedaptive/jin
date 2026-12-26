@@ -7,6 +7,8 @@ pub fn read_record(
     time: Option<i64>,
     outcome: Option<&str>,
     build: impl FnOnce() -> Result<Option<String>, String>,
+    reason: impl FnOnce() -> Result<Option<cjin_rows::Reason>, String>,
+    output: impl FnOnce() -> Result<(), String>,
 ) -> Result<Observation, String> {
     if forgotten != Some(0) {
         return Err(UNREADABLE_FORGOTTEN.into());
@@ -17,9 +19,10 @@ pub fn read_record(
     if !known_outcome(outcome) {
         return Err("unknown outcome".into());
     }
-    Ok(Observation {
-        id: id.into(), outcome: outcome.into(), cjin: build()?, time: RecordTime::At(time),
-    })
+    let cjin = build()?;
+    let reason = reason()?;
+    output()?;
+    Ok(Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin, reason })
 }
 
 #[cfg(test)]

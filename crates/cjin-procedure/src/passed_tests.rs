@@ -1,9 +1,8 @@
 use crate::passed::passed;
-use cjin_store::{MissingHistory, Observation, Observed, RecordTime, StoredObservation, StoredOutcome};
+use cjin_store::{DamagedRecord, Observation, RecordTime, Recorded};
 
 #[test]
 fn passed_counts_only_results_that_all_passed() {
-    let mut failures = Vec::new();
     for (label, outcomes, unread, expected) in [
         ("all pass", Some(vec!["pass", "pass"]), None, true),
         ("dispute", Some(vec!["pass", "fail"]), None, false),
@@ -19,20 +18,20 @@ fn passed_counts_only_results_that_all_passed() {
         ("only an unread record", Some(vec![]), Some(RecordTime::At(0)), false),
     ] {
         let seen = outcomes.map(|outcomes| {
-            let readable = (1..).zip(outcomes).map(|(i, outcome)| Observation {
-                time: RecordTime::At(i), id: i.to_string(), outcome: outcome.into(), cjin: None,
-            }).collect();
-            match unread {
-                Some(_) => Observed::Missing(MissingHistory { unread: vec![("bad".into(), "damaged".into())], readable }),
-                None => Observed::Read(readable),
+            let mut records: Vec<_> = (1..).zip(outcomes).map(|(i, outcome)| Recorded::Read(Observation {
+                time: RecordTime::At(i), id: i.to_string(), outcome: outcome.into(), cjin: None, reason: None,
+            })).collect();
+            if let Some(time) = unread {
+                records.push(Recorded::Damaged(DamagedRecord { id: "bad".into(), time, reason: "damaged".into() }));
+                records.sort_by_key(|row| match row {
+                    Recorded::Read(row) => (row.time, false),
+                    Recorded::Damaged(row) => (row.time, true),
+                });
             }
+            records
         });
-        let actual = passed(seen.as_ref(), |_| Ok(Some(String::new())), |id| Ok(unread.map(|time| StoredObservation {
-            id: id.into(), test: "t".into(), key: "k".into(), time, outcome: StoredOutcome::Damaged("damaged".into()),
-        })));
-        if actual != Ok(expected) {
-            failures.push((label, actual, expected));
-        }
+        let actual = passed(seen.as_deref(), |_| Ok(Some(String::new())));
+        assert_eq!(actual, Ok(expected), "{label}");
+        println!("{label}: passed");
     }
-    assert!(failures.is_empty(), "{failures:?}");
 }

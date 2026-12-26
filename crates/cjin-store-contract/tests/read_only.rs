@@ -36,20 +36,6 @@ fn listing(dir: &Path) -> BTreeSet<String> {
 }
 
 #[test]
-fn version_sixteen_opens_read_only_and_keeps_results() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let id = db.save_runs_made_with(&[run("old", "pass", &[])], "cargo", "crates/a", &[("compiler".into(), "1".into())]).unwrap()[0].clone();
-    drop(db);
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
-    drop(sql);
-    let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
-    assert_eq!(db.observation_of(&id).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
-    assert_eq!(db.output_for(&id).unwrap().as_deref(), Some("log"));
-}
-
-#[test]
 fn read_only_reads_preserve_existing_store() {
     let dir = tempfile::tempdir().unwrap();
     let path = store_path(dir.path(), "proof");
@@ -172,7 +158,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
     let cases = [
         ("save_runs", db.save_runs(&[run("new", "pass", &rows)]).map(|_| ())),
         ("forget_test", db.forget_test("b", &["other".into()], None).map(|_| ())),
-        ("forget_passes", db.forget_passes(&[("a".into(), vec!["k".into()])]).map(|_| ())),
+        ("clear_tests", db.clear_tests(&["a".into()]).map(|_| ())),
         ("save_receipt", db.save_receipt(&receipt).map(|_| ())),
         ("save_receipt_with_config", db.save_receipt_with_config(&receipt, &env, "cfg2").map(|_| ())),
         ("save_receipt_with_caller_env", db.save_receipt_with_caller_env(&receipt, &env).map(|_| ())),
@@ -196,7 +182,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("save_runs_replacing non-empty", "save_runs_replacing", db.save_runs_replacing(&[run("new3", "pass", &rows)], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).map(|_| ())),
         ("save_findings empty", "save_findings", db.save_findings(&[])),
         ("forget_test empty", "forget_test", db.forget_test("b", &[], None).map(|_| ())),
-        ("forget_passes empty", "forget_passes", db.forget_passes(&[]).map(|_| ())),
+        ("clear_tests empty", "clear_tests", db.clear_tests(&[]).map(|_| ())),
         ("clear_pending empty", "clear_pending", db.clear_pending(&[])),
         ("update_faults empty", "update_faults", db.update_faults(&[], &BTreeMap::new()).map(|_| ())),
         ("save_pending empty inputs", "save_pending", db.save_pending("b", "changed", &[])),

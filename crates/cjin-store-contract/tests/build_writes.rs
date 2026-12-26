@@ -4,8 +4,7 @@ mod support;
 
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_store::{BuildReads, History, ReadOnlyRefusal, RegistrationIndex};
-use cjin_store_db::{open_store, store_path};
-use rusqlite::Connection;
+use cjin_store_db::open_store;
 use support::prune;
 
 #[test]
@@ -74,33 +73,3 @@ macro_rules! latched_build_writes {
 latched_build_writes!(read_only_latched_build_writes_answer_the_held_fault, ReadOnly);
 latched_build_writes!(write_mode_latched_build_writes_answer_the_held_fault, Write);
 
-#[test]
-fn version_thirteen_read_only_is_empty_and_write_open_upgrades() {
-    let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("DROP TABLE build_writes;
-        ALTER TABLE calls DROP COLUMN folder;
-        ALTER TABLE calls DROP COLUMN head;
-        ALTER TABLE calls DROP COLUMN kind;
-        ALTER TABLE calls DROP COLUMN last_write;
-        UPDATE _storagekit_migrations SET version=13 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
-    drop(sql);
-
-    let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
-    assert_eq!(db.build_writes("unit"), Ok(vec![]));
-    drop(db);
-
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let version: i64 = sql.query_row("SELECT version FROM _storagekit_migrations WHERE kit_id='ccjin'", [], |r| r.get(0)).unwrap();
-    assert_eq!(version, 19);
-    let columns: i64 = sql.query_row(
-        "SELECT count(*) FROM pragma_table_info('calls') WHERE name IN ('folder', 'head', 'kind', 'last_write')",
-        [], |r| r.get(0),
-    ).unwrap();
-    assert_eq!(columns, 4);
-    assert_eq!(db.build_writes("unit"), Ok(vec![]));
-    db.save_build_writes("unit", &["built".into()]).unwrap();
-    assert_eq!(db.build_writes("unit"), Ok(vec!["built".into()]));
-}

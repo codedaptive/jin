@@ -182,7 +182,7 @@ fn a_forgotten_result_goes_while_its_old_receipt_stays() {
         let id = db.save_run(&run("k1", "pass", &[])).unwrap();
         let held = HeldTest { test: "a".into(), result: id.clone(), outcome: "pass".into() };
         let receipt_id = db.save_receipt(&receipt("n", "c1", vec![held], &[])).unwrap();
-        db.forget_test("a", &["k1".into()], None).unwrap();
+        assert_eq!(db.clear_tests(&["a".into()]).unwrap(), 1);
         let newer: Vec<_> = (2..=7).map(|i| db.save_run(&run(&format!("k{i}"), "pass", &[])).unwrap()).collect();
         support::assert_observation_rows(sql, &id, 1);
         assert_eq!(db.prune_all(&prune()).unwrap().results, 5);
