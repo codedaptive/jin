@@ -10,7 +10,8 @@ pub fn sweep_unplaced(dir: &Path) {
         let name = entry.file_name();
         if name.as_encoded_bytes().starts_with(b".tmp-") {
             let Ok(lock) = fs::File::open(entry.path().join(".cjin-lock")) else { continue };
-            if let Ok(_held) = HeldLock::try_hold(lock) {
+            if let Ok(held) = HeldLock::try_hold(lock) {
+                drop(held);
                 procio::remove_entry(&entry.path(), true);
             }
         } else if name
