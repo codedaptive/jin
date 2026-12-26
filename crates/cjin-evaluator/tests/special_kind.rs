@@ -50,11 +50,13 @@ fn a_fifo_listed_in_a_live_worktree_is_unreadable_and_unchanged() {
     let whole = eval.now(LIST, "fifo").hash;
     let without_leftover = eval.current(&Row::new(LIST, "fifo", "digest/leftover"));
     let stat = eval.now(STAT, "fifo").hash;
-    for (case, state) in [("whole listing", whole), ("listing without a leftover", without_leftover), ("existence", stat)] {
+    let file_listing = eval.now(LIST, "file").hash;
+    for (case, state) in [("whole listing", whole), ("listing without a leftover", without_leftover), ("existence", stat), ("listing of a file", file_listing)] {
         assert!(state.starts_with(UNREADABLE), "{case}: {state}");
     }
     let started = SystemTime::now() + Duration::from_secs(3600);
     assert_eq!(eval.changed_since(&[Row::new(LIST, "fifo", UNREADABLE)], started), None);
+    assert_eq!(eval.changed_since(&[Row::new(LIST, "file", UNREADABLE)], started), None);
     assert_eq!(eval.changed_since(&[Row::new(STAT, "fifo", "f")], started), Some("fifo".to_string()));
 }
 

@@ -1,11 +1,10 @@
 use super::{error_state::error_state, has_tracked::has_tracked, Evaluator};
 use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
-use read_regular::PathKind;
 use std::collections::BTreeSet;
 use std::path::Path;
 
 fn members(dir: &Path) -> Result<BTreeSet<String>, String> {
-    if matches!(read_regular::look(dir), PathKind::Special | PathKind::Regular { .. }) {
+    if super::unlistable_kind::unlistable_kind(dir) {
         return Err(UNREADABLE.to_owned());
     }
     let entries = std::fs::read_dir(dir).map_err(|e| error_state(&e))?;
