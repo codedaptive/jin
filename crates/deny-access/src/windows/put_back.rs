@@ -1,20 +1,18 @@
-use std::fs;
 use std::path::Path;
-use std::process::Command;
 
-use super::run::run;
+use super::powershell::powershell;
+use super::ps_quote::ps_quote;
 use super::saved::Saved;
 
 pub(crate) fn put_back(path: &Path, saved: &Saved) -> Result<(), String> {
-    let folder = match path.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        _ => Path::new("."),
-    };
-    match run(Command::new("icacls").arg(folder).arg("/restore").arg(&saved.acl)) {
-        Ok(_) => {
-            let _ = fs::remove_file(&saved.acl);
-            Ok(())
-        }
-        Err(e) => Err(format!("{e}; the saved ACL is kept at {}", saved.acl.display())),
-    }
+    let script = format!(
+        "$i = Get-Item -LiteralPath {path} -Force; \
+         if ($i.PSIsContainer) {{ $s = New-Object System.Security.AccessControl.DirectorySecurity }} \
+         else {{ $s = New-Object System.Security.AccessControl.FileSecurity }}; \
+         $s.SetSecurityDescriptorSddlForm('{dacl}', 'Access'); \
+         $i.SetAccessControl($s)",
+        path = ps_quote(path)?,
+        dacl = saved.dacl
+    );
+    powershell(&script).map(drop).map_err(|e| format!("{e}; the saved DACL is {}", saved.dacl))
 }
