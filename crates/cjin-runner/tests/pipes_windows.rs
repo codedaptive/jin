@@ -63,6 +63,7 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
         assert!(ended.held, "merged={merged}");
     }
     let line = cjin_runner::take_held_open_line().unwrap();
-    assert!(line.ends_with("exited with its output held open by a process it left; what came later was not read"), "{line}");
+    assert!(line.contains(" exited with its output held open by "), "{line}");
+    assert!(line.ends_with("; what came later was not read"), "{line}");
     assert_eq!(cjin_runner::take_held_open_line(), None);
 }

@@ -15,7 +15,9 @@ pub(crate) fn config(kind: &str) -> JinConfig {
 #[cfg(windows)]
 fn plain(path: PathBuf) -> PathBuf {
     match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
-        Some(rest) if matches!(rest.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic()) => PathBuf::from(rest),
+        Some(rest) if matches!(rest.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic()) => {
+            PathBuf::from(rest.replace('\\', "/"))
+        }
         _ => path,
     }
 }
