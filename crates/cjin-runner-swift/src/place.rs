@@ -13,19 +13,18 @@ impl TestBuilds {
         let Some(slot) = slots.get(root) else { return };
         let id = format!("{}-{}", std::process::id(), SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_nanos());
         let temp = dir.join(format!(".tmp-{id}"));
-        if fs::create_dir_all(&dir).and_then(|_| fs::create_dir(&temp)).is_err() { return; }
-        let Ok(_lock) = cjin_runner::hold_copy(&temp) else {
-            procio::remove_entry(&temp, true);
-            return;
-        };
+        if fs::create_dir_all(&dir).is_err() { return; }
+        let Ok(lock) = cjin_runner::SiblingLock::take(&temp) else { return };
+        if fs::create_dir(&temp).is_err() { return; }
         let record = Record { commit: commit.clone(), ..now.clone() };
-        let result = cjin_runner::clone_folder(&slot.path, &temp, &[".cjin-lock", ".cjin-origin"])
+        let result = cjin_runner::clone_folder(&slot.path, &temp, &[".cjin-origin"])
             .and_then(|_| fs::write(temp.join(".cjin-origin"), record.to_json()))
             .and_then(|_| fs::rename(&temp, destination));
         if result.is_err() {
             procio::remove_entry(&temp, true);
             return;
         }
+        drop(lock);
         trim(&dir);
     }
 }
