@@ -903,7 +903,10 @@ run (rule 5.5).
   `Ting not ready, nothing run: <reason>` names the cause, before the tool fault's last line (rule 13.1). This holds for every way the store cannot be used, not only a slow one, and
   for a Ting index that is incomplete. Its slower path is the same command once the store or Ting is ready. Jin
   decides this before it launches any test: every question the run needs from Ting is asked before the first launch,
-  as the size line already needs (rule 9.3).
+  as the size line already needs (rule 9.3). A store first found not ready at or after the moment the bound passed or
+  Jin was told to stop is a fault met late (rule 9.1): its `store not ready, nothing run` line and its fault are named
+  among the fault lines, and the bound or the signal decides how the call ends (rules 10.5 and 10.10), unless a save
+  of what finished then fails (below).
 - **A store that fails after tests launched.** Jin launches no further test; tests already running finish and are
   reported. From then on nothing more is saved and no receipt is written. Results and receipts saved before the store
   failed stay saved (rule 12.2). A receipt rests only on its results (rule 4.7), so a receipt written before a later
@@ -918,8 +921,11 @@ run (rule 5.5).
   fault before, still ends as `store-not-ready`, with `store not ready, results not kept: <reason>` before the tool
   fault's last line. The line that says the bound or a signal ended the call (rule 10.5's bound line, or rule
   10.10's line that says Jin was told to stop and how many runs it ended) says what finished is saved only when the
-  save succeeded; when it failed, it says what finished is not kept. A line about one run the call ended (a test run,
-  a listing, a build, or a call to Ting or git) is not that line: it keeps its own words and says neither. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never silent.
+  save succeeded; when it failed, it says what finished is not kept. A store the call met not ready at a read saves
+  nothing after that read, so that line then says what finished is not kept, though no save failed. A line about one
+  run the call ended (a test run, a listing, a build, or a call to Ting or git) is not that line: it keeps its own
+  words and says neither. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never
+  silent.
 - **A store with no results yet is not one that cannot be used.** A first `prove` picks by the change as rule 6.7
   says.
 - **Only the full run runs everything.** `prove --full --because <reason>` (rule 5.5) is the one call that runs every
@@ -1262,7 +1268,10 @@ cjin proven --level <word> [--zone <name>] [--json]
 9.7 `proven` is read-only. It answers for a node at a level with step 1 of the procedure, and runs nothing. It exits
 0 when every node asked for holds by a receipt that matches its code, and 1 when one does not. A store it cannot
 read ends it as the tool fault `store-not-ready` (exit 4, rules 7.8 and 12.3). If it has already found a node that
-does not hold, it still exits 1 and names the fault before its last line (rule 9.1). [r11, answer]
+does not hold, it still exits 1 and names the fault before its last line (rule 9.1). Told to stop, it exits 5 and ends
+on rule 10.10's line, which counts the runs it ended (none, since it runs nothing). It takes no `--within`, so it never
+prints the bound line. A fault it meets at or after the signal is named before that line. A node it found not holding,
+or a fault it met, before the signal still decides: exit 1 or 4 (rule 9.1). [r11, answer]
 
 A node whose tests lie in a root that cannot be listed does not hold, so it is exit 1 whatever the cause. `proven`
 lists and builds nothing (rule 11.6), so a failed build, a missing tool or a listing past its deadline is never a tool
@@ -1634,8 +1643,9 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 - **The bound's rule only.** A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call with a
   root fault that saved nothing names both: `no-progress` among the fault lines, and the root fault, met first, as
   the last line (exit 4). A fault met at the moment the bound passed or after it, such as a wait that fails once the
-  bound has passed, does not decide how the call ends (rule 9.1): it is named among the fault lines, and `no-progress`
-  is the last line (exit 4).
+  bound has passed or a store first found not ready then (rule 7.8), does not decide how the call ends (rule 9.1): it
+  is named among the fault lines, and `no-progress` is the last line (exit 4). A call that saved something exits 5
+  instead, with the bound line last and the fault named before it.
 - **A bound and a signal in one call.** Whichever came first decides how the call ends. A signal at the same moment
   as the bound counts as after it, so the bound came first: the bound alone would have ended that call, and exit 5
   would promise a repeat that the same bound defeats (rule 10.3). A signal strictly before the bound
