@@ -2565,9 +2565,10 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   - When no result of a test is kept, every record of it Jin cannot read is named, newest first. Readable records
     and skips older than an unreadable one are passed over. A record with no readable key is named under each key it
     makes missing, newest first, and a record named under several keys is named once.
-  - When the inputs a test was last stored under cannot be read or used, that reason is one of the reasons of that
-    key's newest record. When the key has no record left, the reason is named as a record of its own, and first,
-    since a record whose time cannot be read counts as newest. [answer]
+  - When the record of the inputs a test was last stored under cannot be read or used, for any reason (its inputs
+    or its time cannot be read, say), that reason is one of the reasons of that key's newest record. When the key
+    has no record left, the reason is named as a record of its own, and first, since a record whose time cannot be
+    read counts as newest. A record whose key cannot be read is named as the bullet above says. [answer]
   - An unreadable record older than a kept result of its key is passed over by `prove`'s answer and not named there,
     since that result decides the key. `forget`, which reads every record of the test, still names it and leaves it
     (rule 9.27).
