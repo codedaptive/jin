@@ -13,7 +13,7 @@ use cjin_report::Report;
 use cjin_runner::RunFault;
 use cjin_store::CallKind;
 use cjin_ting::Ting;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Option<String>)>>;
 
@@ -55,7 +55,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
         if fatal.starts_with("1:") {
             return Err(fatal.clone().into());
         }
-        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
+        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new(), BTreeMap::new()));
     }
     if let Some((first, _)) = refused.faulted.first() {
         let lines: Vec<String> = refused.failed.iter().filter(|s| *s != first).chain([first]).map(line).collect();
@@ -63,6 +63,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     }
     let mut files = BTreeSet::new();
     let mut unplaced = Unplaced::new();
+    let mut held = BTreeMap::<String, BTreeSet<String>>::new();
     for case in tests {
         if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc") {
             continue;
@@ -77,9 +78,10 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
             let holder = runners.runner(&config.kind).holder_of(&case);
             unplaced.entry(file.clone()).or_default().push((case.id.clone(), holder));
         }
+        held.entry(file.clone()).or_default().insert(case.id.clone());
         files.insert(file);
     }
-    Ok((files, refused.failed.iter().map(line).collect(), unplaced))
+    Ok((files, refused.failed.iter().map(line).collect(), unplaced, held))
 }
 
 fn remember(
