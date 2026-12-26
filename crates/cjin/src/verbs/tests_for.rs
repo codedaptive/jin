@@ -1,4 +1,5 @@
 use super::answers_for::answers_for;
+use super::file_levels::file_levels;
 use super::file_outcome::file_outcome;
 use super::level_filter::level_filter;
 use super::stored_place::stored_place;
@@ -94,7 +95,9 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         let mut declared = BTreeMap::new();
         let (declarations, unreadable) = super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)?;
         for path in &unreadable {
-            eprintln!("{}", super::unreadable_line::unreadable_line(path));
+            let mut tests: BTreeSet<String> = known.iter().filter(|(_, (file, _))| file == path).map(|(test, _)| test.clone()).collect();
+            tests.extend(db.tests_for_paths(path, None)?.into_iter().map(|(test, _)| test));
+            eprintln!("{}", super::unreadable_line::unreadable_line(path, &tests));
         }
         for (path, declaration) in declarations {
             match declaration {
@@ -128,23 +131,6 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         }
         Ok((tests, count - known.len()))
     })
-}
-
-fn file_levels(
-    tree: &Tree,
-    word: Option<&str>,
-    path: &str,
-    product: bool,
-    lowest: Option<&String>,
-) -> Vec<String> {
-    if product && word.is_none() {
-        return lowest.into_iter().cloned().collect();
-    }
-    let zone = cjin_nodes::zone_of(tree, path);
-    let mut levels: Vec<String> = cjin_nodes::effective_levels(tree, word, zone.as_deref())
-        .into_iter().map(|(_, word)| word).collect();
-    levels.dedup();
-    levels
 }
 
 #[cfg(test)]

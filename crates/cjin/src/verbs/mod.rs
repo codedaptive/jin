@@ -7,10 +7,15 @@ mod command_error;
 mod declared_now;
 #[cfg(test)]
 mod declared_now_tests;
+#[cfg(test)]
+mod declared_now_blob_tests;
 mod dispatch;
 mod error_told;
 #[cfg(test)]
 mod error_told_tests;
+mod file_levels;
+#[cfg(test)]
+mod file_levels_tests;
 mod file_outcome;
 #[cfg(test)]
 mod file_outcome_tests;
