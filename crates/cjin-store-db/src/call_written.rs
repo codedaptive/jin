@@ -5,18 +5,21 @@ use super::inputs::among_ints;
 use super::open_call_record::open_call_record;
 use super::predicates::{all_eq, values};
 use super::release_call::release_call;
+use super::unmet::Unmet;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{Db, DbError};
 use cjin_store::{hold_times, next_call, CallState, CallWrite, Held};
 use std::time::SystemTime;
 
-pub(super) fn call_written(store: &dyn RowStore, state: &CallState, held: &Held, wrote: bool) -> Result<CallState, DbError> {
+pub(super) fn call_written(
+    store: &dyn RowStore, state: &CallState, held: &Held, wrote: bool, unread: &mut Vec<Unmet>,
+) -> Result<CallState, DbError> {
     let (now, cutoff) = hold_times(SystemTime::now());
     let (start, id) = match next_call(state, wrote) {
         CallWrite::Nothing => return Ok(state.clone()),
         CallWrite::Open(start) => (start, open_call_record(store, start, &now)?),
         CallWrite::Renew(start, id) => {
-            if !call_fresh(store, id, &cutoff)? {
+            if !call_fresh(store, id, &cutoff, unread)? {
                 release_call(store, &id.to_string())?;
                 return Ok(CallState::AgedOut(start.clone(), id));
             }

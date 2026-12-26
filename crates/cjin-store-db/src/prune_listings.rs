@@ -3,12 +3,15 @@ use super::live_held::live_held;
 use super::live_holders::LiveHolders;
 use super::predicates::{all_eq, eq};
 use super::sweep_sets::sweep_sets;
+use super::unmet::Unmet;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::listings_to_remove;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(super) fn prune_listings(store: &dyn RowStore, source: &str, holders: &LiveHolders) -> Result<(), DbError> {
+pub(super) fn prune_listings(
+    store: &dyn RowStore, source: &str, holders: &LiveHolders, unread: &mut Vec<Unmet>,
+) -> Result<(), DbError> {
     let which = eq("inventory", "source", source);
     let listings: Vec<_> = store.query_projected("inventory", &["key", "time"], Some(&which), &[], None, None)
         .map_err(Db::kit)?.iter().map(|row| (text_of(row, "key"), int_of(row, "time"))).collect();
@@ -16,7 +19,7 @@ pub(super) fn prune_listings(store: &dyn RowStore, source: &str, holders: &LiveH
     for (key, _) in &listings {
         ids.insert(key.clone(), listing_id(source, key)?);
     }
-    let live = live_held(store, "listing", &ids.values().map(String::as_str).collect::<Vec<_>>(), holders)?;
+    let live = live_held(store, "listing", &ids.values().map(String::as_str).collect::<Vec<_>>(), holders, unread)?;
     let held = ids.iter().filter(|(_, id)| live.contains(*id)).map(|(key, _)| key.clone()).collect();
     let mut digests = BTreeSet::new();
     for key in listings_to_remove(&listings, &held) {

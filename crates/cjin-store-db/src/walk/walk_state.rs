@@ -1,5 +1,6 @@
 use super::tally::Tally;
 use crate::live_holders::LiveHolders;
+use crate::unmet::Unmet;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -10,4 +11,5 @@ pub(crate) struct Walk {
     pub(super) holders: LiveHolders,
     pub(crate) tally: Tally,
     pub(super) started: Option<i64>,
+    pub(crate) unread: Vec<Unmet>,
 }

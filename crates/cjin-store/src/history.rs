@@ -1,4 +1,4 @@
-use crate::{CallStart, Faults, Finding, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned};
+use crate::{CallStart, Faults, Finding, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned, Unread};
 use cjin_rows::Row;
 
 pub trait History {
@@ -24,4 +24,5 @@ pub trait History {
     fn read_window(&self, total: std::time::Duration) -> bool;
     fn prune_after_stop(&self, prune: &Prune) -> Result<(), String>;
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String>;
+    fn unread_calls(&self) -> Vec<Unread>;
 }
