@@ -14,10 +14,9 @@ impl Pytest<'_> {
         if scans.exists() {
             std::fs::remove_file(&scans).map_err(|e| format!("4:cannot clear old pytest trace: {e}"))?;
         }
-        let parent = format!("scan_parent = {pid}");
         let script = [
             &bootstrap(ctx), SCAN_WRITER, include_str!("stop.py"),
-            include_str!("reports.py"), &parent, include_str!("inputs.py"),
+            include_str!("reports.py"), include_str!("inputs.py"),
         ].join("\n");
         let (file, text) = node_selection::node_selection(&nodes);
         let selected = scans.with_extension("nodes");
@@ -39,8 +38,10 @@ impl Pytest<'_> {
         ];
         let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
         let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
+        let owner = scans.with_extension("owner");
         let _ = std::fs::remove_file(&failed);
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&owner);
         let mut reports = results::Reports::new();
         let mut versions = None;
         let mut code = None;
@@ -80,6 +81,7 @@ impl Pytest<'_> {
         let _ = std::fs::remove_file(&failed);
         let stopped = std::fs::read_to_string(&stop).ok();
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&owner);
         match (result, unscanned) {
             (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),
             (Ok(run), None) => {
