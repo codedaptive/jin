@@ -6,7 +6,7 @@ use std::path::Path;
 
 pub(crate) fn current_declared(
     repo: &dyn Repository, top: &Path, levels: &[String], states: &BTreeMap<String, String>,
-) -> Result<BTreeMap<String, Declared>, String> {
+) -> Result<BTreeMap<String, Declared>, cjin_runner::RunFault> {
     let mut current = BTreeMap::new();
     let mut missing = BTreeMap::new();
     for (file, state) in states {

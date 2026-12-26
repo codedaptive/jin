@@ -5,7 +5,7 @@ use cjin_rows::{LIST, STAT, WT};
 use std::collections::BTreeMap;
 
 impl World<'_> {
-    pub(crate) fn spareable(&self, ids: &[String], changed: &[String]) -> Result<BTreeMap<String, Answer>, String> {
+    pub(crate) fn spareable(&self, ids: &[String], changed: &[String]) -> Result<BTreeMap<String, Answer>, cjin_runner::RunFault> {
         if ids.is_empty() {
             return Ok(BTreeMap::new());
         }

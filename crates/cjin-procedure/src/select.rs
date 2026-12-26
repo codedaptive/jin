@@ -30,7 +30,7 @@ impl Selection {
 }
 
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
-    ignored: &BTreeSet<String>, include: bool, findings: &mut Vec<String>) -> Result<Selection, String> {
+    ignored: &BTreeSet<String>, include: bool, findings: &mut Vec<String>) -> Result<Selection, cjin_runner::RunFault> {
     let mut picked = Selection { all: full.map(|because| format!("full run: {because}")), ..Selection::default() };
     if scope.no_ting && full.is_none() {
         picked.all = Some("full set, Ting not installed".into());

@@ -1,0 +1,27 @@
+use crate::failing::failing;
+use crate::holds::broken;
+use crate::scope::Scope;
+use crate::World;
+use cjin_runner::RunFault;
+
+pub(crate) fn check_one(
+    world: &World, scope: &Scope, id: &str, word: &str, receipt: Option<&cjin_store::Receipt>,
+    now: &std::collections::BTreeMap<String, String>, unsettled: &std::collections::BTreeSet<String>,
+) -> Result<(Option<String>, Vec<String>), RunFault> {
+    let Some(receipt) = receipt else {
+        return Ok((Some(" has no receipt for its code".into()), Vec::new()));
+    };
+    if let Some(why) = broken(world, receipt)?.or_else(|| {
+        let left = crate::left_by::left_by(receipt, now);
+        (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))
+    }) {
+        return Ok((Some(format!(": its receipt no longer holds ({why})")), Vec::new()));
+    }
+    let changed = scope.changed.get(&(id.to_owned(), word.to_owned())).cloned().unwrap_or_default();
+    let (failed, unread) = failing(world, scope, id, word, &changed, unsettled)?;
+    let why = failed.first().map(|(test, outcome)| {
+        let more = cjin_cases::and_more(&failed, 1).map_or_else(String::new, |m| format!(" {m}"));
+        format!(": {test}{more} has a stored {outcome} for the code now")
+    });
+    Ok((why, crate::missing_record_lines::missing_record_lines(id, &failed, &unread)))
+}

@@ -1,6 +1,9 @@
-use cjin_report::{told_stop_line, Report};
+use cjin_report::{told_stop_line, Report, StopKind};
 
 pub(crate) fn late_ending(report: &mut Report, unproven: bool) {
+    if report.told {
+        report.stop_kind.insert(StopKind::Told);
+    }
     if !unproven {
         report.told_ending(0);
         return;

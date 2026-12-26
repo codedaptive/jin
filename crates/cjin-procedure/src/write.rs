@@ -25,7 +25,7 @@ pub(crate) struct Held {
 }
 
 pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: Held,
-    files: &BTreeMap<String, String>) -> Result<Result<String, String>, String> {
+    files: &BTreeMap<String, String>) -> Result<Result<String, String>, cjin_runner::RunFault> {
     let (world, scope) = (run.world, &run.scope);
     let (code, node_files) = scope.code(id);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
@@ -105,7 +105,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
             Ok(Ok(saved))
         }
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
-        Err(why) => Err(format!("4:{why}")),
+        Err(why) => Err(cjin_runner::RunFault::Failed(format!("4:{why}"))),
     }
 }
 
@@ -114,7 +114,7 @@ fn renewed_input(world: &World, test: &str, renewed: &BTreeSet<&str>) -> bool {
     renewed.iter().any(|file| world.runners.runner(&runner.kind).builds_from(&case, file) == Some(true))
 }
 
-fn kept_children(world: &World, scope: &Scope, ignored: &BTreeSet<String>) -> Result<Vec<String>, String> {
+fn kept_children(world: &World, scope: &Scope, ignored: &BTreeSet<String>) -> Result<Vec<String>, cjin_runner::RunFault> {
     let error = |e: String| format!("4:{e}");
     let Some(top) = scope.zone_levels.last() else { return Ok(Vec::new()) };
     let mut kept = Vec::new();
@@ -133,7 +133,7 @@ fn kept_children(world: &World, scope: &Scope, ignored: &BTreeSet<String>) -> Re
     Ok(kept)
 }
 
-pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, String> {
+pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, cjin_runner::RunFault> {
     for runner in &world.config.runners {
         if let Some(case) = TestCase::parse(test, runner) {
             return world.runners.runner(&runner.kind).file_of(&case).map(Some);
@@ -142,6 +142,6 @@ pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, Strin
     Ok(None)
 }
 
-pub(crate) fn owner_file(world: &World, scope: &Scope, test: &str) -> Result<Option<String>, String> {
+pub(crate) fn owner_file(world: &World, scope: &Scope, test: &str) -> Result<Option<String>, cjin_runner::RunFault> {
     crate::owner_of::owner_of(world.config, world.runners, test, Some(&|holder| Ok(scope.declared.contains_key(holder))))
 }

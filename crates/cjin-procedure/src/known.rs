@@ -13,7 +13,7 @@ pub enum Known {
 }
 
 impl Run<'_> {
-    pub(crate) fn known(&self, files: &BTreeSet<String>, include_ignored: bool) -> Result<BTreeMap<String, Known>, String> {
+    pub(crate) fn known(&self, files: &BTreeSet<String>, include_ignored: bool) -> Result<BTreeMap<String, Known>, cjin_runner::RunFault> {
         let mut out = BTreeMap::new();
         let mut stored: BTreeMap<String, Vec<cjin_store::StoredInventory>> = BTreeMap::new();
         let mut placed: BTreeMap<String, String> = BTreeMap::new();

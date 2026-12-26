@@ -2,7 +2,7 @@ use crate::prove::Run;
 use cjin_report::Report;
 
 impl Run<'_> {
-    pub(crate) fn report_plan(&self, report: &mut Report) -> Result<(), String> {
+    pub(crate) fn report_plan(&self, report: &mut Report) -> Result<(), cjin_runner::RunFault> {
         report.plan = true;
         let unlistable = self.unlistable()?;
         let known = self.known(&self.undeclared_planned(), self.ask.include_ignored)?;

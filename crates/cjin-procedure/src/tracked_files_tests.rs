@@ -1,6 +1,7 @@
 // codechi:test zut
 use crate::tracked_files::tracked_files;
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
+use cjin_runner::RunFault;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -9,17 +10,17 @@ struct Repo {
 }
 
 impl Repository for Repo {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> {
         Ok(None)
     }
 
-    fn files(&self, _: &Path) -> Result<Files, String> {
+    fn files(&self, _: &Path) -> Result<Files, RunFault> {
         assert!(self.allow_files, "unexpected files call");
         Ok(Files { tracked: BTreeSet::from(["a".into(), "b".into()]), ..Files::default() })
     }
 
-    fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
-    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> { unreachable!() }
+    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, RunFault> { unreachable!() }
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
 }
 

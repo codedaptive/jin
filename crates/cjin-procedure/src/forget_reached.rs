@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 impl Run<'_> {
     pub(crate) fn forget_reached(&self, picked: &Selection, uncertain: &BTreeSet<String>, changed: &[String],
-        id: &str, level: &str) -> Result<(), String> {
+        id: &str, level: &str) -> Result<(), cjin_runner::RunFault> {
         let mut reached = picked.ignored.clone();
         if !picked.files.is_empty() || !uncertain.is_empty() {
             let mut ids = Vec::new();

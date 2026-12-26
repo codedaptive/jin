@@ -1,18 +1,19 @@
-use crate::stop_of::stop_of;
 use crate::ting_not_ready::ting_not_ready;
 use crate::ting_not_ready_nothing_run::TING_NOT_READY_NOTHING_RUN;
 use crate::wide_reason::TING;
 use cjin_cases::ToolFault;
-use cjin_report::{LateFault, Report, StopKind};
+use cjin_report::{LateFault, Report};
+use cjin_runner::{RunFault, StopKind};
 use std::time::Instant;
 
 pub(crate) fn later_placement_error(
-    error: &str, met: Instant, report: &mut Report, causes: &mut Vec<String>,
-) -> Option<String> {
-    if stop_of(error) == Some(StopKind::Told) {
-        return Some(error.to_owned());
-    }
-    let text = error.strip_prefix(TING).unwrap_or(error);
+    error: &RunFault, met: Instant, report: &mut Report, causes: &mut Vec<String>,
+) -> Option<(StopKind, String)> {
+    let text = match error {
+        RunFault::Stopped(StopKind::Bound, _) => return None,
+        RunFault::Stopped(kind, text) => return Some((*kind, text.clone())),
+        RunFault::Failed(text) => text.strip_prefix(TING).unwrap_or(text),
+    };
     let (fault, cause) = match ToolFault::from_text(text) {
         Some(fault) => (fault, ToolFault::cause(text)),
         None => (ting_not_ready(), Some(format!("{TING_NOT_READY_NOTHING_RUN}: {text}"))),

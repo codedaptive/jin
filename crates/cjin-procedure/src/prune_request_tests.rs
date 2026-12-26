@@ -2,19 +2,20 @@
 use crate::{prune_request, PruneContext, Runners};
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
+use cjin_runner::{RunFault, StopKind};
 use std::path::{Path, PathBuf};
 
-struct Repo(Result<Option<LiveSet>, String>);
+struct Repo(Result<Option<LiveSet>, RunFault>);
 
 impl Repository for Repo {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> {
         Ok(None)
     }
 
-    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> { self.0.clone() }
-    fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
-    fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
-    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, RunFault> { self.0.clone() }
+    fn files(&self, _: &Path) -> Result<Files, RunFault> { unreachable!() }
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> { unreachable!() }
+    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, RunFault> { unreachable!() }
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
 }
 
@@ -68,12 +69,16 @@ macro_rules! absent_live {
     };
 }
 absent_live!(live_unavailable, Ok(None));
-absent_live!(live_error, Err("not available".into()));
+absent_live!(live_error, Err(RunFault::Failed("not available".into())));
+absent_live!(live_read_cut_at_the_bound, Err(RunFault::Stopped(StopKind::Bound, "git worktree list was stopped at the bound".into())));
 
 #[test]
 fn live_set_stop_is_returned() {
-    let reason = cjin_runner::told_to_stop("git worktree list");
-    let repo = Repo(Err(reason.clone()));
     let config = config();
-    assert_eq!(prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &Versioned }).err(), Some(reason));
+    for kind in [StopKind::Ended, StopKind::Refused] {
+        let stop = RunFault::Stopped(kind, cjin_runner::told_to_stop("git worktree list"));
+        let repo = Repo(Err(stop.clone()));
+        let request = prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &Versioned });
+        assert_eq!(request.err(), Some(stop), "{kind:?}");
+    }
 }

@@ -1,11 +1,11 @@
 use crate::owner_of::owner_of;
 use crate::Runners;
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, TestRun};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct StandInRunner {
-    file: Result<String, String>,
+    file: Result<String, RunFault>,
     holder: Option<String>,
     holder_asked: AtomicUsize,
 }
@@ -27,7 +27,7 @@ impl Runner for StandInRunner {
         todo!()
     }
 
-    fn file_of(&self, _: &TestCase) -> Result<String, String> {
+    fn file_of(&self, _: &TestCase) -> Result<String, RunFault> {
         self.file.clone()
     }
 
@@ -54,6 +54,7 @@ fn owner_of_takes_the_declared_holder_of_a_test_placed_in_a_folder() {
         ..JinConfig::default()
     };
     let (test, folder, held, other) = ("sw:a/T/::T.S/t()", "a/T/", "a/T/Held.swift", "a/T/Other.swift");
+    let failed = |text: &str| RunFault::Failed(text.to_owned());
     for (label, test, file, holder, asks, expected) in [
         ("a file", test, Ok(other), Some(held), true, Ok(Some(other))),
         ("a folder with a declared holder", test, Ok(folder), Some(held), true, Ok(Some(held))),
@@ -65,7 +66,7 @@ fn owner_of_takes_the_declared_holder_of_a_test_placed_in_a_folder() {
         ("no file told", test, Err("cannot tell"), None, true, Err("cannot tell")),
     ] {
         let runner = StandInRunner {
-            file: file.map(String::from).map_err(String::from),
+            file: file.map(String::from).map_err(failed),
             holder: holder.map(String::from),
             holder_asked: AtomicUsize::new(0),
         };
@@ -74,7 +75,7 @@ fn owner_of_takes_the_declared_holder_of_a_test_placed_in_a_folder() {
             _ => Ok(file == held),
         };
         let owner = owner_of(&config, &runner, test, if asks { Some(&declared) } else { None });
-        assert_eq!(owner.as_ref().map(Option::as_deref).map_err(String::as_str), expected, "{label}");
+        assert_eq!(owner, expected.map(|file| file.map(String::from)).map_err(failed), "{label}");
         assert!(asks || runner.holder_asked.load(Ordering::SeqCst) == 0, "{label}: holder_of was asked");
     }
 }

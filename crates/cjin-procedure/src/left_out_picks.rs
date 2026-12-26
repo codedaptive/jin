@@ -9,7 +9,7 @@ pub(crate) fn left_out_picks(
     id: &str,
     level: &str,
     picked: &mut Selection,
-) -> Result<Vec<(String, String)>, String> {
+) -> Result<Vec<(String, String)>, cjin_runner::RunFault> {
     if scope.left_out.is_empty() {
         return Ok(Vec::new());
     }

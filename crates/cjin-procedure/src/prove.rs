@@ -9,6 +9,7 @@ use crate::select::Selection;
 use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
+use cjin_runner::{RunFault, StopKind};
 use cjin_store::Store;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
@@ -48,23 +49,23 @@ pub(crate) struct Run<'a> {
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
     pub listing_cut: crate::listing_cut::ListingCut,
     pub wait_cut: Option<String>,
-    pub told: Option<String>,
+    pub told: Option<(StopKind, String)>,
     pub placement_causes: Vec<String>,
     pub refused_roots: BTreeSet<String>,
 }
 
-pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), String>) {
+pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {
     let started = Instant::now();
     prove_on_clock(world, ask, report, &move || started.elapsed())
 }
 
 pub fn prove_on_clock(
     world: &World, ask: &Ask, report: &mut Report, clock: &(dyn Fn() -> Duration + Sync),
-) -> (Proved, Result<(), String>) {
+) -> (Proved, Result<(), RunFault>) {
     prove_within(world, ask, report, &BoundedRows::new(world.rows, clock, CHECK_BUDGET))
 }
 
-pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), String>) {
+pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), RunFault>) {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let now = || bound.now();
     let missing = MissingStore::on_clock(world.store, &now);
@@ -90,7 +91,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         };
         let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);
         let ended = crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state);
-        crate::name_told::name_told(state.told.take(), state.proved.stopped + 1, ended.is_ok(), report);
+        crate::name_told::name_told(state.told.take(), state.proved.stopped, ended.is_ok(), report);
         ended
     });
     crate::finish_left_out::finish_left_out(report, names);
@@ -106,7 +107,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
     report.remaining = report.pending.len();
-    if unlistable && result.is_ok() {
+    if unlistable && !matches!(result, Err(RunFault::Failed(_))) {
         report.total_unknown = true;
         report.exit = 1;
     }
@@ -124,7 +125,7 @@ impl Run<'_> {
         nodes
     }
 
-    fn check_placement(&mut self, report: &mut Report) -> Result<Option<String>, String> {
+    fn check_placement(&mut self, report: &mut Report) -> Result<Option<RunFault>, RunFault> {
         let mut cut = None;
         if self.scope.no_ting {
             return Ok(cut);
@@ -132,23 +133,23 @@ impl Run<'_> {
         for runner in &self.world.config.runners {
             let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() else { continue };
             let error = crate::ting_error::ting_error(error, self.world.top);
-            match crate::stop_of::stop_of(&error) {
-                Some(cjin_report::StopKind::Bound) => {
-                    cut.get_or_insert(error);
+            match error {
+                stop @ RunFault::Stopped(StopKind::Bound, _) => {
+                    cut.get_or_insert(stop);
                 }
-                _ if cut.is_some() => {
+                error if cut.is_some() => {
                     self.told = crate::later_placement_error::later_placement_error(&error, Instant::now(), report, &mut self.placement_causes);
                     if self.told.is_some() {
                         break;
                     }
                 }
-                _ => return Err(error),
+                error => return Err(error),
             }
         }
         Ok(cut)
     }
 
-    pub(crate) fn walk(&mut self, report: &mut Report) -> Result<(), String> {
+    pub(crate) fn walk(&mut self, report: &mut Report) -> Result<(), RunFault> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
         if !self.scope.no_ting && !self.scope.zones.is_empty() {
@@ -198,7 +199,7 @@ impl Run<'_> {
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
         let gone = self.list(&borrowed, report)?;
-        let rest = (|| -> Result<(), String> {
+        let rest = (|| -> Result<(), RunFault> {
             self.report_unlistable(&nodes, report)?;
             report_ignored(self, report)?;
             if let Some(stop) = self.check_placement(report)? {
@@ -217,10 +218,10 @@ impl Run<'_> {
             crate::store_ready::store_ready(self.missing)?;
             self.run_nodes(&nodes, report)
         })();
-        gone.map_or(rest, Err)
+        gone.map_or(rest, |failure| Err(RunFault::Failed(failure)))
     }
 
-    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, String> {
+    pub(crate) fn unlistable(&self) -> Result<BTreeMap<(String, String), String>, RunFault> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
@@ -319,7 +320,7 @@ impl Run<'_> {
     }
 
     pub(crate) fn climb(&mut self, id: &str, levels: &[String], children: Vec<String>, report: &mut Report)
-        -> Result<Result<Option<String>, String>, String> {
+        -> Result<Result<Option<String>, String>, RunFault> {
         let mut below = children;
         let mut top = None;
         for (at, level) in levels.iter().enumerate() {
@@ -340,7 +341,7 @@ impl Run<'_> {
     }
 }
 
-fn report_ignored(run: &Run, report: &mut Report) -> Result<(), String> {
+fn report_ignored(run: &Run, report: &mut Report) -> Result<(), RunFault> {
     if run.ask.include_ignored {
         return Ok(());
     }

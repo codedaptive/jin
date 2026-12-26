@@ -1,9 +1,10 @@
 use crate::prove::Run;
 use crate::select::Selection;
 use cjin_cases::{RunnerConfig, TestCase, ToolFault};
+use cjin_runner::RunFault;
 
 impl Run<'_> {
-    pub(crate) fn picked_input(&self, runner: &RunnerConfig, target: &str, picked: &Selection) -> Result<bool, String> {
+    pub(crate) fn picked_input(&self, runner: &RunnerConfig, target: &str, picked: &Selection) -> Result<bool, RunFault> {
         if picked.files.is_empty() && picked.uncertain.is_empty() {
             return Ok(false);
         }
@@ -21,10 +22,11 @@ impl Run<'_> {
         };
         for case in inventory.tests.iter().filter_map(|test| TestCase::parse(test, runner)) {
             let file = adapter.file_of(&case).map_err(|e| {
-                if cjin_runner::ended_by_stop(&e) || cjin_runner::at_bound(&e) || ToolFault::from_text(&e).is_some() {
+                let RunFault::Failed(text) = &e else { return e };
+                if ToolFault::from_text(text).is_some() {
                     return e;
                 }
-                ToolFault::internal().error(e.strip_prefix("4:").or_else(|| e.strip_prefix("3:")).unwrap_or(&e))
+                RunFault::Failed(ToolFault::internal().error(text.strip_prefix("4:").or_else(|| text.strip_prefix("3:")).unwrap_or(text)))
             })?;
             if file.ends_with('/') && built_from_pick(&case) {
                 return Ok(true);

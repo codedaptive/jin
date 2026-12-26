@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 type Wanted = (BTreeMap<String, Declared>, BTreeMap<String, BTreeSet<String>>);
 
 impl Run<'_> {
-    pub(crate) fn feedback_wanted(&self) -> Result<Wanted, String> {
+    pub(crate) fn feedback_wanted(&self) -> Result<Wanted, cjin_runner::RunFault> {
         let world = self.world;
         let scope = &self.scope;
         let without_level = crate::without_level::without_level(

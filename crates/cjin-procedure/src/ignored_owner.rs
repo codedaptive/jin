@@ -3,7 +3,7 @@ use crate::write::owner_file;
 use cjin_cases::TestCase;
 
 impl Run<'_> {
-    pub(crate) fn ignored_owner(&self, test: &str, id: &str, level: &str) -> Result<Option<String>, String> {
+    pub(crate) fn ignored_owner(&self, test: &str, id: &str, level: &str) -> Result<Option<String>, cjin_runner::RunFault> {
         let case = self.world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner));
         if !case.is_some_and(|case| self.scope.near(id, &case)) {
             return Ok(None);

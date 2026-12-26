@@ -15,7 +15,7 @@ struct Size {
 }
 
 impl Run<'_> {
-    pub(crate) fn size(&self, report: &cjin_report::Report) -> Result<String, String> {
+    pub(crate) fn size(&self, report: &cjin_report::Report) -> Result<String, cjin_runner::RunFault> {
         let mut size = Size { answered: report.held, ..Size::default() };
         for (id, level) in &self.order {
             if let Some(source) = self.failed_for(id, level) {
@@ -40,7 +40,7 @@ impl Run<'_> {
         Ok(self.size_line(size, false, report.wide.as_deref()))
     }
 
-    pub(crate) fn plan_size(&self, report: &cjin_report::Report) -> Result<String, String> {
+    pub(crate) fn plan_size(&self, report: &cjin_report::Report) -> Result<String, cjin_runner::RunFault> {
         let world = self.world;
         let mut size = Size::default();
         for (id, level) in &self.order {
@@ -115,7 +115,7 @@ impl Run<'_> {
         line
     }
 
-    fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, String> {
+    fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, cjin_runner::RunFault> {
         let world = self.world;
         let current = |row: &cjin_rows::Row| world.rows.current(row);
         let mut known = BTreeSet::new();
@@ -138,7 +138,7 @@ impl Run<'_> {
         Ok(Some(known))
     }
 
-    fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, String> {
+    fn selecting(&self, id: &str, level: &str, file: &str, why: &[String]) -> Result<BTreeSet<String>, cjin_runner::RunFault> {
         if self.scope.no_ting {
             return Ok(BTreeSet::new());
         }

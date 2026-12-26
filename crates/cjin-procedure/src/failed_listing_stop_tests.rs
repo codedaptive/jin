@@ -1,6 +1,7 @@
 // codechi:test zut
 use crate::failed_listing_stop::failed_listing_stop;
 use cjin_report::{Report, StopKind};
+use std::collections::BTreeSet;
 
 #[test]
 fn the_failed_root_is_said_once_as_the_stop_line() {
@@ -16,6 +17,6 @@ fn the_failed_root_is_said_once_as_the_stop_line() {
         failed_listing_stop(&mut report, failure);
         assert_eq!(report.findings, expected, "{label}");
         assert_eq!(report.stop_line.as_deref(), failure.lines().last(), "{label}");
-        assert_eq!(report.stop_kind, Some(StopKind::Listing), "{label}");
+        assert_eq!(report.stop_kind, BTreeSet::from([StopKind::Listing]), "{label}");
     }
 }

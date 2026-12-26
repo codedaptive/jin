@@ -3,7 +3,7 @@ use cjin_cases::{JinConfig, TestCase};
 pub(crate) fn owner_of(
     config: &JinConfig, runners: &dyn crate::Runners, test: &str,
     declared: Option<&dyn Fn(&str) -> Result<bool, String>>,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>, cjin_runner::RunFault> {
     for runner in &config.runners {
         let Some(case) = TestCase::parse(test, runner) else { continue };
         let kind = runners.runner(&runner.kind);

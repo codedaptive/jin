@@ -22,7 +22,7 @@ impl Run<'_> {
                 let source = format!("{}:{}", runner.name, root.path);
                 if refused.visited.contains(&source) && !refused.failed.contains(&source)
                     && !refused.faulted.iter().any(|(s, _)| *s == source)
-                    && refused.stopped.as_ref().is_none_or(|(s, _)| *s != source) {
+                    && refused.stopped.as_ref().is_none_or(|(s, _, _)| *s != source) {
                     self.listed.entry(source).or_default();
                 } else {
                     missing.push(source);

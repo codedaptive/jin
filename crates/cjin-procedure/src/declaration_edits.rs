@@ -6,7 +6,7 @@ pub(crate) fn declaration_edits(
     repo: &dyn cjin_repo::Repository,
     top: &std::path::Path,
     edits: &[(String, String, String)],
-) -> Result<BTreeMap<String, bool>, String> {
+) -> Result<BTreeMap<String, bool>, cjin_runner::RunFault> {
     let edits: Vec<(&String, &str, &str)> = edits.iter().filter_map(|(file, before, now)| {
         let (old_id, old_mark) = split(before);
         let (new_id, new_mark) = split(now);

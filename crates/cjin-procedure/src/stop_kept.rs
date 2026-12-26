@@ -1,5 +1,5 @@
-use cjin_report::{Report, StopKind};
+use cjin_report::Report;
 
 pub(crate) fn stop_kept(report: &mut Report, kept: bool) {
-    report.stop_kept = report.stop_kind.is_some_and(StopKind::is_ending).then_some(kept);
+    report.stop_kept = report.ending_held().then_some(kept);
 }

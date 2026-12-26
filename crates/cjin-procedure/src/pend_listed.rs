@@ -4,13 +4,14 @@ use crate::prove::Run;
 use crate::select::Selection;
 use cjin_cases::TestCase;
 use cjin_report::Report;
+use cjin_runner::{RunFault, StopKind};
 use std::collections::BTreeSet;
 use std::time::Instant;
 
 impl Run<'_> {
     pub(crate) fn pend_listed(
         &mut self, selections: &[(String, String, &Selection)], report: &mut Report,
-    ) -> Result<(), (Instant, String)> {
+    ) -> Result<(), (Instant, RunFault)> {
         let (mut ended, mut first) = (false, None);
         for (id, level, picked) in selections {
             if !ended {
@@ -24,7 +25,7 @@ impl Run<'_> {
                         report.first_stop(answered_before, report.ran.len());
                         report.pending.extend(stored.to_run.into_iter().filter(|(case, _)| pending.insert(case.id.clone())));
                     }
-                    Err(error) if is_ting_wait_line(&error) => (ended, self.wait_cut) = (true, Some(error)),
+                    Err(RunFault::Stopped(StopKind::Bound, error)) if is_ting_wait_line(&error) => (ended, self.wait_cut) = (true, Some(error)),
                     Err(error) => (ended, first) = (true, Some((Instant::now(), error))),
                 }
             }

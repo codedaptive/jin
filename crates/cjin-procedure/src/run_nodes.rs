@@ -3,7 +3,7 @@ use cjin_nodes::ROOT;
 use cjin_report::Report;
 
 impl Run<'_> {
-    pub(crate) fn run_nodes(&mut self, nodes: &[(String, Vec<String>)], report: &mut Report) -> Result<(), String> {
+    pub(crate) fn run_nodes(&mut self, nodes: &[(String, Vec<String>)], report: &mut Report) -> Result<(), cjin_runner::RunFault> {
         for (id, level) in self.order.clone() {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())).cloned() else { continue };
             let key = (id, level);

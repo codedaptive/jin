@@ -1,7 +1,8 @@
 use crate::PruneContext;
+use cjin_runner::{RunFault, StopKind};
 use cjin_store::{Live, Prune};
 
-pub fn prune_request(ctx: &PruneContext<'_>) -> Result<Prune, String> {
+pub fn prune_request(ctx: &PruneContext<'_>) -> Result<Prune, RunFault> {
     let live = match ctx.repo.live_set(ctx.top) {
         Ok(Some(mut set)) => {
             set.folders.insert(ctx.top.canonicalize().unwrap_or_else(|_| ctx.top.to_path_buf()));
@@ -10,7 +11,7 @@ pub fn prune_request(ctx: &PruneContext<'_>) -> Result<Prune, String> {
                 commits: set.commits.into_iter().collect(),
             })
         }
-        Err(e) if cjin_runner::ended_by_stop(&e) => return Err(e),
+        Err(e @ RunFault::Stopped(StopKind::Ended | StopKind::Refused, _)) => return Err(e),
         Ok(None) | Err(_) => None,
     };
     Ok(Prune {

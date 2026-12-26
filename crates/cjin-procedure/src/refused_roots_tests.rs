@@ -1,6 +1,7 @@
 // codechi:test zut
 use crate::refused_roots::refused_roots;
 use cjin_discovery::Refused;
+use cjin_runner::StopKind;
 
 #[test]
 fn refused_roots_are_the_failed_and_faulted_roots_but_not_the_one_a_stop_cut() {
@@ -14,7 +15,7 @@ fn refused_roots_are_the_failed_and_faulted_roots_but_not_the_one_a_stop_cut() {
     ] {
         let refused = Refused {
             visited: names(visited), failed: names(failed), tracer_faulted: names(tracer_faulted),
-            stopped: stopped.map(|source| (source.to_string(), "cut".to_string())), ..Refused::default()
+            stopped: stopped.map(|source| (source.to_string(), "cut".to_string(), StopKind::Bound)), ..Refused::default()
         };
         assert_eq!(refused_roots(&refused), expected, "{label}");
     }

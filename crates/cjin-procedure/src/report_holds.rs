@@ -3,7 +3,7 @@ use cjin_report::Report;
 use std::collections::BTreeSet;
 
 impl Run<'_> {
-    pub(crate) fn report_holds(&mut self, report: &mut Report, listings_checked: bool) -> Result<(), String> {
+    pub(crate) fn report_holds(&mut self, report: &mut Report, listings_checked: bool) -> Result<(), cjin_runner::RunFault> {
         if self.holds_reported {
             return Ok(());
         }
@@ -13,7 +13,9 @@ impl Run<'_> {
             None => match crate::uncovered::uncovered(self.world, &self.scope, false) {
                 Ok(found) => found.into_iter().map(|(node, _, _)| node).collect(),
                 Err(error) => {
-                    crate::record_fault::record_fault(report, &error, None);
+                    if let cjin_runner::RunFault::Failed(text) = &error {
+                        crate::record_fault::record_fault(report, text, None);
+                    }
                     return Err(error);
                 }
             },
@@ -47,6 +49,6 @@ impl Run<'_> {
             report.receipts.push(format!("{id} {level}: receipt {} holds ({stands}, {tests} tests).", &receipt[..12]));
             report.held += tests;
         }
-        first_error.map_or(Ok(()), Err)
+        first_error.map_or(Ok(()), Err).map_err(cjin_runner::RunFault::Failed)
     }
 }

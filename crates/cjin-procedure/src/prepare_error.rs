@@ -1,19 +1,19 @@
 use crate::add_met_faults::add_met_faults;
 use cjin_report::Report;
-use cjin_runner::RunError;
+use cjin_runner::{RunError, RunFault};
 
-pub(crate) fn prepare_error(error: RunError, report: &mut Report) -> String {
+pub(crate) fn prepare_error(error: RunError, report: &mut Report) -> RunFault {
     match error {
-        RunError::Bounded { message, fault, .. } => {
+        RunError::Bounded { message, stop, fault, .. } => {
             add_met_faults(report, fault, crate::work_stopped_at::work_stopped_at(true));
-            message
+            RunFault::Stopped(stop, message)
         }
         RunError::Fatal(message)
         | RunError::LeftOut(message)
         | RunError::Unknown { message, .. }
         | RunError::Gone { message }
         | RunError::FileNotFound { message, .. }
-        | RunError::Pending { message, .. } => message,
-        RunError::Learned(_) | RunError::Partial(_) => cjin_cases::ToolFault::internal().line(),
+        | RunError::Pending { message, .. } => RunFault::Failed(message),
+        RunError::Learned(_) | RunError::Partial(_) => RunFault::Failed(cjin_cases::ToolFault::internal().line()),
     }
 }

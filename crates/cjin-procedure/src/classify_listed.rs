@@ -12,7 +12,7 @@ impl Run<'_> {
     pub(crate) fn classify_listed(
         &mut self, tests: Vec<TestCase>, configs: &[RunnerConfig], feedback_configs: &[RunnerConfig],
         without_level: &BTreeMap<String, Declared>, report: &mut Report,
-    ) -> Result<(), String> {
+    ) -> Result<(), cjin_runner::RunFault> {
         let runners = self.world.runners;
         let mut undeclared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
