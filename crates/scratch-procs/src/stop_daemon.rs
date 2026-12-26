@@ -2,8 +2,8 @@ use std::path::Path;
 use std::process::Command;
 
 pub fn stop_daemon(ting: impl Fn() -> Command, state: &Path) {
-    let _ = ting().args(["daemon", "--stop"]).output();
-    let status = match ting().args(["daemon", "status"]).output() {
+    let _ = crate::output_via_files(ting().args(["daemon", "--stop"]));
+    let status = match crate::output_via_files(ting().args(["daemon"])) {
         Ok(output) => {
             let code = output.status.code().map_or_else(|| "none".to_owned(), |code| code.to_string());
             let text: Vec<String> = [&output.stdout, &output.stderr]
