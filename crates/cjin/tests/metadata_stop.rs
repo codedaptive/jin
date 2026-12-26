@@ -31,7 +31,12 @@ macro_rules! metadata_failure_row {
             let stderr = String::from_utf8_lossy(&output.stderr);
             assert_eq!(output.status.code(), Some($exit), "stdout={stdout}\nstderr={stderr}");
             assert!(!stdout.contains("tool fault: internal") && !stderr.contains("tool fault: internal"), "{stdout}\n{stderr}");
-            assert!(stdout.contains("invalid table header") || stdout.contains("failed to parse manifest"), "{stdout}\n{stderr}");
+            if $option == "--plan" {
+                assert!(stdout.contains("error: unclosed table, expected `]`"), "{stdout}\n{stderr}");
+                assert!(!stdout.contains("bad/Cargo.toml:1"), "{stdout}\n{stderr}");
+            } else {
+                assert!(stdout.contains("bad/Cargo.toml:1"), "{stdout}\n{stderr}");
+            }
             if $option == "--json" {
                 let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
                 assert_eq!(value["exit"], 1, "{value}");
