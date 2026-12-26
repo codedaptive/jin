@@ -1,5 +1,5 @@
 use crate::fault_ending::fault_ending;
-use crate::repeat_said::repeat_said;
+use cjin_report::repeat_said;
 
 pub(super) fn command_ending(exit: i32, message: &str, stop: Option<String>, held: Option<String>) -> String {
     match (exit, stop) {

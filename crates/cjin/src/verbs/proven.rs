@@ -16,6 +16,7 @@ pub(crate) fn proven(args: &[String]) -> i32 {
         return super::problem(report, &e, json, true);
     }
     crate::named_fault::named_fault(&mut report);
+    crate::ending_said::ending_said(&report, &crate::STOP_SAID);
     let started = *crate::STARTED.get_or_init(std::time::Instant::now);
     crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);
     crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
