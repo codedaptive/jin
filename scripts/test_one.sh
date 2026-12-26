@@ -18,8 +18,11 @@ dir=${1:-}
 group=${2:-unit}
 cargo=${CARGO:-cargo}
 args=${CARGO_TEST_ARGS:-}
+tier=${TIER:-}
+list=${LIST:-}
 
 case "$group" in unit|integration|validation) ;; *) echo "test-one: GROUP must be unit, integration or validation"; exit 2 ;; esac
+case "$tier" in ""|zit|rit) ;; *) echo "test-one: TIER must be zit or rit (unset runs every integration target)"; exit 2 ;; esac
 case "$dir" in crates/?*) ;; "") echo "test-one: set DIR"; exit 2 ;; *) echo "test-one: DIR must start with crates/"; exit 2 ;; esac
 
 d=$(printf '%s\n' "$dir" | sed 's|//*|/|g'); d=${d%/}; p=${d#crates/}; p=${p%%/*}; rest=${d#crates/$p}; root=crates/$p
@@ -29,7 +32,7 @@ case "$p" in
     cjin-acceptance) needs_bin=1 ;;
     cjin-store-contract) case "$group$rest" in validation*|*/tests/validation) needs_bin=1 ;; esac ;;
 esac
-if [ -n "$needs_bin" ] && [ -z "${CJIN_BIN:-}" ]; then
+if [ -n "$needs_bin" ] && [ -z "${CJIN_BIN:-}" ] && [ -z "$list" ]; then
     $cargo build --release --manifest-path crates/cjin/Cargo.toml --bin cjin || exit 1
     CJIN_BIN=""
     for t in ${CARGO_TARGET_DIR:+"$CARGO_TARGET_DIR"} "$(pwd)/cargo-target" "$(pwd)/target"; do
@@ -42,16 +45,37 @@ if [ -n "$needs_bin" ] && [ -z "${CJIN_BIN:-}" ]; then
     export CJIN_BIN
 fi
 
-# libtest arguments go after one `--`: reuse the caller's when CARGO_TEST_ARGS has one.
 case " $args " in *" -- "*) sep="" ;; *) sep="--" ;; esac
 
-# The test targets cargo discovers in tests/: each tests/<t>.rs and tests/<t>/main.rs, minus validation.
+target_levels() {
+    case "$1" in */main.rs) files=$(find "${1%/main.rs}" -name '*.rs' | sort) ;; *) files=$1 ;; esac
+    for g in $files; do
+        sed -n '1s|^// codechi:test \([a-z]*\).*|\1|p' "$g"
+    done | sort -u | tr '\n' ' '
+}
+
+in_tier() {
+    [ -n "$tier" ] || return 0
+    levels=$(target_levels "$1")
+    [ -n "$levels" ] || return 0
+    case "$tier" in
+        rit) case " $levels" in *" rit "*) return 0 ;; esac; return 1 ;;
+        zit) [ "$levels" != "rit " ] ;;
+    esac
+}
+
 integration_targets() {
     for f in "$root"/tests/*.rs "$root"/tests/*/main.rs; do
         [ -f "$f" ] || continue
         case "$f" in */main.rs) t=${f%/main.rs}; t=${t##*/} ;; *) t=${f##*/}; t=${t%.rs} ;; esac
-        [ "$t" = validation ] || printf ' --test %s' "$t"
+        [ "$t" = validation ] && continue
+        in_tier "$f" && printf ' --test %s' "$t"
     done
+}
+
+run_targets() {
+    if [ -n "$list" ]; then printf '%s\n' "$1" | sed 's/ --test / /g' | tr ' ' '\n' | sed '/^$/d'; return 0; fi
+    $cargo test --manifest-path "$root/Cargo.toml" $1 $args
 }
 
 has_lib() { [ -f "$root/src/lib.rs" ]; }
@@ -67,9 +91,12 @@ run_unit() {
 
 run_integration() {
     rc=0
-    if has_lib; then $cargo test --manifest-path "$root/Cargo.toml" --lib $args $sep integration:: || rc=1; fi
+    if has_lib && [ "$tier" != rit ]; then
+        if [ -n "$list" ]; then echo "lib integration::"
+        else $cargo test --manifest-path "$root/Cargo.toml" --lib $args $sep integration:: || rc=1; fi
+    fi
     targets=$(integration_targets)
-    if [ -n "$targets" ]; then $cargo test --manifest-path "$root/Cargo.toml" $targets $args || rc=1; fi
+    if [ -n "$targets" ]; then run_targets "$targets" || rc=1; fi
     return $rc
 }
 
@@ -94,8 +121,8 @@ case "$rest" in
         if [ "$group" = validation ]; then run_validation
         else
             targets=$(integration_targets)
-            [ -n "$targets" ] || { echo "test-one: $p has no integration targets"; exit 0; }
-            $cargo test --manifest-path "$root/Cargo.toml" $targets $args
+            [ -n "$targets" ] || { echo "test-one: $p has no integration targets${tier:+ at tier $tier}"; exit 0; }
+            run_targets "$targets"
         fi ;;
     /tests/validation) run_validation ;;
     /tests/*/*) t=${rest#/tests/}; echo "test-one: DIR must name a test target, not a file inside one; use DIR=$root/tests/${t%%/*}"; exit 2 ;;
