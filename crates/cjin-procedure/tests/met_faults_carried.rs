@@ -1,0 +1,173 @@
+// codechi:test zit
+mod stand_ins;
+
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_procedure::{Ask, DefaultBase, Runners, World};
+use cjin_report::{LateFault, Report};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, TestRun};
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use stand_ins::Repo;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Source { Finish, FinishAfterBound, FinishNoWork, ListingEarly, ListingLate, ListingLateThenEarlyDrain, Prepare, PrepareAfterBound, Feedback }
+
+struct Faulting<'a> {
+    inner: &'a dyn Runners,
+    source: Source,
+    fault: Mutex<MetFault>,
+    early_fault: MetFault,
+    stopped: AtomicBool,
+    finished: AtomicBool,
+}
+
+impl Runners for Faulting<'_> {
+    fn runner(&self, _: &str) -> &dyn Runner { self }
+    fn finish(&self) {
+        if self.source == Source::FinishNoWork {
+            cjin_runner::bound_invocation(Instant::now());
+            *self.fault.lock().unwrap() = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now());
+        }
+        self.finished.store(true, Ordering::SeqCst);
+    }
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
+        if matches!(self.source, Source::Prepare | Source::PrepareAfterBound) {
+            if self.source == Source::PrepareAfterBound {
+                cjin_runner::bound_invocation(Instant::now());
+                *self.fault.lock().unwrap() = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now());
+            }
+            return Err(RunError::Bounded { message: "prepare bounded".into(), kept: vec![], fault: Some(self.fault.lock().unwrap().clone()) });
+        }
+        self.inner.prepare(cases, jobs)
+    }
+}
+
+impl Runner for Faulting<'_> {
+    fn tool_versions(&self, config: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> {
+        self.inner.runner(&config.kind).tool_versions(config, root)
+    }
+    fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        if (matches!(self.source, Source::ListingEarly | Source::ListingLate | Source::ListingLateThenEarlyDrain) && root == "b")
+            || (self.source == Source::Feedback && root == "top/test_loose.py") {
+            self.stopped.store(true, Ordering::SeqCst);
+            let bound = if self.source == Source::ListingEarly {
+                Instant::now() + Duration::from_secs(60)
+            } else {
+                Instant::now()
+            };
+            cjin_runner::bound_invocation(bound);
+            if self.source != Source::ListingEarly {
+                *self.fault.lock().unwrap() = MetFault::new("pytest", "list", "wait failed", "wait-error", bound);
+            }
+            return Err(ListingError::Pending {
+                message: format!("py:{root} listing was stopped at the bound --within gave this invocation"),
+                tracer_fault: false, tests: vec![], fault: Some(self.fault.lock().unwrap().clone()),
+            });
+        }
+        self.inner.runner(&config.kind).list(config, root)
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.inner.runner("pytest").run_file(cases)
+    }
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.inner.runner("pytest").stored_file_of(case)
+    }
+    fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+    fn faults_left(&self) -> Vec<MetFault> {
+        if self.source == Source::ListingLateThenEarlyDrain && self.finished.load(Ordering::SeqCst) {
+            return vec![self.early_fault.clone()];
+        }
+        if matches!(self.source, Source::Finish | Source::FinishAfterBound | Source::FinishNoWork) && self.finished.load(Ordering::SeqCst) {
+            vec![self.fault.lock().unwrap().clone()]
+        } else {
+            vec![]
+        }
+    }
+}
+
+fn check_carried(source: Source) {
+    let mut repo = Repo::new();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.cargo_roots.clear();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    if source == Source::Feedback {
+        repo.roots.push("top".into());
+        repo.levels = Some(vec!["zut".into(), "zit".into()]);
+        repo.undeclared.push("top/test_loose.py".into());
+        repo.base.insert("top/test_loose.py".into(), "1".into());
+        repo.edit("top/test_loose.py", "2");
+    }
+    if source == Source::FinishAfterBound {
+        cjin_runner::bound_invocation(Instant::now());
+    }
+    let fault = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now());
+    let early_fault = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now() - Duration::from_secs(1));
+    repo.with_world(|world| {
+        let runners = Faulting {
+            inner: world.runners, source, fault: Mutex::new(fault.clone()), early_fault,
+            stopped: AtomicBool::new(false), finished: AtomicBool::new(false),
+        };
+        let fits = |_: Duration| !runners.stopped.load(Ordering::SeqCst);
+        let world = World { runners: &runners, ready: &fits, fits: &fits, ..*world };
+        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), include_ignored: false,
+            plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        if matches!(source, Source::ListingEarly | Source::ListingLate | Source::ListingLateThenEarlyDrain | Source::Feedback) {
+            assert!(runners.stopped.load(Ordering::SeqCst), "faulting listing was not reached: {}", report.text());
+        }
+        let fault = runners.fault.lock().unwrap().clone();
+        assert!(report.faults.contains(&fault.fault), "{}", report.text());
+        let late = if matches!(source, Source::ListingLate | Source::Feedback | Source::FinishAfterBound | Source::PrepareAfterBound) {
+            vec![LateFault { fault: fault.fault, met: fault.met }]
+        } else {
+            vec![]
+        };
+        assert_eq!(report.late_faults, late, "{}", report.text());
+        if source == Source::ListingLateThenEarlyDrain {
+            assert!(report.remaining > 0 || report.total_unknown, "{}", report.text());
+            assert_eq!(report.faults.iter().filter(|f| f.reason == runners.early_fault.fault.reason).count(), 1, "{}", report.text());
+            assert_eq!(report.exit, 4, "{}", report.text());
+        }
+        if source == Source::FinishNoWork {
+            assert_eq!(report.remaining, 0, "{}", report.text());
+            assert!(!report.total_unknown, "{}", report.text());
+            assert_eq!(report.exit, 4, "{}", report.text());
+        }
+        if matches!(source, Source::Prepare | Source::PrepareAfterBound) {
+            assert_eq!(result.unwrap_err(), "prepare bounded");
+        }
+    });
+}
+
+macro_rules! cases {
+    ($($name:ident: $source:expr),+ $(,)?) => {
+        $(#[test] fn $name() {
+            if std::env::var_os("CJIN_MET_FAULT_CHILD").is_some() {
+                check_carried($source);
+                return;
+            }
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", stringify!($name), "--nocapture"])
+                .env("CJIN_MET_FAULT_CHILD", "1")
+                .output().unwrap();
+            assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        })+
+    };
+}
+
+cases! {
+    fault_left_after_finish: Source::Finish,
+    fault_left_after_bound: Source::FinishAfterBound,
+    fault_left_after_bound_no_work: Source::FinishNoWork,
+    listing_pending_before_bound: Source::ListingEarly,
+    listing_pending_at_bound: Source::ListingLate,
+    late_listing_fault_then_early_drained_fault: Source::ListingLateThenEarlyDrain,
+    bounded_prepare_error: Source::Prepare,
+    prepare_error_after_bound: Source::PrepareAfterBound,
+    feedback_listing_at_bound: Source::Feedback,
+}

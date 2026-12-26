@@ -1,4 +1,4 @@
-use cjin_store::{classify_outcome, Observed, Unusable};
+use cjin_store::{Observed, Unusable};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 pub fn unread_records(
@@ -19,9 +19,7 @@ pub fn unread_records(
             Observed::Read(records) => records,
         };
         for record in records.iter().rev() {
-            let read = classify_outcome(record.outcome.clone(), || output(&record.id))
-                .and_then(|_| if record.outcome == "fail" { output(&record.id).map(drop) } else { Ok(()) });
-            if let Err(reason) = read {
+            if let Err(reason) = output(&record.id) {
                 if Unusable::of(&reason).is_some() {
                     return Err(reason);
                 }

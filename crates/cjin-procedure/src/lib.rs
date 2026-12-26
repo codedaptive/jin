@@ -1,5 +1,8 @@
 mod absent_picks;
 mod any_live;
+mod add_met_faults;
+#[cfg(test)]
+mod add_met_faults_tests;
 mod answer_of;
 mod ask;
 mod attempt;
@@ -60,6 +63,7 @@ mod claimed_files;
 #[cfg(test)]
 mod claimed_files_tests;
 mod current_declared;
+mod decide;
 mod declaration;
 mod declaration_edits;
 mod declared;
@@ -67,13 +71,17 @@ mod declared_level;
 mod declared_levels;
 mod distinct_reasons;
 mod group_reasons;
+mod lost_reason;
 mod missing_record_lines;
 mod record_reasons;
 mod unread;
-mod unread_groups;
 mod unread_line;
 mod unread_of;
+mod drain_faults_left;
 mod dropped;
+mod earlier_of;
+#[cfg(test)]
+mod earlier_of_tests;
 mod empty;
 mod failing;
 mod failure;
@@ -111,6 +119,7 @@ mod is_ting_wait_line;
 mod is_ting_wait_line_tests;
 mod keys_judged;
 mod known;
+mod late_ending;
 mod live_unread;
 mod left_by;
 #[cfg(test)]
@@ -166,6 +175,9 @@ mod place_cover_tests;
 mod places;
 #[cfg(test)]
 mod places_tests;
+mod prepare_error;
+#[cfg(test)]
+mod prepare_error_tests;
 mod product_place;
 #[cfg(test)]
 mod product_place_tests;
@@ -174,6 +186,7 @@ mod proved;
 mod ting_text;
 mod prove;
 mod proven;
+mod proven_fault;
 mod ran_left_out;
 #[cfg(test)]
 mod ran_left_out_tests;
@@ -194,6 +207,7 @@ mod replacements;
 mod report_holds;
 mod report_plan;
 mod report_unlistable;
+mod run_files;
 mod run_nodes;
 mod runs_at;
 #[cfg(test)]
@@ -227,10 +241,15 @@ mod root_listings_saved_tests;
 mod stop_of;
 #[cfg(test)]
 mod stop_of_tests;
+mod stopped_at;
 mod nothing_run;
 #[cfg(test)]
 mod nothing_run_tests;
 mod nothing_saved;
+mod store_leaves_ending;
+mod store_met_late;
+#[cfg(test)]
+mod store_met_late_tests;
 mod store_not_ready;
 mod store_ready;
 #[cfg(test)]
@@ -247,6 +266,7 @@ mod told_line_tests;
 mod name_told;
 #[cfg(test)]
 mod name_told_tests;
+mod name_unread;
 mod name_wait_line;
 #[cfg(test)]
 mod name_wait_line_tests;
@@ -419,6 +439,7 @@ mod world;
 mod without_level;
 #[cfg(test)]
 mod without_level_tests;
+mod work_stopped_at;
 mod write;
 #[cfg(test)]
 #[path = "bounded_rows_tests.rs"]
@@ -434,6 +455,7 @@ pub use declared::Declared;
 pub use declared_level::declared_level;
 pub use clearable_keys::clearable_keys;
 pub use distinct_reasons::distinct_reasons;
+pub use lost_reason::lost_reason;
 pub use record_reasons::record_reasons;
 pub use holding_keys::holding_keys;
 pub use known::Known;

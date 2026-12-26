@@ -2,26 +2,32 @@ use cjin_discovery::MissingStore;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::failing::failing;
 use crate::holds::broken;
+use crate::late_ending::late_ending;
 use crate::scope::Scope;
+use crate::stop_of::stop_of;
 use crate::{Ask, World};
 use cjin_nodes::ROOT;
-use cjin_report::Report;
+use cjin_report::{Report, StopKind};
 use std::collections::BTreeSet;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let started = std::time::Instant::now();
-    proven_on_clock(world, level, zone, report, &move || started.elapsed())
+    proven_on_clock(world, level, zone, report, started, &move || started.elapsed())
 }
 
 pub fn proven_on_clock(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report,
-    clock: &(dyn Fn() -> std::time::Duration + Sync),
+    base: std::time::Instant, clock: &(dyn Fn() -> std::time::Duration + Sync),
 ) -> Result<(), String> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::on_clock(world.store, clock);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
-    let result = check_receipts(world, level, zone, report, &bounded, &missing);
+    let mut result = check_receipts(world, level, zone, report, base, &bounded, &missing);
+    if report.exit != 1 && result.as_ref().is_err_and(|error| stop_of(error) == Some(StopKind::Told)) {
+        report.exit = late_ending(report, true, false);
+        result = Ok(());
+    }
     if let Some(met) = missing.unusable_at() {
         report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
     }
@@ -35,13 +41,14 @@ pub fn proven_on_clock(
             report.findings.push(crate::nothing_run::nothing_run(&reason));
             Ok(())
         }
+        (_, result) if report.exit == 5 && crate::store_leaves_ending::store_leaves_ending(&missing, clock(), cjin_runner::stop_requested_at(), report) => result,
         (_, result) => crate::store_ready_fault::store_ready_fault(&missing, report).and(result),
     }
 }
 
 fn check_receipts(
-    world: &World, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
-    store: &MissingStore,
+    world: &World, level: &str, zone: Option<&str>, report: &mut Report, base: std::time::Instant,
+    bounded: &BoundedRows<'_>, store: &MissingStore,
 ) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let scope = Scope::for_receipts(world, &ask)?;
@@ -69,23 +76,20 @@ fn check_receipts(
     'walk: for (id, asked) in &nodes {
         let (code, now) = scope.code(id);
         for word in asked.iter() {
+            if cjin_runner::stop_requested() { break 'walk; }
             bounded.at(id, word);
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
             let (why, unread) = match check_one(world, &scope, id, word, receipt.as_ref(), &now, &unsettled) {
                 Ok(checked) => checked,
-                Err(error) if report.stop_line.is_some() => {
-                    crate::record_fault::record_fault(report, &error);
+                Err(error) if !unlistable.is_empty() && stop_of(&error) == Some(StopKind::Told) => break 'walk,
+                Err(error) => {
+                    crate::proven_fault::proven_fault(report, error, base + bounded.now(), cjin_runner::stop_requested_at())?;
                     continue;
                 }
-                Err(error) => return Err(error),
             };
-            if store.unusable() {
-                break 'walk;
-            }
+            if store.unusable() { break 'walk; }
             for line in unread {
-                if !report.findings.contains(&line) {
-                    report.findings.push(line);
-                }
+                report.add_finding(line);
             }
             let why = why.or_else(|| uncovered.contains(id).then(|| ": a changed file in it no runner covers".into()));
             let why = match (receipt, why) {
@@ -108,12 +112,12 @@ fn check_receipts(
                 format!("prove --level {word} proves it.")
             };
             let line = format!("not proven: {id} {word}{why}. {next}");
-            if let Some(line) = report.real_stop(cjin_report::StopKind::NotProven, line) {
+            if let Some(line) = report.real_stop(StopKind::NotProven, line) {
                 report.findings.push(line);
             }
         }
     }
-    report.exit = i32::from(missing > 0 || !unlistable.is_empty());
+    report.exit = late_ending(report, cjin_runner::stop_requested(), missing > 0 || !unlistable.is_empty());
     for line in unlistable {
         crate::listing_stop::listing_stop(report, line);
     }

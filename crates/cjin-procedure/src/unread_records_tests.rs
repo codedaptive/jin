@@ -38,6 +38,10 @@ fn missing_records_in_key_then_newest_first_order() {
         (HashMap::new(), None, Ok(vec![])),
         (HashMap::from([(a.clone(), Observed::Read(vec![fail("1", 1), fail("ok", 2)]))]), None,
             Ok(vec![pair("1", "no output")])),
+        (HashMap::from([(a.clone(), Observed::Read(vec![Observation { outcome: "pass".into(), ..error("damaged", 1) }]))]), None,
+            Ok(vec![pair("damaged", "its output cannot be decoded")])),
+        (HashMap::from([(a.clone(), Observed::Read(vec![Observation { outcome: "skipped".into(), ..error("damaged", 1) }]))]), None,
+            Ok(vec![pair("damaged", "its output cannot be decoded")])),
         (HashMap::from([(a.clone(), Observed::Read(vec![fail("broken", 1)]))]), None,
             Err("store unusable for this call: deadline".into())),
         (HashMap::from([(a, Observed::Read(vec![error("broken", 1)]))]), None,
@@ -46,6 +50,7 @@ fn missing_records_in_key_then_newest_first_order() {
         let found = unread_records("test", &observations, extra, &|id| match id {
             "ok" => Ok(None),
             "broken" => Err(Unusable::new("deadline").into()),
+            "damaged" => Err("its output cannot be decoded".into()),
             _ => Err("no output".into()),
         });
         assert_eq!(found, expected, "{observations:?} {extra:?}");

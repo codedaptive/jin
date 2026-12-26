@@ -2,7 +2,7 @@
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_repo::Repository;
 use cjin_rows::RowSource;
-use cjin_runner::Runner;
+use cjin_runner::{RunError, Runner};
 use cjin_store::Store;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
@@ -15,7 +15,7 @@ pub trait Runners: Sync {
     }
     fn runner(&self, kind: &str) -> &dyn Runner;
     fn prebuild(&self, _roots: &[String]) {}
-    fn prepare(&self, _cases: &[(TestCase, Vec<String>)], _jobs: usize) -> Result<BTreeSet<String>, String> {
+    fn prepare(&self, _cases: &[(TestCase, Vec<String>)], _jobs: usize) -> Result<BTreeSet<String>, RunError> {
         Ok(BTreeSet::new())
     }
     fn finish(&self) {}

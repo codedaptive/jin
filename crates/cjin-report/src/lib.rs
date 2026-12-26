@@ -1,4 +1,5 @@
 mod add_fault;
+mod add_finding;
 mod add_late_fault;
 mod add_slower_path;
 mod faults_outrank;
@@ -12,6 +13,8 @@ pub use slower_path::SlowerPath;
 pub use slower_reason::SlowerReason;
 #[cfg(test)]
 mod add_fault_tests;
+#[cfg(test)]
+mod add_finding_tests;
 #[cfg(test)]
 mod add_late_fault_tests;
 #[cfg(test)]
@@ -85,10 +88,18 @@ mod kept_line_tests;
 mod kept_lines;
 #[cfg(test)]
 mod kept_lines_tests;
+mod repeat_said;
+#[cfg(test)]
+mod repeat_said_tests;
+mod told_stop_line;
+#[cfg(test)]
+mod told_stop_line_tests;
 pub use ending_starts::ENDING_STARTS;
 pub use kept_clause::kept_clause;
 pub use kept_line::kept_line;
 pub use kept_lines::kept_lines;
+pub use repeat_said::repeat_said;
+pub use told_stop_line::told_stop_line;
 #[cfg(test)]
 mod json_tests;
 #[cfg(test)]

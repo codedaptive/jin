@@ -1,62 +1,58 @@
 // codechi:test zut
 use super::unread_of;
-use crate::{keys_judged::keys_judged, unread_line::unread_line};
+use crate::{failure::Failure, missing_record_lines::missing_record_lines, unread_line::unread_line};
 use cjin_store::{MissingHistory, Newest, Observation, Observed, RecordTime, Registrations};
 use std::collections::{BTreeMap, HashMap};
 
-#[test]
-fn an_unusable_newest_keys_reason_is_named_unless_its_own_records_name_one() {
-    let readable = || Observed::Read(vec![Observation {
-        id: "p".into(), outcome: "pass".into(), time: RecordTime::At(1), cjin: None,
-    }]);
-    let skipped = || Observed::Read(vec![Observation {
-        id: "s".into(), outcome: "skipped".into(), time: RecordTime::At(1), cjin: None,
-    }]);
-    let damaged = |id: &str, reason: &str| Observed::Missing(MissingHistory {
-        unread: vec![(id.into(), reason.into())], readable: vec![],
-    });
-    let failed = || Observed::Read(vec![Observation {
-        id: "f".into(), outcome: "fail".into(), time: RecordTime::At(1), cjin: None,
-    }]);
+fn read(id: &str, outcome: &str) -> Observed {
+    Observed::Read(vec![Observation { id: id.into(), outcome: outcome.into(), time: RecordTime::At(1), cjin: None }])
+}
+
+fn damaged(id: &str, reason: &str) -> Observed {
+    Observed::Missing(MissingHistory { unread: vec![(id.into(), reason.into())], readable: vec![] })
+}
+
+fn check_unread(newest: Newest, histories: Vec<(&str, Observed)>, expected: Option<(&str, Vec<&str>)>) {
     let output = |id: &str| if id == "f" { Err("its output cannot be decoded".to_string()) } else { Ok(Some(String::new())) };
     let record = |id: &str| if id == "gone" { Ok(None) } else { Err("damaged".to_string()) };
-    let empty = || Observed::Missing(MissingHistory { unread: vec![], readable: vec![] });
-    let unusable = || Newest::Unusable("k".into());
-    let usable = || Newest::Usable("k".into());
-    for (case, newest, histories, expected) in [
-        ("unusable with a readable history", unusable(), vec![("k", readable()), ("old", damaged("o", "bad date"))],
-            Some((Some("its inputs cannot be read"), vec![vec!["bad date"]],
-                "t: result Jin cannot read (its inputs cannot be read; bad date)"))),
-        ("unusable with a readable history that answers nothing", unusable(), vec![("k", skipped()), ("old", damaged("o", "bad date"))],
-            Some((Some("its inputs cannot be read"), vec![vec!["bad date"]],
-                "t: result Jin cannot read (its inputs cannot be read; bad date)"))),
-        ("unusable whose own record is damaged", unusable(), vec![("k", damaged("r", "damaged"))],
-            Some((None, vec![vec!["damaged"]], "t: result Jin cannot read (damaged)"))),
-        ("unusable whose own record is gone", unusable(), vec![("k", damaged("gone", "bad date"))],
-            Some((Some("its inputs cannot be read"), vec![], "t: result Jin cannot read (its inputs cannot be read)"))),
-        ("unusable with an empty missing history", unusable(), vec![("k", empty())],
-            Some((Some("its inputs cannot be read"), vec![], "t: result Jin cannot read (its inputs cannot be read)"))),
-        ("unusable whose own failure has a damaged output", unusable(), vec![("k", failed())],
-            Some((None, vec![vec!["its output cannot be decoded"]], "t: result Jin cannot read (its output cannot be decoded)"))),
-        ("usable newest", usable(), vec![("k", readable()), ("old", damaged("o", "bad date"))],
-            Some((None, vec![vec!["bad date"]], "t: result Jin cannot read (bad date)"))),
-        ("nothing unread", usable(), vec![("k", readable())], None),
-    ] {
-        let regs = Registrations {
-            latest_key: HashMap::from([("t".into(), newest)]),
-            missing: HashMap::from([("t".into(), BTreeMap::from([("k".into(), "its inputs cannot be read".into())]))]),
-            ..Registrations::default()
-        };
-        let observations: HashMap<(String, String), Observed> = histories.into_iter()
-            .map(|(key, history)| (("t".into(), key.into()), history)).collect();
-        let (_, unanswered) = keys_judged("t", &observations, output, record).unwrap();
-        let unread = unread_of("t", &regs, &unanswered, &output, record).unwrap()
-            .map(|unread| (unread.newest.clone(), unread.records.clone(), unread_line(&unread)));
-        let expected = expected.map(|(newest, records, line): (Option<&str>, Vec<Vec<&str>>, &str)| (
-            newest.map(String::from),
-            records.into_iter().map(|reasons| reasons.into_iter().map(String::from).collect::<Vec<_>>()).collect::<Vec<_>>(),
-            line.to_string(),
-        ));
-        assert_eq!(unread, expected, "{case}");
-    }
+    let regs = Registrations {
+        latest_key: HashMap::from([("t".into(), newest)]),
+        missing: HashMap::from([("t".into(), BTreeMap::from([("k".into(), "its inputs cannot be read".into())]))]),
+        ..Registrations::default()
+    };
+    let observations: HashMap<(String, String), Observed> = histories.into_iter()
+        .map(|(key, history)| (("t".into(), key.into()), history)).collect();
+    let actual = unread_of("t", &regs, &observations, &output, record).unwrap().map(|unread| {
+        let line = unread_line(&unread);
+        let failed = [("t".into(), Failure { outcome: "unreadable".into(), holds: false })];
+        (line, missing_record_lines("node", &failed, &[unread]))
+    });
+    let expected = expected.map(|(line, groups)| (line.to_string(), groups.into_iter().map(String::from).collect::<Vec<String>>()));
+    assert_eq!(actual, expected);
+}
+
+macro_rules! unread_rows {
+    ($($name:ident: ($newest:expr, $histories:expr, $expected:expr)),+ $(,)?) => {
+        $(#[test] fn $name() { check_unread($newest, $histories, $expected); })+
+    };
+}
+
+unread_rows! {
+    registration_with_readable_history: (Newest::Unusable("k".into()), vec![("k", read("p", "pass")), ("old", damaged("o", "bad date"))],
+        Some(("t: result Jin cannot read (bad date; its inputs cannot be read)", vec!["node: a stored record cannot be read (bad date); it is missing, so node is not proven.", "node: a stored record cannot be read (its inputs cannot be read); it is missing, so node is not proven."]))),
+    registration_with_skipped_history: (Newest::Unusable("k".into()), vec![("k", read("s", "skipped")), ("old", damaged("o", "bad date"))],
+        Some(("t: result Jin cannot read (bad date; its inputs cannot be read)", vec!["node: a stored record cannot be read (bad date); it is missing, so node is not proven.", "node: a stored record cannot be read (its inputs cannot be read); it is missing, so node is not proven."]))),
+    registration_with_own_damaged_record: (Newest::Unusable("k".into()), vec![("k", damaged("r", "damaged"))],
+        Some(("t: result Jin cannot read (damaged; its inputs cannot be read)", vec!["node: a stored record cannot be read (damaged; its inputs cannot be read); it is missing, so node is not proven."]))),
+    registration_with_own_damaged_output: (Newest::Unusable("k".into()), vec![("k", read("f", "fail"))],
+        Some(("t: result Jin cannot read (its inputs cannot be read; its output cannot be decoded)", vec!["node: a stored record cannot be read (its inputs cannot be read; its output cannot be decoded); it is missing, so node is not proven."]))),
+    registration_with_gone_record: (Newest::Unusable("k".into()), vec![("k", damaged("gone", "bad date"))],
+        Some(("t: result Jin cannot read (its inputs cannot be read)", vec!["node: a stored record cannot be read (its inputs cannot be read); it is missing, so node is not proven."]))),
+    registration_with_empty_history: (Newest::Unusable("k".into()), vec![("k", Observed::Missing(MissingHistory { unread: vec![], readable: vec![] }))],
+        Some(("t: result Jin cannot read (its inputs cannot be read)", vec!["node: a stored record cannot be read (its inputs cannot be read); it is missing, so node is not proven."]))),
+    usable_newest: (Newest::Usable("k".into()), vec![("k", read("p", "pass")), ("old", damaged("o", "bad date"))],
+        Some(("t: result Jin cannot read (bad date)", vec!["node: a stored record cannot be read (bad date); it is missing, so node is not proven."]))),
+    nothing_unread: (Newest::Usable("k".into()), vec![("k", read("p", "pass"))], None),
+    one_record_under_two_keys_is_named_once: (Newest::Usable("k".into()), vec![("a", damaged("r", "bad date")), ("b", damaged("r", "unreadable key"))],
+        Some(("t: result Jin cannot read (bad date; unreadable key)", vec!["node: a stored record cannot be read (bad date; unreadable key); it is missing, so node is not proven."]))),
 }

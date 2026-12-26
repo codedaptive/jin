@@ -35,7 +35,7 @@ impl Runner for Interrupted<'_> {
             cjin_runner::bound_invocation(std::time::Instant::now());
             "py:b listing was stopped at the bound --within gave this invocation".into()
         };
-        Err(ListingError::Pending { message, tracer_fault: false, tests: vec![] })
+        Err(ListingError::Pending { fault: None, message, tracer_fault: false, tests: vec![] })
     }
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
