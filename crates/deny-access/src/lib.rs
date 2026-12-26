@@ -6,6 +6,7 @@ mod deny_restore;
 mod did_not_take;
 mod finish;
 mod kind;
+mod refuse_link;
 mod refused;
 mod restore_error;
 mod took;
