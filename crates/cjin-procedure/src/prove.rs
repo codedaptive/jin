@@ -48,7 +48,7 @@ pub(crate) struct Run<'a> {
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
-    pub listing_bound: Option<String>,
+    pub listing_cut: crate::listing_cut::ListingCut,
     pub wait_cut: Option<String>,
     pub told: Option<String>,
     pub placement_causes: Vec<String>,

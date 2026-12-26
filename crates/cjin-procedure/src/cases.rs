@@ -115,14 +115,8 @@ impl Run<'_> {
                 }
             }
         }
-        self.classify_listed(tests, &configs, &feedback_configs, &without_level, report)?;
-        if let Some((_, stop)) = stopped {
-            let pended = self.pend_listed(selections, report).err();
-            if gone.is_some() || pended.as_deref().is_none_or(cjin_runner::at_bound) {
-                self.listing_bound = cjin_runner::at_bound(&stop).then(|| stop.clone());
-            }
-            return Err(gone.or(pended).unwrap_or(stop));
-        }
+        let classified = self.classify_listed(tests, &configs, &feedback_configs, &without_level, report);
+        self.cut_listing(stopped, gone.as_ref(), classified, selections, report)?;
         report.findings.extend(self.empty_declared());
         Ok(gone)
     }
@@ -163,14 +157,8 @@ impl Run<'_> {
             if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
             }
-            let mut why: Vec<String> = picked.all.iter().cloned().collect();
-            why.extend(picked.files.get(&listed.file).into_iter().flatten().cloned());
-            why.extend(picked.ids.get(&listed.case.id).into_iter().flatten().cloned());
-            if listed.file.ends_with('/') {
-                why.extend(self.target_reached(id, level, &listed.case, &listed.file, picked));
-            }
+            let why = self.why_listed(id, level, listed, picked);
             if !why.is_empty() {
-                why.dedup();
                 out.push((listed.clone(), why));
             } else if let Some(why) = picked.uncertain.get(&listed.file) {
                 doubtful.push((listed.clone(), why.clone()));
@@ -211,13 +199,6 @@ impl Run<'_> {
             let file = self.world.runners.runner(&runner.kind).file_of(case).ok();
             id == ROOT || file.is_none_or(|f| within(&self.scope.node(id).paths, &f))
         }).count()
-    }
-
-    fn target_reached(&self, id: &str, level: &str, case: &TestCase, file: &str, picked: &Selection) -> Option<String> {
-        let folder = [file.trim_end_matches('/').to_string()];
-        let changed = self.scope.changed.get(&(id.to_string(), level.to_string()));
-        let mut files = picked.files.keys().chain(picked.uncertain.keys()).chain(changed.into_iter().flat_map(|c| c.files.iter()));
-        files.any(|f| self.target_contains(case, &folder, f)).then(|| format!("a file of its test target {} changed or was reached; Ting could not place it in a file", folder[0]))
     }
 
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {

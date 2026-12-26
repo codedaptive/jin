@@ -6,7 +6,7 @@ pub fn exit_code(report: &Report) -> i32 {
         || report.answered.iter().any(|(_, a)| crate::failed::failed(&a.outcome))
     {
         1
-    } else if !report.faults.is_empty() || report.refusal.is_some() {
+    } else if report.faults_outrank() || report.refusal.is_some() {
         4
     } else if report.remaining > 0 || report.total_unknown || report.unkept_receipt {
         5

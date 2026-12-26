@@ -31,7 +31,7 @@ pub(crate) fn attempt(
         proved: std::mem::take(state.proved), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: None, unsettled,
         named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(), blocked_nodes: BTreeMap::new(), holds_reported: false,
         no_receipt: BTreeSet::new(),
-        spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(), listing_bound: None, wait_cut: None,
+        spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(), listing_cut: Default::default(), wait_cut: None,
         told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(),
     };
     let walked = run.walk(report).and(run.report_holds(report, false));
@@ -48,11 +48,11 @@ pub(crate) fn attempt(
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     run.left_out_names.extend(report.left_out.iter().map(|(_, path)| path.clone()));
     let incomplete = !run.failed.is_empty() || !run.unlisted.is_empty();
-    let (listing_bound, wait_cut) = (run.listing_bound.take(), run.wait_cut.take());
+    let (cut, wait_cut) = (std::mem::take(&mut run.listing_cut), run.wait_cut.take());
     state.told = state.told.take().or(run.told.take());
     state.placement_causes.append(&mut run.placement_causes);
     if let Err(error) = walked {
-        crate::walk_stop::walk_stop(world, state, error, listing_bound, wait_cut, report)?;
+        crate::walk_stop::walk_stop(world, state, error, cut, wait_cut, report)?;
     }
     report.total_unknown = report.total_unknown || incomplete;
     report.exit = cjin_report::finish::exit_code(report);

@@ -28,16 +28,18 @@ impl Report {
             )
         }));
         let skipped = self.skipped();
+        let (ending, others) = self.ending_faults();
+        let faults = others.iter().chain(ending.filter(|_| self.exit != 4)).map(cjin_cases::ToolFault::line);
         let report = json!({
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
             "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
-            "fault": self.faults.first().map(cjin_cases::ToolFault::json),
+            "fault": ending.filter(|_| self.exit == 4).map(cjin_cases::ToolFault::json),
             "stop_line": self.stop_line.as_deref().filter(|_| self.exit == 1),
             "work_stopped": self.stop_line.as_deref().filter(|_| self.exit == 5),
             "check_deadline": self.check_deadline.as_ref().map(CheckDeadline::json),
             "left_out": self.left_out.iter().map(|(test, path)| json!({"test": test, "path": path})).collect::<Vec<_>>(),
-            "findings": self.findings.iter().map(String::as_str)
-                .chain(self.stop_line.as_deref().filter(|_| self.exit == 4)).collect::<Vec<_>>(),
+            "findings": self.findings.iter().cloned()
+                .chain(self.stop_line.iter().filter(|_| self.exit == 4).cloned()).chain(faults).collect::<Vec<_>>(),
             "feedback": self.feedback.iter().map(|f| f.json()).collect::<Vec<_>>(),
             "receipts": self.receipts, "not_run": self.not_run, "planned": self.planned, "size": self.size, "wide": self.wide,
             "set_aside": self.set_aside.as_ref().map(|(old, new)| json!({"old": old.to_string_lossy(), "new": new.to_string_lossy()})),
