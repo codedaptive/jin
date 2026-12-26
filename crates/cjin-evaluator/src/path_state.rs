@@ -14,12 +14,12 @@ pub(super) fn path_state(path: &Path) -> String {
 }
 
 pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
-    let mut state = match read_regular::read_regular(path) {
-        PathRead::Bytes(bytes) => hash(&bytes),
+    let (mut state, executable) = match read_regular::read_regular(path) {
+        PathRead::Bytes { bytes, executable } => (hash(&bytes), executable),
         PathRead::Absent => return ABSENT.to_string(),
-        _ => unreadable(meta),
+        _ => (unreadable(meta), is_executable(meta)),
     };
-    if is_executable(meta) {
+    if executable {
         state.push_str("+x");
     }
     state

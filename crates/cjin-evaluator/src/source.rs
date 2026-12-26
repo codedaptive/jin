@@ -136,7 +136,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 out.rows.push(row);
-            } else if declared && (read.is_file() || !read.exists() || cjin_rows::special_path(&read)) {
+            } else if declared && read_regular::look(&read) != read_regular::PathKind::Directory {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }

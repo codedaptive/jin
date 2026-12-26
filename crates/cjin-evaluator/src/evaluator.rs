@@ -3,6 +3,7 @@
 use super::list_state::list_state;
 use super::{path_state::path_state, platform};
 use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
+use read_regular::PathKind;
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -93,10 +94,10 @@ impl Evaluator {
 }
 
 fn exists_as(path: &Path) -> String {
-    match std::fs::metadata(path) {
-        Ok(m) if cjin_rows::special_kind(&m) => cjin_rows::UNREADABLE.into(),
-        Ok(m) if m.is_dir() => "d".into(),
-        Ok(_) => "f".into(),
-        Err(e) => super::error_state::error_state(&e),
+    match read_regular::look(path) {
+        PathKind::Regular => "f".into(),
+        PathKind::Directory => "d".into(),
+        PathKind::Absent => cjin_rows::ABSENT.into(),
+        PathKind::Special | PathKind::Unreadable => cjin_rows::UNREADABLE.into(),
     }
 }

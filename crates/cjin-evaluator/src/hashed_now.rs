@@ -1,5 +1,6 @@
 use super::Evaluator;
-use cjin_rows::{special_path, Row, LIST, STAT, UNREADABLE, WT};
+use cjin_rows::{Row, LIST, STAT, UNREADABLE, WT};
+use read_regular::PathKind;
 
 impl Evaluator {
     pub(super) fn hashed_now(&self, row: &Row) -> String {
@@ -16,7 +17,9 @@ impl Evaluator {
                 _ => "f".into(),
             },
             (LIST, Some(tree)) => tree.list(&row.name),
-            (LIST, None) if self.visible.is_some() && special_path(&self.top.join(&row.name)) => UNREADABLE.to_owned(),
+            (LIST, None) if self.visible.is_some() && read_regular::look(&self.top.join(&row.name)) == PathKind::Special => {
+                UNREADABLE.to_owned()
+            }
             (LIST, None) if self.visible.is_some() => self.visible.as_ref().map_or_else(String::new, |v| v.list(&row.name)),
             _ => self.machine(row),
         }

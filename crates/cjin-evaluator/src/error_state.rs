@@ -1,9 +1,9 @@
 use cjin_rows::{ABSENT, UNREADABLE};
-use std::io::ErrorKind;
+use read_regular::PathKind;
 
 pub(super) fn error_state(error: &std::io::Error) -> String {
-    match error.kind() {
-        ErrorKind::NotFound | ErrorKind::NotADirectory => ABSENT.to_owned(),
+    match PathKind::from(error) {
+        PathKind::Absent => ABSENT.to_owned(),
         _ => UNREADABLE.to_owned(),
     }
 }

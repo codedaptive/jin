@@ -1,26 +1,25 @@
-//! A folder's member names as one hash.
-use super::{has_tracked::has_tracked, Evaluator};
-use cjin_rows::{special_path, Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
+use super::{error_state::error_state, has_tracked::has_tracked, Evaluator};
+use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
+use read_regular::PathKind;
 use std::collections::BTreeSet;
 use std::path::Path;
 
-fn members(dir: &Path) -> std::io::Result<BTreeSet<String>> {
-    if special_path(dir) {
-        return Err(std::io::Error::other("special kind"));
+fn members(dir: &Path) -> Result<BTreeSet<String>, String> {
+    if read_regular::look(dir) == PathKind::Special {
+        return Err(UNREADABLE.to_owned());
     }
-    Ok(std::fs::read_dir(dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+    let entries = std::fs::read_dir(dir).map_err(|e| error_state(&e))?;
+    Ok(entries.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
 }
 
 pub(super) fn list_state(dir: &Path) -> String {
     match members(dir) {
         Ok(names) => cjin_tree::listing_hash(names.iter()),
-        Err(e) => super::error_state::error_state(&e),
+        Err(state) => state,
     }
 }
 
 impl Evaluator {
-    /// A later proof must omit only this test's leftover members. A slash cannot
-    /// occur in a member name, so the hash can carry the exact names after it.
     pub(super) fn exclude_outputs(&self, rows: &mut [Row], outputs: &BTreeSet<String>) {
         if outputs.is_empty() {
             return;
@@ -40,13 +39,13 @@ impl Evaluator {
         let key = if dir == "." { "" } else { dir.trim_end_matches('/') };
         let disk;
         let names = if let Some(tree) = self.commit.as_ref().or(self.visible.as_ref()) {
-            if self.commit.is_none() && special_path(&self.top.join(dir)) {
+            if self.commit.is_none() && read_regular::look(&self.top.join(dir)) == PathKind::Special {
                 return UNREADABLE.to_owned();
             }
             tree.members.get(key)
         } else {
             disk = match members(&self.top.join(dir)) {
-                Err(e) if super::error_state::error_state(&e) == UNREADABLE => return UNREADABLE.to_owned(),
+                Err(state) if state == UNREADABLE => return UNREADABLE.to_owned(),
                 listed => listed.ok(),
             };
             disk.as_ref()
