@@ -482,7 +482,10 @@ Jin may not search, has a state of its own: unreadable. A permission problem is 
 it as one. A path that is a FIFO, a socket or a device is unreadable too, wherever Jin meets it (tracked, declared
 `outside`, or reached through a link), and also where Jin only looks whether a path is there: Jin learns what kind
 of path it is in a way that never waits, even when the path turns into such a kind while Jin looks, and never reads
-one, since reading one can wait forever. A path that turns into such a kind, or out of it, has changed.
+one, since reading one can wait forever. A path that turns into such a kind, or out of it, has changed. Where Jin only
+looks whether a path is there, the path is judged by its kind alone: a regular file whose bytes Jin may not read is
+still a file there, since such a look reads no bytes; only a path in a folder Jin may not search, or a special kind,
+is unreadable to a look.
 
 A path is absent only when the system says nothing can be there: the path is not found, or a path above it is not a
 folder. Every other error Jin meets reading a path makes it unreadable: a link loop, a name too long for the system,
@@ -3322,7 +3325,9 @@ path's kind and reads it as rule 4.25 says, and every zone that reads a path for
 from a copy:
 
 - **The look.** It says what a path is (a regular file, a folder, a special kind, absent or unreadable) without
-  reading its bytes and without waiting, even when the path turns into a special kind while it looks.
+  reading its bytes and without waiting, even when the path turns into a special kind while it looks, and, for a
+  regular file, whether Jin may read its bytes. A caller that asks only whether a path is there takes the kind; a
+  caller that asks whether a read would be denied takes the second answer.
 - **The read.** It gives a regular file's bytes, and otherwise what the path is, the same way. A caller that needs the
   bytes asks for the read, never the look and then a read of its own.
 - **One mapping.** Absent only where rule 4.25 says absent; every other error is unreadable. [answer]
