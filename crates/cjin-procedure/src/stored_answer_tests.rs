@@ -14,7 +14,7 @@ fn stored_answer_case(
 ) {
     let seen: Vec<Observation> = (start..).zip(observations).map(|(i, (id, outcome))| Observation {
         time: RecordTime::At(if tied { start } else { i }),
-        id: (*id).into(), outcome: (*outcome).into(), cjin: None,
+        id: (*id).into(), outcome: (*outcome).into(), cjin: None, reason: None,
     }).collect();
     let result = stored_answer(&seen, cut, |id| {
         if let Some((_, error)) = failures.iter().find(|(failed_id, _)| *failed_id == id) {
@@ -46,11 +46,11 @@ macro_rules! stored_answer_rows {
 
 stored_answer_rows! {
     fail_newer_than_damage_answers: (&[("real", "fail")], &[],
-        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), result_id: "real".into(), message: "failure details".into() })), 1, RecordTime::At(0)),
+        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), reason: None, result_id: "real".into(), message: "failure details".into() })), 1, RecordTime::At(0)),
     fail_older_than_damage_is_missing: (&[("real", "fail")], &[], Ok(StoredResult::Missing), 0, RecordTime::At(1)),
     fail_tied_with_the_cut_is_missing: (&[("real", "fail")], &[], Ok(StoredResult::Missing), 1, RecordTime::At(1)),
     fail_under_an_unreadable_time_is_missing: (&[("real", "fail")], &[], Ok(StoredResult::Missing), 5, RecordTime::Unreadable),
-    pass_newer_than_damage_answers: (&[("real", "pass")], &[], Ok(StoredResult::Answer(Answer { outcome: "pass".into(), result_id: "real".into(), message: "".into() })), 1, RecordTime::At(0)),
+    pass_newer_than_damage_answers: (&[("real", "pass")], &[], Ok(StoredResult::Answer(Answer { outcome: "pass".into(), reason: None, result_id: "real".into(), message: "".into() })), 1, RecordTime::At(0)),
     legacy_skip_drops_older_pass: (&[("real", "pass"), ("legacy", "error")], &[], Ok(StoredResult::Nothing)),
     damaged_skip_is_missing: (&[("legacy", "error")], &[("legacy", "its output cannot be decoded")], Ok(StoredResult::Missing)),
     damaged_newer_skip_leaves_the_pass_missing: (&[("real", "pass"), ("legacy", "error")],
@@ -62,9 +62,9 @@ stored_answer_rows! {
     legacy_skip_alone_is_nothing: (&[("legacy", "error")], &[], Ok(StoredResult::Nothing)),
     legacy_skip_under_a_cut_is_missing: (&[("legacy", "error")], &[], Ok(StoredResult::Missing), 1, RecordTime::At(0)),
     kept_error_with_legacy_skip: (&[("real", "error"), ("legacy", "error")], &[],
-        Ok(StoredResult::Answer(Answer { outcome: "error".into(), result_id: "real".into(), message: "failure details".into() }))),
+        Ok(StoredResult::Answer(Answer { outcome: "error".into(), reason: None, result_id: "real".into(), message: "failure details".into() }))),
     kept_fail_with_legacy_skip: (&[("real", "fail"), ("legacy", "error")], &[],
-        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), result_id: "real".into(), message: "failure details".into() }))),
+        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), reason: None, result_id: "real".into(), message: "failure details".into() }))),
     damaged_pass_output_is_missing: (&[("real", "pass")], &[("real", "its output cannot be decoded")],
         Ok(StoredResult::Missing)),
     damaged_skipped_output_is_missing: (&[("real", "skipped")], &[("real", "its output cannot be decoded")],
@@ -82,16 +82,16 @@ stored_answer_rows! {
     unusable_fail_message_is_an_error: (&[("real", "fail")], &[("real", &Unusable::new("deadline").to_string())],
         Err("store unusable for this call: deadline".into())),
     gone_newer_fail_leaves_the_pass: (&[("real", "pass"), ("gone", "fail")], &[],
-        Ok(StoredResult::Answer(Answer { outcome: "pass".into(), result_id: "real".into(), message: "".into() }))),
+        Ok(StoredResult::Answer(Answer { outcome: "pass".into(), reason: None, result_id: "real".into(), message: "".into() }))),
     only_gone_records_are_nothing: (&[("gone", "pass"), ("gone too", "fail")], &[], Ok(StoredResult::Nothing)),
     no_observations_is_nothing: (&[], &[], Ok(StoredResult::Nothing)),
     pass_over_unread_answers: (
         &[("old", "error"), ("real", "pass")], &[("old", "bad date")],
-        Ok(StoredResult::Answer(Answer { outcome: "pass".into(), result_id: "real".into(), message: "".into() }))),
+        Ok(StoredResult::Answer(Answer { outcome: "pass".into(), reason: None, result_id: "real".into(), message: "".into() }))),
     fail_over_unread_answers: (
         &[("old", "error"), ("real", "fail")], &[("old", "bad date")],
-        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), result_id: "real".into(), message: "failure details".into() }))),
+        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), reason: None, result_id: "real".into(), message: "failure details".into() }))),
     fail_over_two_unread_answers: (
         &[("a", "error"), ("b", "error"), ("real", "fail")], &[("a", "bad date"), ("b", "no output")],
-        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), result_id: "real".into(), message: "failure details".into() }))),
+        Ok(StoredResult::Answer(Answer { outcome: "fail".into(), reason: None, result_id: "real".into(), message: "failure details".into() }))),
 }

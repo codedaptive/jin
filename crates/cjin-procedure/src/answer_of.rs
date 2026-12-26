@@ -11,7 +11,12 @@ pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
         _ => "pass",
     };
     let result = results.rev().find(|o| o.outcome == outcome || (outcome == "disputed" && o.outcome != "pass"))?;
-    Some(Answer { outcome: outcome.to_string(), result_id: result.id.clone(), message: String::new() })
+    Some(Answer {
+        outcome: outcome.to_string(),
+        result_id: result.id.clone(),
+        message: String::new(),
+        reason: result.reason.clone(),
+    })
 }
 
 #[cfg(test)]
