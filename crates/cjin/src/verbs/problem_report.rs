@@ -68,15 +68,9 @@ pub(crate) fn problem_report(
     Ok(report)
 }
 
-fn cli_told(line: &str) -> bool {
-    let shape = cjin_report::told_stop_line(0);
-    let head = shape.split_once('0').map_or(shape.as_str(), |(head, _)| head);
-    line.starts_with(head)
-}
-
 fn outranking(report: &Report) -> Vec<ToolFault> {
     report.faults.iter()
-        .filter(|fault| !report.late_faults.iter().any(|late| late.fault.reason == fault.reason))
+        .filter(|fault| !report.is_late(&fault.reason))
         .cloned()
         .collect()
 }
@@ -93,9 +87,9 @@ fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a
     let mut said: Vec<&str> = said.iter().flat_map(|text| text.lines()).collect();
     let core_told = report.stop_line.iter().chain(&report.findings).map(String::as_str)
         .chain(said.iter().copied())
-        .any(|line| line.starts_with(ENDING_STARTS[0]) && !cli_told(line));
+        .any(|line| line.starts_with(ENDING_STARTS[0]) && !cjin_report::is_told_line(line));
     let mut unsaid = |line: &&'a str| {
-        let told_twice = core_told && cli_told(line);
+        let told_twice = core_told && cjin_report::is_told_line(line);
         let new = !told_twice && !said.contains(line);
         if new {
             said.push(line);
