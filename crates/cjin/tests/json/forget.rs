@@ -469,7 +469,7 @@ fn forget_clears_a_stored_doc_test_error_prove_still_answers() {
     let governor = format!("{GOVERNOR}\n");
     fs::write(repo.path().join("a/src/governor.rs"), &governor).unwrap();
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
-    let test = "rs:a/doc/lib::src/governor.rs - governor::Governor (line 13)";
+    let test: &str = &governor_doc_test_id();
     let members = [Row::new(WT, "a/src/governor.rs", blob_id(governor.as_bytes())), Row::new(WT, "b/src.rs", blob_id(b"source"))];
     let group = group_row("cargo:a/doc/lib", &members);
     let zone_hash = cjin_repo_git::Git.file_states(repo.path()).unwrap().code_hash(&["a".into()]);
@@ -526,7 +526,7 @@ fn check_older_error(damage: Option<&str>, reason: &str) {
     use cjin_rows::{blob_id, Row, WT};
 
     let (fixture, repo, id) = doc_test_repo();
-    let test = "rs:a/doc/lib::src/governor.rs - governor::Governor (line 13)";
+    let test: &str = &governor_doc_test_id();
     let governor = format!("{GOVERNOR}\n");
     std::fs::write(repo.path().join("a/src/governor.rs"), &governor).unwrap();
     let rows = [Row::new(WT, "a/src/governor.rs", blob_id(governor.as_bytes()))];

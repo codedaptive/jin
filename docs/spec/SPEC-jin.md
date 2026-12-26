@@ -98,9 +98,11 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). In these globs `*` matches any run of characters and `?` one character, over the whole package or target name, case as written. |
 
 A `jin.toml` Jin cannot accept is the tool fault `bad-config` (rule 13.1), exit 4, for every verb that reads it. That
-covers text that is not TOML, a table or key this table does not name (inside `[limits]` included), and a value of the
-wrong form (a `[limits]` time Jin cannot read, or one of zero). Jin never puts a default in place of a value it cannot
-read. The output says which line to fix in one line: the file, the table and key, and what is wrong, such as
+covers text that is not TOML (bytes that are not UTF-8 included, since TOML is UTF-8), a table or key this table does
+not name (inside `[limits]` included), and a value of the wrong form (a `[limits]` time Jin cannot read, or one of
+zero). It also covers a `jin.toml` Jin cannot read: a folder, a FIFO, a socket or a device at that path, or a file
+whose bytes Jin may not read. Its one line names the file as unreadable. Jin never puts a default in place of a value
+it cannot read. The output says which line to fix in one line: the file, the table and key, and what is wrong, such as
 `jin.toml: [limits] test: "5 min" is not a time such as "5m"`. Its slower path is that line fixed, then the same
 command. A Jin 1 `jin.toml` is not this case: it is `old-config` (rule 2.9).
 
@@ -484,8 +486,9 @@ it as one. A path that is a FIFO, a socket or a device is unreadable too, wherev
 of path it is in a way that never waits, even when the path turns into such a kind while Jin looks, and never reads
 one, since reading one can wait forever. A path that turns into such a kind, or out of it, has changed. Where Jin only
 looks whether a path is there, the path is judged by its kind alone: a regular file whose bytes Jin may not read is
-still a file there, since such a look reads no bytes; only a path in a folder Jin may not search, or a special kind,
-is unreadable to a look.
+still a file there, since such a look reads no bytes. To a look, a special kind is unreadable, and so is a path whose
+kind Jin cannot learn for any reason but the two below that make it absent: a path in a folder Jin may not search, a
+link loop, or any other error. A folder is a folder to a look and unreadable to a read, since it has no bytes.
 
 A path is absent only when the system says nothing can be there: the path is not found, or a path above it is not a
 folder. Every other error Jin meets reading a path makes it unreadable: a link loop, a name too long for the system,
@@ -509,7 +512,8 @@ before any test launches (rule 15.2), so a verb that never matches reads never m
   that changed while the run ran (rule 12.2), so the run is kept: a failure stands (rule 4.21), and a pass is saved but
   holds at no later call, as above. A path that becomes readable or unreadable during the run has changed.
 - **It is never a fault, and is said once.** Each call names each unreadable path once, with the tests that depend on
-  it. [answer]
+  it. An unreadable test file is named on its rule 3.5 line, with those tests, in that one line. The `jin.toml` every
+  verb reads is not such a path: one Jin cannot read is the tool fault `bad-config` (rule 2.8). [answer]
 
 ## 5. The procedure
 
@@ -1046,7 +1050,10 @@ what Jin uses to tell two paths apart. Only that exact form reads back: a stored
 and no stored name turns into another path when it is read. A file under a declared folder is named by its path under that folder, also when it is
 reached through a linked subfolder (`ext/linkdir/x`, not where the link points). The names hold every path a reader
 can reach, an unreadable one included (rule 4.25), under each link that reaches it, but a folder is read from disk once in a walk. A link that leads back into
-a folder above it on its own path is listed by its name, with nothing under it. [answer]
+a folder above it on its own path is listed by its name, with nothing under it. Every walk Jin makes of a worktree
+folder follows these rules, not only the walk of a declared folder: a runner's walk of a target's sources included. A
+folder Jin cannot list is one unreadable entry with nothing under it; a folder Jin can list but may not search gives
+each member under its own name, unreadable, with nothing under it (rule 4.25). [answer]
 
 A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
 for a path under the caller's own home folder: the one Jin was started with, never the scratch home a test runs with
@@ -2035,8 +2042,11 @@ An interpreter is the exception to what its arguments tell (creator, 12-26). A p
 that runs code it reads from files, known by its name (`python` or `python3` with any version after it, `node`,
 `ruby`, `perl`, `php`, `sh`, `bash`, `zsh` and `dash`), reads more than its arguments name: a module it imports, a file
 a script sources. It is still never traced. A test that starts one has inputs nothing tells: its result covers every
-file the repository tracks, as below, and Jin names the interpreter with `inputs not known` as the reason. Only that
-test's result is widened, never another test's. The test tool's own run is not such a start (below).
+file the repository tracks, as below, and Jin names the interpreter with `inputs not known` as the reason. Only the
+tests that ran in the process that started it are widened: where a file's tests share one process (rule 10.4), Jin
+cannot tell which of them started it, so each of them is widened and named, never a test of another launch. A file
+listed in `[feedback] per_case` runs each test alone, so only the one test is widened; the line naming the
+interpreter says so when the file is not listed. The test tool's own run is not such a start (below).
 
 A program the repository builds is one whose file lies under a build folder: one that a build Jin ran for a listed
 root writes (rule 11.7), or build output as rule 11.8 names it (`target`, `.build`). Every other program a test starts
@@ -2807,7 +2817,8 @@ every record of inputs that no kept result still uses.
 
 - **When.** Each call that saves to the store prunes it, within one store write's deadline (rule 10.13). What it does
   not reach in that time waits for the next call. Pruning never makes a call wait, and never changes a result it
-  keeps.
+  keeps. A prune the bound or a stop cuts is never work left and never a stop: the call ends as its finished work
+  decides, with no bound line for it (rule 10.5).
 
 - **A removed result is a missing one.** The test has no result for that code, so it runs wherever it is picked, and
   it is never counted as holding (rules 4.7 and 6.7).
@@ -2998,7 +3009,7 @@ The tool faults, by their reason word:
 | Reason | What Jin met | Slower path | Rule |
 | --- | --- | --- | --- |
 | `old-config` | A `jin.toml` in Jin 1's form | The steps to move it to this form, which Jin prints | 2.9 |
-| `bad-config` | A `jin.toml` Jin cannot accept: not TOML, a table or key rule 2.8 does not name, or a value of the wrong form; the output names the file, the table and key, and what is wrong | That line fixed, then the same command | 2.8 |
+| `bad-config` | A `jin.toml` Jin cannot accept: not TOML, a table or key rule 2.8 does not name, a value of the wrong form, or a `jin.toml` Jin cannot read; the output names the file, the table and key, and what is wrong, or names the file as unreadable | That line fixed, then the same command | 2.8 |
 | `tool-missing` | A runner's test tool that is not installed | The tool installed, then the same command | 11.6 |
 | `no-package` | A Swift root with no `Package.swift` at it, or a Cargo root with no package at it and none inside it that its workspace lists | The package's manifest added at the root, or the root taken out of the runner's `roots` in `jin.toml` | 11.7 |
 | `tool-failed` | A runner's tool that is installed but cannot be started, or cannot answer a question Jin asks it before any build or test (such as `rustc -vV` for the host, or the tool's environment); or a test process that could not start after the permit said yes, such as a test program Jin could not copy to run (rule 15.3); a build or listing that starts and fails is not this (rule 11.6), and a root's learn-calls (`cargo metadata`, `swift package describe`, `swift package dump-package`, rule 10.13) are its listing, so one that starts and fails, such as on a `Cargo.toml` Cargo cannot read, is a listing that fails; the output names the tool or test program and the command | That command run by hand until it answers, then the same command | 11.1 |

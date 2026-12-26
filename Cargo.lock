@@ -223,6 +223,8 @@ dependencies = [
  "cjin-zonemap",
  "libc",
  "notify",
+ "procio",
+ "read-regular",
  "rusqlite",
  "scratch-procs",
  "serde_json",

@@ -5,10 +5,20 @@ mod caught_tests;
 mod command_ending;
 mod command_error;
 mod declared_now;
+#[cfg(test)]
+mod declared_now_tests;
+#[cfg(test)]
+mod declared_now_blob_tests;
+mod dependent_tests;
+#[cfg(test)]
+mod dependent_tests_tests;
 mod dispatch;
 mod error_told;
 #[cfg(test)]
 mod error_told_tests;
+mod file_levels;
+#[cfg(test)]
+mod file_levels_tests;
 mod file_outcome;
 #[cfg(test)]
 mod file_outcome_tests;
@@ -26,6 +36,9 @@ mod forgot_line;
 mod held_open_said;
 #[cfg(test)]
 mod held_open_said_tests;
+mod held_tests;
+#[cfg(test)]
+mod held_tests_tests;
 mod help;
 mod holder_levels;
 mod init;
@@ -44,6 +57,12 @@ mod init_measure;
 mod init_own;
 mod init_progress;
 mod init_questions;
+mod init_readers;
+#[cfg(test)]
+mod init_readers_tests;
+mod init_unreadable;
+#[cfg(test)]
+mod init_unreadable_tests;
 mod init_zoned;
 #[cfg(test)]
 mod init_added_tests;
@@ -73,6 +92,9 @@ mod level_filter;
 mod level_filter_tests;
 mod linked_away;
 mod listed;
+mod listed_files;
+#[cfg(test)]
+mod listed_files_tests;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
@@ -118,6 +140,9 @@ mod shown_id_tests;
 mod sole_holder;
 #[cfg(test)]
 mod sole_holder_tests;
+mod stored_held;
+#[cfg(test)]
+mod stored_held_tests;
 mod stored_output;
 #[cfg(test)]
 mod stored_output_tests;
@@ -144,6 +169,12 @@ mod told_on_error_tests;
 mod unlisted_line;
 #[cfg(test)]
 mod unlisted_line_tests;
+mod unreadable_line;
+#[cfg(test)]
+mod unreadable_line_tests;
+mod unreadable_tests;
+#[cfg(test)]
+mod unreadable_tests_tests;
 mod unplaced_gap;
 #[cfg(test)]
 mod unplaced_gap_tests;

@@ -8,6 +8,8 @@ mod cjin_under_test;
 #[cfg(unix)]
 #[path = "../support/file_bytes.rs"]
 mod file_bytes;
+mod doc_test_id;
+use doc_test_id::governor_doc_test_id;
 mod fixture;
 mod fixture_run;
 mod fixture_store;

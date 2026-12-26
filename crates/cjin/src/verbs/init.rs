@@ -33,12 +33,12 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| repo.top.join("jin.toml"), std::path::PathBuf::from);
     let mut done = Vec::new();
     let mut pending: Option<String> = None;
-    let mut text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound && !undeclared => {
+    let mut text = match crate::context::config_text(&path)? {
+        Some(text) => text,
+        None if !undeclared => {
             let tables = cjin_config::detected_runners(&repo.top);
             if tables.is_empty() {
-                return Err(tool_fault("internal", INTERNAL_PATH, &format!("{}: {e}, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
+                return Err(tool_fault("internal", INTERNAL_PATH, &format!("{}: it is not there, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
                     repository for cjin init to start it from. Write it with the level words, lowest first, and a [[runner]] per \
                     test runner, then run cjin init again:\n{}", path.display(), template_for(&repo.top))).into());
             }
@@ -48,8 +48,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
                 the repository ({} [[runner]] tables, ruling 71). Check their roots: a root is a folder the runner lists tests in.", tables.len()));
             text
         }
-        Err(e) => return Err(tool_fault("internal", INTERNAL_PATH, &format!(
-            "{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
+        None => return Err(tool_fault("internal", INTERNAL_PATH, &format!(
+            "{}: it is not there. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
              which writes it from the runners it finds:\n{}", path.display(), template_for(&repo.top)
         )).into()),
     };
@@ -156,9 +156,9 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
-    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots));
+    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots.clone()));
     super::init_feedback::init_feedback(&feedback);
-    let (mut tests, failed, unplaced) = listed?;
+    let (mut tests, failed, unplaced, held) = listed?;
     if !failed.is_empty() {
         return Err(tool_fault("listing-incomplete",
             "cjin init once the runner lists its tests whole, or the declarations written by hand", &format!(
@@ -169,7 +169,8 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     known.extend(tests.iter().cloned());
     let mut declared = BTreeMap::new();
     let mut unlisted = BTreeSet::new();
-    for (file, declaration) in super::declared_now::declared_now(&repo.top, &known, &config.levels)? {
+    let (declarations, unreadable) = super::declared_now::declared_now(&repo.top, &known, &config.levels)?;
+    for (file, declaration) in declarations {
         match declaration {
             Declared::Listed(level) => {
                 if zone_levels.contains(&level) {
@@ -187,15 +188,20 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
             Declared::Undeclared => {}
         }
     }
-    let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file);
+    let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file) && !unreadable.contains(file);
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
-    let holder_levels = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
+    let (holder_levels, unreadable_holders) = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
+    for (file, tests) in super::init_unreadable::init_unreadable(&|| crate::context::open_context_with(false, Some((config.clone(), failed_roots.clone()))),
+        &unreadable.union(&unreadable_holders).cloned().collect(), &held, &unplaced)? {
+        eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(&file, &tests));
+    }
     for (holder, declaration) in &holder_levels {
         if let Declared::Unlisted(word) = declaration {
             eprintln!("cjin init: {}", super::unlisted_line::unlisted_line(holder, word, &config.levels));
         }
     }
-    let holder_needs_line = |holder: &String| needs_line(holder) && !matches!(holder_levels.get(holder), Some(Declared::Listed(_) | Declared::Unlisted(_)));
+    let holder_needs_line = |holder: &String| needs_line(holder) && !unreadable_holders.contains(holder)
+        && !matches!(holder_levels.get(holder), Some(Declared::Listed(_) | Declared::Unlisted(_)));
     tests.extend(declared.keys().cloned());
     survey.tests = tests.clone();
     let sources = survey.files.len() - tests.len().min(survey.files.len());
@@ -287,11 +293,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
         for (zone, file) in &placed {
             survey.done.push(format!("  {zone}\t{file}"));
         }
-    } else if !placed.is_empty() {
-        let now = match &pending {
-            Some(text) => text.clone(),
-            None => std::fs::read_to_string(&path).map_err(|e| format!("4:{}: {e}", path.display()))?,
-        };
+    } else if let (false, Some(now)) = (placed.is_empty(), pending.clone()) {
         let edited = add_paths(&now, &placed).and_then(|text| config_from_text(&text, &path).ok().map(|config| (text, config)));
         match edited {
             Some((text, edited)) => {

@@ -1,5 +1,6 @@
 use super::init_kept::init_kept;
 use super::listed::Listed;
+use super::listed_files::listed_files;
 use super::listing_stop::listing_stop;
 use crate::context::{open_context_with, Context, FailedRoots};
 use crate::store_call::StoreCall;
@@ -7,13 +8,13 @@ use crate::with_call::with_call;
 use crate::with_prune_context::with_prune_context;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
-use cjin_cases::TestKind;
+use cjin_cases::TestCase;
 use cjin_procedure::Runners as _;
 use cjin_report::Report;
 use cjin_runner::RunFault;
 use cjin_store::CallKind;
 use cjin_ting::Ting;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Option<String>)>>;
 
@@ -55,31 +56,26 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
         if fatal.starts_with("1:") {
             return Err(fatal.clone().into());
         }
-        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new()));
+        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new(), BTreeMap::new()));
     }
     if let Some((first, _)) = refused.faulted.first() {
         let lines: Vec<String> = refused.failed.iter().filter(|s| *s != first).chain([first]).map(line).collect();
         return Err(format!("4:{}", lines.join("\n")).into());
     }
-    let mut files = BTreeSet::new();
-    let mut unplaced = Unplaced::new();
-    for case in tests {
-        if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "doc") {
-            continue;
-        }
-        let Some(config) = ctx.config.runner(&case.runner) else { continue };
-        let file = runners.runner(&config.kind).file_of(&case)?;
-        let module = runners.runner(&config.kind).is_test_module(&file);
-        if matches!(&case.kind, TestKind::Cargo { kind, .. } if kind == "unit" || kind == "bin") && !known.contains(&file) && !module {
-            continue;
-        }
-        if file.ends_with('/') {
-            let holder = runners.runner(&config.kind).holder_of(&case);
-            unplaced.entry(file.clone()).or_default().push((case.id.clone(), holder));
-        }
-        files.insert(file);
-    }
-    Ok((files, refused.failed.iter().map(line).collect(), unplaced))
+    let file_of = |case: &TestCase| {
+        ctx.config.runner(&case.runner).map(|config| {
+            let runner = runners.runner(&config.kind);
+            runner.file_of(case).map(|file| {
+                let module = runner.is_test_module(&file);
+                (file, module)
+            })
+        })
+    };
+    let holder_of = |case: &TestCase| {
+        ctx.config.runner(&case.runner).and_then(|config| runners.runner(&config.kind).holder_of(case))
+    };
+    let (files, unplaced, held) = listed_files(tests, known, &file_of, &holder_of)?;
+    Ok((files, refused.failed.iter().map(line).collect(), unplaced, held))
 }
 
 fn remember(

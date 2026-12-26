@@ -31,6 +31,7 @@ cjin-ting = { path = "../cjin-ting" }
 cjin-ting-cli = { path = "../cjin-ting-cli" }
 cjin-zonemap = { path = "../cjin-zonemap" }
 cjin-tree = { path = "../cjin-tree" }
+read-regular = { path = "../read-regular" }
 store-memory = { path = "../store-memory" }
 serde_json = "1"
 notify = { version = "6", default-features = false, features = ["macos_fsevent"] }
@@ -42,6 +43,7 @@ libc = "0.2"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Console"] }
 
 [dev-dependencies]
+procio = { path = "../procio" }
 cjin-store-contract = { path = "../cjin-store-contract" }
 rusqlite = "0.31"
 scratch-procs = { path = "../scratch-procs" }
