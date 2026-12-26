@@ -34,6 +34,9 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         ("bound", 2, vec![Err(RunError::Bounded {
             message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), None], fault: None,
         })], "run a,b; stop; save a:pass,b:Bound"),
+        ("bound after every case kept", 2, vec![Err(RunError::Bounded {
+            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), Some(run("pass"))], fault: None,
+        })], "run a,b; stop; save a:pass,b:pass"),
         ("refused retry", 2, vec![partial(), Err(RunError::Bounded {
             message: "time".into(), stop: StopKind::Refused, kept: vec![None], fault: None,
         })], "run a,b; save a:fail; run b; stop; save b:Refused"),
