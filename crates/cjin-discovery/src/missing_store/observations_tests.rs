@@ -94,13 +94,13 @@ fn save_runs_replacing() {
 }
 
 #[test]
-fn forget_passes() {
+fn clear_tests() {
     for (case, latched) in [("ready", false), ("latched", true)] {
         let memory = Memory::default();
         memory.save_run(&run("k")).unwrap();
         let store = MissingStore::new(&memory);
         if latched { store.read::<()>(|_| Err(Unusable::new("offline").to_string())); }
-        assert_eq!(store.forget_passes(&[("t".into(), vec!["k".into()])]), Ok(if latched { 0 } else { 1 }), "{case}");
+        assert_eq!(store.clear_tests(&["t".into()]), Ok(if latched { 0 } else { 1 }), "{case}");
         assert_eq!(memory.observations_of(&["t".into()]).unwrap().is_empty(), !latched, "{case}");
     }
 }

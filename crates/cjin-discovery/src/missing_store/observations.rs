@@ -38,8 +38,8 @@ impl Observations for MissingStore<'_> {
         self.write(String::new(), |s| s.save_run(run))
     }
 
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.write(0, |s| s.forget_passes(tests))
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
+        self.write(0, |s| s.clear_tests(tests))
     }
 
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {

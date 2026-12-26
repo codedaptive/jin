@@ -95,7 +95,7 @@ impl Observations for Counting<'_> {
         runs: &[SavedRun], runner: &str, root: &str, tools: &[(String, String)], replaced: &[(String, Vec<String>)], kept: &[String]
     ) -> Vec<String>);
     record!(forget_test(test: &str, keys: &[String], because: Option<&str>) -> usize);
-    record!(forget_passes(tests: &[(String, Vec<String>)]) -> usize);
+    record!(clear_tests(tests: &[String]) -> usize);
 }
 
 impl RegistrationIndex for Counting<'_> {

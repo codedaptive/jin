@@ -1,30 +1,14 @@
 // codechi:test zut
 use super::forget_every_result;
-use cjin_rows::Row;
-use cjin_store::{Observations, Recorded, RegistrationIndex, Registrations, SavedRun, StoredObservation};
+use cjin_store::{Observations, Recorded, SavedRun, StoredObservation};
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashMap};
-use store_memory::Memory;
+use store_memory::{Damage, Memory};
 
 #[derive(Default)]
 struct Recording {
     memory: Memory,
-    calls: RefCell<Vec<String>>,
-    missing: Option<(&'static str, &'static str)>,
-}
-
-impl RegistrationIndex for Recording {
-    fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String> {
-        let mut found = self.memory.registrations_of(tests)?;
-        if let Some((test, key)) = self.missing {
-            found.by_test.get_mut(test).unwrap().remove(key).unwrap();
-            found.missing.entry(test.into()).or_default().insert(key.into(), "inputs cannot be read".into());
-        }
-        Ok(found)
-    }
-    fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String> {
-        self.memory.rows_of(test, key)
-    }
+    cleared: RefCell<Vec<Vec<String>>>,
 }
 
 impl Observations for Recording {
@@ -49,7 +33,6 @@ impl Observations for Recording {
         self.memory.save_runs_made_with(runs, runner, root, tools)
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
-        self.calls.borrow_mut().push(format!("forget_test {test}:{}", keys.join(",")));
         self.memory.forget_test(test, keys, because)
     }
     fn save_runs_replacing(
@@ -58,40 +41,35 @@ impl Observations for Recording {
     ) -> Result<Vec<String>, String> {
         self.memory.save_runs_replacing(runs, runner, root, tools, replaced, kept)
     }
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        let entries: Vec<_> = tests.iter().map(|(test, keys)| format!("{test}:{}", keys.join(","))).collect();
-        self.calls.borrow_mut().push(format!("forget_passes {}", entries.join(" ")));
-        self.memory.forget_passes(tests)
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
+        self.cleared.borrow_mut().push(tests.to_vec());
+        self.memory.clear_tests(tests)
     }
 }
 
 #[test]
-fn forget_every_result_clears_passes_first_then_the_rest() {
-    let cases = [
-        ("a pass under the holding key and an error under another", None,
-            vec![("t", "holds", "pass"), ("t", "other", "error")],
-            vec!["forget_passes t:holds,other", "forget_test t:holds,other"]),
-        ("only a pass", None, vec![("t", "holds", "pass")], vec!["forget_passes t:holds", "forget_test t:holds"]),
-        ("a pass under a missing key and an error under another", Some(("t", "lost")),
-            vec![("t", "lost", "pass"), ("t", "other", "error")],
-            vec!["forget_passes t:lost,other", "forget_test t:lost,other"]),
-        ("every test's passes before any test's errors", None,
-            vec![("u", "k", "pass"), ("t", "k", "error")],
-            vec!["forget_passes t:k u:k", "forget_test t:k", "forget_test u:k"]),
-        ("nothing registered", None, vec![], vec![]),
-    ];
-    for (label, missing, seeds, calls) in cases {
-        let store = Recording { missing, ..Recording::default() };
-        for &(test, key, outcome) in &seeds {
-            store.save_run(&SavedRun {
-                test, key, rows: &[], duration_ms: 1, platform: "local", outcome, output: "log", caller: "",
-                group: None, reason: None,
-            }).unwrap();
-        }
-        let tests = ["t".to_string(), "u".to_string()];
-        assert_eq!(store.observations_of(&tests).unwrap().len(), seeds.len(), "{label}: seeded");
-        assert_eq!(forget_every_result(&store, &tests), Ok(()), "{label}");
-        assert!(store.observations_of(&tests).unwrap().is_empty(), "{label}: results left");
-        assert_eq!(*store.calls.borrow(), calls, "{label}");
-    }
+fn forget_every_result_clears_every_record_of_the_named_tests() {
+    let store = Recording::default();
+    let save = |test, key, outcome| store.save_run(&SavedRun {
+        test, key, rows: &[], duration_ms: 1, platform: "local", outcome, output: "log", caller: "",
+        group: None, reason: None,
+    }).unwrap();
+    save("t", "holds", "pass");
+    save("t", "failed", "fail");
+    save("t", "lost", "error");
+    let bad = save("t", "bad", "pass");
+    save("t", "", "pass");
+    save("u", "holds", "pass");
+    assert_eq!(store.memory.lose(Damage::SetGone { test: "t".into(), key: "lost".into() }), Ok(true));
+    assert_eq!(store.memory.lose(Damage::Unreadable { id: bad, reason: "bad reason".into() }), Ok(true));
+    let keys_of = |test: &str| -> BTreeSet<String> {
+        store.observations_of(&[test.into()]).unwrap().into_keys().map(|(_, key)| key).collect()
+    };
+    assert_eq!(keys_of("t"), BTreeSet::from(["", "bad", "failed", "holds", "lost"].map(String::from)));
+
+    assert_eq!(forget_every_result(&store, &["t".into()]), Ok(()));
+
+    assert_eq!(*store.cleared.borrow(), vec![vec!["t".to_string()]]);
+    assert_eq!(keys_of("t"), BTreeSet::new());
+    assert_eq!(keys_of("u"), BTreeSet::from(["holds".to_string()]));
 }

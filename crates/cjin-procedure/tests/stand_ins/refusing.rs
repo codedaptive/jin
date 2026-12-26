@@ -178,9 +178,9 @@ impl Observations for Refusing<'_> {
         check_unusable!(self, "save_runs_replacing");
         self.0.save_runs_replacing(runs, runner, root, tools, replaced, kept)
     }
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
         check_unusable!(self);
-        self.0.forget_passes(tests)
+        self.0.clear_tests(tests)
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         check_unusable!(self);

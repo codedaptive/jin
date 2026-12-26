@@ -99,7 +99,7 @@ impl Observations for FirstCommitFailure {
         fn save_runs_made_with(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String>;
         fn save_runs_replacing(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)], _replaced: &[(String, Vec<String>)], _kept: &[String]) -> Result<Vec<String>, String>;
         fn forget_test(&self, _test: &str, _keys: &[String], _because: Option<&str>) -> Result<usize, String>;
-        fn forget_passes(&self, _tests: &[(String, Vec<String>)]) -> Result<usize, String>;
+        fn clear_tests(&self, _tests: &[String]) -> Result<usize, String>;
     }
 }
 
