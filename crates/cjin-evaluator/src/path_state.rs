@@ -41,3 +41,7 @@ fn is_executable(meta: &std::fs::Metadata) -> bool {
 fn is_executable(_meta: &std::fs::Metadata) -> bool {
     false
 }
+
+#[cfg(all(test, unix))]
+#[path = "path_state_tests.rs"]
+mod path_state_tests;

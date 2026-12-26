@@ -20,3 +20,7 @@ pub(crate) fn current_declared(
     }
     Ok(current)
 }
+
+#[cfg(all(test, unix))]
+#[path = "current_declared_tests.rs"]
+mod current_declared_tests;

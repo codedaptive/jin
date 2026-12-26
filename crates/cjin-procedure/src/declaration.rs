@@ -43,3 +43,7 @@ pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) 
     line.push_str(" Until then it runs at every level its place allows.");
     line
 }
+
+#[cfg(all(test, unix))]
+#[path = "declaration_tests.rs"]
+mod declaration_tests;
