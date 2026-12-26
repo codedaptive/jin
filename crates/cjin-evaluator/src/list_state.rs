@@ -39,7 +39,7 @@ impl Evaluator {
         let key = if dir == "." { "" } else { dir.trim_end_matches('/') };
         let disk;
         let names = if let Some(tree) = self.commit.as_ref().or(self.visible.as_ref()) {
-            if self.commit.is_none() && read_regular::look(&self.top.join(dir)) == PathKind::Special {
+            if self.commit.is_none() && super::denied_now::denied_now(LIST, &self.top.join(dir)) {
                 return UNREADABLE.to_owned();
             }
             tree.members.get(key)

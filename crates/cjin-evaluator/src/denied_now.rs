@@ -1,4 +1,4 @@
-use cjin_rows::{LIST, UNREADABLE};
+use cjin_rows::{LIST, STAT, UNREADABLE};
 use read_regular::PathKind;
 use std::path::Path;
 
@@ -7,7 +7,8 @@ pub(super) fn denied_now(kind: &str, path: &Path) -> bool {
         PathKind::Special => true,
         _ if kind == LIST => std::fs::read_dir(path).is_err_and(|e| super::error_state::error_state(&e) == UNREADABLE),
         PathKind::Unreadable => true,
-        _ => false,
+        PathKind::Regular { readable } => kind != STAT && !readable,
+        PathKind::Directory | PathKind::Absent => false,
     }
 }
 

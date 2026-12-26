@@ -95,7 +95,7 @@ impl Evaluator {
 
 fn exists_as(path: &Path) -> String {
     match read_regular::look(path) {
-        PathKind::Regular => "f".into(),
+        PathKind::Regular { .. } => "f".into(),
         PathKind::Directory => "d".into(),
         PathKind::Absent => cjin_rows::ABSENT.into(),
         PathKind::Special | PathKind::Unreadable => cjin_rows::UNREADABLE.into(),
