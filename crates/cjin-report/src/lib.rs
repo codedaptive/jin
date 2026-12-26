@@ -2,6 +2,9 @@ mod add_fault;
 mod add_finding;
 mod add_late_fault;
 mod add_slower_path;
+mod add_unread_line;
+#[cfg(test)]
+mod add_unread_line_tests;
 mod faults_outrank;
 mod is_late;
 #[cfg(test)]

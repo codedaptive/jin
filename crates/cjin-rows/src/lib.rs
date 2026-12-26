@@ -35,6 +35,13 @@ mod before_run;
 pub use before_run::BeforeRun;
 mod is_output_under;
 pub use is_output_under::is_output_under;
+mod reason;
+pub use reason::Reason;
+#[cfg(test)]
+mod reason_tests;
+mod reason_parse;
+#[cfg(test)]
+mod reason_parse_tests;
 mod row_source;
 pub use row_source::RowSource;
 pub mod session;
