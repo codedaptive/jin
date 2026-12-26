@@ -403,20 +403,23 @@ fn interpreter_starts_cover_every_tracked_file() {
     let framework = "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python";
     let lost = "/usr/bin/python3 (ReadLost)";
     let startup = "/usr/bin/python3 (TracerCannotStart)";
-    for (label, rooted, child, unseen, image, fault) in [
-        ("versioned python", true, Some("/usr/bin/python3.12"), None, Some("/usr/bin/python3.12"), None),
-        ("framework python", true, Some(framework), None, Some(framework), None),
-        ("node", true, Some("/usr/local/bin/node"), None, Some("/usr/local/bin/node"), None),
-        ("protected shell", true, None, Some("/bin/sh (Protected)"), Some("/bin/sh"), None),
-        ("traced copy of a protected shell", true, Some("/state/tools/.hardened/k/sh"), None, Some("/state/tools/.hardened/k/sh"), None),
-        ("lost child reads", true, None, Some(lost), Some("/usr/bin/python3"), Some(lost)),
-        ("tool root", true, None, None, None, None),
-        ("protected tool", false, None, Some("/usr/bin/python3 (Protected)"), None, None),
-        ("untraced tool", false, None, Some(startup), None, Some(startup)),
-        ("copy", true, Some("/bin/cp"), None, None, None),
-        ("target build", true, Some("/repo/target/debug/bash"), None, None, None),
-        ("state build", true, Some("/state/cargo-work/x/ruby"), None, None, None),
-    ] {
+    let node = "/usr/local/bin/node (NotInjected)";
+    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>); 13] = [
+        ("versioned python", true, Some("/usr/bin/python3.12"), &[], Some("/usr/bin/python3.12"), None),
+        ("framework python", true, Some(framework), &[], Some(framework), None),
+        ("node", true, Some("/usr/local/bin/node"), &[], Some("/usr/local/bin/node"), None),
+        ("protected shell", true, None, &["/bin/sh (Protected)"], Some("/bin/sh"), None),
+        ("traced copy of a protected shell", true, Some("/state/tools/.hardened/k/sh"), &[], Some("/state/tools/.hardened/k/sh"), None),
+        ("lost child reads", true, None, &[lost], Some("/usr/bin/python3"), Some(lost)),
+        ("tool root", true, None, &[], None, None),
+        ("protected tool", false, None, &["/usr/bin/python (Protected)"], None, None),
+        ("untraced tool", false, None, &[startup], None, Some(startup)),
+        ("child of an untraced tool", false, None, &[startup, node], Some("/usr/local/bin/node"), Some(node)),
+        ("copy", true, Some("/bin/cp"), &[], None, None),
+        ("target build", true, Some("/repo/target/debug/bash"), &[], None, None),
+        ("state build", true, Some("/state/cargo-work/x/ruby"), &[], None, None),
+    ];
+    for (label, rooted, child, unseen, image, fault) in rows {
         let row = std::panic::catch_unwind(|| {
             let mut trace = Traced::default();
             if rooted {
