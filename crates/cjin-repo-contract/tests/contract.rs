@@ -135,17 +135,59 @@ fn a_revisions_file_states_are_written_as_the_worktrees_are() {
 
 #[cfg(unix)]
 #[test]
-fn file_states_reports_unreadable_file() {
+fn file_states_gives_a_mode_000_file_unreadable_after_status_and_keeps_the_rest() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     states_fixture(top);
+    git(top, &["status", "--porcelain"]);
     let edited = top.join("zone/edited");
     std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o000)).unwrap();
     let answer = Git.file_states(top);
     std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert!(answer.is_ok(), "unreadable file must produce a state: {answer:?}");
-    assert_eq!(answer.unwrap().file("zone/edited"), cjin_rows::UNREADABLE, "unreadable file");
+    let states = answer.unwrap();
+    assert_eq!(states.file("zone/edited"), cjin_rows::UNREADABLE);
+    for (path, state) in expected().0 {
+        if path != "zone/edited" {
+            assert_eq!(states.file(&path), state, "{path}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_gives_a_file_under_an_unsearchable_folder_as_unreadable() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    let locked = top.join("zone/locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::write(locked.join("inner"), "inner").unwrap();
+    git(top, &["add", "zone/locked/inner"]);
+    git(top, &["commit", "-q", "-m", "locked file"]);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let answer = Git.file_states(top);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(answer.is_ok(), "unsearchable folder must produce a state: {answer:?}");
+    let states = answer.unwrap();
+    assert_eq!(states.file("zone/locked/inner"), cjin_rows::UNREADABLE);
+    assert_eq!(states.file("zone/kept"), blob_id(b"kept"));
+}
+
+#[test]
+fn file_states_gives_a_tracked_file_replaced_by_a_folder_as_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    let kept = top.join("zone/kept");
+    std::fs::remove_file(&kept).unwrap();
+    std::fs::create_dir(&kept).unwrap();
+    std::fs::write(kept.join("x"), "x").unwrap();
+    let answer = Git.file_states(top);
+    assert!(answer.is_ok(), "folder must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/kept"), cjin_rows::UNREADABLE);
 }
 
 #[cfg(unix)]

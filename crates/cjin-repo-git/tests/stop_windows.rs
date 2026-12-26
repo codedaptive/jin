@@ -58,6 +58,19 @@ fn indexed_modes_are_preserved_in_file_states() {
 }
 
 #[test]
+fn file_states_preserves_index_exec_mode_for_an_edited_checked_out_file() {
+    let dir = repo();
+    let top = dir.path();
+    std::fs::write(top.join("tool"), b"hello\n").unwrap();
+    git_lines(top, &["add", "tool"]).unwrap();
+    git_lines(top, &["update-index", "--chmod=+x", "tool"]).unwrap();
+    git_lines(top, &["-c", "user.name=F", "-c", "user.email=f@example.invalid", "commit", "-q", "-m", "tool"]).unwrap();
+    std::fs::write(top.join("tool"), b"edited tool\n").unwrap();
+    let states = Git.file_states(top).unwrap();
+    assert_eq!(states.file("tool"), format!("{}+x", cjin_rows::blob_id(b"edited tool\n")));
+}
+
+#[test]
 fn worktree_top_uses_forward_slashed_drive_path() {
     let dir = repo();
     let sub = dir.path().join("sub");
