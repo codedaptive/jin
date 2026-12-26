@@ -100,7 +100,10 @@ fn failed_metadata_stops_that_root_even_when_its_later_listing_would_pass() {
     let tests = value["tests"].as_array().unwrap();
     assert!(tests.iter().any(|row| row["test"].as_str().is_some_and(|s| s.contains("good_test"))
         && row["outcome"] == "pass" && row["answered"] == false), "{value}");
-    assert!(stdout.contains("not yet known: Cargo could not list the tests of rust:bud"), "{value}");
+    assert!(!tests.iter().any(|row| row["test"].as_str().is_some_and(|s| s.contains("bad_test"))), "{value}");
+    let stop = value["stop_line"].as_str().unwrap_or_default();
+    assert!(stop.starts_with("zone:packages: its tests cannot be known: the last listing of rust:good failed")
+        && stop.contains("error: fixture cargo metadata failed"), "{value}");
 }
 
 #[test]
@@ -124,7 +127,9 @@ fn failed_metadata_does_not_run_a_previously_stored_inventory() {
     assert_eq!(output.status.code(), Some(1), "{stdout}\n{stderr}");
     assert!(stdout.contains("error: fixture cargo metadata failed"), "{stdout}\n{stderr}");
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert!(value["tests"].as_array().unwrap().iter().any(|row|
-        row["test"].as_str().is_some_and(|s| s.contains("bad_test")) && row["outcome"] == "unproven"
-            && row["answered"] == true), "{value}");
+    assert!(!value["tests"].as_array().unwrap().iter().any(|row|
+        row["test"].as_str().is_some_and(|s| s.contains("bad_test"))), "{value}");
+    let stop = value["stop_line"].as_str().unwrap_or_default();
+    assert!(stop.starts_with("zone:packages: its tests cannot be known: the last listing of rust:good failed")
+        && stop.contains("error: fixture cargo metadata failed"), "{value}");
 }
