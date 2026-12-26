@@ -7,7 +7,7 @@ use cjin_store::{Observations, RegistrationIndex, SavedRun};
 fn forget_in_starts_with_the_repository_head() {
     use cjin_repo::Repository as _;
     let mut failed = Vec::new();
-    for head in ["named", "unborn", "git fails"] {
+    for head in ["named", "unborn", "commit missing", "git fails"] {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
@@ -22,8 +22,10 @@ fn forget_in_starts_with_the_repository_head() {
             drop(db);
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
             let states = cjin_repo_git::Git.file_states(top.path()).unwrap();
-            if head == "git fails" {
-                crate::context::unresolved_tests::corrupt_head(top.path());
+            match head {
+                "git fails" => crate::context::unresolved_tests::corrupt_head(top.path()),
+                "commit missing" => crate::context::unresolved_tests::missing_head(top.path()),
+                _ => {}
             }
             let result = super::forget_in(ctx, &states, "example", "reason", &mut Vec::new());
             let captured: Vec<(String, Option<String>)> = sql.prepare("SELECT kind, head FROM test_started_calls").unwrap()
@@ -35,6 +37,8 @@ fn forget_in_starts_with_the_repository_head() {
                 assert_eq!(fault.unwrap().reason, "git", "{head}");
                 assert!(cjin_cases::ToolFault::cause(&error).is_some_and(|cause| cause.contains("HEAD^{commit}")), "{head}: {error}");
                 assert!(captured.is_empty(), "{head}: {captured:?}");
+            } else if head == "commit missing" {
+                assert_eq!(captured.first(), Some(&("forget".to_string(), None)), "{head}");
             } else {
                 assert_eq!(result, Ok((Some(1), None)), "{head}");
                 assert_eq!(captured, vec![("forget".into(), commit)], "{head}");

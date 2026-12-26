@@ -1,5 +1,5 @@
 // codechi:test zit
-use crate::context::unresolved_tests::{corrupt_head, git_context, watch_calls};
+use crate::context::unresolved_tests::{corrupt_head, git_context, missing_head, watch_calls};
 use crate::prove::{bound::Bound, ProveArgs};
 use cjin_procedure::{DefaultBase, Proved};
 use cjin_report::Report;
@@ -7,13 +7,15 @@ use cjin_report::Report;
 #[test]
 fn prove_in_starts_with_the_repository_head() {
     let mut failed = Vec::new();
-    for head in ["named", "unborn", "git fails"] {
+    for head in ["named", "unborn", "commit missing", "git fails"] {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
             let (ctx, commit) = git_context(top.path(), state.path(), if head == "unborn" { "unborn" } else { "named" });
-            if head == "git fails" {
-                corrupt_head(top.path());
+            match head {
+                "git fails" => corrupt_head(top.path()),
+                "commit missing" => missing_head(top.path()),
+                _ => {}
             }
             let sql = watch_calls(&ctx);
             let args = ProveArgs { level: "zut".into(), within: Some(std::time::Duration::ZERO), ..Default::default() };
@@ -30,6 +32,8 @@ fn prove_in_starts_with_the_repository_head() {
                 assert_eq!(fault.unwrap().reason, "git", "{head}");
                 assert!(cjin_cases::ToolFault::cause(&error).is_some_and(|cause| cause.contains("HEAD^{commit}")), "{head}: {error}");
                 assert!(captured.is_empty(), "{head}: {captured:?}");
+            } else if head == "commit missing" {
+                assert_eq!(captured.first(), Some(&("prove".to_string(), None)), "{head}");
             } else {
                 assert_eq!(captured.first(), Some(&("prove".to_string(), commit.clone())), "{head}");
             }

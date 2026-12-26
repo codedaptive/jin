@@ -1,7 +1,7 @@
 // codechi:test zit
 use super::Context;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub(crate) fn unresolved(state: &Path) -> Context {
     let top = Path::new("/no-such-top/jin");
@@ -40,14 +40,19 @@ pub(crate) fn git_context(top: &Path, state: &Path, head: &str) -> (Context, Opt
     (ctx, commit)
 }
 
-pub(crate) fn corrupt_head(top: &Path) {
+fn head_object(top: &Path) -> PathBuf {
     let git = |args: &[&str]| std::process::Command::new("git").current_dir(top).args(args).output().unwrap();
     assert!(git(&["branch", "fixture-base"]).status.success());
     assert!(git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "head"]).status.success());
     let output = git(&["rev-parse", "HEAD"]);
     assert!(output.status.success());
     let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
-    let object = top.join(".git/objects").join(&sha[..2]).join(&sha[2..]);
+    top.join(".git/objects").join(&sha[..2]).join(&sha[2..])
+}
+
+pub(crate) fn corrupt_head(top: &Path) {
+    let git = |args: &[&str]| std::process::Command::new("git").current_dir(top).args(args).output().unwrap();
+    let object = head_object(top);
     let mut permissions = std::fs::metadata(&object).unwrap().permissions();
     #[cfg(unix)]
     {
@@ -59,6 +64,13 @@ pub(crate) fn corrupt_head(top: &Path) {
     std::fs::set_permissions(&object, permissions).unwrap();
     std::fs::write(object, b"corrupt").unwrap();
     assert_eq!(git(&["rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}"]).status.code(), Some(128));
+    assert!(git(&["rev-parse", "--verify", "--end-of-options", "fixture-base^{commit}"]).status.success());
+}
+
+pub(crate) fn missing_head(top: &Path) {
+    let git = |args: &[&str]| std::process::Command::new("git").current_dir(top).args(args).output().unwrap();
+    std::fs::remove_file(head_object(top)).unwrap();
+    assert_eq!(git(&["rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}"]).status.code(), Some(1));
     assert!(git(&["rev-parse", "--verify", "--end-of-options", "fixture-base^{commit}"]).status.success());
 }
 
