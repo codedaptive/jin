@@ -9,6 +9,9 @@ mod declared_now;
 mod declared_now_tests;
 #[cfg(test)]
 mod declared_now_blob_tests;
+mod dependent_tests;
+#[cfg(test)]
+mod dependent_tests_tests;
 mod dispatch;
 mod error_told;
 #[cfg(test)]
@@ -33,6 +36,9 @@ mod forgot_line;
 mod held_open_said;
 #[cfg(test)]
 mod held_open_said_tests;
+mod held_tests;
+#[cfg(test)]
+mod held_tests_tests;
 mod help;
 mod holder_levels;
 mod init;
