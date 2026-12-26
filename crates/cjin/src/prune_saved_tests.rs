@@ -59,6 +59,7 @@ fn prune_saved_prunes_only_with_a_live_set_and_a_usable_store() {
     let live = Ok(Some(LiveSet { folders: [top.into()].into(), commits: ["tip".into()].into() }));
     let once = vec![Some(Live { folders: vec![top.into()], commits: vec!["tip".into()] })];
     let stop = RunFault::Stopped(StopKind::Ended, "git worktree list was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into());
+    let bound = RunFault::Stopped(StopKind::Bound, "git worktree list was stopped at the bound --within gave this invocation after 20.0 s".into());
     let marked = prune_not_done("REASON");
     let opening = marked.split("REASON").next().unwrap();
     for (name, answer, missing, result, said, expected, findings, ended) in [
@@ -70,6 +71,7 @@ fn prune_saved_prunes_only_with_a_live_set_and_a_usable_store() {
         ("no answer", Ok(None), false, Ok(()), vec![], vec![], vec![], Ok(())),
         ("git error", Err(RunFault::Failed("git: unavailable".into())), false, Ok(()), vec![], vec![], vec![], Ok(())),
         ("stop", Err(stop.clone()), false, Ok(()), vec![], vec![], vec![], Err(stop)),
+        ("bound", Err(bound.clone()), false, Ok(()), vec![], vec![], vec![], Err(bound)),
     ] {
         let call = StoreCall::saying(|_| {});
         if missing {
