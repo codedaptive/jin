@@ -70,19 +70,26 @@ fn different_builds_do_not_age_out_results_with_the_same_tools() {
 }
 
 #[test]
-fn legacy_runnerless_build_reads_back() {
+fn a_runnerless_save_records_no_build() {
+    let failed = std::cell::RefCell::new(Vec::new());
+    let backend = std::cell::Cell::new("memory");
     both(|store| {
         for (key, tools, expected) in [
-            ("legacy", vec![("cjin".into(), "cjin 0.0.1 (old)".into())], Some("cjin 0.0.1 (old)")),
+            ("runnerless-cjin", vec![("cjin".into(), "cjin 0.0.1 (old)".into())], None),
             ("no-build", vec![("rustc".into(), "1".into())], None),
         ] {
-            store.save_runs_made_with(&[run(key, "pass", &[])], "", ".", &tools).unwrap();
-            let observed = store.observations_of(&["a".into()]).unwrap();
-            let rows = read(&observed[&("a".into(), key.into())]);
-            assert_eq!(rows.len(), 1, "{key}");
-            assert_eq!(rows[0].cjin.as_deref(), expected, "{key}");
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                store.save_runs_made_with(&[run(key, "pass", &[])], "", ".", &tools).unwrap();
+                let observed = store.observations_of(&["a".into()]).unwrap();
+                let rows = read(&observed[&("a".into(), key.into())]);
+                assert_eq!(rows.len(), 1, "{} {key}", backend.get());
+                assert_eq!(rows[0].cjin.as_deref(), expected, "{} {key}", backend.get());
+            }));
+            if result.is_err() { failed.borrow_mut().push(format!("{} {key}", backend.get())); }
         }
+        backend.set("database");
     });
+    assert!(failed.borrow().is_empty(), "failed rows: {:?}", failed.borrow());
 }
 
 #[test]

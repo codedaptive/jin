@@ -17,6 +17,95 @@ fn live(folder: &str) -> Prune {
     Prune { live: Some(Live { folders: vec![folder.into()], commits: vec![] }), ..prune() }
 }
 
+#[test]
+fn unreadable_holds_do_not_prevent_readable_holds_from_settling() {
+    let dir = tempfile::tempdir().unwrap();
+    let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let other = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    call.start_call(&start(1, 1, "/work/a")).unwrap();
+    let kept = call.save_run(&run("kept", "pass", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let name: String = sql.query_row("SELECT name FROM holds WHERE holder='call' AND what='written'", [], |row| row.get(0)).unwrap();
+    for statement in [
+        "INSERT INTO holds (holder,name,what,id) VALUES ('call',?1,'result',X'ff')",
+        "INSERT INTO holds (holder,name,what,id) VALUES ('call',?1,'listing','not json')",
+        "INSERT INTO holds (holder,name,what,id) VALUES ('call',?1,X'ff','unused')",
+    ] {
+        assert_eq!(sql.execute(statement, [&name]).unwrap(), 1);
+    }
+    assert_eq!(call.close_call(None), Ok(()));
+    for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+    other.prune_all(&live("/work/a")).unwrap();
+    assert_eq!(other.observation_of(&kept).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
+}
+
+fn damaged_call_case(statement: &str, check: impl FnOnce(&dyn Store, &dyn Store, &str, &str)) {
+    let dir = tempfile::tempdir().unwrap();
+    let earlier = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let call = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let other = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    earlier.start_call(&start(1, 1, "/work/a")).unwrap();
+    let prior = earlier.save_run(&run("prior", "pass", &[])).unwrap();
+    earlier.close_call(None).unwrap();
+    call.start_call(&start(2, 2, "/work/a")).unwrap();
+    let held = call.save_run(&run("held", "pass", &[])).unwrap();
+    for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute(statement, []).unwrap(), 1);
+    check(&call, &other, &prior, &held);
+}
+
+macro_rules! damaged_call_rows {
+    ($(($case:ident, $sql:literal, $listed:literal)),+ $(,)?) => {$(
+        mod $case {
+            use super::*;
+
+            #[test]
+            fn unclosed_calls_lists_only_a_readable_call_row() {
+                damaged_call_case($sql, |call, _, _, _| {
+                    assert_eq!(call.unclosed_calls().map(|calls| calls.len()), Ok($listed));
+                });
+            }
+
+            #[test]
+            fn prune_removes_the_damaged_calls_result() {
+                damaged_call_case($sql, |_, other, _, held| {
+                    other.prune_all(&live("/work/a")).unwrap();
+                    assert_eq!(other.observation_of(held).unwrap(), None);
+                });
+            }
+
+            #[test]
+            fn close_settles_nothing_and_keeps_prior_folder_holds() {
+                damaged_call_case($sql, |call, other, prior, held| {
+                    assert_eq!(call.close_call(None), Ok(()));
+                    other.prune_all(&live("/work/a")).unwrap();
+                    assert_eq!(other.observation_of(prior).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
+                    assert_eq!(other.observation_of(held).unwrap(), None);
+                });
+            }
+
+            #[test]
+            fn later_save_succeeds_but_does_not_restore_holds() {
+                damaged_call_case($sql, |call, other, _, _| {
+                    let saved = call.save_run(&run("later", "pass", &[])).unwrap();
+                    assert_eq!(other.observation_of(&saved).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
+                    for key in ["new3", "new4"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+                    other.prune_all(&live("/work/a")).unwrap();
+                    assert_eq!(other.observation_of(&saved).unwrap(), None);
+                });
+            }
+        }
+    )+};
+}
+
+damaged_call_rows!(
+    (started_ms_blob, "UPDATE calls SET started_ms=X'ff'", 0),
+    (pid_out_of_range, "UPDATE calls SET pid=4294967296", 0),
+    (folder_blob, "UPDATE calls SET folder=X'ff'", 0),
+    (written_time_blob, "UPDATE holds SET id=X'ff' WHERE holder='call' AND what='written'", 1),
+);
+
 fn receipt(code: &str) -> Receipt {
     Receipt::new("node".into(), "zut".into(), code.into(), Default::default(), Default::default(), vec![], vec![]).unwrap()
 }

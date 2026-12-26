@@ -584,20 +584,6 @@ fn learned_versions_remove_older_results_only_from_their_root() {
 }
 
 #[test]
-fn a_result_made_by_another_jin_build_is_not_aged_out_by_retention() {
-    both(|db| {
-        let id = db.save_runs_made_with(
-            &[run("k1", "pass", &[])], "", ".", &[("cjin".into(), "cjin 0.0.0 (0123456789ab)".into())],
-        ).unwrap()[0].clone();
-        db.prune(&Prune {
-            versions: vec![(("".into(), ".".into()), vec![("cjin".into(), "cjin 2.0.15 (exe-0123456789abcdef01234567)".into())])],
-            ..prune()
-        }).unwrap();
-        assert!(db.output_for(&id).unwrap().is_some());
-    });
-}
-
-#[test]
 fn a_record_whose_time_cannot_be_read_survives_a_prune_until_its_test_saves_again_in_database() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
