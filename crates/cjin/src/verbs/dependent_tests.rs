@@ -1,7 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
-pub(crate) fn dependent_tests(path: &str, known: &BTreeMap<String, (String, bool)>, readers: BTreeSet<(String, String)>,
-    held: BTreeSet<String>) -> BTreeSet<String> {
-    known.iter().filter(|(_, (file, _))| file == path).map(|(test, _)| test.clone())
-        .chain(readers.into_iter().map(|(test, _)| test)).chain(held).collect()
+pub(crate) fn dependent_tests(readers: impl IntoIterator<Item = String>, mut held: BTreeSet<String>) -> BTreeSet<String> {
+    held.extend(readers);
+    held
 }

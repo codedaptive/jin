@@ -8,9 +8,7 @@ pub(crate) fn unreadable_tests(
     path: &str,
 ) -> Result<BTreeSet<String>, String> {
     Ok(super::dependent_tests::dependent_tests(
-        path,
-        known,
-        db.tests_for_paths(path, None)?,
-        super::stored_held::stored_held(db, runners, place, path)?,
+        db.tests_for_paths(path, None)?.into_iter().map(|(test, _)| test),
+        super::stored_held::stored_held(db, runners, place, known, path)?,
     ))
 }

@@ -6,6 +6,7 @@ pub(crate) fn stored_held(
     db: &dyn Inventories,
     runners: &[RunnerConfig],
     place: &dyn Fn(&str) -> Result<super::placement::Placement, String>,
+    known: &BTreeMap<String, (String, bool)>,
     path: &str,
 ) -> Result<BTreeSet<String>, String> {
     let mut sources = BTreeSet::new();
@@ -23,7 +24,10 @@ pub(crate) fn stored_held(
     for source in &sources {
         listed.extend(db.inventories_of(source)?.into_iter().flat_map(|inventory| inventory.tests));
     }
-    let mut held = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut held = BTreeMap::<String, BTreeSet<String>>::new();
+    for (test, (file, _)) in known {
+        held.entry(file.clone()).or_default().insert(test.clone());
+    }
     let mut unplaced = super::init_listed::Unplaced::new();
     for id in listed {
         match place(&id)? {
