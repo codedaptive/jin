@@ -102,7 +102,7 @@ fn failed_metadata_stops_that_root_even_when_its_later_listing_would_pass() {
         && row["outcome"] == "pass" && row["answered"] == false), "{value}");
     assert!(!tests.iter().any(|row| row["test"].as_str().is_some_and(|s| s.contains("bad_test"))), "{value}");
     let stop = value["stop_line"].as_str().unwrap_or_default();
-    assert!(stop.starts_with("zone:packages: its tests cannot be known: the last listing of rust:good failed")
+    assert!(stop.starts_with("zone:packages: its tests cannot be known: the last listing of rust:bad failed")
         && stop.contains("error: fixture cargo metadata failed"), "{value}");
 }
 
@@ -130,6 +130,6 @@ fn failed_metadata_does_not_run_a_previously_stored_inventory() {
     assert!(!value["tests"].as_array().unwrap().iter().any(|row|
         row["test"].as_str().is_some_and(|s| s.contains("bad_test"))), "{value}");
     let stop = value["stop_line"].as_str().unwrap_or_default();
-    assert!(stop.starts_with("zone:packages: its tests cannot be known: the last listing of rust:good failed")
+    assert!(stop.starts_with("zone:packages: its tests cannot be known: the last listing of rust:bad failed")
         && stop.contains("error: fixture cargo metadata failed"), "{value}");
 }

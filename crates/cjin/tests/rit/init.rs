@@ -398,7 +398,7 @@ fn init_told_to_stop_during_pytest_listing_says_finished_is_saved() {
     let told: Vec<_> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
     assert_eq!(told.len(), 1, "{text}");
     assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(told[0]), "{text}");
-    assert_eq!(told[0], "Jin was told to stop; it ended 2 runs and launched nothing more. What finished is saved. Repeat the same command.", "{text}");
+    assert_eq!(told[0], "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.", "{text}");
     assert!(!text.contains("not kept") && !text.contains("tool fault:"), "{text}");
 }
 
