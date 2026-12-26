@@ -139,7 +139,7 @@ fn folder() {
             assert_eq!(
                 e.took,
                 Took::StillReads,
-                "SeBackupPrivilege enabled: no folder deny takes on this token; this run proves only that Deny::folder puts the ACL back and reports StillReads"
+                "SeBackupPrivilege enabled: the folder still lists, so Deny::folder reports StillReads; this run proves only that Deny::folder puts the ACL back"
             );
             assert_eq!(e.restore, None, "SeBackupPrivilege enabled: the put-back after StillReads succeeds");
         }
