@@ -432,6 +432,10 @@ pass, never a failure and never an error.
   rewritten, and no call waits for a store to be brought up to date.
 - **A skip replaces only the passes stored for the code it ran on.** A failure, error or dispute stored for that code
   stays. A run on other code never changes what is kept for this one.
+  - **A skip stored at the same time as a pass on that code is newer, and replaces it.** Jin cannot tell which ran
+    last, and it never claims a pass it cannot place before the skip. [answer]
+  - **Skips stored at the same time are all the newest.** None is chosen over another, so no answer depends on the
+    order the store happens to keep them in (rule 12.3). [answer]
 - **A test marked as expected to fail ran, so it is no skip.** It is judged as the tool judges it. Under pytest, an
   expected failure that fails (`xfail`) passes, and one that passes (`xpass`) passes unless the tool's strict mode
   makes it a failure, as pytest then reports it. A test marked expected to fail and not to run (pytest's
@@ -2516,8 +2520,10 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   output was needed. Where Jin names such a record, it says what is wrong in plain words, such as `its reason is not
   text`, `its reason is not one Jin writes`, `its output cannot be decoded` or `its <field> cannot be read`. It never
   uses a name from inside Jin, and never prints the value it could not read.
-  - A record whose code cannot be read makes missing every code of that test whose newest record is not newer than
-    it. An equal time is not newer, and a record whose time cannot be read counts as newest.
+  - A record whose code cannot be read makes missing every code of that test whose newest result is not newer than
+    it, and every code where the test has only skips. A skip is not a result and replaces only passes (rule 4.23),
+    so it never spares a code here: the record it cannot read may be a failure. An equal time is not newer, and a
+    record whose time cannot be read counts as newest.
   - A test whose only records have codes Jin cannot read is missing, and is picked even where the change does not
     reach it.
   - A store error Jin cannot classify is a failure of the store (below); a damaged stored output is a damaged record.
@@ -3193,8 +3199,9 @@ every store answers each test and code with its whole history, as rules 4.20, 12
   each such record and says what is wrong with it in plain words (rule 12.3). Beside those records it still gives the
   ones it could read, which only add to selection (rule 12.3).
 - **Who decides what cannot be read.** The store decides: a field, the versions, the inputs or the code. A record
-  whose code cannot be read is in the history of every code of that test whose newest record is not newer. An equal
-  time is not newer, and a record whose time cannot be read counts as newest (rule 12.3).
+  whose code cannot be read is in the history of every code of that test whose newest result is not newer, and of
+  every code where the test has only skips. An equal time is not newer, and a record whose time cannot be read counts
+  as newest (rule 12.3).
 - **Who decides what answers.** The caller decides, never the store: the newest outcome, what holds, and whether this
   Jin can give the build a record names (rule 12.5).
 - **Every store alike.** The database and every stand-in give the same history for the same records, as the store's
