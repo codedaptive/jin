@@ -2769,6 +2769,11 @@ every record of inputs that no kept result still uses.
     what it rested on is damaged. A hold keeps a record from removal, never its standing: a receipt that rule 4.19
     removes while another call holds it answers no call from that transaction on, the holding call included, and
     nothing written later rests on it. It stays stored only until the hold ends, then goes as a removed receipt does.
+  - **A call record or hold Jin cannot read holds nothing.** It is a damaged record (rule 12.3): named once, never a
+    fault. A call record with any field Jin cannot read, its time included, counts as one whose holds aged out: it
+    holds nothing, settles nothing, and the holds that name it count for nothing. A prune may remove it, and what only
+    it held goes as an unheld record does. A hold that cannot say what it holds holds nothing. Why: an unreadable time would make a hold last for ever,
+    and a removal never gives a wrong answer (above).
   - Verbs that write nothing (`proven`, `show`, `tests-for`, `--plan`) record nothing.
   - A folder is live while `git worktree list` names it and it is on disk. A commit is live while it is the tip of a
     local branch.
