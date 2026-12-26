@@ -60,7 +60,10 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
                     BTreeSet::from(["held_b".to_string(), "reader_t".to_string(), "unplaced_b".to_string()]),
                 )])), "{label}"),
                 "open error" => assert_eq!(result, Err("4:boom".to_string()), "{label}"),
-                "unreadable store" => assert!(result.is_err(), "{label}: {result:?}"),
+                "unreadable store" => {
+                    let e = result.unwrap_err();
+                    assert_eq!(cjin_cases::ToolFault::from_text(&e).unwrap().reason, "store-not-ready", "{label}: {e}");
+                }
                 _ => unreachable!(),
             }
         });

@@ -17,6 +17,12 @@ fn names_unreadable_file_and_dependent_tests() {
             assert!(line.contains("unreadable"), "{label}: {line}");
             assert!(!line.contains("codechi:test"), "{label}: {line}");
             assert!(!line.contains('\n'), "{label}: {line}");
+            if tests.is_empty() {
+                assert!(line.contains("no test Jin knows"), "{label}: {line}");
+                assert!(!line.contains("the tests that depend on it"), "{label}: {line}");
+            } else {
+                assert!(line.contains("the tests that depend on it"), "{label}: {line}");
+            }
             let mut previous = 0;
             for id in &tests {
                 assert_eq!(line.matches(id).count(), 1, "{label}: {line}");
