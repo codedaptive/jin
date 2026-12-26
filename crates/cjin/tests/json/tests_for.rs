@@ -85,12 +85,13 @@ fn tests_for_missing_history_names_a_shared_keyless_record_once() {
     assert_eq!(sql.execute("UPDATE observations SET time=30, key=X'ff' WHERE id=?1", [lost]).unwrap(), 1);
     drop(sql);
     let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
-        .args(["tests-for", "z/test_a.py", "z/data", "--json"]).output().unwrap();
+        .args(["tests-for", "z/data", "z/test_a.py", "--json"]).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(stderr.matches("unreadable key").count(), 1, "{stderr}");
-    assert!(stderr.contains("(unreadable key; unknown outcome)"), "{stderr}");
-    assert!(stderr.contains("(unreadable outcome)"), "{stderr}");
+    assert_eq!(stderr.lines().filter(|line| line.contains("the newest result of")).collect::<Vec<_>>(), [
+        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable key; unknown outcome): its result is missing, and an older result never stands in for it.",
+        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable outcome): its result is missing, and an older result never stands in for it.",
+    ], "{stderr}");
 }
 
 #[test]
