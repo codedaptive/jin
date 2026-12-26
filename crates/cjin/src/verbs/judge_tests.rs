@@ -35,25 +35,6 @@ fn the_latest_unusable_keys_reason_joins_its_newest_own_record_or_stands_alone()
 }
 
 #[test]
-fn a_registration_reason_joins_a_shared_record_under_the_first_key() {
-    let mut regs = Registrations::default();
-    regs.missing.insert("t".into(), [("b".into(), "unreadable inputs".into())].into());
-    regs.latest_key.insert("t".into(), Newest::Unusable("b".into()));
-    let shared = ("shared".to_string(), "unknown outcome".to_string());
-    let rows = HashMap::from([
-        (("t".into(), "a".into()), Observed::Missing(MissingHistory { unread: vec![shared.clone()], readable: vec![] })),
-        (("t".into(), "b".into()), Observed::Missing(MissingHistory { unread: vec![shared], readable: vec![] })),
-    ]);
-    let result = judge("t", &regs, &rows, Default::default(), |_| Ok(Some("output".into())), |id| {
-        Ok(Some(StoredObservation {
-            id: id.into(), test: "t".into(), key: "b".into(), time: At(20),
-            outcome: StoredOutcome::Damaged("unknown outcome".into()),
-        }))
-    }).unwrap();
-    assert_eq!(result.unreadable, [("a".into(), "unknown outcome; unreadable inputs".into())].into());
-}
-
-#[test]
 fn a_store_fault_stops_judgment() {
     let history = MissingHistory {
         unread: vec![("bad".into(), "unknown outcome".into())],

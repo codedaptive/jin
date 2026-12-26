@@ -1,0 +1,23 @@
+// codechi:test zut
+use super::file_outcome::file_outcome;
+use cjin_store::RecordTime::At;
+
+#[test]
+fn file_outcome_selects_the_counted_result_across_keys() {
+    for (case, newest, expected) in [
+        ("no results", vec![None, None], None),
+        ("newer error over older pass", vec![Some((10, "pass", "pass")), Some((20, "error", "error"))], Some(("error", "error"))),
+        ("older fail and newer skip", vec![Some((10, "fail", "fail")), Some((20, "skip", "skipped"))], Some(("fail", "fail"))),
+        ("older pass and newer skip", vec![Some((10, "pass", "pass")), Some((20, "skip", "skipped"))], Some(("skip", "skipped"))),
+        ("pass newer than skip", vec![Some((10, "skip", "skipped")), Some((20, "pass", "pass"))], Some(("pass", "pass"))),
+        ("older fail, pass, and newer skip", vec![Some((10, "fail", "fail")), Some((20, "pass", "pass")), Some((30, "skip", "skipped"))], Some(("fail", "fail"))),
+        ("none among results is ignored", vec![Some((10, "pass", "pass")), None, Some((20, "error", "error"))], Some(("error", "error"))),
+        ("equal time skip replaces pass", vec![Some((20, "pass", "pass")), Some((20, "skip", "skipped"))], Some(("skip", "skipped"))),
+        ("equal time results choose first key", vec![Some((20, "fail", "fail")), Some((20, "error", "error"))], Some(("fail", "fail"))),
+    ] {
+        let newest: Vec<_> = newest.into_iter().map(|row| {
+            row.map(|(time, id, outcome)| (At(time), id.to_owned(), outcome.to_owned()))
+        }).collect();
+        assert_eq!(file_outcome(&newest), expected.map(|(id, outcome)| (id.to_owned(), outcome.to_owned())), "{case}");
+    }
+}
