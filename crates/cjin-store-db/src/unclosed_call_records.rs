@@ -1,18 +1,11 @@
 use super::newest_calls::newest_calls;
+use super::readable_call::readable_call;
 use super::Database;
-use ccsrv_db::{int_of, DbError};
 use cjin_store::OpenCall;
 
 impl Database {
     pub(super) fn unclosed_call_records(&self) -> Result<Vec<OpenCall>, String> {
-        self.read("unclosed_calls", |store| {
-            newest_calls(store)?.iter().map(|row| {
-                Ok(OpenCall {
-                    id: int_of(row, "id"),
-                    pid: u32::try_from(int_of(row, "pid")).map_err(|e| DbError::Backend(e.to_string()))?,
-                    started_ms: int_of(row, "started_ms"),
-                })
-            }).collect()
-        }).map_err(|e| self.failure("unclosed_calls", e))
+        self.read("unclosed_calls", |store| Ok(newest_calls(store)?.iter().filter_map(readable_call).collect()))
+            .map_err(|e| self.failure("unclosed_calls", e))
     }
 }
