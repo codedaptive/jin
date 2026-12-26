@@ -1,8 +1,7 @@
 use cjin_cases::{STORE_NOT_READY_NOTHING_RUN, STORE_NOT_READY_NOT_KEPT};
 use cjin_report::ENDING_STARTS;
 
-pub(super) fn close_finding(findings: &mut Vec<String>, unclosed: Option<String>) {
-    let Some(line) = unclosed else { return };
+pub(super) fn close_finding(findings: &mut Vec<String>, lines: Vec<String>) {
     let at = findings
         .iter()
         .position(|finding| {
@@ -12,7 +11,7 @@ pub(super) fn close_finding(findings: &mut Vec<String>, unclosed: Option<String>
                 .any(|start| finding.starts_with(start))
         })
         .unwrap_or(findings.len());
-    findings.insert(at, line);
+    findings.splice(at..at, lines);
 }
 
 #[cfg(test)]

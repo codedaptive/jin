@@ -89,7 +89,7 @@ fn remember(
     let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
         let head = || cjin_repo_git::Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
-        let (result, unclosed) = with_call(db, Some(CallKind::Init), &ctx.repo.top, head, |db| {
+        let (result, lines) = with_call(db, Some(CallKind::Init), &ctx.repo.top, head, || {
             for (source, why) in &kept {
                 cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
             }
@@ -98,7 +98,7 @@ fn remember(
             feedback.extend(said.findings);
             Ok(())
         });
-        feedback.extend(unclosed);
+        feedback.extend(lines);
         result
     })
 }

@@ -3,22 +3,27 @@ use cjin_store::{CallKind, CallStart, History};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub(crate) fn with_call<H: History + ?Sized, T>(
-    db: &H,
+pub(crate) fn with_call<T>(
+    db: &dyn History,
     kind: Option<CallKind>,
     folder: &Path,
     commit: impl FnOnce() -> Result<Option<String>, String>,
-    body: impl FnOnce(&H) -> Result<T, String>,
-) -> (Result<T, String>, Option<String>) {
-    let Some(kind) = kind else { return (body(db), None) };
-    let started = commit()
-        .and_then(|commit| call_start(kind, folder, commit))
-        .and_then(|start| db.start_call(&start).map_err(|e| store_not_ready_nothing_run(&e)));
-    if let Err(error) = started {
-        return (Err(error), None);
-    }
-    let result = body(db);
-    (result, db.close_call(None).err().map(|e| format!("call not closed: {e}")))
+    body: impl FnOnce() -> Result<T, String>,
+) -> (Result<T, String>, Vec<String>) {
+    let mut lines = Vec::new();
+    let result = match kind {
+        None => body(),
+        Some(kind) => commit()
+            .and_then(|commit| call_start(kind, folder, commit))
+            .and_then(|start| db.start_call(&start).map_err(|e| store_not_ready_nothing_run(&e)))
+            .and_then(|()| {
+                let result = body();
+                lines.extend(db.close_call(None).err().map(|e| format!("call not closed: {e}")));
+                result
+            }),
+    };
+    lines.extend(cjin_procedure::unread_lines(db));
+    (result, lines)
 }
 
 fn call_start(kind: CallKind, folder: &Path, commit: Option<String>) -> Result<CallStart, String> {

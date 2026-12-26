@@ -177,6 +177,39 @@ fn tests_for_reports_each_missing_newest_result() {
     ]);
 }
 
+#[test]
+fn tests_for_selects_one_result_across_keys_on_the_same_content() {
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let mut actual = Vec::new();
+    let mut expected = Vec::new();
+    for ((k1, time1), (k2, time2), winner) in [
+        (("pass", 10), ("error", 20), "error"),
+        (("skipped", 20), ("fail", 10), "fail"),
+    ] {
+        let (fixture, repo) = python_repo();
+        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+        let db = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+        let [id1, id2] = [("k1", k1), ("k2", k2)].map(|(key, outcome)| db.save_run(&SavedRun {
+            test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "ran", caller: "test", group: None,
+        }).unwrap());
+        drop(db);
+        let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+        for (time, result) in [(time1, &id1), (time2, &id2)] {
+            assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, result]).unwrap(), 1);
+        }
+        drop(sql);
+        let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+            .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let tests = value["tests"].as_array().unwrap();
+        assert_eq!(tests.len(), 1, "{k1}, {k2}: {value}");
+        actual.push(serde_json::json!([tests[0]["outcome"], tests[0]["result_id"]]));
+        expected.push(serde_json::json!([winner, id2]));
+    }
+    assert_eq!(actual, expected);
+}
+
 fn older_then_newer(outcomes: [&str; 2], change_newer: Option<&str>) -> ([String; 2], serde_json::Value, Vec<String>) {
     let (fixture, repo) = python_repo();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
@@ -209,6 +242,7 @@ fn tests_for_gives_a_newer_skip_unless_an_older_failure_outranks_it() {
     for (case, newer_outcome, change, older_outcome, shown, outcome) in [
         ("a newer skip over a pass", "skipped", None, "pass", 1, "skipped"),
         ("a failure under a newer skip", "skipped", None, "fail", 0, "fail"),
+        ("a fail and a newer pass of one code", "pass", None, "fail", 0, "disputed"),
         ("a newer error its output shows skipped", "error", Some("UPDATE outputs SET text='the test was skipped when run' WHERE id=?1"), "pass", 1, "skipped"),
     ] {
         let (ids, row, lines) = older_then_newer([older_outcome, newer_outcome], change);
