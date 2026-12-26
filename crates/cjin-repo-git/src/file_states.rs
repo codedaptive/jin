@@ -1,3 +1,4 @@
+use crate::missing::missing;
 use crate::{dirty_files::dirty_files, place::Place, state_of_mode, tracked::Tracked, tracked_files, untracked_files};
 use cjin_repo::FileStates;
 use std::collections::BTreeMap;
@@ -70,10 +71,6 @@ fn link(full: &Path) -> String {
 
 fn failed(error: &std::io::Error) -> String {
     if missing(error) { cjin_rows::ABSENT } else { cjin_rows::UNREADABLE }.to_string()
-}
-
-fn missing(error: &std::io::Error) -> bool {
-    matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
 }
 
 #[cfg(unix)]
