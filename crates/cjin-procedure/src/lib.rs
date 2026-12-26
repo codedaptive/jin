@@ -409,7 +409,6 @@ mod read_cut_tests;
 mod sparse_paths;
 #[cfg(test)]
 mod sparse_paths_tests;
-mod special_path;
 mod split_roots;
 #[cfg(test)]
 mod split_roots_tests;

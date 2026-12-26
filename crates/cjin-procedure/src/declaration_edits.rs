@@ -17,7 +17,7 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
     for (file, old_id, new_id) in &edits {
         ids.push(old_id.to_string());
         let path = world.top.join(file.as_str());
-        match (!crate::special_path::special_path(&path)).then(|| std::fs::read(path)) {
+        match (!cjin_rows::special_path(&path)).then(|| std::fs::read(path)) {
             Some(Ok(bytes)) => {
                 on_disk.insert(file, bytes);
             }

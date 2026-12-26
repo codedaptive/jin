@@ -31,7 +31,7 @@ pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) 
     let marker = comment_marker(file).unwrap_or("//");
     let mut line = format!("{file} declares no level. Add this line {PLACE}: {marker} codechi:test <level>, <level> one of {}.", levels.join(", "));
     let path = top.join(file);
-    let text = if crate::special_path::special_path(&path) {
+    let text = if cjin_rows::special_path(&path) {
         String::new()
     } else {
         std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()

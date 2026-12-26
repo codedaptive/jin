@@ -11,7 +11,7 @@ pub(crate) fn current_declared(
     let mut missing = BTreeMap::new();
     for (file, state) in states {
         let path = top.join(file);
-        match (!crate::special_path::special_path(&path)).then(|| std::fs::read(path)) {
+        match (!cjin_rows::special_path(&path)).then(|| std::fs::read(path)) {
             Some(Ok(bytes)) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
             _ => { missing.insert(file.clone(), state.clone()); }
         }

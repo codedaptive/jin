@@ -2,7 +2,8 @@
 #![cfg(unix)]
 
 use cjin_evaluator::Evaluator;
-use cjin_rows::{Row, RowSource, OUT, UNREADABLE};
+use cjin_rows::{Row, RowSource, LIST, OUT, UNREADABLE};
+use cjin_tree::CommitTree;
 use std::os::unix::fs::symlink;
 use std::process::Command;
 use std::time::{Duration, SystemTime};
@@ -31,4 +32,21 @@ fn declared_outside_fifo_and_link_are_unreadable() {
         let unreadable = Row::new(OUT, name, UNREADABLE);
         assert_eq!(eval.changed_since(&[unreadable], started), None, "{case}");
     }
+}
+
+#[test]
+fn a_fifo_listed_in_a_live_worktree_is_unreadable_and_unchanged() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    std::fs::write(top.join("file"), "x").unwrap();
+    assert!(Command::new("mkfifo").arg(top.join("fifo")).status().unwrap().success());
+    let eval = Evaluator::with_visible(&top, CommitTree::from_paths(["file".to_string()].iter()), &Default::default());
+
+    let whole = eval.now(LIST, "fifo").hash;
+    let without_leftover = eval.current(&Row::new(LIST, "fifo", "digest/leftover"));
+    for (case, state) in [("whole listing", whole), ("listing without a leftover", without_leftover)] {
+        assert!(state.starts_with(UNREADABLE), "{case}: {state}");
+    }
+    let started = SystemTime::now() + Duration::from_secs(3600);
+    assert_eq!(eval.changed_since(&[Row::new(LIST, "fifo", UNREADABLE)], started), None);
 }

@@ -1,10 +1,13 @@
 //! A folder's member names as one hash.
 use super::{has_tracked::has_tracked, Evaluator};
-use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
+use cjin_rows::{special_path, Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
 use std::collections::BTreeSet;
 use std::path::Path;
 
 fn members(dir: &Path) -> std::io::Result<BTreeSet<String>> {
+    if special_path(dir) {
+        return Err(std::io::Error::other("special kind"));
+    }
     Ok(std::fs::read_dir(dir)?.flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect())
 }
 
@@ -33,12 +36,13 @@ impl Evaluator {
         }
     }
 
-    /// Every commit member is tracked. In a worktree, adding a former output
-    /// to the index makes it count again, even if its bytes have not changed.
     pub(super) fn filtered_listing(&self, dir: &str, excluded: &str) -> String {
         let key = if dir == "." { "" } else { dir.trim_end_matches('/') };
         let disk;
         let names = if let Some(tree) = self.commit.as_ref().or(self.visible.as_ref()) {
+            if self.commit.is_none() && special_path(&self.top.join(dir)) {
+                return UNREADABLE.to_owned();
+            }
             tree.members.get(key)
         } else {
             disk = match members(&self.top.join(dir)) {
@@ -62,3 +66,7 @@ impl Evaluator {
         format!("{digest}/{excluded}")
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "list_state_tests.rs"]
+mod list_state_tests;
