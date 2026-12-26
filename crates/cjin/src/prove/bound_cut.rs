@@ -2,10 +2,7 @@ use cjin_runner::{RunFault, StopKind};
 
 pub(super) fn bound_cut(error: RunFault, launched: usize, saved: bool) -> Result<String, RunFault> {
     let RunFault::Stopped(StopKind::Bound, text) = &error else { return Err(error) };
-    let detail = text.split_once(':')
-        .filter(|(tag, _)| tag.parse::<u8>().is_ok())
-        .map_or(text.as_str(), |(_, detail)| detail);
-    let (faults, said): (Vec<&str>, Vec<&str>) = detail.lines().partition(|line| line.starts_with("tool fault:"));
+    let (faults, said) = super::bound_lines::bound_lines(text);
     if saved {
         return if faults.is_empty() { Ok(said.join("\n")) } else { Err(error) };
     }

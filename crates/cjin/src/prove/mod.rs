@@ -6,6 +6,7 @@ mod base_commit;
 mod base_commit_tests;
 mod bound;
 mod bound_cut;
+mod bound_lines;
 #[cfg(test)]
 mod bound_tests;
 mod bound_told;
