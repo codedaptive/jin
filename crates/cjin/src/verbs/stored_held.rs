@@ -1,11 +1,11 @@
 use cjin_cases::{path_join, path_within, RunnerConfig};
 use cjin_store::Inventories;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn stored_held(
     db: &dyn Inventories,
     runners: &[RunnerConfig],
-    place: &dyn Fn(&str) -> Result<Option<String>, String>,
+    place: &dyn Fn(&str) -> Result<Option<(String, Option<String>)>, String>,
     path: &str,
 ) -> Result<BTreeSet<String>, String> {
     let mut sources = BTreeSet::new();
@@ -23,11 +23,14 @@ pub(crate) fn stored_held(
     for source in &sources {
         listed.extend(db.inventories_of(source)?.into_iter().flat_map(|inventory| inventory.tests));
     }
-    let mut held = BTreeSet::new();
+    let mut held = BTreeMap::<_, BTreeSet<_>>::new();
+    let mut unplaced = super::init_listed::Unplaced::new();
     for id in listed {
-        if place(&id)?.as_deref() == Some(path) {
-            held.insert(id);
+        match place(&id)? {
+            Some((folder, holder)) if folder.ends_with('/') => unplaced.entry(folder).or_default().push((id, holder)),
+            Some((file, _)) => { held.entry(file).or_default().insert(id); }
+            None => {}
         }
     }
-    Ok(held)
+    Ok(super::held_tests::held_tests(path, &held, &unplaced))
 }
