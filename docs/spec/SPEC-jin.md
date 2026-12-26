@@ -1241,10 +1241,14 @@ rules.
     text report shows it (rule 4.24). It holds short prose lines, one per entry, each saying what happened or what to
     do; never the test's output, which stays in `output`, bounded by rule 10.11. A pytest error row's why is the
     error's last line, bounded as rule 10.11 bounds a test's output, or `pytest reported an error; see the output`
-    when there is none.
+    when there is none. A skipped test did not run (rule 4.23), so it has no run's why: its row's `why` is `[]`, as
+    the text report, which only names it, shows it.
   - A row's why lists at most 10 reasons, then `and <n> more` with the exact count of those not shown; the text
     report's not-run and plan lines show the same. A changed folder is one reason: `it is built from the files of
-    <folder>, and <n> changed files lie under it`, or `and 1 changed file lies under it` when there is one.
+    <folder>, and <n> changed files lie under it`, or `and 1 changed file lies under it` when there is one. What
+    happened to the run, such as a pytest error's last line, is not a reason: it is the why's first entry, bounded
+    as rule 10.11 says, and the reasons and `and <n> more` follow it, so the same picks show the same reasons on
+    every row and line.
   - A test left alone (rules 6.4 and 6.7) is neither a row nor counted as answered, except in a bounded proof that
     keeps one total from call to call (rule 9.3).
   - `result_id` is the id of the stored result the row answers from, or that its run saved. It is `null` where nothing
