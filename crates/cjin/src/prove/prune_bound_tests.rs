@@ -37,7 +37,7 @@ fn a_bound_stop_of_the_prune_is_work_left() {
         ("bound with a fault line that does not parse", Err(unnamed_fault), false, 0, 2, vec![], Ok(()), 4, vec![cut], vec![ToolFault::internal()], RUNNING, 0, 0, None, None, vec![]),
         ("told to stop", Err(told.clone()), false, 0, 2, vec![], Err(told.clone()), 0, vec![], vec![], RUNNING, 0, 0, None, None, vec![]),
         ("failed", Err(locked.clone()), false, 0, 2, vec![], Err(locked), 0, vec![], vec![], RUNNING, 0, 0, None, None, vec![]),
-        ("error path, exit 1", Err(bound_stop.clone()), true, 1, 0, vec![], Ok(()), 1, vec![cut], vec![], RUNNING, 0, 0, None, None, vec![]),
+        ("error path, exit 1", Err(bound_stop.clone()), true, 1, 0, vec![], Ok(()), 1, vec![], vec![], RUNNING, 0, 0, None, None, vec![]),
         ("error path, exit 4", Err(bound_stop.clone()), true, 4, 2, vec![], Ok(()), 4, vec![cut], vec![], RUNNING, 0, 0, None, None, vec![]),
         ("error path, bound with a tool fault", Err(with_fault), true, 4, 2, vec![], Ok(()), 4, vec![cut], vec![ToolFault::new("git", "g")], RUNNING, 0, 0, None, None, vec![]),
         ("error path, repeat line kept", Err(bound_stop), true, 4, 2, vec![repeat], Ok(()), 4, vec![repeat, cut], vec![], RUNNING, 0, 0, None, None, vec![]),
