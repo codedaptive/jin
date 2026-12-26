@@ -18,7 +18,7 @@ fn a_bound_stop_of_the_prune_is_work_left() {
     for (row, pruned, exit, remaining, said, expected, expected_exit, expected_findings) in [
         ("pruned", Ok(()), 0, 0, vec![], Ok(()), 0, vec![]),
         ("bound, exit 0", Err(bound_stop.clone()), 0, 2, vec![], Ok(()), 5, vec![cut, repeat]),
-        ("bound, exit 5", Err(bound_stop.clone()), 5, 2, vec![repeat], Ok(()), 5, vec![repeat, cut]),
+        ("bound, exit 5", Err(bound_stop.clone()), 5, 2, vec![repeat], Ok(()), 5, vec![cut, repeat]),
         ("bound, exit 1", Err(bound_stop), 1, 0, vec![], Ok(()), 1, vec![cut]),
         ("bound with a tool fault", Err(with_fault.clone()), 0, 2, vec![], Err(with_fault), 0, vec![]),
         ("told to stop", Err(told.clone()), 0, 2, vec![], Err(told), 0, vec![]),
