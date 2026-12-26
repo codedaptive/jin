@@ -480,7 +480,6 @@ fn interpreter_note_names_every_case_in_the_shared_trace() {
     for (per_case, expected) in [
         (&[][..], "/usr/bin/python3 (inputs not known): results cover every tracked file for p:test, p:other. To widen only the test that starts it, set [feedback] per_case = [\"test.py\"]."),
         (&["test.py"][..], "/usr/bin/python3 (inputs not known): results cover every tracked file for p:test, p:other"),
-        (&["other.py"][..], "/usr/bin/python3 (inputs not known): results cover every tracked file for p:test, p:other. To widen only the test that starts it, set [feedback] per_case = [\"test.py\"]."),
     ] {
         let row = std::panic::catch_unwind(|| {
             let trace = Traced {

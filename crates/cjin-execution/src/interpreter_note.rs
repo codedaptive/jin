@@ -5,3 +5,7 @@ pub(super) fn interpreter_note(image: &std::path::Path, ids: &[String], file: &s
     }
     format!("{note}. To widen only the test that starts it, set [feedback] per_case = [{file:?}].")
 }
+
+#[cfg(test)]
+#[path = "interpreter_note_tests.rs"]
+mod tests;
