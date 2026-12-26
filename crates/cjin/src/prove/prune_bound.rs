@@ -1,4 +1,4 @@
-use super::{bound::Bound, bound_lines::bound_lines, repeat_line::repeat_line, work_left::work_left, ProveArgs};
+use super::{bound::Bound, bound_lines::bound_lines, nothing_left::nothing_left, repeat_line::repeat_line, work_left::work_left, ProveArgs};
 use crate::ending_kept::ending_kept;
 use cjin_cases::ToolFault;
 use cjin_procedure::Proved;
@@ -17,13 +17,9 @@ pub(super) fn prune_bound(
     }
     let cause = said.join("\n");
     if ending_set {
-        report.findings.push(cause);
-        return Ok(());
-    }
-    if report.remaining == 0 && !report.total_unknown {
-        report.exit = cjin_report::finish::exit_code(report);
-        bound.told(proved.stopped, report);
-        report.complete_ending(ending_kept(report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
+        if !nothing_left(report) {
+            report.findings.push(cause);
+        }
         return Ok(());
     }
     if let Some(repeat) = repeat_line(args, report) {

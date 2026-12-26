@@ -22,6 +22,9 @@ mod default_base;
 mod feedback_of;
 mod finish;
 mod finish_proof;
+mod nothing_left;
+#[cfg(test)]
+mod nothing_left_tests;
 mod prove;
 mod prove_args;
 #[cfg(test)]
