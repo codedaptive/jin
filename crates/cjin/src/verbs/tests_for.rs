@@ -1,5 +1,6 @@
 use super::level_filter::level_filter;
 use super::stored_place::stored_place;
+use super::test_answers::test_answers;
 use crate::context::Context;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
@@ -9,9 +10,8 @@ use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_report::Report;
 use cjin_rows::{RowSource, WT};
-use cjin_store::{Counted, Observed};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
@@ -97,35 +97,30 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         let paths: Vec<_> = paths.into_iter().collect();
         let tree = Tree::build(&config.levels, &config.zones, &paths);
         let mut tests = Vec::new();
-        let mut named = HashSet::new();
-        for (file, test, key) in stored {
-            let Some((path, product)) = known.get(&test) else { continue };
+        let mut keys = HashMap::<_, Vec<_>>::new();
+        for (_, test, key) in &stored {
+            keys.entry(test).or_default().push(key.as_str());
+        }
+        let mut answers = HashMap::new();
+        for (file, test, key) in &stored {
+            let Some((path, product)) = known.get(test) else { continue };
             let levels = file_levels(&tree, declared.get(path).map(String::as_str), path, *product, config.levels.first());
             if levels.is_empty() || !keep(&levels) {
                 continue;
             }
-            let observations = db.observations_of(std::slice::from_ref(&test))?;
-            let registrations = || db.registrations_of(std::slice::from_ref(&test));
-            let output = |id: &str| db.output_for(id);
-            let record = |id: &str| db.observation_of(id);
-            let (newest, why) = match observations.get(&(test.clone(), key.clone())) {
-                Some(Observed::Read(rows)) => match super::live_counted::live_counted(rows, output)? {
-                    Counted::Kept { kept, .. } => (kept.last().copied(), String::new()),
-                    Counted::Missing(pairs) => {
-                        let regs = registrations()?;
-                        let registration = super::lost_reason::lost_reason(&regs, &test, &key, &[], rows, output, record)?;
-                        (None, super::unread_reasons::unread_reasons(&pairs, registration, &mut named, record)?)
-                    }
-                },
-                Some(Observed::Missing(history)) => (None, super::missing_newest::missing_newest(
-                    &test, &key, history, &mut named, output, record, registrations,
-                )?),
-                None => (None, String::new()),
-            };
-            if !why.is_empty() {
-                call.newest_missing(&test, &why);
+            if let Some(keys) = keys.remove(test) {
+                let one = std::slice::from_ref(test);
+                let found = test_answers(
+                    test, keys, &db.observations_of(one)?,
+                    |id| db.output_for(id), |id| db.observation_of(id), || db.registrations_of(one),
+                )?;
+                let keyed = found.iter().filter(|(key, _)| !key.is_empty()).map(|(_, answer)| answer);
+                for (_, why) in keyed.chain(found.get("")).filter(|(_, why)| !why.is_empty()) {
+                    call.newest_missing(test, why);
+                }
+                answers.insert(test, found);
             }
-            let (id, outcome) = newest.map_or((String::new(), "none".into()), |o| (o.id.clone(), o.outcome.clone()));
+            let (id, outcome) = answers[test][key].0.clone().unwrap_or_else(|| (String::new(), "none".into()));
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
                 "result_id": id, "outcome": outcome, "time": 0}));
         }

@@ -1,21 +1,26 @@
 use cjin_procedure::{distinct_reasons, record_reasons};
 use cjin_store::StoredObservation;
-use std::collections::HashSet;
+use std::collections::HashMap;
 
+#[allow(clippy::type_complexity)]
 pub(super) fn unread_reasons(
-    unread: &[(String, String)],
-    registration: Option<(Option<String>, &str)>,
-    named: &mut HashSet<String>,
+    keys: &[(Vec<(String, String)>, Option<(Option<String>, String)>)],
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
-) -> Result<String, String> {
-    let mut pairs: Vec<_> = unread.iter().filter(|(id, _)| !named.contains(id)).cloned().collect();
-    let mut groups = Vec::new();
-    match registration {
-        Some((Some(id), reason)) if !named.contains(&id) => pairs.push((id, reason.to_string())),
-        Some((None, reason)) => groups.push(vec![reason.to_string()]),
-        _ => {}
+) -> Result<Vec<String>, String> {
+    let mut owner = HashMap::new();
+    let mut all = Vec::new();
+    for (at, (unread, registration)) in keys.iter().enumerate() {
+        let with_id = registration.iter().filter_map(|(id, reason)| Some((id.clone()?, reason.clone())));
+        for (id, reason) in unread.iter().cloned().chain(with_id) {
+            owner.entry(id.clone()).or_insert(at);
+            all.push((id, reason));
+        }
     }
-    named.extend(pairs.iter().map(|(id, _)| id.clone()));
-    groups.extend(record_reasons(&pairs, observation_of)?);
-    Ok(distinct_reasons(&groups).join("; "))
+    keys.iter().enumerate().map(|(at, (_, registration))| {
+        let owned: Vec<_> = all.iter().filter(|(id, _)| owner[id] == at).cloned().collect();
+        let mut groups: Vec<_> = registration.iter().filter(|(id, _)| id.is_none())
+            .map(|(_, reason)| vec![reason.clone()]).collect();
+        groups.extend(record_reasons(&owned, &observation_of)?);
+        Ok(distinct_reasons(&groups).join("; "))
+    }).collect()
 }

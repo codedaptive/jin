@@ -187,4 +187,14 @@ fn close() {
         assert_eq!(report.findings, expected, "{row}");
         assert_eq!((report.exit, report.stop_kind, report.stop_line.as_deref()), (initial, Some(kind), Some(stop_line)), "{row}");
     }
+    for (row, signal, stop_kind) in [
+        ("a signal met after core's told snapshot", STOPPED, None),
+        ("a told stop with no signal", RUNNING, Some(StopKind::Told)),
+    ] {
+        let mut report = Report { told: false, stop_kind, ..Report::default() };
+        assert_eq!(cjin_report::finish::exit_code(&report), 0, "{row}");
+        Bound::new(None, Instant::now()).with_stop(signal).close(&args, 1, 1, 0, &mut report);
+        assert_eq!(report.exit, 5, "{row}");
+        assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more."), "{row}");
+    }
 }

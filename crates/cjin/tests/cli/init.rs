@@ -312,7 +312,6 @@ fn init_ends_as_a_named_fault_when_a_cargo_root_holds_no_package() {
     assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
 }
 
-#[cfg(unix)]
 #[test]
 fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
     let dir = tempfile::tempdir().unwrap();

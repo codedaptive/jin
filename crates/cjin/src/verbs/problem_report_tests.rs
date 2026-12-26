@@ -347,6 +347,8 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
     let stopped = "py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after 20.0 s";
     let stopped_found = "finding: py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after 20.0 s";
     let bound = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
+    let told3 = "Jin was told to stop; it ended 3 runs and launched nothing more.";
+    let malformed = "Jin was told to stop; it ended early.";
     let mut failures = Vec::new();
     for (row, findings, stop_line, error, expected) in [
         ("core's line", vec![], Some(core), &error, vec![core, refused, internal_said]),
@@ -358,6 +360,8 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
         ("findings and core told", vec![stopped, bound], Some(core), &error, vec![stopped_found, bound, core, refused, internal_said]),
         ("cli told among findings", vec![stopped, unkept, bound], None, &error, vec![stopped_found, unkept, bound, refused, internal_said]),
         ("bound line before an ordinary finding", vec![bound, stopped], None, &error, vec![bound, stopped_found, refused, internal_said]),
+        ("cli's line at another count", vec![told3], Some(core), &error, vec![core, refused, internal_said]),
+        ("a malformed told head is core's ending", vec![malformed, unkept], None, &error, vec![malformed, refused, internal_said]),
     ] {
         let report = Report {
             findings: findings.into_iter().map(str::to_owned).collect(), stop_line: stop_line.map(str::to_owned),
