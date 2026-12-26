@@ -5,6 +5,7 @@ mod command;
 mod counts;
 mod execute;
 mod file_identity;
+mod interpreters;
 mod into_error;
 mod missing_file;
 mod missing_test;
