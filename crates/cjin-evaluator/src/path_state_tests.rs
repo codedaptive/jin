@@ -17,6 +17,8 @@ fn file_state_is_unreadable_for_a_socket_and_the_hash_for_a_regular_file() {
     let executable = folder.path().join("executable");
     std::fs::write(&executable, "x").unwrap();
     std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::create_dir(folder.path().join("folder")).unwrap();
+    let is_directory: fn(&str) -> bool = |state| state == "d";
     let is_unreadable: fn(&str) -> bool = |state| state.starts_with(cjin_rows::UNREADABLE);
     let is_hash: fn(&str) -> bool = |state| state == "h";
     let is_executable_hash: fn(&str) -> bool = |state| state == "c1b0730e0133447badcfd47fd144e254807b06e1+x";
@@ -25,9 +27,10 @@ fn file_state_is_unreadable_for_a_socket_and_the_hash_for_a_regular_file() {
         ("socket", stub_hash, is_unreadable),
         ("file", stub, is_hash),
         ("executable", cjin_rows::blob_id, is_executable_hash),
+        ("folder", stub, is_directory),
     ] {
         let path = folder.path().join(name);
-        let state = file_state(&path, &std::fs::metadata(&path).unwrap(), hash);
+        let state = file_state(&path, hash);
         assert!(expected(&state), "{name}: {state}");
     }
 }
