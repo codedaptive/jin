@@ -1,8 +1,12 @@
+mod read_checks;
+
 use super::compilation::Compilation;
 use cjin_runner::resolved;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+pub(super) use read_checks::ReadChecks;
 
 pub(super) struct BuildFiles {
     target: PathBuf,
@@ -77,8 +81,7 @@ impl BuildFiles {
     }
 
     pub(super) fn classify(&self, index: usize, unit: &Compilation, kinds: &mut BTreeMap<PathBuf, &'static str>,
-        dependencies: &mut BTreeSet<usize>, declared: &dyn Fn(&Path) -> bool, absent: &dyn Fn(&Path) -> bool,
-        unreadable: &mut dyn FnMut(&Path, &str) -> bool) -> BTreeSet<String> {
+        dependencies: &mut BTreeSet<usize>, checks: ReadChecks<'_>) -> BTreeSet<String> {
         let mut own = BTreeSet::new();
         let mut stems = BTreeSet::new();
         let deps = self.target.join("debug/deps");
@@ -94,7 +97,7 @@ impl BuildFiles {
         let mut unknown = BTreeSet::new();
         kinds.retain(|path, kind| {
             let file = resolved(path);
-            if declared(path) || declared(&file) {
+            if (checks.declared)(path) || (checks.declared)(&file) {
                 return true;
             }
             if !file.starts_with(&self.target) {
@@ -114,9 +117,9 @@ impl BuildFiles {
                 self.generated_by(&file, kind)
             };
             match owners {
-                _ if absent(&file) => {}
+                _ if (checks.absent)(&file) => {}
                 Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
-                Err(read) => if !unreadable(&file, kind) { unknown.insert(read); },
+                Err(read) if !(checks.unreadable)(&file, kind) => { unknown.insert(read); }
                 _ => {}
             }
             false

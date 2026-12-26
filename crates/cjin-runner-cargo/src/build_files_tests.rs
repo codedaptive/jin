@@ -21,7 +21,7 @@ fn classify_own_package_build_outputs() {
     for (kind, expected) in [(WT, BTreeSet::from([0])), (STAT, BTreeSet::new())] {
         let mut kinds = BTreeMap::from([(build.join("a-x/out/f"), kind)]);
         let mut edges = BTreeSet::new();
-        assert_eq!(files.classify(1, &units[1], &mut kinds, &mut edges, &|_| false, &|_| false, &mut |_, _| false), BTreeSet::new(), "{kind}");
+        assert_eq!(files.classify(1, &units[1], &mut kinds, &mut edges, ReadChecks { declared: &|_| false, absent: &|_| false, unreadable: &mut |_, _| false }), BTreeSet::new(), "{kind}");
         assert!(kinds.is_empty(), "{kind}");
         assert_eq!(edges, expected, "{kind}");
     }
@@ -46,7 +46,7 @@ fn classify_cross_package_build_outputs() {
     let ambiguous = BuildFiles::new(&meta, &output, &units).unwrap();
     let mut reads = BTreeMap::from([(build.join("a-x/out/f"), WT)]);
     let mut edges = [BTreeSet::new(), BTreeSet::new(), BTreeSet::new()];
-    assert_eq!(ambiguous.classify(1, &units[1], &mut reads, &mut edges[1], &|_| false, &|_| false, &mut |_, _| false), BTreeSet::new());
+    assert_eq!(ambiguous.classify(1, &units[1], &mut reads, &mut edges[1], ReadChecks { declared: &|_| false, absent: &|_| false, unreadable: &mut |_, _| false }), BTreeSet::new());
     assert_eq!(edges[1], BTreeSet::from([0, 2]));
     let rows = [vec![Row::new(WT, "a-h-input", "h")], vec![], vec![Row::new(WT, "a-j-input", "j")]];
     let inputs = combined(1, &edges, &rows);
@@ -73,8 +73,11 @@ fn classify_cross_package_build_outputs() {
         let mut kinds = BTreeMap::from([(path.clone(), kind)]);
         let mut edges = [BTreeSet::new(), BTreeSet::new()];
         let mut asked = Vec::new();
-        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], &|_| false, &|p| absent && p == path,
-            &mut |p, k| { asked.push((p.to_owned(), k.to_owned())); denied && p == path });
+        let result = files.classify(1, &units[1], &mut kinds, &mut edges[1], ReadChecks {
+            declared: &|_| false,
+            absent: &|p| absent && p == path,
+            unreadable: &mut |p, k| { asked.push((p.to_owned(), k.to_owned())); denied && p == path },
+        });
         assert!(!denied || asked.contains(&(path.clone(), "wt".to_owned())), "{label}");
         assert!(kinds.is_empty(), "{label}");
         assert_eq!(result, gap.into_iter().map(String::from).collect(), "{label}");
@@ -101,7 +104,7 @@ fn classify_cross_package_build_outputs() {
         };
         let mut kinds = BTreeMap::from([(debug.join(info), WT), (debug.join(read), WT)]);
         let mut edges = BTreeSet::new();
-        let result = files.classify(0, &unit, &mut kinds, &mut edges, &|_| false, &|_| false, &mut |_, _| false);
+        let result = files.classify(0, &unit, &mut kinds, &mut edges, ReadChecks { declared: &|_| false, absent: &|_| false, unreadable: &mut |_, _| false });
         assert_eq!(result, gap.into_iter().map(String::from).collect(), "{read}");
         assert!(edges.is_empty() && kinds.is_empty(), "{read}");
     }
