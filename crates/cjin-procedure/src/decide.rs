@@ -25,7 +25,7 @@ impl Run<'_> {
                 unheld = crate::unheld_files::unheld_files(&self.scope, id, level);
             }
             let left = crate::left_by::left_by(receipt, &now);
-            match broken(world, &receipt)? {
+            match broken(world, receipt)? {
                 None if !unrun.is_empty() => {
                     report.findings.push(format!(
                         "{id} {level}: receipt {} does not answer for {} ignored tests without a stored pass; they are picked.",

@@ -19,9 +19,7 @@ pub(crate) fn later_placement_error(
     };
     report.add_late_fault(LateFault { fault, met });
     if let Some(cause) = cause {
-        if !report.findings.contains(&cause) {
-            report.findings.push(cause.clone());
-        }
+        report.add_finding(cause.clone());
         causes.push(cause);
     }
     None
