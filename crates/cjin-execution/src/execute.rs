@@ -13,7 +13,7 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, tool_run, cases, ids, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
+    let Command { program, tool_run, cases, ids, file: _file, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
     rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
