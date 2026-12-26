@@ -34,16 +34,31 @@ fn head_without_a_commit_is_none() {
     let dir = tempfile::tempdir().unwrap();
     let empty = dir.path().join("empty");
     let plain = dir.path().join("plain");
+    let missing = dir.path().join("missing");
     std::fs::create_dir(&empty).unwrap();
     std::fs::create_dir(&plain).unwrap();
+    std::fs::create_dir(&missing).unwrap();
     git(&empty, &["init", "-q"]);
+    git(&missing, &["init", "-q", "-b", "main", "--ref-format=files"]);
+    git(&missing, &["commit", "--allow-empty", "-qm", "first"]);
+    std::fs::write(missing.join(".git/refs/heads/main"), "0123456789abcdef0123456789abcdef01234567\n").unwrap();
     let fake = repo_fake::Fake(Files::default(), FileStates::default(), Default::default());
     for (name, repo, folder) in [
         ("Git empty", &Git as &dyn Repository, empty.as_path()),
+        ("Git missing commit", &Git as &dyn Repository, missing.as_path()),
         ("Fake empty", &fake as &dyn Repository, empty.as_path()),
-        ("Git plain", &Git as &dyn Repository, plain.as_path()),
         ("Fake plain", &fake as &dyn Repository, plain.as_path()),
     ] {
         assert_eq!(repo.head(folder).unwrap(), None, "{name}");
+    }
+}
+
+#[test]
+fn head_read_that_git_fails_is_an_error_naming_git() {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, repo, folder) in [("Git plain", &Git as &dyn Repository, dir.path())] {
+        let error = repo.head(folder).expect_err(name);
+        assert!(error.contains("git"), "{name}: {error}");
+        assert!(!cjin_runner::ended_by_stop(&error), "{name}: {error}");
     }
 }
