@@ -273,6 +273,31 @@ fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
 
 #[cfg(unix)]
 #[test]
+fn init_stops_with_exit_1_and_writes_nothing_when_a_cargo_roots_metadata_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "bad/Cargo.toml", "[workspace\n");
+    write(top, "good/Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n");
+    write(top, "good/Cargo.lock", "version = 3\n\n[[package]]\nname = 'sample'\nversion = '0.1.0'\n");
+    write(top, "good/src/lib.rs", "pub fn value() -> u8 { 1 }\n");
+    write(top, "jin.toml", "levels=['zut','zit']\n[[runner]]\nname='rust'\nkind='cargo'\nroots=['bad','good']\n[[zone]]\nname='packages'\npaths=['bad','good']\n");
+    write(top, ".gitignore", ".ccting/\ntarget/\n");
+    commit_all(top);
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let before = file_bytes(top, &[".git", ".ccting"]);
+    let out = init_command(top, &ting).env("CARGO", env!("CARGO")).env("CARGO_NET_OFFLINE", "true").output().unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("bad/Cargo.toml:1"), "{text}");
+    assert!(!text.contains("tool fault:"), "{text}");
+    assert!(!text.contains("listing-incomplete"), "{text}");
+    assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "{text}");
+}
+
+#[cfg(unix)]
+#[test]
 fn init_stops_with_exit_1_when_cargo_refuses_an_unlisted_workspace_member() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
