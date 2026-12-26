@@ -52,8 +52,8 @@ if (Test-Path -LiteralPath "$dir\grandchildpid") { Write-Output '{"pending":0,"f
 Write-Output '{"pending":1,"fresh":false}'
 exit 3
 "#).unwrap();
-    let ting = CliTing::new(&script, top).with_catch_up(Duration::from_secs(20));
-    ting.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &std::collections::BTreeSet::new()).unwrap();
+    let ting = CliTing::new(&script, top);
+    ting.check_fresh(std::time::Instant::now() + Duration::from_secs(10), &std::collections::BTreeSet::new()).unwrap();
     let sync = pid(top, "syncpid");
     let grandchild = pid(top, "grandchildpid");
     assert!(alive(sync), "sync {sync} was not alive before the stop");

@@ -48,8 +48,8 @@ fn a_stop_ends_a_running_background_sync_and_counts_it_once() {
     )).unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-    let ting = CliTing::new(&script, top).with_catch_up(Duration::from_secs(20));
-    ting.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &std::collections::BTreeSet::new()).unwrap();
+    let ting = CliTing::new(&script, top);
+    ting.check_fresh(std::time::Instant::now() + Duration::from_secs(10), &std::collections::BTreeSet::new()).unwrap();
     let sync_pid = pid(top, "syncpid");
     let grandchild_pid = pid(top, "grandchildpid");
     assert!(alive(&sync_pid), "sync {sync_pid} was not alive before the stop");

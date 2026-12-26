@@ -1,5 +1,5 @@
-use crate::{catch_up_error::CatchUpError, checkpoint::checkpoint, CliTing};
-use cjin_ting::{all_left_out, NotYetWhy, TingError};
+use crate::{catch_up_error::CatchUpError, checkpoint::checkpoint, no_answer::no_answer, CliTing};
+use cjin_ting::all_left_out;
 use std::collections::BTreeSet;
 use std::process::Child;
 use std::time::{Duration, Instant};
@@ -23,7 +23,7 @@ impl CliTing {
             let state = match checkpoint(self, cap, lasts) {
                 Ok(Some((state, names))) if !names.as_ref().is_some_and(|names| all_left_out(names, 0, left_out)) => state,
                 Ok(_) => return Ok(()),
-                Err(silent @ TingError::NotYet { why: NotYetWhy::Silent(_), .. }) => {
+                Err(silent) if no_answer(&silent) => {
                     return Err(last.unwrap_or(CatchUpError::Unchanged(silent)));
                 }
                 Err(error) => return Err(CatchUpError::Unchanged(error)),

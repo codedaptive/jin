@@ -94,7 +94,7 @@ fn file_states_are_the_index_with_worktree_edits_and_a_left_out_file_is_its_inde
     let top = dir.path();
     states_fixture(top);
     check_states(&Git, top);
-    check_states(&repo_fake::Fake(Files::default(), expected(), committed()), top);
+    check_states(&repo_fake::Fake(Files::default(), expected(), committed().into()), top);
 }
 
 /// What `file_states_at` answers for the commit `states_fixture` makes.
@@ -128,7 +128,7 @@ fn a_revisions_file_states_are_written_as_the_worktrees_are() {
     let top = dir.path();
     states_fixture(top);
     check_revision(&Git, top);
-    check_revision(&repo_fake::Fake(Files::default(), expected(), committed()), top);
+    check_revision(&repo_fake::Fake(Files::default(), expected(), committed().into()), top);
 }
 
 #[cfg(unix)]

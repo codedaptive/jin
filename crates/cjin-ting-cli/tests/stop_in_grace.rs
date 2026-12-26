@@ -3,25 +3,23 @@
 mod common;
 use cjin_ting::Ting;
 use cjin_ting_cli::CliTing;
-use common::{alive, script, stop_once_written, Holder};
+use common::{script, stop_once_reaped, Holder};
 
 #[test]
-fn a_ting_answer_read_after_the_stop_is_not_used() {
+fn a_ting_answer_seen_before_the_stop_is_kept() {
     let dir = tempfile::tempdir().unwrap();
-    let pid_file = dir.path().join("pid");
+    let script_pid = dir.path().join("script-pid");
+    let holder_pid = dir.path().join("holder-pid");
     let body = format!(
-        "exec 3<&0\nsleep 60 <&3 3<&- &\necho $! > '{}'\necho '{{\"affectedTests\":[],\"completeness\":{{\"complete\":true,\"reasons\":[]}}}}'",
-        pid_file.display()
+        "cat > /dev/null\nsleep 60 &\necho $! > '{}'\necho $$ > '{}.tmp'\nmv '{}.tmp' '{}'\necho '{{\"affectedTests\":[],\"completeness\":{{\"complete\":true,\"reasons\":[]}}}}'\nexit 0",
+        holder_pid.display(), script_pid.display(), script_pid.display(), script_pid.display()
     );
     let program = script(dir.path(), &body);
-    let stopper = stop_once_written(pid_file);
-    let files: Vec<String> = (0..5000).map(|n| format!("src/{n:040x}.rs")).collect();
-    let ting = CliTing::new(program, dir.path());
-    let answer = ting.reach(&files);
+    let stopper = stop_once_reaped(script_pid, holder_pid);
+    let answer = CliTing::new(program, dir.path()).reach(&["a.rs".to_string()]);
+    let stopped_before_return = cjin_runner::stop_requested();
     let pid = stopper.join().unwrap();
-    let holder = Holder(pid.clone());
-    let error = answer.expect_err("a stopped call must discard its answer");
-    assert!(error.to_string().contains("because Jin was told to stop"), "{error}");
-    drop(holder);
-    assert!(!alive(&pid), "the holder outlived the test");
+    let _holder = Holder(pid);
+    assert!(stopped_before_return, "the stop was raised after the call returned");
+    assert_eq!(answer.map(|reach| reach.complete), Ok(true));
 }

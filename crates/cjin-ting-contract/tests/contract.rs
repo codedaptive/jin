@@ -6,7 +6,7 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use ting_fake::{Fake, Unready, WithStale};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(unix)]
 fn script(top: &Path, body: &str) -> CliTing {
@@ -214,7 +214,7 @@ if ($args[0] -eq 'checkpoint') { [IO.File]::WriteAllText("$top\checkpoint-asked"
 if ($args[0] -eq 'sync') { [IO.File]::WriteAllText("$top\synced", '') }
 exit 9
 "#;
-    let cli = script(dir.path(), body).with_catch_up(Duration::from_secs(30));
+    let cli = script(dir.path(), body);
     let answer = cli.check_fresh(Instant::now() - Duration::from_secs(1), &std::collections::BTreeSet::new());
     assert_eq!(answer, Err(TingError::Other("stale: not asked: the call's deadline had passed".into())));
     assert!(!dir.path().join("checkpoint-asked").exists());
@@ -447,6 +447,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
         #[cfg(unix)]
         let body = r#"
  top=${0%/*}
+ perl -MTime::HiRes=time -e 'printf "%d\n", time*1000' >> "$top/ask-stamps"
  case "$1" in
    sync) echo sync >> "$top/sync-calls"; touch "$top/synced" ;;
    index) echo index >> "$top/index-calls"; touch "$top/indexed" ;;
@@ -463,6 +464,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
 "#;
         #[cfg(windows)]
         let body = r#"
+ [IO.File]::AppendAllText("$top\ask-stamps", [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds().ToString() + "`n")
  switch ($args[0]) {
    'sync' { [IO.File]::AppendAllText("$top\sync-calls", "sync`n"); [IO.File]::WriteAllText("$top\synced", ''); exit 0 }
    'index' { [IO.File]::AppendAllText("$top\index-calls", "index`n"); [IO.File]::WriteAllText("$top\indexed", ''); exit 0 }
@@ -478,7 +480,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
    default { exit 9 }
  }
 "#;
-        let cli = script(dir.path(), body).with_catch_up(Duration::from_secs(5)).with_question_bound(Duration::from_secs(3));
+        let cli = script(dir.path(), body).with_question_bound(Duration::from_secs(3));
         let fake = Fake::default();
         let with_stale = WithStale { fake: Fake::default(), stale: vec!["src/a.rs".into()] };
         for (implementation, ting, is_cli) in [
@@ -488,10 +490,12 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
         ] {
             if index_first {
                 let expected = if is_cli { Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())) } else { Ok(()) };
-                assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(3), &std::collections::BTreeSet::new()), expected, "{name}, {implementation}");
+                assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(1), &std::collections::BTreeSet::new()), expected, "{name}, {implementation}");
             }
+            let wait = Duration::from_secs(if index_first || persistent { 3 } else { 10 });
             let began = Instant::now();
-            let answer = ting.check_fresh(began + Duration::from_secs(if index_first { 3 } else { 10 }), &std::collections::BTreeSet::new());
+            let bound = (SystemTime::now().duration_since(UNIX_EPOCH).unwrap() + wait).as_millis();
+            let answer = ting.check_fresh(began + wait, &std::collections::BTreeSet::new());
             if is_cli && index_first {
                 match answer {
                     Err(TingError::Other(text)) => {
@@ -504,15 +508,17 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
                 }
             } else if is_cli && persistent {
                 assert_eq!(answer, Err(TingError::NotReady(NotReady::Stale("reindex recommended".into()))), "{name}, {implementation}");
-                assert!(began.elapsed() >= Duration::from_secs(10) - Duration::from_millis(250), "{name}, {implementation}");
-                assert!(began.elapsed() < Duration::from_secs(13), "{name}, {implementation}");
+                assert!(began.elapsed() >= wait - Duration::from_millis(250), "{name}, {implementation}");
+                let stamps = fs::read_to_string(dir.path().join("ask-stamps")).unwrap();
+                assert!(!stamps.is_empty(), "{name}, {implementation}");
+                assert!(stamps.lines().all(|stamp| stamp.parse::<u128>().unwrap() < bound + cjin_ting_cli::PAUSE.as_millis()), "{name}, {implementation}: {stamps:?} after {bound}");
             } else {
                 assert_eq!(answer, Ok(()), "{name}, {implementation}");
             }
             if is_cli { assert!(dir.path().join("index-calls").exists(), "{name}, {implementation}"); }
             if !index_first {
                 let expected = if is_cli && persistent { Err(NotReady::Stale("reindex recommended".into())) } else { Ok(()) };
-                assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(3), &std::collections::BTreeSet::new()), expected, "{name}, {implementation}");
+                assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(1), &std::collections::BTreeSet::new()), expected, "{name}, {implementation}");
             }
         }
         if index_first {

@@ -65,7 +65,6 @@ impl CliTing {
         if held {
             cjin_runner::held_open_by(&self.program.to_string_lossy(), &holders);
         }
-        crate::refuse_after_stop::refuse_after_stop(args)?;
         let stderr = String::from_utf8_lossy(&stderr).into_owned();
         if !status.success() {
             return Ok((status, String::from_utf8_lossy(&stdout).into_owned(), stderr));

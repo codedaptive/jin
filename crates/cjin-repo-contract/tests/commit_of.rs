@@ -56,6 +56,15 @@ fn commit_of_answers_a_commit_no_commit_a_fault_or_the_stop() {
         }
         answer => panic!("Git: plain folder: {answer:?}"),
     }
+    const FAULT: &str = "git rev-parse --verify --quiet --end-of-options HEAD^{commit}: fatal: not a git repository (or any of the parent directories): .git";
+    let failed = repo_fake::Fake::failed_read(FAULT.to_owned());
+    let failed_ancestors = repo_fake::Ancestors(repo_fake::Fake::failed_read(FAULT.to_owned()), BTreeSet::new());
+    for (name, repo) in [
+        ("Fake failed read", &failed as &dyn Repository),
+        ("Ancestors failed read", &failed_ancestors as &dyn Repository),
+    ] {
+        assert_eq!(repo.commit_of(&top, "HEAD"), CommitAnswer::Fault(FAULT.to_owned()), "{name}");
+    }
     request_stop();
     for (name, repo) in repos {
         match repo.commit_of(&top, "HEAD") {

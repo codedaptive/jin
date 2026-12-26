@@ -51,7 +51,7 @@ case "$1" in
     wait ;;
   *) exit 9 ;;
 esac
-"#).with_catch_up(Duration::from_secs(40)).with_question_bound(Duration::from_secs(30));
+"#).with_question_bound(Duration::from_secs(30));
     let at = top.to_path_buf();
     let stopper = std::thread::spawn(move || {
         assert!(wait_for_file(&at.join("asking")), "index and tests call did not become stoppable");

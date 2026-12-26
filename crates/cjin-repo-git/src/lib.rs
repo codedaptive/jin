@@ -1,4 +1,5 @@
 mod blobs;
+mod commit_answer;
 mod commit_of;
 mod file_states;
 mod file_states_error;
@@ -43,7 +44,6 @@ const READ_OPTIONS: [&str; 4] = ["-c", "diff.autoRefreshIndex=false", "--no-opti
 use cjin_repo::{CommitAnswer, FileStates, Files, Repo, Repository};
 use cjin_repo::LiveSet;
 mod head;
-mod head_line;
 mod is_ancestor;
 mod live_folders;
 mod live_set;

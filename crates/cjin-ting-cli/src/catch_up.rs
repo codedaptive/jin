@@ -7,8 +7,7 @@ pub const CATCH_UP: Duration = Duration::from_secs(30);
 impl CliTing {
     pub(crate) fn catch_up(&self, until: Option<Instant>, left_out: &BTreeSet<String>, reindex: bool) -> Result<(), CatchUpError> {
         let began = Instant::now();
-        let start = *self.window.get_or_init(|| began);
-        let window = until.into_iter().fold(start + self.catch_up, Instant::min);
+        let window = until.unwrap_or(began + self.question_bound);
         let end = self.within(window);
         let lasts = round_up_secs(end.saturating_duration_since(began));
         if reindex {

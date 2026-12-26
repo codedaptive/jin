@@ -1,4 +1,4 @@
-use crate::{catch_up_error::CatchUpError, index_once::index_once, pause_before_ask::pause_before_ask, reindex::REINDEX_RECOMMENDED, round_up_secs::round_up_secs, CliTing};
+use crate::{catch_up_error::CatchUpError, index_once::index_once, no_answer_state::no_answer_state, pause_before_ask::pause_before_ask, reindex::REINDEX_RECOMMENDED, round_up_secs::round_up_secs, CliTing};
 use cjin_ting::{NotReady, TingError};
 use std::collections::BTreeSet;
 use std::process::Child;
@@ -27,7 +27,7 @@ impl CliTing {
                     behind = true;
                     unchanged(stale)
                 }
-                Err(silent @ NotReady::Silent(_)) => return Err(last.unwrap_or_else(|| unchanged(silent))),
+                Err(silent) if no_answer_state(&silent) => return Err(last.unwrap_or_else(|| unchanged(silent))),
                 Err(state) if self.asks_again(&state, gap, until) => unchanged(state),
                 Err(state) => return Err(unchanged(state)),
             };
