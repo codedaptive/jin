@@ -21,7 +21,7 @@ fn first_stop_gives_the_untraced_family_term_and_grace() {
         }
         cjin_runner::request_stop();
     });
-    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(60), None).unwrap();
+    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(60), None, &command).unwrap();
     stopper.join().unwrap();
     assert_eq!(waited, cjin_runner::Waited::Told);
     for path in paths {

@@ -7,6 +7,6 @@ impl Swift<'_> {
             swift,
             &["test", "list", "--skip-build", "--scratch-path", &scratch.to_string_lossy(), "--cache-path", &self.package_cache()],
             &self.ctx.evaluator.top().join(root), &[],
-        ), "listing-timeout")
+        ), "listing-timeout", &self.bound_faults, root)
     }
 }

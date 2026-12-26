@@ -59,6 +59,11 @@ impl Cargo<'_> {
         if trace.over_limit {
             return Err(cjin_runner::stopped_text("the Cargo build", limit, bounded, reason));
         }
+        if let Some(start) = trace.fault.as_ref().filter(|start| cjin_runner::deadline().is_some_and(|end| start.met >= end)) {
+            self.bound_faults.record(&super::fault_key::fault_key(workspace),
+                cjin_runner::MetFault::new("cargo", "cargo build", &start.cause, &start.reason, start.met));
+            return Err(cjin_runner::cut_text("the Cargo build"));
+        }
         if trace.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(cjin_runner::cut_text("the Cargo build"));
         }

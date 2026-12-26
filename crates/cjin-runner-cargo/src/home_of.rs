@@ -13,7 +13,7 @@ impl Cargo<'_> {
             let meta = match self.workspace_meta(root) {
                 Ok(meta) => meta,
                 Err(error) => {
-                    first_error.get_or_insert(error);
+                    first_error.get_or_insert((error, root));
                     continue;
                 }
             };
@@ -21,6 +21,8 @@ impl Cargo<'_> {
                 return Ok(Home::Built { root: root.into(), workspace: self.workspace_of(root)?, id });
             }
         }
-        first_error.map_or(Ok(Home::Unknown), Err)
+        let Some((error, root)) = first_error else { return Ok(Home::Unknown) };
+        self.carry_meta_fault(root, owner);
+        Err(error)
     }
 }

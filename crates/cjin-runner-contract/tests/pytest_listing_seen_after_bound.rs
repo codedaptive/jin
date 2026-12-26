@@ -5,7 +5,7 @@ mod fixture;
 use cjin_execution::Execution;
 use cjin_runner::{ListingError, Runner};
 use cjin_runner_pytest::Pytest;
-use cjin_tracer::{Traced, Tracer};
+use cjin_tracer::{StartFault, Traced, Tracer};
 use std::{ffi::OsStr, path::Path, sync::Mutex, time::{Duration, Instant}};
 
 struct Sleeping {
@@ -19,7 +19,13 @@ impl Tracer for Sleeping {
         _: Option<&Path>) -> Traced {
         std::thread::sleep(self.wake.saturating_duration_since(Instant::now()));
         let mut reply = self.reply.lock().unwrap().take().expect("unexpected command");
-        reply.seen = Some(self.seen.unwrap_or_else(Instant::now));
+        if reply.not_installed {
+            reply.fault = Some(StartFault {
+                reason: "tool-missing".into(), cause: "not installed".into(), met: Instant::now(),
+            });
+        } else {
+            reply.seen = Some(self.seen.unwrap_or_else(Instant::now));
+        }
         reply
     }
 }
@@ -29,26 +35,44 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
     fixture::fixture("pytest", &[], |ctx| {
         let bound = Instant::now() + Duration::from_secs(3);
         cjin_runner::bound_invocation(bound);
+        let at_bound = "Listing sample was stopped at the bound --within gave this invocation. Give a larger --within, or none.";
+        let missing = || Traced { not_installed: true, code: None, why: "python3 is not installed".into(), ..Default::default() };
+        let after = bound + Duration::from_millis(100);
         std::thread::scope(|scope| {
             let cases = [
-                ("failure seen before", 1, Instant::now(), None, "Listing sample failed (exit 1)"),
-                ("complete answer seen after", 5, bound + Duration::from_millis(100), None,
-                    "Listing sample was stopped at the bound --within gave this invocation. Give a larger --within, or none."),
-                ("exit seen before, returned after", 1, bound + Duration::from_millis(100),
-                    Some(bound - Duration::from_millis(100)), "Listing sample failed (exit 1)"),
+                ("failure seen before", Traced { code: Some(1), ..Default::default() }, Instant::now(), None,
+                    "Listing sample failed (exit 1)", false, None),
+                ("missing python seen before", missing(), Instant::now(), None, "tool fault: tool-missing", true, None),
+                ("complete answer seen after", Traced { code: Some(5), ..Default::default() }, after, None, at_bound, false, None),
+                ("exit seen before, returned after", Traced { code: Some(1), ..Default::default() }, after,
+                    Some(bound - Duration::from_millis(100)), "Listing sample failed (exit 1)", false, None),
+                ("missing python seen after", missing(), after, None, at_bound, false, Some("tool-missing")),
             ];
-            let handles: Vec<_> = cases.into_iter().map(|(name, code, wake, seen, expected)| scope.spawn(move || {
-                let tracer = Sleeping {
-                    wake, seen,
-                    reply: Mutex::new(Some(Traced { code: Some(code), ..Default::default() })),
-                };
+            let handles: Vec<_> = cases.into_iter().map(|(name, reply, wake, seen, expected, fatal, reason)| scope.spawn(move || {
+                let tracer = Sleeping { wake, seen, reply: Mutex::new(Some(reply)) };
                 let error = Pytest::new(Execution { tracer: &tracer, ..ctx })
                     .list(&ctx.config.runners[0], "sample").err().expect(name);
+                let returned = Instant::now();
                 assert!(tracer.reply.lock().unwrap().is_none(), "{name}: listing never ran");
-                let message = match error {
-                    ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
-                };
-                assert_eq!(message, expected, "{name}");
+                match error {
+                    ListingError::Fatal(message) if fatal => {
+                        assert!(message.starts_with("4:"), "{name}: {message}");
+                        assert!(message.contains(expected), "{name}: {message}");
+                    }
+                    ListingError::Pending { message, fault, .. } if !fatal => {
+                        assert_eq!(message, expected, "{name}");
+                        if wake > bound && seen.is_none() {
+                            assert!(cjin_runner::at_bound(&message), "{name}: {message}");
+                            assert!(!message.contains("tool fault"), "{name}: {message}");
+                        }
+                        assert_eq!(fault.as_ref().map(|f| f.fault.reason.as_str()), reason, "{name}");
+                        if let Some(fault) = fault {
+                            assert!((bound..=returned).contains(&fault.met), "{name}: {:?}", fault.met);
+                        }
+                    }
+                    ListingError::Fatal(message) if !fatal && reason.is_none() => assert_eq!(message, expected, "{name}"),
+                    other => panic!("{name}: {other:?}"),
+                }
             })).collect();
             for handle in handles { handle.join().unwrap(); }
         });

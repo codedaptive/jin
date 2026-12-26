@@ -43,7 +43,7 @@ mod pytest_bridge;
 pub use pytest::Pytest;
 pub use pytest_bridge::Pytest;
 use cjin_rows::{session, DECL};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, TestRun, Uncollected};
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
@@ -63,7 +63,7 @@ impl Runner for Pytest<'_> {
         let message = uncollected.into_iter().map(|file| {
             format!("Listing {root}: pytest could not collect {}:\n{}", file.path, file.output)
         }).collect::<Vec<_>>().join("\n");
-        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
+        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests, fault: None })
     }
 
     fn list_collected(
@@ -92,11 +92,16 @@ impl Runner for Pytest<'_> {
         if run.over_limit && bounded {
             return Err(cjin_runner::stopped_text(&format!("Listing {root}"), limit, true, "listing-timeout").into());
         }
+        let command = format!("{python} --collect-only {target}");
+        if let Some(start) = run.fault.as_ref().filter(|start| cjin_runner::deadline().is_some_and(|end| start.met >= end)) {
+            let message = cjin_runner::cut_text(&format!("Listing {root}"));
+            let fault = Some(MetFault::new(&python, &command, &start.cause, &start.reason, start.met));
+            return Err(ListingError::Pending { message, tracer_fault: false, tests: Vec::new(), fault });
+        }
         if !run.over_limit && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(cjin_runner::cut_text(&format!("Listing {root}")).into());
         }
         if run.not_installed {
-            let command = format!("{python} --collect-only {target}");
             return Err(ListingError::Fatal(cjin_runner::tool_fault_lines(&python, &command, "not installed", "tool-missing")));
         }
         let (nodes, reports) = match collection(&run.output, run.code) {
@@ -104,7 +109,7 @@ impl Runner for Pytest<'_> {
             Err(error) => (nodes::nodes(&run.output), Err(error)),
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone() };
+        let pending = |message| ListingError::Pending { message, tracer_fault: false, tests: tests.clone(), fault: None };
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);

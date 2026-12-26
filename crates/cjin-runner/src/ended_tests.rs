@@ -22,7 +22,7 @@ fn output_reports_exit_or_stop() {
             limit: Duration::from_secs(5),
             bounded,
             cut,
-            held: false, stop: stopped.then_some(crate::StopKind::Ended),
+            held: false, stop: stopped.then_some(crate::StopKind::Ended), fault: None,
         };
         let result = ended.output("x", "build-timeout");
         match expected {
@@ -60,8 +60,28 @@ fn output_distinguishes_a_refusal_from_a_stopped_wait() {
         Duration::from_secs(5),
         false,
         false,
+        None,
     ).output("x", "build-timeout");
     assert_eq!(stopped, Err(crate::told_to_stop("x")));
 
     assert_eq!(crate::Ended::too_late(Duration::ZERO, true, false).unwrap().stop, None);
+}
+
+#[test]
+fn from_drained_keeps_the_fault_it_is_given() {
+    use std::time::{Duration, Instant};
+
+    let met = crate::MetFault::new("x", "x -V", "boom", "tool-failed", Instant::now());
+    for (name, fault) in [("a fault", Some(met)), ("no fault", None)] {
+        let ended = crate::Ended::from_drained(
+            "x",
+            crate::WaitEnd::Deadline,
+            crate::Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] },
+            Duration::from_secs(5),
+            true,
+            true,
+            fault.clone(),
+        );
+        assert_eq!(ended.fault, fault, "{name}");
+    }
 }

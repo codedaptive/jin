@@ -24,6 +24,7 @@ fn listing_output_tags_a_failure_and_leaves_a_stop_untagged() {
             cut: false,
             held: false,
             stop: stopped.then_some(crate::StopKind::Ended),
+            fault: None,
         };
         let result = ended.listing_output("x", "build-timeout");
         match expected {

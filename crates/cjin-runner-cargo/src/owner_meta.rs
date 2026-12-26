@@ -6,10 +6,11 @@ impl Cargo<'_> {
         if self.store.read_only {
             return Ok(None);
         }
-        match self.home_of(owner)? {
-            Home::Root => self.workspace_meta(owner).map(Some),
-            Home::Built { root, .. } => self.workspace_meta(&root).map(Some),
-            Home::Unknown => Ok(None),
-        }
+        let root = match self.home_of(owner)? {
+            Home::Root => owner.to_owned(),
+            Home::Built { root, .. } => root,
+            Home::Unknown => return Ok(None),
+        };
+        self.workspace_meta(&root).inspect_err(|_| self.carry_meta_fault(&root, owner)).map(Some)
     }
 }

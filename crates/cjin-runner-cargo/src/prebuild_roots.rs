@@ -1,4 +1,4 @@
-use super::{home::Home, Cargo};
+use super::{fault_key::fault_key, home::Home, Cargo};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
@@ -35,6 +35,7 @@ impl Cargo<'_> {
         }
         for (workspace, wanted) in packages {
             if let Err(error) = self.build_workspace(&workspace, &wanted, reason) {
+                self.bound_faults.move_to(&fault_key(&workspace), &wanted);
                 let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
                 for root in wanted {
                     builds.insert(root, Err(error.clone()));
@@ -43,6 +44,8 @@ impl Cargo<'_> {
         }
         for ((root, workspace), owners) in programs {
             if let Err(error) = self.build_programs(&root, &workspace, &owners, reason) {
+                let wanted: Vec<_> = owners.iter().map(|(owner, _)| owner.clone()).collect();
+                self.bound_faults.move_to(&fault_key(&workspace), &wanted);
                 let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
                 for (owner, _) in owners {
                     builds.insert(owner, Err(error.clone()));

@@ -64,13 +64,13 @@ impl Cargo<'_> {
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         if inputs_not_known.get() {
             if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
-                let RunError::Bounded { message, .. } = error else { return Err(error) };
+                let RunError::Bounded { message, fault, .. } = error else { return Err(error) };
                 let kept = if cases.len() == 1 {
                     vec![Some(run)]
                 } else {
                     Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0)
                 };
-                return Err(RunError::Bounded { message, kept });
+                return Err(RunError::Bounded { message, kept, fault });
             }
         } else if !new.is_empty() {
             for item in cases { self.store.remember(&item.id, &new); }

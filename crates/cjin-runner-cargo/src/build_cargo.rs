@@ -21,7 +21,8 @@ impl Cargo<'_> {
     pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), String> {
         self.unpend_cache(workspace);
         if self.store.read_only {
-            self.workspace_meta(&wanted[0])?;
+            self.workspace_meta(&wanted[0])
+                .inspect_err(|_| self.carry_meta_fault(&wanted[0], &super::fault_key::fault_key(workspace)))?;
             return Err(super::needs_build::needs_build(&wanted.join(", ")));
         }
         let mut meta = self.workspace_meta(&wanted[0])?;

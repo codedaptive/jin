@@ -26,7 +26,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         ("relearn keeps only failure", 2, vec![partial(), Ok(vec![run("fail")])],
             "run a,b; save a:fail; run b; save b:fail"),
         ("bound", 2, vec![Err(RunError::Bounded {
-            message: "time".into(), kept: vec![Some(run("pass")), None],
+            message: "time".into(), kept: vec![Some(run("pass")), None], fault: None,
         })], "run a,b; stop; save a:pass,b:bounded"),
         ("no clear result, retried alone, then pass", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("pass")]), Ok(vec![run("pass")])],
             "run a,b; run a; save a:pass; run b; save b:pass"),

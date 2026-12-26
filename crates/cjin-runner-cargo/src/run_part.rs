@@ -45,7 +45,7 @@ fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Sto
         }))
         .collect();
     if stop == Some(cjin_execution::Stop::Bound) {
-        return RunError::Bounded { message: run.why.clone(), kept };
+        return RunError::Bounded { message: run.why.clone(), kept, fault: None };
     }
     if let (true, Some(at)) = (quiet, running) {
         let why = cjin_runner::slow_test(None);

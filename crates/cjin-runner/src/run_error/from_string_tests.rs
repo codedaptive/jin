@@ -8,8 +8,8 @@ fn a_bound_or_stop_leaves_the_run_bounded() {
     let bound = "x was stopped at the bound --within gave this invocation";
     let deadline = "4:x was stopped at the 5 s deadline, with every process it started.";
     for (text, expected) in [
-        (bound, RunError::Bounded { message: bound.into(), kept: vec![] }),
-        (stop.as_str(), RunError::Bounded { message: stop.clone(), kept: vec![] }),
+        (bound, RunError::Bounded { message: bound.into(), kept: vec![], fault: None }),
+        (stop.as_str(), RunError::Bounded { message: stop.clone(), kept: vec![], fault: None }),
         (deadline, RunError::Fatal(deadline.into())),
         ("build failed", RunError::Fatal("build failed".into())),
         ("1:the Swift build of the tests of app failed: error: x", RunError::Fatal("1:the Swift build of the tests of app failed: error: x".into())),

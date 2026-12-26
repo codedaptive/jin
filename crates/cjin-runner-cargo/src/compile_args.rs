@@ -16,7 +16,8 @@ impl Cargo<'_> {
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let env = self.workspace_env(workspace)?;
-            let output = crate::run_cargo::run_cargo(&args, top, &env, reason).map_err(|e| classify(&e).unwrap_or(e))?;
+            let output = crate::run_cargo::run_cargo(&args, top, &env, reason, &self.bound_faults, &crate::fault_key::fault_key(workspace))
+                .map_err(|e| classify(&e).unwrap_or(e))?;
             return Ok((crate::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
         }
         let mut cleaned = BTreeSet::new();

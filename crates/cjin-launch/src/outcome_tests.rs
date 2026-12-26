@@ -104,7 +104,7 @@ fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
     let case = TestCase { id: "p:a.py::t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "a.py::t".into() } };
     let stopped = told_to_stop(&case.id);
     for (label, error, told, kept, ended, failed) in [
-        ("a test run the stop ended", RunError::Bounded { message: stopped.clone(), kept: vec![None] }, true, true, 1, false),
+        ("a test run the stop ended", RunError::Bounded { message: stopped.clone(), kept: vec![None], fault: None }, true, true, 1, false),
         ("a build the stop ended", RunError::Fatal(stopped.clone()), true, true, 1, false),
         ("a build that failed", RunError::Fatal("cargo build exited with exit status: 101".into()), true, false, 0, true),
         ("a build quoting a stop", RunError::Fatal(format!("Cargo build failed: {stopped}")), false, false, 0, true),

@@ -49,11 +49,11 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
         Some(test)
     }).collect();
     if stop == "signal" {
-        return RunError::Bounded { message: cjin_runner::told_to_stop(&cases[0].id), kept };
+        return RunError::Bounded { message: cjin_runner::told_to_stop(&cases[0].id), kept, fault: None };
     }
     if stop == "bound" {
         let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
-        return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept };
+        return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept, fault: None };
     }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);

@@ -1,0 +1,125 @@
+// codechi:test zut
+use crate::{BoundFaults, ListingError, MetFault, RunError};
+use std::time::{Duration, Instant};
+
+const BOUND: &str = "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.";
+const TOLD: &str = "x was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
+
+fn fault(cause: &str, met: Instant) -> MetFault {
+    MetFault::new("x", "x", cause, "tool-failed", met)
+}
+
+fn causes(faults: &BoundFaults, key: &str) -> Vec<String> {
+    std::iter::from_fn(|| faults.take(key)).map(|fault| fault.cause).collect()
+}
+
+#[test]
+fn take_removes_the_earliest_fault_under_its_key_only() {
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    for (name, recorded, key, expected) in [
+        ("the earliest was recorded last", vec![("a", "late", 9), ("a", "early", 2)], "a", vec!["x: x: early", "x: x: late"]),
+        ("the earliest was recorded first", vec![("a", "early", 2), ("a", "late", 9)], "a", vec!["x: x: early", "x: x: late"]),
+        ("another key holds an earlier one", vec![("b", "other", 1), ("a", "own", 5)], "a", vec!["x: x: own"]),
+        ("only another key holds one", vec![("b", "other", 1)], "a", vec![]),
+    ] {
+        let faults = BoundFaults::default();
+        for (key, cause, seconds) in recorded {
+            faults.record(key, fault(cause, at(seconds)));
+        }
+        assert_eq!(causes(&faults, key), expected, "{name}");
+        assert_eq!(faults.take(key), None, "{name}");
+    }
+}
+
+#[test]
+fn drain_empties_every_key_in_the_order_the_faults_were_met() {
+    let start = Instant::now();
+    let faults = BoundFaults::default();
+    for (key, cause, seconds) in [("a", "third", 9), ("b", "second", 5), ("a", "first", 2), ("b", "first", 2)] {
+        faults.record(key, fault(cause, start + Duration::from_secs(seconds)));
+    }
+    let drained: Vec<_> = faults.drain().into_iter().map(|fault| fault.cause).collect();
+    assert_eq!(drained, ["x: x: first", "x: x: second", "x: x: third"]);
+    assert_eq!((faults.take("a"), faults.take("b")), (None, None));
+    assert_eq!(faults.drain(), Vec::new());
+    for (key, cause) in [("a", "copy"), ("a", "other"), ("b", "copy")] {
+        faults.record(key, fault(cause, start));
+    }
+    let drained: Vec<_> = faults.drain().into_iter().map(|fault| fault.cause).collect();
+    assert_eq!(drained, ["x: x: copy", "x: x: other"]);
+}
+
+#[test]
+fn move_to_gives_every_target_each_fault_and_empties_the_source() {
+    let met = Instant::now();
+    for (name, targets, a, b) in [
+        ("two targets", vec!["a", "b"], vec!["x: x: own", "x: x: moved"], vec!["x: x: moved"]),
+        ("one target", vec!["b"], vec!["x: x: own"], vec!["x: x: moved"]),
+    ] {
+        let faults = BoundFaults::default();
+        faults.record("a", fault("own", met));
+        faults.record("workspace", fault("moved", met + Duration::from_secs(1)));
+        faults.move_to("workspace", &targets.into_iter().map(String::from).collect::<Vec<_>>());
+        assert_eq!(faults.take("workspace"), None, "{name}");
+        assert_eq!(causes(&faults, "a"), a, "{name}");
+        assert_eq!(causes(&faults, "b"), b, "{name}");
+    }
+}
+
+#[test]
+fn keep_moves_the_fault_out_of_the_ended_process() {
+    let met = Instant::now();
+    for (name, held) in [("a fault", Some(fault("boom", met))), ("no fault", None)] {
+        let faults = BoundFaults::default();
+        let mut ended = crate::Ended {
+            status: None, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5),
+            bounded: true, cut: true, held: false, stop: None, fault: held.clone(),
+        };
+        faults.keep("a", &mut ended);
+        assert_eq!(ended.fault, None, "{name}");
+        assert_eq!(faults.take("a"), held, "{name}");
+    }
+}
+
+#[test]
+fn attach_listing_adds_the_keys_fault_to_a_bound_cut_without_one() {
+    let met = Instant::now();
+    let pending = |message: &str, fault| ListingError::Pending {
+        message: message.into(), tracer_fault: true, tests: vec!["t".into()], fault,
+    };
+    let recorded = Some(fault("recorded", met));
+    let own = Some(fault("own", met));
+    for (name, key, error, expected, left) in [
+        ("at the bound", "a", pending(BOUND, None), pending(BOUND, recorded.clone()), None),
+        ("at the bound with its own fault", "a", pending(BOUND, own.clone()), pending(BOUND, own), recorded.clone()),
+        ("at the bound under another key", "b", pending(BOUND, None), pending(BOUND, None), recorded.clone()),
+        ("told to stop", "a", pending(TOLD, None), pending(TOLD, None), recorded.clone()),
+        ("fatal", "a", ListingError::Fatal(BOUND.into()), ListingError::Fatal(BOUND.into()), recorded.clone()),
+    ] {
+        let faults = BoundFaults::default();
+        faults.record("a", fault("recorded", met));
+        assert_eq!(faults.attach_listing(key, error), expected, "{name}");
+        assert_eq!(faults.take("a"), left, "{name}");
+    }
+}
+
+#[test]
+fn attach_run_adds_the_keys_fault_to_a_bound_cut_without_one() {
+    let met = Instant::now();
+    let bounded = |message: &str, fault| RunError::Bounded { message: message.into(), kept: vec![None], fault };
+    let recorded = Some(fault("recorded", met));
+    let own = Some(fault("own", met));
+    for (name, key, error, expected, left) in [
+        ("at the bound", "a", bounded(BOUND, None), bounded(BOUND, recorded.clone()), None),
+        ("at the bound with its own fault", "a", bounded(BOUND, own.clone()), bounded(BOUND, own), recorded.clone()),
+        ("at the bound under another key", "b", bounded(BOUND, None), bounded(BOUND, None), recorded.clone()),
+        ("told to stop", "a", bounded(TOLD, None), bounded(TOLD, None), recorded.clone()),
+        ("fatal", "a", RunError::Fatal(BOUND.into()), RunError::Fatal(BOUND.into()), recorded.clone()),
+    ] {
+        let faults = BoundFaults::default();
+        faults.record("a", fault("recorded", met));
+        assert_eq!(faults.attach_run(key, error), expected, "{name}");
+        assert_eq!(faults.take("a"), left, "{name}");
+    }
+}

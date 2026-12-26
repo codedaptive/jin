@@ -7,6 +7,9 @@ mod kept_names_tests;
 mod kinds;
 #[cfg(test)]
 mod kinds_tests;
+mod start_fault;
+#[cfg(test)]
+mod start_fault_tests;
 mod stop_flags;
 #[cfg(test)]
 mod stop_flags_tests;
@@ -87,6 +90,7 @@ impl Tracer for Procio {
         };
         let kept = kept_names::kept_names(cfg!(windows), keep);
         let run = procio::run_traced(&spec, &CleanRun { keep_env: Some(kept), scratch_home: true });
+        let met = std::time::Instant::now();
         let output = String::from_utf8_lossy(&std::fs::read(&log).unwrap_or_default()).into_owned();
         let _ = std::fs::remove_file(&log);
         let mut created: std::collections::BTreeSet<_> = run.kinds.iter()
@@ -135,6 +139,7 @@ impl Tracer for Procio {
                 _ => None,
             },
             not_installed: matches!(run.report.outcome, Outcome::NotInstalled),
+            fault: start_fault::start_fault(&run.report.outcome, met),
             over_limit: matches!(run.report.outcome, Outcome::OverLimit),
             quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
             why,

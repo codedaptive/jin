@@ -27,7 +27,7 @@ fn second_stop_cuts_the_untraced_grace_short() {
         }
         cjin_runner::request_stop();
     });
-    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(60), None).unwrap();
+    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(60), None, &command).unwrap();
     stopper.join().unwrap();
     assert_eq!(waited, cjin_runner::Waited::Told);
     assert!(!dir.path().join("graced").exists(), "second stop did not cut the grace short");

@@ -13,7 +13,7 @@ impl Cargo<'_> {
         let args = ["metadata", "--format-version", "1", "--no-deps", "--manifest-path", &manifest.to_string_lossy(), "--locked"];
         let result = metadata_fault(
             &format!("cargo {}", args.join(" ")),
-            run_cargo(&args, top, &[], "listing-timeout")
+            run_cargo(&args, top, &[], "listing-timeout", &self.bound_faults, root)
                 .map_err(|e| workspace_fault(top, false, &e).unwrap_or(e)),
         ).map(|meta| meta["workspace_root"].as_str().map(PathBuf::from).unwrap_or(folder));
         workspaces().entry(root.to_owned()).or_insert(result).clone()

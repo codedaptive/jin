@@ -11,7 +11,7 @@ fn own_limit_kills_the_untraced_family_without_term() {
     command.cwd = Some(dir.path().into());
     let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false)
         .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())).unwrap();
-    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(2), None).unwrap();
+    let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(2), None, &command).unwrap();
     assert_eq!(waited, cjin_runner::Waited::Limit);
     assert!(!dir.path().join("term").exists(), "own limit sent TERM");
     for name in ["child", "grandchild"] {

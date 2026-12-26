@@ -9,9 +9,12 @@ pub fn run_bounded_merged(cmd: &procio::Cmd) -> Result<Ended, String> {
     let program = cmd.program.to_string_lossy();
     let (reader, writer) = std::io::pipe().map_err(|e| format!("{program}: {e}"))?;
     let error = writer.try_clone().map_err(|e| format!("{program}: {e}"))?;
-    let (mut child, mut family) = held_spawn(procio::command_for(cmd, None, &[], false)
-        .stdin(Stdio::null()).stdout(writer).stderr(error))
-        .map_err(|e| crate::start_fault(cmd, e))?;
+    let spawned = held_spawn(procio::command_for(cmd, None, &[], false)
+        .stdin(Stdio::null()).stdout(writer).stderr(error));
+    let (mut child, mut family) = match spawned {
+        Ok(spawned) => spawned,
+        Err(e) => return crate::spawn_failed::spawn_failed(cmd, e, crate::deadline(), limit),
+    };
     #[cfg(unix)]
     let id = {
         use std::os::fd::AsRawFd;
@@ -20,7 +23,7 @@ pub fn run_bounded_merged(cmd: &procio::Cmd) -> Result<Ended, String> {
     #[cfg(not(unix))]
     let id = None;
     let pipes = Pipes::merged(reader, id);
-    let (end, cut) = crate::wait_bounded::wait_bounded(
-        || family.wait(&mut child, Some(std::time::Instant::now() + limit)), crate::deadline())?;
-    Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded || cut, cut))
+    let (end, cut, fault) = crate::wait_bounded::wait_bounded(
+        || family.wait(&mut child, Some(std::time::Instant::now() + limit)), crate::deadline(), cmd)?;
+    Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded || cut, cut, fault))
 }

@@ -18,8 +18,8 @@ fn into_error_preserves_refusals_and_attaches_pending_inputs() {
             reads: vec![Row::new(WT, "left/out.rs", "hash")],
         }),
         ("fatal", RunError::Fatal("fatal".into()), RunError::Fatal("fatal".into())),
-        ("bounded", RunError::Bounded { message: "bound".into(), kept: vec![None] },
-            RunError::Bounded { message: "bound".into(), kept: vec![None] }),
+        ("bounded", RunError::Bounded { message: "bound".into(), kept: vec![None], fault: None },
+            RunError::Bounded { message: "bound".into(), kept: vec![None], fault: None }),
     ] {
         assert_eq!(Refused { error, inputs: inputs.clone() }.into_error(), expected, "{label}");
     }

@@ -104,8 +104,6 @@ mod held_open_by;
 mod held_open_tests;
 mod pipes;
 mod judge;
-#[cfg(test)]
-mod judge_tests;
 pub use judge::Judge;
 mod judged_wait;
 #[cfg(test)]
@@ -113,6 +111,26 @@ mod judged_wait_tests;
 pub use judged_wait::judged_wait;
 mod run_judged;
 mod run_bounded;
+mod exit_cause;
+mod met_fault;
+#[cfg(test)]
+mod met_fault_tests;
+pub use met_fault::MetFault;
+mod bound_faults;
+mod bound_faults_attach_listing;
+mod bound_faults_attach_run;
+mod bound_faults_drain;
+mod bound_faults_keep;
+mod bound_faults_move_to;
+mod bound_faults_record;
+mod bound_faults_take;
+#[cfg(test)]
+mod bound_faults_tests;
+pub use bound_faults::BoundFaults;
+mod spawn_failed;
+#[cfg(test)]
+mod spawn_failed_tests;
+pub use spawn_failed::spawn_failed;
 mod fault;
 pub use fault::{passes_through, start_fault, tool_fault, tool_fault_lines};
 mod take_held_open_line;

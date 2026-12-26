@@ -8,11 +8,16 @@ fn answers_and_faults() {
 
     let ended = |status, stop, stdout: &str, stderr: &str| Ok(crate::Ended {
         status, stdout: stdout.into(), stderr: stderr.into(), limit: Duration::from_secs(5),
-        bounded: false, cut: false, held: false, stop,
+        bounded: false, cut: false, held: false, stop, fault: None,
+    });
+    let met_after_the_bound = Ok(crate::Ended {
+        status: Some(ExitStatus::from_raw(256)), stdout: String::new(), stderr: "last".into(),
+        limit: Duration::from_secs(5), bounded: false, cut: false, held: false, stop: None,
+        fault: Some(crate::MetFault::new("cargo", "cargo -V", "exited with 1", "tool-failed", std::time::Instant::now())),
     });
     let at_bound = Ok(crate::Ended {
         status: None, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5),
-        bounded: true, cut: false, held: false, stop: None,
+        bounded: true, cut: false, held: false, stop: None, fault: None,
     });
     for (name, result, label, root, expected) in [
         ("success", ended(Some(ExitStatus::from_raw(0)), None, "first", "second"), "the Cargo build", "a", Ok("firstsecond")),
@@ -29,6 +34,8 @@ fn answers_and_faults() {
         ("stopped at the bound while it ran", at_bound, "the Cargo build", "a",
             Err("the Cargo build was stopped at the bound --within gave this invocation, with every process it started. \
                  Give a larger --within, or none.")),
+        ("failed after the bound", met_after_the_bound, "the Cargo build", "a",
+            Err("the Cargo build was stopped at the bound --within gave this invocation. Give a larger --within, or none.")),
         ("stopped", ended(None, Some(crate::StopKind::Refused), "", ""), "the Cargo build", "a",
             Err("the Cargo build was not started, because Jin was told to stop; it runs again on the next call.")),
         ("stopped while it ran", ended(None, Some(crate::StopKind::Ended), "cargo 1.0.0", ""), "the Cargo build", "a",

@@ -9,7 +9,11 @@ impl Swift<'_> {
         let mut memo = self.versions.lock().unwrap_or_else(|e| e.into_inner());
         memo.entry((runner.name.clone(), root.to_string())).or_insert_with(|| {
             let question = cmd(swift, &["--version"], &self.ctx.evaluator.top().join(root), &[]);
-            version_question(run_judged(&question, QUESTION_JUDGE), "swift", "swift --version", "the Swift build", root, reason)
+            let ended = run_judged(&question, QUESTION_JUDGE);
+            if let Some(fault) = ended.as_ref().ok().and_then(|end| end.fault.as_ref()) {
+                self.bound_faults.record(root, fault.clone());
+            }
+            version_question(ended, "swift", "swift --version", "the Swift build", root, reason)
         }).clone()
     }
 }

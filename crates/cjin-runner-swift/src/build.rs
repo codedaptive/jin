@@ -29,7 +29,7 @@ impl Swift<'_> {
         self.builds.prune(&package.root, &now).map_err(|e| format!("4:{scratch}: {e}"))?;
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let command = cjin_runner::cmd(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache()], &cwd, &[]);
-        let done = cjin_runner::run_build(&command, reason)
+        let done = cjin_runner::run_build(&command, reason, &self.bound_faults, &package.root)
             .map(|_| (before, untracked))
             .map_err(|e| match e.strip_prefix("1:") {
                 Some(failed) => format!("1:the Swift build of the tests of {} failed: {failed}", shown(&package.root)),

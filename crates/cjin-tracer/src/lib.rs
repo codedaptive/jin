@@ -8,6 +8,8 @@ mod protected_program;
 #[cfg(test)]
 mod protected_program_tests;
 pub use protected_program::protected_program;
+mod start_fault;
+pub use start_fault::StartFault;
 
 /// These system utilities can run in place. Even without a trace their paths are inputs.
 pub const ACCEPTED_UNSEEN: &[&str] = &[
@@ -40,6 +42,7 @@ pub struct Traced {
     pub told: bool,
     pub refused: bool,
     pub not_installed: bool,
+    pub fault: Option<StartFault>,
     pub over_limit: bool,
     pub quiet: bool,
     pub output: String,

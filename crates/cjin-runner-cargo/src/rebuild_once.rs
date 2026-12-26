@@ -11,11 +11,12 @@ impl Cargo<'_> {
             Home::Built { root, workspace, .. } => (root, workspace),
             Home::Unknown => return Ok(()),
         };
-        let meta = self.workspace_meta(&listed)?;
+        let meta = self.workspace_meta(&listed).inspect_err(|_| self.carry_meta_fault(&listed, root))?;
         let (name, _) = package_of(&meta, &manifest)
             .ok_or_else(|| format!("{root}: no package of the workspace has its manifest there"))?;
         self.unpend_cache(&workspace);
-        self.clean_packages(&workspace, &self.ctx.evaluator.top().join(listed).join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)?;
+        self.clean_packages(&workspace, &self.ctx.evaluator.top().join(listed).join("Cargo.toml").to_string_lossy(), &[name.to_owned()], reason)
+            .inspect_err(|_| self.bound_faults.move_to(&super::fault_key::fault_key(&workspace), &[root.to_owned()]))?;
         self.builds.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
             "cargo: the dep-info Cargo wrote for {what} was gone, so Jin built {root} again{} (rule 11.10).",

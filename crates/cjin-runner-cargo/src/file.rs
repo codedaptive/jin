@@ -52,7 +52,7 @@ impl Cargo<'_> {
             env.extend(toolchain_env(cfg!(windows), |key| std::env::var(key).ok()));
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
             let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
-                .then(|| super::cargo_list::cargo_list(&copy, &dir).ok().and_then(Result::ok))
+                .then(|| super::cargo_list::cargo_list(&copy, &dir, &self.bound_faults, root).ok().and_then(Result::ok))
                 .flatten();
             let program = copy.into_os_string();
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);

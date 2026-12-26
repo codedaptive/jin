@@ -16,7 +16,9 @@ impl Cargo<'_> {
         for package in packages {
             clean.args.extend(["-p", package].map(std::ffi::OsString::from));
         }
-        cjin_runner::run_bounded(&clean)?.output("cargo clean", reason)
+        let mut ended = cjin_runner::run_bounded(&clean)?;
+        self.bound_faults.keep(&super::fault_key::fault_key(workspace), &mut ended);
+        ended.output("cargo clean", reason)
             .map_err(|e| super::workspace_fault::workspace_fault(top, locked, &e).unwrap_or(e))?;
         Ok(())
     }
