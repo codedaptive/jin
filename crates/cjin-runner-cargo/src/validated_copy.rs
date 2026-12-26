@@ -35,6 +35,8 @@ fn set_read_only_executable(path: &std::path::Path) -> Result<(), String> {
 }
 
 #[cfg(not(unix))]
-fn set_read_only_executable(_path: &std::path::Path) -> Result<(), String> {
-    Ok(())
+fn set_read_only_executable(path: &std::path::Path) -> Result<(), String> {
+    let mut permissions = std::fs::metadata(path).map_err(|e| e.to_string())?.permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(path, permissions).map_err(|e| e.to_string())
 }
