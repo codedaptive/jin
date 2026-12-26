@@ -29,6 +29,36 @@ fn relists_only_changed_roots() {
 }
 
 #[test]
+fn failed_root_cannot_use_a_matching_inventory() {
+    use cjin_cases::TestCase;
+    use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+
+    struct RunnerForB;
+    impl Runner for RunnerForB {
+        fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
+        fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+            assert_eq!(root, "b");
+            Ok(Discovery { tests: vec!["r:b/unit/lib::two".into()], ignored: vec![], rows: vec![Row::new(WT, "b", "new")] })
+        }
+        fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
+        fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { unreachable!() }
+        fn chain(&self, _: &TestCase) -> Chain { unreachable!() }
+    }
+
+    let db = Memory::default();
+    let configs = [RunnerConfig {
+        name: "r".into(), kind: "cargo".into(), program: None,
+        roots: vec![cjin_cases::TestRoot { path: "a".into(), failed: Some("1:error: failed to parse manifest at `a/Cargo.toml`".into()) }, "b".into()],
+    }];
+    db.save_inventory_needing("r:a", "match", &[Row::new(WT, "a", "new")], &["r:a/unit/lib::one".into()], &[], None).unwrap();
+    let (tests, _, _, refused) = discover_picked(&configs, &|_| &RunnerForB, &|roots| assert!(!roots.iter().any(|root| root == "a")), &|_| "new".into(), &db, &|_| false).unwrap();
+    assert!(!tests.iter().any(|test| test.id == "r:a/unit/lib::one"));
+    assert!(refused.failed.iter().any(|source| source == "r:a"));
+    assert!(refused.fatal.iter().chain(&refused.messages).any(|text| text.contains("failed to parse manifest")));
+    assert!(tests.iter().any(|test| test.id == "r:b/unit/lib::two"));
+}
+
+#[test]
 fn unusable_store_lists_fresh() {
     let db = Memory::default().with_deadline(Deadline::new(std::time::Duration::ZERO));
     let configs = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }];
