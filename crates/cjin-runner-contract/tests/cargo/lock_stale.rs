@@ -9,7 +9,7 @@ fn tracked_lock(deleted: bool) {
         let top = ctx.evaluator.top();
         prepare(top);
         generate_lock(top);
-        let lock = top.join("sample/Cargo.lock");
+        let lock = top.join("sample").join("Cargo.lock");
         let bytes = fs::read(&lock).unwrap();
         write(top, "sample/Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[dependencies]\nslow={path='slow'}\n");
         write(top, "sample/slow/Cargo.toml", "[package]\nname='slow'\nversion='0.1.0'\nedition='2021'\n");
