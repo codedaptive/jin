@@ -9,7 +9,7 @@ pub(crate) fn not_shown(
     }
     Ok(match newest()? {
         StoredResult::Answer(answer) if answer.outcome != "pass" => Some(answer.outcome),
-        StoredResult::Missing(_) => Some("unreadable".into()),
+        StoredResult::Missing => Some("unreadable".into()),
         _ => None,
     })
 }

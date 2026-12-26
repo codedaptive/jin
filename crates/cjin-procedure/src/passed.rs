@@ -1,11 +1,10 @@
-use cjin_store::{counted, Counted, Observation};
+use crate::{observed_answer::observed_answer, stored_result::StoredResult};
+use cjin_store::{Observed, StoredObservation};
 
 pub(crate) fn passed(
-    seen: Option<&Vec<Observation>>,
-    output: &dyn Fn(&str) -> Result<Option<String>, String>,
+    seen: Option<&Observed>,
+    output: impl Fn(&str) -> Result<Option<String>, String>,
+    record: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
 ) -> Result<bool, String> {
-    Ok(match counted(seen.into_iter().flatten(), output)? {
-        Counted::Kept(results) => !results.is_empty() && results.iter().all(|result| result.outcome == "pass"),
-        Counted::Missing(_) => false,
-    })
+    Ok(matches!(observed_answer(seen, output, record)?, StoredResult::Answer(answer) if answer.outcome == "pass"))
 }

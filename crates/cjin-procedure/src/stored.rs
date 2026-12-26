@@ -1,31 +1,17 @@
 use crate::scope::{Changed, Scope};
 use crate::{chain_of::chain_of, judge::Judge, older::Older, passed::passed, unbuilt::unbuilt, World};
-use crate::{stored_answer::stored_answer, stored_result::StoredResult};
+use crate::{read_observations::read_observations, stored_answer::stored_answer};
+use crate::{any_live::any_live, keys_judged::keys_judged, outside_reads::outside_reads, time_ordered::time_ordered};
+use crate::{judged::Judged, stored_result::StoredResult, unread_of::unread_of};
 use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
-use cjin_report::Answer;
 use cjin_rows::{Row, CLAIM, NODE, WT};
 use cjin_runner::Chain;
 use cjin_store::{groups_for, Newest, CARGO_EVIDENCE};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) struct Stored {
-    pub dropped: BTreeSet<String>,
-    pub not_shown: Vec<(String, String)>,
-    pub answered: Vec<(TestCase, Answer)>,
-    pub spared: Vec<(TestCase, Answer)>,
-    pub to_run: Vec<(TestCase, Vec<String>)>,
-    pub estimates: Vec<Option<i64>>,
-    pub rows: Vec<(String, Vec<Row>)>,
-    pub candidates: BTreeSet<String>,
-    pub claims: BTreeMap<String, Vec<Row>>,
-    pub foreign: Vec<String>,
-    pub left_out: Vec<(TestCase, String)>,
-    pub retired: Vec<String>,
-}
-
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
-    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Stored, String> {
+    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, String> {
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();
     let regs = store.registrations_of(&ids)?;
@@ -41,12 +27,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         zone: &|z| scope.code(z).0, inside: &inside,
     };
     let reaches = |row: &Row| crate::reaches::reaches(row, changed.receipt.as_ref(), &scope.states, world.rows);
-    let mut out = Stored {
-        dropped: BTreeSet::new(), not_shown: Vec::new(),
-        answered: Vec::new(), spared: Vec::new(), to_run: Vec::new(), estimates: Vec::new(), rows: Vec::new(),
-        candidates: BTreeSet::new(), claims: BTreeMap::new(), foreign: Vec::new(), left_out: Vec::new(),
-        retired: Vec::new(),
-    };
+    let mut out = Judged::default();
     for (case, why) in picked {
         let file = files.get(&case.id).map_or("", String::as_str);
         let reaching = match reach.filter(|r| r.tests.contains_key(file)) {
@@ -54,7 +35,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             Some(_) => scope.reaching(world, &changed.files, file)?,
             None => Vec::new(),
         };
-        let latest = regs.latest_key.get(&case.id).and_then(|n| n.usable());
+        let latest_key = regs.latest_key.get(&case.id);
+        let latest = latest_key.and_then(Newest::usable);
         let newest = latest.and_then(|key| regs.by_test.get(&case.id)?.get(key));
         let mut latest_holds = false;
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
@@ -80,42 +62,54 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         claims.extend(zones.iter().map(|z| Row::new(NODE, z.as_str(), scope.code(z).0)));
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let (mut seen, mut held) = (Vec::new(), Vec::new());
+        let output = |id: &str| store.output_for(id);
+        let record = |id: &str| store.observation_of(id);
+        let mut blocked = false;
+        let (mut answers, unanswered) = keys_judged(&case.id, &observations, output, record)?;
         let mut foreign = BTreeSet::new();
-        let unusable = matches!(regs.latest_key.get(&case.id), Some(Newest::Unusable));
+        let unusable = matches!(latest_key, Some(Newest::Unusable(_)));
         let chain = if regs.by_test.contains_key(&case.id) { chain_of(world.config, world.runners, &case) } else { Chain::NoChain };
         for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
             let seen_here = observations.get(&(case.id.clone(), key.clone()));
-            let older = Older { chain: &chain, passed: &|| passed(seen_here, &|id| store.output_for(id)), reaches: &reaches };
+            let older = Older { chain: &chain, passed: &|| passed(seen_here, output, record), reaches: &reaches };
             if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed), &older)? {
                 continue;
             }
-            latest_holds |= latest == Some(key);
+            if latest == Some(key) {
+                latest_holds = true;
+                blocked = matches!(answers.get(key.as_str()), Some(StoredResult::Missing));
+            }
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
-            if seen_here.is_some_and(|found| !found.is_empty()) {
+            if any_live(seen_here, output, record) {
                 held.extend(cjin_diff::expand_groups(rows, &groups));
             }
-            seen.extend(seen_here.into_iter().flatten());
+            if !matches!(answers.get(key.as_str()), Some(StoredResult::Missing)) {
+                seen.extend(read_observations(seen_here, record)?);
+            }
         }
-        if let Some(outcome) = crate::not_shown::not_shown(latest_holds, || {
-            let Some(key) = latest else { return Ok(StoredResult::Nothing) };
-            let recent = observations.get(&(case.id.clone(), key.to_owned())).into_iter().flatten();
-            stored_answer(recent, |id| store.output_for(id))
-        })? {
+        if let Some(outcome) = crate::not_shown::not_shown(latest_holds, || Ok(match latest_key {
+            Some(Newest::Usable(key)) => answers.remove(key.as_str()).unwrap_or(StoredResult::Nothing),
+            Some(Newest::Unusable(_)) => StoredResult::Missing,
+            None => StoredResult::Nothing,
+        }))? {
             out.not_shown.push((case.id.clone(), outcome));
             seen.clear();
+            blocked = false;
         }
-        match stored_answer(seen, |id| store.output_for(id))? {
+        let result = if blocked { StoredResult::Missing } else { stored_answer(time_ordered(seen), None, output)? };
+        out.unread.extend(unread_of(&case.id, &regs, &unanswered, &output, record)?);
+        match result {
             StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
                 out.rows.push((case.id.clone(), held));
                 out.answered.push((case, answer));
             }
-            result @ (StoredResult::Missing(_) | StoredResult::Nothing) => {
-                if unusable || matches!(result, StoredResult::Missing(_)) {
-                    out.not_shown.push((case.id.clone(), "unreadable".to_owned()));
+            result @ (StoredResult::Missing | StoredResult::Nothing) => {
+                if result == StoredResult::Missing {
+                    out.not_shown.push((case.id.clone(), "unreadable".into()));
                 }
                 if pending.remove(&case.id).is_some() {
                     out.retired.push(case.id.clone());
@@ -132,13 +126,4 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     Ok(out)
-}
-
-pub(crate) fn outside_reads(scope: &Scope, level: &str, test: &str, paths: &BTreeSet<String>) -> Option<String> {
-    let zoned: Vec<(&String, String)> = paths.iter()
-        .filter_map(|p| scope.tree.path_to(p).into_iter().find(|n| n.id.starts_with("zone:")).map(|n| (p, n.id.clone())))
-        .collect();
-    let (first, zone) = zoned.first()?;
-    let more = cjin_cases::and_more(&zoned, 1).map_or_else(String::new, |m| format!(" {m} files outside its zone"));
-    Some(format!("{test} is declared {level} but reads {first} in {zone}{more}; those reads never make it stale."))
 }

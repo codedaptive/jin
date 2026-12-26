@@ -1,4 +1,5 @@
-use crate::{stored_answer::stored_answer, stored_result::StoredResult, World};
+use crate::observed_answer::observed_answer;
+use crate::{stored_result::StoredResult, World};
 use cjin_report::Answer;
 use cjin_rows::{LIST, STAT, WT};
 use std::collections::BTreeMap;
@@ -17,7 +18,8 @@ impl World<'_> {
             let newest_rows = key.and_then(|key| regs.by_test.get(test)?.get(key));
             let built = newest_rows.is_some_and(|rows| cjin_diff::built(rows, &groups).iter().any(|r| changed.contains(&r.name)));
             let newest = key.and_then(|key| observations.get(&(test.clone(), key.to_string())));
-            let StoredResult::Answer(passed) = stored_answer(newest.into_iter().flatten(), |id| self.store.output_for(id))?
+            let StoredResult::Answer(passed) = observed_answer(newest, |id| self.store.output_for(id),
+                |id| self.store.observation_of(id))?
                 else { continue };
             if passed.outcome != "pass" {
                 continue;

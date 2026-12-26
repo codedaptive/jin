@@ -84,7 +84,7 @@ impl BuildReads for Counting<'_> {
 }
 
 impl Observations for Counting<'_> {
-    read!(observations_of(tests: &[String]) -> HashMap<(String, String), Vec<Observation>>);
+    read!(observations_of(tests: &[String]) -> HashMap<(String, String), Observed>);
     read!(unsettled_among(prefixes: &[String]) -> BTreeSet<String>);
     read!(output_for(id: &str) -> Option<String>);
     read!(observation_of(id: &str) -> Option<StoredObservation>);

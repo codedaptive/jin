@@ -29,9 +29,6 @@ pub fn proven_on_clock(
         report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
     report.check_deadline = bounded.deadline();
-    if let Some(line) = missing.unread_line() {
-        (world.say)(&line);
-    }
     match (missing.unusable_reason(), result) {
         (Some(reason), Ok(())) if report.exit == 1 => {
             report.add_fault(crate::store_not_ready::store_not_ready());
@@ -74,8 +71,8 @@ fn check_receipts(
         for word in asked.iter() {
             bounded.at(id, word);
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
-            let why = match check_one(world, &scope, id, word, receipt.as_ref(), &now, &unsettled) {
-                Ok(why) => why,
+            let (why, unread) = match check_one(world, &scope, id, word, receipt.as_ref(), &now, &unsettled) {
+                Ok(checked) => checked,
                 Err(error) if report.stop_line.is_some() => {
                     crate::record_fault::record_fault(report, &error);
                     continue;
@@ -84,6 +81,11 @@ fn check_receipts(
             };
             if store.unusable() {
                 break 'walk;
+            }
+            for line in unread {
+                if !report.findings.contains(&line) {
+                    report.findings.push(line);
+                }
             }
             let why = why.or_else(|| uncovered.contains(id).then(|| ": a changed file in it no runner covers".into()));
             let why = match (receipt, why) {
@@ -121,20 +123,21 @@ fn check_receipts(
 fn check_one(
     world: &World, scope: &Scope, id: &str, word: &str, receipt: Option<&cjin_store::Receipt>,
     now: &std::collections::BTreeMap<String, String>, unsettled: &std::collections::BTreeSet<String>,
-) -> Result<Option<String>, String> {
+) -> Result<(Option<String>, Vec<String>), String> {
     let Some(receipt) = receipt else {
-        return Ok(Some(" has no receipt for its code".into()));
+        return Ok((Some(" has no receipt for its code".into()), Vec::new()));
     };
     if let Some(why) = broken(world, receipt)?.or_else(|| {
         let left = crate::left_by::left_by(receipt, now);
         (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))
     }) {
-        return Ok(Some(format!(": its receipt no longer holds ({why})")));
+        return Ok((Some(format!(": its receipt no longer holds ({why})")), Vec::new()));
     }
     let changed = scope.changed.get(&(id.to_owned(), word.to_owned())).cloned().unwrap_or_default();
-    let failed = failing(world, scope, id, word, &changed, unsettled)?;
-    Ok(failed.first().map(|(test, outcome)| {
+    let (failed, unread) = failing(world, scope, id, word, &changed, unsettled)?;
+    let why = failed.first().map(|(test, outcome)| {
         let more = cjin_cases::and_more(&failed, 1).map_or_else(String::new, |m| format!(" {m}"));
         format!(": {test}{more} has a stored {outcome} for the code now")
-    }))
+    });
+    Ok((why, crate::missing_record_lines::missing_record_lines(id, &failed, &unread)))
 }

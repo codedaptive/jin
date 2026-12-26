@@ -17,6 +17,6 @@ fn refusing_build_reads_contract() {
     build_reads_suite(|| stand_ins::refusing::Refusing(
         &repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at,
         &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable,
-        &repo.unreadable_output, &repo.reads_window, &repo.set_aside,
+        &repo.unreadable_output, &repo.reads_window, &repo.set_aside, &repo.newest_unusable_with_rows, &repo.damaged,
     ));
 }
