@@ -4,7 +4,7 @@ use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, Ti
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Instant;
 
-struct NoTing;
+pub(super) struct NoTing;
 
 impl Ting for NoTing {
     fn ready(&self) -> Result<(), NotReady> { panic!("Ting must not be called") }

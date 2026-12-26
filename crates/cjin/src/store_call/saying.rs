@@ -11,6 +11,7 @@ impl StoreCall {
             said: AtomicBool::new(false),
             reporting: false,
             set_aside: std::sync::Mutex::new(None),
+            named: Default::default(),
             say: Box::new(say),
         }
     }

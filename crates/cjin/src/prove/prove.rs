@@ -69,7 +69,7 @@ fn prove_in(
     let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
         *report = Report { default_base: default.line(&base), ..Report::default() };
         let kind = super::prove_call_kind::prove_call_kind(args.plan);
-        let head = || crate::head_commit::head_commit(&ctx.repo.top);
+        let head = || cjin_repo::Repository::head(&Git, &ctx.repo.top).map_err(cjin_procedure::git_fault);
         let (result, unclosed) = with_call(store, kind, &ctx.repo.top, head, |store| {
             prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, &call, proved)
         });
@@ -150,3 +150,7 @@ mod bound_cut_tests;
 #[cfg(test)]
 #[path = "prove_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "prove_head_tests.rs"]
+mod prove_head_tests;

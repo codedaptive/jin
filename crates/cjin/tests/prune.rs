@@ -103,7 +103,10 @@ fn concurrent_prunes_preserve_the_store() {
     assert_eq!(removed, 5);
     let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
     let observations = db.observations_of(&["p:test".into()]).unwrap();
-    assert_eq!(observations.values().map(Vec::len).sum::<usize>(), 2);
+    assert_eq!(observations.values().map(|observed| match observed {
+        cjin_store::Observed::Read(rows) => rows.len(),
+        cjin_store::Observed::Missing(_) => panic!("{observations:?}"),
+    }).sum::<usize>(), 2);
 }
 
 #[test]

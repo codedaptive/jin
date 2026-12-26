@@ -14,9 +14,37 @@ mod fixture_store;
 use fixture::Fixture;
 mod forget;
 mod read_only;
+mod stored_build;
+mod tests_for;
 mod throwaway_repo;
 mod unusable_store;
 use throwaway_repo::throwaway_repo;
+
+const PY_TEST: &str = "# codechi:test zut\ndef test_a():\n    assert True\n";
+
+fn assert_unknown_outcome(observed: &cjin_store::Observed) -> &str {
+    let cjin_store::Observed::Missing(history) = observed else { panic!("{observed:?}") };
+    assert!(matches!(history.unread.as_slice(), [(id, why)] if !id.is_empty() && why == "unknown outcome"));
+    assert!(history.readable.is_empty());
+    &history.unread[0].0
+}
+
+fn python_repo() -> (Fixture, tempfile::TempDir) {
+    let fixture = Fixture::new();
+    let repo = tempfile::tempdir().unwrap();
+    std::fs::create_dir(repo.path().join("z")).unwrap();
+    std::fs::write(repo.path().join("jin.toml"), "levels = ['zut']\n[[runner]]\nname = 'py'\nkind = 'pytest'\nroots = ['z']\n").unwrap();
+    std::fs::write(repo.path().join("z/test_a.py"), PY_TEST).unwrap();
+    std::fs::write(repo.path().join("z/data"), "input").unwrap();
+    for args in [
+        &["init", "-q", "-b", "main"][..],
+        &["add", "-A"],
+        &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"],
+    ] {
+        assert!(std::process::Command::new("git").current_dir(repo.path()).args(args).status().unwrap().success());
+    }
+    (fixture, repo)
+}
 
 fn fake_command(fixture: &Fixture) -> std::process::Command {
     #[cfg(unix)]

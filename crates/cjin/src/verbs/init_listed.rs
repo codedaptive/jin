@@ -88,7 +88,7 @@ fn remember(
     }
     let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
-        let head = || crate::head_commit::head_commit(&ctx.repo.top);
+        let head = || cjin_repo_git::Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
         let (result, unclosed) = with_call(db, Some(CallKind::Init), &ctx.repo.top, head, |db| {
             for (source, why) in &kept {
                 cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
@@ -106,3 +106,7 @@ fn remember(
 #[cfg(test)]
 #[path = "init_listed_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "init_listed_head_tests.rs"]
+mod init_listed_head_tests;
