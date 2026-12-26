@@ -1,0 +1,70 @@
+// codechi:test zit
+use super::init_listed::Unplaced;
+use super::init_unreadable::init_unreadable;
+use ccsrv_db::OpenMode;
+use cjin_rows::{Row, WT};
+use cjin_store::SavedRun;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+
+#[test]
+fn init_unreadable_names_held_tests_and_stored_readers() {
+    let mut failed = Vec::new();
+    for label in ["empty files", "no store", "stored reader", "open error", "unreadable store"] {
+        let row = std::panic::catch_unwind(|| {
+            let top = tempfile::tempdir().unwrap();
+            let state = tempfile::tempdir().unwrap();
+            let context = if matches!(label, "no store" | "stored reader" | "unreadable store") {
+                let (ctx, _) = crate::context::unresolved_tests::git_context(top.path(), state.path(), "named");
+                if label == "stored reader" {
+                    crate::with_store::with_store(&ctx, OpenMode::Write, &crate::store_call::StoreCall::new(), &mut |db| {
+                        db.save_runs(&[SavedRun {
+                            test: "reader_t", key: "key", rows: &[Row::new(WT, "tests/b.rs", "hash")],
+                            duration_ms: 1, platform: "test", outcome: "pass", output: "", caller: "test", group: None,
+                        }]).map(|_| ())
+                    }).unwrap();
+                }
+                if label == "unreadable store" {
+                    std::fs::write(cjin_store_db::store_path(&ctx.state_folder, &ctx.name), b"not a database").unwrap();
+                }
+                Some(ctx)
+            } else {
+                None
+            };
+            let context = RefCell::new(context);
+            let open = || {
+                if label == "empty files" { panic!("open called for empty files"); }
+                if label == "open error" { return Err("4:boom".to_string()); }
+                Ok(context.borrow_mut().take().unwrap())
+            };
+            let files: BTreeSet<String> = match label {
+                "empty files" => vec![],
+                "no store" => vec!["tests/b.rs", "tests/c.rs"],
+                _ => vec!["tests/b.rs"],
+            }.into_iter().map(String::from).collect();
+            let held = BTreeMap::from([("tests/b.rs".to_string(), BTreeSet::from(["held_b".to_string()]))]);
+            let unplaced = if label == "stored reader" {
+                Unplaced::from([("tests/".to_string(), vec![("unplaced_b".to_string(), Some("tests/b.rs".to_string()))])])
+            } else {
+                Unplaced::new()
+            };
+            let result = init_unreadable(&open, &files, &held, &unplaced);
+            match label {
+                "empty files" => assert_eq!(result, Ok(BTreeMap::new()), "{label}"),
+                "no store" => assert_eq!(result, Ok(BTreeMap::from([
+                    ("tests/b.rs".to_string(), BTreeSet::from(["held_b".to_string()])),
+                    ("tests/c.rs".to_string(), BTreeSet::new()),
+                ])), "{label}"),
+                "stored reader" => assert_eq!(result, Ok(BTreeMap::from([(
+                    "tests/b.rs".to_string(),
+                    BTreeSet::from(["held_b".to_string(), "reader_t".to_string(), "unplaced_b".to_string()]),
+                )])), "{label}"),
+                "open error" => assert_eq!(result, Err("4:boom".to_string()), "{label}"),
+                "unreadable store" => assert!(result.is_err(), "{label}: {result:?}"),
+                _ => unreachable!(),
+            }
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
