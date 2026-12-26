@@ -2,6 +2,7 @@
 #![cfg(unix)]
 
 use scratch_procs::{end_owned, isolated, running_under, StateTemp};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::sleep;
@@ -56,6 +57,21 @@ impl Drop for SiblingGuard<'_> {
     fn drop(&mut self) {
         let _ = end_owned(self.own, &self.sibling);
     }
+}
+
+#[test]
+fn stop_daemon_asks_daemon_stop_then_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("ting");
+    let record = dir.path().join("calls");
+    let quoted_record = record.to_string_lossy().replace('\'', "'\\''");
+    std::fs::write(&script, format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{quoted_record}'\nexit 0\n")).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    scratch_procs::stop_daemon(|| Command::new(&script), dir.path());
+
+    let calls = std::fs::read_to_string(record).unwrap();
+    assert_eq!(calls.lines().collect::<Vec<_>>(), ["daemon --stop", "daemon"]);
 }
 
 #[test]
