@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) fn unreadable_tests(
     db: &dyn cjin_store::Store,
     runners: &[cjin_cases::RunnerConfig],
-    place: &dyn Fn(&str) -> Result<super::stored_placement::Placement, String>,
+    place: &dyn Fn(&str) -> Result<super::placement::Placement, String>,
     known: &BTreeMap<String, (String, bool)>,
     path: &str,
 ) -> Result<BTreeSet<String>, String> {

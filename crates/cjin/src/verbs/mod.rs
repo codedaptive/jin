@@ -109,6 +109,7 @@ mod own_uses;
 mod panic_fault;
 #[cfg(test)]
 mod panic_fault_tests;
+mod placement;
 mod problem;
 mod problem_report;
 #[cfg(test)]

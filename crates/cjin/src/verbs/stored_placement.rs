@@ -1,6 +1,5 @@
+use super::placement::Placement;
 use cjin_cases::{RunnerConfig, TestCase};
-
-pub(crate) type Placement = Option<(String, Option<String>)>;
 
 pub(crate) fn stored_placement(
     configs: &[RunnerConfig],
