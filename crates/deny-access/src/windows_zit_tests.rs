@@ -92,6 +92,56 @@ fn panic_text(payload: Box<dyn Any + Send>) -> String {
 }
 
 #[test]
+fn link() {
+    let (scratch, target) = inner_folder("link");
+    let child = new_file(&target, "child");
+    let before = acl_text(&target);
+    let child_before = acl_text(&child);
+    let junction = scratch.path().join("junction");
+    let symlink = scratch.path().join("symlink");
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        std::os::windows::fs::symlink_dir(&target, &symlink)
+            .expect("directory symlink needs Developer Mode or SeCreateSymbolicLinkPrivilege");
+        let status = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(&junction)
+            .arg(&target)
+            .status()
+            .expect("mklink runs");
+        assert!(status.success(), "junction creation failed: {status}");
+        let rows = [
+            ("folder on junction", &junction, false),
+            ("file on junction", &junction, true),
+            ("folder on symlink", &symlink, false),
+            ("file on symlink", &symlink, true),
+        ];
+        let mut failures = Vec::new();
+        for (name, path, is_file) in rows {
+            if catch_unwind(AssertUnwindSafe(|| {
+                let result = if is_file { Deny::file(path) } else { Deny::folder(path) };
+                assert!(result.is_err(), "{name}: expected refusal");
+                let err = result.err().expect("refusal");
+                assert_eq!(err.took, Took::Link, "{name}: took");
+                assert_eq!(err.restore, None, "{name}: restore");
+                assert_eq!(acl_text(&target), before, "{name}: target ACL");
+                assert_eq!(acl_text(&child), child_before, "{name}: child ACL");
+            })).is_err() {
+                failures.push(name);
+            }
+        }
+        assert!(failures.is_empty(), "failed rows: {failures:?}");
+    }));
+    for path in [&junction, &symlink] {
+        if fs::symlink_metadata(path).is_ok() {
+            fs::remove_dir(path).expect("remove directory link");
+        }
+    }
+    if let Err(payload) = outcome {
+        std::panic::resume_unwind(payload);
+    }
+}
+
+#[test]
 fn file() {
     let scratch = Scratch::new("file");
     let rows = [("plain", false, End::Restore), ("own-deny", true, End::Restore), ("dropped", false, End::Dropped)];

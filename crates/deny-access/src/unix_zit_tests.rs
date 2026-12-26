@@ -53,6 +53,42 @@ fn new_file(dir: &Path, name: &str, start: u32) -> PathBuf {
 }
 
 #[test]
+fn link() {
+    let scratch = Scratch::new("link");
+    let file = new_file(scratch.path(), "target-file", 0o640);
+    let folder = scratch.path().join("target-folder");
+    fs::create_dir(&folder).expect("target folder");
+    let child = new_file(&folder, "child", 0o640);
+    set_mode(&folder, 0o750);
+    let file_link = scratch.path().join("file-link");
+    let folder_link = scratch.path().join("folder-link");
+    std::os::unix::fs::symlink(&file, &file_link).expect("file symlink");
+    std::os::unix::fs::symlink(&folder, &folder_link).expect("folder symlink");
+    let rows = [
+        ("file on file link", &file_link, true),
+        ("folder on folder link", &folder_link, false),
+        ("file on folder link", &folder_link, true),
+        ("folder on file link", &file_link, false),
+    ];
+    let mut failures = Vec::new();
+    for (name, path, is_file) in rows {
+        if std::panic::catch_unwind(|| {
+            let result = if is_file { Deny::file(path) } else { Deny::folder(path) };
+            assert!(result.is_err(), "{name}: expected refusal");
+            let err = result.err().expect("refusal");
+            assert_eq!(err.took, Took::Link, "{name}: took");
+            assert_eq!(err.restore, None, "{name}: restore");
+            assert_eq!(mode(&file), 0o640, "{name}: file mode");
+            assert_eq!(mode(&folder), 0o750, "{name}: folder mode");
+            assert_eq!(mode(&child), 0o640, "{name}: child mode");
+        }).is_err() {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
 fn file() {
     let scratch = Scratch::new("file");
     let root = is_root(scratch.path());
