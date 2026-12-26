@@ -22,6 +22,8 @@ pub(super) fn prune_bound(
     }
     if report.remaining == 0 && !report.total_unknown {
         report.exit = cjin_report::finish::exit_code(report);
+        bound.told(proved.stopped, report);
+        report.complete_ending(ending_kept(report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
         return Ok(());
     }
     if let Some(repeat) = repeat_line(args, report) {
