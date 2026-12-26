@@ -32,3 +32,7 @@ fn inside(path: &str, folder: &str) -> bool {
     let folder = folder.trim_end_matches('/');
     folder.is_empty() || path == folder || path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/'))
 }
+
+#[cfg(test)]
+#[path = "file_states_tests.rs"]
+mod file_states_tests;
