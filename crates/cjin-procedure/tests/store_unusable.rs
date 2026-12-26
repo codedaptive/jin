@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_repo::FileStates;
-use cjin_store::{Receipts, Unusable};
+use cjin_store::{Observations, Receipts, SavedRun, Unusable};
 use stand_ins::{id, ran, Repo};
 
 macro_rules! store_not_ready_rows {
@@ -139,7 +139,7 @@ fn proven_keeps_a_later_nodes_listing_stop_when_the_first_read_fails() {
 }
 
 #[test]
-fn unreadable_stored_results_run_fresh() {
+fn a_bulk_read_error_is_store_not_ready_and_runs_nothing() {
     let error = "record 7 cannot be read";
     let tests = [id("a/test_one.py"), id("a/test_two.py")];
     for unreadable in [false, true] {
@@ -158,16 +158,34 @@ fn unreadable_stored_results_run_fresh() {
             repo.unreadable = Some(error.into());
         }
         let (report, proved) = repo.prove("zit", Some("a"), false, true);
-        assert!(proved.is_ok(), "unreadable={unreadable}: {proved:?}; {}", report.text());
-        assert_eq!(report.exit, 0, "unreadable={unreadable}: {}", report.text());
+        assert_eq!(proved.err().as_deref(), unreadable.then_some("4:store not ready, nothing run: record 7 cannot be read\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+        assert_eq!(report.exit, if unreadable { 4 } else { 0 }, "{}", report.text());
+        assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), if unreadable { vec!["store-not-ready"] } else { vec![] }, "{}", report.text());
+        assert!(report.ran.is_empty(), "unreadable={unreadable}: {}", report.text());
         for test in &tests {
-            let answered = report.answered.iter().any(|(case, _)| &case.id == test);
-            assert_eq!(answered, !unreadable, "{test}: {}", report.text());
-            assert_eq!(ran(&report).contains(test), unreadable, "{test}: {}", report.text());
+            assert_eq!(report.answered.iter().any(|(case, _)| &case.id == test), !unreadable, "{test}: {}", report.text());
         }
-        assert_eq!(repo.said.lock().unwrap().iter().filter(|line| line.contains(error)).count(), usize::from(unreadable), "{}", report.text());
+        assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains(error)), "{}", report.text());
         assert!(!report.findings.iter().any(|finding| finding.contains(error)), "{}", report.text());
     }
+}
+
+#[test]
+fn proven_ends_store_not_ready_on_a_bulk_read_error() {
+    let mut repo = Repo::new();
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    assert!(proved.is_ok(), "{proved:?}; {}", first.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{}", first.text());
+    repo.store.save_run(&SavedRun {
+        test: &id("a/test_one.py"), key: "held", rows: &[], duration_ms: 1, platform: "test", outcome: "error",
+        output: "newest error", caller: "prove", group: None,
+    }).unwrap();
+    repo.unreadable = Some("record 7 cannot be read".into());
+    let (report, result) = repo.proven("zut", Some("a"));
+    assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: record 7 cannot be read\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
+    assert!(report.stop_line.is_none() && report.findings.is_empty() && report.receipts.is_empty(), "{}", report.text());
 }
 
 fn stored_non_pass_output_case(outcome: &str, error: Option<&str>) {
@@ -191,16 +209,15 @@ fn stored_non_pass_output_case(outcome: &str, error: Option<&str>) {
     assert_eq!(report.answered.iter().any(|(case, _)| case.id == test), !unreadable, "{}", report.text());
     assert_eq!(ran(&report).contains(&test), unreadable, "{}", report.text());
     let said = repo.said.lock().unwrap().clone();
-    let could_not_read: Vec<&String> = said.iter().filter(|line| line.starts_with("The store could not read a record")).collect();
+    assert!(!said.iter().any(|line| line.contains("could not read a record")), "{said:?}");
+    let named: Vec<&String> = report.findings.iter().filter(|line| line.contains("result Jin cannot read (")).collect();
     match error {
-        Some(error) => assert_eq!(could_not_read, [&format!(
-            "The store could not read a record ({error}): the tests it would have answered ran fresh.")], "{said:?}"),
+        Some(error) => assert_eq!(named, [&format!("{test}: result Jin cannot read ({error})")], "{}", report.text()),
         None => {
             assert!(report.answered.iter().any(|(case, answer)| case.id == test && answer.outcome == outcome && answer.message == "assertion failed"), "{}", report.text());
-            assert!(could_not_read.is_empty(), "{said:?}");
+            assert!(named.is_empty(), "{}", report.text());
         }
     }
-    assert!(!report.findings.iter().any(|finding| error.is_some_and(|e| finding.contains(e))), "{}", report.text());
 }
 
 macro_rules! stored_non_pass_output_rows {
@@ -464,7 +481,7 @@ fn remember_listing_result(fails: bool) {
     let reason = "feedback save failed";
     let mut repo = Repo::new();
     repo.save_fails = fails.then(|| reason.to_string());
-    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output, &repo.reads_window, &repo.set_aside);
+    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output, &repo.reads_window, &repo.set_aside, &repo.newest_unusable_with_rows, &repo.damaged);
     let states = FileStates(repo.states.clone());
     let result = cjin_procedure::remember_listing(&refusing, &states, "py:a", Some("why"));
     if fails {

@@ -6,7 +6,7 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>, pub &'a super::ReadWindow, pub &'a Option<SetAside>);
+    pub &'a Option<String>, pub &'a super::ReadWindow, pub &'a Option<SetAside>, pub &'a [String], pub &'a [(String, String)]);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
@@ -132,10 +132,27 @@ impl BuildReads for Refusing<'_> {
 }
 
 impl Observations for Refusing<'_> {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
         check_unusable!(self);
         if let Some(error) = self.3 { return Err(error.clone()); }
-        self.0.observations_of(tests)
+        let mut observations = self.0.observations_of(tests)?;
+        for observed in observations.values_mut() {
+            if let Observed::Read(rows) = observed {
+                let mut unread = Vec::new();
+                let mut readable = Vec::new();
+                for row in rows.iter() {
+                    if let Some((_, reason)) = self.14.iter().find(|(id, _)| id == &row.id) {
+                        unread.push((row.id.clone(), reason.clone()));
+                    } else {
+                        readable.push(row.clone());
+                    }
+                }
+                if !unread.is_empty() {
+                    *observed = Observed::Missing(MissingHistory { unread, readable });
+                }
+            }
+        }
+        Ok(observations)
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
         check_unusable!(self);
@@ -181,11 +198,13 @@ impl RegistrationIndex for Refusing<'_> {
         if let Some(error) = self.3 { return Err(error.clone()); }
         let mut registrations = self.0.registrations_of(tests)?;
         for test in self.9 {
-            if let Some(Newest::Usable(key)) = registrations.latest_key.get_mut(test) {
-                if let Some(rows) = registrations.by_test.get_mut(test) {
-                    rows.remove(key);
-                }
-                registrations.latest_key.insert(test.clone(), Newest::Unusable);
+            if let (Some(Newest::Usable(key)), Some(rows)) = (registrations.latest_key.get(test), registrations.by_test.get_mut(test)) {
+                rows.remove(key);
+            }
+        }
+        for test in self.9.iter().chain(self.13) {
+            if let Some(Newest::Usable(key)) = registrations.latest_key.get(test) {
+                registrations.latest_key.insert(test.clone(), Newest::Unusable(key.clone()));
             }
         }
         Ok(registrations)

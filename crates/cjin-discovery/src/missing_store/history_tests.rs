@@ -88,7 +88,6 @@ fn prune_after_stop_by_latch() {
             outcome: "pass", output: "log", caller: "", group: None,
         };
         let id = memory.save_run(&run("k1")).unwrap();
-        memory.forget_test("t", &["k1".into()], None).unwrap();
         for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
             memory.save_run(&run(key)).unwrap();
         }
@@ -119,7 +118,6 @@ fn prune_all_refuses_a_faulted_store() {
             outcome: "pass", output: "log", caller: "", group: None,
         };
         let id = memory.save_run(&run("k1")).unwrap();
-        memory.forget_test("t", &["k1".into()], None).unwrap();
         for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
             memory.save_run(&run(key)).unwrap();
         }
@@ -139,7 +137,6 @@ fn prune() {
         let memory = Memory::default();
         let run = |key| SavedRun { test: "t", key, rows: &[], duration_ms: 1, platform: "local", outcome: "pass", output: "log", caller: "", group: None };
         let id = memory.save_run(&run("k1")).unwrap();
-        memory.forget_test("t", &["k1".into()], None).unwrap();
         for key in ["k2", "k3", "k4", "k5", "k6", "k7"] { memory.save_run(&run(key)).unwrap(); }
         let store = MissingStore::new(&memory);
         match case {

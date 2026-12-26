@@ -3,7 +3,8 @@ use crate::prove::{Decision, Run};
 use crate::refused_receipt::refused_receipt;
 use cjin_rows::skip;
 use crate::select::Selection;
-use crate::stored::{outside_reads, Stored};
+use crate::outside_reads::outside_reads;
+use crate::judged::Judged;
 use crate::write::{write, Held};
 use cjin_launch::Launch;
 use cjin_cases::TestCase;
@@ -45,6 +46,11 @@ impl Run<'_> {
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
         let (ran, pending, refusal) = (report.ran.len(), report.pending.len(), report.refusal.clone());
         report.findings.extend(stored.foreign.iter().cloned());
+        for line in stored.unread.iter().filter(|_| !self.missing.unusable()).map(crate::unread_line::unread_line) {
+            if !report.findings.contains(&line) {
+                report.findings.push(line);
+            }
+        }
         report.left_out.extend(stored.left_out.iter().map(|(case, path)| (case.id.clone(), path.clone())));
         let answered_before = report.answered.len();
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
@@ -150,7 +156,7 @@ impl Run<'_> {
         (tests.len(), files.len())
     }
 
-    pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Stored, String> {
+    pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Judged, String> {
         let mut chosen = self.chosen_tests(id, level, picked, report)?;
         let stored = self.judge_chosen(id, level, picked, &mut chosen, report)?;
         stored.retire_pending(self.world)?;

@@ -1,13 +1,9 @@
 use super::MissingStore;
-use cjin_store::{Observation, Observations, SavedRun, StoredObservation, Unusable};
+use cjin_store::{Observations, Observed, SavedRun, Store, StoredObservation, Unusable};
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for MissingStore<'_> {
-    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
-        Ok(self.read(|s| s.observation_of(id)))
-    }
-
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Observation>>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
         Ok(self.read(|s| s.observations_of(tests)))
     }
 
@@ -16,13 +12,11 @@ impl Observations for MissingStore<'_> {
     }
 
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
-        let mut unread = None;
-        let output = self.read(|s| s.output_for(id).inspect_err(|e| {
-            if Unusable::of(e).is_none() {
-                unread = Some(e.clone());
-            }
-        }));
-        unread.map_or(Ok(output), Err)
+        read_record(self, |s| s.output_for(id))
+    }
+
+    fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
+        read_record(self, |s| s.observation_of(id))
     }
 
     fn save_runs(&self, runs: &[SavedRun]) -> Result<Vec<String>, String> {
@@ -51,4 +45,18 @@ impl Observations for MissingStore<'_> {
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         self.write(0, |s| s.forget_test(test, keys, because))
     }
+}
+
+pub(super) fn read_record<T>(store: &MissingStore<'_>, read: impl FnOnce(&(dyn Store + Sync)) -> Result<Option<T>, String>)
+    -> Result<Option<T>, String> {
+    if store.unusable() {
+        return Ok(None);
+    }
+    store.call(read).or_else(|error| match Unusable::of(&error) {
+        Some(problem) => {
+            store.mark_unusable(problem, false);
+            Ok(None)
+        }
+        None => Err(error),
+    })
 }

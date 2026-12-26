@@ -1,9 +1,10 @@
 use crate::chosen_tests_struct::ChosenTests;
+use crate::judged::Judged;
 use crate::prove::Run;
 use crate::select::Selection;
 use crate::stop_of::stop_of;
 use crate::store_ready::store_ready;
-use crate::stored::{stored, Stored};
+use crate::stored::stored;
 use cjin_nodes::ROOT;
 use cjin_report::{Report, StopKind};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 impl Run<'_> {
     pub(crate) fn judge_chosen(
         &mut self, id: &str, level: &str, picked: &Selection, chosen: &mut ChosenTests, report: &mut Report,
-    ) -> Result<Stored, String> {
+    ) -> Result<Judged, String> {
         let judged = self.judge_held(id, level, picked, chosen, report);
         if judged.as_ref().is_err_and(|error| {
             stop_of(error) == Some(StopKind::Bound) || store_ready(self.missing).err().as_ref() == Some(error)
@@ -23,7 +24,7 @@ impl Run<'_> {
 
     fn judge_held(
         &mut self, id: &str, level: &str, picked: &Selection, chosen: &mut ChosenTests, report: &mut Report,
-    ) -> Result<Stored, String> {
+    ) -> Result<Judged, String> {
         let key = (id.to_string(), level.to_string());
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let dropped = self.dropped(id, level, picked, &changed, &chosen.listed)?;
@@ -36,6 +37,7 @@ impl Run<'_> {
         let mut judged = stored(self.world, &self.scope, id, level, &changed, local, &files)?;
         if !wide.is_empty() {
             let wide = stored(self.world, &self.scope, ROOT, level, &changed, wide, &files)?;
+            judged.unread.extend(wide.unread);
             judged.answered.extend(wide.answered);
             judged.to_run.extend(wide.to_run);
             judged.estimates.extend(wide.estimates);

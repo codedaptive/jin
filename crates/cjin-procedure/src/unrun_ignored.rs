@@ -1,3 +1,4 @@
+use crate::observed_answer::observed_answer;
 use crate::prove::Run;
 
 impl Run<'_> {
@@ -17,9 +18,10 @@ impl Run<'_> {
         let mut unrun = Vec::new();
         for test in &tests {
             let newest = latest.get(test).and_then(|n| n.usable()).and_then(|key| observations.get(&(test.clone(), key.to_string())));
-            let answer = crate::stored_answer::stored_answer(newest.into_iter().flatten(), |id| world.store.output_for(id))
+            let answer = observed_answer(newest, |id| world.store.output_for(id),
+                |id| world.store.observation_of(id))
                 .map_err(|e| format!("4:{e}"))?;
-            if !matches!(answer, crate::stored_result::StoredResult::Answer(a) if a.outcome == "pass") {
+            if !matches!(answer, crate::stored_result::StoredResult::Answer(answer) if answer.outcome == "pass") {
                 unrun.push(test.clone());
             }
         }
