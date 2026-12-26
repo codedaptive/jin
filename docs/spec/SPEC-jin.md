@@ -1024,7 +1024,9 @@ that rests on it answers. A name that truly holds U+FFFD is treated the same; su
 bytes: each byte that is not part of a valid UTF-8 sequence as `\x` and two lowercase hex digits (`\xff`), each
 backslash in the name as two backslashes, and everything else as it is. That one form is what the output shows and
 what a result carries, so two names are never shown or kept alike, and it reads back to the exact bytes, which are
-what Jin uses to tell two paths apart. A file under a declared folder is named by its path under that folder, also when it is
+what Jin uses to tell two paths apart. Only that exact form reads back: a stored name with any other escape (`\x41`,
+`\xFF`, a lone backslash) is unreadable, as is one holding U+FFFD. So an escape never reads back as a separator or a dot,
+and no stored name turns into another path when it is read. A file under a declared folder is named by its path under that folder, also when it is
 reached through a linked subfolder (`ext/linkdir/x`, not where the link points). The names hold every path a reader
 can reach, an unreadable one included (rule 4.25), under each link that reaches it, but a folder is read from disk once in a walk. A link that leads back into
 a folder above it on its own path is listed by its name, with nothing under it. [answer]
