@@ -107,6 +107,28 @@ fn prune_feedback_plan_does_not_prune() {
 }
 
 #[test]
+fn spent_window_at_stop_names_store_not_ready_once() {
+    if std::env::var_os("CJIN_SPENT_WINDOW_CHILD").is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "spent_window_at_stop_names_store_not_ready_once", "--nocapture"])
+            .env("CJIN_SPENT_WINDOW_CHILD", "1")
+            .output().unwrap();
+        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.reads_window.recovers = Some(false);
+    repo.reads_window.stop_on_window = true;
+    let (report, result) = repo.prove_picked_on_clock(&AtomicU64::new(0));
+    let text = report.text();
+    assert_eq!(repo.reads_window.totals.lock().unwrap().len(), 1, "{result:?}: {text}");
+    assert!(cjin_runner::stop_requested(), "{result:?}: {text}");
+    assert_eq!(report.faults.iter().filter(|fault| fault.reason == "store-not-ready").count(), 1, "{text}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "store not ready, nothing run: read budget passed").count(), 1, "{result:?}: {text}");
+}
+
+#[test]
 fn prune_feedback_unspent_budget_does_not_prune() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");

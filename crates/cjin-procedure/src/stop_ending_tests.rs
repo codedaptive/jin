@@ -23,6 +23,27 @@ fn stop_keeps_prior_faults_in_order() {
     }
 }
 
+macro_rules! fresh_bound_total_rows {
+    ($($name:ident: ($roots:expr, $unknown:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut report = Report::default();
+            stop_ending(StopKind::Bound, "cut", &$roots, 0, 0, false, &mut report);
+            assert_eq!(report.total_unknown, $unknown);
+            let text = report.text();
+            if $unknown {
+                assert!(text.contains("how many tests there are is not yet known"), "{text}");
+                assert!(!text.contains("0 tests"), "{text}");
+            }
+        })+
+    };
+}
+
+fresh_bound_total_rows! {
+    bound_unlisted_root_has_unknown_total: (vec!["pytest:tests".into()], true),
+    bound_nothing_left_keeps_known_total: (Vec::<String>::new(), false),
+}
+
 fn left_test() -> cjin_cases::TestCase {
     let node = "a/test_one.py::test_cut".to_string();
     cjin_cases::TestCase { id: format!("py:{node}"), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node } }

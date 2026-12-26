@@ -44,6 +44,10 @@ pub struct ReadWindow {
     pub opened: std::sync::atomic::AtomicBool,
     pub failure_seen: std::sync::atomic::AtomicBool,
     pub calls_before_failure: AtomicUsize,
+    pub stop_on_failure: bool,
+    pub bound_on_failure: Option<Arc<AtomicU64>>,
+    pub stop_on_window: bool,
+    pub lift_latch: bool,
     pub unreadable_outputs: BTreeMap<String, String>,
     pub registration_reasons: BTreeMap<String, String>,
 }
@@ -360,7 +364,7 @@ impl Repo {
     }
 
     fn refusing(&self) -> refusing::Refusing<'_> {
-        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window, &self.set_aside, &self.newest_unusable_with_rows, &self.damaged)
+        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window, &self.set_aside, &self.newest_unusable_with_rows, &self.damaged, &self.reads_window.lift_latch)
     }
 
     #[allow(dead_code)]

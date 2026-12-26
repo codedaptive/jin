@@ -101,6 +101,41 @@ fn prove_at_cut(repo: &Repo) -> (Report, cjin_procedure::Proved, Result<(), Stri
 }
 
 #[test]
+fn late_store_read_outside_placement_ends_no_progress() {
+    if ran_in_child("late_store_read_outside_placement_ends_no_progress") { return; }
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
+    let clock = std::sync::Arc::new(AtomicU64::new(0));
+    repo.reads_window.bound_on_failure = Some(clock.clone());
+    let (report, result) = repo.prove_picked_on_clock(&clock);
+    let text = report.text();
+    assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
+    assert!(report.late_faults.iter().any(|late| late.fault.reason == "store-not-ready"), "{result:?}: {text}");
+    assert_eq!(report.exit, 4, "{result:?}: {text}");
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "store not ready, nothing run: disk I/O error").count(), 1, "{text}");
+    assert!(text.lines().any(|line| line.starts_with("tool fault: store-not-ready;")), "{text}");
+    assert!(text.lines().last().is_some_and(|line| line.starts_with("tool fault: no-progress;")), "{text}");
+}
+
+#[test]
+fn proven_store_read_after_signal_is_late() {
+    if ran_in_child("proven_store_read_after_signal_is_late") { return; }
+    let mut repo = Repo::new();
+    repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
+    repo.reads_window.stop_on_failure = true;
+    let (report, result) = repo.proven("zut", Some("a"));
+    let text = report.text();
+    assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
+    assert!(report.late_faults.iter().any(|late| late.fault.reason == "store-not-ready"), "{result:?}: {text}");
+    assert_eq!(report.exit, 5, "{result:?}: {text}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "store not ready, nothing run: disk I/O error").count(), 1, "{text}");
+    assert!(text.lines().any(|line| line.starts_with("tool fault: store-not-ready;")), "{text}");
+    assert!(text.lines().last().is_some_and(|line| line.starts_with("Jin was told to stop;")), "{text}");
+}
+
+#[test]
 fn late_read_without_progress_ends_no_progress() {
     if ran_in_child("late_read_without_progress_ends_no_progress") { return; }
     let repo = repo_at_cut(false, true);

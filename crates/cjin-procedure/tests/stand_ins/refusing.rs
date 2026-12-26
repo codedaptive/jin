@@ -6,13 +6,17 @@ use store_memory::Memory;
 
 pub struct Refusing<'a>(pub &'a Memory, pub &'a Option<String>, pub &'a std::sync::Mutex<Vec<String>>, pub &'a Option<String>, pub &'a Option<String>,
     pub &'a Option<(&'static str, String)>, pub &'a Option<String>, pub std::sync::Mutex<Option<String>>, pub std::sync::Mutex<bool>, pub &'a [String],
-    pub &'a Option<String>, pub &'a super::ReadWindow, pub &'a Option<SetAside>, pub &'a [String], pub &'a [(String, String)]);
+    pub &'a Option<String>, pub &'a super::ReadWindow, pub &'a Option<SetAside>, pub &'a [String], pub &'a [(String, String)], pub &'a bool);
 
 impl Refusing<'_> {
     fn check(&self, method: &str) -> Result<(), String> {
         let mut latched = self.7.lock().unwrap();
         if self.11.recovers.is_some() && !self.11.usable_while_passed && !self.11.opened.load(std::sync::atomic::Ordering::SeqCst) {
             return Err(Unusable::new("read budget passed").to_string());
+        }
+        if *self.15 && self.11.failure_seen.load(std::sync::atomic::Ordering::SeqCst) {
+            *latched = None;
+            return Ok(());
         }
         fault(&latched, self.4)?;
         if let Some((_, reason)) = self.5.as_ref().filter(|(target, _)| *target == method) {
@@ -22,6 +26,11 @@ impl Refusing<'_> {
                 return Ok(());
             }
             self.11.failure_seen.store(true, std::sync::atomic::Ordering::SeqCst);
+            if self.11.stop_on_failure { cjin_runner::request_stop(); }
+            if let Some(clock) = &self.11.bound_on_failure {
+                cjin_runner::bound_invocation(std::time::Instant::now());
+                clock.store(1, std::sync::atomic::Ordering::SeqCst);
+            }
             *latched = Some(reason.clone());
             return Err(Unusable::new(reason).to_string());
         }
@@ -273,6 +282,7 @@ impl History for Refusing<'_> {
     fn read_window(&self, total: std::time::Duration) -> bool {
         self.11.totals.lock().unwrap().push(total);
         let opens = self.11.recovers.unwrap_or(false);
+        if self.11.stop_on_window { cjin_runner::request_stop(); }
         if opens { self.11.opened.store(true, std::sync::atomic::Ordering::SeqCst); }
         opens
     }
