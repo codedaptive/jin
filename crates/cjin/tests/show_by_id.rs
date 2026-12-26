@@ -13,7 +13,7 @@ fn show_by_id_answers_each_kind_of_record() {
     use cjin_store::{Observations, SavedRun};
 
     let ting = scratch_ting::ScratchTing::new();
-    std::fs::write(ting.wrapper(), "#!/bin/sh\nexit 2\n").unwrap();
+    ting.write_wrapper("#!/bin/sh\nexit 2\n", "@echo off\r\nexit /b 2\r\n");
     let repo = throwaway_repo::throwaway_repo(&[("jin.toml", "levels=['zut','zit','rit']\n")]);
     let state = tempfile::tempdir().unwrap();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
@@ -54,7 +54,7 @@ fn show_by_id_answers_each_kind_of_record() {
 #[test]
 fn show_rejects_a_second_word() {
     let ting = scratch_ting::ScratchTing::new();
-    std::fs::write(ting.wrapper(), "#!/bin/sh\nexit 0\n").unwrap();
+    ting.write_wrapper("#!/bin/sh\nexit 0\n", "@echo off\r\nexit /b 0\r\n");
     let repo = tempfile::tempdir().unwrap();
     for (args, cause) in [
         (&["show", "r1", "r2"][..], "show does not take r2."),

@@ -66,21 +66,28 @@ fn shared_workspace(top: &Path, skipped: bool) {
 
 #[cfg(unix)]
 fn nothing_indexed(top: &Path, folder: &str, args: &[&str]) -> std::process::Output {
-    use std::os::unix::fs::PermissionsExt;
-
     let ting = ScratchTing::new();
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let wrapper = ting.wrapper().with_file_name("placement");
-    fs::write(&wrapper, format!(r#"#!/bin/sh
+    let windows = format!(
+        "@echo off\r\n\
+        if \"%~1\"==\"grep\" if \"%~4\"==\"--in\" if \"%~5\"==\"{}\" goto nothing\r\n\
+        \"%~dp0ccting.cmd\" %*\r\n\
+        exit /b %ERRORLEVEL%\r\n\
+        :nothing\r\n\
+        type nul > \"%~dp0asked\"\r\n\
+        echo nothing indexed under \"%~5\" 1>&2\r\n\
+        exit /b 1\r\n",
+        scratch_ting::batch_safe(folder)
+    );
+    let wrapper = scratch_ting::write_program(&ting.wrapper().with_file_name("placement"), &format!(r#"#!/bin/sh
 if [ "$1" = grep ] && [ "$4" = --in ] && [ "$5" = "{folder}" ]; then
     : > "${{0%/*}}/asked"
     printf 'nothing indexed under "%s"\n' "$5" >&2
     exit 1
 fi
 exec "${{0%/*}}/ccting" "$@"
-"#)).unwrap();
-    fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o755)).unwrap();
+"#), &windows);
     let out = ting.cjin().current_dir(top).env("CJIN_CCTING", &wrapper).env("CARGO_TARGET_DIR", top.join("target"))
         .args(args).output().unwrap();
     assert!(wrapper.with_file_name("asked").is_file(), "no placement query under {folder}: {out:?}");

@@ -21,7 +21,7 @@ struct PruneFixture {
 impl PruneFixture {
     fn new() -> Self {
         let ting = scratch_ting::ScratchTing::new();
-        std::fs::write(ting.wrapper(), "#!/bin/sh\nexit 2\n").unwrap();
+        ting.write_wrapper("#!/bin/sh\nexit 2\n", "@echo off\r\nexit /b 2\r\n");
         let repo = throwaway_repo::throwaway_repo(&[("jin.toml", "levels=['zut','zit','rit']\n")]);
         let state = tempfile::tempdir().unwrap();
         let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;

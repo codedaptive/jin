@@ -1,7 +1,7 @@
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub struct ScratchTing {
@@ -88,7 +88,16 @@ impl ScratchTing {
     }
 }
 
-fn batch_safe(path: &str) -> &str {
+#[allow(dead_code)]
+pub fn write_program(base: &Path, unix: &str, windows: &str) -> PathBuf {
+    let path = if cfg!(windows) { PathBuf::from(format!("{}.cmd", base.display())) } else { base.to_path_buf() };
+    fs::write(&path, if cfg!(windows) { windows } else { unix }).unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+pub fn batch_safe(path: &str) -> &str {
     assert!(!cfg!(windows) || !path.contains(['%', '&', '^', '!', '"']), "{path}: the .cmd fixture does not escape % & ^ ! or \"");
     path
 }

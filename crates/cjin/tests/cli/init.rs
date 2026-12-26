@@ -333,12 +333,13 @@ fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
     std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
     commit_all(top);
     let log = tools.path().join("calls");
-    let wrapper = tools.path().join("ccting");
-    std::fs::write(&wrapper, format!(
+    let wrapper = crate::scratch_ting::write_program(&tools.path().join("ccting"), &format!(
         "#!/bin/sh\necho \"$1\" >> '{}'\nexec '{}' \"$@\"\n",
         log.to_str().unwrap().replace('\'', "'\\''"), ting.wrapper().to_str().unwrap().replace('\'', "'\\''")
-    )).unwrap();
-    std::fs::set_permissions(&wrapper, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    ), &format!(
+        "@echo off\r\n>>\"{}\" echo %1\r\n\"{}\" %*\r\nexit /b %ERRORLEVEL%\r\n",
+        crate::scratch_ting::batch_safe(log.to_str().unwrap()), crate::scratch_ting::batch_safe(ting.wrapper().to_str().unwrap())
+    ));
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     let out = init_command(top, &ting).env("CJIN_CCTING", &wrapper).arg("--undeclared").output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
