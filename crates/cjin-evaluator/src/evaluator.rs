@@ -94,6 +94,7 @@ impl Evaluator {
 
 fn exists_as(path: &Path) -> String {
     match std::fs::metadata(path) {
+        Ok(m) if cjin_rows::special_kind(&m) => cjin_rows::UNREADABLE.into(),
         Ok(m) if m.is_dir() => "d".into(),
         Ok(_) => "f".into(),
         Err(e) => super::error_state::error_state(&e),

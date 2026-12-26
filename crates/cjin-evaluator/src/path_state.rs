@@ -1,4 +1,5 @@
-use cjin_rows::{blob_id, special_kind, ABSENT, DIRECTORY, UNREADABLE};
+use cjin_rows::{blob_id, ABSENT, DIRECTORY, UNREADABLE};
+use read_regular::PathRead;
 use std::path::Path;
 
 pub(super) fn path_state(path: &Path) -> String {
@@ -13,14 +14,10 @@ pub(super) fn path_state(path: &Path) -> String {
 }
 
 pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
-    let mut state = if special_kind(meta) {
-        unreadable(meta)
-    } else {
-        match std::fs::read(path) {
-            Ok(bytes) => hash(&bytes),
-            Err(e) if super::error_state::error_state(&e) == ABSENT => return ABSENT.to_string(),
-            Err(_) => unreadable(meta),
-        }
+    let mut state = match read_regular::read_regular(path) {
+        PathRead::Bytes(bytes) => hash(&bytes),
+        PathRead::Absent => return ABSENT.to_string(),
+        _ => unreadable(meta),
     };
     if is_executable(meta) {
         state.push_str("+x");
