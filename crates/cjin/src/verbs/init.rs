@@ -158,7 +158,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
     let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots));
     super::init_feedback::init_feedback(&feedback);
-    let (mut tests, failed, unplaced) = listed?;
+    let (mut tests, failed, unplaced, held) = listed?;
     if !failed.is_empty() {
         return Err(tool_fault("listing-incomplete",
             "cjin init once the runner lists its tests whole, or the declarations written by hand", &format!(
@@ -169,9 +169,14 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     known.extend(tests.iter().cloned());
     let mut declared = BTreeMap::new();
     let mut unlisted = BTreeSet::new();
+    let held_by = |file: &String| -> BTreeSet<String> {
+        let mut ids = held.get(file).cloned().unwrap_or_default();
+        ids.extend(unplaced.values().flatten().filter(|(_, h)| h.as_ref() == Some(file)).map(|(id, _)| id.clone()));
+        ids
+    };
     let (declarations, unreadable) = super::declared_now::declared_now(&repo.top, &known, &config.levels)?;
     for file in &unreadable {
-        eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(file));
+        eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(file, &held_by(file)));
     }
     for (file, declaration) in declarations {
         match declaration {
@@ -195,7 +200,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
     let (holder_levels, unreadable_holders) = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
     for holder in &unreadable_holders {
-        eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(holder));
+        eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(holder, &held_by(holder)));
     }
     for (holder, declaration) in &holder_levels {
         if let Declared::Unlisted(word) = declaration {

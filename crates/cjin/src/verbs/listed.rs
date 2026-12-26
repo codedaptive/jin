@@ -1,4 +1,4 @@
 use super::init_listed::Unplaced;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) type Listed = (BTreeSet<String>, Vec<String>, Unplaced);
+pub(crate) type Listed = (BTreeSet<String>, Vec<String>, Unplaced, BTreeMap<String, BTreeSet<String>>);
