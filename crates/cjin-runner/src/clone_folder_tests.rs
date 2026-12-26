@@ -13,7 +13,7 @@ fn clone_folder_copies_tree_without_following_symlinks_and_skips_entries() {
     fs::write(from.join("skip"), b"not copied").unwrap();
     std::os::unix::fs::symlink("nested/file", from.join("tree/link")).unwrap();
     let stamp = UNIX_EPOCH + Duration::from_secs(1_600_000_000);
-    fs::File::open(from.join("tree/nested/file")).unwrap().set_modified(stamp).unwrap();
+    fs::File::options().write(true).open(from.join("tree/nested/file")).unwrap().set_modified(stamp).unwrap();
     clone_folder(&from, &into, &["skip"]).unwrap();
     assert_eq!(fs::read(into.join("tree/nested/file")).unwrap(), b"contents\0");
     assert_eq!(fs::read_link(into.join("tree/link")).unwrap(), std::path::Path::new("nested/file"));
