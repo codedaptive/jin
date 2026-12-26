@@ -21,10 +21,14 @@ fn clearable_keys_selects_errors_and_disputes_for_the_test() {
         ("pass", vec![("test", "k1", read(&["pass"]))], None, Ok(()), Ok(vec![])),
         ("fail", vec![("test", "k1", read(&["fail"]))], None, Ok(()), Ok(vec![])),
         ("dispute", vec![("test", "k1", read(&["pass", "error"]))], None, Ok(()), Ok(vec!["k1"])),
+        ("newer skip keeps the failure", vec![("test", "k1", read(&["pass", "error", "fail", "skipped"]))], None, Ok(()), Ok(vec![])),
+        ("newer skip keeps the error", vec![("test", "k1", read(&["pass", "error", "skipped"]))], None, Ok(()), Ok(vec!["k1"])),
+        ("only a skip", vec![("test", "k1", read(&["skipped"]))], None, Ok(()), Ok(vec![])),
         ("mixed tests", vec![("test", "k1", read(&["error"])), ("test", "k2", read(&["pass"])),
             ("other", "k3", read(&["error"]))], None, Ok(()), Ok(vec!["k1"])),
         ("sorted", many, None, Ok(()), Ok(vec!["k1", "k2", "k3", "k4", "k5", "k6", "k7", "k8"])),
         ("unreadable output", vec![("test", "k1", read(&["error"]))], None, Err("output file gone".into()), Ok(vec![])),
+        ("unreadable newest output", vec![("test", "k1", read(&["error", "pass"]))], None, Ok(()), Ok(vec!["k1"])),
         ("older readable error", vec![("test", "k1", damaged.clone())], None, Ok(()), Ok(vec!["k1"])),
         ("missing inputs", vec![("test", "k1", read(&["error"]))], Some(&lost), Ok(()), Ok(vec![])),
         ("missing answer, inputs readable", vec![("test", "k1", damaged.clone())], Some(&other_lost), Ok(()), Ok(vec!["k1"])),
@@ -35,8 +39,12 @@ fn clearable_keys_selects_errors_and_disputes_for_the_test() {
         let observations: HashMap<_, _> = entries.into_iter().map(|(test, key, seen)| {
             ((test.to_string(), key.to_string()), seen)
         }).collect();
-        let actual = crate::clearable_keys("test", &observations, reasons, &|_| {
-            output.clone().map(|()| Some("plain text".into()))
+        let actual = crate::clearable_keys("test", &observations, reasons, &|id| {
+            if label == "unreadable newest output" && id == "record-1" {
+                Err("its output cannot be decoded".into())
+            } else {
+                output.clone().map(|()| Some("plain text".into()))
+            }
         });
         assert_eq!(actual, expected.map(|keys| keys.into_iter().map(String::from).collect()), "{label}");
         println!("{label}: passed");

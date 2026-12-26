@@ -16,8 +16,7 @@ macro_rules! answers {
 }
 
 answers! {
-    only_skips: (["skipped", "skipped"], None),
-    keeps_pass: (["pass", "skipped"], Some(("pass", "0"))),
-    keeps_failure: (["skipped", "fail"], Some(("fail", "1"))),
-    keeps_dispute: (["pass", "error", "skipped"], Some(("disputed", "1"))),
+    pass_answers_pass: (["pass"], Some(("pass", "0"))),
+    failure_answers_fail: (["fail"], Some(("fail", "0"))),
+    pass_and_error_dispute: (["pass", "error"], Some(("disputed", "1"))),
 }

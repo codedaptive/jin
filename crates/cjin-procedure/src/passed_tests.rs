@@ -9,7 +9,7 @@ fn passed_counts_only_results_that_all_passed() {
         ("dispute", Some(vec!["pass", "fail"]), None, false),
         ("failure", Some(vec!["fail"]), None, false),
         ("error", Some(vec!["error"]), None, false),
-        ("pass and skip", Some(vec!["pass", "skipped"]), None, true),
+        ("newer skip drops the pass", Some(vec!["pass", "skipped"]), None, false),
         ("only a skip", Some(vec!["skipped"]), None, false),
         ("no observations", None, None, false),
         ("pass newer than an unread record", Some(vec!["pass"]), Some(RecordTime::At(0)), true),

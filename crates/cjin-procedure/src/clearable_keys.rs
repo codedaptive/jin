@@ -1,5 +1,5 @@
 use crate::answer_of::answer_of;
-use cjin_store::Observed;
+use cjin_store::{counted, Counted, Observed};
 use std::collections::{BTreeSet, HashMap};
 
 pub fn clearable_keys(
@@ -14,7 +14,10 @@ pub fn clearable_keys(
             continue;
         }
         let lost = unreadable_inputs.is_some_and(|keys| keys.contains(key));
-        let kept = cjin_store::clearing(seen, lost, output)?;
+        let rows = cjin_store::clearing(seen, lost, output)?;
+        let Counted::Kept { kept, .. } = counted(rows, output)? else {
+            continue;
+        };
         if answer_of(&kept).is_some_and(|a| matches!(a.outcome.as_str(), "error" | "disputed")) {
             keys.push(key.clone());
         }

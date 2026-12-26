@@ -229,8 +229,8 @@ macro_rules! stored_non_pass_output_rows {
 stored_non_pass_output_rows! {
     unreadable_fail_message_runs_fresh: ("fail", Some("record 7 cannot be read")),
     unreadable_error_output_runs_fresh: ("error", Some("record 7 cannot be read")),
-    damaged_row_without_output_runs_fresh: ("error", Some("output_for: the observation has no output row")),
-    damaged_row_not_text_runs_fresh: ("fail", Some("output_for: the stored output is not text")),
+    damaged_row_without_output_runs_fresh: ("error", Some("its output cannot be read")),
+    damaged_row_not_text_runs_fresh: ("fail", Some("its output cannot be decoded")),
     readable_fail_is_answered: ("fail", None),
     readable_error_is_answered: ("error", None),
 }
