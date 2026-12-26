@@ -1485,11 +1485,14 @@ dispute's is `null` too: a dispute is no one record, so no recorded reason belon
 shown names (rule 4.1). In the text each test reads `<file> <outcome> <test>`, then ` (<reason>)` whenever `--json`
 gives that test a reason, and the same reason; where `--json` gives `null`, the text gives none. [answer]
 
-The newest outcome is taken among the test's results on that content under every key it was stored under. Each key
-is its own code, so results under different keys never form a dispute (rule 4.1): a pass under one and a failure
-under another give whichever is newer. Results of one key that disagree give `disputed`, as of that key's newest
-result, whichever record the id shown names: a dispute is no one record, and which one is named never decides the
-answer (rule 4.1). [answer]
+The newest outcome is taken among the test's results on that content under every key it was stored under. In
+`tests-for` each key counts as its own code, so results under different keys never form a dispute: a pass under one
+and a failure under another give whichever is newer. Results of one key that disagree give `disputed`, as of that
+key's newest result, whichever record the id shown names: a dispute is no one record, and which one is named never
+decides the answer (rule 4.1). This is deliberately not `prove`'s answer. `tests-for` checks only the content of the
+file named and judges no key as holding, so it cannot tell which keys hold on the code as it is; `prove` and
+`forget` take the results of every holding key together, where a pass and a failure or an error are a dispute (rule
+9.27). [answer]
 
 `tests-for` asks Ting nothing (rule 7.7). It starts no program but git, and asks git only what every verb asks it to
 read the folder (rule 10.13 bounds each call); it never starts the build tool. It takes a test's file from what Jin
