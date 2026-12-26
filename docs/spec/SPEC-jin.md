@@ -486,6 +486,11 @@ A path is absent only when the system says nothing can be there: the path is not
 folder. Every other error Jin meets reading a path makes it unreadable: a link loop, a name too long for the system,
 an input or output error, and any error not named here.
 
+A link git tracks is its target text, as git keeps it (rule 4.8), whether or not anything is where it points: a link
+that reaches nothing is neither absent nor unreadable, and never stops the call. What a test reads through it is a
+read of its own, absent where nothing is there. A declared `outside` link is compared by what it reaches instead (rule
+8.2).
+
 A worktree whose top folder Jin cannot resolve to its real path is one Jin cannot read. Jin could not tell which
 reads are the worktree's, and a read it cannot place would be dropped without a word. The call stops with the tool
 fault `worktree-unresolved` (rule 13.1). A verb meets this only at first need, where it sets up the rows source and
