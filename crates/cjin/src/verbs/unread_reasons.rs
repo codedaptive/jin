@@ -2,6 +2,7 @@ use cjin_procedure::{distinct_reasons, record_reasons};
 use cjin_store::StoredObservation;
 use std::collections::HashMap;
 
+#[allow(clippy::type_complexity)]
 pub(super) fn unread_reasons(
     keys: &[(Vec<(String, String)>, Option<(Option<String>, String)>)],
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
