@@ -33,10 +33,14 @@ fn unreadable_holds_do_not_prevent_readable_holds_from_settling() {
     ] {
         assert_eq!(sql.execute(statement, [&name]).unwrap(), 1);
     }
-    assert_eq!(call.close_call(None), Ok(()));
     for key in ["new1", "new2"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
+    other.prune_all(&prune()).unwrap();
+    assert_eq!(other.observation_of(&kept).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
+    assert_eq!(call.close_call(None), Ok(()));
     other.prune_all(&live("/work/a")).unwrap();
     assert_eq!(other.observation_of(&kept).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
+    other.prune_all(&prune()).unwrap();
+    assert_eq!(other.observation_of(&kept).unwrap(), None);
 }
 
 fn damaged_call_case(statement: &str, check: impl FnOnce(&dyn Store, &dyn Store, &str, &str)) {
@@ -78,10 +82,13 @@ macro_rules! damaged_call_rows {
             #[test]
             fn close_settles_nothing_and_keeps_prior_folder_holds() {
                 damaged_call_case($sql, |call, other, prior, held| {
+                    for key in ["new3", "new4"] { other.save_run(&run(key, "pass", &[])).unwrap(); }
                     assert_eq!(call.close_call(None), Ok(()));
                     other.prune_all(&live("/work/a")).unwrap();
                     assert_eq!(other.observation_of(prior).unwrap().map(|row| row.outcome), Some(cjin_store::StoredOutcome::Result("pass".into())));
                     assert_eq!(other.observation_of(held).unwrap(), None);
+                    other.prune_all(&prune()).unwrap();
+                    assert_eq!(other.observation_of(prior).unwrap(), None);
                 });
             }
 

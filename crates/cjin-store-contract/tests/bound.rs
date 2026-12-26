@@ -584,6 +584,20 @@ fn learned_versions_remove_older_results_only_from_their_root() {
 }
 
 #[test]
+fn runnerless_result_without_a_build_survives_prune_with_a_cjin_version() {
+    both(|db| {
+        let id = db.save_runs_made_with(
+            &[run("k1", "pass", &[])], "", ".", &[("cjin".into(), "cjin 0.0.0 (0123456789ab)".into())],
+        ).unwrap()[0].clone();
+        db.prune(&Prune {
+            versions: vec![(("".into(), ".".into()), vec![("cjin".into(), "cjin 2.0.15 (exe-0123456789abcdef01234567)".into())])],
+            ..prune()
+        }).unwrap();
+        assert_eq!(db.observation_of(&id).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
+    });
+}
+
+#[test]
 fn a_record_whose_time_cannot_be_read_survives_a_prune_until_its_test_saves_again_in_database() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
