@@ -396,6 +396,48 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 }
 
 #[test]
+fn interpreter_starts_cover_every_tracked_file() {
+    let mut failed = Vec::new();
+    for (label, child, unseen, image) in [
+        ("versioned python", Some("/usr/bin/python3.12"), None, Some("/usr/bin/python3.12")),
+        ("framework python", Some("/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python"), None, Some("/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python")),
+        ("node", Some("/usr/local/bin/node"), None, Some("/usr/local/bin/node")),
+        ("protected shell", None, Some("/bin/sh (Protected)"), Some("/bin/sh")),
+        ("tool root", None, None, None),
+        ("copy", Some("/bin/cp"), None, None),
+        ("target build", Some("/repo/target/debug/bash"), None, None),
+        ("state build", Some("/state/cargo-work/x/ruby"), None, None),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let mut trace = Traced::default();
+            trace.processes.insert(1, cjin_tracer::Process {
+                parent: 0, image: "/opt/homebrew/bin/python3".into(), ..Default::default()
+            });
+            if let Some(child) = child {
+                trace.processes.insert(2, cjin_tracer::Process {
+                    parent: 1, image: child.into(), ..Default::default()
+                });
+            }
+            trace.unseen.extend(unseen.iter().map(|entry| entry.to_string()));
+            let (result, notes, faults) = classify_run(1, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+            assert!(faults.is_empty(), "{label}: {faults:?}");
+            let expected: Vec<_> = image.into_iter().map(|name| {
+                format!("{name} (inputs not known): results cover every tracked file for p:test")
+            }).collect();
+            assert_eq!(notes, expected, "{label}");
+            let run = result.map_err(|r| r.error).unwrap();
+            assert_eq!(run.outcome, "pass", "{label}");
+            for file in ["src/a.rs", "docs/b.md"] {
+                let row = Row::new(WT, file, "fixed");
+                assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), image.is_some(), "{label}: {file}");
+            }
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn execute_keeps_results_without_a_trace() {
     use std::cell::RefCell;
     for (untracked, unseen, expected, named, programs) in [
