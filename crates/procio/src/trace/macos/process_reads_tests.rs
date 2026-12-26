@@ -21,3 +21,22 @@ fn processes_keep_the_strongest_kind_per_pid() {
         assert_eq!(processes(&reports)[&pid].paths.get(&path).copied(), expected, "{label}");
     }
 }
+
+#[test]
+fn image_is_the_program_the_process_last_became() {
+    let start = |exe: &str| ReportRecord::Start { ppid: 1, exe: exe.into() };
+    let exec = |pid, base: &str, program: &str| ReportRecord::Exec { pid, program: program.into(), base: base.into() };
+    let rows = [
+        ("exec of an untraced program", vec![exec(7, "", "/bin/cp")], "/bin/cp"),
+        ("exec of a traced program", vec![
+            exec(7, "", "/opt/bin/python3.15"), start("/opt/Python.app/Contents/MacOS/Python"),
+        ], "/opt/Python.app/Contents/MacOS/Python"),
+        ("failed exec", vec![exec(7, "", "/w/missing"), ReportRecord::ExecFailed], "/usr/bin/Python"),
+        ("spawn of another process", vec![exec(8, "", "/bin/cp")], "/usr/bin/Python"),
+        ("exec of a relative program", vec![exec(7, "/bin", "cp")], "/bin/cp"),
+    ];
+    for (label, after, expected) in rows {
+        let records = std::iter::once(start("/usr/bin/Python")).chain(after).collect();
+        assert_eq!(processes(&[(7, records)])[&7].image, PathBuf::from(expected), "{label}");
+    }
+}
