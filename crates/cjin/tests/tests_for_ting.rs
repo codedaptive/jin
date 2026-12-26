@@ -52,19 +52,22 @@ fn tests_for_asks_ting_nothing() {
 #[cfg(unix)]
 #[test]
 fn tests_for_names_unreadable_test_file_and_its_stored_test_once() {
+    #[path = "support/interpreter.rs"]
+    mod interpreter;
     use std::os::unix::fs::PermissionsExt;
 
     let repo = tempfile::tempdir().unwrap();
     assert!(Command::new("git").current_dir(repo.path()).args(["init", "-q"]).status().unwrap().success());
-    fs::create_dir_all(repo.path().join("sample/src")).unwrap();
-    fs::create_dir_all(repo.path().join("sample/tests")).unwrap();
-    fs::write(repo.path().join("jin.toml"),
-        "levels = [\"zut\", \"zit\"]\n[[runner]]\nname = \"rust\"\nkind = \"cargo\"\nroots = [\"sample\"]\n").unwrap();
-    fs::write(repo.path().join("sample/Cargo.toml"), "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2021\"\n").unwrap();
-    fs::write(repo.path().join("sample/Cargo.lock"), "version = 3\n\n[[package]]\nname = \"sample\"\nversion = \"0.1.0\"\n").unwrap();
-    fs::write(repo.path().join("sample/src/lib.rs"), "pub fn one() -> u8 { 1 }\n").unwrap();
-    let test_file = repo.path().join("sample/tests/it.rs");
-    fs::write(&test_file, "#[test] fn it_reads_one() { assert_eq!(sample::one(), 1); }\n").unwrap();
+    fs::create_dir_all(repo.path().join("sample")).unwrap();
+    fs::write(repo.path().join("jin.toml"), format!(
+        "levels = [\"zut\", \"zit\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"sample\"]\n",
+        serde_json::to_string(&interpreter::interpreter()).unwrap()
+    )).unwrap();
+    fs::write(repo.path().join("sample/lib.py"), "def one(): return 1\n").unwrap();
+    let test_file = repo.path().join("sample/test_a.py");
+    fs::write(&test_file, "from lib import one\ndef test_one(): assert one() == 1\n").unwrap();
+    fs::write(repo.path().join("sample/test_b.py"),
+        "from lib import one\ndef test_two(): assert open('sample/test_a.py').read() and one() == 1\n").unwrap();
     assert!(Command::new("git").current_dir(repo.path()).args(["add", "."]).status().unwrap().success());
     assert!(Command::new("git").current_dir(repo.path())
         .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
@@ -75,7 +78,9 @@ fn tests_for_names_unreadable_test_file_and_its_stored_test_once() {
         .env("CCTING_STATE_DIR", ting.ting_state())
         .args(["prove", "--level", "zut", "--full", "--because", "seed the store"]).output().unwrap();
     assert_eq!(proof.status.code(), Some(0), "{proof:?}");
-    assert!(String::from_utf8_lossy(&proof.stdout).contains("rust:sample/test/it::it_reads_one"), "{proof:?}");
+    for id in ["py:sample/test_a.py::test_one", "py:sample/test_b.py::test_two"] {
+        assert!(String::from_utf8_lossy(&proof.stdout).contains(id), "{proof:?}");
+    }
 
     fs::set_permissions(&test_file, fs::Permissions::from_mode(0o000)).unwrap();
     if fs::File::open(&test_file).is_ok() {
@@ -84,12 +89,14 @@ fn tests_for_names_unreadable_test_file_and_its_stored_test_once() {
         return;
     }
     let out = cjin_under_test(&ting.cjin()).current_dir(repo.path())
-        .env("CCTING_STATE_DIR", ting.ting_state()).args(["tests-for", "sample/src/lib.rs"]).output();
+        .env("CCTING_STATE_DIR", ting.ting_state()).args(["tests-for", "sample/lib.py"]).output();
     fs::set_permissions(&test_file, fs::Permissions::from_mode(0o600)).unwrap();
     let out = out.unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let lines: Vec<_> = stderr.lines().filter(|line| line.contains("sample/tests/it.rs") && line.contains("unreadable")).collect();
+    let lines: Vec<_> = stderr.lines().filter(|line| line.contains("sample/test_a.py") && line.contains("unreadable")).collect();
     assert_eq!(lines.len(), 1, "{out:?}");
-    assert_eq!(lines[0].matches("rust:sample/test/it::it_reads_one").count(), 1, "{out:?}");
+    for id in ["py:sample/test_a.py::test_one", "py:sample/test_b.py::test_two"] {
+        assert_eq!(lines[0].matches(id).count(), 1, "{out:?}");
+    }
 }
