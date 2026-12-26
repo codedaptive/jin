@@ -3192,8 +3192,10 @@ store hands back each call record and each hold it could not read during this ca
   call's findings (rule 12.5).
 - **What it leaves out.** A record the call never read, such as one removed only because it is no longer among the
   20 newest calls, is not handed back.
-- **Never a fault.** Handing these back never makes the store one Jin cannot use (rule 12.3). A store that fails while
-  asked is a failure of the store, as anywhere else.
+- **Never a fault.** Handing these back reads nothing more from the store: it gives what the call's own reads met,
+  the prune's included, so no read deadline counts it, and a store past its window is still asked (rule 12.3). It
+  never makes the store one Jin cannot use. A store that needs a query to answer counts that query as a store read,
+  and a store that fails while asked is a failure of the store, as anywhere else.
 - **Every store alike.** A store that cannot hold such a record, as a stand-in kept in memory cannot, hands back none.
   The store's one contract suite proves both: the database's damaged rows come back, and a stand-in gives none.
   [answer]
