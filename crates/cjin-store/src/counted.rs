@@ -16,7 +16,7 @@ pub fn counted<'a, E: std::fmt::Display>(
 ) -> Result<Counted<'a>, E> {
     let mut kept = Vec::new();
     let mut unread = Vec::new();
-    let mut newest_skip = None;
+    let mut skips = Vec::new();
     let mut pending: Vec<_> = seen.into_iter().collect();
     pending.sort_by_key(|observation| observation.time);
     while let Some(observation) = pending.pop() {
@@ -30,12 +30,13 @@ pub fn counted<'a, E: std::fmt::Display>(
             }
         };
         match classify_outcome(observation.outcome.clone(), || Ok::<_, E>([text]))? {
-            StoredOutcome::Skip => {
-                newest_skip.get_or_insert(observation);
-            }
-            _ if newest_skip.is_some() && observation.outcome == "pass" => continue,
+            StoredOutcome::Skip => skips.push(observation),
             _ => kept.push(observation),
         }
+    }
+    let newest_skip = skips.into_iter().min_by(|a, b| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
+    if let Some(skip) = newest_skip {
+        kept.retain(|observation| observation.outcome != "pass" || observation.time > skip.time);
     }
     unread.sort_by(|(a, _), (b, _)| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
     let missing = unread.first().is_some_and(|(damaged, _)| kept.first().is_none_or(|newest| newest.time <= damaged.time));
