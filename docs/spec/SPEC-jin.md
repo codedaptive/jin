@@ -1474,6 +1474,10 @@ A test's newest outcome may be `skipped`: Jin keeps a skip as a record (rule 4.2
 reason (rule 4.24). A failure, error or dispute stored on the same content outranks a newer skip there, since a skip
 replaces only passes (rule 4.23) and `prove` answers from that failure, error or dispute (rule 4.18). [answer]
 
+In the text each test reads `<file> <outcome> <test>`, then ` (<reason>)` whenever `--json` gives that test a
+reason, and the same reason (rule 4.24). Where `--json` gives `null`, as for a skip or a result whose reason was
+never recorded, the text gives none. [answer]
+
 The newest outcome is taken among the test's results on that content under every key it was stored under. Each key
 is its own code, so results under different keys never form a dispute (rule 4.1): a pass under one and a failure
 under another give whichever is newer. Results of one key that disagree give `disputed`, as of that key's newest
@@ -3215,9 +3219,11 @@ every store answers each test and code with its whole history, as rules 4.20, 12
 
 - **What it gives.** Every record of that test and code that is not forgotten (rule 9.27), oldest first. Each record
   carries the time it was stored and the build of Jin its versions name, or none where they name none.
-- **What it cannot read.** A history holding any record the store cannot read is missing as a whole. The store names
-  each such record and says what is wrong with it in plain words (rule 12.3). Beside those records it still gives the
-  ones it could read, which only add to selection (rule 12.3).
+- **What it cannot read.** The store names each record of the history it cannot read and says what is wrong with it
+  in plain words (rule 12.3). Beside those records it still gives the ones it could read. A record it cannot read
+  never makes the history missing on the store's word: the newest record decides, as rule 12.3 orders them, so a
+  history whose newest record cannot be read is missing, and one whose newest result can be read answers from it,
+  passing over the older records it cannot read.
 - **Who decides what cannot be read.** The store decides: a field, the versions, the inputs or the code. A record
   whose code cannot be read is in the history of every code of that test whose newest result is not newer, and of
   every code where the test has only skips. An equal time is not newer, and a record whose time cannot be read counts
