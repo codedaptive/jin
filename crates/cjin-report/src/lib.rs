@@ -85,10 +85,18 @@ mod kept_line_tests;
 mod kept_lines;
 #[cfg(test)]
 mod kept_lines_tests;
+mod repeat_said;
+#[cfg(test)]
+mod repeat_said_tests;
+mod told_stop_line;
+#[cfg(test)]
+mod told_stop_line_tests;
 pub use ending_starts::ENDING_STARTS;
 pub use kept_clause::kept_clause;
 pub use kept_line::kept_line;
 pub use kept_lines::kept_lines;
+pub use repeat_said::repeat_said;
+pub use told_stop_line::told_stop_line;
 #[cfg(test)]
 mod json_tests;
 #[cfg(test)]
