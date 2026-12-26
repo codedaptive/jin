@@ -41,6 +41,7 @@ pub(crate) fn with_store(
             prune_slow_store(world, missing, ask, report);
             if leaves_ending {
                 report.exit = if failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
+                stop_kept(report, !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY));
                 return (proved, result);
             }
             return (proved, named_with_stop(report, result, &error));

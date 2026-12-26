@@ -129,6 +129,7 @@ fn late_read_after_saved_listing_ends_on_bound() {
     let last = text.lines().last().unwrap_or("");
     assert!(last.starts_with("the bound passed"), "{text}");
     assert!(stand_ins::in_order(&text, &["tool fault: store-not-ready;", last]), "{text}");
+    assert_eq!(report.stop_kept, Some(false), "{text}");
 }
 
 #[test]
