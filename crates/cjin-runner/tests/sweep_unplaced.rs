@@ -44,9 +44,6 @@ fn sweep_unplaced_old_folders() {
         let parent = tempfile::tempdir().unwrap();
         let path = parent.path().join(name);
         fs::create_dir(&path).unwrap();
-        if row.starts_with("foreign") || row == "short hex" {
-            fs::write(path.join(".cjin-lock"), "").unwrap();
-        }
         sweep_unplaced(parent.path());
         assert_eq!(path.exists(), kept, "{row}");
     }
