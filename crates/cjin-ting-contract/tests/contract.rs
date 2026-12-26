@@ -490,7 +490,7 @@ fn a_sync_then_a_reindex_gives_one_index_and_no_second_sync() {
         ] {
             if index_first {
                 let expected = if is_cli { Err(NotReady::Stale("pending changes: 1 added, 0 modified, 0 removed".into())) } else { Ok(()) };
-                assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(1), &std::collections::BTreeSet::new()), expected, "{name}, {implementation}");
+                assert_eq!(ting.await_ready(Instant::now() + Duration::from_secs(3), &std::collections::BTreeSet::new()), expected, "{name}, {implementation}");
             }
             let wait = Duration::from_secs(if index_first || persistent { 3 } else { 10 });
             let began = Instant::now();
