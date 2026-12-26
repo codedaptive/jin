@@ -164,6 +164,30 @@ fn damaged_output_is_missing_without_marking_the_store() {
 }
 
 #[test]
+fn counted_orders_damaged_output_by_record_time() {
+    both(|db| {
+        let ids = db.save_runs(&[run("k", "fail", &[]), run("k", "fail", &[])]).unwrap();
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let rows = read(&observations[&("a".into(), "k".into())]);
+        let mut kept = rows.iter().find(|row| row.id == ids[0]).unwrap().clone();
+        let mut damaged = rows.iter().find(|row| row.id == ids[1]).unwrap().clone();
+        kept.time = RecordTime::At(14);
+        damaged.time = RecordTime::At(14);
+        let mut newer = kept.clone();
+        newer.time = RecordTime::At(15);
+        for (case, seen, expected) in [
+            ("newer kept", vec![&damaged, &newer], Counted::Kept { kept: vec![&newer], unread: vec![(ids[1].clone(), "its output cannot be read".into())] }),
+            ("kept then damaged", vec![&kept, &damaged], Counted::Missing(vec![(ids[1].clone(), "its output cannot be read".into())])),
+            ("damaged then kept", vec![&damaged, &kept], Counted::Missing(vec![(ids[1].clone(), "its output cannot be read".into())])),
+        ] {
+            assert_eq!(counted(seen, |id| {
+                if id == ids[1] { Err("its output cannot be read".into()) } else { db.output_for(id) }
+            }), Ok(expected), "{case}");
+        }
+    });
+}
+
+#[test]
 fn observation_of_reports_damaged_pass_output() {
     for (damage, reason) in [
         ("DELETE FROM outputs WHERE id=?1", "its output cannot be read"),
