@@ -91,6 +91,7 @@ impl ScratchTing {
         fs::read_to_string(self.dir.path().join("home").join(".local/state/code-chi/tool-faults.log")).unwrap_or_default()
     }
 
+    #[allow(dead_code)]
     pub fn cjin(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
         command.env("CJIN_CCTING", self.wrapper()).env("CJIN_STATE_DIR", self.dir.path().join("jin")).env_remove("CJIN_CONFIG");
