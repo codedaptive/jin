@@ -1,5 +1,5 @@
-use crate::{PathKind, PathRead, open_regular::open_regular};
-use std::{fs::Metadata, io::Read, path::Path};
+use crate::{PathKind, PathRead, is_executable::is_executable, open_regular::open_regular};
+use std::{io::Read, path::Path};
 
 pub fn read_regular(path: &Path) -> PathRead {
     let (mut file, meta) = match open_regular(path) {
@@ -20,17 +20,6 @@ fn without_bytes(kind: PathKind) -> PathRead {
         PathKind::Absent => PathRead::Absent,
         PathKind::Regular | PathKind::Unreadable => PathRead::Unreadable,
     }
-}
-
-#[cfg(unix)]
-fn is_executable(meta: &Metadata) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    meta.permissions().mode() & 0o111 != 0
-}
-
-#[cfg(not(unix))]
-fn is_executable(_meta: &Metadata) -> bool {
-    false
 }
 
 #[cfg(all(test, unix))]

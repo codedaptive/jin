@@ -1,3 +1,5 @@
+mod is_executable;
+pub use is_executable::is_executable;
 mod look;
 pub use look::look;
 mod open_regular;
