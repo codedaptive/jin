@@ -151,6 +151,7 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         ("refusal outranks work left", false, true, false, 1, true, 4),
         ("early fault outranks tests not yet known", false, false, true, 0, true, 4),
         ("late fault with tests not yet known", false, false, true, 0, true, 5),
+        ("late fault with no work left", false, false, true, 0, false, 4),
     ] {
         let mut report = Report { remaining, total_unknown: unknown, ..Default::default() };
         if failure {
@@ -165,7 +166,7 @@ fn a_failure_then_a_fault_then_work_left_then_success() {
         report.refusal = refusal.then(|| "unseen".into());
         if fault {
             let fault = cjin_cases::ToolFault::new("git", "run git");
-            if name == "late fault with tests not yet known" {
+            if matches!(name, "late fault with tests not yet known" | "late fault with no work left") {
                 report.add_late_fault(cjin_report::LateFault { fault, met: std::time::Instant::now() });
             } else {
                 report.add_fault(fault);
