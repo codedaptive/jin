@@ -15,7 +15,7 @@ impl Cargo<'_> {
             Entry::Occupied(entry) => entry.into_mut(),
             Entry::Vacant(entry) => entry.insert(RunFolder::make(&parent, "").map_err(|e| format!("4:{}: {e}", parent.display()))?),
         }.path();
-        outputs.locks.entry(dir.canonicalize().map_err(|e| e.to_string())?).or_default();
+        outputs.locks.entry(cjin_runner::canonical(&dir).map_err(|e| e.to_string())?).or_default();
         if let Some(target) = meta["target_directory"].as_str() {
             self.product_target.lock().unwrap_or_else(|e| e.into_inner())
                 .entry(workspace.clone()).or_insert_with(|| target.into());
