@@ -2,8 +2,16 @@ use super::missing_newest::missing_newest;
 use super::tests_for_missing::tests_for_missing;
 use super::unread_reasons::unread_reasons;
 use cjin_procedure::answer_of;
-use cjin_store::{counted, Counted, Observed, RecordTime, Registrations, StoredObservation};
+use cjin_store::{counted, timed_unread, Counted, Observed, RecordTime, Registrations, StoredObservation};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+fn missing_answer(
+    pairs: &[(String, String)],
+    observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
+) -> Result<Option<(RecordTime, String, String)>, String> {
+    let newest = timed_unread(pairs, observation_of)?.into_iter().map(|(time, ..)| time).max();
+    Ok(Some((newest.unwrap_or(RecordTime::Unreadable), String::new(), "none".to_string())))
+}
 
 #[allow(clippy::type_complexity)]
 pub(super) fn test_answers<'k>(
@@ -34,11 +42,18 @@ pub(super) fn test_answers<'k>(
                 }
                 Counted::Skipped(skip) => {
                     latest = Some((skip.time, skip.id.clone(), "skipped".to_string()));
-                    Default::default()
+                    tests_for_missing(&regs, test, key, Vec::new(), rows, &output, &observation_of)?
                 }
-                Counted::Missing(pairs) => tests_for_missing(&regs, test, key, pairs, rows, &output, &observation_of)?,
+                Counted::Missing(pairs) => {
+                    latest = missing_answer(&pairs, &observation_of)?;
+                    tests_for_missing(&regs, test, key, pairs, rows, &output, &observation_of)?
+                }
             },
-            Some(Observed::Missing(history)) => missing_newest(test, key, history, &regs, &output, &observation_of)?,
+            Some(Observed::Missing(history)) => {
+                let found = missing_newest(test, key, history, &regs, &output, &observation_of)?;
+                latest = missing_answer(&found.0, &observation_of)?;
+                found
+            }
             None => tests_for_missing(&regs, test, key, Vec::new(), &[], &output, &observation_of)?,
         };
         if key.is_empty() {
