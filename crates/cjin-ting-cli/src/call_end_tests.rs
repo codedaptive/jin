@@ -1,7 +1,7 @@
 // codechi:test zut
 use crate::call_end::call_end;
 use cjin_runner::WaitEnd;
-use cjin_ting::{NotYetWhy, StopKind, TingError};
+use cjin_ting::{NotReady, NotYetWhy, StopKind, TingError};
 use std::process::ExitStatus;
 
 #[test]
@@ -17,7 +17,7 @@ fn call_end_keeps_the_observed_end_whatever_the_moment() {
     for (limit, at_end) in [
         (
             "bound cut",
-            TingError::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into()),
+            TingError::NotReady(NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into())),
         ),
         ("question timeout", TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent(3) }),
     ] {

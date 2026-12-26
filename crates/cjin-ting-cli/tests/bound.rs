@@ -16,7 +16,7 @@ fn r61_a_ting_call_that_never_reads_its_input_ends_at_the_bound() {
     let ting = CliTing::new(script(dir.path(), "exec sleep 30"), dir.path()).with_deadline(Some(Instant::now() + Duration::from_secs(1)));
     let changed: Vec<String> = (0..20_000).map(|n| format!("crates/some-crate/src/a/rather/long/path/to/file_{n}.rs")).collect();
     let answer = ting.reach(&changed);
-    assert_eq!(answer, Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())));
+    assert_eq!(answer, Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))));
 }
 
 #[cfg(unix)]
@@ -67,7 +67,7 @@ fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
     let dir = tempfile::tempdir().unwrap();
     let ting = CliTing::new(dir.path().join("absent-ccting"), dir.path()).with_deadline(Some(Instant::now()));
     let answer = ting.reach(&["a.rs".to_string()]);
-    assert_eq!(answer, Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())), "a call was started past the bound");
+    assert_eq!(answer, Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))), "a call was started past the bound");
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn declared_all_ending_with_within_is_its_own_limit_and_only_past_it_is_cut() {
     let mut failures = Vec::new();
     for (name, after, expected) in [
         ("own end at the same moment as --within", Duration::ZERO, TingError::NotReady(NotReady::Silent(1))),
-        ("own end after --within", Duration::from_secs(1), TingError::Stopped(StopKind::Bound, common::BOUND.into())),
+        ("own end after --within", Duration::from_secs(1), TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let within = Instant::now() + Duration::from_secs(1);

@@ -8,7 +8,7 @@ fn kept_on_no_answer_answers() {
     let stale = Unchanged(TingError::NotReady(NotReady::Stale("reindex recommended".into())));
     let silent = Unchanged(TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent(1) });
     let unasked = Unchanged(TingError::NotReady(NotReady::NotAsked));
-    let stopped = Unchanged(TingError::Stopped(StopKind::Bound, "bound".into()));
+    let stopped = Unchanged(TingError::NotReady(NotReady::Stopped(StopKind::Bound, "bound".into())));
     let other = Unchanged(TingError::Other("failure".into()));
     let mut failures = Vec::new();
     for (name, kept, error, expected) in [

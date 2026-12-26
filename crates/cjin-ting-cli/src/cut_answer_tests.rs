@@ -6,8 +6,8 @@ use cjin_ting::{NotReady, StopKind, TingError};
 fn every_cut_is_stopped_at_the_bound() {
     let text = || "the call's --within bound passed; the same command asks again".to_string();
     assert_eq!(NotReady::cut(), NotReady::Stopped(StopKind::Bound, text()));
-    assert_eq!(TingError::cut(), TingError::Stopped(StopKind::Bound, text()));
-    assert_eq!(CatchUpError::cut(), CatchUpError::Unchanged(TingError::Stopped(StopKind::Bound, text())));
+    assert_eq!(TingError::cut(), TingError::NotReady(NotReady::Stopped(StopKind::Bound, text())));
+    assert_eq!(CatchUpError::cut(), CatchUpError::Unchanged(TingError::NotReady(NotReady::Stopped(StopKind::Bound, text()))));
 }
 
 #[test]

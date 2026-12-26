@@ -19,7 +19,7 @@ fn names_the_whole_seconds_waited_unless_cut() {
             Some(early),
             late,
             3000,
-            TingError::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into()),
+            TingError::NotReady(NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into())),
         ),
         ("past until", None, past, 0, TingError::NotReady(NotReady::NotAsked)),
         ("past until and deadline tied", Some(past), past, 0, TingError::NotReady(NotReady::NotAsked)),

@@ -24,7 +24,7 @@ fn a_stop_after_the_within_bound_answers_bound() {
         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match row {
             "declared_all" => assert_eq!(
                 ting.declared_all(&["x".into()], "", Instant::now() + Duration::from_secs(3600)),
-                Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())),
+                Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))),
                 "{row}"
             ),
             "ready" => assert_eq!(ting.ready(), Err(NotReady::Stopped(StopKind::Bound, common::BOUND.into())), "{row}"),
