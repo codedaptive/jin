@@ -1,9 +1,7 @@
 // codechi:test zit
 mod common;
 
-#[cfg(unix)]
-use cjin_ting::NotReady;
-use cjin_ting::{StopKind, Ting, TingError};
+use cjin_ting::{NotReady, StopKind, Ting, TingError};
 use cjin_ting_cli::CliTing;
 #[cfg(unix)]
 use common::{alive, gone, script};
@@ -70,6 +68,27 @@ fn r61_no_ting_call_is_started_once_the_bound_has_passed() {
     let ting = CliTing::new(dir.path().join("absent-ccting"), dir.path()).with_deadline(Some(Instant::now()));
     let answer = ting.reach(&["a.rs".to_string()]);
     assert_eq!(answer, Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())), "a call was started past the bound");
+}
+
+#[test]
+fn bound_cut_has_one_not_ready_shape_across_ting_calls() {
+    let mut failures = Vec::new();
+    for name in ["check_fresh", "test_files", "reach"] {
+        let dir = tempfile::tempdir().unwrap();
+        let ting = CliTing::new(dir.path().join("absent-ccting"), dir.path()).with_deadline(Some(Instant::now()));
+        let left_out = Default::default();
+        let expected = NotReady::Stopped(StopKind::Bound, common::BOUND.into());
+        let ready = ting.await_ready(Instant::now(), &left_out);
+        let answer = match name {
+            "check_fresh" => ting.check_fresh(Instant::now(), &left_out),
+            "test_files" => ting.test_files(&left_out).map(|_| ()),
+            _ => ting.reach(&["a.rs".to_string()]).map(|_| ()),
+        };
+        if ready != Err(expected.clone()) || answer != Err(TingError::NotReady(expected.clone())) {
+            failures.push(format!("{name}: await_ready {ready:?}, answer {answer:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[cfg(unix)]
