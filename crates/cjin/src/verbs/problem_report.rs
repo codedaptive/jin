@@ -9,16 +9,19 @@ use cjin_cases::ToolFault;
 use cjin_report::{Report, ENDING_STARTS};
 use cjin_runner::RunFault;
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn problem_report(
     mut report: Report,
     error: &RunFault,
     json: bool,
     allow_finding: bool,
     ended: usize,
+    wrote: bool,
     told: &dyn Fn(usize) -> Option<String>,
     held: &dyn Fn() -> Option<String>,
 ) -> Result<Report, String> {
-    let stop = told_kept(told(ended), ended, crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message())));
+    let kept = crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message()));
+    let stop = told_kept(told(ended), if wrote { ended } else { 0 }, kept);
     let outranking = outranking(&report);
     let late = unsaid_faults(&report, &[error.message(), report.refusal.as_deref().unwrap_or_default()]);
     let (exit, message) = error_exit(error, allow_finding, report.faults_outrank());

@@ -26,7 +26,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
             .map(|cause| super::work_left::work_left(&mut report, cause, args, &bound, proved.stopped));
         report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
         if let Err(fault) = cut {
-            return crate::verbs::problem(report, &fault, args.json, true);
+            return crate::verbs::problem(report, &fault, args.json, true, true);
         }
     }
     crate::named_fault::named_fault(&mut report);

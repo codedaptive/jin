@@ -42,7 +42,7 @@ pub(crate) fn tests_for(args: &[String]) -> i32 {
             };
             crate::answer::answer(&text, 0)
         }
-        Err(e) => super::problem(Report::default(), &e, json_out, true),
+        Err(e) => super::problem(Report::default(), &e, json_out, true, false),
     }
 }
 

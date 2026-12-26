@@ -73,6 +73,9 @@ mod level_filter;
 mod level_filter_tests;
 mod linked_away;
 mod listed;
+mod listing_stop;
+#[cfg(test)]
+mod listing_stop_tests;
 mod lost_reason;
 #[cfg(test)]
 mod lost_reason_tests;

@@ -25,6 +25,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 tool fault: usage; slower path: cjin forget --help".into()),
             false,
             false,
+            false,
         );
     };
     let mut feedback = Vec::new();
@@ -41,16 +42,16 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             };
             let (exit, message) = crate::error_exit::error_exit(&e, false, false);
             if exit != 5 {
-                return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false);
+                return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false, true);
             }
             let lost = crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst);
             let ended = usize::try_from(cjin_runner::runs_ended()).unwrap_or(usize::MAX);
-            let told = super::error_told::error_told(e.message(), lost, ended, &crate::stop_said::stop_said)
+            let told = super::error_told::error_told(e.message(), lost, ended, true, &crate::stop_said::stop_said)
                 .map(|line| cjin_report::repeat_said(&line) + "\n")
                 .unwrap_or_default();
             crate::answer::answer(&format!("{text}{message}\n{told}"), 5)
         }
-        Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false),
+        Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, true, false),
     }
 }
 

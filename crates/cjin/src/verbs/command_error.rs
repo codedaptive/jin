@@ -12,7 +12,7 @@ pub(super) fn command_error(error: &RunFault) -> i32 {
     meet_said(&FAULTS_MET, &message, call_elapsed());
     let held = cjin_runner::take_held_open_line();
     let ended = usize::try_from(cjin_runner::runs_ended()).unwrap_or(usize::MAX);
-    let stop = error_told(error.message(), crate::SAVE_LOST.load(Ordering::SeqCst), ended, &stop_said);
+    let stop = error_told(error.message(), crate::SAVE_LOST.load(Ordering::SeqCst), ended, false, &stop_said);
     eprintln!("{}", command_ending(exit, &message, stop, held));
     exit
 }

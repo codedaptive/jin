@@ -11,6 +11,7 @@ pub(crate) fn init_kept(
             let source = format!("{}:{}", runner.name, root.path);
             let failed = refused.failed.contains(&source);
             if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source)
+                || refused.stopped.as_ref().is_some_and(|(stopped, _, _)| stopped == &source)
                 || refused.tracer_faulted.contains(&source) || failed && runner.kind == "swift" {
                 continue;
             }

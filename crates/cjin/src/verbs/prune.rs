@@ -22,7 +22,7 @@ pub(super) fn prune(args: &[String]) -> i32 {
     match prune_store(json, &call, &mut findings) {
         Ok(text) => crate::answer::answer(&text, 0),
         Err(e) => super::problem(
-            Report { set_aside: call.set_aside_to_name(), findings, ..Default::default() }, &e, json, false,
+            Report { set_aside: call.set_aside_to_name(), findings, ..Default::default() }, &e, json, false, true,
         ),
     }
 }
