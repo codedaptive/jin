@@ -56,7 +56,7 @@ macro_rules! metadata_failure_row {
 }
 
 metadata_failure_row!(prove_json_reports_metadata_build_stop_and_runs_good_root, "--json", 1);
-metadata_failure_row!(#[ignore = "waits core: prove --plan prints no SPEC 9.4 not-yet-known line for a failed cargo metadata (cjin-procedure prove.rs:247)"] prove_plan_reports_metadata_listing_unknown, "--plan", 0);
+metadata_failure_row!(prove_plan_reports_metadata_listing_unknown, "--plan", 0);
 
 fn workspace_repo() -> tempfile::TempDir {
     let repo = throwaway_repo(&[
@@ -108,7 +108,6 @@ fn failed_metadata_stops_that_root_even_when_its_later_listing_would_pass() {
 }
 
 #[test]
-#[ignore = "waits core: discover_picked answers a root from its stored inventory without calling list, so a failed metadata root's stored tests still run (cjin-discovery lib.rs:69-85)"]
 fn failed_metadata_does_not_run_a_previously_stored_inventory() {
     let repo = workspace_repo();
     let tools = tempfile::tempdir().unwrap();
