@@ -1,7 +1,7 @@
 use crate::context::Context;
 use crate::missing_reads::MissingReads;
 use cjin_cases::TestCase;
-use cjin_runner::Runner;
+use cjin_runner::{RunError, Runner};
 use cjin_runner_cargo::Cargo;
 use cjin_runner_pytest::Pytest;
 use cjin_runner_swift::Swift;
@@ -72,9 +72,9 @@ impl cjin_procedure::Runners for Runners<'_> {
         self.cargo.prebuild_cargo(roots);
     }
 
-    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
         self.swift.prepare(cases)?;
-        self.cargo.prebuild_selected(cases, jobs)
+        self.cargo.prebuild_selected(cases, jobs).map_err(RunError::from)
     }
 
     fn finish(&self) {

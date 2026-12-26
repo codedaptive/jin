@@ -2,7 +2,7 @@ use cjin_cases::ToolFault;
 use cjin_report::Report;
 
 pub(crate) fn named_fault(report: &mut Report) {
-    if report.exit != 4 || !report.faults.is_empty() {
+    if report.exit != 4 || report.faults_outrank() || (report.refusal.is_none() && !report.faults.is_empty()) {
         return;
     }
     report.add_fault(

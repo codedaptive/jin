@@ -5,7 +5,8 @@ use crate::tool_fault_log::{meet_report, meet_said, FAULTS_MET};
 use cjin_report::Report;
 
 pub(crate) fn problem(report: Report, error: &str, json: bool, allow_finding: bool) -> i32 {
-    meet_report(&FAULTS_MET, &report, call_elapsed());
+    let started = *crate::STARTED.get_or_init(std::time::Instant::now);
+    meet_report(&FAULTS_MET, &report, call_elapsed(), started);
     match problem_report(report, error, json, allow_finding, &stop_said, &cjin_runner::take_held_open_line) {
         Err(message) => {
             meet_said(&FAULTS_MET, &message, call_elapsed());
@@ -13,7 +14,7 @@ pub(crate) fn problem(report: Report, error: &str, json: bool, allow_finding: bo
             4
         }
         Ok(report) => {
-            meet_report(&FAULTS_MET, &report, call_elapsed());
+            meet_report(&FAULTS_MET, &report, call_elapsed(), started);
             crate::answer::answer(
                 &format!("{}\n", if json { report.json() } else { report.text() }),
                 report.exit,

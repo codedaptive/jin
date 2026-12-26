@@ -1,6 +1,6 @@
 use super::{bound::Bound, work_left::work_left, ProveArgs};
 use cjin_cases::{TestCase, TestKind, ToolFault};
-use cjin_report::{Ran, Report, StopKind};
+use cjin_report::{LateFault, Ran, Report, StopKind};
 use std::time::Instant;
 
 const STOPPED: fn() -> bool = || true;
@@ -64,4 +64,25 @@ fn deadline_after_launch() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let row = "a late build fault leaves work";
+    let mut report = Report { remaining: 2, ..Report::default() };
+    report.add_late_fault(LateFault {
+        fault: ToolFault::new("build-timeout", "a longer `[limits] build`"), met: Instant::now(),
+    });
+    work_left(&mut report, "git failed".into(), &args, &Bound::new(None, Instant::now()).with_stop(RUNNING), 1);
+    assert_eq!(report.exit, 5, "{row}");
+    assert_eq!(report.faults, [ToolFault::new("build-timeout", "a longer `[limits] build`")], "{row}");
+    assert_eq!(report.findings, ["git failed", "2 tests are left to run; repeat: cjin prove --level zut"], "{row}");
+    let text = report.text();
+    let lines: Vec<_> = text.lines().collect();
+    assert!(lines[..lines.len() - 1].contains(&"tool fault: build-timeout; slower path: a longer `[limits] build`"), "{row}: {text}");
+    assert!(!lines.last().unwrap().starts_with("tool fault:"), "{row}: {text}");
+    let row = "a late build fault with nothing left";
+    let mut report = Report { remaining: 0, ..Report::default() };
+    report.add_late_fault(LateFault {
+        fault: ToolFault::new("build-timeout", "a longer `[limits] build`"), met: Instant::now(),
+    });
+    work_left(&mut report, "git failed".into(), &args, &Bound::new(None, Instant::now()).with_stop(RUNNING), 1);
+    assert_eq!(report.exit, 5, "{row}");
+    assert_eq!(report.faults, [ToolFault::new("build-timeout", "a longer `[limits] build`")], "{row}");
 }

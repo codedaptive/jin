@@ -32,7 +32,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
         }
     }
     crate::named_fault::named_fault(&mut report);
-    crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed());
+    crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 
