@@ -150,6 +150,9 @@ mod split_uses;
 #[cfg(test)]
 mod split_uses_tests;
 mod stored_place;
+mod stored_placement;
+#[cfg(test)]
+mod stored_placement_tests;
 mod test_answers;
 #[cfg(test)]
 mod test_answers_tests;
