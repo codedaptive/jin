@@ -24,6 +24,7 @@ fn classifies_current_declarations_and_unreadable_files() {
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
                 if std::fs::File::open(&path).is_ok() {
                     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+                    eprintln!("{name}: skipped: mode 000 does not stop this process reading (root)");
                     continue;
                 }
             }
