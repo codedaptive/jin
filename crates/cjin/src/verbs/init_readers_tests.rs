@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use store_memory::Memory;
 
 fn run<'a>(test: &'a str, key: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
-    SavedRun { test, key, rows, duration_ms: 1, platform: "test", outcome: "pass", output: "", caller: "test", group: None }
+    SavedRun { test, key, rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None, output: "", caller: "test", group: None }
 }
 
 #[test]
