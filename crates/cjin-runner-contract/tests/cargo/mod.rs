@@ -229,7 +229,7 @@ fn validated_copy_and_doctest_commands(ctx: Execution) {
     assert_eq!(calls[0].env, [vec![manifest], homes.clone()].concat());
     assert_eq!(calls[1].program, env!("CARGO"));
     assert_eq!(&calls[1].cwd, top);
-    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample/Cargo.toml").to_str().unwrap(), "--locked", "--", "1)"]);
+    assert_eq!(calls[1].args, ["test", "--doc", "--manifest-path", top.join("sample").join("Cargo.toml").to_str().unwrap(), "--locked", "--", "1)"]);
     assert!(calls[1].env.contains(&("CARGO_TARGET_DIR".into(), target.display().to_string())));
     assert!(calls[1].env.contains(&("CARGO_INCREMENTAL".into(), "0".into())));
     for home in homes {
