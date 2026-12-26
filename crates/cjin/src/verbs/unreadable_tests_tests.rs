@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::unreadable_tests::unreadable_tests;
 use cjin_cases::RunnerConfig;
 use cjin_rows::{Row, WT};
