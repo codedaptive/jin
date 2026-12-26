@@ -13,6 +13,7 @@ mod own_lock_rows;
 mod pend_cache;
 mod unpend_cache;
 mod place_cache;
+mod place_copy;
 mod place_pending;
 mod rebase_dep_info;
 mod started_line;
