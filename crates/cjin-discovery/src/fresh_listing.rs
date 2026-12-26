@@ -2,8 +2,8 @@ use crate::{listing_stop, listing_text, Refused};
 use cjin_runner::{Discovery, ListingError, StopKind};
 
 pub(crate) fn fresh_listing(
-    refused: &mut Refused, source: &str, list: impl FnOnce() -> Result<Discovery, ListingError>,
-) -> Option<Result<Discovery, ListingError>> {
+    refused: &mut Refused, source: &str, list: impl FnOnce() -> Result<Discovery, Box<ListingError>>,
+) -> Option<Result<Discovery, Box<ListingError>>> {
     if let Some(kind) = cjin_runner::launch_refused() {
         let stop = if kind == StopKind::Bound {
             cjin_runner::stopped_text("a listing", std::time::Duration::ZERO, true, "")
@@ -15,7 +15,7 @@ pub(crate) fn fresh_listing(
     }
     let listing = list();
     let told = cjin_runner::stop_requested();
-    let (error, fault) = match &listing {
+    let (error, fault) = match listing.as_ref().map_err(|error| &**error) {
         Err(ListingError::Fatal(message)) => (Some((listing_text(message), None)), None),
         Err(ListingError::Pending { message, stop, fault, .. }) => (Some((listing_text(message), *stop)), fault.as_ref()),
         Ok(_) => (None, None),
