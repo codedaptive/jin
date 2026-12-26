@@ -1,12 +1,54 @@
 // codechi:test zit
 mod stand_ins;
 
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_procedure::{Ask, DefaultBase, Runners, World};
+use cjin_report::Report;
 use cjin_rows::{Row, GROUP, WT};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::{Inventories, Observations, SavedRun};
 use cjin_ting::{NotReady, TingError};
 use stand_ins::{id, Repo};
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
+
+struct BoundAtPlacement<'a> {
+    inner: &'a dyn Runners,
+    clock: &'a AtomicU64,
+}
+
+impl Runners for BoundAtPlacement<'_> {
+    fn runner(&self, kind: &str) -> &dyn Runner {
+        if kind == "pytest" { self } else { self.inner.runner(kind) }
+    }
+    fn prebuild(&self, roots: &[String]) { self.inner.prebuild(roots); }
+}
+
+impl Runner for BoundAtPlacement<'_> {
+    fn ting_not_ready(&self) -> Option<TingError> {
+        let error = self.inner.runner("pytest").ting_not_ready();
+        if error.is_some() {
+            cjin_runner::bound_invocation(Instant::now());
+            self.clock.store(1, Ordering::SeqCst);
+        }
+        error
+    }
+    fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        self.inner.runner("pytest").list(config, root)
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.inner.runner("pytest").run_file(cases)
+    }
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.inner.runner("pytest").stored_file_of(case)
+    }
+    fn file_of(&self, case: &TestCase) -> Result<String, String> { self.inner.runner("pytest").file_of(case) }
+    fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+    fn tool_versions(&self, config: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> {
+        self.inner.runner("pytest").tool_versions(config, root)
+    }
+}
 
 fn ran_in_child(name: &str) -> bool {
     if std::env::var_os("CJIN_STORE_LATE_CUT_CHILD").is_some() {
@@ -20,13 +62,15 @@ fn ran_in_child(name: &str) -> bool {
     true
 }
 
-fn repo_at_cut(slow: bool) -> Repo {
+fn repo_at_cut(slow: bool, cached: bool) -> Repo {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     let test = id("a/test_one.py");
     repo.outcomes.retain(|id, _| id == &test);
     repo.edit("a/src.py", "2");
-    repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], std::slice::from_ref(&test), &[], None).unwrap();
+    if cached {
+        repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], std::slice::from_ref(&test), &[], None).unwrap();
+    }
     let members = [Row::new(WT, "a/src.py", "1")];
     repo.store.save_run(&SavedRun {
         test: &test, key: "stored", rows: &[Row::new(GROUP, "inputs", "hash")], duration_ms: 1,
@@ -41,16 +85,29 @@ fn repo_at_cut(slow: bool) -> Repo {
     repo
 }
 
+fn prove_at_cut(repo: &Repo) -> (Report, cjin_procedure::Proved, Result<(), String>) {
+    repo.with_world(|world| {
+        let clock = AtomicU64::new(0);
+        let runners = BoundAtPlacement { inner: world.runners, clock: &clock };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            include_ignored: false, plan: false, full: false, because: "asked".into(), jobs: 1,
+            default_base: DefaultBase::None };
+        let mut report = Report::default();
+        let (proved, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report,
+            &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+        (report, proved, result)
+    })
+}
+
 #[test]
 fn late_read_without_progress_ends_no_progress() {
-    if ran_in_child("late_read_without_progress_ends_no_progress") {
-        return;
-    }
-    let repo = repo_at_cut(false);
-    cjin_runner::bound_invocation(Instant::now() - Duration::from_secs(10));
-    let (report, result) = repo.prove_picked_on_clock(&AtomicU64::new(1));
+    if ran_in_child("late_read_without_progress_ends_no_progress") { return; }
+    let repo = repo_at_cut(false, true);
+    let (report, proved, result) = prove_at_cut(&repo);
     let text = report.text();
     assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
+    assert_eq!(proved.listings_saved, 0, "{text}");
     assert_eq!(report.exit, 4, "{result:?}: {text}");
     assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{text}");
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
@@ -60,15 +117,29 @@ fn late_read_without_progress_ends_no_progress() {
 }
 
 #[test]
-fn slow_read_at_bound_is_not_store_not_ready() {
-    if ran_in_child("slow_read_at_bound_is_not_store_not_ready") {
-        return;
-    }
-    let repo = repo_at_cut(true);
-    cjin_runner::bound_invocation(Instant::now() - Duration::from_secs(10));
-    let (report, result) = repo.prove_picked_on_clock(&AtomicU64::new(1));
+fn late_read_after_saved_listing_ends_on_bound() {
+    if ran_in_child("late_read_after_saved_listing_ends_on_bound") { return; }
+    let repo = repo_at_cut(false, false);
+    let (report, proved, result) = prove_at_cut(&repo);
     let text = report.text();
     assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
+    assert_eq!(proved.listings_saved, 1, "{text}");
+    assert_eq!(report.exit, 5, "{result:?}: {text}");
+    assert!(report.late_faults.iter().any(|late| late.fault.reason == "store-not-ready"), "{text}");
+    let last = text.lines().last().unwrap_or("");
+    assert!(last.starts_with("the bound passed"), "{text}");
+    assert!(stand_ins::in_order(&text, &["tool fault: store-not-ready;", last]), "{text}");
+}
+
+#[test]
+fn slow_read_at_bound_is_not_store_not_ready() {
+    if ran_in_child("slow_read_at_bound_is_not_store_not_ready") { return; }
+    let repo = repo_at_cut(true, true);
+    let (report, _, result) = prove_at_cut(&repo);
+    let text = report.text();
+    assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
+    assert_eq!(report.exit, 4, "{result:?}: {text}");
+    assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
     assert!(!report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{text}");
     assert!(!report.findings.iter().any(|line| line.contains("store not ready")), "{text}");
 }
