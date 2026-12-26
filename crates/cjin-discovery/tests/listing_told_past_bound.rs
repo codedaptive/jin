@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
@@ -27,7 +27,7 @@ impl Runner for Fake {
 }
 
 #[test]
-fn rework3_told_stop_takes_precedence_over_a_passed_bound() {
+fn a_stop_after_the_bound_passed_is_the_bound() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let runner = Fake(AtomicUsize::new(0));
@@ -37,8 +37,8 @@ fn rework3_told_stop_takes_precedence_over_a_passed_bound() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 0);
     let (_, _, _, refused) = result.unwrap();
-    let (source, text) = refused.stopped.unwrap();
+    let (source, text, kind) = refused.stopped.unwrap();
     assert_eq!(source, "s:a");
-    assert!(cjin_runner::ended_by_stop(&text), "{text}");
-    assert!(!text.contains("--within"), "{text}");
+    assert_eq!(kind, StopKind::Bound);
+    assert_eq!(text, "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
 }

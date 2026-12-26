@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use cjin_store::Inventories;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -36,7 +36,7 @@ fn told_stop_after_a_successful_listing_discards_it() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (tests, relisted, _, refused) = result.unwrap();
-    assert_eq!(refused.stopped, Some(("s:a".into(), cjin_runner::told_to_stop("s:a listing"))));
+    assert_eq!(refused.stopped, Some(("s:a".into(), cjin_runner::told_to_stop("s:a listing"), StopKind::Ended)));
     assert!(db.inventories_of("s:a").unwrap().is_empty());
     assert!(relisted.is_empty());
     assert!(!tests.iter().any(|test| test.id == "s:a/x"));

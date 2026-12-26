@@ -112,15 +112,15 @@ fn a_listing_cut_by_the_bound_is_a_stop_never_a_fault() {
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None }];
     db.save_inventory_needing("s:a", "old", &[Row::new(WT, "a/test.swift", "old")], &["s:a/test.swift::M/test".into()], &[], None).unwrap();
     let runner = Fake {
-        listing_error: Some(cjin_runner::ListingError::from(cjin_runner::stopped_text(
-            "swift build", std::time::Duration::from_secs(360), true, "listing-timeout",
+        listing_error: Some(cjin_runner::ListingError::from(cjin_runner::stopped_fault(
+            cjin_runner::StopKind::Bound, "swift build",
         ))),
         ..Default::default()
     };
     let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| false).unwrap();
     assert!(refused.faulted.is_empty());
     assert!(refused.fatal.is_none());
-    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".to_string())));
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".to_string(), cjin_runner::StopKind::Bound)));
     assert_eq!(refused.messages, ["s:a: swift build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none."]);
 }
 
@@ -137,6 +137,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
             message: cjin_runner::told_to_stop("swift package describe"),
             tracer_fault: false,
             tests: vec![],
+            stop: Some(cjin_runner::StopKind::Ended),
         }),
         ..Default::default()
     };
@@ -144,7 +145,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
     let (_, _, _, refused) = discover_picked(
         &configs, &|kind| if kind == "swift" { &stopped } else { &runner }, &|_| {}, &|_| "1".into(), &db, &|_| false,
     ).unwrap();
-    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string())));
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), "swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".to_string(), cjin_runner::StopKind::Ended)));
     assert_eq!(refused.failed, ["s:a"]);
     assert_eq!(refused.messages, ["s:a: swift package describe was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
     assert!(refused.faulted.is_empty());
@@ -160,7 +161,7 @@ fn a_trace_fault_runs_listed_tests_without_pending_or_saving_inventory() {
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
     db.save_inventory_needing("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[], None).unwrap();
     db.save_inventory_needing("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[], None).unwrap();
-    let error = cjin_runner::ListingError::Pending { fault: None,
+    let error = cjin_runner::ListingError::Pending { fault: None, stop: None,
         message: "trace lost".into(), tracer_fault: true, tests: vec!["r:a/test_sample.py::test_listed".into()],
     };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
@@ -186,7 +187,7 @@ fn discovery_reports_when_a_listing_lost_its_trace() {
             let db = Memory::default();
             let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
             let runner = Fake {
-                listing_error: fault.map(|tracer_fault| cjin_runner::ListingError::Pending { fault: None,
+                listing_error: fault.map(|tracer_fault| cjin_runner::ListingError::Pending { fault: None, stop: None,
                     message: "listing incomplete".into(), tracer_fault, tests: vec![],
                 }),
                 ..Default::default()

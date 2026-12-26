@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
@@ -18,6 +18,7 @@ impl Runner for Fake {
             message: "swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into(),
             tracer_fault: false,
             tests: vec![],
+            stop: Some(StopKind::Bound),
         })
     }
 
@@ -42,7 +43,7 @@ fn told_stop_takes_precedence_over_bound_listing() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
-    assert_eq!(refused.stopped, Some(("s:a".into(), cjin_runner::told_to_stop("s:a listing"))));
+    assert_eq!(refused.stopped, Some(("s:a".into(), cjin_runner::told_to_stop("s:a listing"), StopKind::Ended)));
     assert!(!refused.stopped.as_ref().unwrap().1.contains("--within"));
     assert!(refused.faulted.is_empty());
     assert_eq!(refused.met_faults, vec![fault]);

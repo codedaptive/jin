@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::RunnerConfig;
 use cjin_discovery::discover_picked;
-use cjin_runner::ListingError;
+use cjin_runner::{ListingError, StopKind};
 use cjin_store::Inventories;
 use runner_fake::Fake;
 use store_memory::Memory;
@@ -14,6 +14,7 @@ macro_rules! listing_cases {
             let configs = [RunnerConfig { name: "r".into(), kind: $kind.into(), roots: vec!["a".into()], program: None }];
             let runner = Fake { listing_error: Some(ListingError::Pending { fault: None,
                 message: $message.into(), tracer_fault: false, tests: vec![$test.into()],
+                stop: $cut.then_some(StopKind::Bound),
             }), ..Default::default() };
             let (tests, listed, _, refused) = discover_picked(
                 &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| true,
@@ -22,9 +23,10 @@ macro_rules! listing_cases {
             assert!(listed.is_empty());
             assert!(db.inventories_of("r:a").unwrap().is_empty());
             if $cut {
-                let (root, text) = refused.stopped.as_ref().unwrap();
+                let (root, text, kind) = refused.stopped.as_ref().unwrap();
                 assert_eq!(root, "r:a");
-                assert!(cjin_runner::at_bound(text) && !text.contains("root was listed"), "{text}");
+                assert_eq!(*kind, StopKind::Bound);
+                assert!(!text.contains("root was listed"), "{text}");
                 assert!(refused.pending.is_empty());
             } else {
                 assert!(refused.stopped.is_none());

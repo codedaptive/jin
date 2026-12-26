@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use cjin_store::Inventories;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,9 +15,9 @@ impl Runner for Fake {
     fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         match root {
-            "a" if self.1 => Err(ListingError::Pending { fault: None, message: STOP.into(), tracer_fault: false, tests: vec![] }),
+            "a" if self.1 => Err(ListingError::Pending { fault: None, message: STOP.into(), tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound) }),
             "a" => Ok(Discovery { tests: vec!["s:a/Tests/Example.swift::Example/test".into()], ignored: vec![], rows: vec![] }),
-            "b" => Err(ListingError::Pending { fault: self.2.clone(), message: STOP.into(), tracer_fault: false, tests: vec![] }),
+            "b" => Err(ListingError::Pending { fault: self.2.clone(), message: STOP.into(), tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound) }),
             _ => panic!("unexpected listing of {}", root),
         }
     }
@@ -33,12 +33,12 @@ impl Runner for Fake {
     fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
-struct FatalBound(AtomicUsize);
+struct PrefixedBound(AtomicUsize);
 
-impl Runner for FatalBound {
+impl Runner for PrefixedBound {
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Err(ListingError::Fatal("4:swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into()))
+        Err(ListingError::Pending { fault: None, message: format!("4:{STOP}"), tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound) })
     }
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
@@ -48,12 +48,12 @@ impl Runner for FatalBound {
 }
 
 #[test]
-fn fatal_listing_ended_at_bound_keeps_the_bound_message_alone() {
+fn prefixed_listing_ended_at_bound_keeps_the_bound_message_alone() {
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
-    let runner = FatalBound(AtomicUsize::new(0));
+    let runner = PrefixedBound(AtomicUsize::new(0));
     let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false).unwrap();
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
-    assert_eq!(refused.stopped, Some(("s:a".to_string(), STOP.to_string())));
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), STOP.to_string(), StopKind::Bound)));
     assert!(refused.faulted.is_empty());
 }
 
@@ -66,7 +66,7 @@ fn last_listing_ended_at_bound_is_a_stop() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 2);
     let (_, _, _, refused) = result.unwrap();
-    assert_eq!(refused.stopped, Some(("s:b".to_string(), STOP.to_string())));
+    assert_eq!(refused.stopped, Some(("s:b".to_string(), STOP.to_string(), StopKind::Bound)));
     assert!(refused.pending.is_empty());
     assert!(refused.met_faults.is_empty());
     assert!(db.inventories_of("s:b").unwrap().is_empty());
@@ -93,5 +93,5 @@ fn rework3_first_listing_ended_at_bound_keeps_the_bound_message_alone() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
-    assert_eq!(refused.stopped, Some(("s:a".to_string(), STOP.to_string())));
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), STOP.to_string(), StopKind::Bound)));
 }

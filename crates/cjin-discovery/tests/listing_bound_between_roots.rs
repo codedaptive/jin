@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
@@ -37,6 +37,5 @@ fn listing_past_the_bound_lists_nothing_and_stops_at_the_first_root() {
     let (_, _, _, refused) = result.unwrap();
     assert_eq!(refused.failed, ["s:a"]);
     let stop = "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
-    assert!(cjin_runner::at_bound(stop));
-    assert_eq!(refused.stopped, Some(("s:a".to_string(), stop.to_string())));
+    assert_eq!(refused.stopped, Some(("s:a".to_string(), stop.to_string(), StopKind::Bound)));
 }

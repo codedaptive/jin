@@ -8,7 +8,7 @@ use store_memory::Memory;
 fn listing_tracer_fault_keeps_the_diagnosis_separate() {
     let configs = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None }];
     let runner = Fake {
-        listing_error: Some(ListingError::Pending { fault: None,
+        listing_error: Some(ListingError::Pending { fault: None, stop: None,
             message: "trace failed\nno events\nlisting incomplete".into(), tracer_fault: true, tests: vec![],
         }),
         ..Default::default()

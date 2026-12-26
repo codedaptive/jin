@@ -32,7 +32,7 @@ pub use missing_store::MissingStore;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_diff::diff_rows;
 use cjin_rows::{registration_key, Row};
-use cjin_runner::Runner;
+use cjin_runner::{Runner, StopKind};
 use cjin_store::Store;
 
 #[derive(Default, Debug)]
@@ -46,7 +46,7 @@ pub struct Refused {
     pub fatal: Option<String>,
     pub fatal_source: Option<String>,
     pub visited: Vec<String>,
-    pub stopped: Option<(String, String)>,
+    pub stopped: Option<(String, String, StopKind)>,
     pub tracer_faulted: Vec<String>,
     pub met_faults: Vec<cjin_runner::MetFault>,
 }

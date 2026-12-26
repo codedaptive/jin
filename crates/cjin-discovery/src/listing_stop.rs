@@ -1,8 +1,10 @@
-pub(crate) fn listing_stop(source: &str, error: Option<&str>, told: bool) -> Option<String> {
+use cjin_runner::StopKind;
+
+pub(crate) fn listing_stop(source: &str, error: Option<(&str, Option<StopKind>)>, told: bool) -> Option<(String, StopKind)> {
     match error {
-        Some(m) if cjin_runner::ended_by_stop(m) => Some(m.to_owned()),
-        _ if told => Some(cjin_runner::told_to_stop(&format!("{source} listing"))),
-        Some(m) if cjin_runner::at_bound(m) => Some(m.to_owned()),
+        Some((m, Some(kind @ (StopKind::Refused | StopKind::Ended)))) => Some((m.to_owned(), kind)),
+        _ if told => Some((cjin_runner::told_to_stop(&format!("{source} listing")), StopKind::Ended)),
+        Some((m, Some(StopKind::Bound))) => Some((m.to_owned(), StopKind::Bound)),
         _ => None,
     }
 }
