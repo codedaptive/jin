@@ -1,7 +1,6 @@
 use super::origin::Origin;
 use super::rebase_dep_info::rebase_dep_info;
 use super::reserved::reserved;
-use super::reserved_names::RESERVED_NAMES;
 use super::skip::SKIP;
 use super::Cargo;
 use cjin_runner::{cache_choice, caches, commit_exists, is_ancestor};
@@ -22,7 +21,7 @@ impl Cargo<'_> {
         };
         let source = dir.join(&chosen);
         let Some(origin) = Origin::read(&source).filter(|origin| origin.commit == chosen) else { return Ok(None) };
-        if cjin_runner::fill_marked(target, RESERVED_NAMES, || {
+        if cjin_runner::fill_marked(target, &[], || {
             cjin_runner::clone_folder(&source, target, SKIP).is_ok()
                 && matches!(has_build(target), Ok(true))
                 && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
