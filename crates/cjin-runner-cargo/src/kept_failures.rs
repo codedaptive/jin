@@ -22,7 +22,7 @@ impl Cargo<'_> {
     pub(super) fn reported(run: &TestRun, verdicts: Vec<Option<(String, String)>>) -> Vec<Option<TestRun>> {
         let each = run.duration_ms / verdicts.len().max(1) as i64;
         verdicts.into_iter().map(|verdict| verdict.map(|(outcome, output)| TestRun {
-            reason: Some(cjin_runner::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            reason: Some(cjin_rows::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
         })).collect()
     }
 

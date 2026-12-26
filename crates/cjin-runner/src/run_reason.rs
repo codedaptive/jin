@@ -1,4 +1,4 @@
-use crate::Reason;
+use cjin_rows::Reason;
 
 pub fn run_reason(clear: bool, code: Option<i32>, signal: Option<i32>, limit: bool) -> Reason {
     match (limit, clear, signal, code) {

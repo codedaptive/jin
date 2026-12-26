@@ -1,6 +1,7 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{Reason, RunError, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{RunError, TestRun};
 
 pub(crate) fn early(cases: &[&TestCase], early: &Reports) -> Option<RunError> {
     let kept: Vec<Option<TestRun>> = cases.iter().map(|case| {

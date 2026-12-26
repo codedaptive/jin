@@ -83,7 +83,6 @@ mod family_stop;
 mod family_term;
 mod family_wait;
 mod held_spawn;
-mod reason;
 mod run_reason;
 mod in_force;
 mod limits;
@@ -134,7 +133,7 @@ pub use self::{
         stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,
     },
     merged::run_bounded_merged, names_per_list::NAMES_PER_LIST, origin_mark::ORIGIN, past_bound::past_bound, pipes::Pipes,
-    protected_untraced::protected_untraced, reason::Reason, refused_by_stop::refused_by_stop, resolved::resolved,
+    protected_untraced::protected_untraced, refused_by_stop::refused_by_stop, resolved::resolved,
     root_key::root_key, rows_current::rows_current, run_bounded::run_bounded, run_build::run_build, run_error::RunError,
     run_folder::RunFolder, run_judged::run_judged, run_listing::run_listing, run_reason::run_reason, runner::Runner,
     scripted_wait::ScriptedWait, set_limits::set_limits, signal_name::signal_name, slow_test::slow_test,

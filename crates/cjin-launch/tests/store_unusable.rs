@@ -104,7 +104,7 @@ impl BuildReads for FailingStore {
 }
 
 impl Observations for FailingStore {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Recorded>>, String> {
         self.check("observations_of", false)?; self.memory.observations_of(tests)
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {

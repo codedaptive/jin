@@ -1,6 +1,7 @@
 // codechi:test rit
 use super::command_fixture::{report, run_fixture};
-use cjin_runner::{Reason, RunError, Runner};
+use cjin_rows::Reason;
+use cjin_runner::{RunError, Runner};
 use cjin_store::BuildReads;
 
 #[test]

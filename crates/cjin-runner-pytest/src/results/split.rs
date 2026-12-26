@@ -1,6 +1,7 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{run_reason, Reason, RunError, StopKind, TestRun};
+use cjin_rows::Reason;
+use cjin_runner::{run_reason, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 
 pub(crate) fn split(

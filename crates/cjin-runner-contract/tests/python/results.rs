@@ -66,7 +66,7 @@ fn check_xfail(mark: &str, body: &str, ini: bool, expected: &str) {
         assert_eq!(lone.outcome, expected, "{lone:?}");
         assert_eq!(file.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), [expected, "pass"]);
         for run in std::iter::once(&lone).chain(file.iter()) {
-            assert_eq!(run.reason, Some(cjin_runner::Reason::Reported), "{run:?}");
+            assert_eq!(run.reason, Some(cjin_rows::Reason::Reported), "{run:?}");
             if run.outcome == "pass" || run.outcome == "skipped" {
                 assert!(run.why.is_empty(), "{run:?}");
             }
@@ -149,7 +149,7 @@ fn pytest_reports_skips_in_body_setup_and_collection() {
             }.unwrap_or_else(|e| panic!("{source} {names:?}: {e:?}"));
             assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), expected, "{source} {names:?}");
             for run in runs {
-                assert_eq!(run.reason, Some(cjin_runner::Reason::Reported), "{run:?}");
+                assert_eq!(run.reason, Some(cjin_rows::Reason::Reported), "{run:?}");
                 assert!(run.why.is_empty(), "{run:?}");
             }
         });

@@ -1,5 +1,4 @@
-use crate::Reason;
-use cjin_rows::Row;
+use cjin_rows::{Reason, Row};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TestRun {

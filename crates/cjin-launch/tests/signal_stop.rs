@@ -9,6 +9,10 @@ use cjin_store::{Observations, RegistrationIndex};
 use std::{fs, process::Command, sync::Mutex, thread, time::{Duration, Instant}};
 use store_memory::Memory;
 
+#[path = "support/newest_read.rs"]
+mod newest_read;
+use newest_read::newest_read;
+
 #[test]
 fn launch_keeps_finished_results_and_stops_the_running_tree() {
     let dir = std::env::temp_dir().join(format!("jin-launch-stop-{}", std::process::id()));
@@ -64,8 +68,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     assert_eq!(index.len(), 1);
     assert_eq!(observations.len(), 1);
     let cjin_store::Newest::Usable(key) = &index["first"] else { panic!("first: newest unusable") };
-    let cjin_store::Observed::Read(read) = &observations[&("first".to_string(), key.clone())] else { panic!("first: observations missing") };
-    assert_eq!(read[0].outcome, "pass");
+    assert_eq!(newest_read("first", &observations[&("first".to_string(), key.clone())]).outcome, "pass");
     for path in [child, grandchild] {
         let pid = fs::read_to_string(path).unwrap();
         let status = Command::new("/bin/ps").args(["-o", "stat=", "-p", pid.trim()]).output().unwrap();

@@ -3,7 +3,7 @@
 //! covers is SwiftPM's membership, and the failures a run stopped early said on its console are all kept.
 use super::fake::{config, driver, tree, Answer};
 use super::*;
-use cjin_runner::Reason;
+use cjin_rows::Reason;
 use cjin_runner_swift::Swift;
 use std::fs;
 use std::path::Path;
@@ -172,7 +172,7 @@ echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
                 let runs = result.unwrap();
                 assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["pass", "skipped"]);
                 assert!(runs[1].why.is_empty(), "{:?}", runs[1]);
-                assert_eq!(runs[1].reason, Some(cjin_runner::Reason::Reported));
+                assert_eq!(runs[1].reason, Some(cjin_rows::Reason::Reported));
             } else {
                 let error = result.unwrap_err();
                 assert!(format!("{error:?}").contains("unknown test"), "{error:?}");
@@ -187,6 +187,6 @@ exit 1
 "#;
     package(&top, false, "", run, |runner, config| {
         let alone = runner.run(&case("ATests/testS", config)).unwrap_or_else(|e| panic!("{e:?}"));
-        assert_eq!((alone.outcome.as_str(), &alone.reason), ("error", &Some(cjin_runner::Reason::Unclear)), "{alone:?}");
+        assert_eq!((alone.outcome.as_str(), &alone.reason), ("error", &Some(cjin_rows::Reason::Unclear)), "{alone:?}");
     });
 }

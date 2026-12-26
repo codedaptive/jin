@@ -7,6 +7,10 @@ use cjin_runner::{RunError, RunFault, TestRun};
 use cjin_store::{Observations, RegistrationIndex};
 use store_memory::Memory;
 
+#[path = "support/newest_read.rs"]
+mod newest_read;
+use newest_read::newest_read;
+
 fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
     RunError::Pending {
         message: message.into(),
@@ -76,8 +80,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     assert_eq!((index.len(), observations.len()), (expected.len(), expected.len()));
     for id in expected {
         let cjin_store::Newest::Usable(key) = &index[*id] else { panic!("{id}: newest unusable") };
-        let cjin_store::Observed::Read(read) = &observations[&(id.to_string(), key.clone())] else { panic!("{id}: observations missing") };
-        assert_eq!(read[0].outcome, "pass");
+        assert_eq!(newest_read(id, &observations[&(id.to_string(), key.clone())]).outcome, "pass");
     }
     assert_eq!(report.ran.len(), expected.len());
     assert_eq!(report.remaining, cases.len() - expected.len());
@@ -138,8 +141,8 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     assert!(second.pending.is_empty());
     let index = store.registrations_of(&ids).unwrap().latest_key;
     let cjin_store::Newest::Usable(key) = &index["edit"] else { panic!("edit: newest unusable") };
-    let cjin_store::Observed::Read(read) = &store.observations_of(&ids).unwrap()[&("edit".to_string(), key.clone())] else { panic!("edit: observations missing") };
-    assert_eq!(read[0].outcome, "pass");
+    let observations = store.observations_of(&ids).unwrap();
+    assert_eq!(newest_read("edit", &observations[&("edit".to_string(), key.clone())]).outcome, "pass");
 }
 
 #[test]
@@ -266,10 +269,10 @@ fn unreported_single_test_is_an_error() {
             let observations = store.observations_of(&ids).unwrap();
             assert!(index.contains_key("new"), "{label}: registration");
             let cjin_store::Newest::Usable(key) = &index["new"] else { panic!("{label}: newest unusable") };
-            let Some(cjin_store::Observed::Read(read)) = observations.get(&("new".to_string(), key.clone())) else {
+            let Some(history) = observations.get(&("new".to_string(), key.clone())) else {
                 panic!("{label}: observation")
             };
-            assert_eq!(read[0].outcome, "error", "{label}: stored outcome");
+            assert_eq!(newest_read(label, history).outcome, "error", "{label}: stored outcome");
             assert_eq!(report.findings, ["unknown test new"], "{label}: findings");
             assert!(ran.output.is_empty(), "{label}: no kept output");
         }).join();

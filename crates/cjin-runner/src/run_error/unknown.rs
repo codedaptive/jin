@@ -1,4 +1,5 @@
-use crate::{Reason, RunError};
+use crate::RunError;
+use cjin_rows::Reason;
 
 impl RunError {
     pub fn unknown(id: &str) -> Self {
