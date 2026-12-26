@@ -109,7 +109,9 @@ fn link() {
             .status()
             .expect("mklink runs");
         assert!(status.success(), "junction creation failed: {status}");
+        let junction_slash = scratch.path().join("junction\\");
         let rows = [
+            ("folder on junction with trailing separator", &junction_slash, false),
             ("folder on junction", &junction, false),
             ("file on junction", &junction, true),
             ("folder on symlink", &symlink, false),
