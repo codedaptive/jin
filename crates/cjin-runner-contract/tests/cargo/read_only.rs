@@ -212,7 +212,7 @@ fn metadata_leaves_lock_absent() {
         std::fs::rename(top.join("sample"), top.join("locked")).unwrap();
         prepare(top);
         tracer_fake::settle(top, Some(ctx.state));
-        let lock = top.join("sample/Cargo.lock");
+        let lock = top.join("sample").join("Cargo.lock");
         let mut jin = ctx.config.clone();
         jin.runners[0].roots.push("locked".into());
         let config = jin.runners[0].clone();
