@@ -66,6 +66,7 @@ mod code_times;
 mod newest_failures;
 mod kept_failures;
 mod flag_unknown;
+pub use flag_unknown::flag_unknown;
 mod joins_dispute;
 mod unread_disputes;
 mod unread_to_remove;

@@ -1,6 +1,6 @@
 use crate::{StoredResult, UNREADABLE_FORGOTTEN};
 
-pub(crate) fn flag_unknown(result: &StoredResult) -> bool {
+pub fn flag_unknown(result: &StoredResult) -> bool {
     !result.forgotten && result.unread.as_deref() == Some(UNREADABLE_FORGOTTEN)
 }
 
