@@ -1,6 +1,6 @@
 // codechi:test rit
 use super::*;
-use cjin_store::{History, Observed, Observations, SavedRun};
+use cjin_store::{History, Observations, SavedRun};
 
 #[path = "../support/forget_repo.rs"]
 mod forget_repo;
@@ -16,21 +16,16 @@ use forget_command::forget_command;
 use forget_repo::forget_repo;
 use seed::seed;
 
-#[test]
-fn forget_judges_every_matching_registration_together_and_clears_only_an_error_or_a_dispute() {
-    let (fixture, repo, id) = doc_test_repo();
-    add_pytest_runner(repo.path());
-    for (test, outcomes, cleared) in [
-        ("p:tests/test_forget.py::test_error", &[("k", "error")][..], true),
-        ("p:tests/test_forget.py::test_disputed", &[("k", "pass"), ("k", "fail")], true),
-        ("p:tests/test_forget.py::test_split", &[("k", "pass"), ("other", "fail")], true),
-        ("p:tests/test_forget.py::test_fail", &[("k", "fail"), ("other", "fail")], false),
-        ("p:tests/test_forget.py::test_pass", &[("k", "pass")], false),
-    ] {
+mod forget_judges_the_holding_keys_together_and_clears_only_an_error_or_a_dispute {
+    use super::*;
+
+    fn check(test: &str, outcomes: &[(&str, &str)], cleared: bool) {
+        let (fixture, repo, id) = doc_test_repo();
+        add_pytest_runner(repo.path());
         let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         for (key, outcome) in outcomes {
             db.save_run(&SavedRun {
-                test, key, rows: &[], duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
+                test, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
             }).unwrap();
         }
         drop(db);
@@ -40,6 +35,12 @@ fn forget_judges_every_matching_registration_together_and_clears_only_an_error_o
         let left = db.observations_of(&[test.to_string()]).unwrap();
         assert_eq!(left.is_empty(), cleared, "{test}");
         if !cleared {
+            assert_eq!(left.len(), outcomes.len(), "{test}: {left:?}");
+            for (key, outcome) in outcomes {
+                let (damaged, read) = split(&left[&(test.to_string(), key.to_string())]);
+                assert!(damaged.is_empty(), "{test}: {damaged:?}");
+                assert!(matches!(read.as_slice(), [record] if record.outcome == *outcome), "{test}: {read:?}");
+            }
             let stderr = String::from_utf8_lossy(&out.stderr);
             assert!(stderr.contains("forget clears only an error or a dispute"), "{out:?}");
             assert_eq!(
@@ -49,6 +50,89 @@ fn forget_judges_every_matching_registration_together_and_clears_only_an_error_o
             );
         }
     }
+
+    macro_rules! cases {
+        ($($name:ident: ($test:literal, $outcomes:expr, $cleared:literal)),+ $(,)?) => {$ (
+            #[test]
+            fn $name() { check($test, $outcomes, $cleared); }
+        )+};
+    }
+
+    cases! {
+        error: ("p:tests/test_forget.py::test_error", &[("k", "error")], true),
+        disputed: ("p:tests/test_forget.py::test_disputed", &[("k", "pass"), ("k", "fail")], true),
+        split_keys: ("p:tests/test_forget.py::test_split", &[("k", "pass"), ("other", "fail")], true),
+        fail: ("p:tests/test_forget.py::test_fail", &[("k", "fail"), ("other", "fail")], false),
+        pass: ("p:tests/test_forget.py::test_pass", &[("k", "pass")], false),
+    }
+}
+
+#[test]
+fn forget_refuses_a_fail_when_a_newer_skip_on_another_key_drops_the_pass() {
+    let (fixture, repo, id) = doc_test_repo();
+    add_pytest_runner(repo.path());
+    let test = "p:tests/test_forget.py::test_skip_between";
+    let db = fixture.store(&id);
+    let mut saved = Vec::new();
+    for (key, outcome, time) in [("a", "pass", 10), ("b", "skipped", 20), ("c", "fail", 30)] {
+        let result = db.save_run(&SavedRun {
+            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
+        }).unwrap();
+        saved.push((key, outcome, time, result));
+    }
+    drop(db);
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
+    for (_, _, time, result) in &saved {
+        assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, result]).unwrap(), 1);
+    }
+    drop(sql);
+
+    let out = forget(&fixture, repo.path(), test);
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("has a fail"), "{stderr}");
+    assert_eq!(stderr.lines().rfind(|line| !line.is_empty()),
+        Some("cjin: tool fault: not-forgettable; slower path: prove after the change"), "{stderr}");
+    let left = fixture.store(&id).observations_of(&[test.to_string()]).unwrap();
+    assert_eq!(left.len(), 3, "{left:?}");
+    for (key, outcome, _, result) in saved {
+        let (damaged, read) = split(&left[&(test.to_string(), key.to_string())]);
+        assert!(damaged.is_empty(), "{left:?}");
+        assert!(matches!(read.as_slice(), [record] if record.id == result && record.outcome == outcome), "{left:?}");
+    }
+}
+
+#[test]
+fn forget_leaves_out_a_key_whose_newest_answer_is_missing() {
+    let (fixture, repo, id) = doc_test_repo();
+    add_pytest_runner(repo.path());
+    let test = "p:tests/test_forget.py::test_missing_key";
+    let db = fixture.store(&id);
+    let mut saved = Vec::new();
+    for (key, outcome, time) in [("d", "pass", 5), ("b", "error", 10), ("b", "skipped", 20)] {
+        let result = db.save_run(&SavedRun {
+            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
+        }).unwrap();
+        saved.push((time, result));
+    }
+    drop(db);
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
+    for (time, result) in &saved {
+        assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, result]).unwrap(), 1);
+    }
+    assert_eq!(sql.execute("UPDATE observations SET outcome='unknown' WHERE id=?1", [&saved[1].1]).unwrap(), 1);
+    drop(sql);
+
+    let out = forget(&fixture, repo.path(), test);
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("has a pass"), "{stderr}");
+    assert_eq!(stderr.lines().rfind(|line| !line.is_empty()),
+        Some("cjin: tool fault: not-forgettable; slower path: prove after the change"), "{stderr}");
+    let left = fixture.store(&id).observations_of(&[test.to_string()]).unwrap();
+    let (damaged, read) = split(&left[&(test.to_string(), "d".to_string())]);
+    assert!(damaged.is_empty(), "{left:?}");
+    assert!(matches!(read.as_slice(), [record] if record.id == saved[0].1 && record.outcome == "pass"), "{left:?}");
 }
 
 #[test]
@@ -208,7 +292,7 @@ fn forget_never_combines_results_recorded_for_different_code_into_a_dispute() {
     let test = "p:tests/test_forget.py::test_claimed";
     for (key, hash, outcome) in [("before", "an earlier content", "pass"), ("now", now.as_str(), "fail")] {
         let rows = [cjin_rows::Row::new(cjin_rows::CLAIM, file, hash)];
-        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None };
+        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None };
         db.save_run(&run).unwrap();
     }
     drop(db);
@@ -227,7 +311,7 @@ fn forget_needs_every_claim_the_newest_result_carries_before_it_combines_results
     let db = fixture.store(&id);
     let test = "p:tests/test_forget.py::test_wider";
     for (key, rows, outcome) in [("older", vec![a.clone()], "pass"), ("newer", vec![a, b], "fail")] {
-        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None };
+        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None };
         db.save_run(&run).unwrap();
     }
     drop(db);
@@ -244,7 +328,7 @@ fn two_errors(test: &str) -> (Fixture, tempfile::TempDir, String) {
     let db = fixture.store(&id);
     for (key, file) in [("old", "crates/cjin/Cargo.toml"), ("new", "crates/cjin-procedure/Cargo.toml")] {
         let rows = [claim(file)];
-        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None };
+        let run = SavedRun { test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None };
         db.save_run(&run).unwrap();
     }
     drop(db);
@@ -275,7 +359,8 @@ fn forget_clears_only_the_readable_error_when_the_newest_key_is_unusable() {
     let db = fixture.store(&id);
     let left = db.observations_of(&[test.into()]).unwrap();
     assert_eq!(left.len(), 1);
-    assert!(matches!(&left[&(test.into(), "new".into())], Observed::Missing(h) if h.readable.is_empty() && h.unread.len() == 1));
+    let (damaged, read) = split(&left[&(test.into(), "new".into())]);
+    assert!(read.is_empty() && damaged.len() == 1, "{left:?}");
     assert_eq!(db.findings().unwrap().len(), 1);
 }
 
@@ -321,14 +406,15 @@ fn forget_leaves_unreadable_time_and_inputs_and_names_each_reason_in_key_order()
     let db = fixture.store(&id);
     let left = db.observations_of(&[test.into()]).unwrap();
     assert_eq!(left.len(), 2);
-    assert!(matches!(&left[&(test.into(), "new".into())], Observed::Missing(_)));
-    assert!(matches!(&left[&(test.into(), "old".into())], Observed::Missing(h) if h.readable.is_empty() && h.unread.len() == 1 && h.unread[0].1 == "unreadable inputs"));
+    assert!(!split(&left[&(test.into(), "new".into())]).0.is_empty(), "{left:?}");
+    let (damaged, read) = split(&left[&(test.into(), "old".into())]);
+    assert!(read.is_empty() && matches!(damaged.as_slice(), [record] if record.reason == "unreadable inputs"), "{left:?}");
     assert!(db.findings().unwrap().is_empty());
 }
 
 fn keyless_error(fixture: &Fixture, id: &str, test: &str) -> String {
     let lost = fixture.store(id).save_run(&SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None,
+        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
     }).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET key=X'ff', time=10 WHERE id=?1", [&lost]).unwrap(), 1);
@@ -338,9 +424,9 @@ fn keyless_error(fixture: &Fixture, id: &str, test: &str) -> String {
 fn assert_keyless_remains(fixture: &Fixture, id: &str, test: &str, lost: String) {
     let left = fixture.store(id).observations_of(&[test.into()]).unwrap();
     assert_eq!(left.len(), 1);
-    let Observed::Missing(history) = &left[&(test.into(), String::new())] else { panic!("{left:?}") };
-    assert_eq!(history.unread, [(lost, "unreadable key".into())]);
-    assert!(history.readable.is_empty());
+    let (damaged, read) = split(&left[&(test.into(), String::new())]);
+    assert!(matches!(damaged.as_slice(), [record] if record.id == lost && record.reason == "unreadable key"), "{left:?}");
+    assert!(read.is_empty(), "{left:?}");
 }
 
 #[test]
@@ -382,7 +468,7 @@ fn forget_names_a_keyless_record_once_across_keys() {
     let test = "p:keyless";
     let (fixture, repo, id) = two_errors(test);
     let lost = fixture.store(&id).save_run(&SavedRun {
-        test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None,
+        test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "", caller: "test", group: None,
     }).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=20, outcome='skipped' WHERE test=?1 AND key!='lost'", [test]).unwrap(), 2);
@@ -400,15 +486,15 @@ fn forget_names_a_keyless_record_once_across_keys() {
     assert!(db.findings().unwrap().is_empty());
     assert_eq!(left.len(), 2);
     for key in ["new", "old"] {
-        let Observed::Missing(history) = &left[&(test.into(), key.into())] else { panic!("{left:?}") };
-        assert_eq!(history.unread.last(), Some(&(lost.clone(), "unreadable key".into())));
+        let (damaged, read) = split(&left[&(test.into(), key.into())]);
+        assert!(matches!(damaged.last(), Some(record) if record.id == lost && record.reason == "unreadable key"), "{left:?}");
         if key == "new" {
-            assert_eq!(history.unread.len(), 2);
-            assert_eq!(history.unread[0].1, "unreadable inputs");
-            assert!(history.readable.is_empty());
+            assert_eq!(damaged.len(), 2);
+            assert_eq!(damaged[0].reason, "unreadable inputs");
+            assert!(read.is_empty());
         } else {
-            assert_eq!(history.unread.len(), 1);
-            assert_eq!(history.readable.len(), 1);
+            assert_eq!(damaged.len(), 1);
+            assert_eq!(read.len(), 1);
         }
     }
 }
@@ -423,7 +509,8 @@ fn forget_clears_an_error_cut_off_by_a_newer_keyless_record() {
     assert_eq!(sql.execute("UPDATE observations SET time=5 WHERE key='old'", []).unwrap(), 1);
     drop(sql);
     let before = fixture.store(&id).observations_of(&[test.into()]).unwrap();
-    assert!(matches!(&before[&(test.into(), "old".into())], Observed::Missing(h) if h.readable.len() == 1));
+    let (damaged, read) = split(&before[&(test.into(), "old".into())]);
+    assert!(!damaged.is_empty() && read.len() == 1, "{before:?}");
     let out = forget(&fixture, repo.path(), test);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "forgot 1 observation of p:cut.\n");
@@ -481,7 +568,7 @@ fn forget_clears_a_stored_doc_test_error_prove_still_answers() {
         Row::new(WT, ".cargo/config", "-"),
     ];
     db.save_run(&SavedRun {
-        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "",
+        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "",
         caller: "test", group: Some(("cargo:a/doc/lib", &group.hash, &members)),
     }).unwrap();
     drop(db);
@@ -531,12 +618,12 @@ fn check_older_error(damage: Option<&str>, reason: &str) {
     std::fs::write(repo.path().join("a/src/governor.rs"), &governor).unwrap();
     let rows = [Row::new(WT, "a/src/governor.rs", blob_id(governor.as_bytes()))];
     let run = SavedRun {
-        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "failed",
+        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed",
         caller: "test", group: None,
     };
     let db = fixture.store(&id);
     let older = if damage.is_none() {
-        db.save_run(&SavedRun { key: "old", rows: &[], ..run }).unwrap()
+        db.save_run(&SavedRun { key: "old", rows: &[], reason: None, ..run }).unwrap()
     } else {
         db.save_run(&run).unwrap()
     };
@@ -577,12 +664,13 @@ fn check_older_error(damage: Option<&str>, reason: &str) {
     } else {
         assert_eq!(left.len(), 1);
         let remaining = &left[&(test.into(), run.key.into())];
+        let (damaged, read) = split(remaining);
         if damage.is_none() {
-            let Observed::Missing(history) = remaining else { panic!("{remaining:?}") };
-            assert_eq!(history.unread, [(newer, "unreadable inputs".into())]);
-            assert!(history.readable.is_empty());
+            assert!(matches!(damaged.as_slice(), [record] if record.id == newer && record.reason == "unreadable inputs"), "{remaining:?}");
+            assert!(read.is_empty(), "{remaining:?}");
         } else {
-            assert!(matches!(remaining, Observed::Read(rows) if rows.len() == 1 && rows[0].id == newer));
+            assert!(matches!(damaged.as_slice(), [record] if record.id == newer && record.reason == "its output cannot be read"), "{remaining:?}");
+            assert!(read.is_empty(), "{remaining:?}");
         }
     }
 
@@ -605,7 +693,7 @@ fn forget_clears_an_error_stored_on_code_that_changed_since() {
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let rows = [Row::new(WT, "a/src/governor.rs", blob_id(GOVERNOR.as_bytes()))];
     db.save_run(&SavedRun {
-        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "",
+        test, key: "cargo-v3:k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "",
         caller: "test", group: None,
     }).unwrap();
     drop(db);
@@ -618,11 +706,10 @@ fn forget_clears_an_error_stored_on_code_that_changed_since() {
     assert!(db.observations_of(&[test.to_string()]).unwrap().is_empty());
 }
 
-fn readable_len(observed: &Observed) -> usize {
-    match observed {
-        Observed::Read(rows) => rows.len(),
-        Observed::Missing(history) => panic!("expected readable observations, got {history:?}"),
-    }
+fn readable_len(observed: &[Recorded]) -> usize {
+    let (damaged, read) = split(observed);
+    assert!(damaged.is_empty(), "expected readable observations, got {observed:?}");
+    read.len()
 }
 
 macro_rules! forget_cargo_pass_chain_cases {
@@ -646,7 +733,7 @@ macro_rules! forget_cargo_pass_chain_cases {
                         ]);
                     }
                     db.save_run(&SavedRun {
-                        test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
+                        test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "", caller: "test", group: None,
                     }).unwrap();
                 }
                 drop(db);
@@ -660,7 +747,7 @@ macro_rules! forget_cargo_pass_chain_cases {
                 }
                 let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
                 let left = db.observations_of(&[test.to_string()]).unwrap();
-                assert_eq!(left.values().map(readable_len).sum::<usize>(), if $error_kept { 2 } else { 1 });
+                assert_eq!(left.values().map(|seen| readable_len(seen)).sum::<usize>(), if $error_kept { 2 } else { 1 });
                 assert_eq!(left.contains_key(&(test.to_string(), "cargo-v3:old".to_string())), $error_kept);
                 assert!(left.contains_key(&(test.to_string(), "cargo-v3:now".to_string())));
             }
@@ -680,7 +767,7 @@ fn forget_says_once_which_results_it_cannot_read() {
     let test = "p:tests/test_forget.py::test_unreadable";
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let ids: Vec<_> = ["first", "second"].iter().map(|key| db.save_run(&SavedRun {
-        test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     }).unwrap()).collect();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -690,9 +777,12 @@ fn forget_says_once_which_results_it_cannot_read() {
     drop(sql);
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
-    for seen in observations.values() {
-        let Observed::Read(rows) = seen else { panic!("{seen:?}") };
-        assert!(matches!(cjin_store::counted(rows, |id| db.output_for(id)).unwrap(), cjin_store::Counted::Missing(_)));
+    assert_eq!(observations.len(), 2);
+    for (key, id) in ["first", "second"].iter().zip(&ids) {
+        let seen = &observations[&(test.to_string(), key.to_string())];
+        let (damaged, rows) = split(seen);
+        assert!(matches!(damaged.as_slice(), [record] if record.id == *id && record.reason == "its output cannot be read"), "{seen:?}");
+        assert!(rows.is_empty(), "{seen:?}");
     }
     drop(db);
     let out = forget_command(&fixture, repo.path()).args([test, "--because", "flaky machine"]).output().unwrap();
@@ -703,7 +793,14 @@ fn forget_says_once_which_results_it_cannot_read() {
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said.as_str()], "{stderr}");
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
-    assert_eq!(db.observations_of(&[test.to_string()]).unwrap().values().map(readable_len).sum::<usize>(), 2);
+    let left = db.observations_of(&[test.to_string()]).unwrap();
+    assert_eq!(left.len(), 2);
+    for (key, id) in ["first", "second"].iter().zip(&ids) {
+        let seen = &left[&(test.to_string(), key.to_string())];
+        let (damaged, read) = split(seen);
+        assert!(matches!(damaged.as_slice(), [record] if record.id == *id && record.reason == "its output cannot be read"), "{seen:?}");
+        assert!(read.is_empty(), "{seen:?}");
+    }
 }
 
 #[test]
@@ -712,7 +809,7 @@ fn forget_clears_the_read_error_and_names_the_older_unreadable_record() {
     let test = "p:older-unreadable";
     let db = fixture.store(&id);
     let run = SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     };
     let older = db.save_run(&run).unwrap();
     db.save_run(&run).unwrap();
@@ -729,7 +826,9 @@ fn forget_clears_the_read_error_and_names_the_older_unreadable_record() {
                 nothing forgotten for it, and the next prove runs it.";
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     let left = fixture.store(&id).observations_of(&[test.into()]).unwrap();
-    assert!(matches!(left.get(&(test.into(), "k".into())), Some(Observed::Read(rows)) if rows.len() == 1 && rows[0].id == older));
+    let (damaged, read) = split(&left[&(test.into(), "k".into())]);
+    assert!(matches!(damaged.as_slice(), [record] if record.id == older && record.reason == "its output cannot be read"), "{left:?}");
+    assert!(read.is_empty(), "{left:?}");
 }
 
 #[test]
@@ -738,7 +837,7 @@ fn forget_names_each_unreadable_output_reason_on_one_key_once_newest_first() {
     let test = "p:outputs";
     let db = fixture.store(&id);
     let run = SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     };
     let oldest = db.save_run(&run).unwrap();
     let older = db.save_run(&run).unwrap();
@@ -748,9 +847,9 @@ fn forget_names_each_unreadable_output_reason_on_one_key_once_newest_first() {
     for (id, time) in [(&oldest, 10), (&older, 20), (&newer, 30)] {
         assert_eq!(sql.execute("UPDATE observations SET time=?2 WHERE id=?1", (id, time)).unwrap(), 1);
     }
-    assert_eq!(sql.execute("DELETE FROM outputs WHERE id=?1", [oldest]).unwrap(), 1);
-    assert_eq!(sql.execute("DELETE FROM outputs WHERE id=?1", [older]).unwrap(), 1);
-    assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [newer]).unwrap(), 1);
+    assert_eq!(sql.execute("DELETE FROM outputs WHERE id=?1", [&oldest]).unwrap(), 1);
+    assert_eq!(sql.execute("DELETE FROM outputs WHERE id=?1", [&older]).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&newer]).unwrap(), 1);
     drop(sql);
 
     let out = forget(&fixture, repo.path(), test);
@@ -762,7 +861,13 @@ fn forget_names_each_unreadable_output_reason_on_one_key_once_newest_first() {
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     let db = fixture.store(&id);
     let left = db.observations_of(&[test.into()]).unwrap();
-    assert!(matches!(left.get(&(test.into(), "k".into())), Some(Observed::Read(rows)) if rows.len() == 3));
+    let (damaged, read) = split(&left[&(test.into(), "k".into())]);
+    assert_eq!(damaged.iter().map(|record| (record.id.as_str(), record.reason.as_str())).collect::<Vec<_>>(), [
+        (oldest.as_str(), "its output cannot be read"),
+        (older.as_str(), "its output cannot be read"),
+        (newer.as_str(), "its output cannot be decoded"),
+    ], "{left:?}");
+    assert!(read.is_empty(), "{left:?}");
     assert!(db.findings().unwrap().is_empty());
 }
 
@@ -772,7 +877,7 @@ fn forget_says_once_which_result_has_an_unknown_outcome() {
     let test = "p:unknown";
     let db = fixture.store(&id);
     db.save_run(&SavedRun {
-        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     }).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -830,7 +935,7 @@ fn forget_names_damaged_and_older_records_in_time_order() {
         let test = "p:history";
         let rows = [cjin_rows::Row::new(cjin_rows::WT, "file", "hash")];
         let run = SavedRun {
-            test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+            test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
         };
         let older = fixture.store(&id).save_run(&run).unwrap();
         let newer = fixture.store(&id).save_run(&run).unwrap();
@@ -848,8 +953,9 @@ fn forget_names_damaged_and_older_records_in_time_order() {
         let said = format!("cjin: {test}: a stored record cannot be read ({expected}); nothing forgotten for it, and the next prove runs it.");
         assert_eq!(String::from_utf8_lossy(&out.stderr).lines().collect::<Vec<_>>(), [said]);
         let left = fixture.store(&id).observations_of(&[test.into()]).unwrap();
-        let Observed::Missing(h) = &left[&(test.into(), "k".into())] else { panic!("{left:?}") };
-        assert_eq!(h.unread.len() + h.readable.len(), 2);
+        let (damaged, read) = split(&left[&(test.into(), "k".into())]);
+        assert!(!damaged.is_empty(), "{left:?}");
+        assert_eq!(damaged.len() + read.len(), 2);
     }
 }
 
@@ -861,7 +967,7 @@ fn forget_names_the_newest_record_once_when_both_inputs_and_output_are_unreadabl
     let file = "crates/cjin/Cargo.toml";
     let claim = cjin_rows::Row::new(cjin_rows::CLAIM, file, cjin_rows::blob_id(&std::fs::read(repo.path().join(file)).unwrap()));
     let result = fixture.store(&id).save_run(&SavedRun {
-        test, key: "new", rows: &[claim], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key: "new", rows: &[claim], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     }).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     let gone = "DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key='new')";
@@ -873,7 +979,7 @@ fn forget_names_the_newest_record_once_when_both_inputs_and_output_are_unreadabl
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "forgot 1 observation of p:both.\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = "cjin: p:both: a stored record cannot be read (unreadable inputs); nothing forgotten for it, and the next prove runs it.";
+    let said = "cjin: p:both: a stored record cannot be read (its output cannot be read; unreadable inputs); nothing forgotten for it, and the next prove runs it.";
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     let left = fixture.store(&id).observations_of(&[test.to_string()]).unwrap();
     assert_eq!(left.keys().map(|(_, key)| key.as_str()).collect::<Vec<_>>(), ["new"]);
@@ -886,7 +992,7 @@ fn forget_says_once_which_result_is_unreadable_and_unknown() {
     let claim = cjin_rows::Row::new(cjin_rows::CLAIM, "a/Cargo.toml", cjin_rows::blob_id(&std::fs::read(repo.path().join("a/Cargo.toml")).unwrap()));
     let db = fixture.store(&id);
     db.save_run(&SavedRun {
-        test, key: "k", rows: &[claim], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key: "k", rows: &[claim], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     }).unwrap();
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -912,7 +1018,7 @@ fn forget_names_an_unreadable_result_stored_on_other_code() {
     let rows = [Row::new(WT, "a/src/governor.rs", blob_id(b"older"))];
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let result = db.save_run(&SavedRun {
-        test, key: "cargo-v3:old", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "failed",
+        test, key: "cargo-v3:old", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed",
         caller: "test", group: None,
     }).unwrap();
     drop(db);
@@ -928,34 +1034,80 @@ fn forget_names_an_unreadable_result_stored_on_other_code() {
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said.as_str()], "{stderr}");
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
-    assert_eq!(db.observations_of(&[test.to_string()]).unwrap().values().map(readable_len).sum::<usize>(), 1);
+    let left = db.observations_of(&[test.to_string()]).unwrap();
+    assert_eq!(left.len(), 1);
+    let (damaged, read) = split(&left[&(test.to_string(), "cargo-v3:old".to_string())]);
+    assert!(matches!(damaged.as_slice(), [record] if record.id == result && record.reason == "its output cannot be read"), "{left:?}");
+    assert!(read.is_empty(), "{left:?}");
 }
 
-#[test]
-fn forget_clears_a_held_pass_beside_a_held_error_on_the_current_code() {
+mod forget_judges_only_the_answer_on_this_code {
+    use super::*;
     use cjin_rows::{blob_id, Row, WT};
 
-    let (fixture, repo, id) = doc_test_repo();
-    let test = "rs:a/doc/a::src/governor.rs - Governor (line 13)";
-    let rows = [
-        Row::new(WT, "a/src/governor.rs", blob_id(GOVERNOR.as_bytes())),
-        Row::new(WT, "a/Cargo.toml", blob_id(b"[package]\nname = 'a'\nversion = '0.1.0'\nedition = '2021'\n")),
-        Row::new(WT, "Cargo.toml", "-"),
-        Row::new(WT, ".cargo/config.toml", "-"),
-        Row::new(WT, ".cargo/config", "-"),
-    ];
-    let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
-    for (key, outcome) in [("cargo-v3:a", "pass"), ("cargo-v3:b", "error")] {
-        db.save_run(&SavedRun {
-            test, key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "", caller: "test", group: None,
-        }).unwrap();
-    }
-    drop(db);
+    fn check(a_holds: bool, b_holds: bool, exit: i32) {
+        let (fixture, repo, id) = doc_test_repo();
+        let test = "rs:a/doc/a::src/governor.rs - Governor (line 13)";
+        let rows = [
+            Row::new(WT, "a/src/governor.rs", blob_id(GOVERNOR.as_bytes())),
+            Row::new(WT, "a/Cargo.toml", blob_id(b"[package]\nname = 'a'\nversion = '0.1.0'\nedition = '2021'\n")),
+            Row::new(WT, "Cargo.toml", "-"),
+            Row::new(WT, ".cargo/config.toml", "-"),
+            Row::new(WT, ".cargo/config", "-"),
+        ];
+        let mut stale_rows = rows.clone();
+        stale_rows[0] = Row::new(WT, "a/src/governor.rs", blob_id(b"older governor"));
+        let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
+        let mut ids = Vec::new();
+        for (key, outcome, holds) in [("cargo-v3:a", "pass", a_holds), ("cargo-v3:b", "error", b_holds)] {
+            ids.push(db.save_run(&SavedRun {
+                test, key, rows: if holds { &rows } else { &stale_rows }, duration_ms: 1, platform: "p", outcome,
+                reason: None, output: "", caller: "test", group: None,
+            }).unwrap());
+        }
+        drop(db);
 
-    let out = forget_command(&fixture, repo.path()).args([test, "--because", "build repaired"]).output().unwrap();
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stdout).contains("forgot 2 observations"), "{out:?}");
-    let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
-    assert!(db.observations_of(&[test.to_string()]).unwrap().is_empty());
-    assert_eq!(db.findings().unwrap().len(), 1);
+        let out = forget_command(&fixture, repo.path()).args([test, "--because", "build repaired"]).output().unwrap();
+        assert_eq!(out.status.code(), Some(exit), "{out:?}");
+        if exit == 0 {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            let said = if a_holds && b_holds { format!("forgot 2 observations of {test}.") } else { format!("forgot 1 observation of {test}.") };
+            assert!(stdout.lines().any(|line| line == said), "{out:?}");
+        } else {
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            assert!(stderr.contains("has a pass"), "{out:?}");
+            assert_eq!(stderr.lines().rfind(|line| !line.is_empty()),
+                Some("cjin: tool fault: not-forgettable; slower path: prove after the change"), "{out:?}");
+        }
+        let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
+        let left = db.observations_of(&[test.to_string()]).unwrap();
+        assert_eq!(left.len(), if exit != 0 { 2 } else if a_holds && b_holds { 0 } else { 1 }, "{left:?}");
+        for (key, outcome, saved_id) in [("cargo-v3:a", "pass", &ids[0]), ("cargo-v3:b", "error", &ids[1])] {
+            let records = left.get(&(test.to_string(), key.to_string()));
+            if exit == 0 && (key == "cargo-v3:b" || a_holds && b_holds) {
+                assert!(records.is_none(), "{left:?}");
+            } else {
+                let (damaged, read) = split(records.unwrap());
+                assert!(damaged.is_empty(), "{left:?}");
+                assert!(matches!(read.as_slice(), [record] if record.id == *saved_id && record.outcome == outcome), "{left:?}");
+            }
+        }
+        if exit == 0 {
+            assert_eq!(db.findings().unwrap().len(), 1);
+        }
+    }
+
+    macro_rules! cases {
+        ($($name:ident: ($a:literal, $b:literal, $exit:literal)),+ $(,)?) => {$ (
+            #[test]
+            fn $name() { check($a, $b, $exit); }
+        )+};
+    }
+
+    cases! {
+        only_pass_holds: (true, false, 4),
+        only_error_holds: (false, true, 0),
+        neither_holds: (false, false, 0),
+        both_hold: (true, true, 0),
+    }
 }

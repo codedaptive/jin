@@ -57,7 +57,7 @@ esac
     for key in ["k1", "k2", "k3"] {
         let rows = [cjin_rows::Row::new(cjin_rows::WT, "z/test_pass.py", key)];
         ids.push(store.save_run(&SavedRun {
-            test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "test", group: None,
+            test, key, rows: &rows, duration_ms: 1, platform: "p", outcome: "pass", reason: None, output: "", caller: "test", group: None,
         }).unwrap());
         std::thread::sleep(Duration::from_millis(5));
     }
@@ -80,9 +80,9 @@ esac
 
     let store = cjin_store_db::open_store(state.path(), name, &repo.id, OpenMode::Write).unwrap();
     let observations = store.observations_of(&[test.to_string()]).unwrap();
-    let fresh: Vec<_> = observations.values().flat_map(|observed| match observed {
-        cjin_store::Observed::Read(rows) => rows,
-        cjin_store::Observed::Missing(_) => panic!("{observations:?}"),
+    let fresh: Vec<_> = observations.values().flatten().map(|record| match record {
+        cjin_store::Recorded::Read(row) => row,
+        cjin_store::Recorded::Damaged(_) => panic!("{observations:?}"),
     }).filter(|o| !ids.contains(&o.id)).collect();
     assert_eq!(fresh.len(), 1, "{observations:?}");
     ids.push(fresh[0].id.clone());

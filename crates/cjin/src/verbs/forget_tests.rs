@@ -17,7 +17,7 @@ fn forget_in_starts_with_the_repository_head() {
             let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.name, &ctx.repo.id, OpenMode::Write).unwrap();
             db.save_run(&SavedRun {
                 test: "example", key: "key", rows: &[cjin_rows::Row::new("wt", "example.rs", "hash")],
-                duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "test", group: None,
+                duration_ms: 1, platform: "test", outcome: "error", reason: None, output: "error", caller: "test", group: None,
             }).unwrap();
             drop(db);
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
@@ -66,7 +66,7 @@ fn forget_in_sets_up_rows_only_for_stored_registrations() {
             let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, &ctx.repo.id, OpenMode::Write).unwrap();
             db.save_run(&SavedRun {
                 test: &test, key: "key", rows: &[cjin_rows::Row::new("wt", "example.rs", "hash")],
-                duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "test", group: None,
+                duration_ms: 1, platform: "test", outcome: "error", reason: None, output: "error", caller: "test", group: None,
             }).unwrap();
             let registrations = db.registrations_of(std::slice::from_ref(&test)).unwrap();
             assert!(registrations.by_test.get(&test).is_some_and(|keys| keys.contains_key("key")), "{case}");

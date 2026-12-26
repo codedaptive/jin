@@ -14,11 +14,11 @@ fn the_unread_pairs_come_back_with_the_registration_on_their_newest_own_record()
         regs.latest_key.insert("t".into(), Newest::Unusable(latest.into()));
         regs.missing.insert("t".into(), [("k".into(), "unreadable inputs".into())].into());
         let rows: Vec<_> = rows.into_iter()
-            .map(|(id, time)| Observation { time: At(time), id: id.into(), outcome: "error".into(), cjin: None }).collect();
+            .map(|(id, time)| Observation { time: At(time), id: id.into(), outcome: "error".into(), reason: None, cjin: None }).collect();
         let actual = tests_for_missing(&regs, "t", "k", vec![(unread.into(), "damaged".into())], &rows,
             |id| Ok((id != "gone").then(String::new)),
             |id| Ok((id != "gone").then(|| StoredObservation {
-                id: id.into(), test: "t".into(), key: "k".into(), time: At(20), outcome: StoredOutcome::Skip,
+                id: id.into(), test: "t".into(), key: "k".into(), time: At(20), outcome: StoredOutcome::Skip, reason: None,
             })));
         let registration = expected.map(|(id, reason)| (id.map(String::from), reason.to_string()));
         assert_eq!(actual, Ok((vec![(unread.to_string(), "damaged".to_string())], registration)), "{case}");

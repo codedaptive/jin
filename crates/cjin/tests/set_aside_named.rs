@@ -99,6 +99,34 @@ fn opening_old_store_names_it_once() {
 }
 
 #[test]
+fn read_only_show_reads_the_live_numbered_store_without_the_first_store() {
+    use cjin_store::{Observations, SavedRun};
+
+    let f = Fixture::new();
+    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
+    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let result = db.save_run(&SavedRun {
+        test: "p:z/test_example.py::test_example", key: "key", rows: &[], duration_ms: 1,
+        platform: "p", outcome: "skipped", reason: None, output: "", caller: "test", group: None,
+    }).unwrap();
+    drop(db);
+    fs::remove_file(&f.old).unwrap();
+    assert!(f.new.exists());
+    let out = Command::new(env!("CARGO_BIN_EXE_cjin"))
+        .current_dir(f.repo.path()).env_remove("CJIN_CONFIG")
+        .env("CJIN_STATE_DIR", f.state.path()).env("HOME", f.state.path().join("home"))
+        .env("CCTING_STATE_DIR", f.state.path().join("ting"))
+        .env("CJIN_CCTING", f.state.path().join("ccting"))
+        .args(["show", &result]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let words: Vec<_> = stdout.split_whitespace().collect();
+    assert_eq!(words.first().copied(), Some(result.as_str()));
+    assert_eq!(words.get(3).copied(), Some("skip"));
+    assert_eq!(words.get(5).copied(), Some("p:z/test_example.py::test_example:"));
+}
+
+#[test]
 fn later_open_does_not_name_the_store() {
     let f = Fixture::new();
     let first = f.run("prune", true);

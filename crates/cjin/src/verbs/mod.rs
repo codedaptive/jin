@@ -128,6 +128,9 @@ mod missing_newest_tests;
 mod missing_unread;
 #[cfg(test)]
 mod missing_unread_tests;
+mod newest_reads;
+#[cfg(test)]
+mod newest_reads_tests;
 mod observation_read;
 mod show;
 mod show_result;
@@ -153,6 +156,9 @@ mod stored_place;
 mod test_answers;
 #[cfg(test)]
 mod test_answers_tests;
+mod test_line;
+#[cfg(test)]
+mod test_line_tests;
 mod tests_for;
 mod tests_for_missing;
 #[cfg(test)]

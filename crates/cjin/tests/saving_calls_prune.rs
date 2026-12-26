@@ -73,7 +73,7 @@ fn init_prunes_after_saving_a_pytest_listing() {
     let ids = ["k1", "k2", "k3"].map(|key| {
         std::thread::sleep(std::time::Duration::from_millis(5));
         db.save_run(&SavedRun {
-            test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "pass", output: "", caller: "test", group: None,
+            test, key, rows: &[], duration_ms: 1, platform: "p", outcome: "pass", reason: None, output: "", caller: "test", group: None,
         }).unwrap()
     });
     drop(db);

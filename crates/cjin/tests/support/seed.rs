@@ -5,7 +5,7 @@ pub(super) fn seed(fixture: &Fixture, id: &str, test: &str, outcomes: &[(&str, &
     let db = fixture.store(id);
     for (key, outcome) in outcomes {
         let run = SavedRun {
-            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, output, caller: "test", group: None,
+            test, key, rows: &[], duration_ms: 1, platform: "p", outcome, reason: None, output, caller: "test", group: None,
         };
         db.save_run(&run).unwrap();
     }

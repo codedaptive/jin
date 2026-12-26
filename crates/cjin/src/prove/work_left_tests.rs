@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::{bound::Bound, work_left::work_left, ProveArgs};
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::{LateFault, Ran, Report, StopKind};
@@ -26,7 +27,7 @@ fn deadline_after_launch() {
                     id: "py:test_a.py::test_a".into(), runner: "py".into(),
                     kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
                 },
-                outcome: "fail".into(), why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: String::new(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: 0,
             });

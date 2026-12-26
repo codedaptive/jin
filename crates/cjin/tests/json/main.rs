@@ -13,6 +13,7 @@ use doc_test_id::governor_doc_test_id;
 mod fixture;
 mod fixture_run;
 mod fixture_store;
+use cjin_store::{DamagedRecord, Observation, Recorded};
 use fixture::Fixture;
 mod forget;
 #[cfg(unix)]
@@ -26,11 +27,22 @@ use throwaway_repo::throwaway_repo;
 
 const PY_TEST: &str = "# codechi:test zut\ndef test_a():\n    assert True\n";
 
-fn assert_unknown_outcome(observed: &cjin_store::Observed) -> &str {
-    let cjin_store::Observed::Missing(history) = observed else { panic!("{observed:?}") };
-    assert!(matches!(history.unread.as_slice(), [(id, why)] if !id.is_empty() && why == "unknown outcome"));
-    assert!(history.readable.is_empty());
-    &history.unread[0].0
+fn split(records: &[Recorded]) -> (Vec<&DamagedRecord>, Vec<&Observation>) {
+    let (mut damaged, mut read) = (Vec::new(), Vec::new());
+    for record in records {
+        match record {
+            Recorded::Damaged(record) => damaged.push(record),
+            Recorded::Read(record) => read.push(record),
+        }
+    }
+    (damaged, read)
+}
+
+fn assert_unknown_outcome(observed: &[Recorded]) -> &str {
+    let (damaged, read) = split(observed);
+    assert!(matches!(damaged.as_slice(), [record] if !record.id.is_empty() && record.reason == "unknown outcome"), "{observed:?}");
+    assert!(read.is_empty(), "{observed:?}");
+    &damaged[0].id
 }
 
 fn python_repo() -> (Fixture, tempfile::TempDir) {

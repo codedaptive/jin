@@ -16,6 +16,7 @@ fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::Tem
             duration_ms: 1,
             platform: "p",
             outcome: "error",
+            reason: None,
             output: "failed",
             caller: "test",
             group: None,
@@ -36,7 +37,7 @@ fn tests_for_names_each_unread_reason_newest_first() {
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let (fixture, repo, id) = unreadable_results(&[(test, "k", &rows)]);
     let newer = fixture.store(&id).save_run(&SavedRun {
-        test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     }).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1 AND outcome='unknown'", [test]).unwrap(), 1);
@@ -50,6 +51,39 @@ fn tests_for_names_each_unread_reason_newest_first() {
     assert_eq!(stderr.lines().collect::<Vec<_>>(), [
         "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable outcome; unknown outcome): its result is missing, and an older result never stands in for it.",
     ]);
+}
+
+#[test]
+fn tests_for_passes_over_older_damage_and_shows_the_newer_reason() {
+    let test = "py:z/test_a.py::test_a";
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let (fixture, repo, id) = unreadable_results(&[(test, "k", &rows)]);
+    let newer = fixture.store(&id).save_run(&SavedRun {
+        test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "fail",
+        reason: Some(cjin_rows::Reason::Exit(3)), output: "failed", caller: "test", group: None,
+    }).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
+    assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1 AND outcome='unknown'", [test]).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE observations SET time=20 WHERE id=?1", [&newer]).unwrap(), 1);
+    drop(sql);
+
+    let json = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
+    assert_eq!(json.status.code(), Some(0), "{json:?}");
+    let value: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    let tests = value["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 1, "{value}");
+    assert_eq!(tests[0]["test"], test);
+    assert_eq!(tests[0]["result_id"], newer);
+    assert_eq!(tests[0]["outcome"], "fail");
+    assert_eq!(tests[0]["reason"], "exit 3");
+    assert!(!String::from_utf8_lossy(&json.stderr).contains("newest result"));
+
+    let text = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py"]).output().unwrap();
+    assert_eq!(text.status.code(), Some(0), "{text:?}");
+    assert!(String::from_utf8_lossy(&text.stdout).lines().any(|line| line == "z/test_a.py fail py:z/test_a.py::test_a (exit 3)"));
+    assert!(!String::from_utf8_lossy(&text.stderr).contains("newest result"));
 }
 
 #[test]
@@ -77,7 +111,7 @@ fn tests_for_missing_history_names_a_shared_keyless_record_once() {
     let data = [Row::new(WT, "z/data", blob_id(b"input"))];
     let (fixture, repo, id) = unreadable_results(&[(test, "a", &rows), (test, "b", &data)]);
     let lost = fixture.store(&id).save_run(&SavedRun {
-        test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+        test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", reason: None, output: "failed", caller: "test", group: None,
     }).unwrap();
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE key='a'", []).unwrap(), 1);
@@ -190,7 +224,7 @@ fn tests_for_selects_one_result_across_keys_on_the_same_content() {
         let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
         let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         let [id1, id2] = [("k1", k1), ("k2", k2)].map(|(key, outcome)| db.save_run(&SavedRun {
-            test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "ran", caller: "test", group: None,
+            test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
         }).unwrap());
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -216,7 +250,7 @@ fn older_then_newer(outcomes: [&str; 2], change_newer: Option<&str>) -> ([String
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let [older, newer] = outcomes.map(|outcome| db.save_run(&SavedRun {
-        test: "py:z/test_a.py::test_a", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, output: "ran", caller: "test", group: None,
+        test: "py:z/test_a.py::test_a", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
     }).unwrap());
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -249,6 +283,36 @@ fn tests_for_gives_a_newer_skip_unless_an_older_failure_outranks_it() {
         assert_eq!(row["result_id"], ids[shown], "{case}: {row}");
         assert_eq!(row["outcome"], outcome, "{case}: {row}");
         assert!(lines.is_empty(), "{case}: {lines:?}");
+    }
+}
+
+#[test]
+fn tests_for_json_gives_each_stored_results_reason_or_null() {
+    let cases = [
+        ("py:z/test_a.py::exited", "fail", Some(cjin_rows::Reason::Exit(3)), serde_json::json!("exit 3")),
+        ("py:z/test_a.py::unrecorded", "fail", None, serde_json::Value::Null),
+        ("py:z/test_a.py::skips", "skipped", Some(cjin_rows::Reason::Exit(3)), serde_json::Value::Null),
+    ];
+    let (fixture, repo) = python_repo();
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
+    for (test, outcome, reason, _) in &cases {
+        db.save_run(&SavedRun {
+            test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, reason: reason.clone(), output: "ran", caller: "test", group: None,
+        }).unwrap();
+    }
+    drop(db);
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let tests = value["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 3, "{value}");
+    for (test, outcome, _, reason) in &cases {
+        let row = tests.iter().find(|row| row["test"] == *test).unwrap();
+        assert_eq!(row["outcome"], *outcome, "{row}");
+        assert_eq!(row.get("reason"), Some(reason), "{row}");
     }
 }
 
