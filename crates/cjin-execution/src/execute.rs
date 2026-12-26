@@ -50,7 +50,7 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
-    let interpreters = super::interpreters::interpreters(ctx, &run, &causes, program.as_ref(), tool_run);
+    let interpreters = super::interpreters::interpreters(ctx, &run, program.as_ref(), tool_run);
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit, cases < 2);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
     let lost = super::missing_file::missing_file(case, &run, &outcome);
