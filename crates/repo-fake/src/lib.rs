@@ -1,20 +1,26 @@
 mod ancestors;
 mod before_read;
+mod failed_read;
 mod headed;
+mod repo_data;
 pub use ancestors::Ancestors;
 pub use headed::Headed;
+pub use repo_data::RepoData;
 
 use before_read::before_read;
 use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-pub struct Fake(pub Files, pub FileStates, pub BTreeMap<String, FileStates>);
+pub struct Fake(pub Files, pub FileStates, pub RepoData);
 
 impl Repository for Fake {
     fn head(&self, _: &Path) -> Result<Option<String>, String> {
         before_read()?;
-        Ok(None)
+        match &self.2.read_fault {
+            Some(fault) => Err(fault.clone()),
+            None => Ok(None),
+        }
     }
 
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer {
@@ -46,7 +52,7 @@ impl Repository for Fake {
 
     fn file_states_at(&self, _: &Path, rev: &str) -> Result<FileStates, String> {
         before_read()?;
-        self.2.get(rev).cloned().ok_or_else(|| format!("{rev} is not a revision here."))
+        self.2.revisions.get(rev).cloned().ok_or_else(|| format!("{rev} is not a revision here."))
     }
 
     fn blobs(&self, _: &Path, _: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
