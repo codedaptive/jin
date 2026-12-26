@@ -145,7 +145,8 @@ fn failed_forget_write_leaves_observations_unchanged() {
         test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None,
     }).unwrap();
     let before = db.observations_of(&[test.to_string()]).unwrap();
-    assert_eq!(before[&(test.to_string(), "k".to_string())][0].id, result);
+    let cjin_store::Observed::Read(rows) = &before[&(test.to_string(), "k".to_string())] else { panic!("{before:?}") };
+    assert_eq!(rows[0].id, result);
     drop(db);
     rusqlite::Connection::open(&f.store).unwrap().execute(
         "CREATE TRIGGER refuse_forget BEFORE INSERT ON findings BEGIN SELECT RAISE(ABORT, 'refused by the row'); END;", [],
@@ -163,7 +164,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     assert_eq!(stderr.lines().last(), Some(STDERR_FAULT), "{stderr}");
     let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
-    let rows = &observations[&(test.to_string(), "k".to_string())];
+    let cjin_store::Observed::Read(rows) = &observations[&(test.to_string(), "k".to_string())] else { panic!("{observations:?}") };
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].id, result);
     assert_eq!(rows[0].outcome, "error");
@@ -295,5 +296,8 @@ fn good_save_after_bound_says_finished_work_is_saved() {
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
     let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&["py:z/test_a.py::test_a".to_string()]).unwrap();
-    assert!(observations.values().flatten().any(|row| row.outcome == "pass"), "{stdout}");
+    assert!(observations.values().flat_map(|observed| match observed {
+        cjin_store::Observed::Read(rows) => rows,
+        cjin_store::Observed::Missing(_) => panic!("{observations:?}"),
+    }).any(|row| row.outcome == "pass"), "{stdout}");
 }

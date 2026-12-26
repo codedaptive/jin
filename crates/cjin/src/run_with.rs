@@ -1,3 +1,4 @@
+use crate::running_build::running_build;
 use crate::store_call::StoreCall;
 use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 use ccsrv_db::OpenMode;
@@ -13,7 +14,9 @@ pub(crate) fn run_with<D: Store + Sync, T>(
 ) -> Result<T, String> {
     let result = match opened {
         Ok(db) => body(&db),
-        Err(OpenError::Missing(_)) if mode == OpenMode::ReadOnly => body(&Memory::default().with_deadline(call.deadline())),
+        Err(OpenError::Missing(_)) if mode == OpenMode::ReadOnly => {
+            body(&Memory::default().with_deadline(call.deadline()).with_build(running_build()))
+        }
         Err(error) => return Err(store_not_ready_nothing_run(&error.to_string())),
     };
     match result {

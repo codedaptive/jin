@@ -16,7 +16,7 @@ fn shown_id_reads_output_only_for_results() {
         (None, None, Err(usage)),
     ] {
         let read = outcome.map(|outcome| StoredObservation {
-            id: "r1".into(), test: "p:t".into(), key: "k".into(), time: 1, outcome,
+            id: "r1".into(), test: "p:t".into(), key: "k".into(), time: cjin_store::RecordTime::At(1), outcome,
         });
         let actual = shown_id("r1", Ok(read), &|| output.clone().unwrap());
         assert_eq!(actual, expected.map(String::from).map_err(String::from), "{output:?}");

@@ -64,7 +64,10 @@ esac
 
     let store = cjin_store_db::open_store(state.path(), &repo.id, &repo.id, OpenMode::Write).unwrap();
     let observations = store.observations_of(&[test.to_string()]).unwrap();
-    let fresh: Vec<_> = observations.values().flatten().filter(|o| !ids.contains(&o.id)).collect();
+    let fresh: Vec<_> = observations.values().flat_map(|observed| match observed {
+        cjin_store::Observed::Read(rows) => rows,
+        cjin_store::Observed::Missing(_) => panic!("{observations:?}"),
+    }).filter(|o| !ids.contains(&o.id)).collect();
     assert_eq!(fresh.len(), 1, "{observations:?}");
     ids.push(fresh[0].id.clone());
     for (id, (key, kept)) in ids.iter().zip([("k1", false), ("k2", false), ("k3", true), ("fresh", true)]) {

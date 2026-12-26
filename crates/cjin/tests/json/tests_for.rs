@@ -1,0 +1,177 @@
+// codechi:test rit
+use super::*;
+use cjin_rows::{blob_id, Row, WT};
+use cjin_store::{Observations, SavedRun};
+use cjin_store_db::open_store;
+
+fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::TempDir, String) {
+    let (fixture, repo) = python_repo();
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let db = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    for (test, key, rows) in tests {
+        db.save_run(&SavedRun {
+            test,
+            key,
+            rows,
+            duration_ms: 1,
+            platform: "p",
+            outcome: "error",
+            output: "failed",
+            caller: "test",
+            group: None,
+        }).unwrap();
+    }
+    drop(db);
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    for (test, key, _) in tests {
+        assert_eq!(sql.execute("UPDATE observations SET outcome = 'unknown' WHERE test = ?1 AND key = ?2", [test, key]).unwrap(), 1);
+    }
+    drop(sql);
+    (fixture, repo, id)
+}
+
+#[test]
+fn tests_for_names_each_unread_reason_newest_first() {
+    let test = "py:z/test_a.py::test_a";
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let (fixture, repo, id) = unreadable_results(&[(test, "k", &rows)]);
+    let newer = fixture.store(&id).save_run(&SavedRun {
+        test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+    }).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1 AND outcome='unknown'", [test]).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE observations SET time=20, outcome=X'ff' WHERE id=?1", [newer]).unwrap(), 1);
+    drop(sql);
+
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(stderr.lines().collect::<Vec<_>>(), [
+        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable outcome; unknown outcome): its result is missing, and an older result never stands in for it.",
+    ]);
+}
+
+#[test]
+fn tests_for_missing_history_names_its_records_reasons() {
+    let test = "py:z/test_a.py::test_a";
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let (fixture, repo, id) = unreadable_results(&[(test, "k", &rows)]);
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1", [test]).unwrap(), 1);
+    let gone = "DELETE FROM input_sets WHERE digest=(SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key='k')";
+    assert_eq!(sql.execute(gone, [test]).unwrap(), 1);
+    drop(sql);
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(stderr.contains("(unknown outcome):"), "{stderr}");
+}
+
+#[test]
+fn tests_for_missing_history_names_a_shared_keyless_record_once() {
+    let test = "py:z/test_a.py::test_a";
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let data = [Row::new(WT, "z/data", blob_id(b"input"))];
+    let (fixture, repo, id) = unreadable_results(&[(test, "a", &rows), (test, "b", &data)]);
+    let lost = fixture.store(&id).save_run(&SavedRun {
+        test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
+    }).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE key='a'", []).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE observations SET time=20, outcome=X'ff' WHERE key='b'", []).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE observations SET time=30, key=X'ff' WHERE id=?1", [lost]).unwrap(), 1);
+    drop(sql);
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "z/data", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(stderr.matches("unreadable key").count(), 1, "{stderr}");
+    assert!(stderr.contains("(unreadable key; unknown outcome)"), "{stderr}");
+    assert!(stderr.contains("(unreadable outcome)"), "{stderr}");
+}
+
+#[test]
+fn tests_for_reports_one_missing_newest_result() {
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes())), Row::new(WT, "z/data", blob_id(b"input"))];
+    let (fixture, repo, id) = unreadable_results(&[("py:z/test_a.py::test_a", "k", &rows)]);
+
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "z/data", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(value.get("fault").is_none(), "{value}");
+    let tests = value["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 2, "{value}");
+    for row in tests {
+        assert_eq!(row["test"], "py:z/test_a.py::test_a");
+        assert_eq!(row["outcome"], "none");
+        assert_eq!(row["result_id"], "");
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lines: Vec<_> = stderr.lines().filter(|line| line.contains("the newest result of")).collect();
+    assert_eq!(lines, ["cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it."]);
+    let observed = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::ReadOnly).unwrap()
+        .observations_of(&["py:z/test_a.py::test_a".into()]).unwrap();
+    assert_unknown_outcome(&observed[&("py:z/test_a.py::test_a".into(), "k".into())]);
+}
+
+#[test]
+fn tests_for_names_a_missing_reason_of_one_test_once() {
+    let test = "py:z/test_a.py::test_a";
+    let test_rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let data_rows = [Row::new(WT, "z/data", blob_id(b"input"))];
+    let (fixture, repo, id) = unreadable_results(&[(test, "k1", &test_rows), (test, "k2", &data_rows)]);
+    let observed = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::ReadOnly).unwrap()
+        .observations_of(&[test.into()]).unwrap();
+    for key in ["k1", "k2"] {
+        assert_unknown_outcome(&observed[&(test.into(), key.into())]);
+    }
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "z/data", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    let tests = value["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 2, "{value}");
+    for file in ["z/test_a.py", "z/data"] {
+        let row = tests.iter().find(|row| row["file"] == file).unwrap();
+        assert_eq!(row["test"], test);
+        assert_eq!(row["outcome"], "none");
+        assert_eq!(row["result_id"], "");
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lines: Vec<_> = stderr.lines().collect();
+    assert_eq!(lines, [
+        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
+    ]);
+}
+
+#[test]
+fn tests_for_reports_each_missing_newest_result() {
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes())), Row::new(WT, "z/data", blob_id(b"input"))];
+    let (fixture, repo, _) = unreadable_results(&[
+        ("py:z/test_a.py::test_a", "k", &rows), ("py:z/test_a.py::test_b", "k", &rows),
+    ]);
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert!(value.get("fault").is_none(), "{value}");
+    let tests = value["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 2, "{value}");
+    for test in ["py:z/test_a.py::test_a", "py:z/test_a.py::test_b"] {
+        let rows: Vec<_> = tests.iter().filter(|row| row["test"] == test).collect();
+        assert_eq!(rows.len(), 1, "{value}");
+        assert_eq!(rows[0]["outcome"], "none");
+        assert_eq!(rows[0]["result_id"], "");
+    }
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let mut lines: Vec<_> = stderr.lines().filter(|line| line.contains("the newest result of")).collect();
+    lines.sort_unstable();
+    assert_eq!(lines, [
+        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
+        "cjin: the newest result of py:z/test_a.py::test_b is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
+    ]);
+}

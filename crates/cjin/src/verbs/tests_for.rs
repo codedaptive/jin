@@ -9,8 +9,9 @@ use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_report::Report;
 use cjin_rows::{RowSource, WT};
+use cjin_store::{Counted, Observed};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 pub(crate) fn tests_for(args: &[String]) -> i32 {
     let json_out = args.iter().any(|a| a == "--json");
@@ -96,6 +97,7 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         let paths: Vec<_> = paths.into_iter().collect();
         let tree = Tree::build(&config.levels, &config.zones, &paths);
         let mut tests = Vec::new();
+        let mut named = HashSet::new();
         for (file, test, key) in stored {
             let Some((path, product)) = known.get(&test) else { continue };
             let levels = file_levels(&tree, declared.get(path).map(String::as_str), path, *product, config.levels.first());
@@ -103,8 +105,21 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
                 continue;
             }
             let observations = db.observations_of(std::slice::from_ref(&test))?;
-            let newest = observations.get(&(test.clone(), key)).and_then(|o| o.last().cloned());
-            let (id, outcome) = newest.map_or((String::new(), "none".to_string()), |o| (o.id, o.outcome));
+            let (newest, why) = match observations.get(&(test.clone(), key.clone())) {
+                Some(Observed::Read(rows)) => match super::live_counted::live_counted(rows, |id| db.output_for(id))? {
+                    Counted::Kept { kept, .. } => (kept.last().copied(), String::new()),
+                    Counted::Missing(pairs) => (None, super::unread_reasons::unread_reasons(&pairs, None, &mut named, |id| db.observation_of(id))?),
+                },
+                Some(Observed::Missing(history)) => (None, super::missing_newest::missing_newest(
+                    &test, &key, history, &mut named, |id| db.output_for(id), |id| db.observation_of(id),
+                    || db.registrations_of(std::slice::from_ref(&test)),
+                )?),
+                None => (None, String::new()),
+            };
+            if !why.is_empty() {
+                call.newest_missing(&test, &why);
+            }
+            let (id, outcome) = newest.map_or((String::new(), "none".into()), |o| (o.id.clone(), o.outcome.clone()));
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
                 "result_id": id, "outcome": outcome, "time": 0}));
         }

@@ -58,6 +58,9 @@ mod init_measure_tests;
 mod init_questions_tests;
 #[cfg(test)]
 mod init_zoned_tests;
+mod judge;
+#[cfg(test)]
+mod judge_tests;
 mod judged;
 mod left_out_lines;
 #[cfg(test)]
@@ -67,6 +70,12 @@ mod level_filter;
 mod level_filter_tests;
 mod linked_away;
 mod listed;
+mod live_counted;
+#[cfg(test)]
+mod live_counted_tests;
+mod lost_reason;
+#[cfg(test)]
+mod lost_reason_tests;
 mod needs_declaring;
 #[cfg(test)]
 mod needs_declaring_tests;
@@ -88,6 +97,12 @@ mod remaining;
 mod missed;
 #[cfg(test)]
 mod missed_tests;
+mod missing_newest;
+#[cfg(test)]
+mod missing_newest_tests;
+mod missing_unread;
+#[cfg(test)]
+mod missing_unread_tests;
 mod observation_read;
 mod show;
 mod show_result;
@@ -123,6 +138,9 @@ mod unlisted_line_tests;
 mod unplaced_gap;
 #[cfg(test)]
 mod unplaced_gap_tests;
+mod unread_reasons;
+#[cfg(test)]
+mod unread_reasons_tests;
 mod version_text;
 #[cfg(test)]
 mod version_text_tests;
