@@ -10,9 +10,9 @@ pub(crate) fn current_declared(
     let mut current = BTreeMap::new();
     let mut missing = BTreeMap::new();
     for (file, state) in states {
-        match std::fs::read(top.join(file)) {
-            Ok(bytes) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
-            Err(_) => { missing.insert(file.clone(), state.clone()); }
+        match read_regular::read_regular(&top.join(file)) {
+            read_regular::PathRead::Bytes(bytes) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
+            _ => { missing.insert(file.clone(), state.clone()); }
         }
     }
     if !missing.is_empty() {
@@ -20,3 +20,7 @@ pub(crate) fn current_declared(
     }
     Ok(current)
 }
+
+#[cfg(all(test, unix))]
+#[path = "current_declared_tests.rs"]
+mod current_declared_tests;

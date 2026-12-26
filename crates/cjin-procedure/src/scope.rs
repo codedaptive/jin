@@ -432,7 +432,7 @@ impl Scope {
         }
         let paths = self.test_files(world)?;
         let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| paths.contains(f)).collect();
-        declaration_edits(world, &tests)
+        declaration_edits(world.repo, world.top, &tests)
     }
 
     pub(crate) fn runs_undeclared(&self, id: &str, level: &str, file: &str) -> bool {

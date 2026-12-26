@@ -136,7 +136,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 out.rows.push(row);
-            } else if declared && (read.is_file() || !read.exists()) {
+            } else if declared && (read.is_file() || !read.exists() || cjin_rows::special_path(&read)) {
                 out.rows.push(self.now(OUT, &read.to_string_lossy()));
             }
         }
@@ -146,3 +146,7 @@ impl RowSource for Evaluator {
         out
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "source_tests.rs"]
+mod source_tests;
