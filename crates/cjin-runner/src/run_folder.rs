@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct RunFolder {
     path: PathBuf,
-    _lock: HeldLock,
+    lock: Option<HeldLock>,
 }
 
 impl RunFolder {
@@ -33,7 +33,7 @@ impl RunFolder {
                 procio::note_removal(&path, fs::remove_dir(&path));
             })?;
             match HeldLock::try_hold(file) {
-                Ok(lock) if lock_path.try_exists()? => return Ok(Self { path, _lock: lock }),
+                Ok(lock) if lock_path.try_exists()? => return Ok(Self { path, lock: Some(lock) }),
                 Ok(_) | Err(fs::TryLockError::WouldBlock) => continue,
                 Err(fs::TryLockError::Error(e)) => {
                     procio::note_removal(&path, procio::remove_folder(parent, &name));
@@ -61,6 +61,7 @@ fn run_name(value: u64) -> String {
 
 impl Drop for RunFolder {
     fn drop(&mut self) {
+        drop(self.lock.take());
         if let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name().and_then(|n| n.to_str())) {
             procio::note_removal(&self.path, procio::remove_folder(parent, name));
         }
