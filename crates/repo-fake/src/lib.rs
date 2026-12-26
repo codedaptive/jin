@@ -24,9 +24,10 @@ impl Repository for Fake {
     }
 
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer {
-        match before_read() {
-            Ok(()) => CommitAnswer::NoCommit,
-            Err(e) => CommitAnswer::Fault(e),
+        match (before_read(), &self.2.read_fault) {
+            (Err(e), _) => CommitAnswer::Fault(e),
+            (Ok(()), Some(fault)) => CommitAnswer::Fault(fault.clone()),
+            (Ok(()), None) => CommitAnswer::NoCommit,
         }
     }
 
