@@ -25,6 +25,7 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
     let saved = db.observations_of(&[first.id.clone(), clean.id.clone(), last.id.clone()]).unwrap();
     assert_eq!(saved.len(), 1);
     let ((test, _), observations) = saved.iter().next().unwrap();
+    let cjin_store::Observed::Read(observations) = observations else { panic!("{test}: observations missing") };
     assert_eq!(test, &clean.id);
     assert!(!observations[0].id.is_empty());
     assert_eq!(report.ran.iter().map(|ran| {
