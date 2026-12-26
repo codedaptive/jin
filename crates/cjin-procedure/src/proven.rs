@@ -25,7 +25,7 @@ pub fn proven_on_clock(
     let world = &World { store: &missing, rows: &bounded, ..*world };
     let mut result = check_receipts(world, level, zone, report, base, &bounded, &missing);
     if report.exit != 1 && result.as_ref().is_err_and(|error| stop_of(error) == Some(StopKind::Told)) {
-        report.exit = late_ending(report, true);
+        report.exit = late_ending(report, true, false);
         result = Ok(());
     }
     if let Some(met) = missing.unusable_at() {
@@ -119,8 +119,7 @@ fn check_receipts(
             }
         }
     }
-    let unproven = missing > 0 || !unlistable.is_empty();
-    report.exit = if unproven { 1 } else { late_ending(report, cjin_runner::stop_requested()) };
+    report.exit = late_ending(report, cjin_runner::stop_requested(), missing > 0 || !unlistable.is_empty());
     for line in unlistable {
         crate::listing_stop::listing_stop(report, line);
     }
