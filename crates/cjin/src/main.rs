@@ -18,6 +18,7 @@ mod error_exit;
 mod error_exit_tests;
 mod exe_digest;
 mod failed_first;
+mod failed_first_runner;
 #[cfg(test)]
 mod failed_first_tests;
 mod fault_ending;
@@ -70,6 +71,9 @@ mod tool_fault;
 mod tool_fault_log;
 #[cfg(test)]
 mod tool_fault_tests;
+mod unbuilt_roots;
+#[cfg(test)]
+mod unbuilt_roots_tests;
 mod unusable_reason;
 mod unwritten;
 mod verbs;

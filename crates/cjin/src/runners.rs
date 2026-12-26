@@ -1,6 +1,7 @@
 use crate::context::Context;
 use crate::failed_first::FailedFirst;
 use crate::missing_reads::MissingReads;
+use crate::unbuilt_roots::unbuilt_roots;
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, Runner};
 use cjin_runner_cargo::Cargo;
@@ -12,6 +13,7 @@ pub(crate) struct Runners<'a> {
     cargo: FailedFirst<Cargo<'a>>,
     python: Pytest<'a>,
     swift: Swift<'a>,
+    unbuilt: BTreeSet<String>,
 }
 
 impl<'a> Runners<'a> {
@@ -33,7 +35,12 @@ impl<'a> Runners<'a> {
         };
         let cargo = cargo.with_left_out(&ctx.left_out);
         let cargo = if plan { cargo.read_only() } else { cargo };
-        Self { cargo: FailedFirst::new(cargo, ctx.failed.clone()), python: Pytest(execution), swift }
+        Self {
+            cargo: FailedFirst::new(cargo, ctx.failed.clone()),
+            python: Pytest(execution),
+            swift,
+            unbuilt: unbuilt_roots(&ctx.config, &ctx.failed),
+        }
     }
 
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
@@ -44,6 +51,7 @@ impl<'a> Runners<'a> {
             cargo: FailedFirst::new(cargo, ctx.failed.clone()),
             python: Pytest(execution),
             swift: Swift::new(execution, Some(ting)).with_left_out(&ctx.left_out),
+            unbuilt: unbuilt_roots(&ctx.config, &ctx.failed),
         }
     }
 }
@@ -74,7 +82,7 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn prebuild(&self, roots: &[String]) {
-        let whole: Vec<String> = roots.iter().filter(|root| !self.cargo.has_failed(root)).cloned().collect();
+        let whole: Vec<String> = roots.iter().filter(|root| !self.unbuilt.contains(*root)).cloned().collect();
         self.cargo.inner().prebuild_cargo(&whole);
     }
 
