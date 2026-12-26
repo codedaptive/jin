@@ -3,7 +3,7 @@ use crate::origin::Origin;
 use std::fs;
 
 #[test]
-fn place_copy_renames_a_whole_copy_under_its_sibling_lock() {
+fn place_copy_renames_a_whole_copy_and_leaves_no_lock() {
     for (row, taken) in [("placed", false), ("destination taken", true)] {
         let root = tempfile::tempdir().unwrap();
         let target = root.path().join("work");
