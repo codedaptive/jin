@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -28,8 +28,7 @@ pub(crate) fn deny(path: &Path, kind: Kind) -> Result<Saved, String> {
     let saved = Saved { acl };
     let denied = match kind {
         Kind::File => add_deny(path, &format!("*{sid}:(R)")),
-        Kind::Folder => deny_inside(path, &format!("*{sid}:(R)"))
-            .and_then(|()| add_deny(path, &format!("*{sid}:(OI)(CI)(R)"))),
+        Kind::Folder => deny_tree(path, &sid),
     };
     if let Err(e) = denied {
         return Err(match put_back(path, &saved) {
@@ -40,20 +39,27 @@ pub(crate) fn deny(path: &Path, kind: Kind) -> Result<Saved, String> {
     Ok(saved)
 }
 
-fn deny_inside(folder: &Path, entry: &str) -> Result<(), String> {
-    let mut empty = true;
+fn deny_tree(folder: &Path, sid: &str) -> Result<(), String> {
+    let mut targets = Vec::new();
+    list_contents_first(folder, &mut targets)?;
+    for (target, rights) in &targets {
+        add_deny(target, &format!("*{sid}:{rights}"))?;
+    }
+    Ok(())
+}
+
+fn list_contents_first(folder: &Path, targets: &mut Vec<(PathBuf, &'static str)>) -> Result<(), String> {
     for child in std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))? {
         let child = child.map_err(|e| format!("{}: {e}", folder.display()))?;
-        empty = false;
         let path = child.path();
         if child.file_type().map_err(|e| format!("{}: {e}", path.display()))?.is_dir() {
-            deny_inside(&path, entry)?;
+            list_contents_first(&path, targets)?;
+        } else {
+            targets.push((path, "(R)"));
         }
     }
-    if empty {
-        return Ok(());
-    }
-    add_deny(&folder.join("*"), entry)
+    targets.push((folder.to_path_buf(), "(OI)(CI)(R)"));
+    Ok(())
 }
 
 fn add_deny(target: &Path, entry: &str) -> Result<(), String> {
