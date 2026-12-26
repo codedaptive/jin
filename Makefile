@@ -1,5 +1,5 @@
 CARGO ?= cargo
-.PHONY: test-one test-group check test accept script-test clean
+.PHONY: test-one test-group check test accept script-test clean tingclean
 
 # Three test groups: GROUP=unit (default), integration or validation; scripts/test_one.sh says what each runs.
 GROUP ?= unit
@@ -54,6 +54,16 @@ clean:
 	  [ -d "$$f" ] || continue; \
 	  $(CARGO) clean --manifest-path "$(CURDIR)/Cargo.toml" --target-dir "$$f" || exit 1; \
 	done
+
+tingclean:
+	@c="$$(cd "$(CURDIR)" && pwd -P)" || exit 2; \
+	w="$$(dirname "$$(dirname "$$c")")"; \
+	case "$$(basename "$$w")|$$(basename "$$(dirname "$$w")")" in "wo|team-"*) ;; *) echo "make tingclean: $$c is not a request folder; nothing removed" >&2; exit 2;; esac; \
+	i="$$c/.ccting"; \
+	if [ -L "$$i" ]; then echo "make tingclean: $$i is a symlink; nothing removed" >&2; exit 2; fi; \
+	ccting project remove "$$c" >/dev/null 2>&1 || true; \
+	[ -d "$$i" ] || exit 0; \
+	rm -r "$$i"
 
 ifeq ($(GROUP),unit)
 ZONE_TEST = $(CARGO) test --workspace --lib -- --skip integration::
