@@ -1,7 +1,7 @@
 use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub struct ScratchTing {
@@ -24,13 +24,16 @@ impl ScratchTing {
         for folder in ["home", "jin", "bin"] {
             fs::create_dir(scratch.dir.path().join(folder)).unwrap();
         }
-        let root = scratch.dir.path().to_str().unwrap().replace('\'', "'\\''");
-        let real = std::env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into()).replace('\'', "'\\''");
-        fs::write(scratch.wrapper(), format!(
+        let root = scratch.dir.path().to_str().unwrap();
+        let real = std::env::var("CJIN_CCTING").unwrap_or_else(|_| "ccting".into());
+        let windows = format!(
+            "@echo off\r\nset \"HOME={0}\\home\"\r\nset \"CCTING_STATE_DIR={0}\\ting\"\r\nset \"CCTING_DAEMON_RETRY_MS=0\"\r\n\"{1}\" %*\r\nexit /b %ERRORLEVEL%\r\n",
+            batch_safe(root), batch_safe(&real)
+        );
+        let (root, real) = (root.replace('\'', "'\\''"), real.replace('\'', "'\\''"));
+        scratch.write_wrapper(&format!(
             "#!/bin/sh\nHOME='{root}/home' CCTING_STATE_DIR='{root}/ting' CCTING_DAEMON_RETRY_MS=0 exec '{real}' \"$@\"\n"
-        )).unwrap();
-        #[cfg(unix)]
-        fs::set_permissions(scratch.wrapper(), fs::Permissions::from_mode(0o755)).unwrap();
+        ), &windows);
         if marking {
             scratch.mark();
         }
@@ -39,8 +42,18 @@ impl ScratchTing {
 
     #[allow(dead_code)]
     pub fn mark(&self) {
-        let marker = self.dir.path().join("marker").to_str().unwrap().replace('\'', "'\\''");
-        fs::write(self.wrapper(), format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{marker}'\nexit 2\n")).unwrap();
+        let marker = self.dir.path().join("marker");
+        let marker = marker.to_str().unwrap();
+        let windows = format!("@echo off\r\n>>\"{}\" echo %*\r\nexit /b 2\r\n", batch_safe(marker));
+        let marker = marker.replace('\'', "'\\''");
+        self.write_wrapper(&format!("#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{marker}'\nexit 2\n"), &windows);
+    }
+
+    #[allow(dead_code)]
+    pub fn write_wrapper(&self, unix: &str, windows: &str) {
+        fs::write(self.wrapper(), if cfg!(windows) { windows } else { unix }).unwrap();
+        #[cfg(unix)]
+        fs::set_permissions(self.wrapper(), fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     #[allow(dead_code)]
@@ -59,7 +72,7 @@ impl ScratchTing {
     }
 
     pub fn wrapper(&self) -> PathBuf {
-        self.dir.path().join("bin/ccting")
+        self.dir.path().join("bin").join(if cfg!(windows) { "ccting.cmd" } else { "ccting" })
     }
 
     pub fn ting(&self) -> Command {
@@ -73,6 +86,20 @@ impl ScratchTing {
         command.env("HOME", self.dir.path().join("home")).env("CCTING_DAEMON_RETRY_MS", "0");
         command
     }
+}
+
+#[allow(dead_code)]
+pub fn write_program(base: &Path, unix: &str, windows: &str) -> PathBuf {
+    let path = if cfg!(windows) { PathBuf::from(format!("{}.cmd", base.display())) } else { base.to_path_buf() };
+    fs::write(&path, if cfg!(windows) { windows } else { unix }).unwrap();
+    #[cfg(unix)]
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+pub fn batch_safe(path: &str) -> &str {
+    assert!(!cfg!(windows) || !path.contains(['%', '&', '^', '!', '"']), "{path}: the .cmd fixture does not escape % & ^ ! or \"");
+    path
 }
 
 fn keep_toolchains(command: &mut Command) {

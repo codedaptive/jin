@@ -1,5 +1,7 @@
 use crate::{scratch_ting::ScratchTing, throwaway_repo::throwaway_repo};
-use std::{fs, os::unix::fs::PermissionsExt, process::Output};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::{fs, process::Output};
 
 pub struct BuildFailure {
     pub repo: tempfile::TempDir,
@@ -35,6 +37,7 @@ impl BuildFailure {
             String::new()
         };
         fs::write(&script, format!("#!/bin/sh\nif [ \"$1\" = build ]; then\n{drop_table}echo 'fixture build failed' >&2\nexit 1\nfi\nexec '{}' \"$@\"\n", env!("CARGO"))).unwrap();
+        #[cfg(unix)]
         fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
         self.ting.cjin().current_dir(self.repo.path()).env("CJIN_STATE_DIR", self.state.path())
             .env("CJIN_CCTING", self.state.path().join("not-installed"))

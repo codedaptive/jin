@@ -44,7 +44,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             }
             let lost = crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst);
             let told = super::error_told::error_told(&e, lost, &crate::stop_said::stop_said)
-                .map(|line| crate::repeat_said::repeat_said(&line) + "\n")
+                .map(|line| cjin_report::repeat_said(&line) + "\n")
                 .unwrap_or_default();
             crate::answer::answer(&format!("{text}{message}\n{told}"), 5)
         }

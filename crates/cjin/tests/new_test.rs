@@ -22,7 +22,7 @@ impl Scratch {
             assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
         }
         let ting = ScratchTing::new();
-        std::fs::write(ting.wrapper(), "#!/bin/sh\nexit 2\n").unwrap();
+        ting.write_wrapper("#!/bin/sh\nexit 2\n", "@echo off\r\nexit /b 2\r\n");
         Scratch(dir, ting)
     }
 

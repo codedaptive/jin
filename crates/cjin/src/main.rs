@@ -10,6 +10,9 @@ mod ending_given_tests;
 mod ending_kept;
 #[cfg(test)]
 mod ending_kept_tests;
+mod ending_said;
+#[cfg(test)]
+mod ending_said_tests;
 mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
@@ -32,7 +35,6 @@ mod refusal_fault;
 #[cfg(test)]
 mod refusal_fault_tests;
 mod removal_findings;
-mod repeat_said;
 mod run_with;
 mod running_build;
 mod runners;
@@ -45,6 +47,9 @@ mod stop_line;
 mod stop_line_tests;
 mod stop_said;
 mod stop_signals;
+mod stopped_line;
+#[cfg(test)]
+mod stopped_line_tests;
 mod store_call;
 mod store_not_ready;
 mod store_not_ready_nothing_run;
@@ -100,8 +105,8 @@ fn main() {
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
     if stopped {
-        if let Some(line) = stop_said::stop_said(0) {
-            eprintln!("{}", if exit == 5 { repeat_said::repeat_said(&line) } else { line });
+        if let Some(line) = stopped_line::stopped_line(&STOP_SAID, exit) {
+            eprintln!("{line}");
         }
     }
     tool_fault_log::flush_faults(call_elapsed::call_elapsed());

@@ -7,7 +7,7 @@ mod scratch_ting;
 use ccsrv_db::OpenMode;
 use cjin_store::{Observations, SavedRun};
 use scratch_ting::ScratchTing;
-use std::{fs, os::unix::fs::PermissionsExt, process::Command, time::Duration};
+use std::{fs, process::Command, time::Duration};
 
 #[test]
 fn a_saving_prove_keeps_only_the_two_newest_codes() {
@@ -20,8 +20,7 @@ fn a_saving_prove_keeps_only_the_two_newest_codes() {
     fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n.pytest_cache/\n").unwrap();
     fs::write(top.join("z/__init__.py"), "").unwrap();
     fs::write(top.join("z/test_pass.py"), "# codechi:test zut\ndef test_pass():\n    assert True\n").unwrap();
-    let fake = ting.wrapper().with_file_name("ccting-fake");
-    fs::write(&fake, r#"#!/bin/sh
+    let fake = scratch_ting::write_program(&ting.wrapper().with_file_name("ccting-fake"), r#"#!/bin/sh
 case "$1" in
   --version) echo '1.0.1 (fixture)' ;;
   status) echo '{"initialized":true,"projectPath":"'"$3"'","version":"1.1.4","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}' ;;
@@ -29,8 +28,25 @@ case "$1" in
   affected) cat >/dev/null; echo '{"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;
 esac
-"#).unwrap();
-    fs::set_permissions(&fake, fs::Permissions::from_mode(0o700)).unwrap();
+"#, concat!(
+        "@echo off\r\n",
+        r#"if "%~1"=="--version" goto version"#, "\r\n",
+        r#"if "%~1"=="status" goto status"#, "\r\n",
+        r#"if "%~1"=="tests" goto tests"#, "\r\n",
+        r#"if "%~1"=="affected" goto affected"#, "\r\n",
+        "exit /b 2\r\n",
+        ":version\r\necho 1.0.1 (fixture)\r\nexit /b 0\r\n",
+        ":status\r\n",
+        r#"set "top=%~3""#, "\r\n",
+        r#"echo {"initialized":true,"projectPath":"%top:\=\\%","version":"1.1.4","pendingChanges":{"added":0,"modified":0,"removed":0},"rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}}"#, "\r\n",
+        "exit /b 0\r\n",
+        ":tests\r\n",
+        r#"echo {"tests":[]}"#, "\r\n",
+        "exit /b 0\r\n",
+        ":affected\r\nmore >nul\r\n",
+        r#"echo {"affectedTests":[],"testLevels":{},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}"#, "\r\n",
+        "exit /b 0\r\n",
+    ));
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "code"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }

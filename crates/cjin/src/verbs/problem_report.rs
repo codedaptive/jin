@@ -69,7 +69,9 @@ pub(crate) fn problem_report(
 }
 
 fn cli_told(line: &str) -> bool {
-    line.strip_prefix(ENDING_STARTS[0]).is_some_and(|rest| rest.starts_with(crate::stop_line::TOLD_BODY))
+    let shape = cjin_report::told_stop_line(0);
+    let head = shape.split_once('0').map_or(shape.as_str(), |(head, _)| head);
+    line.starts_with(head)
 }
 
 fn outranking(report: &Report) -> Vec<ToolFault> {

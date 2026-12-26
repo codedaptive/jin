@@ -8,6 +8,7 @@ use cjin_procedure::World;
 use cjin_report::Report;
 use cjin_repo_git::Git;
 use cjin_ting_cli::CliTing;
+use std::sync::atomic::AtomicBool;
 
 pub(crate) fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
@@ -18,7 +19,12 @@ pub(crate) fn proven(args: &[String]) -> i32 {
     crate::named_fault::named_fault(&mut report);
     let started = *crate::STARTED.get_or_init(std::time::Instant::now);
     crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);
-    crate::answer::answer(&format!("{}\n", if json { report.json() } else { report.text() }), report.exit)
+    crate::answer::answer(&said_text(&report, json, &crate::STOP_SAID), report.exit)
+}
+
+fn said_text(report: &Report, json: bool, said: &AtomicBool) -> String {
+    crate::ending_said::ending_said(report, said);
+    format!("{}\n", if json { report.json() } else { report.text() })
 }
 
 fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {

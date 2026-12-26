@@ -38,7 +38,7 @@ fn a_failed_merge_base_with_an_upstream_is_a_git_fault() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     let ting = ScratchTing::new();
-    std::fs::write(ting.wrapper(), "#!/bin/sh\nexit 2\n").unwrap();
+    ting.write_wrapper("#!/bin/sh\nexit 2\n", "@echo off\r\nexit /b 2\r\n");
     std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
     git(top, &["init", "-q", "-b", "main"]);
     git(top, &["add", "-A"]);

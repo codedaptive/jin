@@ -36,7 +36,7 @@ impl Fixture {
         fs::write(top.join("z/Cargo.toml"), "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n").unwrap();
         fs::write(top.join("z/src/lib.rs"), "// codechi:test zut\n#[test] fn works() { assert_eq!(2 + 2, 4); }\n").unwrap();
         fs::write(top.join("z/Cargo.lock"), "version = 3\n\n[[package]]\nname = \"sample\"\nversion = \"0.1.0\"\n").unwrap();
-        fs::write(fixture.ting.wrapper(), r##"#!/bin/sh
+        fixture.ting.write_wrapper(r##"#!/bin/sh
 case "$1" in
   --version) echo '1.0.1 (fixture)' ;;
   status) echo '{"initialized":true,"projectPath":"'"$3"'","version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}' ;;
@@ -44,7 +44,25 @@ case "$1" in
   affected) cat >/dev/null; echo '{"affectedTests":["z/src/lib.rs"],"testLevels":{"z/src/lib.rs":"zut"},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}' ;;
   *) exit 2 ;;
 esac
-"##).unwrap();
+"##, concat!(
+            "@echo off\r\n",
+            r#"if "%~1"=="--version" goto version"#, "\r\n",
+            r#"if "%~1"=="status" goto status"#, "\r\n",
+            r#"if "%~1"=="tests" goto tests"#, "\r\n",
+            r#"if "%~1"=="affected" goto affected"#, "\r\n",
+            "exit /b 2\r\n",
+            ":version\r\necho 1.0.1 (fixture)\r\nexit /b 0\r\n",
+            ":status\r\n",
+            r#"set "top=%~3""#, "\r\n",
+            r#"echo {"initialized":true,"projectPath":"%top:\=\\%","version":"1.0.1","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"pendingChanges":{"added":0,"modified":0,"removed":0}}"#, "\r\n",
+            "exit /b 0\r\n",
+            ":tests\r\n",
+            r#"echo {"tests":[{"path":"z/src/lib.rs","level":"zut"}]}"#, "\r\n",
+            "exit /b 0\r\n",
+            ":affected\r\nmore >nul\r\n",
+            r#"echo {"affectedTests":["z/src/lib.rs"],"testLevels":{"z/src/lib.rs":"zut"},"uncertainTests":[],"completeness":{"complete":true,"reasons":[]},"staleFiles":[]}"#, "\r\n",
+            "exit /b 0\r\n",
+        ));
         for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
             let out = Command::new("git").current_dir(top).args(args).output().unwrap();
             assert!(out.status.success(), "git {args:?}: {out:?}");
