@@ -1452,6 +1452,10 @@ version 1 of the format. `levels` lists every level it is of, lowest first: one 
 written in product code, and the levels rule 3.5 gives a test of an undeclared test file. Neither is ever empty or
 null: a test with no level to run at has no stored result, so `tests-for` never prints it. [answer]
 
+A test's newest outcome may be `skipped`: Jin keeps a skip as a record (rule 4.23), so `tests-for` gives it, with no
+reason (rule 4.24). A failure, error or dispute stored on the same content outranks a newer skip there, since a skip
+replaces only passes (rule 4.23) and `prove` answers from that failure, error or dispute (rule 4.18). [answer]
+
 `tests-for` asks Ting nothing (rule 7.7). It starts no program but git, and asks git only what every verb asks it to
 read the folder (rule 10.13 bounds each call); it never starts the build tool. It takes a test's file from what Jin
 has stored: the file the stored test's id names, or else the file Jin placed the test in (rules 7.5 and 7.6), as its
