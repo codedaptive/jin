@@ -92,7 +92,7 @@ fn check_receipts(
             };
             if store.unusable() { break 'walk; }
             for line in unread {
-                report.add_finding(line);
+                report.add_unread_line(line);
             }
             let why = why.or_else(|| uncovered.contains(id).then(|| ": a changed file in it no runner covers".into()));
             let why = match (receipt, why) {

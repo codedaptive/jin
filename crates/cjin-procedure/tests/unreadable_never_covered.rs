@@ -112,12 +112,12 @@ fn prove_names_repeated_unreadable_output_once_and_picks_the_test() {
 }
 
 #[test]
-fn proven_names_unreadable_output_once_for_an_unsettled_test() {
+fn proven_names_each_unreadable_output_for_an_unsettled_test() {
     let (repo, _) = repo_with_unreadable_errors();
     let (report, proven) = repo.proven("zut", Some("a"));
     assert!(proven.is_ok(), "{proven:?}; {}", report.text());
     assert_eq!(report.findings.iter().filter(|line| line.as_str() ==
-        "zone:a: a stored record cannot be read (output unavailable); it is missing, so zone:a is not proven.").count(), 1, "{}", report.text());
+        "zone:a: a stored record cannot be read (output unavailable); it is missing, so zone:a is not proven.").count(), 2, "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.contains("result Jin cannot read (")), "{}", report.text());
 }
 
@@ -142,6 +142,27 @@ fn proven_names_a_missing_newest_keys_record_once_when_its_receipt_is_not_truste
     assert!(!report.findings.iter().any(|line| line.contains("result Jin cannot read (")), "{text}");
     assert_eq!(text.matches("unknown outcome").count(), 1, "{text}");
     assert_eq!(text.lines().last(), Some("not proven: zone:a zut: py:a/test_one.py::test_one has a stored result Jin cannot read for the code now. prove --level zut proves it."), "{text}");
+}
+
+#[test]
+fn proven_names_each_of_two_same_reason_damaged_records() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.reaches.clear();
+    save_first_receipt(&mut repo, Some(&test));
+    let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
+    for output in ["older error", "newer error"] {
+        let saved = repo.store.save_run(&SavedRun {
+            test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output,
+            caller: "prove", group: None,
+        }).unwrap();
+        repo.damaged.push((saved, "unknown outcome".into()));
+    }
+    let (report, proven) = repo.proven("zut", Some("a"));
+    assert!(proven.is_ok(), "{proven:?}; {}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() ==
+        "zone:a: a stored record cannot be read (unknown outcome); it is missing, so zone:a is not proven.").count(), 2, "{}", report.text());
 }
 
 fn repo_whose_store_fails_grouping_a_damaged_record(outcome: &str) -> Repo {
