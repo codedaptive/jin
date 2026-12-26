@@ -1,3 +1,4 @@
+// codechi:test zut
 use crate::work_left::work_left;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;

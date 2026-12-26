@@ -481,7 +481,7 @@ fn remember_listing_result(fails: bool) {
     let reason = "feedback save failed";
     let mut repo = Repo::new();
     repo.save_fails = fails.then(|| reason.to_string());
-    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output, &repo.reads_window, &repo.set_aside, &repo.newest_unusable_with_rows, &repo.damaged, &repo.reads_window.lift_latch);
+    let refusing = stand_ins::refusing::Refusing(&repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at, &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable, &repo.unreadable_output, &repo.reads_window, &repo.set_aside, &repo.newest_unusable_with_rows, &repo.damaged);
     let states = FileStates(repo.states.clone());
     let result = cjin_procedure::remember_listing(&refusing, &states, "py:a", Some("why"));
     if fails {

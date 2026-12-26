@@ -18,6 +18,5 @@ fn refusing_build_reads_contract() {
         &repo.store, &repo.refuse, &repo.asked, &repo.unreadable, &repo.unusable, &repo.unusable_at,
         &repo.save_fails, Default::default(), Default::default(), &repo.newest_unusable,
         &repo.unreadable_output, &repo.reads_window, &repo.set_aside, &repo.newest_unusable_with_rows, &repo.damaged,
-        &repo.reads_window.lift_latch,
     ));
 }
