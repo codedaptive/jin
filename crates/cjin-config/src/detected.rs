@@ -1,17 +1,16 @@
-//! The runner tables a new `jin.toml` can start from (ruling 71), and the template a refusal shows.
 use std::path::Path;
 
-/// The `[[runner]]` tables for the build systems at the top of the repository `top`: a Cargo workspace or package
-/// (`Cargo.toml`), a Python project (`pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini` or `tox.ini`; its root
-/// the top-level `tests` or `test` folder when there is one, else the top) and a Swift package (`Package.swift`).
 pub fn detected_runners(top: &Path) -> Vec<String> {
-    let has = |file: &str| top.join(file).is_file();
+    let has = |file: &str| read_regular::look(&top.join(file)) == read_regular::PathKind::Regular;
     let mut tables = Vec::new();
     if has("Cargo.toml") {
         tables.push("[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]".to_string());
     }
     if ["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"].iter().any(|f| has(f)) {
-        let root = ["tests", "test"].into_iter().find(|d| top.join(d).is_dir()).unwrap_or(".");
+        let root = ["tests", "test"]
+            .into_iter()
+            .find(|d| read_regular::look(&top.join(d)) == read_regular::PathKind::Directory)
+            .unwrap_or(".");
         tables.push(format!("[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"{root}\"]"));
     }
     if has("Package.swift") {
@@ -32,3 +31,7 @@ pub fn template_for(top: &Path) -> String {
     }
     format!("{}\n\n{}", super::LEVELS_LINE, tables.join("\n\n"))
 }
+
+#[cfg(all(test, unix))]
+#[path = "detected_tests.rs"]
+mod detected_tests;

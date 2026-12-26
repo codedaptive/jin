@@ -253,6 +253,8 @@ name = "cjin-config"
 version = "2.0.15"
 dependencies = [
  "cjin-cases",
+ "libc",
+ "read-regular",
  "toml",
 ]
 
