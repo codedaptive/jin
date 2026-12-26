@@ -12,7 +12,6 @@ pub(super) fn missing_newest(
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
 ) -> Result<(Vec<(String, String)>, Option<(Option<String>, String)>), String> {
     let unread = missing_unread(history, &output)?;
-    let registration = lost_reason(regs, test, key, &history.unread, &history.readable, &output, &observation_of)?
-        .map(|(id, reason)| (id, reason.to_owned()));
+    let registration = lost_reason(regs, test, key, &history.unread, &history.readable, &output, &observation_of)?;
     Ok((unread, registration))
 }

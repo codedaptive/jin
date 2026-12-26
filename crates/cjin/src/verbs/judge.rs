@@ -56,8 +56,7 @@ pub(super) fn judge<'a>(
             Some(Observed::Read(rows)) => (&unread, rows),
             None => (&[], &[]),
         };
-        let registration = lost_reason(regs, test, key, own, readable, &output, &observation_of)?
-            .map(|(id, reason)| (id, reason.to_owned()));
+        let registration = lost_reason(regs, test, key, own, readable, &output, &observation_of)?;
         names.push(key);
         keys.push((unread, registration));
     }
