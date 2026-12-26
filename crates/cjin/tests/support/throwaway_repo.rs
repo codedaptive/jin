@@ -1,4 +1,3 @@
-// codechi:test rit
 use std::{fs, process::Command};
 
 pub(super) fn throwaway_repo(files: &[(&str, &str)]) -> tempfile::TempDir {

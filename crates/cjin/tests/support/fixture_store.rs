@@ -1,4 +1,3 @@
-// codechi:test rit
 use crate::fixture::Fixture;
 use ccsrv_db::OpenMode;
 use cjin_store_db::{open_store, Database};

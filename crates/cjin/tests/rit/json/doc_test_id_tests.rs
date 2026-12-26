@@ -1,3 +1,4 @@
+// codechi:test rit
 use super::governor_doc_test_id;
 
 #[test]

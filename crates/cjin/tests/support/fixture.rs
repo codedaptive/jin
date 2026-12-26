@@ -1,4 +1,3 @@
-// codechi:test rit
 use crate::cjin_under_test::cjin_under_test;
 use crate::scratch_ting::ScratchTing;
 use std::{fs, path::PathBuf, process::Command};
