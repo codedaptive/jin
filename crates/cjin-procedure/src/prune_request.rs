@@ -1,5 +1,5 @@
 use crate::PruneContext;
-use cjin_runner::{RunFault, StopKind};
+use cjin_runner::RunFault;
 use cjin_store::{Live, Prune};
 
 pub fn prune_request(ctx: &PruneContext<'_>) -> Result<Prune, RunFault> {
@@ -11,7 +11,7 @@ pub fn prune_request(ctx: &PruneContext<'_>) -> Result<Prune, RunFault> {
                 commits: set.commits.into_iter().collect(),
             })
         }
-        Err(e @ RunFault::Stopped(StopKind::Ended | StopKind::Refused, _)) => return Err(e),
+        Err(e @ RunFault::Stopped(..)) => return Err(e),
         Ok(None) | Err(_) => None,
     };
     Ok(Prune {

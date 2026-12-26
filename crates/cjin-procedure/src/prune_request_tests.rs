@@ -70,12 +70,11 @@ macro_rules! absent_live {
 }
 absent_live!(live_unavailable, Ok(None));
 absent_live!(live_error, Err(RunFault::Failed("not available".into())));
-absent_live!(live_read_cut_at_the_bound, Err(RunFault::Stopped(StopKind::Bound, "git worktree list was stopped at the bound".into())));
 
 #[test]
 fn live_set_stop_is_returned() {
     let config = config();
-    for kind in [StopKind::Ended, StopKind::Refused] {
+    for kind in [StopKind::Ended, StopKind::Refused, StopKind::Bound] {
         let stop = RunFault::Stopped(kind, cjin_runner::told_to_stop("git worktree list"));
         let repo = Repo(Err(stop.clone()));
         let request = prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &Versioned });
