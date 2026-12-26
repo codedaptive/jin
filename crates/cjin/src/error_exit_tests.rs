@@ -19,8 +19,6 @@ fn classifies_errors_and_preserves_their_details() {
     let ting = "4:Ting not ready, nothing run: index stale\ntool fault: ting-not-ready; slower path: The same command once Ting is ready";
     let ting_message = "Ting not ready, nothing run: index stale\ntool fault: ting-not-ready; slower path: The same command once Ting is ready";
     let bound = "py:t was stopped at the bound --within gave this invocation after 20.0 s";
-    let metadata = "4:cargo metadata exited with exit status: 101:\nerror: x because Jin was told to stop\ntool fault: cargo-metadata; slower path: cargo metadata by hand";
-    let metadata_message = "cargo metadata exited with exit status: 101:\nerror: x because Jin was told to stop\ntool fault: cargo-metadata; slower path: cargo metadata by hand";
     let phrase_message = "ccting checkpoint was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
     let failed = |text: &str| RunFault::Failed(text.to_owned());
     let ended = |text: &str| RunFault::Stopped(StopKind::Ended, text.to_owned());
@@ -41,7 +39,7 @@ fn classifies_errors_and_preserves_their_details() {
         (RunFault::Stopped(StopKind::Refused, stopped.to_owned()), false, false, 5, stopped),
         (RunFault::Stopped(StopKind::Bound, bound.to_owned()), false, false, 5, bound),
         (RunFault::Stopped(StopKind::Bound, bound.to_owned()), false, true, 4, bound),
-        (failed(metadata), false, false, 4, metadata_message),
+        (failed("1:cargo metadata --no-deps --format-version 1 --locked failed: error: failed to parse manifest at `/repo/bad/Cargo.toml`"), true, false, 1, "cargo metadata --no-deps --format-version 1 --locked failed: error: failed to parse manifest at `/repo/bad/Cargo.toml`"),
         (failed(stopped), false, false, 4, phrase_message),
         (failed(lost), false, false, 4, lost_message),
         (failed(lost), false, true, 4, lost_message),
