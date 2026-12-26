@@ -42,7 +42,7 @@ fn placement_cut_names_each_unreadable_result_once() {
     repo.edit("a/src.py", "2");
     repo.edit("a/test_one.py", "2");
     repo.edit("a/test_three.py", "2");
-    repo.placement_error = Some(cjin_ting::TingError::NotReady(cjin_ting::NotReady::StoppedAtBound));
+    repo.placement_error = Some(stand_ins::ting_cut());
     repo.bound_at_placement = true;
     let (report, _, result) = repo.prove_carried("zut", Some("a"), false, false);
     assert!(report.pending.iter().any(|(case, _)| case.id == test), "{result:?}; {}", report.text());

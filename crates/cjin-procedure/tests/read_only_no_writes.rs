@@ -178,7 +178,7 @@ fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
     let (ordinary, ordinary_result) = repo.prove("zut", Some("a"), false, false);
     assert!(ordinary_result.is_ok(), "{}", ordinary.text());
     assert_eq!(ordinary.exit, 0, "{}", ordinary.text());
-    let error = result.unwrap_err();
+    let error = stand_ins::failed(result);
     assert_eq!(cjin_store::ReadOnlyRefusal::of(&error), Some(cjin_store::ReadOnlyRefusal::new("save_inventory_needing")), "{error}");
     assert_eq!(cjin_cases::ToolFault::from_text(&error), None, "{error}");
     assert!(report.faults.is_empty(), "{}", report.text());

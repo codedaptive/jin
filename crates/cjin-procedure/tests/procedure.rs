@@ -14,7 +14,7 @@ fn scope_errors_are_tool_faults() {
         let repo = Repo::new();
         let error = repo.with_world(|world| {
             let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), ..Default::default() };
-            cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).1.err().unwrap()
+            stand_ins::failed(cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).1)
         });
         assert!(error.starts_with("4:"), "{name}: {error}");
         if name == "unknown base" {
@@ -78,7 +78,7 @@ fn block() {
     proved.unwrap();
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 1);
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Failed));
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Failed]));
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
     assert_eq!(report.not_run, [
         "zone:a zit: not run; zut did not hold in zone:a (1 did not pass).",
@@ -286,8 +286,8 @@ fn a_pending_listing_is_one_finding_and_the_call_exits_1() {
 fn unreadable_blobs_fail_the_call() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
-    repo.git_fails.insert("blobs", "git cat-file --batch: its answer ended early".into());
+    repo.git_fails.insert("blobs", cjin_runner::RunFault::Failed("git cat-file --batch: its answer ended early".into()));
     let (report, proved) = repo.prove("zut", None, false, false);
-    assert_eq!(proved.unwrap_err(), "4:git cat-file --batch: its answer ended early");
+    assert_eq!(stand_ins::failed(proved), "4:git cat-file --batch: its answer ended early");
     assert!(report.ran.is_empty(), "{}", report.text());
 }

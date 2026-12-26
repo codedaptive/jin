@@ -222,7 +222,7 @@ fn stale_names_under_a_left_out_folder() {
         repo.edit("a/src.py", "2");
         let (report, proved) = repo.prove("zut", Some("a"), false, false);
         if let Some(reason) = expected {
-            assert_eq!(proved.err(), Some(format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready")));
+            assert_eq!(stand_ins::failed(proved), format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"));
             assert!(report.ran.is_empty(), "{}", report.text());
         } else {
             proved.unwrap();
@@ -244,7 +244,7 @@ macro_rules! stale_cases {
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             let expected: Option<&str> = $wide;
             if let Some(reason) = expected {
-                assert_eq!(proved.err(), Some(format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready")));
+                assert_eq!(stand_ins::failed(proved), format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"));
                 assert!(report.ran.is_empty(), "{}", report.text());
             } else {
                 assert!(proved.is_ok(), "{proved:?} {}", report.text());
@@ -275,7 +275,7 @@ macro_rules! listing_stale_cases {
             let (report, proved) = repo.prove("zut", Some("a"), false, false);
             let expected: Option<&str> = $wide;
             if let Some(reason) = expected {
-                assert_eq!(proved.err(), Some(format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready")));
+                assert_eq!(stand_ins::failed(proved), format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"));
                 assert!(report.ran.is_empty(), "{}", report.text());
             } else {
                 assert!(proved.is_ok(), "{proved:?} {}", report.text());

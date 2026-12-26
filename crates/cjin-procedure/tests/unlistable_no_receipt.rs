@@ -103,7 +103,7 @@ fn a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
     assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ") && line.contains(" holds")), "{}", report.text());
     assert_eq!(report.held, 0, "{}", report.text());
     assert_eq!(report.exit, 5, "{}", report.text());
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Told), "{}", report.text());
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Told]), "{}", report.text());
     assert!(report.json().contains("\"stop_line\":null"), "{}", report.json());
     assert!(report.text().lines().last().is_some_and(|line| line.starts_with("Jin was told to stop; 1 run ended.")), "{}", report.text());
     assert!(report.findings.iter().any(|f| f.starts_with("zone:a: its tests cannot be known: the last listing of py:a failed")), "{}", report.text());
@@ -211,7 +211,7 @@ fn a_failed_swift_build_still_runs_the_listed_roots() {
     repo.edit("b/test_b.py", "2");
     let (report, result) = repo.prove("rit", None, false, false);
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
-    let error = result.err().unwrap_or_default();
+    let error = stand_ins::failed(result);
     assert!(error.starts_with("1:a/") && error.ends_with(" does not compile"), "{error}; {}", report.text());
     assert!(repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().is_none(), "{}", report.text());
 }
@@ -227,7 +227,7 @@ fn a_build_failure_after_a_tool_fault_still_ends_the_call() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, result) = repo.prove("rit", None, false, false);
-    let error = result.err().unwrap_or_default();
+    let error = stand_ins::failed(result);
     assert!(error.starts_with("1:b does not compile"), "{error}; {}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
 }
@@ -243,7 +243,7 @@ fn a_carried_build_failure_outranks_a_later_placement_error() {
     repo.edit("b/test_b.py", "2");
     let (report, result) = repo.prove("rit", None, false, false);
     assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:a"), "{}", report.text());
-    let error = result.err().unwrap_or_default();
+    let error = stand_ins::failed(result);
     assert!(error.starts_with("1:a does not compile"), "{error}; {}", report.text());
 }
 
@@ -264,6 +264,6 @@ fn a_gone_test_under_a_failed_build_still_runs_the_listed_roots() {
     repo.edit("b/test_b.py", "2");
     let (report, result) = repo.prove("rit", None, false, false);
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
-    let error = result.err().unwrap_or_default();
+    let error = stand_ins::failed(result);
     assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "{error}");
 }

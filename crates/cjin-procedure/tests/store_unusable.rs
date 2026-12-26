@@ -16,10 +16,10 @@ macro_rules! store_not_ready_rows {
                 repo.unusable = Some(reason.into());
             }
             let (report, result) = repo.prove("zut", Some("a"), $plan, false);
-            assert_eq!(result.err().as_deref(), Some(concat!(
+            assert_eq!(stand_ins::failed(result), concat!(
                 "4:store not ready, nothing run: the database was written by a newer Jin\n",
                 "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"
-            )), "{}", report.text());
+            ), "{}", report.text());
             assert!(report.ran.is_empty(), "{}", report.text());
             assert_eq!(report.exit, 4, "{}", report.text());
             assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
@@ -44,7 +44,7 @@ fn slower_path_store_case(proven: bool) {
         let (report, result) = repo.prove_picked_on_clock(&clock);
         (report, result.map(drop))
     };
-    assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: store unavailable\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "proven={proven}");
+    assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: store unavailable\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "proven={proven}");
     assert_eq!(report.exit, 4, "{}", report.text());
     assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
     assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
@@ -74,7 +74,7 @@ fn proven_ends_store_not_ready_when_the_store_fails_mid_read() {
     repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
     let clock = std::sync::atomic::AtomicU64::new(9);
     let (report, result) = repo.proven_on_clock("zut", Some("a"), &clock);
-    assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+    assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{}", report.text());
     assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "receipt_for was not read: {}", report.text());
     assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
         reason: cjin_report::SlowerReason::StoreUnusable, met: std::time::Duration::from_secs(9),
@@ -158,7 +158,7 @@ fn a_bulk_read_error_is_store_not_ready_and_runs_nothing() {
             repo.unreadable = Some(error.into());
         }
         let (report, proved) = repo.prove("zit", Some("a"), false, true);
-        assert_eq!(proved.err().as_deref(), unreadable.then_some("4:store not ready, nothing run: record 7 cannot be read\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+        assert_eq!(proved.err(), unreadable.then(|| cjin_runner::RunFault::Failed("4:store not ready, nothing run: record 7 cannot be read\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first".into())), "{}", report.text());
         assert_eq!(report.exit, if unreadable { 4 } else { 0 }, "{}", report.text());
         assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), if unreadable { vec!["store-not-ready"] } else { vec![] }, "{}", report.text());
         assert!(report.ran.is_empty(), "unreadable={unreadable}: {}", report.text());
@@ -182,7 +182,7 @@ fn proven_ends_store_not_ready_on_a_bulk_read_error() {
     }).unwrap();
     repo.unreadable = Some("record 7 cannot be read".into());
     let (report, result) = repo.proven("zut", Some("a"));
-    assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: record 7 cannot be read\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+    assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: record 7 cannot be read\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{}", report.text());
     assert_eq!(report.exit, 4, "{}", report.text());
     assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
     assert!(report.stop_line.is_none() && report.findings.is_empty() && report.receipts.is_empty(), "{}", report.text());
@@ -259,7 +259,7 @@ fn unusable_store_stops_without_overwriting_receipt() {
     repo.edit("a/other.py", "3");
     repo.unusable = Some(reason.into());
     let (report, proved) = repo.prove("zit", Some("a"), false, false);
-    assert_eq!(proved.err(), Some(format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first")));
+    assert_eq!(stand_ins::failed(proved), format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
     assert!(report.ran.is_empty(), "{}", report.text());
     let said = repo.said.lock().unwrap();
     assert!(!said.iter().any(|line| line.contains(Unusable::TAG)), "{said:?}");
@@ -449,7 +449,7 @@ fn failure_during_proof(method: &str) {
         }, reason.clone()));
     }
     let (report, proved) = repo.prove(level, zone, false, false);
-    let error = proved.unwrap_err();
+    let error = stand_ins::failed(proved);
     let prefix = if report.ran.is_empty() { "store not ready, nothing run" } else { "store not ready, results not kept" };
     assert!(error.starts_with(&format!("4:{prefix}: {reason}")), "{method}: {error}");
     assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains(Unusable::TAG)), "{method}: {}", report.text());

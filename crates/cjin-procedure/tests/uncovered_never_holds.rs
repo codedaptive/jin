@@ -76,7 +76,7 @@ fn prove_says_no_hold_when_the_walk_stops_before_coverage() {
     let writes = store.into_writes();
     assert!(writes.iter().any(|write| write == "hold_answered"), "{writes:?}");
     assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
-    assert!(result.as_ref().is_err_and(|error| error.contains("hold_answered")), "{result:?}");
+    assert!(matches!(&result, Err(cjin_runner::RunFault::Failed(error)) if error.contains("hold_answered")), "{result:?}");
     assert!(!report.receipts.iter().any(|line| line.starts_with("zone:b ") && line.contains(" holds")), "{}", report.text());
     assert_eq!(report.held, 0, "{}", report.text());
 }

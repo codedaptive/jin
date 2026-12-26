@@ -19,7 +19,7 @@ fn genuine_stale_after_saved_listing_is_not_a_bound_stop() {
     assert_eq!(proved.listings_saved, 1);
     assert_eq!(proved.launched, 0);
     assert_eq!(repo.store.inventories_of("py:a").unwrap().len(), 1);
-    let error = result.unwrap_err();
+    let error = stand_ins::failed(result);
     assert!(error.starts_with("4:"), "{error}");
     assert!(error.contains("Ting not ready"), "{error}");
     assert!(error.contains("reindex recommended"), "{error}");

@@ -16,7 +16,7 @@ fn listing_stops_are_named_once_before_a_told_stop() {
     repo.edit("c/src.py", "2");
     repo.edit("c/test_c.py", "1");
     let (report, proved) = repo.prove("zut", None, false, false);
-    assert_eq!(proved.unwrap_err(), "1:a does not compile");
+    assert_eq!(stand_ins::failed(proved), "1:a does not compile");
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b", "py:c"]);
     assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:b: 1:b does not compile").count(), 1);
     assert_eq!(report.findings.iter().filter(|line| line.starts_with("py:a:")).count(), 0);

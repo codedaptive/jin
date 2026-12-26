@@ -1,9 +1,11 @@
 // codechi:test zit
 mod stand_ins;
 
+use cjin_runner::{RunFault, StopKind};
 use cjin_store::{Inventories, Receipts};
-use cjin_ting::{NotReady, TingError};
+use cjin_ting::TingError;
 use stand_ins::Repo;
+use std::collections::BTreeSet;
 
 #[test]
 fn later_bound_excludes_the_already_listed_root() {
@@ -11,7 +13,7 @@ fn later_bound_excludes_the_already_listed_root() {
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.store.save_inventory_needing("py:a", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
-    repo.placement_error = Some(TingError::NotReady(NotReady::StoppedAtBound));
+    repo.placement_error = Some(stand_ins::ting_cut());
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(repo.awaited.lock().unwrap().len(), 1);
@@ -96,7 +98,7 @@ fn placement_fault_after_bound_is_late() {
     repo.roots = vec!["a".into(), "a/other".into()];
     repo.edit("a/src.py", "2");
     repo.store.save_inventory_needing("py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None).unwrap();
-    repo.placement_errors.insert("pytest".into(), TingError::NotReady(NotReady::StoppedAtBound));
+    repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
     repo.placement_errors.insert("cargo".into(), TingError::Other("placement failed\ntool fault: git; slower path: retry".into()));
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
     let text = report.text();
@@ -117,14 +119,14 @@ fn told_stop_after_the_bound_names_the_unlisted_root_once_on_the_bound_line() {
     repo.roots = vec!["a".into(), "a/other".into()];
     repo.edit("a/src.py", "2");
     repo.store.save_inventory_needing("py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None).unwrap();
-    repo.placement_errors.insert("pytest".into(), TingError::NotReady(NotReady::StoppedAtBound));
-    repo.placement_errors.insert("cargo".into(), TingError::Other("ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
+    repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
+    repo.placement_errors.insert("cargo".into(), TingError::Stopped(cjin_ting::StopKind::Told, "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
     let text = report.text();
     assert!(result.is_ok(), "{result:?}: {text}");
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a"], "{text}");
     assert_eq!(proved.launched, 0, "{text}");
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Bound), "{text}");
+    assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Told, cjin_report::StopKind::Bound]), "{text}");
     let stop = report.stop_line.as_deref().unwrap_or("");
     assert!(stop.starts_with("the bound passed") && stop.contains("roots not listed: py:a/other"), "{stop}");
     assert_eq!(stop.matches("py:a/other").count(), 1, "{stop}");
@@ -142,16 +144,16 @@ macro_rules! start_read_cases {
             repo.sparse = vec!["b/test_b.py".into()];
             repo.edit("a/src.py", "2");
             repo.git_fails.insert($read, match $kind {
-                "bound" => cjin_runner::stopped_text("git ls-files", std::time::Duration::ZERO, true, ""),
-                "told" => cjin_runner::told_to_stop("git ls-files"),
-                _ => "boom".into(),
+                "bound" => RunFault::Stopped(StopKind::Bound, cjin_runner::stopped_text("git ls-files", std::time::Duration::ZERO, true, "")),
+                "told" => RunFault::Stopped(StopKind::Ended, cjin_runner::told_to_stop("git ls-files")),
+                _ => RunFault::Failed("boom".into()),
             });
             let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
             let roots: Option<&str> = $roots;
             if $kind == "told" {
                 assert!(result.is_ok(), "{result:?}: {}", report.text());
                 assert_eq!(report.exit, 5, "{}", report.text());
-                assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Told));
+                assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Told]));
                 assert!(report.stop_line.as_deref().is_some_and(|line| line.contains("because Jin was told to stop")), "{}", report.text());
                 assert!(!report.text().contains("tool fault:"), "{}", report.text());
             } else if let Some(roots) = roots {
@@ -165,7 +167,7 @@ macro_rules! start_read_cases {
                 assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
                 assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());
             } else {
-                let error = result.unwrap_err();
+                let error = stand_ins::failed(result);
                 assert!(error.starts_with("4:"), "{error}");
                 assert!(error.contains("boom"), "{error}");
                 assert!(error.contains("tool fault: git"), "{error}");

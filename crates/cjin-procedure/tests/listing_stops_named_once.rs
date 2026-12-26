@@ -21,7 +21,7 @@ fn listing_stops_and_faults_are_named_once() {
         assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b", "rs:a"], "{name}");
         match name {
             "two stops" => {
-                assert_eq!(proved.unwrap_err(), "1:a does not compile");
+                assert_eq!(stand_ins::failed(proved), "1:a does not compile");
                 assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:b: 1:b does not compile").count(), 1);
                 assert_eq!(report.findings.iter().filter(|line| line.starts_with("py:a:")).count(), 0);
             }

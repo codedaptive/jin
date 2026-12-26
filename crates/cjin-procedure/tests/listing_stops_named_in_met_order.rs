@@ -24,7 +24,7 @@ fn listing_stops_are_named_in_met_order() {
     }
 
     let (report, proved) = repo.prove("zut", None, false, false);
-    let error = proved.unwrap_err();
+    let error = stand_ins::failed(proved);
     assert!(error.starts_with("1:py:a/test_one.py::test_one tests a/gone_one.py, which no longer exists. Delete the test or point it at the new file."), "{error}");
     let gone = "py:a/test_three.py::test_three tests a/gone_three.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed";
     let told = "py:b: b listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";

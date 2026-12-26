@@ -2,21 +2,22 @@
 use cjin_procedure::{prune_request, PruneContext, Runners};
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
+use cjin_runner::RunFault;
 use cjin_store::{CallKind, CallStart, History, Holder, Observations, SavedRun};
 use std::path::{Path, PathBuf};
 use store_memory::Memory;
 
-struct Repo(Result<Option<LiveSet>, String>);
+struct Repo(Result<Option<LiveSet>, RunFault>);
 
 impl Repository for Repo {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> {
         Ok(None)
     }
 
-    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> { self.0.clone() }
-    fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
-    fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
-    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, RunFault> { self.0.clone() }
+    fn files(&self, _: &Path) -> Result<Files, RunFault> { unreachable!() }
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> { unreachable!() }
+    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, RunFault> { unreachable!() }
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
 }
 

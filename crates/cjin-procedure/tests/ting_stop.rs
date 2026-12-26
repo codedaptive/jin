@@ -40,7 +40,7 @@ macro_rules! waited_stop {
             assert!(report.ran.is_empty(), "{}", report.text());
             assert!(report.wide.is_none(), "{}", report.text());
             assert!(report.slower_paths.iter().all(|path| path.reason != cjin_report::SlowerReason::TingNotReady), "{}", report.text());
-            assert_eq!(result.unwrap_err(), format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", $reason));
+            assert_eq!(stand_ins::failed(result), format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", $reason));
             awaited_once(&repo, started);
         }
     };
@@ -61,7 +61,7 @@ macro_rules! later_ting_question_stops {
                     continue;
                 }
                 let (report, result) = repo.prove($level, None, plan, false);
-                assert_eq!(result.unwrap_err(), format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", $reason), "plan={plan}");
+                assert_eq!(stand_ins::failed(result), format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", $reason), "plan={plan}");
                 assert!(report.ran.is_empty(), "plan={plan}: {}", report.text());
                 assert!(report.wide.is_none(), "plan={plan}: {}", report.text());
                 assert!(repo.started_cases.lock().unwrap().is_empty(), "plan={plan}");
@@ -128,7 +128,7 @@ macro_rules! ting_not_ready_rows {
             repo.edit("a/src.py", "2");
             repo.ting_fails = Some(($question, TingError::NotReady($error)));
             let (report, result) = repo.prove("zut", Some("a"), $plan, false);
-            assert_eq!(result.err(), Some(format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", $reason)), "{}", report.text());
+            assert_eq!(stand_ins::failed(result), format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", $reason), "{}", report.text());
             assert!(report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
             assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
             assert!(report.ran.is_empty(), "{}", report.text());
@@ -151,7 +151,7 @@ fn incomplete_reach_without_notes_stops_before_launch() {
     repo.edit("a/src.py", "2");
     repo.incomplete_reach = true;
     let (report, result) = repo.prove("zut", Some("a"), false, false);
-    assert_eq!(result.err().as_deref(), Some("4:Ting not ready, nothing run: Ting's index is incomplete: its answer was not complete\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"), "{}", report.text());
+    assert_eq!(stand_ins::failed(result), "4:Ting not ready, nothing run: Ting's index is incomplete: its answer was not complete\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", "{}", report.text());
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
 }
@@ -162,7 +162,7 @@ fn unchanged_zone_reach_stops_before_repo_proof_launches() {
     repo.edit("a/src.py", "2");
     repo.ting_fails = Some((Reach("b/src.py"), TingError::NotReady(NotReady::Incomplete("partial".into()))));
     let (report, result) = repo.prove("rit", None, false, false);
-    assert_eq!(result.err().as_deref(), Some("4:Ting not ready, nothing run: Ting's index is incomplete: partial\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"), "{}", report.text());
+    assert_eq!(stand_ins::failed(result), "4:Ting not ready, nothing run: Ting's index is incomplete: partial\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", "{}", report.text());
     assert!(report.ran.is_empty(), "{}", report.text());
 }
 
@@ -176,7 +176,7 @@ fn ting_stop_after_failed_listing_keeps_the_failure_exit() {
     cjin_procedure::remember_listing(&repo.store, &cjin_repo::FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
     repo.placement_error = Some(TingError::TooOld("0.1".into()));
     let (report, result) = repo.prove("zut", Some("a"), false, false);
-    let error = result.unwrap_err();
+    let error = stand_ins::failed(result);
     assert!(error.starts_with("1:"), "{error}");
     assert!(error.contains("Ting not ready, nothing run"), "{error}");
     assert!(error.contains("Ting 0.1 is too old"), "{error}");
@@ -202,14 +202,14 @@ fn ting_bound_after_launch_keeps_the_finished_run() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
-    repo.errors.insert(id("a/test_three.py"), cjin_runner::RunError::Fatal(format!("ting:{wait}")));
+    repo.errors.insert(id("a/test_three.py"), cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, format!("ting:{wait}")).into());
     let (report, result) = repo.prove("zut", Some("a"), false, true);
     let text = report.text();
     assert!(result.is_ok(), "{result:?}: {text}");
     assert_eq!(ran(&report), [id("a/test_one.py")], "{text}");
     assert!(report.faults.is_empty(), "{text}");
     assert_eq!(report.exit, 5, "{text}");
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Bound), "{text}");
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Bound]), "{text}");
     let left = "the bound passed; tests left: py:a/test_three.py::test_three (1).";
     assert_eq!(report.stop_line.as_deref(), Some(left), "{text}");
     assert_eq!(text.matches(&wait).count(), 1, "{text}");

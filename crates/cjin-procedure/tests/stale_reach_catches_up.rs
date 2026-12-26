@@ -24,7 +24,7 @@ macro_rules! stale_reach_cases {
             assert_eq!(*repo.fresh_until.lock().unwrap(), vec![awaited[0]; $checks]);
             let reason: Option<String> = $reason;
             if let Some(reason) = reason {
-                assert_eq!(result.err(), Some(format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready")), "{}", report.text());
+                assert_eq!(stand_ins::failed(result), format!("4:Ting not ready, nothing run: {reason}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready"), "{}", report.text());
                 assert!(report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
                 assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
                 assert!(report.ran.is_empty(), "{}", report.text());

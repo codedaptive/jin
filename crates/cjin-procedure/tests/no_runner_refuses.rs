@@ -79,7 +79,7 @@ fn no_runner_refuses() {
         repo.roots.retain(|root| root != "b");
         setup(&mut repo);
         let (report, result) = repo.prove("zut", zone, false, false);
-        result.unwrap_or_else(|e| panic!("{name}: {e}"));
+        result.unwrap_or_else(|e| panic!("{name}: {e:?}"));
         let text = report.text();
         assert_eq!(report.exit, exit, "{name}: {text}");
         assert_eq!(report.refusal, None, "{name}: {text}");
@@ -103,7 +103,7 @@ fn no_runner_refuses() {
         }
         if compare_plan {
             let (plan, result) = repo.prove("zut", zone, true, false);
-            result.unwrap_or_else(|e| panic!("{name}: {e}"));
+            result.unwrap_or_else(|e| panic!("{name}: {e:?}"));
             assert!(plan.plan, "{name}");
             assert!(plan.total_unknown, "{name}");
             assert_eq!(plan.exit, 4, "{name}");
@@ -120,7 +120,7 @@ fn store_result(repo: &mut Repo, name: &str) {
     repo.base.insert("c/lib.rs".into(), "1".into());
     repo.edit("a/src.py", "2");
     let (report, result) = repo.prove("zut", None, false, false);
-    result.unwrap_or_else(|e| panic!("{name}: {e}"));
+    result.unwrap_or_else(|e| panic!("{name}: {e:?}"));
     assert_eq!(report.exit, 0, "{name}: {}", report.text());
     repo.edit("c/lib.rs", "2");
 }

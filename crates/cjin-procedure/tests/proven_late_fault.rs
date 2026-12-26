@@ -5,7 +5,7 @@ use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Runners, World};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, TestRun};
 use cjin_store::{Observations, SavedRun};
 use stand_ins::{id, Repo};
 use std::path::Path;
@@ -21,9 +21,9 @@ impl Runners for SignalOnFault<'_> {
 }
 
 impl Runner for SignalOnFault<'_> {
-    fn file_of(&self, _: &TestCase) -> Result<String, String> {
+    fn file_of(&self, _: &TestCase) -> Result<String, RunFault> {
         cjin_runner::request_stop();
-        Err("4:placement failed\ntool fault: git; slower path: retry".into())
+        Err(RunFault::Failed("4:placement failed\ntool fault: git; slower path: retry".into()))
     }
     fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         self.inner.runner("pytest").list(config, root)

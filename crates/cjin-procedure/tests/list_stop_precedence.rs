@@ -5,9 +5,9 @@ use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun};
 use cjin_store::{Observations, SavedRun};
-use cjin_ting::{NotReady, Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use stand_ins::Repo;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -31,7 +31,7 @@ impl Runner for ToldListing<'_> {
         self.stopped.store(true, Ordering::SeqCst);
         cjin_runner::request_stop();
         Err(ListingError::Pending {
-            message: cjin_runner::told_to_stop("py:b listing"), tracer_fault: false, tests: vec![], fault: None,
+            message: cjin_runner::told_to_stop("py:b listing"), tracer_fault: false, tests: vec![], stop: Some(StopKind::Ended), fault: None,
         })
     }
 
@@ -55,7 +55,7 @@ impl Ting for BoundReach<'_> {
 
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError> {
         if self.stopped.load(Ordering::SeqCst) {
-            return Err(TingError::NotReady(NotReady::StoppedAtBound));
+            return Err(stand_ins::ting_cut());
         }
         self.inner.reach(changed)
     }
@@ -114,7 +114,7 @@ fn bound_before_classification_fault() {
     repo.edit("b/src.py", "2");
     repo.bounded_listings.push("py:b".into());
     repo.file_of_error_after_listing = Some(("py:b".into(), stand_ins::id("a/test_one.py"),
-        "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()));
+        RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())));
 
     let (report, _, result) = repo.prove_carried("zut", None, false, true);
     let text = report.text();
@@ -142,7 +142,7 @@ fn partial_classification_keeps_its_root_listed_and_names_its_pick_left() {
     repo.edit("b/src.py", "2");
     repo.bounded_listings.push("py:b".into());
     repo.file_of_error_after_listing = Some(("py:b".into(), picked.clone(),
-        "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()));
+        RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())));
 
     let (report, _, result) = repo.prove_carried("zut", None, false, false);
     let text = report.text();
@@ -175,7 +175,7 @@ fn bound_cut_keeps_unclassified_uncertain_target_pick_pending() {
     repo.edit("b/src.py", "2");
     repo.bounded_listings.push("rs:b".into());
     repo.file_of_error_after_listing = Some(("rs:b".into(), picked.into(),
-        "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()));
+        RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())));
 
     let (report, _, result) = repo.prove_carried("zut", None, false, false);
     let text = report.text();
@@ -201,7 +201,7 @@ fn bound_cut_keeps_unclassified_cargo_unit_test_pending() {
     repo.edit("b/src.py", "2");
     repo.bounded_listings.push("rs:b".into());
     repo.file_of_error_after_listing = Some(("rs:b".into(), picked.into(),
-        "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()));
+        RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())));
 
     let (report, _, result) = repo.prove_carried("zut", None, false, false);
     let text = report.text();
@@ -225,9 +225,9 @@ macro_rules! classification_without_listing_cut {
             repo.edit("a/src.py", "2");
             let picked = stand_ins::id("a/test_one.py");
             let error = if $bound {
-                cjin_runner::stopped_text("a placement", Duration::ZERO, true, "")
+                RunFault::Stopped(StopKind::Bound, cjin_runner::stopped_text("a placement", Duration::ZERO, true, ""))
             } else {
-                "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()
+                RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())
             };
             repo.file_of_error_after_listing = Some(("py:a".into(), picked.clone(), error));
 
@@ -240,7 +240,7 @@ macro_rules! classification_without_listing_cut {
                 assert!(last.starts_with("the bound passed") && last.contains("tests left: ") && last.contains(&picked), "{text}");
                 assert!(!text.lines().any(|line| line.starts_with("Jin was told to stop")), "{text}");
             } else {
-                assert!(result.as_ref().err().is_some_and(|error| error.starts_with(&format!("{}:", $exit)) && error.contains("tool fault: tool-failed; slower path:")), "{result:?}: {text}");
+                assert!(matches!(&result, Err(RunFault::Failed(error)) if error.starts_with(&format!("{}:", $exit)) && error.contains("tool fault: tool-failed; slower path:")), "{result:?}: {text}");
             }
         })+
     };
@@ -267,7 +267,7 @@ macro_rules! classification_ting_wait {
                 "py:a"
             };
             let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
-            repo.file_of_error_after_listing = Some((root.into(), stand_ins::id("a/test_one.py"), format!("ting:{wait}")));
+            repo.file_of_error_after_listing = Some((root.into(), stand_ins::id("a/test_one.py"), RunFault::Stopped(StopKind::Bound, format!("ting:{wait}"))));
 
             let (report, _, result) = repo.prove_carried("zut", if $listing_cut { None } else { Some("a") }, false, false);
             let text = report.text();
@@ -293,11 +293,11 @@ fn build_failure_outranks_classification_fault_without_listing_cut() {
     repo.broken.push("py:b".into());
     let picked = stand_ins::id("a/test_one.py");
     repo.file_of_error_after_listing = Some(("py:b".into(), picked.clone(),
-        "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()));
+        RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())));
 
     let (report, _, result) = repo.prove_carried("zut", None, false, false);
     let text = report.text();
-    assert!(result.as_ref().err().is_some_and(|error| error.starts_with("1:") && error.contains("b does not compile")), "{result:?}: {text}");
+    assert!(matches!(&result, Err(RunFault::Failed(error)) if error.starts_with("1:") && error.contains("b does not compile")), "{result:?}: {text}");
     assert!(report.faults.iter().any(|fault| fault.reason == "tool-failed"), "{text}");
     assert!(report.late_faults.iter().any(|late| late.fault.reason == "tool-failed"), "{text}");
     assert!(text.contains("tool fault: tool-failed; slower path: retry placement"), "{text}");
@@ -331,7 +331,7 @@ fn pend_fault_keeps_folder_test_built_from_outside_target_pending() {
     repo.edit("b/gen/shared.rs", "2");
     repo.bounded_listings.push("rs:b/late".into());
     repo.file_of_error_after_listing = Some(("rs:b/late".into(), missing.into(),
-        "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()));
+        RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())));
 
     let (report, _, result) = repo.prove_carried("zut", None, false, false);
     let text = report.text();
@@ -367,7 +367,7 @@ fn pend_fault_in_first_selection_keeps_second_selection_pending() {
     repo.edit("b/src.py", "2");
     repo.bounded_listings.push("py:b/late".into());
     repo.file_of_error_after_listing = Some(("py:b/late".into(), missing.into(),
-        "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()));
+        RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())));
 
     let (report, _, result) = repo.prove_carried("zut", None, false, false);
     let text = report.text();
@@ -411,9 +411,9 @@ macro_rules! pend_after_listing_cut {
             if $cut == "bound" { repo.bounded_listings.push(cut_root.into()); }
             else { repo.stopping.push(cut_root.into()); }
             let error = if $pend_bound {
-                cjin_runner::stopped_text("a placement", Duration::ZERO, true, "")
+                RunFault::Stopped(StopKind::Bound, cjin_runner::stopped_text("a placement", Duration::ZERO, true, ""))
             } else {
-                "4:placement failed\ntool fault: tool-failed; slower path: retry placement".into()
+                RunFault::Failed("4:placement failed\ntool fault: tool-failed; slower path: retry placement".into())
             };
             let clock = Arc::new(AtomicU64::new(0));
             repo.file_of_error_after_listing = Some((cut_root.into(), missing.into(), error));
