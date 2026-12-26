@@ -126,17 +126,17 @@ fn prove_with(
                 let Proved { launched, stopped, listings_saved, ref faults } = *proved;
                 let copy = Proved { launched, stopped, listings_saved, faults: faults.clone() };
                 if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, (copy, None, None, true)) {
-                    prune_bound(prune(report), report, args, bound, stopped, true).ok();
+                    prune_bound(prune(report), report, args, bound, proved, true).ok();
                 }
                 return Err(error);
             }
             (Err(error), None) => {
-                if !args.plan && !report.ran.is_empty() { prune_bound(prune(report), report, args, bound, proved.stopped, true).ok(); }
+                if !args.plan && !report.ran.is_empty() { prune_bound(prune(report), report, args, bound, proved, true).ok(); }
                 return Err(error);
             }
         };
         if !super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) { return Ok(()); }
-        prune_bound(prune(report), report, args, bound, proved.stopped, false)
+        prune_bound(prune(report), report, args, bound, proved, false)
     })
 }
 
