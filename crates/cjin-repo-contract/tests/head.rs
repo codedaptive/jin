@@ -55,7 +55,7 @@ fn head_read_that_git_fails_is_an_error_naming_git() {
     let dir = tempfile::tempdir().unwrap();
     for (name, repo, folder) in [("Git plain", &Git as &dyn Repository, dir.path())] {
         let error = repo.head(folder).expect_err(name);
-        assert!(error.contains("git"), "{name}: {error}");
+        assert!(error.starts_with("git rev-parse"), "{name}: {error}");
         assert!(!cjin_runner::ended_by_stop(&error), "{name}: {error}");
     }
 }
