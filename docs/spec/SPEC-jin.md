@@ -486,8 +486,9 @@ it as one. A path that is a FIFO, a socket or a device is unreadable too, wherev
 of path it is in a way that never waits, even when the path turns into such a kind while Jin looks, and never reads
 one, since reading one can wait forever. A path that turns into such a kind, or out of it, has changed. Where Jin only
 looks whether a path is there, the path is judged by its kind alone: a regular file whose bytes Jin may not read is
-still a file there, since such a look reads no bytes; only a path in a folder Jin may not search, or a special kind,
-is unreadable to a look.
+still a file there, since such a look reads no bytes. To a look, a special kind is unreadable, and so is a path whose
+kind Jin cannot learn for any reason but the two below that make it absent: a path in a folder Jin may not search, a
+link loop, or any other error. A folder is a folder to a look and unreadable to a read, since it has no bytes.
 
 A path is absent only when the system says nothing can be there: the path is not found, or a path above it is not a
 folder. Every other error Jin meets reading a path makes it unreadable: a link loop, a name too long for the system,
@@ -2816,7 +2817,8 @@ every record of inputs that no kept result still uses.
 
 - **When.** Each call that saves to the store prunes it, within one store write's deadline (rule 10.13). What it does
   not reach in that time waits for the next call. Pruning never makes a call wait, and never changes a result it
-  keeps.
+  keeps. A prune the bound or a stop cuts is never work left and never a stop: the call ends as its finished work
+  decides, with no bound line for it (rule 10.5).
 
 - **A removed result is a missing one.** The test has no result for that code, so it runs wherever it is picked, and
   it is never counted as holding (rules 4.7 and 6.7).
