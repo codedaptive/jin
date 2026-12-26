@@ -45,6 +45,7 @@ roots = [
     "crates/cjin-zonemap",
     "crates/deny-access",
     "crates/procio",
+    "crates/read-regular",
     "crates/scratch-procs",
     "crates/store-memory",
 ]
