@@ -15,9 +15,9 @@ fn check_fresh_keeps_stale_when_the_wait_ends() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let top = dir.path();
-        let mut status: serde_json::Value = serde_json::from_str(&common::ready_status(top)).unwrap();
-        status["index"]["reindexRecommended"] = serde_json::json!(true);
-        std::fs::write(top.join("stale.json"), status.to_string()).unwrap();
+        let mut stale: serde_json::Value = serde_json::from_str(&common::ready_status(top)).unwrap();
+        stale["index"]["reindexRecommended"] = serde_json::json!(true);
+        std::fs::write(top.join("stale.json"), stale.to_string()).unwrap();
         let script = format!(r#"
 case "$1" in
   status) {status} ;;
