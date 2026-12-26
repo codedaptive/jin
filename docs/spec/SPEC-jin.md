@@ -1473,6 +1473,12 @@ A test's newest outcome may be `skipped`: Jin keeps a skip as a record (rule 4.2
 reason (rule 4.24). A failure, error or dispute stored on the same content outranks a newer skip there, since a skip
 replaces only passes (rule 4.23) and `prove` answers from that failure, error or dispute (rule 4.18). [answer]
 
+The newest outcome is taken among the test's results on that content under every key it was stored under. Each key
+is its own code, so results under different keys never form a dispute (rule 4.1): a pass under one and a failure
+under another give whichever is newer. Results of one key that disagree give `disputed`, as of that key's newest
+result, whichever record the id shown names: a dispute is no one record, and which one is named never decides the
+answer (rule 4.1). [answer]
+
 `tests-for` asks Ting nothing (rule 7.7). It starts no program but git, and asks git only what every verb asks it to
 read the folder (rule 10.13 bounds each call); it never starts the build tool. It takes a test's file from what Jin
 has stored: the file the stored test's id names, or else the file Jin placed the test in (rules 7.5 and 7.6), as its
