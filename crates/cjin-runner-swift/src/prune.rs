@@ -30,7 +30,7 @@ fn remove(dir: &Path, stale: &[(String, String)], names: &[String], top: bool, f
         let entry = entry?;
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if name == ".cjin-lock" || (top && matches!(name.as_ref(), "checkouts" | "repositories")) { continue; }
+        if top && matches!(name.as_ref(), "checkouts" | "repositories") { continue; }
         let folder = entry.file_type()?.is_dir();
         if stale.iter().any(|(target, module)| built_for(&name, target, module)) || linked(&name, folder, names) {
             let path = entry.path();
