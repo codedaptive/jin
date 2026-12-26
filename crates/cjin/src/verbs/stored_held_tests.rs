@@ -1,0 +1,35 @@
+use super::stored_held::stored_held;
+use cjin_cases::RunnerConfig;
+use cjin_store::Inventories;
+use std::collections::BTreeSet;
+use store_memory::Memory;
+
+#[test]
+fn stored_held_collects_listed_tests_placed_in_path() {
+    let mut failed = Vec::new();
+    for (label, root, listings, placements, expected) in [
+        ("root source", "tests", vec![("r:tests", "t1")], vec![("t1", Some("tests/a/b.rs"))], Ok(vec!["t1"])),
+        ("folder source", "tests", vec![("r:tests/a", "t1")], vec![("t1", Some("tests/a/b.rs"))], Ok(vec!["t1"])),
+        ("file source", "tests", vec![("r:tests/a/b.rs", "t1")], vec![("t1", Some("tests/a/b.rs"))], Ok(vec!["t1"])),
+        ("other file excluded", "tests", vec![("r:tests", "t1")], vec![("t1", Some("tests/a/other.rs"))], Ok(vec![])),
+        ("root does not hold path", "other", vec![("r:other", "t1")], vec![("t1", Some("tests/a/b.rs"))], Ok(vec![])),
+        ("nothing stored", "tests", vec![], vec![], Ok(vec![])),
+        ("placement error", "tests", vec![("r:tests", "t1")], vec![], Err("placement error")),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let db = Memory::default();
+            for (source, id) in listings {
+                db.save_inventory_needing(source, "key", &[], &[id.into()], &[], None).unwrap();
+            }
+            let runners = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec![root.into()], program: None }];
+            let place = |id: &str| {
+                if label == "placement error" { return Err("placement error".into()); }
+                Ok(placements.iter().find(|(test, _)| *test == id).and_then(|(_, path)| path.map(String::from)))
+            };
+            let expected: Result<BTreeSet<String>, String> = expected.map(|ids| ids.into_iter().map(String::from).collect()).map_err(String::from);
+            assert_eq!(stored_held(&db, &runners, &place, "tests/a/b.rs"), expected, "{label}");
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
