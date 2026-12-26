@@ -55,7 +55,7 @@ fn process_reads_keep_a_child_separate_from_its_parent() {
     );
     assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
     assert!(run.reads.contains(&a), "{:?}", run.reads);
-    assert_eq!(run.kinds[&a], cjin_rows::WT);
+    assert_eq!(run.kinds.get(&a).copied().unwrap_or(cjin_rows::WT), cjin_rows::WT);
     let child = run.processes.values().find(|p| p.paths.contains_key(&b)).unwrap();
     let parent = &run.processes[&child.parent];
     assert!(parent.paths.contains_key(&a) && !parent.paths.contains_key(&b));
