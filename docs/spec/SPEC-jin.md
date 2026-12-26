@@ -3144,7 +3144,12 @@ per call answers whether a test process may start now, as rules 7.8, 10.3 and 10
   moments on one clock (rule 15.4), and no other part decides this. The guard's no says only that the checks of rule
   7.8 have not passed, and names no end.
 - **What counts.** A yes is never given back. A run counts as started only when its test process started: a yes
-  followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). [answer]
+  followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). A
+  process that started stays started, whatever happens after: a wait on it that fails never makes it one that could
+  not start. When Jin stopped it, for its own limit, a hang, the bound or a stop, why Jin stopped it decides how it
+  ended, and the failed wait adds nothing (rules 10.3 and 10.10). When Jin did not stop it, Jin cannot read how it
+  ended, so it could not finish, never a pass: a fault met when Jin sees it, ranked as rule 9.1 says. Either way,
+  everything the run started is ended as rule 10.10 says. [answer]
 
 15.4 **The moment of the stop (runners) to the procedure.** Runners gives the moment Jin was first told to stop (rule
 10.10), on the same clock as the call's bound (rule 10.3), so the procedure can tell which came first (rule 10.5,
