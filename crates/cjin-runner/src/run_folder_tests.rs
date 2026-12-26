@@ -19,9 +19,12 @@ fn make_gives_each_run_a_distinct_locked_folder() {
 fn drop_removes_the_whole_folder() {
     let parent = tempfile::tempdir().unwrap();
     let folder = RunFolder::make(parent.path(), "run-").unwrap();
+    let path = folder.path().display().to_string();
     std::fs::write(folder.path().join("artifact"), "data").unwrap();
     drop(folder);
     assert_eq!(std::fs::read_dir(parent.path()).unwrap().count(), 0);
+    let lines: Vec<_> = crate::take_removal_lines().into_iter().filter(|line| line.contains(&path)).collect();
+    assert_eq!(lines, Vec::<String>::new());
 }
 
 #[test]
