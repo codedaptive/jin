@@ -3,8 +3,9 @@ use super::*;
 
 #[test]
 fn an_unread_record_disputes_only_its_own_code() {
+    let serials = std::cell::Cell::new(1);
     let row = |key: &str, outcome: &str, unread: Option<&str>| StoredResult {
-        id: format!("{key}-{outcome}"), key: key.into(), outcome: outcome.into(), forgotten: false, made: None,
+        serial: serials.replace(serials.get() + 1), id: format!("{key}-{outcome}"), key: key.into(), outcome: outcome.into(), forgotten: false, made: None,
         time: crate::RecordTime::At(1), unread: unread.map(String::from),
     };
     let versions = Some("unreadable versions");

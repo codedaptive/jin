@@ -3,24 +3,54 @@ use super::{forget_keys, Forgetting, State};
 use cjin_store::{Observation, RecordTime, SavedRun};
 
 #[test]
+fn only_a_readable_standing_pass_can_dispute_a_failure() {
+    for (pass, forgotten, count, flags) in [
+        ("", false, 0, [false, false]),
+        ("gone", true, 0, [true, false]),
+        ("live", false, 2, [true, true]),
+    ] {
+        let mut state = State::default();
+        let key = ("t".into(), "k".into());
+        if pass.is_empty() {
+            state.unreadable.insert(String::new(), "its id cannot be read".into());
+        }
+        for (time, id, outcome, cleared) in [(1, pass, "pass", forgotten), (2, "failure", "fail", false)] {
+            let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+            state.runs.entry(key.clone()).or_default().push((obs, cleared, String::new(), None, time));
+        }
+        assert_eq!(forget_keys(&mut state, "t", &["k".into()], &Forgetting::all()), count, "{pass}");
+        assert_eq!(state.runs[&key].iter().map(|r| r.1).collect::<Vec<_>>(), flags, "{pass}");
+    }
+}
+
+#[test]
 fn counts_only_newly_forgotten_records() {
     let runs = [SavedRun { test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
-        outcome: "pass", output: "", caller: "", group: None }];
+        outcome: "pass", reason: None, output: "", caller: "", group: None }];
     let kept = ["keep".into()];
-    for (key, policy, count, flags) in [
-        ("k", Forgetting::all(), 0, [true, false, false, false]),
-        ("missing", Forgetting::passes(), 0, [true, false, false, false]),
-        ("k", Forgetting::passes(), 2, [true, true, false, true]),
-        ("k", Forgetting::replacing(&runs, "t", "k", &kept), 2, [true, false, true, true]),
+    let replacing = Forgetting::replacing(&runs, "t", "k", &kept);
+    for (key, policy, lost, count, flags) in [
+        ("k", Forgetting::all(), true, 0, [true, false, false, false]),
+        ("missing", Forgetting::every(), true, 0, [true, false, false, false]),
+        ("k", Forgetting::every(), true, 3, [true, true, true, true]),
+        ("k", replacing, true, 2, [true, false, true, true]),
+        ("k", Forgetting::all(), false, 0, [true, false, false, false]),
+        ("k", Forgetting::every(), false, 3, [true, true, true, true]),
+        ("k", replacing, false, 2, [true, false, true, true]),
     ] {
         let mut state = State::default();
         state.index.insert(("t".into(), "k".into()), (1, 1));
-        state.lost.insert(("t".into(), "k".into()));
+        if lost {
+            state.lost.insert(("t".into(), "k".into()));
+        } else {
+            state.unreadable.insert("new".into(), "bad reason".into());
+        }
         let records = state.runs.entry(("t".into(), "k".into())).or_default();
         for (id, outcome, forgotten) in [
-            ("gone", "pass", true), ("keep", "pass", false), ("failed", "fail", false), ("new", "pass", false),
+            ("gone", "pass", true), ("keep", "pass", false), ("failed", "skipped", false), ("new", "pass", false),
         ] {
-            records.push((Observation { time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None }, forgotten, String::new(), None, 1));
+            let obs = Observation { time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+            records.push((obs, forgotten, String::new(), None, 1));
         }
         assert_eq!(forget_keys(&mut state, "t", &[key.into()], &policy), count, "{key} {policy:?}");
         let records = &state.runs[&("t".into(), "k".into())];

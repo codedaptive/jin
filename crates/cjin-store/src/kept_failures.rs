@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 pub(crate) fn kept_failures<E>(
     results: &[StoredResult],
     disputes: &BTreeSet<&String>,
-    output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
+    output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<BTreeSet<*const StoredResult>, E> {
     let mut rows = Vec::new();
     for r in results {

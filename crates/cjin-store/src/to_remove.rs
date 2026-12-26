@@ -16,8 +16,8 @@ pub fn to_remove<E>(
     held: &BTreeSet<String>,
     live: &BTreeSet<String>,
     open: &BTreeSet<String>,
-    output: impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
-) -> Result<(BTreeSet<String>, BTreeSet<String>, BTreeSet<String>), E> {
+    output: impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
+) -> Result<(BTreeSet<i64>, BTreeSet<String>, BTreeSet<i64>), E> {
     let groups = grouped(results, current);
     let unknown: Vec<_> = results.iter().filter(|r| flag_unknown(r)).collect();
     let times = code_times(codes, &groups, &unknown);
@@ -57,7 +57,7 @@ pub fn to_remove<E>(
     let emptied = crate::emptied::emptied(&kept, &failing, |r| {
         if unreadable.contains(&r.key) { RecordTime::Unreadable } else { r.time }
     });
-    Ok((gone.into_iter().map(|r| r.id.clone()).collect(), unused, emptied))
+    Ok((gone.into_iter().map(|r| r.serial).collect(), unused, emptied))
 }
 
 fn grouped<'a>(
@@ -96,7 +96,7 @@ fn still_failing<'a, E>(
     classified: &Classified<'a>,
     disputes: &BTreeSet<&String>,
     removed: &BTreeSet<*const StoredResult>,
-    output: &impl Fn(&str) -> Result<Result<Option<String>, String>, E>,
+    output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<BTreeSet<&'a String>, E> {
     let mut failing = BTreeSet::new();
     for (&key, (status, rows)) in classified {

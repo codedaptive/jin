@@ -2,11 +2,11 @@ use super::observed::observed_in;
 use super::predicates::eq;
 use super::{set_cache::SetCache, Database};
 use ccsrv_db::Db;
-use cjin_store::Observed;
+use cjin_store::Recorded;
 use std::collections::HashMap;
 
 impl Database {
-    pub(super) fn observations_where(&self, test: &str) -> Result<HashMap<(String, String), Observed>, String> {
+    pub(super) fn observations_where(&self, test: &str) -> Result<HashMap<(String, String), Vec<Recorded>>, String> {
         self.read("observations_of", |store| {
             let which = eq("observations", "test", test);
             let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;

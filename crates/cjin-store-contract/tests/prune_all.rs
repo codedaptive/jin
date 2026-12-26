@@ -81,10 +81,11 @@ fn prune_all_keeps_the_newest_failure() {
 }
 
 #[test]
-fn prune_all_removes_the_forgotten_newest_failure() {
+fn prune_all_removes_a_replaced_failure() {
     both(|store| {
         store.save_run(&run("key", "fail", &[])).unwrap();
-        store.forget_test("a", &["key".into()], None).unwrap();
+        store.save_runs_replacing(&[run("key", "pass", &[])], "cargo", "crates/a", &[],
+            &[("a".into(), vec!["key".into()])], &[]).unwrap();
         assert_eq!(store.prune_all(&prune()).unwrap().results, 1);
     });
 }

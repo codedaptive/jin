@@ -1,9 +1,9 @@
 mod all;
+mod every;
 mod forgets;
 #[cfg(test)]
 mod forgetting_tests;
 mod leaves_unread;
-mod passes;
 mod replacing;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

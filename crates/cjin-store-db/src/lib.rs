@@ -29,6 +29,7 @@ mod unfaulted;
 mod continuing_proof;
 mod decode_states;
 mod digest_env;
+mod env_digest_pending;
 mod later_steps;
 mod later_time;
 mod not_config_digest;
@@ -92,6 +93,7 @@ mod latest_keys_in;
 mod latest_state_row;
 mod links;
 mod next_position;
+mod next_serial;
 mod record;
 mod receipts;
 mod observation_of;
@@ -100,12 +102,12 @@ mod observations_where;
 mod observed;
 mod forget_keys;
 mod save_runs_forgetting;
-mod output_of;
 mod paths;
 mod predicates;
 mod publish;
 mod registrations;
 mod remove_deferred;
+mod remove_results;
 mod remove_standing_on;
 mod schema;
 mod set_cache;
@@ -135,25 +137,14 @@ mod store_path;
 mod new_store_path;
 mod repo_folder_name;
 #[cfg(test)] mod repo_folder_name_tests;
-use decode_rows::decode_rows;
-use encode_rows::encode_rows;
-use open_error::open_error;
-pub use open_store::open_store;
-pub use store_path::store_path;
+mod line;
+use {ccsrv_db::{Db, DbError}, cjin_store::Deadline, decode_rows::decode_rows, encode_rows::encode_rows, open_error::open_error};
+pub use {open_store::open_store, store_path::store_path};
 pub use repo_folder_name::repo_folder_name;
 
 pub struct Database(
-    Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>, std::sync::Mutex<cjin_store::CallState>,
-    Option<String>, std::sync::Mutex<Vec<unmet::Unmet>>,
+    Db, Option<String>, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>,
+    std::sync::Mutex<cjin_store::CallState>, std::sync::Mutex<Vec<unmet::Unmet>>,
 );
-const VERSION: i32 = 19;
-const BUILD: i32 = 19;
-const ROOTS: i32 = 17;
-const FIRST_COMMIT: i32 = 16;
-const CALL_HOLDS: i32 = 15;
-const BUILD_WRITES: i32 = 14;
-const BUILD_TIME: i32 = 13;
-const ENV_DIGEST: i32 = 11;
-const CONFIG_DIGEST: &str = "=config_digest";
-use ccsrv_db::{Db, DbError};
-use cjin_store::Deadline;
+mod schema_versions;
+use schema_versions::{BUILD, BUILD_TIME, BUILD_WRITES, CALL_HOLDS, CONFIG_DIGEST, ENV_DIGEST, FIRST_COMMIT, REASON, ROOTS, SERIAL, VERSION};

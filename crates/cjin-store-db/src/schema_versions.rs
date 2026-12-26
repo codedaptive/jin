@@ -1,0 +1,11 @@
+pub(crate) const VERSION: i32 = 21;
+pub(crate) const SERIAL: i32 = 21;
+pub(crate) const REASON: i32 = 20;
+pub(crate) const BUILD: i32 = 19;
+pub(crate) const ROOTS: i32 = 17;
+pub(crate) const FIRST_COMMIT: i32 = 16;
+pub(crate) const CALL_HOLDS: i32 = 15;
+pub(crate) const BUILD_WRITES: i32 = 14;
+pub(crate) const BUILD_TIME: i32 = 13;
+pub(crate) const ENV_DIGEST: i32 = 11;
+pub(crate) const CONFIG_DIGEST: &str = "=config_digest";

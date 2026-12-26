@@ -1,9 +1,8 @@
-use super::time_of::time_of;
+use super::{output_text::output_text, reason_of::reason_of, sets::Sets, time_of::time_of};
 use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Null, Text}};
 use cjin_store::{read_record, Observation};
-use super::sets::Sets;
 
-pub(crate) fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<Observation, String> {
+pub(crate) fn decode(row: &StorageRow, sets: Option<&Sets>, output: Option<&StorageRow>) -> Result<Observation, String> {
     let forgotten = match row.get("forgotten") {
         Some(Int(n)) => Some(*n),
         _ => None,
@@ -12,7 +11,10 @@ pub(crate) fn decode(row: &StorageRow, sets: Option<&Sets>) -> Result<Observatio
         Some(Text(value)) => Some(value.as_str()),
         _ => None,
     };
-    read_record(forgotten, text("id"), time_of(row), text("outcome"), || build_of(row, sets))
+    read_record(
+        forgotten, text("id"), time_of(row), text("outcome"),
+        || build_of(row, sets), || reason_of(row), || output_text(output).map(|_| ()),
+    )
 }
 
 fn build_of(row: &StorageRow, sets: Option<&Sets>) -> Result<Option<String>, String> {

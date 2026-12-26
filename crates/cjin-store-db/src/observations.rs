@@ -1,18 +1,18 @@
+use super::forget_keys::mark_rows;
 use super::observation_of::observation_of;
-use super::observed::{cleared, observed_in};
-use super::output_of::output_of;
+use super::observed::{cleared, observed_in, output_rows, output_text};
 use super::predicates::eq;
 use super::upsert_findings::upsert_findings;
 use super::Database;
 use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
-use ccsrv_db::{text_of, Db};
+use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::*;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 const PREFIXES_AT_ONCE: usize = 100;
 
 impl Observations for Database {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Recorded>>, String> {
         self.check("observations_of", std::time::Instant::now())?;
         let mut out = HashMap::new();
         for test in tests {
@@ -33,9 +33,10 @@ impl Observations for Database {
                     Column::new("observations", "outcome"), TypedValue::Text("pass".into()),
                 ));
                 let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
+                let outputs = output_rows(store, &rows)?;
                 for row in &rows {
                     if classify_outcome(text_of(row, "outcome"), || {
-                        output_of(store, &text_of(row, "id")).map(|r| r.unwrap_or_default())
+                        Ok::<_, DbError>(output_text(outputs.get(&int_of(row, "serial"))).ok())
                     })? != StoredOutcome::Skip {
                         found.insert(text_of(row, "test"));
                     } else {
@@ -43,8 +44,8 @@ impl Observations for Database {
                     }
                 }
                 let rows = store.query("observations", Some(&among(batch)), &[], None, None).map_err(Db::kit)?;
-                for ((test, _), result) in observed_in(store, &rows, &HashMap::new())? {
-                    if matches!(result, Observed::Missing(_)) {
+                for ((test, _), records) in observed_in(store, &rows, &HashMap::new())? {
+                    if records.iter().any(|record| matches!(record, Recorded::Damaged(_))) {
                         found.insert(test);
                     }
                 }
@@ -72,10 +73,9 @@ impl Observations for Database {
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.read("output_for", |store| {
             let rows = store.query("observations", Some(&eq("observations", "id", id)), &[], None, None).map_err(Db::kit)?;
-            if rows.first().is_some_and(cleared) {
-                return Ok(Ok(None));
-            }
-            output_of(store, id)
+            let Some(row) = rows.first().filter(|row| !cleared(row)) else { return Ok(Ok(None)) };
+            let outputs = output_rows(store, std::slice::from_ref(row))?;
+            Ok(output_text(outputs.get(&int_of(row, "serial"))).map(|text| Some(text.into())))
         }).map_err(|e| self.failure("output_for", e))?
     }
 
@@ -120,14 +120,15 @@ impl Observations for Database {
         }).map_err(|e| self.failure("forget_test", e))
     }
 
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.write("forget_passes", |store| {
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
+        self.write("clear_tests", |store| {
             let mut count = 0;
-            for (test, keys) in tests {
-                count += self.forget_keys(store, test, keys, &Forgetting::passes())?;
+            for test in tests {
+                let rows = store.query("observations", Some(&eq("observations", "test", test)), &[], None, None).map_err(Db::kit)?;
+                count += mark_rows(store, &rows, &Forgetting::every())?;
             }
             Ok(count)
-        }).map_err(|e| self.failure("forget_passes", e))
+        }).map_err(|e| self.failure("clear_tests", e))
     }
 }
 

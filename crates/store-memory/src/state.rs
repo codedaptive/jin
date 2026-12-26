@@ -20,6 +20,7 @@ pub(super) struct State {
     pub(super) receipt_envs: HashMap<String, CallerEnv>,
     pub(super) receipt_configs: HashMap<String, String>,
     pub(super) runs: BTreeMap<Key, Vec<Run>>,
+    pub(super) unreadable: BTreeMap<String, String>,
     pub(super) versions: HashMap<(String, String, Vec<Key>), i64>,
     pub(super) folders: HashMap<PathBuf, Settled>,
     pub(super) commits: HashMap<String, Settled>,

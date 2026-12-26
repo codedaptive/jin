@@ -17,15 +17,15 @@ fn a_code_ranks_by_what_forget_did_not_clear() {
         ("only an unknown flag", vec![], Some(5), None),
     ] {
         let codes = [("a".to_string(), At(9))];
-        let results: Vec<_> = rows.into_iter().map(|(time, forgotten, older)| (StoredResult {
-            id: "r".into(), key: "a".into(), outcome: "pass".into(), forgotten, made: None, time: At(time), unread: None,
+        let results: Vec<_> = rows.into_iter().zip(1..).map(|((time, forgotten, older), serial)| (StoredResult {
+            serial, id: "r".into(), key: "a".into(), outcome: "pass".into(), forgotten, made: None, time: At(time), unread: None,
         }, older)).collect();
         let mut groups = BTreeMap::new();
         if !results.is_empty() {
             groups.insert(&codes[0].0, results.iter().map(|(r, older)| (r, *older)).collect());
         }
         let unknown: Vec<_> = unknown.into_iter().map(|time| StoredResult {
-            id: "u".into(), key: "a".into(), outcome: "pass".into(), forgotten: false, made: None, time: At(time),
+            serial: 100, id: "u".into(), key: "a".into(), outcome: "pass".into(), forgotten: false, made: None, time: At(time),
             unread: Some("unreadable forgotten flag".into()),
         }).collect();
         assert_eq!(code_times(&codes, &groups, &unknown.iter().collect::<Vec<_>>()).get(&codes[0].0).copied(), expected, "{case}");

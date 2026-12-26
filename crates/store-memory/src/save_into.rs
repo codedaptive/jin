@@ -22,7 +22,10 @@ pub(super) fn save_into(
             state.groups.insert(group, members.to_vec());
         }
         let id = time.to_string();
-        let obs = Observation { time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into(), cjin: build.clone() };
+        let obs = Observation {
+            time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into(),
+            cjin: build.clone(), reason: cjin_store::saved_reason(run).cloned(),
+        };
         state.runs.entry(key).or_default().push((obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);
     }

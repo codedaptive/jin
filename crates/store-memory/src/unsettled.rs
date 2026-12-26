@@ -10,6 +10,10 @@ pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> 
             continue;
         }
         for (obs, _, output, ..) in records.iter().filter(|run| !run.1) {
+            if state.unreadable.contains_key(&obs.id) {
+                found.insert(test.clone());
+                break;
+            }
             let Ok(stored) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
             if obs.outcome != "pass" && stored != StoredOutcome::Skip {
                 found.insert(test.clone());
@@ -26,3 +30,7 @@ pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> 
     }));
     found
 }
+
+#[cfg(test)]
+#[path = "unsettled_tests.rs"]
+mod tests;

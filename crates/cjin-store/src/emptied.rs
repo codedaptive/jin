@@ -5,7 +5,7 @@ pub(crate) fn emptied(
     kept: &[&StoredResult],
     failing: &BTreeSet<&String>,
     time_of: impl Fn(&StoredResult) -> RecordTime,
-) -> BTreeSet<String> {
+) -> BTreeSet<i64> {
     let newest_of = |outcome: &str| {
         kept.iter().filter(|r| r.outcome == outcome && !r.forgotten).map(|r| time_of(r)).max()
     };
@@ -16,7 +16,7 @@ pub(crate) fn emptied(
             SKIPPED => Some(time_of(r)) != newest_skip,
             _ => false,
         })
-        .map(|r| r.id.clone()).collect()
+        .map(|r| r.serial).collect()
 }
 
 #[cfg(test)]

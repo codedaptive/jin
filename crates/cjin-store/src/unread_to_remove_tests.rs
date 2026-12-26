@@ -4,8 +4,9 @@ use crate::RecordTime::{self, At, Unreadable};
 
 #[test]
 fn an_unread_record_stays_only_while_it_hides_a_kept_result() {
+    let serials = std::cell::Cell::new(1);
     let row = |id: &str, key: &str, forgotten, time: RecordTime, unread: bool| StoredResult {
-        id: id.into(), key: key.into(), outcome: "pass".into(), forgotten, made: None, time,
+        serial: serials.replace(serials.get() + 1), id: id.into(), key: key.into(), outcome: "pass".into(), forgotten, made: None, time,
         unread: unread.then(|| "its outcome cannot be read".into()),
     };
     for (case, rows, expected) in [

@@ -24,7 +24,7 @@ fn execute_only_latches_block_faults() {
             Err("store unusable for this call: save_runs: refused: disputed"),
             Some(fault)),
         ("save_receipt", None, Err("refused: disputed"), Err("refused: disputed"), None),
-        ("forget_passes", None, Ok(7), Ok(7), None),
+        ("clear_tests", None, Ok(7), Ok(7), None),
     ] {
         let store = Memory::default();
         let mut ran = false;

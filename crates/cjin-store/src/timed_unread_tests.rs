@@ -6,6 +6,7 @@ use crate::{StoredObservation, StoredOutcome, Unusable};
 fn stored(id: &str, time: i64) -> StoredObservation {
     StoredObservation {
         id: id.into(), test: "t".into(), key: "k".into(), time: At(time), outcome: StoredOutcome::Damaged("bad".into()),
+        reason: None,
     }
 }
 

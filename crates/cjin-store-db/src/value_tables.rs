@@ -1,8 +1,8 @@
 use ccsrv_db::persistence_kit::{ColumnDeclaration as C, TableDeclaration};
 
-const WITH_INPUT_BLOCKS: [i32; 9] = [2, 3, 4, 5, 6, 7, 8, 9, 10];
-const WITH_INPUT_ROWS: [i32; 6] = [5, 6, 7, 8, 9, 10];
-const WITH_CALLER_ENV: [i32; 1] = [10];
+const INPUT_BLOCKS: i32 = 2;
+const INPUT_ROWS: i32 = 5;
+const CALLER_ENV: i32 = 10;
 
 pub(super) fn value_tables(version: i32) -> Vec<(TableDeclaration, &'static str)> {
     let t = |name: &str, columns: Vec<C>, key: &[&str]| {
@@ -17,14 +17,14 @@ pub(super) fn value_tables(version: i32) -> Vec<(TableDeclaration, &'static str)
         (t("groups", text(&["name", "hash", "kind", "member", "member_hash"]), &["name", "hash", "kind", "member"]), "member_hash"),
         (t("crate_builds", text(&["unit", "artifact", "reads"]), &["unit", "artifact"]), "reads"),
     ];
-    if WITH_INPUT_BLOCKS.contains(&version) {
+    if version >= INPUT_BLOCKS {
         tables.push((t("input_blocks", vec![C::int("id"), C::text("data")], &["id"]), "data"));
     }
-    if WITH_INPUT_ROWS.contains(&version) {
+    if version >= INPUT_ROWS {
         let columns = vec![C::int("position"), C::text("kind"), C::text("name"), C::text("hash")];
         tables.push((t("input_rows", columns, &["position"]), "hash"));
     }
-    if WITH_CALLER_ENV.contains(&version) {
+    if version >= CALLER_ENV {
         tables.push((t("receipt_caller_env", text(&["receipt", "name", "value"]), &["receipt", "name"]), "value"));
     }
     tables

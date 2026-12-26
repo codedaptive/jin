@@ -27,9 +27,9 @@ fn unreadable_holds_do_not_prevent_readable_holds_from_settling() {
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     let name: String = sql.query_row("SELECT name FROM holds WHERE holder='call' AND what='written'", [], |row| row.get(0)).unwrap();
     for statement in [
-        "INSERT INTO holds (holder,name,what,id) VALUES ('call',?1,'result',X'ff')",
-        "INSERT INTO holds (holder,name,what,id) VALUES ('call',?1,'listing','not json')",
-        "INSERT INTO holds (holder,name,what,id) VALUES ('call',?1,X'ff','unused')",
+        "INSERT INTO holds (holder,name,what,id,serial) VALUES ('call',?1,'result',X'ff',(SELECT max(serial)+1 FROM holds))",
+        "INSERT INTO holds (holder,name,what,id,serial) VALUES ('call',?1,'listing','not json',(SELECT max(serial)+1 FROM holds))",
+        "INSERT INTO holds (holder,name,what,id,serial) VALUES ('call',?1,X'ff','unused',(SELECT max(serial)+1 FROM holds))",
     ] {
         assert_eq!(sql.execute(statement, [&name]).unwrap(), 1);
     }
@@ -139,7 +139,7 @@ fn call_record_opens_only_for_a_changed_row_or_a_hold() {
                 let database = open_store(dir.path(), "proof", "proof", Write).unwrap();
                 let store: &dyn Store = if backend == "memory" { &memory } else { &database };
                 let id = if matches!(case, "hold answer" | "forget") {
-                    store.save_run(&run("k", "pass", &[])).unwrap()
+                    store.save_run(&run("k", if case == "forget" { "error" } else { "pass" }, &[])).unwrap()
                 } else {
                     String::new()
                 };

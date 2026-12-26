@@ -10,7 +10,7 @@ fn only_an_unreadable_forgotten_flag_is_unknown() {
         (None, true, false),
     ] {
         let result = StoredResult {
-            id: "r".into(), key: "a".into(), outcome: "pass".into(), forgotten, made: None,
+            serial: 1, id: "r".into(), key: "a".into(), outcome: "pass".into(), forgotten, made: None,
             time: crate::RecordTime::At(1), unread: unread.map(String::from),
         };
         assert_eq!(flag_unknown(&result), expected, "{unread:?} {forgotten}");

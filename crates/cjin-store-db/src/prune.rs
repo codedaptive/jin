@@ -1,16 +1,18 @@
 use super::held_results::held_results;
-use super::inputs::{among, among_ints, CHUNK};
+use super::inputs::{among_ints, CHUNK};
 use super::live_held::live_held;
 use super::live_holders::LiveHolders;
-use super::observed::{newest_time, sets_of, stored_result};
-use super::output_of::output_of;
+use super::observed::{newest_time, output_rows, output_text, sets_of, stored_result};
 use super::predicates::{all_eq, eq, values};
+use super::remove_results::remove_results;
 use super::sweep_sets::sweep_sets;
 use super::unmet::Unmet;
-use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
+use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, StorageRow, TypedValue};
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::StoredResult;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+type Observed = (Vec<StoredResult>, BTreeSet<i64>, HashMap<i64, StorageRow>);
 
 pub(super) fn prune(
     store: &dyn RowStore, test: &str, current: &BTreeMap<(String, String), i64>,
@@ -20,13 +22,14 @@ pub(super) fn prune(
     let which = eq("registrations", "test", test);
     let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
         .iter().map(|row| (text_of(row, "key"), newest_time(row))).collect();
-    let results = observations(store, test)?;
+    let (results, text_ids, outputs) = observations(store, test)?;
     let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
     let live = live_held(store, "result", &ids, holders, unread)?;
     let open = live_held(store, "result", &ids, &holders.calls_only(), unread)?;
     let held = held_results(store, test)?;
     let (mut removed, mut unused, emptied) = cjin_store::to_remove(
-        &codes, &results, current, &held, &live, &open, |id| output_of(store, id),
+        &codes, &results, current, &held, &live, &open,
+        |serial| Ok::<_, DbError>(output_text(outputs.get(&serial)).map(|text| Some(text.into()))),
     )?;
     let deferred = unused.len() > limit;
     if deferred {
@@ -37,22 +40,14 @@ pub(super) fn prune(
         unused.retain(|key| !later.contains(key));
         for result in &results {
             if !result.forgotten && later.contains(&result.key) {
-                removed.remove(&result.id);
+                removed.remove(&result.serial);
             }
         }
     }
-    let ids: Vec<_> = removed.iter().map(String::as_str).collect();
-    for chunk in ids.chunks(CHUNK) {
-        for (table, count) in [("observations", &mut tally.results), ("outputs", &mut tally.outputs)] {
-            let deleted = store.delete(table, &among(table, "id", chunk)).map_err(Db::kit)?;
-            *count += u64::try_from(deleted).map_err(|e| DbError::Backend(e.to_string()))?;
-        }
-        let which = StoragePredicate::And(vec![eq("holds", "what", "result"), among("holds", "id", chunk)]);
-        store.delete("holds", &which).map_err(Db::kit)?;
-    }
-    for chunk in emptied.iter().map(String::as_str).collect::<Vec<_>>().chunks(CHUNK) {
+    remove_results(store, &results, &text_ids, &removed, tally)?;
+    for chunk in emptied.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
         let which = StoragePredicate::And(vec![
-            among("outputs", "id", chunk),
+            among_ints("outputs", "serial", chunk),
             StoragePredicate::Neq(Column::new("outputs", "text"), TypedValue::Text(String::new())),
         ]);
         let cleared = store.update("outputs", values(&[("text", "")], &[]), &which).map_err(Db::kit)?;
@@ -66,7 +61,7 @@ pub(super) fn prune(
     Ok(deferred)
 }
 
-fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, DbError> {
+fn observations(store: &dyn RowStore, test: &str) -> Result<Observed, DbError> {
     let which = eq("observations", "test", test);
     let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
     let ids: BTreeSet<_> = rows.iter().map(|row| int_of(row, "versions")).filter(|&id| id != 0).collect();
@@ -81,10 +76,14 @@ fn observations(store: &dyn RowStore, test: &str) -> Result<Vec<StoredResult>, D
         }
     }
     let sets = sets_of(store, &rows)?;
-    Ok(rows.iter().map(|row| {
-        let id = int_of(row, "versions");
-        stored_result(row, Some(&sets), made.get(&id).map(|key| (key.clone(), id)))
-    }).collect())
+    let outputs = output_rows(store, &rows)?;
+    let text_ids = rows.iter().filter(|row| matches!(row.get("id"), Some(TypedValue::Text(_))))
+        .map(|row| int_of(row, "serial")).collect();
+    let results = rows.iter().map(|row| {
+        let versions = int_of(row, "versions");
+        stored_result(row, Some(&sets), outputs.get(&int_of(row, "serial")), made.get(&versions).map(|key| (key.clone(), versions)))
+    }).collect();
+    Ok((results, text_ids, outputs))
 }
 
 fn remove_code(store: &dyn RowStore, test: &str, key: &str, digests: &mut BTreeSet<String>) -> Result<(), DbError> {

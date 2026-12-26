@@ -7,14 +7,14 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
-pub(super) const VERSION: i64 = 19;
+pub(super) const VERSION: i64 = 21;
 
 #[allow(dead_code)]
-pub(super) fn read(observed: &Observed) -> &[Observation] {
-    match observed {
-        Observed::Read(rows) => rows,
-        Observed::Missing(pairs) => panic!("missing observations: {pairs:?}"),
-    }
+pub(super) fn read(observed: &[Recorded]) -> Vec<&Observation> {
+    observed.iter().map(|record| match record {
+        Recorded::Read(row) => row,
+        Recorded::Damaged(row) => panic!("missing observation: {row:?}"),
+    }).collect()
 }
 #[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
@@ -90,17 +90,58 @@ pub(super) fn damaged(case: &str, mode: OpenMode, seed: impl Fn(&dyn Store), dam
         drop(store);
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         for item in damage {
-            let (statement, test, key) = match item {
-                Damage::SetGone { test, key } => ("DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key=?2)", test, key),
-                Damage::RowGone { test, key } => ("DELETE FROM input_rows WHERE position IN (SELECT position FROM input_members WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key=?2))", test, key),
-            };
-            assert!(sql.execute(statement, params![test, key]).unwrap() > 0, "{case}: database {item:?}");
+            let changed = match item {
+                Damage::SetGone { test, key } => sql.execute("DELETE FROM input_sets WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key=?2)", params![test, key]),
+                Damage::RowGone { test, key } => sql.execute("DELETE FROM input_rows WHERE position IN (SELECT position FROM input_members WHERE digest = (SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key=?2))", params![test, key]),
+                Damage::Unreadable { id, .. } => sql.execute("UPDATE observations SET reason=X'00' WHERE id=?1", [id]),
+                Damage::IdUnreadable { id } => sql.execute("UPDATE observations SET id=CAST(id AS BLOB) WHERE id=?1", [id]),
+            }.unwrap();
+            assert!(changed > 0, "{case}: database {item:?}");
         }
         drop(sql);
         check(&open_store(dir.path(), "proof", "proof", mode).unwrap());
     }));
     assert!(memory.is_ok() && database.is_ok(), "{case}: memory {}, database {}", if memory.is_ok() { "pass" } else { "FAIL" }, if database.is_ok() { "pass" } else { "FAIL" });
 }
+#[allow(dead_code)]
+pub(super) fn both_with_damage(check: impl Fn(&dyn Store, &dyn Fn(&str), &dyn Fn())) {
+    let memory = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let memory = Memory::default();
+        check(&memory, &|id| {
+            assert!(memory.lose(Damage::Unreadable { id: id.into(), reason: "its reason is not text".into() }).unwrap());
+        }, &|| memory.pass_time(std::time::Duration::from_secs(1)));
+    }));
+    let database = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let dir = tempfile::tempdir().unwrap();
+        let database = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+        check(&database, &|id| {
+            assert_eq!(sql.execute("UPDATE observations SET reason=X'00' WHERE id=?1", [id]).unwrap(), 1);
+        }, &|| {
+            sql.execute("UPDATE observations SET time=time-1000", []).unwrap();
+            sql.execute("UPDATE registrations SET time=time-1000", []).unwrap();
+        });
+    }));
+    assert!(memory.is_ok() && database.is_ok(), "memory {}, database {}", if memory.is_ok() { "pass" } else { "FAIL" }, if database.is_ok() { "pass" } else { "FAIL" });
+}
+
+#[allow(dead_code)]
+pub(super) fn both_with_id_damage(check: impl Fn(&dyn Store, &dyn Fn(&str), &dyn Fn(), Option<&Connection>)) {
+    let memory = Memory::default();
+    check(&memory, &|id| {
+        assert!(memory.lose(Damage::IdUnreadable { id: id.into() }).unwrap());
+    }, &|| memory.pass_time(std::time::Duration::from_secs(1)), None);
+    let dir = tempfile::tempdir().unwrap();
+    let database = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    check(&database, &|id| {
+        assert_eq!(sql.execute("UPDATE observations SET id=CAST(id AS BLOB) WHERE id=?1", [id]).unwrap(), 1);
+    }, &|| {
+        sql.execute("UPDATE observations SET time=time-1000", []).unwrap();
+        sql.execute("UPDATE registrations SET time=time-1000", []).unwrap();
+    }, Some(&sql));
+}
+
 #[allow(dead_code)]
 pub(super) fn both_built(build: Option<&str>, check: impl Fn(&dyn Store)) {
     check(&Memory::default().with_build(build.map(str::to_string)));
@@ -113,5 +154,5 @@ pub(super) fn prune() -> Prune {
 }
 #[allow(dead_code)]
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
-    SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, output: "log", caller: "test", group: None }
+    SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, reason: None, output: "log", caller: "test", group: None }
 }

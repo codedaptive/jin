@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
-use cjin_store::{clearing, Newest, Observations, Observed, RegistrationIndex, UNREADABLE_INPUTS, UNREADABLE_KEY};
+use cjin_store::{clearing, Newest, Observations, Recorded, RegistrationIndex, UNREADABLE_INPUTS, UNREADABLE_KEY};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 mod support;
@@ -64,8 +64,11 @@ fn a_key_made_missing_by_a_newer_keyless_record_is_cleared() {
         assert_eq!(flag, expected, "{id}");
     }
     let after = db.observations_of(&tests).unwrap();
-    let Observed::Missing(history) = &after[&("a".into(), String::new())] else { panic!("keyless") };
-    assert_eq!(history.unread, [(second, UNREADABLE_KEY.into())]);
+    let unread: Vec<_> = after[&("a".into(), String::new())].iter().filter_map(|record| match record {
+        Recorded::Damaged(damaged) => Some((damaged.id.clone(), damaged.reason.clone())),
+        Recorded::Read(_) => None,
+    }).collect();
+    assert_eq!(unread, [(second, UNREADABLE_KEY.into())]);
 }
 
 #[test]
@@ -88,8 +91,11 @@ fn keyless_records_are_named_even_below_every_cutoff() {
     assert_eq!(sql.execute("UPDATE observations SET time=50 WHERE id=?1", [&intact]).unwrap(), 1);
     let seen = db.observations_of(&["a".into()]).unwrap();
     assert_eq!(read(&seen[&("a".into(), "intact".into())])[0].id, intact);
-    let Observed::Missing(history) = &seen[&("a".into(), "k".into())] else { panic!("k") };
-    assert_eq!(history.unread, [
+    let unread: Vec<_> = seen[&("a".into(), "k".into())].iter().filter_map(|record| match record {
+        Recorded::Damaged(damaged) => Some((damaged.id.clone(), damaged.reason.clone())),
+        Recorded::Read(_) => None,
+    }).collect();
+    assert_eq!(unread, [
         (own, "unknown outcome".into()), (middle, "unreadable key".into()), (newest, "unreadable key".into()),
     ]);
     assert!(!seen.contains_key(&("a".into(), String::new())));
@@ -109,10 +115,8 @@ fn clearing_leaves_records_with_missing_inputs() {
         assert!(lost);
         let seen = store.observations_of(&tests).unwrap();
         let key = ("a".into(), "k".into());
-        let Observed::Missing(history) = &seen[&key] else { panic!("k") };
-        assert!(history.readable.is_empty());
-        assert_eq!(history.unread.len(), 1);
-        assert_eq!(history.unread[0].1, UNREADABLE_INPUTS);
+        let [Recorded::Damaged(record)] = &seen[&key][..] else { panic!("k") };
+        assert_eq!(record.reason, UNREADABLE_INPUTS);
         assert!(clearing(&seen[&key], lost, |id| store.output_for(id)).unwrap().is_empty());
         assert_eq!(store.forget_test("a", &["k".into(), "k2".into()], None).unwrap(), 1);
         assert_eq!(store.observations_of(&tests).unwrap()[&key], seen[&key]);
@@ -134,13 +138,11 @@ fn a_key_cut_off_by_a_newer_keys_unreadable_inputs_is_cleared() {
         let seen = store.observations_of(&tests).unwrap();
         let key = ("a".into(), "k".into());
         let rows = clearing(&seen[&key], false, |id| store.output_for(id)).unwrap();
-        assert_eq!(rows, [&read(&seen[&key])[0]]);
+        assert_eq!(rows, [read(&seen[&key])[0]]);
         assert_eq!(store.forget_test("a", &["k".into(), "k2".into()], None).unwrap(), 1);
         let after = store.observations_of(&tests).unwrap();
         assert!(!after.contains_key(&key));
-        let Observed::Missing(history) = &after[&("a".into(), "k2".into())] else { panic!("k2") };
-        assert!(history.readable.is_empty());
-        assert_eq!(history.unread.len(), 1);
-        assert_eq!(history.unread[0].1, UNREADABLE_INPUTS);
+        let [Recorded::Damaged(record)] = &after[&("a".into(), "k2".into())][..] else { panic!("k2") };
+        assert_eq!(record.reason, UNREADABLE_INPUTS);
     });
 }

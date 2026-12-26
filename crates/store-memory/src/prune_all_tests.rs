@@ -13,7 +13,7 @@ fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hol
     state.receipt_configs.insert("proof".into(), "digest".into());
     let key = ("test".into(), "code".into());
     state.index.insert(key.clone(), (1, 1));
-    let result = Observation { time: RecordTime::At(1), id: "run".into(), outcome: "pass".into(), cjin: None };
+    let result = Observation { time: RecordTime::At(1), id: "run".into(), outcome: "pass".into(), cjin: None, reason: None };
     state.runs.insert(key.clone(), vec![(result, true, String::new(), None, 1)]);
     let held = Held { receipts: vec!["proof".into()], results: vec!["run".into()], listings: vec![] };
     state.call_holds.insert(1, ("1970-01-01T00:00:00Z".into(), held.clone()));
@@ -32,12 +32,59 @@ fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hol
 }
 
 #[test]
+fn prune_keeps_only_the_damage_that_hides_a_kept_result() {
+    let mut state = State::default();
+    for (time, code, id) in [
+        (1, "old", "unused"), (2, "middle", "superseded"), (3, "middle", "readable"),
+        (4, "middle", "hides"), (5, "latest", "new"),
+    ] {
+        let key = ("test".into(), code.into());
+        state.index.insert(key.clone(), (1, time));
+        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
+        state.runs.entry(key).or_default().push((obs, false, String::new(), None, time));
+    }
+    for id in ["unused", "superseded", "hides"] {
+        state.unreadable.insert(id.into(), "bad reason".into());
+    }
+    let live = Live { folders: vec![], commits: vec![] };
+    let request = Prune { live: Some(live.clone()), versions: vec![] };
+    assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None).results, 2);
+    assert!(!state.runs.contains_key(&("test".into(), "old".into())));
+    let middle = &state.runs[&("test".into(), "middle".into())];
+    assert_eq!(middle.iter().map(|r| r.0.id.as_str()).collect::<Vec<_>>(), ["readable", "hides"]);
+    assert_eq!(state.unreadable, [("hides".into(), "bad reason".into())].into());
+}
+
+#[test]
+fn shared_unreadable_id_keeps_its_reason_until_the_last_serial_goes() {
+    let mut state = State::default();
+    let key = ("b".into(), "k".into());
+    let live = Live { folders: vec![], commits: vec![] };
+    let request = Prune { live: Some(live.clone()), versions: vec![] };
+    state.unreadable.insert(String::new(), "its id cannot be read".into());
+    for (test, time, id) in [("a", 1, ""), ("b", 2, ""), ("b", 3, "ok"), ("b", 4, ""), ("b", 5, "new")] {
+        let row = (test.into(), "k".into());
+        state.index.insert(row.clone(), (1, time));
+        let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
+        state.runs.entry(row).or_default().push((obs, false, String::new(), None, time));
+        if time == 4 {
+            assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None).results, 2);
+            assert_eq!(state.runs[&key].iter().map(|r| r.4).collect::<Vec<_>>(), [3, 4]);
+            assert_eq!(state.unreadable[""], "its id cannot be read");
+        }
+    }
+    assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None).results, 1);
+    assert_eq!(state.runs[&key].iter().map(|r| r.4).collect::<Vec<_>>(), [3, 5]);
+    assert!(state.unreadable.is_empty());
+}
+
+#[test]
 fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
     let mut state = State::default();
     for (time, code) in [(1, "old"), (2, "middle"), (3, "latest")] {
         let key = ("test".into(), code.into());
         state.index.insert(key.clone(), (1, time));
-        let result = Observation { time: RecordTime::At(time), id: code.into(), outcome: "pass".into(), cjin: None };
+        let result = Observation { time: RecordTime::At(time), id: code.into(), outcome: "pass".into(), cjin: None, reason: None };
         state.runs.insert(key, vec![(result, false, String::new(), None, time)]);
         for node in ["child", "root"] {
             let receipt = Receipt::new(node.into(), "zut".into(), code.into(), Default::default(), Default::default(),

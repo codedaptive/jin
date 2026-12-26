@@ -86,7 +86,7 @@ fn hotfix_stop_prune_after_stop_preserves_budget_latch_and_prunes() {
     let start = Instant::now();
     budgeted(hour, |store, deadline| {
         let id = store.save_run(&run("k1", "pass", &[])).unwrap();
-        store.forget_test("a", &["k1".into()], None).unwrap();
+        assert_eq!(store.clear_tests(&["a".into()]).unwrap(), 1);
         for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
             store.save_run(&run(key, "pass", &[])).unwrap();
         }
@@ -116,7 +116,7 @@ fn hotfix_stop_prune_after_stop_does_not_change_a_faulted_database() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let id = db.save_run(&run("k1", "pass", &[])).unwrap();
-    db.forget_test("a", &["k1".into()], None).unwrap();
+    assert_eq!(db.clear_tests(&["a".into()]).unwrap(), 1);
     for key in ["k2", "k3", "k4", "k5", "k6", "k7"] {
         db.save_run(&run(key, "pass", &[])).unwrap();
     }

@@ -1,5 +1,6 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredResult {
+    pub serial: i64,
     pub id: String,
     pub key: String,
     pub outcome: String,

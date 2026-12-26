@@ -215,7 +215,8 @@ fn unsettled_among_names_each_test_of_the_prefixes_holding_a_result_not_forgotte
             run("k", "pass", &[]), SavedRun { test: "b", ..run("k", "fail", &[]) }, SavedRun { test: "c", ..run("k", "error", &[]) },
             SavedRun { test: "d", ..run("k", "fail", &[]) },
         ]).unwrap();
-        db.forget_test("d", &["k".to_string()], None).unwrap();
+        db.save_runs_replacing(&[SavedRun { test: "d", ..run("k", "pass", &[]) }], "cargo", "crates/a", &[],
+            &[("d".into(), vec!["k".into()])], &[]).unwrap();
         let names: Vec<String> = db.unsettled_among(&["".to_string()]).unwrap().into_iter().collect();
         assert_eq!(names, ["b", "c"]);
         let names: Vec<String> = db.unsettled_among(&["b".to_string(), "d".to_string()]).unwrap().into_iter().collect();

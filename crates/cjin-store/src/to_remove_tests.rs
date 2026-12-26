@@ -79,28 +79,31 @@ fn removes_only_expired_results_and_unused_codes() {
         (vec!["x"], ("kept dispute, open forgotten", normal, vec![pass, fail, forgotten, other_forgotten], vec!["f"], vec![], vec!["y"], vec!["b", "c", "d"], vec![])),
     ]) {
         let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].map(String::from).into_iter().zip(times.map(RecordTime::At)).collect();
-        let results: Vec<_> = rows.into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome, forgotten, made), time)| StoredResult {
-            id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
+        let results: Vec<_> = rows.into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key, outcome, forgotten, made), time))| StoredResult {
+            serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
             made: made.map(|((runner, root), first)| ((runner.into(), root.into()), first)), time, unread: None,
         }).collect();
-        let answer = to_remove(&codes, &results, &current, &set(held), &set(live), &set(open), |id| {
+        let answer = to_remove(&codes, &results, &current, &set(held), &set(live), &set(open), |serial| {
+            let id = results.iter().find(|row| row.serial == serial).unwrap().id.as_str();
             Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
                 Err("unreadable".to_string())
             } else {
                 Ok((id == "s").then(|| "the test was skipped when run".into()))
             })
         });
-        assert_eq!(answer.unwrap(), (set(ids), set(keys), set(emptied)), "{case}");
+        let serials: BTreeSet<i64> = ids.into_iter().map(|id| results.iter().find(|row| row.id == id).unwrap().serial).collect();
+        let emptied_serials: BTreeSet<i64> = emptied.into_iter().map(|id| results.iter().find(|row| row.id == id).unwrap().serial).collect();
+        assert_eq!(answer.unwrap(), (serials, set(keys), emptied_serials), "{case}");
     }
 }
 
 #[test]
 fn ranking_and_unreadable_retention() {
     let row = |id: &str, key: &str, outcome: &str, forgotten, time, unread: Option<&str>| StoredResult {
-        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten, made: None,
+        serial: 0, id: id.into(), key: key.into(), outcome: outcome.into(), forgotten, made: None,
         time: RecordTime::At(time), unread: unread.map(String::from),
     };
-    for (case, codes, rows, live, target, removed) in [
+    for (case, codes, mut rows, live, target, removed) in [
         ("newest error without registration", vec![("a", 1), ("b", 2), ("c", 3)],
             vec![row("a", "a", "pass", false, 1, None), row("b", "b", "pass", false, 2, None),
                  row("c", "c", "pass", false, 3, None), row("orphan", "orphan", "error", false, 4, None)], vec![], "orphan", false),
@@ -170,6 +173,10 @@ fn ranking_and_unreadable_retention() {
             vec![row("", "a", "fail", false, 1, Some("unreadable id")), row("b", "b", "pass", false, 2, None),
                  row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
                  row("", "x", "error", false, 5, Some("unreadable id"))], vec![], "", true),
+        ("same unreadable id removes only the older serial", vec![("a", 1), ("b", 2), ("c", 3)],
+            vec![row("", "a", "fail", false, 1, Some("unreadable id")), row("b", "b", "pass", false, 2, None),
+                 row("c", "c", "pass", false, 3, None),
+                 row("", "x", "error", false, 5, Some("unreadable id"))], vec![], "", true),
         ("unknown flag does not displace older failure", vec![("a", 1), ("b", 2), ("c", 3), ("d", 4)],
             vec![row("a", "a", "fail", false, 5, None), row("b", "b", "pass", false, 2, None),
                  row("c", "c", "pass", false, 3, None), row("d", "d", "pass", false, 4, None),
@@ -183,13 +190,16 @@ fn ranking_and_unreadable_retention() {
                  row("c", "c", "pass", false, 3, None),
                  row("unread", "a", "error", false, 5, Some(crate::UNREADABLE_FORGOTTEN))], vec![], "a", true),
     ] {
+        for (index, row) in rows.iter_mut().enumerate() { row.serial = i64::try_from(index + 1).unwrap(); }
+        let target_serial = rows.iter().find(|row| row.id == target).unwrap().serial;
         let codes = codes.into_iter().map(|(key, time)| (key.into(), RecordTime::At(time))).collect::<Vec<_>>();
         let live = live.into_iter().map(String::from).collect();
         let current = BTreeMap::from([(("cargo".into(), "root".into()), 2)]);
         let answer = to_remove(&codes, &rows, &current, &BTreeSet::new(), &live, &BTreeSet::new(), |_| {
             Ok::<_, std::convert::Infallible>(Ok(None))
         }).unwrap();
-        assert_eq!(answer.0.contains(target), removed, "{case}");
+        assert_eq!(answer.0.contains(&target_serial), removed, "{case}");
+        if case == "same unreadable id removes only the older serial" { assert_eq!(answer.0, BTreeSet::from([1])); }
     }
 }
 
@@ -199,14 +209,14 @@ fn a_pass_disputed_by_an_unread_error_keeps_its_output() {
     let results: Vec<_> = [
         ("a", "a", "pass", None), ("b", "b", "pass", None), ("c", "c", "pass", None), ("d", "d", "pass", None),
         ("unread", "a", "error", Some("unreadable versions")),
-    ].into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome, unread), time)| StoredResult {
-        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
+    ].into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key, outcome, unread), time))| StoredResult {
+        serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
         unread: unread.map(String::from),
     }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
-    assert_eq!(answer, (BTreeSet::from(["b".into()]), BTreeSet::from(["b".into()]), BTreeSet::from(["c".into()])));
+    assert_eq!(answer, (BTreeSet::from([2]), BTreeSet::from(["b".into()]), BTreeSet::from([3])));
 }
 
 #[test]
@@ -214,13 +224,13 @@ fn skip_only_codes_keep_the_two_newest() {
     let codes: Vec<_> = ["a", "b", "c"].map(String::from)
         .into_iter().zip((1..=3).map(RecordTime::At)).collect();
     let results: Vec<_> = [("s1", "a"), ("s2", "b"), ("s3", "c")]
-        .into_iter().zip((1..).map(RecordTime::At)).map(|((id, key), time)| StoredResult {
-            id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time, unread: None,
+        .into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key), time))| StoredResult {
+            serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time, unread: None,
         }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
-    assert_eq!(answer, (BTreeSet::from(["s1".into()]), BTreeSet::from(["a".into()]), BTreeSet::from(["s2".into()])));
+    assert_eq!(answer, (BTreeSet::from([1]), BTreeSet::from(["a".into()]), BTreeSet::from([2])));
 }
 
 #[test]
@@ -230,11 +240,11 @@ fn skip_retention_keeps_two_results_and_discards_the_oldest_skip() {
     let results: Vec<_> = [
         ("s0", "a", "skipped"), ("r1", "b", "pass"), ("r2", "c", "pass"),
         ("r3", "d", "pass"), ("s1", "e", "skipped"),
-    ].into_iter().zip((1..).map(RecordTime::At)).map(|((id, key, outcome), time)| StoredResult {
-        id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time, unread: None,
+    ].into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key, outcome), time))| StoredResult {
+        serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time, unread: None,
     }).collect();
     let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
-    assert_eq!(answer, (BTreeSet::from(["s0".into(), "r1".into()]), BTreeSet::from(["a".into(), "b".into()]), BTreeSet::from(["r2".into()])));
+    assert_eq!(answer, (BTreeSet::from([1, 2]), BTreeSet::from(["a".into(), "b".into()]), BTreeSet::from([3])));
 }

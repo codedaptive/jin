@@ -54,8 +54,8 @@ fn an_undecodable_row_makes_only_its_own_key_missing() {
         };
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(observations.len(), 3, "{case}");
-        assert_eq!(observations[&("a".into(), "k3".into())],
-            Observed::Missing(MissingHistory { unread: vec![(k3_id, reason.into())], readable: vec![] }), "{case}");
+        let [Recorded::Damaged(record)] = &observations[&("a".into(), "k3".into())][..] else { panic!("{case}") };
+        assert_eq!((record.id.clone(), record.reason.clone()), (k3_id, reason.into()), "{case}");
         let k1 = read(&observations[&("a".into(), "k1".into())]);
         assert_eq!(k1.iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [first.as_str(), second.as_str()], "{case}");
         assert_eq!(k1.iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), ["pass", "fail"], "{case}");
@@ -87,24 +87,33 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
         let bad = db.save_run(&run("k3", "pass", &[])).unwrap();
         assert_eq!(sql.execute("UPDATE observations SET time=COALESCE(?1, X'00ff'), key=X'00ff' WHERE id=?2", rusqlite::params![bad_time, bad]).unwrap(), 1, "{case}");
         let observations = db.observations_of(&["a".into()]).unwrap();
-        let missing = |readable| Observed::Missing(MissingHistory {
-            unread: vec![(bad.clone(), "unreadable key".into())], readable,
-        });
-        let pass = |id, time| Observation { id, time: RecordTime::At(time), outcome: "pass".into(), cjin: None };
+        let split = |records: &[Recorded]| {
+            let mut unread = Vec::new();
+            let mut readable = Vec::new();
+            for record in records {
+                match record {
+                    Recorded::Read(row) => readable.push(row.clone()),
+                    Recorded::Damaged(damaged) => unread.push((damaged.id.clone(), damaged.reason.clone())),
+                }
+            }
+            (unread, readable)
+        };
+        let missing = |readable: Vec<Observation>| (vec![(bad.clone(), "unreadable key".to_string())], readable);
+        let pass = |id, time| Observation { id, time: RecordTime::At(time), outcome: "pass".into(), cjin: None, reason: None };
         if let Some((k1, k2)) = keyed {
             assert!(!observations.contains_key(&("a".into(), "".into())), "{case}");
             assert_eq!(observations.len(), 2, "{case}");
-            assert_eq!(observations[&("a".into(), "k1".into())], missing(vec![pass(k1, 10)]), "{case}");
+            assert_eq!(split(&observations[&("a".into(), "k1".into())]), missing(vec![pass(k1, 10)]), "{case}");
             let newer = &observations[&("a".into(), "k2".into())];
             if k2_missing {
-                assert_eq!(newer, &missing(vec![pass(k2, 30)]), "{case}");
+                assert_eq!(split(newer), missing(vec![pass(k2, 30)]), "{case}");
             } else {
                 assert_eq!(read(newer).iter().map(|o| o.id.as_str()).collect::<Vec<_>>(), [k2.as_str()], "{case}");
             }
         } else {
             assert!(!db.registrations_of(&["a".into()]).unwrap().unread.contains_key("a"));
             assert_eq!(observations.len(), 1, "{case}");
-            assert_eq!(observations[&("a".into(), "".into())], missing(vec![]), "{case}");
+            assert_eq!(split(&observations[&("a".into(), "".into())]), missing(vec![]), "{case}");
         }
     }
 }
@@ -225,7 +234,7 @@ fn observation_by_id() {
             let time = actual.as_ref().ok().and_then(|observation| observation.as_ref()).map_or(RecordTime::At(0), |observation| observation.time);
             if outcome.is_some() && matches!(&actual, Ok(Some(_))) { times.push((time, actual.clone())); }
             let expected = Ok(expected.map(|outcome| StoredObservation {
-                id, test: "a".into(), key: key.into(), time, outcome,
+                id, test: "a".into(), key: key.into(), time, outcome, reason: None,
             }));
             if actual != expected { mismatches.borrow_mut().push((name, actual)); }
         }

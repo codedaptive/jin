@@ -14,7 +14,7 @@ fn ranks_indexed_key_by_standing_runs() {
         let mut state = State::default();
         state.index.insert(id.clone(), (42, 3));
         for &(time, forgotten) in &runs {
-            let obs = Observation { time: At(time), id: time.to_string(), outcome: "pass".into(), cjin: None };
+            let obs = Observation { time: At(time), id: time.to_string(), outcome: "pass".into(), cjin: None, reason: None };
             state.runs.entry(id.clone()).or_default().push((obs, forgotten, String::new(), None, time));
         }
         assert_eq!(key_time(&state, &id), expected, "{runs:?}");

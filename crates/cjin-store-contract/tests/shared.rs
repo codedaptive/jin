@@ -7,7 +7,7 @@ use cjin_rows::{Row, WT};
 use cjin_store::*;
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both, read, run};
+use support::{both, run};
 
 #[test]
 fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
@@ -149,15 +149,13 @@ fn damaged_output_is_missing_without_marking_the_store() {
         sql.execute("UPDATE observations SET time=1 WHERE id=?1", [&older_id]).unwrap();
         sql.execute("UPDATE observations SET time=2 WHERE id=?1", [&damaged_id]).unwrap();
         assert_eq!(sql.execute(damage, [&damaged_id]).unwrap(), 1, "{damage}");
-        let result = db.output_for(&damaged_id);
-        assert!(result.is_err(), "{damage}: {result:?}");
-        assert!(Unusable::of(&result.unwrap_err()).is_none(), "{damage}");
+        let error = db.output_for(&damaged_id).unwrap_err();
+        assert_eq!(error, reason, "{damage}");
+        assert!(Unusable::of(&error).is_none(), "{damage}");
         let observations = db.observations_of(&["a".into()]).unwrap();
-        assert_eq!(
-            counted(read(&observations[&("a".into(), "k".into())]).iter(), |id| db.output_for(id)),
-            Ok(Counted::Missing(vec![(damaged_id, reason.into())])),
-            "{damage}",
-        );
+        let records = &observations[&("a".into(), "k".into())];
+        assert!(matches!(records.as_slice(), [Recorded::Read(older), Recorded::Damaged(damaged)]
+            if older.id == older_id && damaged.id == damaged_id && damaged.reason == reason), "{damage}: {records:?}");
         assert_eq!(db.output_for(&unrelated_id), Ok(Some("unrelated failure".into())), "{damage}");
         assert_eq!(db.output_for("unknown"), Ok(None), "{damage}");
     }
@@ -168,9 +166,12 @@ fn counted_orders_damaged_output_by_record_time() {
     both(|db| {
         let ids = db.save_runs(&[run("k", "fail", &[]), run("k", "fail", &[])]).unwrap();
         let observations = db.observations_of(&["a".into()]).unwrap();
-        let rows = read(&observations[&("a".into(), "k".into())]);
-        let mut kept = rows.iter().find(|row| row.id == ids[0]).unwrap().clone();
-        let mut damaged = rows.iter().find(|row| row.id == ids[1]).unwrap().clone();
+        let record = |id: &str| observations[&("a".into(), "k".into())].iter().find_map(|record| match record {
+            Recorded::Read(row) if row.id == id => Some(row.clone()),
+            _ => None,
+        }).unwrap();
+        let mut kept = record(&ids[0]);
+        let mut damaged = record(&ids[1]);
         kept.time = RecordTime::At(14);
         damaged.time = RecordTime::At(14);
         let mut newer = kept.clone();
@@ -253,8 +254,8 @@ fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
     let sql = Connection::open(&path).unwrap();
     for (id, key, time) in [("o1", "old1", 1), ("o2", "old2", 2)] {
         sql.execute("INSERT INTO registrations VALUES ('a', ?1, 42, 'p', ?2)", (key, time)).unwrap();
-        sql.execute("INSERT INTO observations (id, test, key, outcome, forgotten, time, caller, versions) VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0)", (id, key, time)).unwrap();
-        sql.execute("INSERT INTO outputs VALUES (?1, 'old output')", [id]).unwrap();
+        sql.execute("INSERT INTO observations (id, test, key, outcome, forgotten, time, caller, versions, serial) VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0, ?3+5)", (id, key, time)).unwrap();
+        sql.execute("INSERT INTO outputs (id, text, serial) VALUES (?1, 'old output', ?2+5)", (id, time)).unwrap();
     }
     for sequence in 1..=6 {
         let id = format!("r{sequence}");
