@@ -25,7 +25,7 @@ fn a_stop_told_during_a_single_case_ends_it() {
         state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    let command = Command { program: "python".into(), tool_run: true, cases: 1, args: vec![], cwd: top.into(),
+    let command = Command { program: "python".into(), tool_run: true, cases: 1, file: case.file(), args: vec![], cwd: top.into(),
         ids: vec![case.id.clone()],
         env: vec![], rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         untracked: vec![], rewrites: None };
