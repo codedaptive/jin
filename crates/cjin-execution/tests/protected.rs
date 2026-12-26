@@ -20,7 +20,8 @@ fn run(trace: Traced, protected: &dyn Fn(&str), faulted: &dyn Fn(&str)) -> Resul
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let command = Command {
-        program: "python".into(), tool_run: true, cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+        program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()],
+        args: vec![], cwd: top.into(), env: vec![], rows: vec![],
         graph: None, quiet: None, grace: std::time::Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };

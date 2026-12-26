@@ -11,7 +11,8 @@ fn named(image: &Path) -> bool {
     let name = name.strip_suffix(".exe").unwrap_or(&name);
     NAMES.contains(&name) || name.strip_prefix("python").is_some_and(|version| {
         version.is_empty()
-            || version.starts_with(|c: char| c.is_ascii_digit()) && version.chars().all(|c| c.is_ascii_digit() || c == '.')
+            || version.starts_with(|c: char| c.is_ascii_digit())
+                && version.trim_end_matches(['d', 'm', 't']).chars().all(|c| c.is_ascii_digit() || c == '.')
     })
 }
 
