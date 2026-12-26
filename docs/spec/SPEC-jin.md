@@ -868,13 +868,12 @@ It is never the tool fault `internal`. A proof never waits on Ting past these bo
   are left out as rule 4.9 says.
 - **A placement question cut short** (where a test is declared, rule 7.5) is the one later answer whose cut never
   makes Ting not ready. Its answer is judged name by name: each name is placed, or cut short and unplaced. Jin asks
-  it again split as above, once, in Jin's Ting adapter. A question Ting cannot ask of one folder, such as a single
-  name asked with `ccting query`, is not asked again: when it is cut short, its name is cut short. A single name asked
-  with `ccting grep`, which takes a folder, is split as above. So is a name in a batch the 60 seconds never
-  reached. A name whose answer is still cut short is never placed from
-  what came back: its tests are tests Jin cannot place, and run as rule 7.5 says. A placement left undone only widens
-  what a change reruns, while a cut-short answer to a question that picks tests could narrow it; only the second
-  makes Ting not ready.
+  every placement question with `ccting grep`, which takes a folder, so a cut answer is asked again split as above,
+  once, in Jin's Ting adapter, a single name as any other. A name in a batch the 60 seconds never reached is cut
+  short: it is not asked again. A name whose answer is still cut short is never placed from what came back: its
+  tests are tests Jin cannot place, and run as rule 7.5 says. A placement left undone only widens what a change
+  reruns, while a cut-short answer to a question that picks tests could narrow it; only the second makes Ting not
+  ready.
 - **Any other note from Ting** is printed as Ting gave it, and the run goes on. A test Ting marks uncertain runs
   unless rule 6.6 spares it.
 - **Other verbs.** `proven`, `tests-for`, `new-test`, `forget` and `show` ask Ting nothing. `init` is not a proof: it
@@ -1338,7 +1337,12 @@ A runner root the folder leaves out (rule 4.9) is named once, `<runner>:<root> w
 out; run init in a checkout that holds it to list it`. It is kept in what `init` writes, since its roots come from
 git's index, and it is never `listing-incomplete`; `init` exits 0. Every tracked `Cargo.toml` or `Package.swift` the
 folder leaves out is named once, `<path> is left out by this folder, so init cannot tell whether a zone belongs to
-it; run init in a checkout that holds it`, from git's list of left-out files. There is one line per kind. [answer]
+it; run init in a checkout that holds it`, from git's list of left-out files. Every other tracked file under a root
+`init` lists that the folder leaves out, whose comment form Jin knows (rule 3.1), is named too, from the same list:
+`left out by this folder, so init cannot tell whether they hold tests: <path>, ...; run init in a checkout that
+holds them`, a folder whose tracked files are all left out (rule 4.9) named as the folder. Only a listing tells a
+file's tests, and the folder does not hold these, so such a file is in no list `init` prints, `--undeclared`
+included; it is never `listing-incomplete`, and `init` exits 0. There is one line per kind. [answer]
 
 9.14 The level `init` proposes for a test file comes from what the test was measured to use. One source file of its
 own zone gives the lowest level; several source files of its own zone, the zone level; another zone, a level above
@@ -1547,6 +1551,11 @@ reuse, so the store does not grow while it lasts; this is never a fault of the p
 tool fault `store-not-ready` (exit 4), and so is a prune that cannot learn the live folders and branches from git:
 without them it cannot tell what rule 12.5 keeps, so it removes nothing. Two calls at once do not damage each other (rule 12.1). [Bob]
 
+With `--json` it prints one JSON object on one line, with these keys in this order: `version` (1); `results`,
+`receipts` and `outputs`, how many of each it removed; `bytes_before` and `bytes_after`, the store's size in bytes;
+`vacuumed`, whether it compacted the file; `vacuum_error`, the reason compaction was refused or failed, else `null`;
+`set_aside`, as rule 12.3 gives it; and `findings`, in the order the text gives them. [answer]
+
 ## 10. Bounds and jobs
 
 10.1 Jin has no batch caps: no limit on the number of tests in a run, no fitting to an estimated time, no built-in
@@ -1624,7 +1633,9 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 
 - **The bound's rule only.** A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call with a
   root fault that saved nothing names both: `no-progress` among the fault lines, and the root fault, met first, as
-  the last line (exit 4).
+  the last line (exit 4). A fault met at the moment the bound passed or after it, such as a wait that fails once the
+  bound has passed, does not decide how the call ends (rule 9.1): it is named among the fault lines, and `no-progress`
+  is the last line (exit 4).
 - **A bound and a signal in one call.** Whichever came first decides how the call ends. A signal at the same moment
   as the bound counts as after it, so the bound came first: the bound alone would have ended that call, and exit 5
   would promise a repeat that the same bound defeats (rule 10.3). A signal strictly before the bound
