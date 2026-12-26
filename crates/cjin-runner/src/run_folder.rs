@@ -1,4 +1,4 @@
-use crate::HeldLock;
+use crate::SiblingLock;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct RunFolder {
     path: PathBuf,
-    lock: Option<HeldLock>,
+    _lock: SiblingLock,
 }
 
 impl RunFolder {
@@ -24,22 +24,15 @@ impl RunFolder {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
             let path = parent.join(&name);
+            let lock = match SiblingLock::take(&path) {
+                Err(e) if matches!(e.kind(), io::ErrorKind::AlreadyExists | io::ErrorKind::WouldBlock) => continue,
+                result => result?,
+            };
             match fs::create_dir(&path) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
                 result => result?,
             }
-            let lock_path = path.join(".cjin-lock");
-            let file = fs::File::create_new(&lock_path).inspect_err(|_| {
-                procio::note_removal(&path, fs::remove_dir(&path));
-            })?;
-            match HeldLock::try_hold(file) {
-                Ok(lock) if lock_path.try_exists()? => return Ok(Self { path, lock: Some(lock) }),
-                Ok(_) | Err(fs::TryLockError::WouldBlock) => continue,
-                Err(fs::TryLockError::Error(e)) => {
-                    procio::note_removal(&path, procio::remove_folder(parent, &name));
-                    return Err(e);
-                }
-            }
+            return Ok(Self { path, _lock: lock });
         }
     }
 
@@ -61,7 +54,6 @@ fn run_name(value: u64) -> String {
 
 impl Drop for RunFolder {
     fn drop(&mut self) {
-        drop(self.lock.take());
         if let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name().and_then(|n| n.to_str())) {
             procio::note_removal(&self.path, procio::remove_folder(parent, name));
         }

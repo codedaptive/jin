@@ -1,7 +1,9 @@
 mod held_lock;
 pub use held_lock::HeldLock;
-mod hold_copy;
-pub use hold_copy::hold_copy;
+mod sibling_lock;
+mod sibling_lock_existing;
+mod sibling_lock_take;
+pub use sibling_lock::SiblingLock;
 mod run_folder;
 pub use run_folder::RunFolder;
 mod cache_name;
