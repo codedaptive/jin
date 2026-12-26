@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, String> {
-    let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
+    let canonical = cjin_runner::canonical(top).unwrap_or_else(|_| top.to_path_buf());
     let relative = |folder: &Path| -> Option<String> {
         let rest = folder.strip_prefix(&canonical).or_else(|_| folder.strip_prefix(top)).ok()?;
         Some(rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
