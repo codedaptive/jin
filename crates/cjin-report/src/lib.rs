@@ -100,6 +100,10 @@ mod told_ending_tests;
 mod told_stop_line;
 #[cfg(test)]
 mod told_stop_line_tests;
+mod is_told_line;
+#[cfg(test)]
+mod is_told_line_tests;
+pub use is_told_line::is_told_line;
 pub use ending_starts::ENDING_STARTS;
 pub use kept_clause::kept_clause;
 pub use kept_line::kept_line;
