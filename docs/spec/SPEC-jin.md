@@ -3177,8 +3177,8 @@ where a signal at the same moment as the bound counts as after it):
 - **After a stop.** Once the stop is recorded, it gives a moment whenever runners says Jin has been told to stop, so
   the two answers agree from then on. Only while the stop is being recorded may one answer come before the other.
 - **The first one.** A later signal never moves it.
-- **When a fault was met.** The procedure gives the launcher the call's clock, and runners stamps each fault it hands
-  back with the moment it met it on that clock, so rule 15.1's met time is when the runner met it, however late the
+- **When a fault was met.** Runners stamps each fault it hands back with the moment it met it, on the same clock as
+  the call's bound and the moment of the stop, so rule 15.1's met time is when the runner met it, however late the
   procedure reads it. The moment is taken before runners waits on anything more: a process, the store, a lock or
   another root. A fault that ends the runner's call may be stamped as the call hands it back, since nothing is waited
   on in between. A fault the call carries while it goes on working, such as one root's fault while the call lists or
