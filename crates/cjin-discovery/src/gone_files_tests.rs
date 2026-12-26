@@ -1,6 +1,6 @@
 // codechi:test zut
 use crate::gone_files::gone_files;
-use cjin_rows::{Row, ABSENT, WT};
+use cjin_rows::{Row, ABSENT, STAT, UNREADABLE, WT};
 use cjin_store::{Inventories, Observations, SavedRun};
 use store_memory::Memory;
 
@@ -17,11 +17,13 @@ fn gone_files_rows() {
     let cases = [
         ("absent", ABSENT, vec![("r:t".to_string(),
             "r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.".to_string())]),
-        ("present", "new", vec![]),
+        ("unreadable", UNREADABLE, vec![]),
+        ("file", "f", vec![]),
+        ("directory", "d", vec![]),
     ];
     let mut failures = Vec::new();
     for (name, hash, expected) in cases {
-        let actual = gone_files(&|_| hash.into(), &db, &stored);
+        let actual = gone_files(&|row| if row.kind == STAT { hash.into() } else { "blob".into() }, &db, &stored);
         if actual != expected {
             failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }
