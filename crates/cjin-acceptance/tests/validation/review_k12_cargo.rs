@@ -57,7 +57,7 @@ fn item_3_a_reported_failure_is_kept_when_the_program_it_started_cannot_be_built
     repo.package("tools/helper", "");
     raw(&repo, "tools/helper/src/main.rs", "fn main() {\n    println!(\"helper\");\n}\n");
     raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    1\n}\n");
-    let helper = repo.target.join("debug/helper");
+    let helper = repo.target.join(format!("debug/helper{}", std::env::consts::EXE_SUFFIX));
     repo.write("crates/a/tests/starts.rs", &format!(
         "#[test]\nfn starts_the_helper_and_fails() {{\n    std::process::Command::new({helper:?}).output().unwrap();\n    \
          assert_eq!(a::one(), 2, \"the failure\");\n}}\n"

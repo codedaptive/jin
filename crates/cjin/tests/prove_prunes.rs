@@ -51,7 +51,8 @@ esac
     }
     let test = "py:z/test_pass.py::test_pass";
     let repo = cjin_repo_git::open_repo(top).unwrap();
-    let store = cjin_store_db::open_store(state.path(), &repo.id, &repo.id, OpenMode::Write).unwrap();
+    let name = cjin_store_db::repo_folder_name(&repo.id, cfg!(windows));
+    let store = cjin_store_db::open_store(state.path(), name, &repo.id, OpenMode::Write).unwrap();
     let mut ids = Vec::new();
     for key in ["k1", "k2", "k3"] {
         let rows = [cjin_rows::Row::new(cjin_rows::WT, "z/test_pass.py", key)];
@@ -67,7 +68,7 @@ esac
         .args(["prove", "--level", "zut"]).args(args).arg("--json").output().unwrap();
     let plan = prove(&["--plan"]);
     assert_eq!(plan.status.code(), Some(0), "{plan:?}");
-    let store = cjin_store_db::open_store(state.path(), &repo.id, &repo.id, OpenMode::ReadOnly).unwrap();
+    let store = cjin_store_db::open_store(state.path(), name, &repo.id, OpenMode::ReadOnly).unwrap();
     for (key, id) in ["k1", "k2", "k3"].iter().zip(&ids) {
         assert!(store.observation_of(id).unwrap().is_some(), "plan pruned {key}");
     }
@@ -77,7 +78,7 @@ esac
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!((out.status.code(), report["ran"].as_i64()), (Some(0), Some(1)), "{report}\nstderr: {}", String::from_utf8_lossy(&out.stderr));
 
-    let store = cjin_store_db::open_store(state.path(), &repo.id, &repo.id, OpenMode::Write).unwrap();
+    let store = cjin_store_db::open_store(state.path(), name, &repo.id, OpenMode::Write).unwrap();
     let observations = store.observations_of(&[test.to_string()]).unwrap();
     let fresh: Vec<_> = observations.values().flat_map(|observed| match observed {
         cjin_store::Observed::Read(rows) => rows,

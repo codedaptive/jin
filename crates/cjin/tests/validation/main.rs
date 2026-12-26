@@ -104,11 +104,11 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let (_, full) = prove(top, &ting, &["--full", "--because", "stored durations", "--jobs", "2"]);
     write(top, "z/test_a.py", &slow(120));
     write(top, "z/test_b.py", &slow(120));
-    let synced = ting.ting().arg("sync").arg(top).output().unwrap();
+    let synced = ting.call("sync", top);
     let (out, bounded) = prove(top, &ting, &["--within", "20s"]);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");

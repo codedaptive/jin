@@ -21,7 +21,7 @@ fn git(top: &Path, args: &[&str]) -> String {
 
 fn shares_at_the_resolved_base(kind: &str) {
     let dir = tempfile::tempdir().unwrap();
-    let top = dir.path().canonicalize().unwrap();
+    let top = dir.path().to_path_buf();
     let first = top.join("first");
     let second = top.join("second");
     fs::create_dir(&first).unwrap();

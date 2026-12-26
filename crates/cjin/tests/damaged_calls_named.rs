@@ -42,7 +42,8 @@ case "$1" in
   *) exit 2 ;;
 esac
 "##, "");
-        let db = cjin_store_db::open_store(state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+        let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
+        let db = cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap();
         db.save_run(&SavedRun {
             test: "p:error", key: "error", rows: &[], duration_ms: 1, platform: "p",
             outcome: "error", output: "failed", caller: "test", group: None,
@@ -56,7 +57,7 @@ esac
             outcome: "pass", output: "", caller: "test", group: None,
         }).unwrap();
         drop(db);
-        let sql = rusqlite::Connection::open(cjin_store_db::store_path(state.path(), &id)).unwrap();
+        let sql = rusqlite::Connection::open(cjin_store_db::store_path(state.path(), name)).unwrap();
         let call: i64 = sql.query_row("SELECT id FROM calls", [], |row| row.get(0)).unwrap();
         assert_eq!(sql.execute("UPDATE calls SET folder=X'ff' WHERE id=?1", [call]).unwrap(), 1);
         assert_eq!(sql.execute(
@@ -100,7 +101,7 @@ fn prove(json: bool) {
     args.extend(json.then_some("--json"));
     let out = fixture.run(&args);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
-    let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
+    let db = cjin_store_db::open_store(fixture.state.path(), cjin_store_db::repo_folder_name(&fixture.id, cfg!(windows)), &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
     assert!(!db.observations_of(&[TEST.into()]).unwrap().is_empty(), "{out:?}");
     findings(&out, json);
 }
@@ -130,7 +131,8 @@ rows! {
 fn prune_names_two_alike_call_records_each() {
     for json in [false, true] {
         let fixture = Fixture::new();
-        let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, &fixture.id, ccsrv_db::OpenMode::Write).unwrap();
+        let name = cjin_store_db::repo_folder_name(&fixture.id, cfg!(windows));
+        let db = cjin_store_db::open_store(fixture.state.path(), name, &fixture.id, ccsrv_db::OpenMode::Write).unwrap();
         db.start_call(&CallStart {
             pid: u32::MAX - 1, started_ms: 2, folder: fixture.repo.path().join("third"),
             commit: None, kind: CallKind::Prove,
@@ -140,7 +142,7 @@ fn prune_names_two_alike_call_records_each() {
             outcome: "pass", output: "", caller: "test", group: None,
         }).unwrap();
         drop(db);
-        let sql = rusqlite::Connection::open(cjin_store_db::store_path(fixture.state.path(), &fixture.id)).unwrap();
+        let sql = rusqlite::Connection::open(cjin_store_db::store_path(fixture.state.path(), name)).unwrap();
         assert_eq!(sql.execute("UPDATE calls SET folder=X'ff' WHERE pid=?1", [i64::from(u32::MAX - 1)]).unwrap(), 1);
         drop(sql);
         let mut args = vec!["prune"];

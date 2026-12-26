@@ -51,7 +51,7 @@ esac
     assert!(marker.exists(), "stdout={}\nstderr={}", String::from_utf8_lossy(&initial.stdout), String::from_utf8_lossy(&initial.stderr));
     fs::remove_file(&marker).unwrap();
     let id = cjin_repo_git::open_repo(top).unwrap().id;
-    let store = cjin_store_db::store_path(state.path(), &id);
+    let store = cjin_store_db::store_path(state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)));
     assert!(store.exists(), "{}", store.display());
     fs::write(&test, format!("{body}\n")).unwrap();
     let before = b"this is not a SQLite database";

@@ -2,7 +2,7 @@ use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 pub struct ScratchTing {
     dir: scratch_procs::StateTemp,
@@ -79,6 +79,19 @@ impl ScratchTing {
         Command::new(self.wrapper())
     }
 
+    #[allow(dead_code)]
+    pub fn call(&self, verb: &str, top: &Path) -> Output {
+        let mut command = self.ting();
+        command.arg(verb).arg(top);
+        scratch_procs::output_via_files(&mut command).unwrap_or_else(|e| panic!("{command:?}: {e}"))
+    }
+
+    #[allow(dead_code)]
+    pub fn tool_faults(&self) -> String {
+        fs::read_to_string(self.dir.path().join("home").join(".local/state/code-chi/tool-faults.log")).unwrap_or_default()
+    }
+
+    #[allow(dead_code)]
     pub fn cjin(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_cjin"));
         command.env("CJIN_CCTING", self.wrapper()).env("CJIN_STATE_DIR", self.dir.path().join("jin")).env_remove("CJIN_CONFIG");
@@ -100,6 +113,16 @@ pub fn write_program(base: &Path, unix: &str, windows: &str) -> PathBuf {
 pub fn batch_safe(path: &str) -> &str {
     assert!(!cfg!(windows) || !path.contains(['%', '&', '^', '!', '"']), "{path}: the .cmd fixture does not escape % & ^ ! or \"");
     path
+}
+
+#[allow(dead_code)]
+pub fn batch_path(path: &Path) -> String {
+    let text = path.to_str().unwrap();
+    let plain = match text.strip_prefix(r"\\?\UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => text.strip_prefix(r"\\?\").unwrap_or(text).to_string(),
+    };
+    batch_safe(&plain).to_string()
 }
 
 fn keep_toolchains(command: &mut Command) {

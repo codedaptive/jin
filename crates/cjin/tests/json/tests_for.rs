@@ -7,7 +7,7 @@ use cjin_store_db::open_store;
 fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::TempDir, String) {
     let (fixture, repo) = python_repo();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
-    let db = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     for (test, key, rows) in tests {
         db.save_run(&SavedRun {
             test,
@@ -22,7 +22,7 @@ fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::Tem
         }).unwrap();
     }
     drop(db);
-    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for (test, key, _) in tests {
         assert_eq!(sql.execute("UPDATE observations SET outcome = 'unknown' WHERE test = ?1 AND key = ?2", [test, key]).unwrap(), 1);
     }
@@ -38,7 +38,7 @@ fn tests_for_names_each_unread_reason_newest_first() {
     let newer = fixture.store(&id).save_run(&SavedRun {
         test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
     }).unwrap();
-    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1 AND outcome='unknown'", [test]).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=20, outcome=X'ff' WHERE id=?1", [newer]).unwrap(), 1);
     drop(sql);
@@ -57,7 +57,7 @@ fn tests_for_missing_history_names_its_records_reasons() {
     let test = "py:z/test_a.py::test_a";
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let (fixture, repo, id) = unreadable_results(&[(test, "k", &rows)]);
-    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE test=?1", [test]).unwrap(), 1);
     let gone = "DELETE FROM input_sets WHERE digest=(SELECT digest FROM input_links WHERE scope='test' AND owner=?1 AND key='k')";
     assert_eq!(sql.execute(gone, [test]).unwrap(), 1);
@@ -79,7 +79,7 @@ fn tests_for_missing_history_names_a_shared_keyless_record_once() {
     let lost = fixture.store(&id).save_run(&SavedRun {
         test, key: "lost", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "failed", caller: "test", group: None,
     }).unwrap();
-    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     assert_eq!(sql.execute("UPDATE observations SET time=10 WHERE key='a'", []).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=20, outcome=X'ff' WHERE key='b'", []).unwrap(), 1);
     assert_eq!(sql.execute("UPDATE observations SET time=30, key=X'ff' WHERE id=?1", [lost]).unwrap(), 1);
@@ -114,7 +114,7 @@ fn tests_for_reports_one_missing_newest_result() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let lines: Vec<_> = stderr.lines().filter(|line| line.contains("the newest result of")).collect();
     assert_eq!(lines, ["cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it."]);
-    let observed = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::ReadOnly).unwrap()
+    let observed = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::ReadOnly).unwrap()
         .observations_of(&["py:z/test_a.py::test_a".into()]).unwrap();
     assert_unknown_outcome(&observed[&("py:z/test_a.py::test_a".into(), "k".into())]);
 }
@@ -125,7 +125,7 @@ fn tests_for_names_a_missing_reason_of_one_test_once() {
     let test_rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let data_rows = [Row::new(WT, "z/data", blob_id(b"input"))];
     let (fixture, repo, id) = unreadable_results(&[(test, "k1", &test_rows), (test, "k2", &data_rows)]);
-    let observed = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::ReadOnly).unwrap()
+    let observed = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::ReadOnly).unwrap()
         .observations_of(&[test.into()]).unwrap();
     for key in ["k1", "k2"] {
         assert_unknown_outcome(&observed[&(test.into(), key.into())]);
@@ -188,12 +188,12 @@ fn tests_for_selects_one_result_across_keys_on_the_same_content() {
     ] {
         let (fixture, repo) = python_repo();
         let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
-        let db = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+        let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         let [id1, id2] = [("k1", k1), ("k2", k2)].map(|(key, outcome)| db.save_run(&SavedRun {
             test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: 1, platform: "p", outcome, output: "ran", caller: "test", group: None,
         }).unwrap());
         drop(db);
-        let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+        let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
         for (time, result) in [(time1, &id1), (time2, &id2)] {
             assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, result]).unwrap(), 1);
         }
@@ -214,12 +214,12 @@ fn older_then_newer(outcomes: [&str; 2], change_newer: Option<&str>) -> ([String
     let (fixture, repo) = python_repo();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
-    let db = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let [older, newer] = outcomes.map(|outcome| db.save_run(&SavedRun {
         test: "py:z/test_a.py::test_a", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, output: "ran", caller: "test", group: None,
     }).unwrap());
     drop(db);
-    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for (time, result) in [(10, &older), (20, &newer)] {
         assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, result]).unwrap(), 1);
     }

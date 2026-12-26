@@ -65,7 +65,7 @@ fn shared_workspace(top: &Path, skipped: bool) {
 
 fn nothing_indexed(top: &Path, folder: &str, args: &[&str]) -> std::process::Output {
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let windows = format!(
         "@echo off\r\n\
@@ -135,7 +135,7 @@ fn plan_names_a_left_out_test_under_an_unindexed_folder() {
     assert_eq!(git(top, &["ls-files", "-t", file]), "S crates/a/tests/value.rs\n");
     assert!(git(top, &["diff", "--cached", "--name-only", "HEAD"]).lines().any(|line| line == file));
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
         .args(["prove", "--plan", "--level", "zut", "--json"]).output().unwrap();
@@ -158,7 +158,7 @@ fn proven_asks_ting_nothing_in_an_unindexed_left_out_folder() {
     fs::remove_file(top.join("shared/helper.rs")).unwrap();
     assert_eq!(git(top, &["ls-files", "-t", "shared/helper.rs"]), "S shared/helper.rs\n");
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     ting.mark();
     let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
@@ -179,7 +179,7 @@ fn prune_asks_ting_nothing_in_an_unindexed_left_out_folder() {
     fs::remove_file(top.join("shared/helper.rs")).unwrap();
     assert_eq!(git(top, &["ls-files", "-t", "shared/helper.rs"]), "S shared/helper.rs\n");
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     ting.mark();
     let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
@@ -270,7 +270,7 @@ fn tests_for_reads_a_deleted_skip_worktree_swift_test_file_from_git() {
     swift_workspace(top, "zit", "XCTAssertEqual(1, 1)");
     commit_workspace(top);
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = ting.cjin().current_dir(top)
         .args(["prove", "--level", "zit", "--full", "--because", "store the result", "--json"])
@@ -316,7 +316,7 @@ fn cargo_build_listing_a_sparse_folder_reports_left_out_on_both_proofs() {
     let top = dir.path();
     sparse_repo(top);
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let mut failures = Vec::new();
     for proof in 1..=2 {
@@ -379,7 +379,7 @@ fn prove_names_a_left_out_cargo_root_as_the_left_out_fault() {
     let staged = Command::new("git").current_dir(top).args(["add", "-A"]).output().unwrap();
     assert!(staged.status.success(), "{staged:?}");
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let prove = |extra: &[&str]| ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
         .args(["prove", "--level", "zut"]).args(extra).output().unwrap();
@@ -405,7 +405,7 @@ fn init_names_each_left_out_root_and_manifest_once_and_exits_0() {
     let top = dir.path();
     sparse_init_repo(top);
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let mut command = ting.cjin();
     for (var, value) in [("RUSTUP_HOME", option_env!("RUSTUP_HOME")), ("RUSTUP_TOOLCHAIN", option_env!("RUSTUP_TOOLCHAIN"))] {

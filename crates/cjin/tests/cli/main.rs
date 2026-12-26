@@ -8,3 +8,4 @@ mod prove;
 mod within;
 mod init;
 mod signals;
+mod batch_path;

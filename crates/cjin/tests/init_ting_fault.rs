@@ -2,8 +2,8 @@
 #[path = "support/write.rs"]
 mod write;
 use write::write;
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+#[path = "support/scratch_ting.rs"]
+mod scratch_ting;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -24,11 +24,13 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
             for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
                 assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success(), "{case}: git {args:?}");
             }
-            let ting = top.join("no-such-ccting");
+            let mut ting = top.join("no-such-ccting");
             if case == "no index" {
-                std::fs::write(&ting, "#!/bin/sh\necho \"Ting not initialized in $*\" >&2\nexit 1\n").unwrap();
-                #[cfg(unix)]
-                std::fs::set_permissions(&ting, std::fs::Permissions::from_mode(0o755)).unwrap();
+                ting = scratch_ting::write_program(
+                    &ting,
+                    "#!/bin/sh\necho \"Ting not initialized in $*\" >&2\nexit 1\n",
+                    "@echo off\r\necho Ting not initialized in %* 1>&2\r\nexit /b 1\r\n",
+                );
             }
             for folder in ["home", "ting", "jin"] {
                 std::fs::create_dir_all(top.join(folder)).unwrap();

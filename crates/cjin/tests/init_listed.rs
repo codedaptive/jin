@@ -20,7 +20,7 @@ const ZONE_B: &str = "name = \"b\" paths = [\"crates/b\"]";
 
 fn init_drafting(top: &Path, ting: &ScratchTing, runners: &str, manifest: &str, times: usize) -> Vec<String> {
     write(top, "jin.toml", &format!("levels = ['zut', 'zit', 'rit']\n\n{runners}"));
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = init_command(top, ting).output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);

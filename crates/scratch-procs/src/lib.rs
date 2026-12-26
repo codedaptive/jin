@@ -2,6 +2,7 @@ mod end_owned;
 mod isolated;
 #[cfg(unix)]
 mod lsof_cwd;
+mod output_via_files;
 mod owned_pids;
 mod plain;
 mod running_under;
@@ -18,14 +19,15 @@ mod stop_daemon;
 
 pub use end_owned::end_owned;
 pub use isolated::isolated;
+pub use output_via_files::output_via_files;
 pub use owned_pids::owned_pids;
 pub use running_under::running_under;
 pub use state_temp::StateTemp;
 pub use stop_daemon::stop_daemon;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod isolated_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod owned_pids_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod plain_tests;
