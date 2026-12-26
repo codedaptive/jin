@@ -1474,9 +1474,11 @@ A test's newest outcome may be `skipped`: Jin keeps a skip as a record (rule 4.2
 reason (rule 4.24). A failure, error or dispute stored on the same content outranks a newer skip there, since a skip
 replaces only passes (rule 4.23) and `prove` answers from that failure, error or dispute (rule 4.18). [answer]
 
-In the text each test reads `<file> <outcome> <test>`, then ` (<reason>)` whenever `--json` gives that test a
-reason, and the same reason (rule 4.24). Where `--json` gives `null`, as for a skip or a result whose reason was
-never recorded, the text gives none. [answer]
+In `--json`, each test carries `reason`: the reason recorded beside the result whose outcome it gives, one of the
+five of rule 4.24, or `null` where none was recorded. A skip's is `null`, since a skip has no result (rule 4.24). A
+dispute's is `null` too: a dispute is no one record, so no recorded reason belongs to it, whichever record the id
+shown names (rule 4.1). In the text each test reads `<file> <outcome> <test>`, then ` (<reason>)` whenever `--json`
+gives that test a reason, and the same reason; where `--json` gives `null`, the text gives none. [answer]
 
 The newest outcome is taken among the test's results on that content under every key it was stored under. Each key
 is its own code, so results under different keys never form a dispute (rule 4.1): a pass under one and a failure
