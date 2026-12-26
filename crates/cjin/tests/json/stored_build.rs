@@ -17,7 +17,7 @@ fn prove_stores_the_cjin_build_on_each_observation() {
     assert_eq!(value["exit"], 0);
 
     let repo_id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
-    let observed = open_store(&fixture.0, &repo_id, &repo_id, ccsrv_db::OpenMode::ReadOnly).unwrap()
+    let observed = open_store(&fixture.0, cjin_store_db::repo_folder_name(&repo_id, cfg!(windows)), &repo_id, ccsrv_db::OpenMode::ReadOnly).unwrap()
         .observations_of(&["py:z/test_a.py::test_a".into()]).unwrap();
     assert!(!observed.is_empty(), "{observed:?}");
     let expected = format!("cjin {} ({id})", env!("CARGO_PKG_VERSION"));
