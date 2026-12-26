@@ -127,7 +127,6 @@ mod set_aside;
 mod not_a_store;
 mod store_path;
 mod new_store_path;
-
 use decode_rows::decode_rows;
 use encode_rows::encode_rows;
 use open_error::open_error;
