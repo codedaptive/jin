@@ -135,8 +135,8 @@ fn prove_with(
                 return Err(error);
             }
         };
-        if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) { prune(report)?; }
-        Ok(())
+        if !super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) { return Ok(()); }
+        super::prune_bound::prune_bound(prune(report), report, args, bound, proved.stopped)
     })
 }
 

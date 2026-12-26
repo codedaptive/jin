@@ -26,6 +26,9 @@ mod prove_args_tests;
 mod prove_call_kind;
 #[cfg(test)]
 mod prove_call_kind_tests;
+mod prune_bound;
+#[cfg(test)]
+mod prune_bound_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;
