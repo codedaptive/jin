@@ -244,6 +244,10 @@ file now, and selection follows this rule. [answer]
 4.1 A result is what one run of one test gave on the code it ran on: a pass, a failure or an error. Results of the
 same code that disagree are a dispute. Each test has one identity, and each result has an id. [design]
 
+Results of one code stored at the same time are all the newest. Where exactly one must be shown, such as the result
+`tests-for` gives (rule 9.26), it is the one whose id sorts first as text, the same on every call. Which one is shown
+never decides the answer: results of one code that disagree are a dispute whatever their times. [answer]
+
 4.2 A receipt says: these tests of this node, at this level, passed on this code. It holds the hash of the code it
 covers and the receipts below it that it relied on. [design]
 
@@ -432,6 +436,11 @@ pass, never a failure and never an error.
   rewritten, and no call waits for a store to be brought up to date.
 - **A skip replaces only the passes stored for the code it ran on.** A failure, error or dispute stored for that code
   stays. A run on other code never changes what is kept for this one.
+  - **A skip stored at the same time as a pass on that code is newer, and replaces it.** Jin cannot tell which ran
+    last, and it never claims a pass it cannot place before the skip. [answer]
+  - **Skips stored at the same time are all the newest.** None outranks another, so no answer depends on the order
+    the store happens to keep them in (rule 12.3). Where exactly one must be shown, such as the result `tests-for`
+    gives (rule 9.26), it is the one whose id sorts first as text, the same on every call. [answer]
 - **A test marked as expected to fail ran, so it is no skip.** It is judged as the tool judges it. Under pytest, an
   expected failure that fails (`xfail`) passes, and one that passes (`xpass`) passes unless the tool's strict mode
   makes it a failure, as pytest then reports it. A test marked expected to fail and not to run (pytest's
@@ -1103,10 +1112,14 @@ that moment or after does not. A save of what finished that fails after the sign
 5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Every call
 names each tool fault it met, whatever it exits with. On exit 5 these are the faults it went around and those met
 once the work had stopped; they are named before the last line, which still says the work stopped before it was
-done (exit 5, not a stop). A call that ends in a stop ends on the line of the first stop it met; the other stops it
-met (each failing test, and each root whose build or listing failed, with its own text, rule 11.6) and the faults it
-met are named before it, first met first. Only a call nothing stopped ends on the first fault met. A root `proven`
-cannot list is the reason its node does not hold (rule 9.7), not a fault met.
+done (exit 5, not a stop). That last line ends with `Repeat the same command.`, whatever stopped the work: the bound,
+being told to stop, a run not kept (rule 12.2) or a receipt that no longer held. The sentence is said once, on that
+line alone: never on a line that says the bound passed or Jin was told to stop when that line is named before
+another ending, and never on exit 1 or 4. In `--json` it is part of `work_stopped` (rule 9.6). A call that ends in a
+stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
+or listing failed, with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a
+call nothing stopped ends on the first fault met. A root `proven` cannot list is the reason its node does not hold
+(rule 9.7), not a fault met.
 
 A test the call picked that neither ran, answered from a stored result, stayed pending, was left out, nor is gone
 (rule 6.8) is a fault in Jin: the call ends as the tool fault `internal` (exit 4), naming each such test. It never
@@ -2516,8 +2529,10 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   output was needed. Where Jin names such a record, it says what is wrong in plain words, such as `its reason is not
   text`, `its reason is not one Jin writes`, `its output cannot be decoded` or `its <field> cannot be read`. It never
   uses a name from inside Jin, and never prints the value it could not read.
-  - A record whose code cannot be read makes missing every code of that test whose newest record is not newer than
-    it. An equal time is not newer, and a record whose time cannot be read counts as newest.
+  - A record whose code cannot be read makes missing every code of that test whose newest result is not newer than
+    it, and every code where the test has only skips. A skip is not a result and replaces only passes (rule 4.23),
+    so it never spares a code here: the record it cannot read may be a failure. An equal time is not newer, and a
+    record whose time cannot be read counts as newest.
   - A test whose only records have codes Jin cannot read is missing, and is picked even where the change does not
     reach it.
   - A store error Jin cannot classify is a failure of the store (below); a damaged stored output is a damaged record.
@@ -3166,8 +3181,8 @@ where a signal at the same moment as the bound counts as after it):
 - **After a stop.** Once the stop is recorded, it gives a moment whenever runners says Jin has been told to stop, so
   the two answers agree from then on. Only while the stop is being recorded may one answer come before the other.
 - **The first one.** A later signal never moves it.
-- **When a fault was met.** The procedure gives the launcher the call's clock, and runners stamps each fault it hands
-  back with the moment it met it on that clock, so rule 15.1's met time is when the runner met it, however late the
+- **When a fault was met.** Runners stamps each fault it hands back with the moment it met it, on the same clock as
+  the call's bound and the moment of the stop, so rule 15.1's met time is when the runner met it, however late the
   procedure reads it. The moment is taken before runners waits on anything more: a process, the store, a lock or
   another root. A fault that ends the runner's call may be stamped as the call hands it back, since nothing is waited
   on in between. A fault the call carries while it goes on working, such as one root's fault while the call lists or
@@ -3193,8 +3208,9 @@ every store answers each test and code with its whole history, as rules 4.20, 12
   each such record and says what is wrong with it in plain words (rule 12.3). Beside those records it still gives the
   ones it could read, which only add to selection (rule 12.3).
 - **Who decides what cannot be read.** The store decides: a field, the versions, the inputs or the code. A record
-  whose code cannot be read is in the history of every code of that test whose newest record is not newer. An equal
-  time is not newer, and a record whose time cannot be read counts as newest (rule 12.3).
+  whose code cannot be read is in the history of every code of that test whose newest result is not newer, and of
+  every code where the test has only skips. An equal time is not newer, and a record whose time cannot be read counts
+  as newest (rule 12.3).
 - **Who decides what answers.** The caller decides, never the store: the newest outcome, what holds, and whether this
   Jin can give the build a record names (rule 12.5).
 - **Every store alike.** The database and every stand-in give the same history for the same records, as the store's
