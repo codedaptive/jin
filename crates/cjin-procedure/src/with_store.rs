@@ -60,7 +60,8 @@ fn launched_ending(
         Some(reason) => unkept_ending(report, result, &reason),
         None => result,
     };
-    stop_kept(report, missing.unusable_reason().is_none());
+    let kept = missing.unusable_reason().is_none() && !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY);
+    stop_kept(report, kept);
     prune_slow_store(world, missing, ask, report);
     ended
 }
