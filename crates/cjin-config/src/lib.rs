@@ -2,7 +2,11 @@ mod check_caller_env;
 mod check_levels;
 mod check_zones;
 mod detected;
-pub use detected::{detected_runners, template_for};
+pub use detected::detected_runners;
+mod manifest_probe;
+mod runners;
+mod template_for;
+pub use template_for::template_for;
 use cjin_cases::JinConfig;
 use std::path::Path;
 

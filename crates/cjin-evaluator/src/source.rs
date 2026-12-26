@@ -136,8 +136,11 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 out.rows.push(row);
-            } else if declared && (read.is_file() || !read.exists() || cjin_rows::special_path(&read)) {
-                out.rows.push(self.now(OUT, &read.to_string_lossy()));
+            } else if declared {
+                let row = self.now(OUT, &read.to_string_lossy());
+                if row.hash != cjin_rows::DIRECTORY {
+                    out.rows.push(row);
+                }
             }
         }
         self.exclude_outputs(&mut out.rows, &out.outputs);

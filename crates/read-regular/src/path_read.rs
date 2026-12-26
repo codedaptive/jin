@@ -1,6 +1,6 @@
 #[derive(Debug, PartialEq, Eq)]
 pub enum PathRead {
-    Bytes(Vec<u8>),
+    Bytes { bytes: Vec<u8>, executable: bool },
     Directory,
     Special,
     Absent,

@@ -11,7 +11,7 @@ pub(crate) fn current_declared(
     let mut missing = BTreeMap::new();
     for (file, state) in states {
         match read_regular::read_regular(&top.join(file)) {
-            read_regular::PathRead::Bytes(bytes) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
+            read_regular::PathRead::Bytes { bytes, .. } => { current.insert(file.clone(), declared_level(&bytes, levels)); }
             _ => { missing.insert(file.clone(), state.clone()); }
         }
     }

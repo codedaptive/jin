@@ -20,7 +20,7 @@ pub(crate) fn declaration_edits(
     for (file, old_id, new_id) in &edits {
         ids.push(old_id.to_string());
         match read_regular::read_regular(&top.join(file.as_str())) {
-            read_regular::PathRead::Bytes(bytes) => {
+            read_regular::PathRead::Bytes { bytes, .. } => {
                 on_disk.insert(file, bytes);
             }
             _ => ids.push(new_id.to_string()),

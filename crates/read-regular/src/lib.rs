@@ -1,3 +1,11 @@
+mod is_executable;
+pub use is_executable::is_executable;
+mod look;
+pub use look::look;
+mod open_regular;
+mod path_kind;
+pub use path_kind::PathKind;
+mod path_kind_from_error;
 mod path_read;
 pub use path_read::PathRead;
 mod read_regular;

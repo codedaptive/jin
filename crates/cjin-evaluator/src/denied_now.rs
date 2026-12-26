@@ -1,18 +1,18 @@
-use cjin_rows::{special_path, LIST, STAT, UNREADABLE};
-use read_regular::PathRead;
+use super::unlistable_kind::unlistable_kind;
+use cjin_rows::{LIST, STAT, UNREADABLE};
+use read_regular::PathKind;
 use std::path::Path;
 
 pub(super) fn denied_now(kind: &str, path: &Path) -> bool {
-    if special_path(path) {
-        return true;
+    if kind == LIST {
+        return unlistable_kind(path)
+            || std::fs::read_dir(path).is_err_and(|e| super::error_state::error_state(&e) == UNREADABLE);
     }
-    let error = match kind {
-        LIST => std::fs::read_dir(path).err(),
-        STAT => std::fs::metadata(path).err(),
-        _ if path.is_dir() => None,
-        _ => return matches!(read_regular::read_regular(path), PathRead::Special | PathRead::Unreadable),
-    };
-    error.is_some_and(|e| super::error_state::error_state(&e) == UNREADABLE)
+    match read_regular::look(path) {
+        PathKind::Special | PathKind::Unreadable => true,
+        PathKind::Regular { readable } => kind != STAT && !readable,
+        PathKind::Directory | PathKind::Absent => false,
+    }
 }
 
 #[cfg(all(test, unix))]

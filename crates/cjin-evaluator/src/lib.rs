@@ -21,6 +21,7 @@ mod set_aside;
 mod setup_fault;
 mod source;
 mod stored;
+mod unlistable_kind;
 pub mod watch;
 pub use evaluator::Evaluator;
 pub use setup_fault::SetupFault;

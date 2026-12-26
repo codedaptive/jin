@@ -13,9 +13,12 @@ fn rows_from_reads_records_declared_outside_sockets_and_files() {
     let _listener = UnixListener::bind(&socket).unwrap();
     let file = root.join("file");
     std::fs::write(&file, "x").unwrap();
-    let eval = Evaluator::new(&top).with_outside(&[socket.to_str().unwrap().into(), file.to_str().unwrap().into()]);
+    let missing = root.join("missing");
+    let eval = Evaluator::new(&top).with_outside(&[
+        socket.to_str().unwrap().into(), file.to_str().unwrap().into(), missing.to_str().unwrap().into(),
+    ]);
 
-    for (path, unreadable) in [(socket, true), (file, false)] {
+    for (path, unreadable) in [(socket, true), (file, false), (missing, false)] {
         let name = path.to_str().unwrap();
         let rows = eval.rows_from_reads(&[path.clone()].into(), &Default::default(), &Default::default(), &Default::default()).rows;
         assert_eq!(rows.len(), 1, "{name}");
