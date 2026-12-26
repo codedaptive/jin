@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::init_known::init_known;
 use super::ting_fault::TingFault;
+use cjin_runner::RunFault;
 use cjin_ting::{is_left_out, NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
@@ -34,14 +35,14 @@ fn init_known_cases() {
     let behind = || vec!["new/place.rs".to_string(), "new/deep/other.rs".to_string()];
     let cases = [
         ("left-out file", true, Ok(listing.clone()), vec![], BTreeSet::from(["new/place.rs".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
-        ("changed stale file", true, Ok(listing.clone()), vec![], BTreeSet::new(), Err("4:Ting is not ready for /r: Ting's index is stale: new/place.rs. Nothing was written.\n\
-            tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into())),
+        ("changed stale file", true, Ok(listing.clone()), vec![], BTreeSet::new(), Err(RunFault::Failed("4:Ting is not ready for /r: Ting's index is stale: new/place.rs. Nothing was written.\n\
+            tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into()))),
         ("left-out folder", true, Ok(listing), vec![], BTreeSet::from(["new".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
-        ("incomplete index", true, Err(TingError::NotReady(NotReady::Incomplete("missing src".into()))), vec![], BTreeSet::new(), Err("4:Ting is not ready for /r: Ting's index is incomplete: missing src. Nothing was written.\n\
-            tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into())),
+        ("incomplete index", true, Err(TingError::NotReady(NotReady::Incomplete("missing src".into()))), vec![], BTreeSet::new(), Err(RunFault::Failed("4:Ting is not ready for /r: Ting's index is incomplete: missing src. Nothing was written.\n\
+            tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into()))),
         ("catch-up stale, all left out", true, Ok(fresh.clone()), behind(), BTreeSet::from(["new".into()]), Ok(BTreeSet::from(["tests/a.rs".into()]))),
-        ("catch-up stale, one kept", false, Ok(fresh), [behind(), vec!["src/b.rs".into()]].concat(), BTreeSet::from(["new".into()]), Err("4:Ting is not ready for /r: Ting's index is stale: src/b.rs. Nothing was written.\n\
-            tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into())),
+        ("catch-up stale, one kept", false, Ok(fresh), [behind(), vec!["src/b.rs".into()]].concat(), BTreeSet::from(["new".into()]), Err(RunFault::Failed("4:Ting is not ready for /r: Ting's index is stale: src/b.rs. Nothing was written.\n\
+            tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand".into()))),
     ];
     let mut failed = Vec::new();
     for (label, expects_listing, listing, behind, left_out, expected) in cases {
@@ -67,7 +68,7 @@ fn init_known_cases() {
         let left_out = BTreeSet::new();
         let fault = TingFault { top: Path::new("/r"), command: "cjin init", left_out: &left_out };
         let ting = ListingTing(Ok(TestListing { files: vec![], stale: vec![] }), vec![], RefCell::new(None), Some(error.clone()));
-        assert_eq!(init_known(&ting, &fault, Instant::now() + Duration::from_secs(30)), Err(expected.into()), "{error:?}");
+        assert_eq!(init_known(&ting, &fault, Instant::now() + Duration::from_secs(30)), Err(RunFault::Failed(expected.into())), "{error:?}");
         assert_eq!(ting.2.into_inner(), None, "{error:?}");
     }
 }

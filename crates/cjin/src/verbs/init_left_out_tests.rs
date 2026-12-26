@@ -30,7 +30,7 @@ fn init_left_out_keeps_present_roots_and_names_omissions() {
                 assert_eq!(omitted.into_iter().collect::<Vec<_>>(), files, "{label}");
                 assert_eq!(lines, messages, "{label}");
             }
-            Err(line) => assert_eq!(result.unwrap_err().lines().last(), Some(line), "{label}"),
+            Err(line) => assert_eq!(result.unwrap_err().message().lines().last(), Some(line), "{label}"),
         }
     }
 }

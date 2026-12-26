@@ -1,5 +1,7 @@
 // codechi:test zut
 use super::ting_refusal::ting_refusal;
+use cjin_runner::{RunFault, StopKind};
+use cjin_ting::StopKind::{Bound, Told};
 use cjin_ting::{NotReady, NotYetWhy, TingError};
 use std::path::Path;
 
@@ -51,8 +53,17 @@ fn ting_refusal_classifies_ting_errors() {
         (TingError::NotReady(NotReady::Missing), missing),
         (TingError::NotReady(NotReady::NoIndex), no_index),
         (TingError::NotReady(NotReady::TooOld("0.9".into())), old),
+        (TingError::NotReady(NotReady::NotAsked),
+         "4:Ting is not ready for /r: the Ting wait ended before Jin could ask again. Nothing was written.\n\
+          tool fault: ting-not-ready; slower path: cjin init once Ting is ready, or a jin.toml written by hand"),
+    ].map(|(error, text)| (error, RunFault::Failed(text.into())));
+    let stops = [
+        (TingError::NotReady(NotReady::Stopped(Told, "t".into())), RunFault::Stopped(StopKind::Ended, "t".into())),
+        (TingError::Stopped(Told, "t".into()), RunFault::Stopped(StopKind::Ended, "t".into())),
+        (TingError::NotReady(NotReady::Stopped(Bound, "t".into())), RunFault::Stopped(StopKind::Bound, "t".into())),
+        (TingError::Stopped(Bound, "t".into()), RunFault::Stopped(StopKind::Bound, "t".into())),
     ];
-    for (index, (error, expected)) in cases.into_iter().enumerate() {
+    for (index, (error, expected)) in cases.into_iter().chain(stops).enumerate() {
         assert_eq!(ting_refusal(Path::new("/r"), "cjin init", error), expected, "row {index}");
     }
 }

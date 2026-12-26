@@ -34,7 +34,7 @@ impl Ting for WebUse {
 }
 
 #[test]
-fn wider_placement_keeps_the_use_outside_the_original_folder() -> Result<(), String> {
+fn wider_placement_keeps_the_use_outside_the_original_folder() -> Result<(), cjin_runner::RunFault> {
     let tests = BTreeSet::from([String::from("lib/test_top.py"), String::from("lib/tests/test_x.py")]);
     let mut survey = Survey {
         zones: vec![
