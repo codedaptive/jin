@@ -1,7 +1,11 @@
 use cjin_rows::{ABSENT, UNREADABLE};
+use std::io::ErrorKind;
 
 pub(super) fn error_state(error: &std::io::Error) -> String {
-    if error.kind() == std::io::ErrorKind::PermissionDenied { UNREADABLE } else { ABSENT }.to_owned()
+    match error.kind() {
+        ErrorKind::NotFound | ErrorKind::NotADirectory => ABSENT.to_owned(),
+        _ => UNREADABLE.to_owned(),
+    }
 }
 
 #[cfg(test)]

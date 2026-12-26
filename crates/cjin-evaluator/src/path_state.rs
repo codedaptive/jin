@@ -1,9 +1,6 @@
-//! What a path holds now.
-
-use cjin_rows::blob_id;
+use cjin_rows::{blob_id, special_kind, ABSENT, DIRECTORY, UNREADABLE};
 use std::path::Path;
 
-use cjin_rows::{ABSENT, DIRECTORY, UNREADABLE};
 pub(super) fn path_state(path: &Path) -> String {
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
@@ -16,10 +13,14 @@ pub(super) fn path_state(path: &Path) -> String {
 }
 
 pub(super) fn file_state(path: &Path, meta: &std::fs::Metadata, hash: fn(&[u8]) -> String) -> String {
-    let mut state = match std::fs::read(path) {
-        Ok(bytes) => hash(&bytes),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return ABSENT.to_string(),
-        Err(_) => unreadable(meta),
+    let mut state = if special_kind(meta) {
+        unreadable(meta)
+    } else {
+        match std::fs::read(path) {
+            Ok(bytes) => hash(&bytes),
+            Err(e) if super::error_state::error_state(&e) == ABSENT => return ABSENT.to_string(),
+            Err(_) => unreadable(meta),
+        }
     };
     if is_executable(meta) {
         state.push_str("+x");

@@ -1,0 +1,14 @@
+// codechi:test zut
+use super::denied_now;
+use cjin_rows::WT;
+use std::os::unix::net::UnixListener;
+
+#[test]
+fn denied_now_is_true_for_a_socket_and_false_for_a_readable_or_missing_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let _listener = UnixListener::bind(folder.path().join("socket")).unwrap();
+    std::fs::write(folder.path().join("file"), "x").unwrap();
+    for (name, expected) in [("socket", true), ("file", false), ("missing", false)] {
+        assert_eq!(denied_now(WT, &folder.path().join(name)), expected, "{name}");
+    }
+}
