@@ -71,7 +71,6 @@ mod declared_level;
 mod declared_levels;
 mod distinct_reasons;
 mod group_reasons;
-mod lost_reason;
 mod missing_record_lines;
 mod record_reasons;
 mod unread;
@@ -247,6 +246,9 @@ mod nothing_run;
 mod nothing_run_tests;
 mod nothing_saved;
 mod store_leaves_ending;
+mod late_store;
+#[cfg(test)]
+mod late_store_tests;
 mod store_met_late;
 #[cfg(test)]
 mod store_met_late_tests;
@@ -439,6 +441,9 @@ mod world;
 mod without_level;
 #[cfg(test)]
 mod without_level_tests;
+mod work_left;
+#[cfg(test)]
+mod work_left_tests;
 mod work_stopped_at;
 mod write;
 #[cfg(test)]
@@ -455,7 +460,6 @@ pub use declared::Declared;
 pub use declared_level::declared_level;
 pub use clearable_keys::clearable_keys;
 pub use distinct_reasons::distinct_reasons;
-pub use lost_reason::lost_reason;
 pub use record_reasons::record_reasons;
 pub use holding_keys::holding_keys;
 pub use known::Known;

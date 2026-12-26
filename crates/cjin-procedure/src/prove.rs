@@ -111,6 +111,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         report.exit = 1;
     }
     crate::drain_faults_left::drain_faults_left(world, report, bound_cut.get());
+    report.told = cjin_runner::stop_requested();
     (proved, result)
 }
 

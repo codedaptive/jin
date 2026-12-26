@@ -23,7 +23,7 @@ fn name_late(late: Vec<LateFault>, causes: Vec<String>, report: &mut Report) {
         report.add_late_fault(fault);
     }
     for cause in causes {
-        push_once(report, cause);
+        report.add_finding(cause);
     }
 }
 
@@ -54,7 +54,7 @@ fn told_ending(
         );
         if !report.pending.is_empty() || !roots.is_empty() {
             let line = crate::bound_line::bound_line(bound, &roots, state.proved.launched, true, report);
-            push_once(report, line);
+            report.add_finding(line);
         }
     }
     let line = told_line(end, state.proved.stopped + 1);
@@ -62,17 +62,11 @@ fn told_ending(
         later_stop(report, StopKind::Told, line);
         return Ok(());
     };
-    push_once(report, line);
+    report.add_finding(line);
     for stop in later {
-        push_once(report, stop.strip_prefix("1:").unwrap_or(stop).to_owned());
+        report.add_finding(stop.strip_prefix("1:").unwrap_or(stop).to_owned());
     }
     Err(first.clone())
-}
-
-fn push_once(report: &mut Report, line: String) {
-    if !report.findings.contains(&line) {
-        report.findings.push(line);
-    }
 }
 
 #[cfg(test)]

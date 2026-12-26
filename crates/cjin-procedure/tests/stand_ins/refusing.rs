@@ -22,6 +22,11 @@ impl Refusing<'_> {
                 return Ok(());
             }
             self.11.failure_seen.store(true, std::sync::atomic::Ordering::SeqCst);
+            if self.11.stop_on_failure { cjin_runner::request_stop(); }
+            if let Some(clock) = &self.11.bound_on_failure {
+                cjin_runner::bound_invocation(std::time::Instant::now());
+                clock.store(1, std::sync::atomic::Ordering::SeqCst);
+            }
             *latched = Some(reason.clone());
             return Err(Unusable::new(reason).to_string());
         }
@@ -273,6 +278,7 @@ impl History for Refusing<'_> {
     fn read_window(&self, total: std::time::Duration) -> bool {
         self.11.totals.lock().unwrap().push(total);
         let opens = self.11.recovers.unwrap_or(false);
+        if self.11.stop_on_window { cjin_runner::request_stop(); }
         if opens { self.11.opened.store(true, std::sync::atomic::Ordering::SeqCst); }
         opens
     }

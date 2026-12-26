@@ -19,11 +19,16 @@ fn check_add_met_faults(case: u8) {
     let fault = MetFault::new("cargo", "build", "wait failed", "wait-error", met);
     let input = if has_fault { vec![fault.clone()] } else { vec![] };
     let expected_faults = if has_fault { vec![fault.fault.clone()] } else { vec![] };
-    let expected_late = if is_late { vec![LateFault { fault: fault.fault, met }] } else { vec![] };
+    let expected_late = if is_late {
+        vec![LateFault { fault: fault.fault, met }]
+    } else {
+        vec![]
+    };
     let mut report = Report::default();
     add_met_faults(&mut report, input, stopped);
     assert_eq!(report.faults, expected_faults);
     assert_eq!(report.late_faults, expected_late);
+    assert_eq!(report.findings, if is_late { vec!["cargo: build: wait failed"] } else { vec![] });
 }
 
 macro_rules! cases {

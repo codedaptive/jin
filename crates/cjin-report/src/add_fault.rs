@@ -13,7 +13,8 @@ impl Report {
         } else {
             self.faults.push(fault);
         }
-        let late_faults = &self.late_faults;
-        self.faults.sort_by_key(|fault| late_faults.iter().any(|late| late.fault.reason == fault.reason));
+        let mut faults = std::mem::take(&mut self.faults);
+        faults.sort_by_key(|fault| self.is_late(&fault.reason));
+        self.faults = faults;
     }
 }

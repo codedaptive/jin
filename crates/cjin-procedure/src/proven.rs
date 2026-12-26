@@ -23,11 +23,11 @@ pub fn proven_on_clock(
     let missing = MissingStore::on_clock(world.store, clock);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
-    let mut result = check_receipts(world, level, zone, report, base, &bounded, &missing);
-    if report.exit != 1 && result.as_ref().is_err_and(|error| stop_of(error) == Some(StopKind::Told)) {
-        report.exit = late_ending(report, true, false);
-        result = Ok(());
-    }
+    let result = check_receipts(world, level, zone, report, base, &bounded, &missing);
+    let unproven = report.exit == 1;
+    let cut = !unproven && result.as_ref().is_err_and(|error| stop_of(error) == Some(StopKind::Told));
+    report.told = cut || cjin_runner::stop_requested();
+    let result = if cut { Ok(()) } else { result };
     if let Some(met) = missing.unusable_at() {
         report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
     }
@@ -35,15 +35,18 @@ pub fn proven_on_clock(
         report.add_slower_path(cjin_report::SlowerReason::CheckDeadline, met);
     }
     report.check_deadline = bounded.deadline();
-    match (missing.unusable_reason(), result) {
-        (Some(reason), Ok(())) if report.exit == 1 => {
+    let leaves_ending = report.told
+        && crate::store_leaves_ending::store_leaves_ending(&missing, clock(), crate::stopped_at::stopped_at(), report);
+    match missing.unusable_reason().filter(|_| !leaves_ending) {
+        Some(reason) if unproven && result.is_ok() => {
             report.add_fault(crate::store_not_ready::store_not_ready());
             report.findings.push(crate::nothing_run::nothing_run(&reason));
-            Ok(())
         }
-        (_, result) if report.exit == 5 && crate::store_leaves_ending::store_leaves_ending(&missing, clock(), cjin_runner::stop_requested_at(), report) => result,
-        (_, result) => crate::store_ready_fault::store_ready_fault(&missing, report).and(result),
+        Some(_) => return crate::store_ready_fault::store_ready_fault(&missing, report),
+        None => {}
     }
+    if result.is_ok() { late_ending(report, unproven); }
+    result
 }
 
 fn check_receipts(
@@ -117,7 +120,7 @@ fn check_receipts(
             }
         }
     }
-    report.exit = late_ending(report, cjin_runner::stop_requested(), missing > 0 || !unlistable.is_empty());
+    report.exit = i32::from(missing > 0 || !unlistable.is_empty());
     for line in unlistable {
         crate::listing_stop::listing_stop(report, line);
     }

@@ -44,6 +44,9 @@ pub struct ReadWindow {
     pub opened: std::sync::atomic::AtomicBool,
     pub failure_seen: std::sync::atomic::AtomicBool,
     pub calls_before_failure: AtomicUsize,
+    pub stop_on_failure: bool,
+    pub bound_on_failure: Option<Arc<AtomicU64>>,
+    pub stop_on_window: bool,
     pub unreadable_outputs: BTreeMap<String, String>,
     pub registration_reasons: BTreeMap<String, String>,
 }

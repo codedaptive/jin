@@ -3,6 +3,9 @@ mod add_finding;
 mod add_late_fault;
 mod add_slower_path;
 mod faults_outrank;
+mod is_late;
+#[cfg(test)]
+mod is_late_tests;
 mod late_fault;
 mod slower_path;
 mod slower_reason;
@@ -91,9 +94,16 @@ mod kept_lines_tests;
 mod repeat_said;
 #[cfg(test)]
 mod repeat_said_tests;
+mod told_ending;
+#[cfg(test)]
+mod told_ending_tests;
 mod told_stop_line;
 #[cfg(test)]
 mod told_stop_line_tests;
+mod is_told_line;
+#[cfg(test)]
+mod is_told_line_tests;
+pub use is_told_line::is_told_line;
 pub use ending_starts::ENDING_STARTS;
 pub use kept_clause::kept_clause;
 pub use kept_line::kept_line;
@@ -107,6 +117,8 @@ mod text_tests;
 #[cfg(test)]
 mod tail_tests;
 pub mod finish;
+#[cfg(test)]
+mod finish_tests;
 use cjin_cases::{TestCase, ToolFault};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,6 +143,7 @@ pub struct Report {
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
     pub late_faults: Vec<LateFault>,
+    pub told: bool,
     pub stop_line: Option<String>,
     pub stop_kind: Option<StopKind>,
     pub stop_kept: Option<bool>,

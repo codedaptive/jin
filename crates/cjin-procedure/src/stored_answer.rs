@@ -28,7 +28,10 @@ pub(crate) fn stored_answer<'a>(seen: impl IntoIterator<Item = &'a Observation>,
         return Ok(if cut.is_some() { StoredResult::Missing } else { StoredResult::Nothing });
     };
     if answer.outcome != "pass" {
-        answer.message = outputs.remove(answer.result_id.as_str()).unwrap_or_default();
+        let Some(message) = outputs.remove(answer.result_id.as_str()) else {
+            return Ok(StoredResult::Missing);
+        };
+        answer.message = message;
     }
     Ok(StoredResult::Answer(answer))
 }

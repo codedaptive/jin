@@ -12,20 +12,21 @@ fn a_told_stop_ends_five_on_its_line_unless_a_stop_or_fault_outranks_it() {
     let git = || ToolFault::new("git", "run tests");
     for (label, fault, late, told, unproven, exit, stop_line, findings) in [
         ("no fault, not told", None, None, false, false, 0, None, vec![]),
-        ("an outranking fault, told", Some(git()), None, true, false, 4, None, vec![]),
+        ("an outranking fault, told", Some(git()), None, true, false, 4, None, vec![TOLD_BEFORE_STOP]),
         ("no fault, told", None, None, true, false, 5, Some(TOLD), vec![]),
         ("a late fault, told", None, Some(git()), true, false, 5, Some(TOLD), vec![]),
         ("not proven, not told", None, None, false, true, 1, None, vec![]),
         ("not proven, told", None, Some(git()), true, true, 1, None, vec![TOLD_BEFORE_STOP]),
     ] {
-        let mut report = Report::default();
+        let mut report = Report { told, ..Report::default() };
         if let Some(fault) = fault {
             report.add_fault(fault);
         }
         if let Some(fault) = late {
             report.add_late_fault(LateFault { fault, met: Instant::now() });
         }
-        assert_eq!(late_ending(&mut report, told, unproven), exit, "{label}");
+        late_ending(&mut report, unproven);
+        assert_eq!(report.exit, exit, "{label}");
         assert_eq!(report.stop_line.as_deref(), stop_line, "{label}");
         assert_eq!(report.findings, findings, "{label}");
     }

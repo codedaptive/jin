@@ -24,7 +24,7 @@ pub(crate) fn unread_of(
 fn registration_reason<'a>(regs: &'a Registrations, test: &str) -> Option<(&'a str, &'a str)> {
     let Newest::Unusable(key) = regs.latest_key.get(test)? else { return None };
     let reason = regs.missing.get(test)?.get(key)?;
-    (reason != UNREADABLE_KEY).then(|| (key.as_str(), reason.as_str()))
+    (reason != UNREADABLE_KEY).then_some((key.as_str(), reason.as_str()))
 }
 
 fn newest_own(

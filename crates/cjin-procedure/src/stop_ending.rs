@@ -5,6 +5,7 @@ use crate::name_wait_line::name_wait_line;
 use crate::no_progress_met::no_progress_met;
 use crate::nothing_saved::NOTHING_SAVED;
 use crate::told_line::told_line;
+use crate::work_left::work_left;
 use cjin_cases::{ToolFault, NO_PROGRESS};
 use cjin_report::{Report, StopKind};
 
@@ -19,7 +20,7 @@ pub(crate) fn stop_ending(
         report.findings.clear();
         report.refusal = None;
     }
-    let left = !report.pending.is_empty() || !roots.is_empty();
+    let left = work_left(roots, report);
     match stop {
         StopKind::Told => kept_stop(StopKind::Told, told_line(reason, ended), report),
         _ if !saved && !report.stop_kind.is_some_and(StopKind::is_ending) => {
@@ -46,6 +47,7 @@ fn no_progress(line: Option<String>, reason: &str, launched: usize, report: &mut
     if line.is_none() && !reason.is_empty() && !report.findings.iter().any(|finding| finding == reason) {
         report.findings.push(reason.to_owned());
     }
+    report.total_unknown |= line.is_some();
     if outranked {
         report.findings.extend(line);
     } else if line.is_some() {

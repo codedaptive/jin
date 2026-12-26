@@ -8,6 +8,7 @@ use cjin_nodes::ROOT;
 use cjin_rows::{Row, CLAIM, NODE, WT};
 use cjin_runner::Chain;
 use cjin_store::{groups_for, Newest, Observed, StoredObservation, CARGO_EVIDENCE};
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 type Histories = HashMap<(String, String), Observed>;
@@ -138,10 +139,10 @@ fn add_readable(
     output: impl Fn(&str) -> Result<Option<String>, String>,
     record: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
 ) -> Result<(), String> {
-    if !histories.contains_key(&pair) {
-        let readable = read_observations(observations.get(&pair), record)?.into_iter()
+    if let Entry::Vacant(slot) = histories.entry(pair) {
+        let readable = read_observations(observations.get(slot.key()), record)?.into_iter()
             .filter(|row| output(&row.id).is_ok()).cloned().collect();
-        histories.insert(pair, Observed::Read(readable));
+        slot.insert(Observed::Read(readable));
     }
     Ok(())
 }
