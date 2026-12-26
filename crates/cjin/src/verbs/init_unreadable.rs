@@ -5,18 +5,19 @@ use crate::context::Context;
 use crate::store_call::StoreCall;
 use crate::with_store::with_store;
 use ccsrv_db::OpenMode;
+use cjin_runner::RunFault;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn init_unreadable(
-    open: &dyn Fn() -> Result<Context, String>,
+    open: &dyn Fn() -> Result<Context, RunFault>,
     files: &BTreeSet<String>,
     held: &BTreeMap<String, BTreeSet<String>>,
     unplaced: &Unplaced,
-) -> Result<BTreeMap<String, BTreeSet<String>>, String> {
+) -> Result<BTreeMap<String, BTreeSet<String>>, RunFault> {
     if files.is_empty() {
         return Ok(BTreeMap::new());
     }
     let ctx = open()?;
-    let readers = with_store(&ctx, OpenMode::ReadOnly, &StoreCall::new(), &mut |db| init_readers(db, files))?;
+    let readers = with_store(&ctx, OpenMode::ReadOnly, &StoreCall::new(), &mut |db| init_readers(db, files).map_err(RunFault::from))?;
     Ok(files.iter().map(|file| (file.clone(), held_tests(file, held, unplaced, &readers))).collect())
 }
