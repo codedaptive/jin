@@ -687,7 +687,8 @@ runners list no such tests.
   as to any test.
 - **A change seen without the option still counts.** When a run without the option sees a change that would pick an
   ignored test in a run with it, the test is not run, and its stored result no longer answers from then on: Jin
-  clears every result stored for the test, under every key and whatever its outcome, a pass included. This is not
+  clears every result stored for the test, under every key and whatever its outcome, a pass included, and every
+  record of the test it cannot read (rule 12.3), since no result of the test is left for one to make missing. This is not
   `forget` (rule 9.27): it judges no answer and does not ask which keys hold. Clearing a result that would not have
   answered costs only a rerun. That is
   every pick of rules 6.4 to 6.6. A reach Ting is sure of always counts, as do recorded reads that include a changed
