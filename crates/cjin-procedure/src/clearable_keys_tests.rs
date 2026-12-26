@@ -1,17 +1,16 @@
 // codechi:test zut
-use cjin_store::{MissingHistory, Observation, Observed, RecordTime, Unusable};
+use cjin_store::{DamagedRecord, Observation, RecordTime, Recorded, Unusable};
 use std::collections::{BTreeSet, HashMap};
 
 #[test]
 fn clearable_keys_selects_errors_and_disputes_for_the_test() {
-    let records = |outcomes: &[&str]| (0..).zip(outcomes).map(|(i, outcome)| Observation {
-        time: RecordTime::At(i), id: format!("record-{i}"), outcome: (*outcome).into(), cjin: None,
-    }).collect();
-    let read = |outcomes: &[&str]| Observed::Read(records(outcomes));
-    let damaged = Observed::Missing(MissingHistory {
-        unread: vec![("record-1".into(), "cannot decode".into())],
-        readable: records(&["error"]),
-    });
+    let read = |outcomes: &[&str]| (0..).zip(outcomes).map(|(i, outcome)| Recorded::Read(Observation {
+        time: RecordTime::At(i), id: format!("record-{i}"), outcome: (*outcome).into(), cjin: None, reason: None,
+    })).collect::<Vec<_>>();
+    let mut damaged = read(&["error"]);
+    damaged.push(Recorded::Damaged(DamagedRecord {
+        id: "record-1".into(), time: RecordTime::At(1), reason: "cannot decode".into(),
+    }));
     let many = ["k8", "k7", "k6", "k5", "k4", "k3", "k2", "k1"].into_iter()
         .map(|key| ("test", key, read(&["error"]))).collect();
     let lost = BTreeSet::from(["k1".to_string()]);

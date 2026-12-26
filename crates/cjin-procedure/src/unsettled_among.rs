@@ -17,8 +17,7 @@ pub(crate) fn unsettled_among(world: &World, prefixes: &[String]) -> Result<BTre
         if unsettled.contains(test) || !found.contains(test) {
             continue;
         }
-        match observed_answer(Some(seen), |id| world.store.output_for(id),
-                |id| world.store.observation_of(id)).map_err(|e| format!("4:{e}"))? {
+        match observed_answer(Some(seen.as_slice()), |id| world.store.output_for(id)).map_err(|e| format!("4:{e}"))? {
             StoredResult::Nothing => continue,
             StoredResult::Answer(answer) if answer.outcome == "pass" => continue,
             StoredResult::Answer(_) | StoredResult::Missing => {

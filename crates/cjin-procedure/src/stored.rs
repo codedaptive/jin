@@ -7,11 +7,11 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_rows::{Row, CLAIM, NODE, WT};
 use cjin_runner::Chain;
-use cjin_store::{groups_for, Newest, Observed, StoredObservation, CARGO_EVIDENCE};
+use cjin_store::{groups_for, Newest, Recorded, CARGO_EVIDENCE};
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-type Histories = HashMap<(String, String), Observed>;
+type Histories = HashMap<(String, String), Vec<Recorded>>;
 
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, cjin_runner::RunFault> {
@@ -66,11 +66,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let cargo = matches!(case.kind, TestKind::Cargo { .. });
         let (mut seen, mut held) = (Vec::new(), Vec::new());
         let output = |id: &str| store.output_for(id);
-        let record = |id: &str| store.observation_of(id);
         let mut blocked = false;
-        let (mut answers, mut histories) = keys_judged(&case.id, &observations, output, record)?;
+        let (mut answers, mut histories) = keys_judged(&case.id, &observations, output)?;
         if let Some(Newest::Unusable(key)) = latest_key {
-            add_readable(&mut histories, &observations, (case.id.clone(), key.clone()), output, record)?;
+            add_readable(&mut histories, &observations, (case.id.clone(), key.clone()), output);
         }
         let mut foreign = BTreeSet::new();
         let unusable = matches!(latest_key, Some(Newest::Unusable(_)));
@@ -79,8 +78,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             if cargo && !key.starts_with(CARGO_EVIDENCE) {
                 continue;
             }
-            let seen_here = observations.get(&(case.id.clone(), key.clone()));
-            let older = Older { chain: &chain, passed: &|| passed(seen_here, output, record), reaches: &reaches };
+            let seen_here = observations.get(&(case.id.clone(), key.clone())).map(Vec::as_slice);
+            let older = Older { chain: &chain, passed: &|| passed(seen_here, output), reaches: &reaches };
             if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed), &older)? {
                 continue;
             }
@@ -89,11 +88,11 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 blocked = matches!(answers.get(key.as_str()), Some(StoredResult::Missing));
             }
             foreign.extend(rows.iter().filter(|r| r.kind == WT && !inside(&r.name)).map(|r| r.name.clone()));
-            if any_live(seen_here, output, record) {
+            if any_live(seen_here, output) {
                 held.extend(cjin_diff::expand_groups(rows, &groups));
             }
             if !matches!(answers.get(key.as_str()), Some(StoredResult::Missing)) {
-                seen.extend(read_observations(seen_here, record)?);
+                seen.extend(read_observations(seen_here));
             }
         }
         if let Some(outcome) = crate::not_shown::not_shown(latest_holds, || Ok(match latest_key {
@@ -106,7 +105,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             blocked = false;
         }
         let result = if blocked { StoredResult::Missing } else { stored_answer(time_ordered(seen), None, output)? };
-        out.unread.extend(unread_of(&case.id, &regs, &histories, &output, record)?);
+        out.unread.extend(unread_of(&case.id, &regs, &histories, &output, |id| store.observation_of(id))?);
         match result {
             StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
@@ -137,12 +136,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
 fn add_readable(
     histories: &mut Histories, observations: &Histories, pair: (String, String),
     output: impl Fn(&str) -> Result<Option<String>, String>,
-    record: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
-) -> Result<(), String> {
+) {
     if let Entry::Vacant(slot) = histories.entry(pair) {
-        let readable = read_observations(observations.get(slot.key()), record)?.into_iter()
-            .filter(|row| output(&row.id).is_ok()).cloned().collect();
-        slot.insert(Observed::Read(readable));
+        let readable = read_observations(observations.get(slot.key()).map(Vec::as_slice)).into_iter()
+            .filter(|row| output(&row.id).is_ok()).cloned().map(Recorded::Read).collect();
+        slot.insert(readable);
     }
-    Ok(())
 }
