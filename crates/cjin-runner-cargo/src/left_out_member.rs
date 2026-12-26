@@ -11,7 +11,7 @@ pub(crate) fn left_out_member(error: &str, top: &Path, exists: impl Fn(&Path) ->
         let (folder, _) = tail.split_once('`')?;
         let folder = Path::new(folder);
         let relative = folder.strip_prefix(top).ok()
-            .or_else(|| folder.strip_prefix(cjin_runner::canonical(top).ok()?).ok())?;
+            .or_else(|| folder.strip_prefix(top.canonicalize().ok()?).ok())?;
         if exists(&folder.join("Cargo.toml")) {
             return None;
         }
