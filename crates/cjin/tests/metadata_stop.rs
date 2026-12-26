@@ -129,6 +129,5 @@ fn failed_metadata_does_not_run_a_previously_stored_inventory() {
     assert!(stdout.contains("error: fixture cargo metadata failed"), "{stdout}\n{stderr}");
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(!value["tests"].as_array().unwrap().iter().any(|row|
-        row["test"].as_str().is_some_and(|s| s.contains("bad_test")) && row["answered"] == false
-            && row["outcome"] != "unproven"), "{value}");
+        row["test"].as_str().is_some_and(|s| s.contains("bad_test")) && row["outcome"] != "unproven"), "{value}");
 }

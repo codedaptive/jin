@@ -40,6 +40,7 @@ fn classifies_errors_and_preserves_their_details() {
         (RunFault::Stopped(StopKind::Bound, bound.to_owned()), false, false, 5, bound),
         (RunFault::Stopped(StopKind::Bound, bound.to_owned()), false, true, 4, bound),
         (failed("1:cargo metadata --no-deps --format-version 1 --locked failed: error: failed to parse manifest at `/repo/bad/Cargo.toml`"), true, false, 1, "cargo metadata --no-deps --format-version 1 --locked failed: error: failed to parse manifest at `/repo/bad/Cargo.toml`"),
+        (failed("1:cargo metadata --no-deps --format-version 1 --locked failed: ccting checkpoint was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."), true, false, 1, "cargo metadata --no-deps --format-version 1 --locked failed: ccting checkpoint was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."),
         (failed(stopped), false, false, 4, phrase_message),
         (failed(lost), false, false, 4, lost_message),
         (failed(lost), false, true, 4, lost_message),
