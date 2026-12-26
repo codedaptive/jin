@@ -1,7 +1,8 @@
+use read_regular::PathKind;
 use std::path::Path;
 
 pub fn detected_runners(top: &Path) -> Vec<String> {
-    let has = |file: &str| read_regular::look(&top.join(file)) == read_regular::PathKind::Regular;
+    let has = |file: &str| matches!(read_regular::look(&top.join(file)), PathKind::Regular | PathKind::Unreadable);
     let mut tables = Vec::new();
     if has("Cargo.toml") {
         tables.push("[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]".to_string());
@@ -9,7 +10,7 @@ pub fn detected_runners(top: &Path) -> Vec<String> {
     if ["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"].iter().any(|f| has(f)) {
         let root = ["tests", "test"]
             .into_iter()
-            .find(|d| read_regular::look(&top.join(d)) == read_regular::PathKind::Directory)
+            .find(|d| read_regular::look(&top.join(d)) == PathKind::Directory)
             .unwrap_or(".");
         tables.push(format!("[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"{root}\"]"));
     }
