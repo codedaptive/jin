@@ -1523,9 +1523,12 @@ after the change, since a stored pass or failure answers only for the code it wa
 
 What `forget` refuses is judged by the test's own answer on this code, as `prove` would give it, never by one stored
 result alone: a pass and a failure, or a pass and an error, of one code that disagree are a dispute (rule 4.1), and a
-dispute is cleared, its pass included. Results under different keys are of different codes, so they never form a
-dispute and the newer of them does not decide: only the answer on this code does. A pass stored for another code is
-not that answer, and `forget` never clears it. It judges the test against the node and level `prove` would take it at, from the level
+dispute is cleared, its pass included. The answer on this code is taken, as `prove` takes it, from the results of
+every key that holds on this code together: those results are all of this code, so a pass under one holding key
+and an error or failure under another are a dispute. A key that does not hold is of another code: its results are
+never part of the answer or of a dispute, and its newer result does not decide. A pass stored only under such a key
+is not the answer on this code, and `forget` never clears it. It judges the test against the node and level `prove`
+would take it at, from the level
 its file declares (rule 7.2). It asks Ting nothing (rule 7.7), so a listed test with no file is one Jin cannot place,
 judged as rule 7.5 judges one, by its test target as a whole. It reads no base: the base says only what a change is
 taken against (rule 6.3), and `forget` selects nothing, while a chain file no receipt records counts as changed
