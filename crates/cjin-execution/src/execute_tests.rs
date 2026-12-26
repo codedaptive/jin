@@ -386,7 +386,7 @@ fn interpreter_starts_cover_every_tracked_file() {
     let mut failed = Vec::new();
     let framework = "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python";
     let lost = "/usr/bin/python3 (ReadLost)";
-    let startup = "/usr/bin/python3 (TracerCannotStart)";
+    let startup = "/usr/bin/python (TracerCannotStart)";
     let node = "/usr/local/bin/node (NotInjected)";
     let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>); 13] = [
         ("versioned python", true, Some("/usr/bin/python3.12"), &[], Some("/usr/bin/python3.12"), None),
