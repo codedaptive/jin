@@ -47,6 +47,7 @@ mod head;
 mod is_ancestor;
 mod live_folders;
 mod live_set;
+mod missing;
 use cjin_tree::CommitTree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;

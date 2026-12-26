@@ -1,8 +1,8 @@
 use crate::git_lines::git_lines;
 use crate::git_records::git_records;
 use crate::live_folders::live_folders;
+use crate::missing::missing;
 use cjin_repo::LiveSet;
-use std::io::ErrorKind;
 use std::path::Path;
 
 pub(crate) fn live_set(top: &Path) -> Result<Option<LiveSet>, String> {
@@ -26,8 +26,5 @@ fn read_live_set(top: &Path) -> Result<LiveSet, String> {
 }
 
 fn on_disk(path: &Path) -> bool {
-    !matches!(
-        path.symlink_metadata(),
-        Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory)
-    )
+    !matches!(path.symlink_metadata(), Err(e) if missing(&e))
 }
