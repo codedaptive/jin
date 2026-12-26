@@ -28,6 +28,11 @@ mod write_tracelib;
 #[cfg(test)]
 mod collect_trace_tests;
 #[cfg(test)]
+#[path = "../../../tracelib/windows/open_kind.rs"]
+mod open_kind;
+#[cfg(test)]
+mod open_kind_tests;
+#[cfg(test)]
 mod parse_report_tests;
 #[cfg(test)]
 mod resolve_against_tests;
