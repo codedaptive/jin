@@ -63,7 +63,8 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
         kind: TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() },
     };
     let command = Command {
-        program: "suite".into(), tool_run: false, cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
+        program: "suite".into(), tool_run: false, cases: 2, ids: vec![case.id.clone(), "c:other".into()],
+        args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
@@ -91,7 +92,7 @@ fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
     };
     let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
     let command = Command {
-        program: "suite".into(), tool_run: false, cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+        program: "suite".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
     };
     execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}).map_err(|r| r.error).unwrap();
@@ -126,7 +127,7 @@ fn execute_carries_and_inherits_caller_env() {
             };
             let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
             let command = Command {
-                program: "suite".into(), tool_run: false, cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+                program: "suite".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], args: vec![], cwd: "/repo".into(), env: vec![],
                 rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
@@ -174,7 +175,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
         };
         let command = Command {
-            program: "python".into(), tool_run: true, cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+            program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
             untracked: Vec::new(), rewrites: None,
         };
@@ -237,7 +238,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
                 id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
             };
             let command = Command {
-                program: "python".into(), tool_run: true, cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+                program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], args: vec![], cwd: top.into(), env: vec![], rows: vec![],
                 graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
                 rewrites: Some(crate::Rewrites {
                     before: cjin_rows::BeforeRun::new(&[Row::new(WT, NAME, hash)], at(taken)),
@@ -298,7 +299,7 @@ fn execute_dates_an_own_lock_by_its_record() {
             };
             let current = crate::Written { changed: at(changed), identity: (1, 7), size: 9, mode };
             let command = Command {
-                program: "python".into(), tool_run: true, cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+                program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], args: vec![], cwd: top.into(), env: vec![], rows: vec![],
                 graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
                 rewrites: Some(crate::Rewrites {
                     before: cjin_rows::BeforeRun::new(&[], at(5)), modes: BTreeMap::new(), made: BTreeMap::new(),
@@ -342,6 +343,7 @@ fn classify_run(
     };
     let command = Command {
         program: "python".into(), tool_run: true, cases, args: vec![], cwd: "/repo".into(), env: vec![],
+        ids: ["p:test", "p:other"].into_iter().take(cases).map(String::from).collect(),
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
@@ -398,22 +400,30 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 #[test]
 fn interpreter_starts_cover_every_tracked_file() {
     let mut failed = Vec::new();
-    for (label, child, unseen, image) in [
-        ("versioned python", Some("/usr/bin/python3.12"), None, Some("/usr/bin/python3.12")),
-        ("framework python", Some("/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python"), None, Some("/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python")),
-        ("node", Some("/usr/local/bin/node"), None, Some("/usr/local/bin/node")),
-        ("protected shell", None, Some("/bin/sh (Protected)"), Some("/bin/sh")),
-        ("traced copy of a protected shell", Some("/state/tools/.hardened/k/sh"), None, Some("/state/tools/.hardened/k/sh")),
-        ("tool root", None, None, None),
-        ("copy", Some("/bin/cp"), None, None),
-        ("target build", Some("/repo/target/debug/bash"), None, None),
-        ("state build", Some("/state/cargo-work/x/ruby"), None, None),
+    let framework = "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python";
+    let lost = "/usr/bin/python3 (ReadLost)";
+    let startup = "/usr/bin/python3 (TracerCannotStart)";
+    for (label, rooted, child, unseen, image, fault) in [
+        ("versioned python", true, Some("/usr/bin/python3.12"), None, Some("/usr/bin/python3.12"), None),
+        ("framework python", true, Some(framework), None, Some(framework), None),
+        ("node", true, Some("/usr/local/bin/node"), None, Some("/usr/local/bin/node"), None),
+        ("protected shell", true, None, Some("/bin/sh (Protected)"), Some("/bin/sh"), None),
+        ("traced copy of a protected shell", true, Some("/state/tools/.hardened/k/sh"), None, Some("/state/tools/.hardened/k/sh"), None),
+        ("lost child reads", true, None, Some(lost), Some("/usr/bin/python3"), Some(lost)),
+        ("tool root", true, None, None, None, None),
+        ("protected tool", false, None, Some("/usr/bin/python3 (Protected)"), None, None),
+        ("untraced tool", false, None, Some(startup), None, Some(startup)),
+        ("copy", true, Some("/bin/cp"), None, None, None),
+        ("target build", true, Some("/repo/target/debug/bash"), None, None, None),
+        ("state build", true, Some("/state/cargo-work/x/ruby"), None, None, None),
     ] {
         let row = std::panic::catch_unwind(|| {
             let mut trace = Traced::default();
-            trace.processes.insert(1, cjin_tracer::Process {
-                parent: 0, image: "/opt/homebrew/bin/python3".into(), ..Default::default()
-            });
+            if rooted {
+                trace.processes.insert(1, cjin_tracer::Process {
+                    parent: 0, image: "/opt/homebrew/bin/python3".into(), ..Default::default()
+                });
+            }
             if let Some(child) = child {
                 trace.processes.insert(2, cjin_tracer::Process {
                     parent: 1, image: child.into(), ..Default::default()
@@ -421,7 +431,10 @@ fn interpreter_starts_cover_every_tracked_file() {
             }
             trace.unseen.extend(unseen.iter().map(|entry| entry.to_string()));
             let (result, notes, faults) = classify_run(1, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
-            assert!(faults.is_empty(), "{label}: {faults:?}");
+            match fault {
+                Some(entry) => assert!(matches!(faults.as_slice(), [msg] if msg.contains(entry)), "{label}: {faults:?}"),
+                None => assert!(faults.is_empty(), "{label}: {faults:?}"),
+            }
             let expected: Vec<_> = image.into_iter().map(|name| {
                 format!("{name} (inputs not known): results cover every tracked file for p:test")
             }).collect();
@@ -436,6 +449,18 @@ fn interpreter_starts_cover_every_tracked_file() {
         if row.is_err() { failed.push(label); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn interpreter_note_names_every_case_in_the_shared_trace() {
+    let trace = Traced {
+        processes: [(1, cjin_tracer::Process { parent: 0, image: "/usr/bin/python3".into(), ..Default::default() })].into(),
+        unseen: vec!["/usr/bin/python3 (Protected)".into()], ..Default::default()
+    };
+    let (result, notes, faults) = classify_run(2, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+    assert_eq!(result.map_err(|r| r.error).unwrap().outcome, "pass");
+    assert!(faults.is_empty(), "{faults:?}");
+    assert_eq!(notes, ["/usr/bin/python3 (inputs not known): results cover every tracked file for p:test, p:other"]);
 }
 
 #[test]
@@ -457,7 +482,7 @@ fn execute_keeps_results_without_a_trace() {
             id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
         };
         let command = Command {
-            program: "python".into(), tool_run: true, cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+            program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
         };
         let protected = RefCell::new(Vec::new());

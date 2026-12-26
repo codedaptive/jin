@@ -75,6 +75,7 @@ impl Cargo<'_> {
         let LibtestRun { cases: range, args } = runs.into_iter().next().ok_or_else(|| "empty cargo selection".to_string())?;
         let command = Command {
             program, tool_run: false, cases: range.len(), args, cwd, env, rows, graph, quiet, grace,
+            ids: cases[range.clone()].iter().map(|c| c.id.clone()).collect(),
             untracked: build.untracked.into_iter().collect(),
             rewrites: Some(cjin_execution::Rewrites {
                 before: cjin_rows::BeforeRun::new(&before, taken),
