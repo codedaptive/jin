@@ -2602,12 +2602,16 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     an earlier Jin's step into schema 11 was cut short, and such a store records that the step is unfinished. So the
     write reads only a store of schema 1 to 10 or one that records it, and every other store set aside stays byte
     for byte.
-  - **A line of stores.** The new store's database file is named as the store it replaces, with `.2` before the
-    extension, then `.3`, and so on (rule 12.1). A new store that is itself one to set aside is set aside in turn, so
-    a repository may leave a line of them. Jin walks the line in order: each store it would set aside sends it on to
-    the next, and the store it uses is the first one at this Jin's schema. A writing open that reaches a number with
-    no database sets aside the store before it and makes the new store there. A store of a schema this Jin does not
-    know, met anywhere in the line, is met as a newer schema is (below). [answer]
+  - **A line of stores.** A new store's database file takes the name of the database of rule 12.1 with a number
+    before the extension: `.2`, then `.3`, and so on. A new store that is itself one to set aside is set aside in
+    turn, so a repository may leave a line of them, and a person may remove any store set aside. The line is the
+    numbered files that are there, the one of rule 12.1 first, read in number order whatever numbers are missing, so
+    removing a store never hides the ones after it. The store Jin uses is the first one at this Jin's schema. Where
+    none is at it, a writing open sets aside the highest-numbered store and makes the new store with the next number.
+    An empty file (0 bytes) is no database: it is not in the line, and a new store may be made over it, so a creation
+    cut short is made again. A store of a schema this Jin does not know, a file at schema 0 that is not empty
+    included, is met as a newer schema is (below); when the highest-numbered store is one, Jin writes nothing.
+    [answer]
   - **Named once.** The open that sets the store aside names it, whatever the call then ends as, a tool fault
     included: the line is among those named before the last (rule 9.1). It names only the store it set aside to make
     the new one; a store earlier in the line was named by the open that set it aside. A later open that finds the new
