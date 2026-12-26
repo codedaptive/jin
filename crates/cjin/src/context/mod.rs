@@ -4,6 +4,9 @@ mod chosen_name_tests;
 mod config_fault;
 #[cfg(test)]
 mod config_fault_tests;
+mod config_text;
+#[cfg(test)]
+mod config_text_tests;
 mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
@@ -30,6 +33,7 @@ mod unknown_level_tests;
 pub(crate) mod unresolved_tests;
 
 pub(crate) use config_fault::config_fault;
+pub(crate) use config_text::config_text;
 pub(crate) use default_levels::default_levels;
 pub(crate) use failed_roots::FailedRoots;
 pub(crate) use unknown_level::unknown_level;
@@ -63,8 +67,8 @@ pub(crate) struct Context {
 }
 pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| top.join("jin.toml"), std::path::PathBuf::from);
-    let text = std::fs::read_to_string(&path).map_err(|e| {
-        format!("{}: {e}. Run cjin init: it writes jin.toml with the runners it finds at the top of the repository and drafts \
+    let text = config_text(&path)?.ok_or_else(|| {
+        format!("{}: it is not there. Run cjin init: it writes jin.toml with the runners it finds at the top of the repository and drafts \
             the zones. Or write it yourself, starting from:\n{}", path.display(), cjin_config::template_for(top))
     })?;
     let mut config = config_from_text(&text, &path).map_err(config_fault)?;
