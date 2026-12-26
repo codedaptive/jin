@@ -34,6 +34,17 @@ fn existing_only_takes_a_free_regular_lock() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn existing_refuses_a_link_to_a_free_lock() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("elsewhere");
+    File::create(&target).unwrap();
+    std::os::unix::fs::symlink(&target, dir.path().join("copy.cjin-lock")).unwrap();
+    assert!(SiblingLock::existing(&dir.path().join("copy")).is_none());
+    assert!(File::open(&target).unwrap().try_lock().is_ok());
+}
+
 #[test]
 fn drop_removes_the_lock_only_after_the_folder_is_gone() {
     for (row, folder_stays) in [("gone", false), ("present", true)] {
