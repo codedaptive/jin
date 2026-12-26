@@ -9,6 +9,7 @@ cjin-repo = { path = "../cjin-repo" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-tree = { path = "../cjin-tree" }
+read-regular = { path = "../read-regular" }
 
 [dev-dependencies]
 tempfile = "3"
