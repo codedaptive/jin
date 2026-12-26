@@ -47,16 +47,21 @@ pub(super) fn judge<'a>(
     if let Some(unread) = regs.unread.get(test) {
         pairs.entry("").or_default().extend_from_slice(unread);
     }
-    let mut named = HashSet::new();
     let keyless = pairs.remove_entry("");
+    let mut names = Vec::new();
+    let mut keys = Vec::new();
     for (key, unread) in pairs.into_iter().chain(keyless) {
         let (own, readable): (&[_], &[_]) = match observations.get(&(test.to_owned(), key.to_owned())) {
             Some(Observed::Missing(history)) => (&history.unread, &history.readable),
-            Some(Observed::Read(rows)) => (&[], rows),
+            Some(Observed::Read(rows)) => (&unread, rows),
             None => (&[], &[]),
         };
-        let registration = lost_reason(regs, test, key, own, readable, &output, &observation_of)?;
-        let reasons = unread_reasons(&unread, registration, &mut named, &observation_of)?;
+        let registration = lost_reason(regs, test, key, own, readable, &output, &observation_of)?
+            .map(|(id, reason)| (id, reason.to_owned()));
+        names.push(key);
+        keys.push((unread, registration));
+    }
+    for (key, reasons) in names.into_iter().zip(unread_reasons(&keys, &observation_of)?) {
         if !reasons.is_empty() {
             judged.unreadable.insert(key.into(), reasons);
         }
