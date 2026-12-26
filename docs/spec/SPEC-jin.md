@@ -918,8 +918,11 @@ run (rule 5.5).
   fault before, still ends as `store-not-ready`, with `store not ready, results not kept: <reason>` before the tool
   fault's last line. The line that says the bound or a signal ended the call (rule 10.5's bound line, or rule
   10.10's line that says Jin was told to stop and how many runs it ended) says what finished is saved only when the
-  save succeeded; when it failed, it says what finished is not kept. A line about one run the call ended (a test run,
-  a listing, a build, or a call to Ting or git) is not that line: it keeps its own words and says neither. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never silent.
+  save succeeded; when it failed, it says what finished is not kept. A store the call met not ready at a read saves
+  nothing after that read, so that line then says what finished is not kept, though no save failed. A line about one
+  run the call ended (a test run, a listing, a build, or a call to Ting or git) is not that line: it keeps its own
+  words and says neither. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never
+  silent.
 - **A store with no results yet is not one that cannot be used.** A first `prove` picks by the change as rule 6.7
   says.
 - **Only the full run runs everything.** `prove --full --because <reason>` (rule 5.5) is the one call that runs every
