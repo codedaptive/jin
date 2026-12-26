@@ -168,13 +168,18 @@ fn a_link_whose_target_is_missing_is_an_error_never_a_state() {
 fn a_revisions_paths_are_read_as_git_stores_them() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
-    let odd = ["zone/caf\u{e9}.txt", "zone/two words", "zone/quote\"d"];
+    let quoted = "zone/quote\"d";
+    let odd = ["zone/caf\u{e9}.txt", "zone/two words", quoted];
     std::fs::create_dir_all(top.join("zone")).unwrap();
-    for name in odd {
+    for name in &odd[..2] {
         std::fs::write(top.join(name), name).unwrap();
     }
     git(top, &["init", "-q"]);
     git(top, &["add", "."]);
+    std::fs::write(top.join("quoted-body"), quoted).unwrap();
+    let blob = git(top, &["hash-object", "-w", "quoted-body"]);
+    std::fs::remove_file(top.join("quoted-body")).unwrap();
+    git(top, &["update-index", "--add", "--cacheinfo", &format!("100644,{blob},{quoted}")]);
     git(top, &["commit", "-q", "-m", "odd"]);
     let states = Git.file_states_at(top, "HEAD").unwrap();
     assert_eq!(states.0.keys().map(String::as_str).collect::<Vec<_>>(), {
