@@ -1,3 +1,4 @@
+// codechi:test zit
 use super::declared_now::declared_now;
 use cjin_procedure::Declared;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,12 +12,16 @@ fn classifies_current_declarations_and_unreadable_files() {
         ("fifo.rs", Declared::Undeclared, true),
         ("directory.rs", Declared::Undeclared, true),
         #[cfg(unix)]
+        ("loop.rs", Declared::Undeclared, true),
+        #[cfg(unix)]
         ("mode000.rs", Declared::Undeclared, true),
     ] {
         let path = dir.path().join(name);
         match name {
             "regular.rs" => std::fs::write(&path, "// codechi:test zit\n").unwrap(),
             "directory.rs" => std::fs::create_dir(&path).unwrap(),
+            #[cfg(unix)]
+            "loop.rs" => std::os::unix::fs::symlink("loop.rs", &path).unwrap(),
             #[cfg(unix)]
             "mode000.rs" => {
                 use std::os::unix::fs::PermissionsExt;
