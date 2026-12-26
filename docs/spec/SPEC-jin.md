@@ -3316,3 +3316,13 @@ it belongs to, and every zone that names or matches a case's file takes it from 
   with its trailing `/`.
 - **A runner's own answer.** A runner that knows a case's file better gives its own; every other runner gives this
   one. [answer]
+
+15.10 **What a path is, without waiting (read-regular) to every zone that reads a path's state.** One crate learns a
+path's kind and reads it as rule 4.25 says, and every zone that reads a path for its state takes it from there, never
+from a copy:
+
+- **The look.** It says what a path is (a regular file, a folder, a special kind, absent or unreadable) without
+  reading its bytes and without waiting, even when the path turns into a special kind while it looks.
+- **The read.** It gives a regular file's bytes, and otherwise what the path is, the same way. A caller that needs the
+  bytes asks for the read, never the look and then a read of its own.
+- **One mapping.** Absent only where rule 4.25 says absent; every other error is unreadable. [answer]
