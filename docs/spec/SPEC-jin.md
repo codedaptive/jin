@@ -244,6 +244,10 @@ file now, and selection follows this rule. [answer]
 4.1 A result is what one run of one test gave on the code it ran on: a pass, a failure or an error. Results of the
 same code that disagree are a dispute. Each test has one identity, and each result has an id. [design]
 
+Results of one code stored at the same time are all the newest. Where exactly one must be shown, such as the result
+`tests-for` gives (rule 9.26), it is the one whose id sorts first as text, the same on every call. Which one is shown
+never decides the answer: results of one code that disagree are a dispute whatever their times. [answer]
+
 4.2 A receipt says: these tests of this node, at this level, passed on this code. It holds the hash of the code it
 covers and the receipts below it that it relied on. [design]
 
