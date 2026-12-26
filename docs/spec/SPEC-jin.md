@@ -3136,3 +3136,19 @@ chain rule 4.13 names, so the procedure can tell a result older than that kind o
   results as lacking a row of it: a pass is missing and runs fresh (rule 4.13, where an unknown counts as in).
 - **The judging.** The procedure, never the runner, decides from the chain which stored results are older, in every
   verb that judges them. [answer]
+
+15.6 **The stored history (store) to the procedure and the program.** Asked for the stored results of some tests,
+every store answers each test and code with its whole history, as rules 4.20, 12.3 and 12.5 say:
+
+- **What it gives.** Every record of that test and code that is not forgotten (rule 9.27), oldest first. Each record
+  carries the time it was stored and the build of Jin its versions name, or none where they name none.
+- **What it cannot read.** A history holding any record the store cannot read is missing as a whole. The store names
+  each such record and says what is wrong with it in plain words (rule 12.3). Beside those records it still gives the
+  ones it could read, which only add to selection (rule 12.3).
+- **Who decides what cannot be read.** The store decides: a field, the versions, the inputs or the code. A record
+  whose code cannot be read is in the history of every code of that test whose newest record is not newer. An equal
+  time is not newer, and a record whose time cannot be read counts as newest (rule 12.3).
+- **Who decides what answers.** The caller decides, never the store: the newest outcome, what holds, and whether this
+  Jin can give the build a record names (rule 12.5).
+- **Every store alike.** The database and every stand-in give the same history for the same records, as the store's
+  one contract suite proves. [answer]
