@@ -15,7 +15,7 @@ pub(crate) fn proven(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
     let mut report = Report::default();
     if let Err(e) = proven_inner(args, &mut report) {
-        return super::problem(report, &e, json, true, false);
+        return super::problem(report, &e, json, true);
     }
     crate::named_fault::named_fault(&mut report);
     let started = *crate::STARTED.get_or_init(std::time::Instant::now);

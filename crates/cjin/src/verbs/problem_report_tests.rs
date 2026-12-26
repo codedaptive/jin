@@ -42,7 +42,7 @@ fn reports_faults_met_before_and_after_the_stop() {
             } else {
                 report.add_fault(ToolFault::new("git", "g"));
             }
-            let result = problem_report(report, &error, json, false, 0, true, &|_| None, &|| None);
+            let result = problem_report(report, &error, json, false, 0, &|_| None, &|| None);
             if json {
                 let report = result.unwrap_or_else(|message| panic!("{row}: {message}"));
                 assert_eq!(report.exit, 4, "{row}");
@@ -108,12 +108,11 @@ fn errors_respect_findings_stops_and_failed_runs() {
         } else {
             None
         };
-        let result = problem_report(report, &error, json, allow, usize::from(forget_before_clear), !forget_before_clear, &said, &|| None);
+        let result = problem_report(report, &error, json, allow, usize::from(forget_before_clear), &said, &|| None);
         assert_eq!(result.as_ref().map(|r| r.exit).map_err(|_| ()), expected, "{row}");
         if forget_before_clear {
             let text = result.as_ref().unwrap().text();
-            assert!(text.contains("Jin was told to stop; it ended 1 run and launched nothing more."), "{row}: {text}");
-            assert!(!text.contains("What finished is saved."), "{row}: {text}");
+            assert!(text.contains("Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved."), "{row}: {text}");
             assert!(!text.contains("not kept"), "{row}: {text}");
         }
         if pending_fault && json {
@@ -162,7 +161,7 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
             let row = format!("{error:?} json={json}");
             let stop = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
             let text = if json {
-                let report = problem_report(Report::default(), &error, true, false, ended, true, &stop, &|| None).unwrap();
+                let report = problem_report(Report::default(), &error, true, false, ended, &stop, &|| None).unwrap();
                 assert_eq!(report.exit, 4, "{row}");
                 let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
                 assert_eq!(value["exit"], 4, "{row}");
@@ -172,12 +171,12 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
                 }), "{row}");
                 report.text()
             } else {
-                problem_report(Report::default(), &error, false, false, ended, true, &stop, &|| None).err().expect("text mode must return an error")
+                problem_report(Report::default(), &error, false, false, ended, &stop, &|| None).err().expect("text mode must return an error")
             };
             if json {
                 assert_eq!(text.lines().last(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{row}\n{text}");
                 assert!(text.lines().any(|line| line == format!("refused: {stop_line}")), "{row}\n{text}");
-                let unstopped = problem_report(Report::default(), &error, true, false, ended, true, &|_| None, &|| None).unwrap().text();
+                let unstopped = problem_report(Report::default(), &error, true, false, ended, &|_| None, &|| None).unwrap().text();
                 assert!(unstopped.lines().any(|line| line == "refused: store not ready, results not kept: the store is locked"), "{row}\n{unstopped}");
             } else {
                 assert_eq!(text.lines().last(), Some("cjin: tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{row}\n{text}");
@@ -202,10 +201,10 @@ fn a_default_base_line_comes_just_before_the_fault_line() {
         ("fault alone", failed(&format!("4:{fault}")), vec!["no upstream: taken against the fork point from develop (f0rk01); give --base <rev> to take another", "cjin: tool fault: git; slower path: the same command once git answers"]),
     ] {
         let report = Report { default_base: Some(fork.into()), ..Report::default() };
-        let Err(text) = problem_report(report, &error, false, true, 0, true, &|_| None, &|| None) else { panic!("{name}: text gave a report") };
+        let Err(text) = problem_report(report, &error, false, true, 0, &|_| None, &|| None) else { panic!("{name}: text gave a report") };
         assert_eq!(text.lines().collect::<Vec<_>>(), want, "{name}");
         let report = Report { default_base: Some(fork.into()), ..Report::default() };
-        let json: serde_json::Value = serde_json::from_str(&problem_report(report, &error, true, true, 0, true, &|_| None, &|| None).unwrap().json()).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&problem_report(report, &error, true, true, 0, &|_| None, &|| None).unwrap().json()).unwrap();
         assert_eq!(json["default_base"], fork, "{name}");
     }
 }
@@ -232,7 +231,7 @@ fn an_exit_1_text_names_each_fault_once() {
             }],
             ..Report::default()
         };
-        let report = problem_report(report, &error, false, true, 0, true, &|_| None, &|| None).unwrap_or_else(|message| panic!("{error:?}: {message}"));
+        let report = problem_report(report, &error, false, true, 0, &|_| None, &|| None).unwrap_or_else(|message| panic!("{error:?}: {message}"));
         assert_eq!(report.exit, 1, "{error:?}");
         let text = report.text();
         assert_eq!(text.lines().filter(|line| line.starts_with("tool fault: ")).collect::<Vec<_>>(), expected, "{error:?}: {text}");
@@ -247,7 +246,7 @@ fn ting_stop_outranks_and_keeps_the_fault() {
         faults: vec![cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")],
         ..Report::default()
     };
-    let report = problem_report(report, &failed("1:Ting not ready, nothing run: index stale"), false, true, 0, true, &|_| None, &|| None).unwrap();
+    let report = problem_report(report, &failed("1:Ting not ready, nothing run: index stale"), false, true, 0, &|_| None, &|| None).unwrap();
     assert_eq!(report.exit, 1);
     assert_eq!(report.stop_line.as_deref(), Some("cargo:crates/a: cargo test --list failed: error[E0425]: cannot find value `x`"));
     assert_eq!(report.faults, [cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")]);
@@ -265,7 +264,7 @@ fn ting_not_ready_with_nothing_run_exits_4_as_its_fault() {
             ..Report::default()
         };
         let error = failed("4:Ting not ready, nothing run: Ting's index is stale: 2 files\ntool fault: ting-not-ready; slower path: The same command once Ting is ready");
-        let result = problem_report(report, &error, json, true, 0, true, &|_| None, &|| None);
+        let result = problem_report(report, &error, json, true, 0, &|_| None, &|| None);
         if json {
             let report = result.unwrap();
             assert_eq!(report.exit, 4, "json={json}");
@@ -309,7 +308,7 @@ fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
             told(&format!("4:{PYTEST_STOPPED}\ngit rev-parse failed\ntool fault: git; slower path: retry git"))
         };
         let said = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
-        let result = problem_report(report, &error, json, true, 1, true, &said, &|| None);
+        let result = problem_report(report, &error, json, true, 1, &said, &|| None);
         if run_failed && json {
             let report = result.unwrap();
             assert_eq!(report.exit, 1, "{row}");
@@ -341,7 +340,7 @@ fn store_fault_is_named_before_the_ting_stop() {
         "tool fault: internal; slower path: the tests run by their own tool, without Jin\n",
         "Ting not ready, nothing run: index stale",
     );
-    let report = problem_report(Report::default(), &failed(error), false, true, 0, true, &|_| None, &|| None).unwrap();
+    let report = problem_report(Report::default(), &failed(error), false, true, 0, &|_| None, &|| None).unwrap();
     assert_eq!(report.exit, 1);
     assert_eq!(report.findings, ["store refused save_inventory", "Ting not ready, nothing run: index stale"]);
     assert_eq!(report.faults, [cjin_cases::ToolFault::new("internal", "the tests run by their own tool, without Jin")]);
@@ -351,10 +350,10 @@ fn store_fault_is_named_before_the_ting_stop() {
 fn a_read_only_refusal_from_core_exits_4_internal() {
     let refusal = cjin_store::ReadOnlyRefusal::new("save_inventory").to_string();
     for error in [refusal.clone(), format!("4:{refusal}")] {
-        let Err(text) = problem_report(Report::default(), &failed(&error), false, true, 0, true, &|_| None, &|| None) else { panic!("{error}: text gave a report") };
+        let Err(text) = problem_report(Report::default(), &failed(&error), false, true, 0, &|_| None, &|| None) else { panic!("{error}: text gave a report") };
         assert_eq!(text.lines().last(), Some("cjin: tool fault: internal; slower path: the tests run by their own tool, without Jin"), "{error}");
         assert_eq!(text.lines().next(), Some("store opened read-only, write refused: save_inventory"), "{error}");
-        let report = problem_report(Report::default(), &failed(&error), true, true, 0, true, &|_| None, &|| None).unwrap();
+        let report = problem_report(Report::default(), &failed(&error), true, true, 0, &|_| None, &|| None).unwrap();
         let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(json["exit"], 4, "{error}");
         assert_eq!(json["fault"]["reason"], "internal", "{error}");
@@ -393,7 +392,7 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
             findings: findings.into_iter().map(str::to_owned).collect(), stop_line: stop_line.map(str::to_owned),
             stop_kind: [cjin_report::StopKind::Told].into(), total_unknown: true, ..Report::default()
         };
-        match problem_report(report, error, false, true, 0, true, &|_| None, &|| None) {
+        match problem_report(report, error, false, true, 0, &|_| None, &|| None) {
             Err(text) if text.lines().collect::<Vec<_>>() == expected => {}
             Err(text) => failures.push(format!("{row}: got {:?}, expected {expected:?}", text.lines().collect::<Vec<_>>())),
             Ok(_) => failures.push(format!("{row}: text gave a report")),
@@ -407,7 +406,7 @@ fn json_refusal_does_not_repeat_a_told_finding() {
     let told_line = "Jin was told to stop; it ended 0 runs and launched nothing more.";
     let report = Report { findings: vec![told_line.to_owned()], ..Report::default() };
     let said = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
-    let report = problem_report(report, &failed("4:refused"), true, true, 0, true, &said, &|| None).unwrap();
+    let report = problem_report(report, &failed("4:refused"), true, true, 0, &said, &|| None).unwrap();
     assert_eq!(report.exit, 4);
     assert_eq!(report.findings, [told_line]);
     assert!(!report.refusal.as_deref().unwrap().lines().any(|line| line.starts_with("Jin was told to stop; it ended")));
@@ -442,7 +441,7 @@ fn text_exit_4_ends_on_the_first_fault_and_json_keeps_met_order() {
         ),
     ] {
         let report = Report { refusal: Some(refusal.to_owned()), ..Report::default() };
-        let result = problem_report(report, &failed(error), json, true, 0, true, &|_| None, &|| None);
+        let result = problem_report(report, &failed(error), json, true, 0, &|_| None, &|| None);
         if json {
             let report = result.unwrap_or_else(|message| panic!("{row}: expected report, got {message}"));
             assert_eq!(report.exit, 4, "{row}");
@@ -471,7 +470,6 @@ fn exit_4_text_orders_held_before_the_whole_ending() {
         false,
         false,
         0,
-        true,
         &|_| Some("stop line".into()),
         &|| Some("held line".into()),
     ).err().expect("text mode must return an error");
@@ -538,7 +536,7 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
             refusal: refusal.map(str::to_owned),
             ..Report::default()
         };
-        let result = problem_report(report, &error, json, false, 0, true, &|_| None, &|| None);
+        let result = problem_report(report, &error, json, false, 0, &|_| None, &|| None);
         if json {
             let report = result.unwrap_or_else(|message| panic!("{row}: expected report, got {message}"));
             assert_eq!(report.findings, findings, "{row}");
@@ -570,7 +568,7 @@ fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
             });
         }
         let said = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
-        let report = problem_report(report, &error, true, true, ended, true, &said, &|| None).unwrap();
+        let report = problem_report(report, &error, true, true, ended, &said, &|| None).unwrap();
         assert_eq!(report.exit, 1, "{row}");
         assert_eq!(report.findings, expected, "{row}");
     }
@@ -604,7 +602,7 @@ fn a_told_line_made_after_the_ending_says_whether_what_finished_is_kept() {
         let faults = if error == unsaved { vec![] } else { vec![cjin_cases::ToolFault::test_file_missing()] };
         let report = Report { faults, stop_kept, ..Report::default() };
         let said = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
-        let Err(text) = problem_report(report, &error, false, true, ended, true, &said, &|| None) else { panic!("{row}: text gave a report") };
+        let Err(text) = problem_report(report, &error, false, true, ended, &said, &|| None) else { panic!("{row}: text gave a report") };
         assert_eq!(text.lines().collect::<Vec<_>>(), expected, "{row}");
     }
 }
@@ -625,7 +623,7 @@ fn a_told_stop_outranked_only_by_a_fault_met_before_the_signal() {
             } else {
                 report.add_fault(ToolFault::new("git", "g"));
             }
-            match problem_report(report, &stopped, json, false, 0, true, &|_| None, &|| None) {
+            match problem_report(report, &stopped, json, false, 0, &|_| None, &|| None) {
                 Ok(report) => {
                     assert_eq!(report.exit, expected_exit, "{row}, json={json}");
                     if expected_exit == 5 && json {
@@ -652,7 +650,7 @@ fn a_told_stop_outranked_only_by_a_fault_met_before_the_signal() {
 fn a_json_stop_names_a_late_fault_before_the_stop() {
     let mut report = Report::default();
     report.add_late_fault(LateFault { fault: ToolFault::new("git", "g"), met: Instant::now() });
-    let report = problem_report(report, &failed("1:finding"), true, true, 0, true, &|_| None, &|| None).unwrap();
+    let report = problem_report(report, &failed("1:finding"), true, true, 0, &|_| None, &|| None).unwrap();
     assert_eq!(report.exit, 1);
     assert_eq!(report.findings, ["tool fault: git; slower path: g", "finding"]);
 }

@@ -419,7 +419,7 @@ fn init_told_to_stop_while_it_waits_for_ting_exits_5_with_the_told_line() {
     assert_eq!(out.status.code(), Some(5), "{text}");
     let told: Vec<&str> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
     assert_eq!(told.len(), 1, "{text}");
-    assert_eq!(told[0], "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", "{text}");
+    assert_eq!(told[0], "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.", "{text}");
     assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(told[0]), "{text}");
     assert!(!text.contains("tool fault:") && !text.contains("Ting is not ready"), "{text}");
     assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), config, "{text}");

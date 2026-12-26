@@ -23,7 +23,7 @@ fn run_verb(args: &[String]) -> i32 {
     match verb {
         "prove" => match ProveArgs::parse(rest) {
             Ok(parsed) => prove(&parsed),
-            Err(e) if rest.iter().any(|arg| arg == "--json") => super::problem(Default::default(), &tool_fault("usage", "cjin prove --help", &e).into(), true, true, false),
+            Err(e) if rest.iter().any(|arg| arg == "--json") => super::problem(Default::default(), &tool_fault("usage", "cjin prove --help", &e).into(), true, true),
             Err(e) => usage(&e, "cjin prove --help"),
         },
         "proven" => super::proven::proven(rest),
