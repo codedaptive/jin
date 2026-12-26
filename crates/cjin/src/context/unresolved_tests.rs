@@ -28,36 +28,38 @@ pub(crate) fn git_context(top: &Path, state: &Path, head: &str) -> (Context, Opt
         None
     } else {
         assert!(git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "initial"]).status.success());
-        if head == "corrupt" {
-            assert!(git(&["branch", "fixture-base"]).status.success());
-            assert!(git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "head"]).status.success());
-        }
         let output = git(&["rev-parse", "HEAD"]);
         assert!(output.status.success());
         Some(String::from_utf8(output.stdout).unwrap().trim().to_string())
     };
-    if head == "corrupt" {
-        let sha = commit.as_ref().unwrap();
-        let object = top.join(".git/objects").join(&sha[..2]).join(&sha[2..]);
-        let mut permissions = std::fs::metadata(&object).unwrap().permissions();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            permissions.set_mode(0o600);
-        }
-        #[cfg(not(unix))]
-        permissions.set_readonly(false);
-        std::fs::set_permissions(&object, permissions).unwrap();
-        std::fs::write(object, b"corrupt").unwrap();
-        assert_eq!(git(&["rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}"]).status.code(), Some(128));
-        assert!(git(&["rev-parse", "--verify", "--end-of-options", "fixture-base^{commit}"]).status.success());
-    }
     let mut ctx = unresolved(state);
     ctx.repo.top = top.into();
     ctx.evaluator = super::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
         top, cjin_tree::CommitTree::from_paths(ctx.tracked.iter()), &ctx.tracked,
     ));
     (ctx, commit)
+}
+
+pub(crate) fn corrupt_head(top: &Path) {
+    let git = |args: &[&str]| std::process::Command::new("git").current_dir(top).args(args).output().unwrap();
+    assert!(git(&["branch", "fixture-base"]).status.success());
+    assert!(git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "head"]).status.success());
+    let output = git(&["rev-parse", "HEAD"]);
+    assert!(output.status.success());
+    let sha = String::from_utf8(output.stdout).unwrap().trim().to_string();
+    let object = top.join(".git/objects").join(&sha[..2]).join(&sha[2..]);
+    let mut permissions = std::fs::metadata(&object).unwrap().permissions();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        permissions.set_mode(0o600);
+    }
+    #[cfg(not(unix))]
+    permissions.set_readonly(false);
+    std::fs::set_permissions(&object, permissions).unwrap();
+    std::fs::write(object, b"corrupt").unwrap();
+    assert_eq!(git(&["rev-parse", "--verify", "--quiet", "--end-of-options", "HEAD^{commit}"]).status.code(), Some(128));
+    assert!(git(&["rev-parse", "--verify", "--end-of-options", "fixture-base^{commit}"]).status.success());
 }
 
 pub(crate) fn watch_calls(ctx: &Context) -> rusqlite::Connection {
