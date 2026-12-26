@@ -1,6 +1,7 @@
 // codechi:test zut
-use crate::{Ran, Report};
+use crate::{Answer, Ran, Report};
 use cjin_cases::{TestCase, TestKind};
+use cjin_rows::Reason;
 
 macro_rules! fault_order_cases {
     ($($name:ident: ($exit:expr, $stop:expr, $json_stop:tt, $json_work:tt, $expected:expr)),+ $(,)?) => {
@@ -78,6 +79,58 @@ fault_order_cases! {
 }
 
 #[test]
+fn ran_block_gives_the_reason_word_and_the_why() {
+    let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
+    for (outcome, reason, why_error, output, expected) in [
+        ("error", Some(Reason::Signal("SIGKILL".into())), "", "", vec!["ran error 0.00s py:t (signal SIGKILL)"]),
+        ("error", Some(Reason::Exit(3)), "", "", vec!["ran error 0.00s py:t (exit 3)"]),
+        ("error", None, "", "", vec!["ran error 0.00s py:t"]),
+        ("error", Some(Reason::Reported), "  An ignored test failed.  ", "failure output", vec![
+            "ran error 0.00s py:t (reported)", "    An ignored test failed.", "    failure output",
+        ]),
+        ("error", Some(Reason::Unclear), "Run the tests again.", "", vec![
+            "ran error 0.00s py:t (unclear)", "    Run the tests again.",
+        ]),
+        ("error", None, "  ", "", vec!["ran error 0.00s py:t"]),
+        ("skipped", Some(Reason::Reported), "Hidden why", "hidden output", vec!["skipped 1: py:t"]),
+    ] {
+        let report = Report {
+            ran: vec![Ran {
+                case: case.clone(), outcome: outcome.into(), result_id: String::new(),
+                why_error: why_error.into(), reason: reason.clone(), seconds: 0.0, output: output.into(),
+                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            }],
+            ..Report::default()
+        };
+        let text = report.text();
+        let block: Vec<&str> = text.lines()
+            .skip_while(|line| !line.starts_with("ran ") && !line.starts_with("skipped "))
+            .take_while(|line| line.starts_with("ran ") || line.starts_with("skipped ") || line.starts_with("    "))
+            .collect();
+        assert_eq!(block, expected, "{outcome} {reason:?}: {text}");
+    }
+}
+
+#[test]
+fn answered_line_gives_the_reason_before_the_result_id() {
+    for (reason, expected) in [
+        (Some(Reason::Exit(3)), "answered fail py:t (exit 3) (result r)"),
+        (None, "answered fail py:t (result r)"),
+    ] {
+        let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
+        let report = Report {
+            answered: vec![(case, Answer {
+                outcome: "fail".into(), result_id: "r".into(), message: String::new(), reason: reason.clone(),
+            })],
+            ..Report::default()
+        };
+        let text = report.text();
+        let lines: Vec<_> = text.lines().filter(|line| line.starts_with("answered ")).collect();
+        assert_eq!(lines, [expected], "{reason:?}: {text}");
+    }
+}
+
+#[test]
 fn left_out_line_names_the_last_result_for_that_test_only() {
     let report = Report {
         left_out: vec![("one".into(), "a/data".into()), ("two".into(), "b/data".into())],
@@ -112,25 +165,47 @@ fn text_cuts_pending_reasons() {
 }
 
 #[test]
-fn text_bounds_inline_why_error() {
+fn text_why_lines_under_the_ran_line_before_the_output() {
     let case = || TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
     let mut report = Report {
         ran: vec![Ran {
             case: case(), outcome: "error".into(), why_error: (1..=60).map(|n| format!("e{n}")).collect::<Vec<_>>().join("\n"),
-            seconds: 0.0, result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
+            reason: None, seconds: 0.0, result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
             compiled: Default::default(), why: vec![], duration_ms: 0,
         }],
         ..Report::default()
     };
     let text = report.text();
     assert!(text.starts_with(concat!(
-        "ran error 0.00s py:t (10 earlier lines (31 bytes) not shown\n",
-        "e11\ne12\ne13\ne14\ne15\ne16\ne17\ne18\ne19\ne20\n",
-        "e21\ne22\ne23\ne24\ne25\ne26\ne27\ne28\ne29\ne30\n",
-        "e31\ne32\ne33\ne34\ne35\ne36\ne37\ne38\ne39\ne40\n",
-        "e41\ne42\ne43\ne44\ne45\ne46\ne47\ne48\ne49\ne50\n",
-        "e51\ne52\ne53\ne54\ne55\ne56\ne57\ne58\ne59\ne60)\n"
+        "ran error 0.00s py:t\n    10 earlier lines (31 bytes) not shown\n",
+        "    e11\n    e12\n    e13\n    e14\n    e15\n    e16\n    e17\n    e18\n    e19\n    e20\n",
+        "    e21\n    e22\n    e23\n    e24\n    e25\n    e26\n    e27\n    e28\n    e29\n    e30\n",
+        "    e31\n    e32\n    e33\n    e34\n    e35\n    e36\n    e37\n    e38\n    e39\n    e40\n",
+        "    e41\n    e42\n    e43\n    e44\n    e45\n    e46\n    e47\n    e48\n    e49\n    e50\n",
+        "    e51\n    e52\n    e53\n    e54\n    e55\n    e56\n    e57\n    e58\n    e59\n    e60\n"
     )), "{text}");
     report.ran[0].why_error = " \t\n ".into();
     assert_eq!(report.text().lines().next(), Some("ran error 0.00s py:t"));
+
+    let mut failures = Vec::new();
+    for (name, outcome, why, output, expected) in [
+        ("pass reasons bounded", "pass", vec!["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12"], "hidden output", vec![
+            "ran pass  0.00s py:t", "    r1", "    r2", "    r3", "    r4", "    r5", "    r6",
+            "    r7", "    r8", "    r9", "    r10", "    and 2 more",
+        ]),
+        ("fail reasons before output", "fail", vec!["picked: a changed"], "out", vec![
+            "ran fail  0.00s py:t", "    picked: a changed", "    out",
+        ]),
+    ] {
+        report.ran[0].outcome = outcome.into();
+        report.ran[0].why_error.clear();
+        report.ran[0].why = why.into_iter().map(String::from).collect();
+        report.ran[0].output = output.into();
+        let text = report.text();
+        let actual: Vec<_> = text.lines().take_while(|line| line.starts_with("ran ") || line.starts_with("    ")).collect();
+        if actual != expected {
+            failures.push(format!("{name}: got {actual:?}, expected {expected:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

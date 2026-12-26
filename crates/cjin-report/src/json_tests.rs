@@ -32,26 +32,31 @@ fn json_cuts_reasons_and_carries_run_error() {
     let twelve = json!(["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "and 2 more"]);
     let with_error = json!([bounded, "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "and 2 more"]);
     let mut failures = Vec::new();
-    for (name, pending, outcome, why_error, count, expected) in [
-        ("ran ten", false, "pass", "", 10, ten.clone()),
-        ("ran twelve", false, "pass", "", 12, twelve.clone()),
-        ("pending ten", true, "", "", 10, ten),
-        ("pending twelve", true, "", "", 12, twelve.clone()),
-        ("error", false, "error", diagnosis.as_str(), 12, with_error.clone()),
-        ("fail", false, "fail", diagnosis.as_str(), 12, with_error),
-        ("pass ignores error", false, "pass", diagnosis.as_str(), 12, twelve.clone()),
-        ("empty error", false, "error", "", 12, twelve.clone()),
-        ("whitespace error", false, "error", "  \n ", 12, twelve),
+    let picked = vec!["picked".to_string()];
+    for (name, pending, outcome, why_error, why, expected) in [
+        ("ran ten", false, "pass", "", &reasons[..10], ten.clone()),
+        ("ran twelve", false, "pass", "", &reasons[..], twelve.clone()),
+        ("pending ten", true, "", "", &reasons[..10], ten),
+        ("pending twelve", true, "", "", &reasons[..], twelve.clone()),
+        ("error", false, "error", diagnosis.as_str(), &reasons[..], with_error.clone()),
+        ("fail", false, "fail", diagnosis.as_str(), &reasons[..], with_error.clone()),
+        ("pass includes error", false, "pass", diagnosis.as_str(), &reasons[..], with_error),
+        ("empty error", false, "error", "", &reasons[..], twelve.clone()),
+        ("whitespace error", false, "error", "  \n ", &reasons[..], twelve),
+        ("pass diagnosis", false, "pass", "note", &[][..], json!(["note"])),
+        ("blank diagnosis", false, "pass", " \t\n ", &[][..], json!([])),
+        ("error diagnosis and reason", false, "error", "boom", &picked[..], json!(["boom", "picked"])),
+        ("fail diagnosis and reason", false, "fail", "boom", &picked[..], json!(["boom", "picked"])),
     ] {
         let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
         let mut report = Report::default();
         if pending {
-            report.pending.push((case, reasons[..count].to_vec()));
+            report.pending.push((case, why.to_vec()));
         } else {
             report.ran.push(Ran {
                 case, outcome: outcome.into(), why_error: why_error.into(), seconds: 0.0,
                 result_id: String::new(), output: String::new(), rows: vec![], reads: vec![],
-                compiled: Default::default(), why: reasons[..count].to_vec(), duration_ms: 0,
+                compiled: Default::default(), why: why.to_vec(), duration_ms: 0, reason: None,
             });
         }
         let output: Value = serde_json::from_str(&report.json()).unwrap();
@@ -88,11 +93,11 @@ fn reports_only_stored_result_ids() {
     for (id, expected) in [("", Value::Null), ("abc123", json!("abc123"))] {
         let report = Report {
             answered: vec![(case("cached"), Answer {
-                outcome: "pass".into(), result_id: id.into(), message: String::new(),
+                outcome: "pass".into(), result_id: id.into(), message: String::new(), reason: None,
             })],
             ran: vec![Ran {
                 case: case("fresh"), outcome: "pass".into(), result_id: id.into(),
-                why_error: String::new(), seconds: 0.0, output: String::new(),
+                why_error: String::new(), reason: None, seconds: 0.0, output: String::new(),
                 rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
             }],
             ..Report::default()
@@ -110,6 +115,50 @@ fn reports_only_stored_result_ids() {
             let row = output["tests"].as_array().unwrap().iter().find(|r| r["test"] == test).unwrap();
             assert_eq!(row["result_id"], expected, "{test} with id {id:?}");
         }
+    }
+}
+
+#[test]
+fn ran_rows_carry_their_reason_word_or_null() {
+    let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
+    for (outcome, reason, expected) in [
+        ("error", Some(cjin_rows::Reason::Signal("SIGKILL".into())), json!("signal SIGKILL")),
+        ("error", Some(cjin_rows::Reason::Exit(3)), json!("exit 3")),
+        ("pass", Some(cjin_rows::Reason::Reported), json!("reported")),
+        ("error", None, Value::Null),
+        ("skipped", Some(cjin_rows::Reason::Reported), Value::Null),
+        ("skipped", None, Value::Null),
+    ] {
+        let report = Report {
+            ran: vec![Ran {
+                case: case.clone(), outcome: outcome.into(), result_id: "1".into(),
+                why_error: String::new(), reason: reason.clone(), seconds: 0.0, output: String::new(),
+                rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            }],
+            ..Report::default()
+        };
+        let output: Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(output["tests"][0].get("reason"), Some(&expected), "{outcome} {reason:?}");
+    }
+}
+
+#[test]
+fn answered_rows_carry_their_reason_word_or_null() {
+    for (reason, expected) in [
+        (Some(cjin_rows::Reason::Exit(3)), json!("exit 3")),
+        (None, Value::Null),
+    ] {
+        let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
+        let report = Report {
+            answered: vec![(case, Answer {
+                outcome: "fail".into(), result_id: "r".into(), message: String::new(), reason: reason.clone(),
+            })],
+            ..Report::default()
+        };
+        let output: Value = serde_json::from_str(&report.json()).unwrap();
+        let row = &output["tests"][0];
+        assert!(row.as_object().unwrap().contains_key("reason"), "{reason:?}");
+        assert_eq!(row["reason"], expected, "{reason:?}");
     }
 }
 
@@ -138,7 +187,7 @@ fn json_reports_why_a_run_was_not_kept() {
         } else {
             report.ran.push(Ran {
                 case, outcome: "pass".into(), result_id: result_id.into(), output: String::new(),
-                why_error: String::new(), seconds: 0.0, rows: vec![], reads: vec![],
+                why_error: String::new(), reason: None, seconds: 0.0, rows: vec![], reads: vec![],
                 compiled: Default::default(), why: vec![], duration_ms: 0,
             });
         }

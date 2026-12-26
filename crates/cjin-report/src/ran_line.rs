@@ -1,4 +1,4 @@
-use crate::{run_why::run_why, Ran};
+use crate::{reason_suffix, Ran};
 
 impl Ran {
     pub(crate) fn line(&self) -> String {
@@ -7,7 +7,7 @@ impl Ran {
             self.outcome,
             self.seconds,
             self.case.id,
-            run_why(&self.why_error).map_or_else(String::new, |why| format!(" ({why})"))
+            reason_suffix(self.reason.as_ref())
         )
     }
 }
