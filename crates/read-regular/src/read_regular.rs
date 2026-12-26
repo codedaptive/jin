@@ -18,7 +18,7 @@ fn without_bytes(kind: PathKind) -> PathRead {
         PathKind::Directory => PathRead::Directory,
         PathKind::Special => PathRead::Special,
         PathKind::Absent => PathRead::Absent,
-        PathKind::Regular | PathKind::Unreadable => PathRead::Unreadable,
+        PathKind::Regular { .. } | PathKind::Unreadable => PathRead::Unreadable,
     }
 }
 

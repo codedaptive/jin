@@ -21,13 +21,13 @@ fn look_says_what_is_at_the_path() {
     let socket = UnixListener::bind(dir.join("socket"));
     symlink("loop", dir.join("loop")).unwrap();
     let rows = [
-        ("file", PathKind::Regular),
+        ("file", PathKind::Regular { readable: true }),
         ("folder", PathKind::Directory),
         ("fifo", PathKind::Special),
         ("socket", PathKind::Special),
         ("missing", PathKind::Absent),
         ("file/x", PathKind::Absent),
-        ("denied", PathKind::Unreadable),
+        ("denied", PathKind::Regular { readable: false }),
         ("loop", PathKind::Unreadable),
     ].map(|(name, expected)| (name, look(&dir.join(name)), expected));
     fs::set_permissions(dir.join("denied"), fs::Permissions::from_mode(0o600)).unwrap();

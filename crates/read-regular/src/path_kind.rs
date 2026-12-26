@@ -1,6 +1,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PathKind {
-    Regular,
+    Regular { readable: bool },
     Directory,
     Special,
     Absent,

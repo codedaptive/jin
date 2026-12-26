@@ -3,7 +3,7 @@ use std::path::Path;
 
 pub fn look(path: &Path) -> PathKind {
     match open_regular(path) {
-        Ok(_) => PathKind::Regular,
+        Ok(_) => PathKind::Regular { readable: true },
         Err(kind) => kind,
     }
 }

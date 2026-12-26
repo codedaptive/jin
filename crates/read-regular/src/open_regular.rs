@@ -10,10 +10,17 @@ pub(crate) fn open_regular(path: &Path) -> Result<(File, Metadata), PathKind> {
 }
 
 fn opened(path: &Path) -> Result<(File, Metadata), PathKind> {
-    let file = open_without_waiting(path).map_err(|e| PathKind::from(&e))?;
+    let file = open_without_waiting(path).map_err(|_| kind_after_failed_open(path))?;
     let meta = file.metadata().map_err(|e| PathKind::from(&e))?;
     require_regular(&meta)?;
     Ok((file, meta))
+}
+
+fn kind_after_failed_open(path: &Path) -> PathKind {
+    match std::fs::metadata(path) {
+        Err(e) => PathKind::from(&e),
+        Ok(meta) => require_regular(&meta).err().unwrap_or(PathKind::Regular { readable: false }),
+    }
 }
 
 fn require_regular(meta: &Metadata) -> Result<(), PathKind> {
