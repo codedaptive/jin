@@ -87,7 +87,7 @@ fn working_folder_fallbacks() {
     git(&dir.0, &["init", "-q"]);
     file(&dir.0, ".git/ccjin");
     let build = dir.0.join(".build");
-    fs::write(dir.0.join(".gitignore"), ".build/ccjin-*/\n").unwrap();
+    fs::write(dir.0.join(".gitignore"), ".build/ccjin-*/\n.build/ccjin-*.cjin-lock\n").unwrap();
     fs::create_dir_all(build.join("ccjin-dead")).unwrap();
     fs::create_dir_all(build.join("product")).unwrap();
     file(&build, "ccjin-dead.cjin-lock");
@@ -95,11 +95,18 @@ fn working_folder_fallbacks() {
     let run = TestBuilds::new(&dir.0, &dir.0, None);
     let path = run.hold("pkg").unwrap();
     assert_eq!(path.parent().unwrap(), build);
-    assert!(path.file_name().unwrap().to_str().unwrap().starts_with("ccjin-"));
+    let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+    assert!(name.starts_with("ccjin-"));
+    git(&dir.0, &["check-ignore", "-q", "--", &format!(".build/{name}/")]);
+    git(&dir.0, &["check-ignore", "-q", "--", &format!(".build/{name}.cjin-lock")]);
     assert!(!build.join("ccjin-dead").exists());
     assert!(build.join("product").is_dir());
     drop(run);
     assert!(!path.exists());
+    fs::write(dir.0.join(".gitignore"), ".build/ccjin-*/\n").unwrap();
+    let run = TestBuilds::new(&dir.0, &dir.0, None);
+    assert_eq!(run.hold("pkg").unwrap().parent().unwrap(), dir.0.join("swift/work"));
+    drop(run);
     fs::write(dir.0.join(".gitignore"), "!.build/\n!.build/*\n").unwrap();
     let run = TestBuilds::new(&dir.0, &dir.0, None);
     assert_eq!(run.hold("pkg").unwrap().parent().unwrap(), dir.0.join("swift/work"));
