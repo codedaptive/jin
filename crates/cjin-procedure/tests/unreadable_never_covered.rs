@@ -68,13 +68,27 @@ fn unusable_store_stops(mid_call: bool) {
     assert!(repo.store.latest_receipt("zone:a", "zit").unwrap().is_none());
 }
 
+fn save_first_receipt(repo: &mut Repo, left_out: Option<&str>) {
+    let left = left_out.and_then(|test| repo.outcomes.remove_entry(test));
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    assert!(proved.is_ok(), "{proved:?}; {}", first.text());
+    let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap();
+    assert!(receipt.as_ref().is_some_and(|receipt| left_out.is_none_or(|test| !receipt.tests.iter().any(|held| held.test == test))), "{}", first.text());
+    repo.outcomes.extend(left);
+}
+
+fn save_oldest_pass_reading_src(repo: &Repo, test: &str) {
+    repo.store.save_run(&SavedRun {
+        test, key: "src", rows: &[Row::new(WT, "a/src.py", &repo.states["a/src.py"])], duration_ms: 1, platform: "test",
+        outcome: "pass", output: "", caller: "prove", group: None,
+    }).unwrap();
+}
+
 fn repo_with_unreadable_errors() -> (Repo, String) {
     let mut repo = Repo::new();
     let test = id("a/test_one.py");
     repo.reaches.clear();
-    let (report, proved) = repo.prove("zut", Some("a"), false, true);
-    assert!(proved.is_ok(), "{proved:?}; {}", report.text());
-    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{}", report.text());
+    save_first_receipt(&mut repo, Some(&test));
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     for output in ["older error", "newer error"] {
         repo.store.save_run(&SavedRun {
@@ -112,9 +126,7 @@ fn proven_names_a_missing_newest_keys_record_once_when_its_receipt_is_not_truste
     let mut repo = Repo::new();
     let test = id("a/test_one.py");
     repo.reaches.clear();
-    let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    assert!(proved.is_ok(), "{proved:?}; {}", first.text());
-    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{}", first.text());
+    save_first_receipt(&mut repo, Some(&test));
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let newest = repo.store.save_run(&SavedRun {
         test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "newest error",
@@ -134,14 +146,13 @@ fn proven_names_a_missing_newest_keys_record_once_when_its_receipt_is_not_truste
 
 fn repo_whose_store_fails_after_a_damaged_record(outcome: &str) -> Repo {
     let mut repo = Repo::new();
+    let test = id("a/test_one.py");
     repo.reaches.clear();
-    let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    assert!(proved.is_ok(), "{proved:?}; {}", first.text());
-    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{}", first.text());
+    save_first_receipt(&mut repo, (outcome != "pass").then_some(test.as_str()));
     let members = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let group = cjin_rows::group_row("py:startup", &members);
     let newest = repo.store.save_run(&SavedRun {
-        test: &id("a/test_one.py"), key: "held", rows: std::slice::from_ref(&group), duration_ms: 1, platform: "test",
+        test: &test, key: "held", rows: std::slice::from_ref(&group), duration_ms: 1, platform: "test",
         outcome, output: "newest output", caller: "prove", group: Some((&group.name, &group.hash, &members)),
     }).unwrap();
     repo.damaged = vec![(newest, "unknown outcome".into())];
@@ -250,6 +261,7 @@ fn pass_over_an_unreadable_older_record_answers_and_names_nothing() {
         let test = id("a/test_one.py");
         repo.outcomes.retain(|name, _| name == &test);
         repo.reaches.clear();
+        save_oldest_pass_reading_src(&repo, &test);
         let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
         let older = repo.store.save_run(&SavedRun {
             test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "older error",
@@ -279,6 +291,7 @@ fn an_older_keys_unreadable_record_does_not_block_the_newest_keys_pass() {
     let test = id("a/test_one.py");
     repo.outcomes.retain(|name, _| name == &test);
     repo.reaches.clear();
+    save_oldest_pass_reading_src(&repo, &test);
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let damaged = repo.store.save_run(&SavedRun {
         test: &test, key: "a", rows: &rows, duration_ms: 1, platform: "test", outcome: "error", output: "older error",
