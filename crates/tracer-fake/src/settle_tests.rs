@@ -10,7 +10,7 @@ fn deadline_is_the_latest_change_plus_its_margin() {
     let rows = [
         ("empty", vec![], None),
         ("one whole-second time", vec![at(1000, 0)], Some(at(1002, 0))),
-        ("one fine time", vec![at(1000, 5)], Some(at(1000, 100_000_005))),
+        ("one fine time", vec![at(1000, 500)], Some(at(1000, 100_000_500))),
         ("coarse beside a newer fine", vec![at(1000, 0), at(1001, 500_000_000)], Some(at(1002, 0))),
         ("two fine times", vec![at(1000, 250_000_000), at(1001, 500_000_000)], Some(at(1001, 600_000_000))),
     ];
