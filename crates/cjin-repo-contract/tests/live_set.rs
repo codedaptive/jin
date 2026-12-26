@@ -42,6 +42,28 @@ fn live_set_contains_existing_worktrees_and_local_branch_tips() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn live_set_keeps_worktree_beneath_unsearchable_parent() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path().join("repo");
+    let parent = dir.path().join("locked");
+    let linked = parent.join("tree");
+    std::fs::create_dir(&top).unwrap();
+    std::fs::create_dir(&parent).unwrap();
+    git(&top, &["init", "-q", "-b", "main"]);
+    git(&top, &["commit", "--allow-empty", "-qm", "initial"]);
+    git(&top, &["worktree", "add", "-q", "--detach", linked.to_str().unwrap()]);
+    let listing = git(&top, &["worktree", "list", "--porcelain"]);
+    let expected = listing.lines().filter_map(|line| line.strip_prefix("worktree "))
+        .find(|path| path.ends_with("/locked/tree")).unwrap();
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let answer = Git.live_set(&top);
+    std::fs::set_permissions(&parent, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert!(answer.unwrap().unwrap().folders.contains(std::path::Path::new(expected)), "listed worktree {expected}");
+}
+
 #[test]
 fn live_set_outside_a_repository_is_none() {
     let dir = tempfile::tempdir().unwrap();
