@@ -284,6 +284,7 @@ dependencies = [
  "cjin-rows",
  "cjin-tree",
  "notify",
+ "read-regular",
  "tempfile",
 ]
 
@@ -353,6 +354,7 @@ dependencies = [
  "cjin-store",
  "cjin-store-contract",
  "cjin-ting",
+ "read-regular",
  "repo-fake",
  "store-memory",
  "ting-fake",
@@ -1453,6 +1455,13 @@ name = "rand_core"
 version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
+
+[[package]]
+name = "read-regular"
+version = "2.0.15"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "redox_syscall"

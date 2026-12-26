@@ -16,6 +16,7 @@ cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-store = { path = "../cjin-store" }
 cjin-ting = { path = "../cjin-ting" }
+read-regular = { path = "../read-regular" }
 
 [dev-dependencies]
 cjin-store-contract = { path = "../cjin-store-contract" }
