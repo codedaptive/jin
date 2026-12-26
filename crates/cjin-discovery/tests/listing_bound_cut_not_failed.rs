@@ -12,7 +12,7 @@ macro_rules! listing_cases {
         fn $name() {
             let db = Memory::default();
             let configs = [RunnerConfig { name: "r".into(), kind: $kind.into(), roots: vec!["a".into()], program: None }];
-            let runner = Fake { listing_error: Some(ListingError::Pending {
+            let runner = Fake { listing_error: Some(ListingError::Pending { fault: None,
                 message: $message.into(), tracer_fault: false, tests: vec![$test.into()],
             }), ..Default::default() };
             let (tests, listed, _, refused) = discover_picked(

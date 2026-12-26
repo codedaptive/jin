@@ -14,7 +14,7 @@ fn record_stop_keeps_root_diagnosis_and_bounded_stop() {
     let combined = format!("{diagnosis}\n{told}");
     let shown = format!("{tail}\n{told}");
     let mut refused = Refused::default();
-    refused.record_stop("py:a".into(), combined.clone());
+    refused.record_stop("py:a".into(), combined.clone(), None);
     assert_eq!(refused.stopped, Some(("py:a".into(), shown.clone())));
     assert_eq!(refused.messages, [format!("py:a: {shown}")]);
     assert_eq!(refused.whole, [format!("py:a: {combined}")]);

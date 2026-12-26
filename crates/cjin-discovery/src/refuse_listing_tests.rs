@@ -10,6 +10,8 @@ use store_memory::Memory;
 #[test]
 fn refuse_listing_rows() {
     let config = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
+    let met = std::time::Instant::now();
+    let fault = cjin_runner::MetFault::new("pytest", "collect", "failed", "tool-missing", met);
     let diagnosis = (1..=60).map(|n| format!("l{n}")).collect::<Vec<_>>().join("\n");
     let bounded = "10 earlier lines (31 bytes) not shown\n\
         l11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20\n\
@@ -18,14 +20,14 @@ fn refuse_listing_rows() {
         l41\nl42\nl43\nl44\nl45\nl46\nl47\nl48\nl49\nl50\n\
         l51\nl52\nl53\nl54\nl55\nl56\nl57\nl58\nl59\nl60";
     let rows = [
-        ("pending finding", ListingError::Pending {
+        ("pending finding", ListingError::Pending { fault: None,
             message: format!("1:{diagnosis}"), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
         }),
-        ("pending message", ListingError::Pending {
+        ("pending message", ListingError::Pending { fault: Some(fault.clone()),
             message: diagnosis.clone(), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
         }),
-        ("tracer fault", ListingError::Pending { message: diagnosis.clone(), tracer_fault: true, tests: vec![] }),
-        ("picked gone", ListingError::Pending { message: diagnosis.clone(), tracer_fault: false, tests: vec![] }),
+        ("tracer fault", ListingError::Pending { fault: Some(fault.clone()), message: diagnosis.clone(), tracer_fault: true, tests: vec![] }),
+        ("picked gone", ListingError::Pending { fault: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![] }),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {
@@ -57,16 +59,19 @@ fn refuse_listing_rows() {
                 ("messages", refused.messages == [message.clone()]),
                 ("whole", refused.whole == [whole]),
                 ("pending", refused.pending.first().is_some_and(|(_, reasons)| reasons == &[bounded])),
+                ("met_faults", refused.met_faults.is_empty()),
             ],
             "pending message" => vec![
                 ("messages", refused.messages == [message.clone()]),
                 ("whole", refused.whole == [whole]),
                 ("pending", refused.pending.first().is_some_and(|(_, reasons)| reasons == &[message])),
+                ("met_faults", refused.met_faults == [fault.clone()]),
             ],
             "tracer fault" => vec![
                 ("messages", refused.messages == [message]),
                 ("whole", refused.whole == [whole]),
                 ("tracer_faulted", refused.tracer_faulted == ["py:a"]),
+                ("met_faults", refused.met_faults == [fault.clone()]),
             ],
             "picked gone" => vec![("fatal", refused.fatal == Some(format!(
                 "1:11 earlier lines (119 bytes) not shown\n{}",
