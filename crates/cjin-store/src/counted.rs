@@ -1,14 +1,5 @@
-use crate::{classify_outcome, Observation, StoredOutcome};
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Counted<'a> {
-    Kept {
-        kept: Vec<&'a Observation>,
-        unread: Vec<(String, String)>,
-    },
-    Missing(Vec<(String, String)>),
-    Skipped(&'a Observation),
-}
+use crate::newest_skip::newest_skip;
+use crate::{classify_outcome, Counted, Observation, StoredOutcome};
 
 pub fn counted<'a, E: std::fmt::Display>(
     seen: impl IntoIterator<Item = &'a Observation>,
@@ -34,20 +25,17 @@ pub fn counted<'a, E: std::fmt::Display>(
             _ => kept.push(observation),
         }
     }
-    let newest_skip = skips.into_iter().min_by(|a, b| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
-    if let Some(skip) = newest_skip {
-        kept.retain(|observation| observation.outcome != "pass" || observation.time > skip.time);
-    }
+    let skipped = newest_skip(&mut kept, skips);
     unread.sort_by(|(a, _), (b, _)| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
     let missing = unread.first().is_some_and(|(damaged, _)| kept.first().is_none_or(|newest| newest.time <= damaged.time));
     let unread: Vec<_> = unread.into_iter().map(|(observation, reason)| (observation.id.clone(), reason)).collect();
     if missing {
         return Ok(Counted::Missing(unread));
     }
-    if let Some(skip) = newest_skip.filter(|_| kept.is_empty()) {
+    if let Some(skip) = skipped.filter(|_| kept.is_empty()) {
         return Ok(Counted::Skipped(skip));
     }
-    kept.reverse();
+    kept.sort_by(|a, b| a.time.cmp(&b.time).then_with(|| b.id.cmp(&a.id)));
     Ok(Counted::Kept { kept, unread })
 }
 
