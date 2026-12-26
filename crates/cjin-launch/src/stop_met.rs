@@ -7,7 +7,7 @@ pub(super) struct StopMet(Mutex<Option<(StopKind, Option<String>)>>);
 impl StopMet {
     pub(super) fn record(&self, kind: StopKind, message: Option<&str>) {
         let mut met = self.0.lock().unwrap_or_else(|error| error.into_inner());
-        if met.is_none() || matches!(*met, Some((StopKind::Bound, _))) && kind != StopKind::Bound {
+        if met.is_none() {
             *met = Some((kind, message.map(str::to_owned)));
         }
     }
