@@ -2041,8 +2041,11 @@ An interpreter is the exception to what its arguments tell (creator, 12-26). A p
 that runs code it reads from files, known by its name (`python` or `python3` with any version after it, `node`,
 `ruby`, `perl`, `php`, `sh`, `bash`, `zsh` and `dash`), reads more than its arguments name: a module it imports, a file
 a script sources. It is still never traced. A test that starts one has inputs nothing tells: its result covers every
-file the repository tracks, as below, and Jin names the interpreter with `inputs not known` as the reason. Only that
-test's result is widened, never another test's. The test tool's own run is not such a start (below).
+file the repository tracks, as below, and Jin names the interpreter with `inputs not known` as the reason. Only the
+tests that ran in the process that started it are widened: where a file's tests share one process (rule 10.4), Jin
+cannot tell which of them started it, so each of them is widened and named, never a test of another launch. A file
+listed in `[feedback] per_case` runs each test alone, so only the one test is widened; the line naming the
+interpreter says so when the file is not listed. The test tool's own run is not such a start (below).
 
 A program the repository builds is one whose file lies under a build folder: one that a build Jin ran for a listed
 root writes (rule 11.7), or build output as rule 11.8 names it (`target`, `.build`). Every other program a test starts
