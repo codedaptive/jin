@@ -200,8 +200,6 @@ pub use self::{
 };
 pub use procio::Holder;
 pub use procio::take_removals as take_removal_lines;
-mod canonical;
-pub use canonical::canonical;
 mod resolved;
 pub use resolved::resolved;
 pub use run_judged::run_judged;
