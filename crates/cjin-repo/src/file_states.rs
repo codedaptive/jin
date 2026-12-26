@@ -2,11 +2,6 @@
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
-/// Every file git sees in a worktree (tracked, and new files not ignored), by `/`-separated path, each with its state:
-/// the git blob id of what the file holds, followed by `+x` for an executable file, `@` for a link or `/` for a
-/// nested repository. A tracked file holds its index entry's id unless the worktree changed it, in which case it
-/// holds the id of the worktree's bytes. A file a sparse checkout leaves out holds its index entry's id, never
-/// absent. A tracked file deleted from the worktree is `-`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileStates(pub BTreeMap<String, String>);
 
