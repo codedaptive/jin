@@ -27,6 +27,6 @@ fn the_newest_keys_registration_reason_goes_with_its_newest_own_record() {
             |id| Ok([("old", 10), ("live", 30), ("keyless", 50)].into_iter().find(|(name, _)| *name == id).map(|(_, time)| StoredObservation {
                 id: id.into(), test: "t".into(), key: "k".into(), time: At(time), outcome: StoredOutcome::Skip,
             })));
-        assert_eq!(actual, Ok(expected.map(|(id, reason)| (id.map(String::from), reason))), "{case}");
+        assert_eq!(actual, Ok(expected.map(|(id, reason)| (id.map(String::from), reason.to_owned()))), "{case}");
     }
 }

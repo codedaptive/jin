@@ -1,6 +1,7 @@
+use super::answers_for::answers_for;
+use super::file_outcome::file_outcome;
 use super::level_filter::level_filter;
 use super::stored_place::stored_place;
-use super::test_answers::test_answers;
 use crate::context::Context;
 use crate::missing_reads::MissingReads;
 use crate::store_call::StoreCall;
@@ -63,11 +64,14 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         let mut seen = BTreeSet::new();
         for file in files {
             let row = ctx.evaluator.now(WT, file.trim_start_matches("./"));
-            for (test, key) in db.tests_for_paths(&row.name, Some(&row.hash))? {
-                if seen.insert((row.name.clone(), test.clone())) {
-                    stored.push((row.name.clone(), test, key));
-                }
+            if !seen.insert(row.name.clone()) {
+                continue;
             }
+            let mut reached = BTreeMap::<_, Vec<_>>::new();
+            for (test, key) in db.tests_for_paths(&row.name, Some(&row.hash))? {
+                reached.entry(test).or_default().push(key);
+            }
+            stored.extend(reached.into_iter().map(|(test, keys)| (row.name.clone(), test, keys)));
         }
         if stored.is_empty() {
             return Ok((Vec::new(), 0));
@@ -98,29 +102,22 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         let tree = Tree::build(&config.levels, &config.zones, &paths);
         let mut tests = Vec::new();
         let mut keys = HashMap::<_, Vec<_>>::new();
-        for (_, test, key) in &stored {
-            keys.entry(test).or_default().push(key.as_str());
+        for (_, test, reached) in &stored {
+            keys.entry(test).or_default().extend(reached.iter().map(String::as_str));
         }
         let mut answers = HashMap::new();
-        for (file, test, key) in &stored {
+        for (file, test, reached) in &stored {
             let Some((path, product)) = known.get(test) else { continue };
             let levels = file_levels(&tree, declared.get(path).map(String::as_str), path, *product, config.levels.first());
             if levels.is_empty() || !keep(&levels) {
                 continue;
             }
             if let Some(keys) = keys.remove(test) {
-                let one = std::slice::from_ref(test);
-                let found = test_answers(
-                    test, keys, &db.observations_of(one)?,
-                    |id| db.output_for(id), |id| db.observation_of(id), || db.registrations_of(one),
-                )?;
-                let keyed = found.iter().filter(|(key, _)| !key.is_empty()).map(|(_, answer)| answer);
-                for (_, why) in keyed.chain(found.get("")).filter(|(_, why)| !why.is_empty()) {
-                    call.newest_missing(test, why);
-                }
-                answers.insert(test, found);
+                answers.insert(test, answers_for(db, call, test, keys)?);
             }
-            let (id, outcome) = answers[test][key].0.clone().unwrap_or_else(|| (String::new(), "none".into()));
+            let found = &answers[test];
+            let (id, outcome) = file_outcome(reached.iter().map(|key| &found[key].0))
+                .unwrap_or_else(|| (String::new(), "none".into()));
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
                 "result_id": id, "outcome": outcome, "time": 0}));
         }

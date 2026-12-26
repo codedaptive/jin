@@ -1,14 +1,14 @@
 use cjin_store::{timed_unread, Newest, Observation, Registrations, StoredObservation, UNREADABLE_KEY};
 
-pub(super) fn lost_reason<'a>(
-    regs: &'a Registrations,
+pub(super) fn lost_reason(
+    regs: &Registrations,
     test: &str,
     key: &str,
     own: &[(String, String)],
     readable: &[Observation],
     output: impl Fn(&str) -> Result<Option<String>, String>,
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
-) -> Result<Option<(Option<String>, &'a str)>, String> {
+) -> Result<Option<(Option<String>, String)>, String> {
     if !matches!(regs.latest_key.get(test), Some(Newest::Unusable(newest)) if newest == key) {
         return Ok(None);
     }
@@ -25,5 +25,5 @@ pub(super) fn lost_reason<'a>(
         }
     }
     let newest = records.into_iter().max_by_key(|(time, _)| *time).map(|(_, id)| id);
-    Ok(Some((newest, reason.as_str())))
+    Ok(Some((newest, reason.clone())))
 }

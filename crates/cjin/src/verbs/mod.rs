@@ -1,3 +1,4 @@
+mod answers_for;
 mod caught;
 #[cfg(test)]
 mod caught_tests;
@@ -9,6 +10,9 @@ mod ended_runs;
 mod error_told;
 #[cfg(test)]
 mod error_told_tests;
+mod file_outcome;
+#[cfg(test)]
+mod file_outcome_tests;
 mod finding_line;
 #[cfg(test)]
 mod finding_line_tests;

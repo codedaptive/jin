@@ -62,7 +62,7 @@ fn forget_in(
     let owned = [test.to_string()];
     with_store(&ctx, OpenMode::Write, &call, &mut |db| {
         let head = || Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
-        let (result, unclosed) = with_call(db, Some(CallKind::Forget), &ctx.repo.top, head, |db| {
+        let (result, lines) = with_call(db, Some(CallKind::Forget), &ctx.repo.top, head, || {
             let named = &owned[..];
             let regs = db.registrations_of(named)?;
             let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), String>| {
@@ -117,7 +117,7 @@ fn forget_in(
                 other => other.map(|()| (Some(count), None)),
             }
         });
-        feedback.extend(unclosed);
+        feedback.extend(lines);
         result
     })
 }

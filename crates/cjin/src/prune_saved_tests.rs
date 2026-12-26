@@ -49,6 +49,7 @@ impl History for Recorder {
     fn read_budget_passed(&self) -> bool { unreachable!() }
     fn read_window(&self, _: std::time::Duration) -> bool { unreachable!() }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { unreachable!() }
+    fn unread_calls(&self) -> Vec<cjin_store::Unread> { Vec::new() }
 }
 
 #[test]

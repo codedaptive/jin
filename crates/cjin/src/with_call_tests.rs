@@ -1,7 +1,8 @@
 // codechi:test zut
 use crate::with_call::with_call;
 use cjin_store::{
-    CallKind, CallStart, Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned,
+    CallKind, CallStart, Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned, Unread,
+    UnreadKind,
 };
 use std::{cell::RefCell, path::Path};
 
@@ -10,6 +11,7 @@ struct Recorder {
     started: RefCell<Vec<CallStart>>,
     start: Result<(), String>,
     close: Result<(), String>,
+    unread: Vec<Unread>,
 }
 
 impl History for Recorder {
@@ -37,38 +39,51 @@ impl History for Recorder {
     fn read_budget_passed(&self) -> bool { unreachable!() }
     fn read_window(&self, _: std::time::Duration) -> bool { unreachable!() }
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> { unreachable!() }
+    fn unread_calls(&self) -> Vec<Unread> {
+        self.order.borrow_mut().push("unread");
+        self.unread.clone()
+    }
 }
 
 #[test]
 fn with_call_opens_before_the_body_and_closes_whatever_it_returned() {
     let folder = Path::new("/no-such-folder/with-call");
-    let whole = vec!["start", "body", "close"];
+    let whole = vec!["start", "body", "close", "unread"];
     let fail = |text: &str| Err::<(), String>(text.into());
     let stop = cjin_runner::told_to_stop("git worktree list");
     let c1 = Ok(Some("c1"));
-    for (name, kind, head, start, close, body, order, result, finding) in [
-        ("no call", None, c1, Ok(()), Ok(()), Ok(7), vec!["body"], Ok(7), None),
-        ("no call, body error", None, c1, Ok(()), Ok(()), Err("4:broken"), vec!["body"], Err("4:broken"), None),
-        ("prove", Some(CallKind::Prove), c1, Ok(()), Ok(()), Ok(7), whole.clone(), Ok(7), None),
-        ("init, body error", Some(CallKind::Init), c1, Ok(()), Ok(()), Err("4:broken"), whole.clone(), Err("4:broken"), None),
-        ("stop", Some(CallKind::Forget), c1, Ok(()), Ok(()), Err(stop.as_str()), whole.clone(), Err(stop.as_str()), None),
-        ("commit lookup fails", Some(CallKind::Forget), Err("git: broken"), Ok(()), Ok(()), Ok(7), vec![],
-            Err("git: broken"), None),
-        ("start fails", Some(CallKind::Forget), c1, fail("busy"), Ok(()), Ok(7), vec!["start"],
-            Err("store not ready, nothing run: busy"), None),
-        ("start fails with a store fault", Some(CallKind::Init), c1, fail("4:database error: lost"), Ok(()), Ok(7),
-            vec!["start"], Err("store not ready, nothing run: database error: lost"), None),
-        ("close fails", Some(CallKind::Forget), c1, Ok(()), fail("locked"), Ok(7), whole.clone(), Ok(7),
-            Some("call not closed: locked")),
-        ("body and close fail", Some(CallKind::Prove), c1, Ok(()), fail("locked"), Err("4:broken"), whole, Err("4:broken"),
-            Some("call not closed: locked")),
+    let record = Unread { kind: UnreadKind::CallRecord, name: "2".into(), reason: "its folder cannot be read".into() };
+    let hold = Unread { kind: UnreadKind::Hold, name: "3".into(), reason: "its time cannot be read".into() };
+    let record_line = "a call record Jin cannot read (its folder cannot be read); it holds nothing";
+    let hold_line = "a hold Jin cannot read (its time cannot be read); it holds nothing";
+    let both = vec![record.clone(), hold.clone()];
+    for (name, kind, head, start, close, unread, body, order, result, lines) in [
+        ("no call", None, c1, Ok(()), Ok(()), vec![hold], Ok(7), vec!["body", "unread"], Ok(7), vec![hold_line]),
+        ("no call, body error", None, c1, Ok(()), Ok(()), vec![], Err("4:broken"), vec!["body", "unread"],
+            Err("4:broken"), vec![]),
+        ("prove", Some(CallKind::Prove), c1, Ok(()), Ok(()), both.clone(), Ok(7), whole.clone(), Ok(7),
+            vec![record_line, hold_line]),
+        ("init, body error", Some(CallKind::Init), c1, Ok(()), Ok(()), vec![], Err("4:broken"), whole.clone(),
+            Err("4:broken"), vec![]),
+        ("stop", Some(CallKind::Forget), c1, Ok(()), Ok(()), vec![], Err(stop.as_str()), whole.clone(),
+            Err(stop.as_str()), vec![]),
+        ("commit lookup fails", Some(CallKind::Forget), Err("git: broken"), Ok(()), Ok(()), vec![], Ok(7),
+            vec!["unread"], Err("git: broken"), vec![]),
+        ("start fails", Some(CallKind::Forget), c1, fail("busy"), Ok(()), vec![record], Ok(7), vec!["start", "unread"],
+            Err("store not ready, nothing run: busy"), vec![record_line]),
+        ("start fails with a store fault", Some(CallKind::Init), c1, fail("4:database error: lost"), Ok(()), vec![],
+            Ok(7), vec!["start", "unread"], Err("store not ready, nothing run: database error: lost"), vec![]),
+        ("close fails", Some(CallKind::Forget), c1, Ok(()), fail("locked"), both, Ok(7), whole.clone(), Ok(7),
+            vec!["call not closed: locked", record_line, hold_line]),
+        ("body and close fail", Some(CallKind::Prove), c1, Ok(()), fail("locked"), vec![], Err("4:broken"), whole,
+            Err("4:broken"), vec!["call not closed: locked"]),
     ] {
-        let db = Recorder { order: RefCell::default(), started: RefCell::default(), start, close };
+        let db = Recorder { order: RefCell::default(), started: RefCell::default(), start, close, unread };
         let commit = || {
             assert!(kind.is_some(), "{name}: the commit was looked up without a call");
             head.map(|sha| sha.map(str::to_owned)).map_err(str::to_owned)
         };
-        let (ended, said) = with_call(&db, kind, folder, commit, |db| {
+        let (ended, said) = with_call(&db, kind, folder, commit, || {
             db.order.borrow_mut().push("body");
             body.map_err(str::to_owned)
         });
@@ -80,7 +95,7 @@ fn with_call_opens_before_the_body_and_closes_whatever_it_returned() {
         } else {
             assert_eq!(ended, result.map_err(str::to_owned), "{name}");
         }
-        assert_eq!(said.as_deref(), finding, "{name}");
+        assert_eq!(said, lines, "{name}");
         assert_eq!(db.order.into_inner(), order, "{name}");
         let started = db.started.into_inner();
         assert_eq!(started.iter().map(|call| call.kind).collect::<Vec<_>>(), Vec::from_iter(kind.filter(|_| order.contains(&"start"))), "{name}");
