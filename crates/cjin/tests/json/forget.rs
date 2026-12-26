@@ -94,6 +94,20 @@ fn forget_does_not_ask_ting_about_a_cargo_test() {
 }
 
 #[test]
+fn forget_exits_one_when_holding_keys_listing_hits_a_cargo_build_stop() {
+    let (fixture, repo, id) = doc_test_repo();
+    let test = "rs:a/unit/a::example";
+    seed(&fixture, &id, test, &[("cargo-v3:k", "error")], "");
+    std::fs::write(repo.path().join("a/Cargo.toml"), "[package]\nname = 'a'\nversion =\n").unwrap();
+    let out = forget_command(&fixture, repo.path()).env("CARGO", env!("CARGO"))
+        .env("CARGO_NET_OFFLINE", "true").args([test, "--because", "build repaired"]).output().unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("error:") && text.contains("Cargo.toml"), "{text}");
+    assert!(!text.contains("tool fault: internal"), "{text}");
+}
+
+#[test]
 fn forget_without_because_reports_usage() {
     let (fixture, repo, _) = forget_repo();
     let out = forget_command(&fixture, repo.path()).arg("p:x").output().unwrap();
