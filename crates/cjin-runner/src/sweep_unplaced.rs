@@ -1,25 +1,31 @@
-use crate::{cache_name, HeldLock};
+use crate::{cache_name, SiblingLock};
 use std::{fs, path::Path};
 
 pub fn sweep_unplaced(dir: &Path) {
     let Ok(entries) = fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
-        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            continue;
-        }
         let name = entry.file_name();
-        if name.as_encoded_bytes().starts_with(b".tmp-") {
-            let Ok(lock) = fs::File::open(entry.path().join(".cjin-lock")) else { continue };
-            if let Ok(held) = HeldLock::try_hold(lock) {
-                drop(held);
+        let Some(name) = name.to_str() else { continue };
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
+            if procio::old_name(name)
+                .is_some_and(|(inner, pid, nanos)| cache_name(inner) && procio::stale(pid, nanos))
+            {
                 procio::remove_entry(&entry.path(), true);
             }
-        } else if name
-            .to_str()
-            .and_then(procio::old_name)
-            .is_some_and(|(inner, pid, nanos)| cache_name(inner) && procio::stale(pid, nanos))
-        {
-            procio::remove_entry(&entry.path(), true);
+        } else if kind.is_file() {
+            let Some(stem) = name.strip_suffix(".cjin-lock") else { continue };
+            if stem.starts_with(".tmp-") {
+                remove_unheld(&dir.join(stem));
+            }
         }
     }
+}
+
+fn remove_unheld(folder: &Path) {
+    let Some(lock) = SiblingLock::existing(folder) else { return };
+    if folder.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        procio::remove_entry(folder, true);
+    }
+    drop(lock);
 }
