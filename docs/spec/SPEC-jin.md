@@ -863,7 +863,8 @@ Ting is not ready for this run when, after that wait:
   call names each unreadable path once (rule 4.25); a part the window did not reach is not named, and the call says
   its list may be partial. An unreadable part leaves the answer not whole: it is never read as a part with nothing in
   it (rule 4.25), so for a question that picks tests it makes Ting not ready, and for a placement question each name
-  it may hold is cut short and unplaced (below). A path whose name is not valid UTF-8 is named with the invalid bytes
+  it may hold is cut short and unplaced (below). A name Jin cannot read (rule 8.4), and so cannot put to Ting, leaves
+  the answer it belongs to not whole in the same way: it is never left out of a question as if it were not there. A path whose name is not valid UTF-8 is named with the invalid bytes
   escaped, as rule 8.4 shows such a name, so two such paths are never shown alike;
 - Ting says it has nothing indexed under the folder Jin asked about. That names the folder, and it is never read as a
   folder with no tests. It holds for every later question Jin asks Ting (declared, mentioned, reach, dependents, the
