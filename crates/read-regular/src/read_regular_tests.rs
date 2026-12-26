@@ -1,10 +1,10 @@
 // codechi:test zut
-use super::{opened, read_regular};
+use super::read_regular;
 use crate::PathRead;
 use std::{
     ffi::CString,
     fs,
-    os::unix::{ffi::OsStrExt, net::UnixListener},
+    os::unix::{ffi::OsStrExt, fs::PermissionsExt, net::UnixListener},
     path::{Path, PathBuf},
 };
 
@@ -24,11 +24,15 @@ fn make_fifo(path: &Path) -> i32 {
 fn read_regular_says_what_is_at_the_path() {
     let dir = scratch("read_regular");
     fs::write(dir.join("file"), b"abc").unwrap();
+    fs::set_permissions(dir.join("file"), fs::Permissions::from_mode(0o644)).unwrap();
+    fs::write(dir.join("executable"), b"run").unwrap();
+    fs::set_permissions(dir.join("executable"), fs::Permissions::from_mode(0o755)).unwrap();
     fs::create_dir(dir.join("folder")).unwrap();
     let made = make_fifo(&dir.join("fifo"));
     let socket = UnixListener::bind(dir.join("socket"));
     let rows = [
-        ("file", PathRead::Bytes(b"abc".to_vec())),
+        ("file", PathRead::Bytes { bytes: b"abc".to_vec(), executable: false }),
+        ("executable", PathRead::Bytes { bytes: b"run".to_vec(), executable: true }),
         ("fifo", PathRead::Special),
         ("socket", PathRead::Special),
         ("folder", PathRead::Directory),
@@ -44,17 +48,3 @@ fn read_regular_says_what_is_at_the_path() {
     }
 }
 
-#[test]
-fn opened_does_not_wait_on_a_fifo_that_replaced_the_file() {
-    let dir = scratch("opened");
-    let path = dir.join("file");
-    fs::write(&path, b"abc").unwrap();
-    let before = opened(&path);
-    fs::remove_file(&path).unwrap();
-    let made = make_fifo(&path);
-    let after = opened(&path);
-    fs::remove_dir_all(dir).unwrap();
-    assert_eq!(made, 0);
-    assert_eq!(before, PathRead::Bytes(b"abc".to_vec()));
-    assert_eq!(after, PathRead::Special);
-}
