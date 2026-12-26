@@ -1,3 +1,4 @@
+use crate::fault_line::fault_line;
 use crate::internal_path::INTERNAL_PATH;
 use cjin_runner::RunFault;
 
@@ -6,7 +7,7 @@ pub(crate) fn error_exit(error: &RunFault, allow_finding: bool, outranked: bool)
     let (tag, detail) = text.split_once(':')
         .filter(|(tag, _)| !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_digit()))
         .unwrap_or(("", text));
-    let faulted = detail.lines().any(|line| line.starts_with("tool fault:"));
+    let faulted = detail.lines().any(fault_line);
     let unsaved = crate::save_failed::save_failed(text);
     if matches!(error, RunFault::Stopped(..)) && !faulted && !unsaved {
         return (if outranked { 4 } else { 5 }, detail.to_owned());

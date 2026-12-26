@@ -22,6 +22,9 @@ mod failed_first_runner;
 #[cfg(test)]
 mod failed_first_tests;
 mod fault_ending;
+mod fault_line;
+#[cfg(test)]
+mod fault_line_tests;
 mod internal_path;
 mod missing_reads;
 mod named_fault;

@@ -1,3 +1,4 @@
+use crate::fault_line::fault_line;
 use crate::internal_path::INTERNAL_PATH;
 
 pub(crate) fn refusal_fault(report: &mut cjin_report::Report) {
@@ -7,7 +8,7 @@ pub(crate) fn refusal_fault(report: &mut cjin_report::Report) {
     let Some(message) = report.refusal.as_mut() else {
         return;
     };
-    if message.lines().any(|line| line.starts_with("tool fault:")) {
+    if message.lines().any(fault_line) {
         return;
     }
     if !message.is_empty() && !message.ends_with('\n') {
