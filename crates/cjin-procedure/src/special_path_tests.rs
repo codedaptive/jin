@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::special_path::special_path;
+use super::special_path;
 use std::fs;
 use std::os::unix::{fs::symlink, net::UnixListener};
 

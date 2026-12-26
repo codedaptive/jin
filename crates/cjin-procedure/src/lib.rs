@@ -410,8 +410,6 @@ mod sparse_paths;
 #[cfg(test)]
 mod sparse_paths_tests;
 mod special_path;
-#[cfg(all(test, unix))]
-mod special_path_tests;
 mod split_roots;
 #[cfg(test)]
 mod split_roots_tests;
