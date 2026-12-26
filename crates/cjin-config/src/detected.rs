@@ -35,17 +35,6 @@ fn manifest_notes(top: &Path, names: &[&str]) -> Option<String> {
     present.then_some(notes)
 }
 
-pub fn template_for(top: &Path) -> String {
-    let mut tables = detected_runners(top);
-    if tables.is_empty() {
-        tables = ["rs\"\nkind = \"cargo", "py\"\nkind = \"pytest", "swift\"\nkind = \"swift"].iter()
-            .map(|kind| format!("[[runner]]\nname = \"{kind}\"\nroots = [\".\"]")).collect();
-        return format!("{}\n\n# Keep the runners this repository uses; a root is a folder the runner lists tests in.\n{}",
-            super::LEVELS_LINE, tables.join("\n\n"));
-    }
-    format!("{}\n\n{}", super::LEVELS_LINE, tables.join("\n\n"))
-}
-
 #[cfg(all(test, unix))]
 #[path = "detected_tests.rs"]
 mod detected_tests;
