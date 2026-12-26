@@ -5,6 +5,8 @@ mod caught_tests;
 mod command_ending;
 mod command_error;
 mod declared_now;
+#[cfg(test)]
+mod declared_now_tests;
 mod dispatch;
 mod ended_runs;
 mod error_told;
@@ -142,6 +144,9 @@ mod told_on_error_tests;
 mod unlisted_line;
 #[cfg(test)]
 mod unlisted_line_tests;
+mod unreadable_line;
+#[cfg(test)]
+mod unreadable_line_tests;
 mod unplaced_gap;
 #[cfg(test)]
 mod unplaced_gap_tests;

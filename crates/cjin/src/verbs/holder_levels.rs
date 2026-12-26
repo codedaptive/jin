@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) fn holder_levels(top: &Path, unplaced: &Unplaced, known: &BTreeSet<String>, levels: &[String])
-    -> Result<BTreeMap<String, Declared>, String> {
+    -> Result<(BTreeMap<String, Declared>, BTreeSet<String>), String> {
     let holders: BTreeSet<String> = unplaced.values().flatten().filter_map(|(_, holder)| holder.as_ref())
         .filter(|holder| !known.contains(*holder)).cloned().collect();
     declared_now(top, &holders, levels)

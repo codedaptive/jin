@@ -91,7 +91,11 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         }
         let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
         let mut declared = BTreeMap::new();
-        for (path, declaration) in super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)? {
+        let (declarations, unreadable) = super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)?;
+        for path in &unreadable {
+            eprintln!("{}", super::unreadable_line::unreadable_line(path));
+        }
+        for (path, declaration) in declarations {
             match declaration {
                 Declared::Listed(level) => { declared.insert(path, level); }
                 Declared::Unlisted(word) => eprintln!("{}", super::unlisted_line::unlisted_line(&path, &word, &config.levels)),

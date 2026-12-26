@@ -1,6 +1,7 @@
 use cjin_procedure::{declared_level, Declared};
 use cjin_repo::Repository as _;
 use cjin_repo_git::Git;
+use read_regular::{read_regular, PathRead};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -8,17 +9,22 @@ pub(crate) fn declared_now(
     top: &Path,
     files: &BTreeSet<String>,
     levels: &[String],
-) -> Result<BTreeMap<String, Declared>, String> {
+) -> Result<(BTreeMap<String, Declared>, BTreeSet<String>), String> {
     let mut current = BTreeMap::new();
+    let mut unreadable = BTreeSet::new();
     let mut missing = Vec::new();
     for file in files {
-        match std::fs::read(top.join(file)) {
-            Ok(bytes) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
-            Err(_) => missing.push(file),
+        match read_regular(&top.join(file)) {
+            PathRead::Bytes(bytes) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
+            PathRead::Absent => missing.push(file),
+            PathRead::Special | PathRead::Unreadable | PathRead::Directory => {
+                current.insert(file.clone(), Declared::Undeclared);
+                unreadable.insert(file.clone());
+            }
         }
     }
     if missing.is_empty() {
-        return Ok(current);
+        return Ok((current, unreadable));
     }
     let states = Git.file_states(top).map_err(|e| format!("4:{e}"))?;
     let by_file: Vec<_> = missing.into_iter().map(|file| {
@@ -31,5 +37,5 @@ pub(crate) fn declared_now(
     for (file, id) in by_file {
         current.insert(file.clone(), blobs.get(id).map_or(Declared::Undeclared, |bytes| declared_level(bytes, levels)));
     }
-    Ok(current)
+    Ok((current, unreadable))
 }
