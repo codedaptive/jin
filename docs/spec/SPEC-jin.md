@@ -3291,3 +3291,13 @@ judges paths in, and every zone that compares a path with the repository's takes
   and keeps the missing parts as given.
 - **Every caller alike.** procio's tracer, the runners, the rows source and the program take the same functions, so
   two zones never disagree on whether a path is inside the repository. [answer]
+
+15.9 **The file of a case (runners) to the procedure and the program.** Given a test case, the runners give the file
+it belongs to, and every zone that names or matches a case's file takes it from them, never builds its own:
+
+- **One form.** The file is written in rule 8.4's one form, so it reads back to the exact bytes and matches what a
+  result carries.
+- **A target as a folder.** A test placed by its target as a whole (rule 7.5) belongs to the target's folder, given
+  with its trailing `/`.
+- **A runner's own answer.** A runner that knows a case's file better gives its own; every other runner gives this
+  one. [answer]
