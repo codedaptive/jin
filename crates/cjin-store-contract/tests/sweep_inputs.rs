@@ -209,7 +209,7 @@ fn a_first_call_keeps_its_own_reason_through_its_own_prune() {
 
 #[test]
 fn a_running_call_keeps_findings_it_saved_before_a_later_call_saved_its_row() {
-    support::both_handles(|open, _| {
+    support::both_handles_inspected(|open, _, _| {
         let a = open();
         let now_a = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
         a.start_call(&start(std::process::id(), now_a, "/a")).unwrap();
