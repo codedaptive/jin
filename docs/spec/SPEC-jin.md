@@ -2028,6 +2028,13 @@ repository. Each such file counts as a read the test made, under the rules for a
 state are passed over, rule 11.8). What else it reads, and what any process
 it starts reads, goes unobserved: no fault in the tracer, never named as one, and never a reason to hold its test.
 
+An interpreter is the exception to what its arguments tell (creator, 12-26). A program the repository does not build
+that runs code it reads from files, known by its name (`python` or `python3` with any version after it, `node`,
+`ruby`, `perl`, `php`, `sh`, `bash`, `zsh` and `dash`), reads more than its arguments name: a module it imports, a file
+a script sources. It is still never traced. A test that starts one has inputs nothing tells: its result covers every
+file the repository tracks, as below, and Jin names the interpreter with `inputs not known` as the reason. Only that
+test's result is widened, never another test's. The test tool's own run is not such a start (below).
+
 A program the repository builds is one whose file lies under a build folder: one that a build Jin ran for a listed
 root writes (rule 11.7), or build output as rule 11.8 names it (`target`, `.build`). Every other program a test starts
 is one the repository does not build. The test tool's own run, which Jin starts, is not a program a test starts: it
@@ -2975,6 +2982,13 @@ recommendation: <the fix>
   run.
 
 [Bob, creator]
+
+Every tool fault whose cause is a rule of Jin's, not a failure, has one setting that overrides it, and its slower
+path names that setting. The setting's default keeps the rule. Its line in rule 2.8 or rule 9 says its scope (the
+call, the repository or the user) and its effect. No setting overrides more than one rule. An override either
+completes the work by another route or with more room, and the call then ends as that work decides; or it keeps what
+was done and leaves the rest, and the call still ends as the tool fault, naming what it left out. Work that could not
+finish is never a pass, whatever the setting. [Bob via creator]
 
 The tool faults, by their reason word:
 
