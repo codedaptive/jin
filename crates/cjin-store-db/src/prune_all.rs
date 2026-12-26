@@ -15,14 +15,16 @@ impl Database {
         let bytes_before = store_bytes(&self.0.path);
         let started = self.call_state().start().map(|s| s.started_ms);
         let mut walk = Walk::new(live, started);
-        self.write_unbounded("prune_all", Self::marked, |store| {
+        let pruned = self.write_unbounded("prune_all", Self::marked, |store| {
             walk.prepare(store, request)?;
             let mut cursor = Vec::new();
             while let Some(next) = walk.advance(store, &cursor)? {
                 cursor = next;
             }
             Ok(())
-        }).map_err(|e| self.failure("prune_all", e))?;
+        });
+        self.meet(walk.unread);
+        pruned.map_err(|e| self.failure("prune_all", e))?;
         let (vacuumed, vacuum_error) = vacuum_outcome(self.0.vacuum());
         Ok(Pruned {
             results: walk.tally.results,

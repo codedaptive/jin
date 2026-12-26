@@ -5,13 +5,16 @@ use super::live_holders::LiveHolders;
 use super::open_calls::open_calls;
 use super::predicates::eq;
 use super::standing::standing;
+use super::unmet::Unmet;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{text_of, Db, DbError};
 use cjin_store::hold_times;
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
-pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str], own: Option<i64>) -> Result<(), DbError> {
+pub(super) fn remove_standing_on(
+    store: &dyn RowStore, tests: &[&str], own: Option<i64>, unread: &mut Vec<Unmet>,
+) -> Result<(), DbError> {
     let mut doomed = BTreeSet::new();
     let mut next = Vec::new();
     for test in tests {
@@ -32,12 +35,12 @@ pub(super) fn remove_standing_on(store: &dyn RowStore, tests: &[&str], own: Opti
     if doomed.is_empty() {
         return Ok(());
     }
-    let mut calls = open_calls(store, &hold_times(SystemTime::now()).1)?;
+    let mut calls = open_calls(store, &hold_times(SystemTime::now()).1, unread)?;
     if let Some(own) = own {
         calls.remove(&own.to_string());
     }
     let ids: Vec<_> = doomed.iter().map(String::as_str).collect();
-    let open = live_held(store, "receipt", &ids, &LiveHolders { calls, ..LiveHolders::default() })?;
+    let open = live_held(store, "receipt", &ids, &LiveHolders { calls, ..LiveHolders::default() }, unread)?;
     for id in &doomed {
         if open.contains(id) {
             hold_row(store, "doomed", "", "receipt", id)?;

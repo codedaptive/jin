@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
-use cjin_store::{counted, Counted, History, Observations, Observed, RecordTime, Store};
+use cjin_store::{counted, Counted, History, Observation, Observations, Observed, RecordTime, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::{params, Connection};
 mod support;
@@ -71,6 +71,30 @@ fn prune_keeps_output_of_pass_with_unreadable_time() {
     assert_eq!(sql.execute("UPDATE observations SET time='never' WHERE id=?1", params![newer_id]).unwrap(), 1, "unreadable pass");
     db.prune(&prune()).unwrap();
     assert_eq!(db.output_for(&newer_id).unwrap().as_deref(), Some("newer output"), "unreadable pass keeps output");
+}
+
+#[test]
+fn counted_treats_unreadable_times_as_tied() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let ids = db.save_runs(&[run("k", "fail", &[]), run("k", "fail", &[])]).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for id in &ids {
+        assert_eq!(sql.execute("UPDATE observations SET time='never' WHERE id=?1", [id]).unwrap(), 1);
+    }
+    assert_eq!(sql.execute("DELETE FROM outputs WHERE id=?1", [&ids[1]]).unwrap(), 1);
+    let rows: Vec<_> = ids.iter().map(|id| {
+        let stored = db.observation_of(id).unwrap().unwrap();
+        assert_eq!(stored.time, RecordTime::Unreadable);
+        Observation { id: stored.id, time: stored.time, outcome: "fail".into(), cjin: None }
+    }).collect();
+    for (case, seen) in [
+        ("kept then damaged", vec![&rows[0], &rows[1]]),
+        ("damaged then kept", vec![&rows[1], &rows[0]]),
+    ] {
+        assert_eq!(counted(seen, |id| db.output_for(id)),
+            Ok(Counted::Missing(vec![(ids[1].clone(), "its output cannot be read".into())])), "{case}");
+    }
 }
 
 #[test]

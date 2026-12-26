@@ -49,7 +49,10 @@ impl Database {
             for record in records {
                 record.write(store, &identity, versions, self.7.as_deref())?;
             }
-            super::remove_standing_on::remove_standing_on(store, &failed, own)?;
+            let mut unread = vec![];
+            let removed = super::remove_standing_on::remove_standing_on(store, &failed, own, &mut unread);
+            self.meet(unread);
+            removed?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())?;
             Ok(Held { results: ids.clone(), ..Held::default() })
         }).map_err(|e| self.failure(call, e))?;

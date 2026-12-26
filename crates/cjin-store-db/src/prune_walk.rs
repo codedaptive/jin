@@ -21,7 +21,7 @@ impl Database {
         let start = Instant::now();
         let started = self.call_state().start().map(|s| s.started_ms);
         let mut walk = Walk::new(live, started);
-        bounded_walk(BUDGET.min(self.deadline().limit()), BATCH_TIME, BATCH, || start.elapsed(), |run| {
+        let walked = bounded_walk(BUDGET.min(self.deadline().limit()), BATCH_TIME, BATCH, || start.elapsed(), |run| {
             self.write_guarded("prune", guard, |store| {
                 walk.prepare(store, request)?;
                 let slot = among_ints("prune_cursor", "slot", &[1]);
@@ -43,6 +43,8 @@ impl Database {
                 }
                 Ok(done)
             })
-        }).map(|_| ()).map_err(|e| self.failure("prune", e))
+        });
+        self.meet(walk.unread);
+        walked.map(|_| ()).map_err(|e| self.failure("prune", e))
     }
 }

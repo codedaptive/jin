@@ -8,6 +8,10 @@ mod call_written;
 mod counting_store;
 mod damaged_calls;
 mod readable_call;
+mod meet_unread;
+mod reason_order;
+mod unmet;
+mod unread_hold;
 mod close_call_record;
 mod hold_items;
 mod hold_row;
@@ -137,7 +141,7 @@ pub use store_path::store_path;
 
 pub struct Database(
     Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>, std::sync::Mutex<cjin_store::CallState>,
-    Option<String>,
+    Option<String>, std::sync::Mutex<Vec<unmet::Unmet>>,
 );
 const VERSION: i32 = 19;
 const BUILD: i32 = 19;

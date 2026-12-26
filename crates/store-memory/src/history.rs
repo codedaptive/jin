@@ -82,6 +82,7 @@ impl History for Memory {
             Ok(state.calls.keys().rev().map(|&(started_ms, pid, id)| OpenCall { id, pid, started_ms }).collect())
         })
     }
+    fn unread_calls(&self) -> Vec<Unread> { vec![] }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
         self.access("pending_of", true, |state| {
             Ok(state.pending.iter().filter(|(test, _)| tests.contains(test))

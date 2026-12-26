@@ -25,6 +25,15 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
     let mixed_legacy = row("legacy", "error", 11);
     let tie_z = row("tie-z", "error", 14);
     let tie_a = row("tie-a", "error", 14);
+    let tie_kept = row("a", "fail", 14);
+    let tie_fail_z = row("z", "fail", 14);
+    let tie_missing = row("missing", "error", 14);
+    let tie_pass = row("z", "pass", 14);
+    let tie_skip = row("skip", "skipped", 14);
+    let tie_late_skip = row("late-skip", "skipped", 14);
+    let tie_real = row("real", "error", 14);
+    let unreadable_kept = Observation { time: RecordTime::Unreadable, ..row("a", "fail", 0) };
+    let unreadable_missing = Observation { time: RecordTime::Unreadable, ..row("missing", "error", 0) };
     for (case, seen, expected) in [
         ("empty", vec![], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
         ("gone pass", vec![gone_pass], Ok(Counted::Kept { kept: vec![], unread: vec![] })),
@@ -41,6 +50,14 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
         ("gone pass after skip", vec![skip, gone_pass], Ok(Counted::Skipped(skip))),
         ("error", vec![real], Ok(Counted::Kept { kept: vec![real], unread: vec![] })),
         ("pass then skip", vec![z, &late_skip], Ok(Counted::Skipped(&late_skip))),
+        ("tied pass then skip", vec![&tie_pass, &tie_skip], Ok(Counted::Skipped(&tie_skip))),
+        ("tied skip then pass", vec![&tie_skip, &tie_pass], Ok(Counted::Skipped(&tie_skip))),
+        ("tied skip then late-skip", vec![&tie_skip, &tie_late_skip], Ok(Counted::Skipped(&tie_late_skip))),
+        ("tied late-skip then skip", vec![&tie_late_skip, &tie_skip], Ok(Counted::Skipped(&tie_late_skip))),
+        ("tied fails z then a", vec![&tie_fail_z, &tie_kept], Ok(Counted::Kept { kept: vec![&tie_fail_z, &tie_kept], unread: vec![] })),
+        ("tied fails a then z", vec![&tie_kept, &tie_fail_z], Ok(Counted::Kept { kept: vec![&tie_fail_z, &tie_kept], unread: vec![] })),
+        ("tied fail and skip", vec![&tie_kept, &tie_skip], Ok(Counted::Kept { kept: vec![&tie_kept], unread: vec![] })),
+        ("tied error and skip", vec![&tie_real, &tie_skip], Ok(Counted::Kept { kept: vec![&tie_real], unread: vec![] })),
         ("fail then skip", vec![a, &late_skip], Ok(Counted::Kept { kept: vec![a], unread: vec![] })),
         ("error then skip", vec![real, &late_skip], Ok(Counted::Kept { kept: vec![real], unread: vec![] })),
         ("pass skip pass", vec![z, &late_skip, new_pass], Ok(Counted::Kept { kept: vec![new_pass], unread: vec![] })),
@@ -53,6 +70,13 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
         ("all unread", vec![missing, older], Ok(Counted::Missing(vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())]))),
         ("unread before pass", vec![missing, older, z], Ok(Counted::Kept { kept: vec![z], unread: vec![("older".into(), "unreadable".into()), ("missing".into(), "unreadable".into())] })),
         ("unread ties by id", vec![&tie_z, &tie_a], Ok(Counted::Missing(vec![("tie-a".into(), "unreadable".into()), ("tie-z".into(), "unreadable".into())]))),
+        ("tied kept then unread", vec![&tie_kept, &tie_missing], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("tied unread then kept", vec![&tie_missing, &tie_kept], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("reversed newer kept", vec![a, &late_missing, z], Ok(Counted::Kept { kept: vec![z, a], unread: vec![("missing".into(), "unreadable".into())] })),
+        ("newer unread reversed", vec![&late_missing, z], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("unreadable damaged time", vec![z, &unreadable_missing], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("tied unreadable times", vec![&unreadable_missing, &unreadable_kept], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
+        ("unreadable kept time", vec![&unreadable_kept, &late_missing], Ok(Counted::Kept { kept: vec![&unreadable_kept], unread: vec![("missing".into(), "unreadable".into())] })),
         ("newer unread", vec![z, &late_missing], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
         ("newer unread and skip", vec![z, &late_missing, &late_skip], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),
         ("newer unread and pytest skip", vec![z, &late_missing, &later_pytest], Ok(Counted::Missing(vec![("missing".into(), "unreadable".into())]))),

@@ -11,7 +11,7 @@ impl Walk {
             _ => None,
         };
         let Some((node, level)) = next_scope(store, after)? else { return self.advance_test(store, None, false) };
-        prune_receipts(store, &node, &level, &self.holders, &mut self.tally)?;
+        prune_receipts(store, &node, &level, &self.holders, &mut self.tally, &mut self.unread)?;
         Ok(Some(vec!["receipts".into(), node, level]))
     }
 }

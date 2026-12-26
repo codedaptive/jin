@@ -16,7 +16,7 @@ impl Walk {
                 self.current.insert((runner.clone(), root.clone()), version_set(store, runner, root, tools)?);
             }
         }
-        self.holders.calls = open_holders(store, &self.hold_cutoff)?;
-        remove_deferred(store, &self.holders, &mut self.tally)
+        self.holders.calls = open_holders(store, &self.hold_cutoff, &mut self.unread)?;
+        remove_deferred(store, &self.holders, &mut self.tally, &mut self.unread)
     }
 }

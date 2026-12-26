@@ -18,13 +18,18 @@ impl Database {
         block: impl FnOnce(&dyn RowStore) -> Result<(T, Option<Held>), DbError>,
     ) -> Result<T, DbError> {
         let mut state = self.call_state();
-        let (out, next) = self.write_guarded(call, guard, |store| {
+        let mut unread = vec![];
+        let written = self.write_guarded(call, guard, |store| {
             let mut counting = CountingStore { store, changed: AtomicUsize::new(0) };
             let (out, held) = block(&counting)?;
             let changed = *counting.changed.get_mut() > 0;
-            let next = held.map(|held| call_written(store, &state, &held, changed || held != Held::default())).transpose()?;
+            let next = held.map(|held| {
+                call_written(store, &state, &held, changed || held != Held::default(), &mut unread)
+            }).transpose()?;
             Ok((out, next))
-        })?;
+        });
+        self.meet(unread);
+        let (out, next) = written?;
         if let Some(next) = next {
             *state = next;
         }
