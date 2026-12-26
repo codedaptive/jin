@@ -13,12 +13,10 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
+    let Command { program, tool_run, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
-    for var in &ctx.config.caller_env {
-        rows.push(ctx.evaluator.now(ENV, var));
-    }
+    rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
     if cfg!(target_os = "macos") && ctx.tools.is_some() && !env.iter().any(|(name, _)| name == "JIN_SYSTEM_TOOLS") {
         env.push(("JIN_SYSTEM_TOOLS".into(), [IN_PLACE, &["*"]].concat().join(":")));
     }
@@ -52,13 +50,12 @@ pub fn execute(
     }
     causes.sort_unstable();
     causes.dedup();
+    let interpreters = super::interpreters::interpreters(ctx, &run, &causes, program.as_ref(), tool_run);
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit, cases < 2);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
     let lost = super::missing_file::missing_file(case, &run, &outcome);
     ctx.evaluator.forget();
-    let mut shared = std::collections::BTreeSet::new();
-    let mut derived = Vec::new();
-    let mut built = Vec::new();
+    let (mut shared, mut derived, mut built) = (std::collections::BTreeSet::new(), Vec::new(), Vec::new());
     let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());
     let scans = classify(super::TraceInputs {
         code: run.code, stop, ended, named: &run.named, processes: &run.processes, created: &run.created,
@@ -66,6 +63,7 @@ pub fn execute(
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
+    notes.extend(interpreters.iter().map(|image| format!("{} (inputs not known): results cover every tracked file for {}", image.display(), case.id)));
     if !notes.is_empty() {
         built.extend(super::widest_cover::widest_cover(ctx));
     }
@@ -91,8 +89,9 @@ pub fn execute(
         if let Some(error) = held {
             return Err(Box::new(Refused { error: cut.map_or(error, bounded), inputs }));
         }
-        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
-            protected(&program);
+        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()).iter()
+            .filter(|program| !interpreters.contains(std::path::Path::new(program))) {
+            protected(program);
         }
     }
     let leftovers = read.outputs.into_iter()

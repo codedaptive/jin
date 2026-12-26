@@ -33,7 +33,7 @@ fn run(
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    let mut command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO, untracked: Vec::new(), rewrites: None };
+    let mut command = Command { program: "python".into(), tool_run: true, cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO, untracked: Vec::new(), rewrites: None };
     let started = begin(&ctx);
     prepare(&evaluator, &mut command);
     let faults = std::cell::RefCell::new(Vec::new());
