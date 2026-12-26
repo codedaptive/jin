@@ -14,6 +14,33 @@ fn interrupted(body: &str, cause: &str) {
 }
 
 #[test]
+fn python_started_by_a_wrapper_reports_the_test_result() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join("sample/test_a.py"), "def test_one(): pass\n").unwrap();
+        #[cfg(unix)]
+        let wrapper = top.join("python-wrapper");
+        #[cfg(windows)]
+        let wrapper = top.join("python-wrapper.cmd");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&wrapper, format!("#!/bin/sh\n\"{PYTHON}\" \"$@\"\n")).unwrap();
+            std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        #[cfg(windows)]
+        std::fs::write(&wrapper, format!("@\"{PYTHON}\" %*\r\n")).unwrap();
+        let mut config = config("pytest");
+        config.runners[0].program = Some(wrapper.to_string_lossy().into_owned());
+        tracer_fake::settle(top, Some(ctx.state));
+        let case = TestCase::parse(ID, &config.runners[0]).unwrap();
+        let runner = Pytest::new(Execution { config: &config, ..ctx });
+        let result = runner.run(&case);
+        assert!(matches!(&result, Ok(run) if run.outcome == "pass"), "{result:?}");
+    });
+}
+
+#[test]
 fn missing_scans_leave_the_test_unknown_and_name_the_fault() {
     interrupted("pass", "cannot read pytest scans");
 }
