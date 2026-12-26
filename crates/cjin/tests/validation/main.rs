@@ -2,9 +2,9 @@
 #![cfg(unix)]
 #[path = "../support/cjin_under_test.rs"]
 mod cjin_under_test;
-#[path = "../json/fixture.rs"]
+#[path = "../support/fixture.rs"]
 mod fixture;
-#[path = "../json/throwaway_repo.rs"]
+#[path = "../support/throwaway_repo.rs"]
 mod throwaway_repo;
 mod ting_not_read_in_time;
 #[path = "../support/scratch_ting.rs"]
