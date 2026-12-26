@@ -480,8 +480,9 @@ such as `signal` with no name, is one Jin cannot read. That is the only way a re
 4.25 A path Jin may not read is unreadable, never absent. A file whose bytes Jin may not read, or a path in a folder
 Jin may not search, has a state of its own: unreadable. A permission problem is never a removal, and Jin never reports
 it as one. A path that is a FIFO, a socket or a device is unreadable too, wherever Jin meets it (tracked, declared
-`outside`, or reached through a link): Jin looks at what kind of path it is, which never waits, and never opens it,
-since reading one can wait forever. A path that turns into such a kind, or out of it, has changed.
+`outside`, or reached through a link), and also where Jin only looks whether a path is there: Jin learns what kind
+of path it is in a way that never waits, even when the path turns into such a kind while Jin looks, and never reads
+one, since reading one can wait forever. A path that turns into such a kind, or out of it, has changed.
 
 A path is absent only when the system says nothing can be there: the path is not found, or a path above it is not a
 folder. Every other error Jin meets reading a path makes it unreadable: a link loop, a name too long for the system,
