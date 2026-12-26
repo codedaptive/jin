@@ -2639,7 +2639,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead. Nor does it rank:
 it is never a test's newest result, and it never makes its code one of the 2 newest codes. The newest result is the
-newest one `forget` did not clear.
+newest one `forget` did not clear. The prune judges it by nothing but that it was cleared: its outcome and output
+decide nothing, for it or for any other record.
 
 A result `forget` cleared, or one a later save replaced (rules 4.23, 6.7 and 12.3), is gone from that write on, not
 from the prune that removes its rows: no read answers from it, its output included, and `show` with its id ends as for
@@ -2769,6 +2770,16 @@ every record of inputs that no kept result still uses.
     what it rested on is damaged. A hold keeps a record from removal, never its standing: a receipt that rule 4.19
     removes while another call holds it answers no call from that transaction on, the holding call included, and
     nothing written later rests on it. It stays stored only until the hold ends, then goes as a removed receipt does.
+  - **A call record or hold Jin cannot read holds nothing.** It is a damaged record (rule 12.3), never a fault. Each
+    call that reads one names it once among its findings, in the text report and in `--json`: `a call record Jin
+    cannot read (<reason>); it holds nothing` or `a hold Jin cannot read (<reason>); it holds nothing`, with the
+    reason in plain words. A call record an earlier Jin wrote without a field this Jin reads, such as its folder, is
+    one (rule 12.3), and so is a hold whose holder is of a kind this Jin does not write. A call record removed only
+    because it is no longer among the 20 newest is not read there, and is not named for it. A call record with any
+    field Jin cannot read, its time included, counts as one whose holds aged out: it holds nothing, settles nothing,
+    and the holds that name it count for nothing. A prune may remove it, and what only it held goes as an unheld
+    record does. A hold that cannot say what it holds, or who holds it, holds nothing. Why: an unreadable time would
+    make a hold last for ever, and a removal never gives a wrong answer (above).
   - Verbs that write nothing (`proven`, `show`, `tests-for`, `--plan`) record nothing.
   - A folder is live while `git worktree list` names it and it is on disk. A commit is live while it is the tip of a
     local branch.
@@ -3152,3 +3163,16 @@ every store answers each test and code with its whole history, as rules 4.20, 12
   Jin can give the build a record names (rule 12.5).
 - **Every store alike.** The database and every stand-in give the same history for the same records, as the store's
   one contract suite proves. [answer]
+
+15.7 **The call records Jin cannot read (store) to the program.** Asked once the call's store work is done, every
+store hands back each call record and each hold it could not read during this call, as rule 12.5 says:
+
+- **What it gives.** Each such record once, however often the call read it, with its kind (a call record or a hold),
+  what names it, and the reason in plain words. The program names each one among the call's findings (rule 12.5).
+- **What it leaves out.** A record the call never read, such as one removed only because it is no longer among the
+  20 newest calls, is not handed back.
+- **Never a fault.** Handing these back never makes the store one Jin cannot use (rule 12.3). A store that fails while
+  asked is a failure of the store, as anywhere else.
+- **Every store alike.** A store that cannot hold such a record, as a stand-in kept in memory cannot, hands back none.
+  The store's one contract suite proves both: the database's damaged rows come back, and a stand-in gives none.
+  [answer]
