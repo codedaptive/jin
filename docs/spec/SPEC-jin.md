@@ -2559,10 +2559,18 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     node does not hold and `proven` exits 1, never 4 (rule 9.7). It runs nothing, so it never says tests ran fresh.
   - A record with more than one thing wrong is still named once, with every reason it carries, each once, joined by
     `; ` inside its parentheses, in one order that is the same on every call. Naming one would hide the rest. This
-    holds in `prove`'s row, `forget`'s line (rule 9.27) and `proven`'s line alike. [answer]
+    holds in `prove`'s row, `forget`'s line (rule 9.27) and `proven`'s line alike. A record the call reads more than
+    once, finding something different wrong at a later read, carries every reason met at any read: each was true
+    when the call met it, and the call acted on it. [answer]
   - When no result of a test is kept, every record of it Jin cannot read is named, newest first. Readable records
     and skips older than an unreadable one are passed over. A record with no readable key is named under each key it
-    makes missing, newest first, and a record named under several keys is named once.
+    makes missing, newest first, and a record named under several keys is named once, under the first of them in one
+    fixed order of keys. That order is the same on every call and in every verb that names keys, with what Jin cannot
+    key last; the order records happen to be stored in is not it, since saves and prunes change it. [answer]
+  - When the record of the inputs a test was last stored under cannot be read or used, for any reason (its inputs
+    or its time cannot be read, say), that reason is one of the reasons of that key's newest record. When the key
+    has no record left, the reason is named as a record of its own, and first, since a record whose time cannot be
+    read counts as newest. A record whose key cannot be read is named as the bullet above says. [answer]
   - An unreadable record older than a kept result of its key is passed over by `prove`'s answer and not named there,
     since that result decides the key. `forget`, which reads every record of the test, still names it and leaves it
     (rule 9.27).
@@ -2582,27 +2590,49 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 
   The records that no run can make again stand wherever Jin can read them as written, and nothing in this rule
   removes them: a stored dispute, failure or error, a finding, and a `forget` reason. [creator]
-- **A store set aside.** Some stores Jin could only use by changing their records: a store of schema 1 to 10, which reaches this Jin's schema only through the step into schema 11 that keeps
-  a digest in place of every kept variable value, and any
-  store that reaches this Jin's schema only through a step that rewrites or deletes records. The whole path counts:
-  a store whose next step only adds a table, a column or an index, but whose later steps rewrite or delete records,
-  is set aside too. Jin leaves such a store unchanged except for rule 8.6's protection of secrets: a variable value
-  kept in it is replaced by its digest, since a store never holds the value, and Jin changes nothing else in it. Jin
-  reads nothing from it, keeps its results in a new store beside it, and names the store set aside once, by its path.
-  Its derived records are rebuilt as work happens. Its disputes, failures and errors, findings and reasons stay in it
-  unchanged and are no longer read. [creator, answer]
+- **A store set aside.** This Jin's schema, 21, starts fresh: no step leads into it from an earlier schema, so Jin
+  uses no store an earlier Jin wrote. A store of any schema an earlier Jin wrote is set aside. Jin leaves such a
+  store unchanged except for rule 8.6's protection of secrets: a variable value kept in it is replaced by its digest,
+  since a store never holds the value, and Jin changes nothing else in it. Jin reads nothing from it, keeps its
+  results in a new store beside it, and names the store set aside once, by its path. Its derived records are rebuilt
+  as work happens. Its disputes, failures and errors, findings and reasons stay in it unchanged and are no longer
+  read. [creator, answer]
   - **The 8.6 write.** The storage library's own record of that write comes with it, and the digest is the only change
     to any record that Jin or an earlier Jin stored. A write cut short is made again by the next open, so a value may
     be digested twice; no one reads it, and it still keeps no value. The write never passes over a value that looks
-    like a digest, since a secret can look like one.
+    like a digest, since a secret can look like one. A store of schema 11 or later holds a variable value only where
+    an earlier Jin's step into schema 11 was cut short, and such a store records that the step is unfinished. So the
+    write reads only a store of schema 1 to 10 or one that records it, and every other store set aside stays byte
+    for byte.
+  - **A line of stores.** A new store's database file takes the name of the database of rule 12.1 with a number
+    before the extension: `.2`, then `.3`, and so on. A new store that is itself one to set aside is set aside in
+    turn, so a repository may leave a line of them, and a person may remove any store set aside. The line is the
+    numbered files that are there, the one of rule 12.1 first, read in number order whatever numbers are missing, so
+    removing a store never hides the ones after it. The store Jin uses is the first one at this Jin's schema. Where
+    none is at it, a writing open sets aside the highest-numbered store and makes the new store with the next number.
+    Jin reads a file as the storage library reads it, the write-ahead log beside it included, and changes nothing
+    while it reads. A record lives only in a table, so a file that holds no table, read that way, holds no record and
+    is no database, such as an empty file whose log holds no table either, or one that an earlier Jin's creation,
+    cut short, left with no table. It is not in the line, and a new store may be made in its place, its log and the
+    storage library's other files beside it going with it, so a creation cut short is made again. A new store is made
+    whole under another name and then moved into its place, so a store being made is never in the line. A file that
+    holds a table at a schema this Jin does not know, schema 0 included, is met as a newer schema is (below), and
+    nothing beside it is removed; when the highest-numbered store is one, Jin writes nothing. A file Jin cannot read
+    without changing it, such as an empty file whose log the storage library would throw away, is a database Jin
+    cannot open (above): it and its log are left as they are, and when it is the highest-numbered store, Jin writes
+    nothing. A link at a line path, or at the next number, that leads nowhere makes the store one Jin cannot use for
+    the call (rule 7.8). It is never a gap and never a place to make a store, since the store it led to may only be
+    out of reach. [answer]
   - **Named once.** The open that sets the store aside names it, whatever the call then ends as, a tool fault
-    included: the line is among those named before the last (rule 9.1). A later open that finds the new store names
-    nothing. When that open cannot open or make the new store, for whatever reason, the call ends as the tool fault
-    `store-not-ready` (rule 13.1): it never goes on with a store that keeps nothing, since its results are to be kept
-    in the new store. Only an open that may write sets a store aside, since the 8.6 write and the new store are
-    writes. A call that writes nothing (`--plan` and `proven`, rules 9.5 and 9.8) reads the new store where it is
-    there; where it is not, it reads nothing from the store a writing open would set aside, so that store reads as
-    empty, as one that is not there does. It names nothing and is no fault, and its `set_aside` is `null`.
+    included: the line is among those named before the last (rule 9.1). It names only the store it set aside to make
+    the new one; a store earlier in the line was named by the open that set it aside. A later open that finds the new
+    store names nothing. When that open cannot open or make the new store, for whatever reason, the call ends as the
+    tool fault `store-not-ready` (rule 13.1): it never goes on with a store that keeps nothing, since its results are
+    to be kept in the new store. Only an open that may write sets a store aside, since the 8.6 write and the new store
+    are writes. A call that writes nothing (`--plan` and `proven`, rules 9.5 and 9.8) reads the store at this Jin's
+    schema where the line has one; where it has none, it reads nothing from the stores a writing open would set
+    aside, so the store reads as empty, as one that is not there does. It names nothing and is no fault, and its
+    `set_aside` is `null`.
   - **Where the line goes.** Jin prints the line once on standard error the moment the open sets the store aside,
     before anything else the call prints, with or without `--json`. So every ending carries it, one that prints
     nothing else included, and it counts as named before the last line even where that line is on standard output.
@@ -2773,7 +2803,8 @@ every record of inputs that no kept result still uses.
   - **A call record or hold Jin cannot read holds nothing.** It is a damaged record (rule 12.3), never a fault. Each
     call that reads one names it once among its findings, in the text report and in `--json`: `a call record Jin
     cannot read (<reason>); it holds nothing` or `a hold Jin cannot read (<reason>); it holds nothing`, with the
-    reason in plain words. A call record an earlier Jin wrote without a field this Jin reads, such as its folder, is
+    reason in plain words. One with more than one reason, or read more than once with something different wrong,
+    carries every reason met at any read, each once, joined by `; ` in one fixed order (rule 12.3). A call record an earlier Jin wrote without a field this Jin reads, such as its folder, is
     one (rule 12.3), and so is a hold whose holder is of a kind this Jin does not write. A call record removed only
     because it is no longer among the 20 newest is not read there, and is not named for it. A call record with any
     field Jin cannot read, its time included, counts as one whose holds aged out: it holds nothing, settles nothing,
@@ -3120,7 +3151,12 @@ per call answers whether a test process may start now, as rules 7.8, 10.3 and 10
   moments on one clock (rule 15.4), and no other part decides this. The guard's no says only that the checks of rule
   7.8 have not passed, and names no end.
 - **What counts.** A yes is never given back. A run counts as started only when its test process started: a yes
-  followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). [answer]
+  followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). A
+  process that started stays started, whatever happens after: a wait on it that fails never makes it one that could
+  not start. When Jin stopped it, for its own limit, a hang, the bound or a stop, why Jin stopped it decides how it
+  ended, and the failed wait adds nothing (rules 10.3 and 10.10). When Jin did not stop it, Jin cannot read how it
+  ended, so it could not finish, never a pass: a fault met when Jin sees it, ranked as rule 9.1 says. Either way,
+  everything the run started is ended as rule 10.10 says. [answer]
 
 15.4 **The moment of the stop (runners) to the procedure.** Runners gives the moment Jin was first told to stop (rule
 10.10), on the same clock as the call's bound (rule 10.3), so the procedure can tell which came first (rule 10.5,
@@ -3168,11 +3204,13 @@ every store answers each test and code with its whole history, as rules 4.20, 12
 store hands back each call record and each hold it could not read during this call, as rule 12.5 says:
 
 - **What it gives.** Each such record once, however often the call read it, with its kind (a call record or a hold),
-  what names it, and the reason in plain words. The program names each one among the call's findings (rule 12.5).
+  what names it, and every reason met at any read, each once, in plain words. The program names each one among the
+  call's findings (rule 12.5).
 - **What it leaves out.** A record the call never read, such as one removed only because it is no longer among the
   20 newest calls, is not handed back.
-- **Never a fault.** Handing these back never makes the store one Jin cannot use (rule 12.3). A store that fails while
-  asked is a failure of the store, as anywhere else.
+- **Never a fault.** Handing these back reads nothing more from the store: it gives what the call's own reads met,
+  the prune's included, so no read deadline counts it, and a store past its window is still asked (rule 12.3). It
+  cannot fail, and it never makes the store one Jin cannot use.
 - **Every store alike.** A store that cannot hold such a record, as a stand-in kept in memory cannot, hands back none.
   The store's one contract suite proves both: the database's damaged rows come back, and a stand-in gives none.
   [answer]
