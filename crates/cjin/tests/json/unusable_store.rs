@@ -53,7 +53,6 @@ esac
     };
 }
 
-#[cfg(unix)]
 unusable_store_cases! {
     show: (["show"].as_slice(), ZONELESS),
     tests_for: (["tests-for", "crates/cjin/Cargo.toml"].as_slice(), ZONELESS),
