@@ -183,7 +183,8 @@ impl Run<'_> {
             report.remaining = report.pending.len();
             return Ok(Vec::new());
         }
-        launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))?;
+        launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))
+            .map_err(|error| crate::prepare_error::prepare_error(error, report))?;
         for (case, _) in to_run {
             let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
             launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case)?);

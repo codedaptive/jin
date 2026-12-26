@@ -1,5 +1,8 @@
 mod absent_picks;
 mod any_live;
+mod add_met_faults;
+#[cfg(test)]
+mod add_met_faults_tests;
 mod answer_of;
 mod ask;
 mod attempt;
@@ -73,7 +76,11 @@ mod unread;
 mod unread_groups;
 mod unread_line;
 mod unread_of;
+mod drain_faults_left;
 mod dropped;
+mod earlier_of;
+#[cfg(test)]
+mod earlier_of_tests;
 mod empty;
 mod failing;
 mod failure;
@@ -167,6 +174,9 @@ mod place_cover_tests;
 mod places;
 #[cfg(test)]
 mod places_tests;
+mod prepare_error;
+#[cfg(test)]
+mod prepare_error_tests;
 mod product_place;
 #[cfg(test)]
 mod product_place_tests;
@@ -426,6 +436,7 @@ mod world;
 mod without_level;
 #[cfg(test)]
 mod without_level_tests;
+mod work_stopped_at;
 mod write;
 #[cfg(test)]
 #[path = "bounded_rows_tests.rs"]

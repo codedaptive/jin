@@ -83,10 +83,12 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, cjin_runner::deadline());
     let until = crate::ting_until::ting_until(std::time::Instant::now(), bound.elapsed());
     let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
+    let bound_cut = std::cell::Cell::new(false);
     let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, report, |report, proved, unlisted| {
         let mut state = crate::attempt_state::AttemptState {
             proved, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
             listed: BTreeSet::new(), refused: BTreeSet::new(), told: None, placement_causes: Vec::new(), unlisted, call_scope: crate::call_scope::call_scope(&world.config.zones, ask, None),
+            bound_cut: &bound_cut,
         };
         let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);
         let ended = crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state);
@@ -110,6 +112,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         report.total_unknown = true;
         report.exit = 1;
     }
+    crate::drain_faults_left::drain_faults_left(world, report, bound_cut.get());
     (proved, result)
 }
 

@@ -15,6 +15,7 @@ fn bound_after_launch_names_the_roots_not_listed() {
     repo.errors.insert(id("a/test_three.py"), cjin_runner::RunError::Bounded {
         message: cjin_runner::stopped_at_bound("py:a/test_three.py::test_three", std::time::Duration::from_secs(1)),
         kept: Vec::new(),
+        fault: None,
     });
     let (mut report, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a"], "{}", report.text());
@@ -104,7 +105,7 @@ fn bound_after_launch_failed_save_is_not_kept() {
     repo.jobs = 2;
     repo.edit("a/src.py", "2");
     let stop_line = cjin_runner::stopped_at_bound("py:a/test_three.py::test_three", std::time::Duration::from_secs(1));
-    repo.errors.insert(id("a/test_three.py"), cjin_runner::RunError::Bounded { message: stop_line.clone(), kept: Vec::new() });
+    repo.errors.insert(id("a/test_three.py"), cjin_runner::RunError::Bounded { fault: None, message: stop_line.clone(), kept: Vec::new() });
     repo.unusable_at = Some(("save_runs", "database unavailable".into()));
     let (mut report, result) = repo.prove("zut", Some("a"), false, true);
     assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "save was not attempted: {}", report.text());
@@ -192,7 +193,7 @@ macro_rules! saved_stop_rows {
 
 saved_stop_rows! {
     told_after_launch_saved_is_kept: (cjin_runner::RunError::Fatal(cjin_runner::told_to_stop("test_three")), cjin_report::StopKind::Told),
-    bound_after_launch_saved_is_kept: (cjin_runner::RunError::Bounded { message: cjin_runner::stopped_at_bound("py:a/test_three.py::test_three", std::time::Duration::from_secs(1)), kept: Vec::new() }, cjin_report::StopKind::Bound),
+    bound_after_launch_saved_is_kept: (cjin_runner::RunError::Bounded { message: cjin_runner::stopped_at_bound("py:a/test_three.py::test_three", std::time::Duration::from_secs(1)), kept: Vec::new(), fault: None }, cjin_report::StopKind::Bound),
 }
 
 macro_rules! failure_before_stop_rows {
@@ -203,7 +204,7 @@ macro_rules! failure_before_stop_rows {
             repo.outcomes.insert(id("a/test_one.py"), "fail".into());
             let stop = $stop;
             let error = if $bounded {
-                cjin_runner::RunError::Bounded { message: stop.clone(), kept: Vec::new() }
+                cjin_runner::RunError::Bounded { message: stop.clone(), kept: Vec::new(), fault: None }
             } else {
                 cjin_runner::RunError::Fatal(stop.clone())
             };
