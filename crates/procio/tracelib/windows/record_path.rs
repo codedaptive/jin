@@ -1,8 +1,6 @@
-//! `record_path`: writes a path the process used. No unit tests: the library runs only inside a Windows process;
-//! proved by the Windows ZIT crates/procio/tests/trace_windows.rs.
-
 use crate::ffi::GetCurrentDirectoryW;
 use crate::lock_report::lock_report;
+use crate::open_kind::open_kind;
 use crate::wide_call::wide_call;
 
 /// Writes `path`, as named, after a `cwd` line when the current folder differs from the last one written. A path
@@ -28,12 +26,6 @@ pub fn record_path(path: String, kind: &str) {
     report.write(&format!("{kind}\t{path}\n"));
 }
 
-pub fn record_open(path: String, success: bool, created: bool, access: u32) {
-    let kind = match (success, created) {
-        (true, true) => "create",
-        (true, false) if access & 0x4000_0006 != 0 => "write",
-        _ if access & !0x0012_0088 == 0 => "probe",
-        _ => "path",
-    };
-    record_path(path, kind);
+pub fn record_open(path: String, success: bool, created: bool, exclusive: bool, access: u32, folder: bool) {
+    record_path(path, open_kind(success, created, exclusive, access, folder));
 }

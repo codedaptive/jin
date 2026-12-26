@@ -11,6 +11,7 @@ pub type Handle = *mut c_void;
 pub type Proc = unsafe extern "system" fn() -> isize;
 
 pub const CREATE_SUSPENDED: u32 = 0x4;
+pub const FILE_DIRECTORY_FILE: u32 = 0x1;
 /// CreateOptions/OpenOptions FILE_OPEN_BY_FILE_ID: the object name is a file id, not a path.
 pub const FILE_OPEN_BY_FILE_ID: u32 = 0x2000;
 pub const GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS: u32 = 0x4;
@@ -77,6 +78,7 @@ extern "system" {
     pub fn VirtualQuery(address: *const c_void, information: *mut MemoryBasicInformation, length: usize) -> usize;
     pub fn VirtualProtect(address: *mut c_void, size: usize, protect: u32, old: *mut u32) -> i32;
     pub fn GetCurrentDirectoryW(size: u32, buffer: *mut u16) -> u32;
+    pub fn GetFileInformationByHandle(file: Handle, information: *mut [u32; 13]) -> i32;
     pub fn GetFinalPathNameByHandleW(file: Handle, path: *mut u16, length: u32, flags: u32) -> u32;
     pub fn CreateFileW(name: *const u16, access: u32, share: u32, security: *const c_void, disposition: u32,
         flags: u32, template: Handle) -> Handle;
