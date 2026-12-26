@@ -1,16 +1,17 @@
+use cjin_cases::{ToolFault, STORE_NOT_READY};
 use cjin_procedure::Proved;
-use cjin_report::Report;
+use cjin_runner::RunFault;
 
-pub(super) fn store_failed(error: &str, report: &Report, listings_saved: usize) -> Option<(Proved, String)> {
-    if !crate::save_failed::save_failed(error)
-        && !cjin_cases::ToolFault::from_text(error).is_some_and(|fault| fault.reason == cjin_cases::STORE_NOT_READY)
+pub(super) fn store_failed(
+    error: &RunFault, launched: usize, stopped: usize, listings_saved: usize,
+) -> Option<(Proved, String)> {
+    let RunFault::Failed(text) = error else { return None };
+    if !crate::save_failed::save_failed(text)
+        && !ToolFault::from_text(text).is_some_and(|fault| fault.reason == STORE_NOT_READY)
     {
         return None;
     }
-    let stopped = report.ran.iter().filter(|run| {
-        cjin_runner::ended_by_stop(&run.output) || cjin_runner::at_bound(&run.output)
-    }).count();
-    Some((Proved { launched: report.ran.len(), stopped, listings_saved, ..Default::default() }, cjin_cases::ToolFault::cause(error)?))
+    Some((Proved { launched, stopped, listings_saved, ..Default::default() }, ToolFault::cause(text)?))
 }
 
 #[cfg(test)]

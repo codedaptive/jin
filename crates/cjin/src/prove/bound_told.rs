@@ -3,7 +3,7 @@ use cjin_report::{Report, StopKind};
 
 impl Bound {
     pub(super) fn told(&self, stopped: usize, report: &mut Report) -> bool {
-        if !(self.stopped)() && report.stop_kind != Some(StopKind::Told) {
+        if !(self.stopped)() && !report.stop_kind.contains(&StopKind::Told) {
             return false;
         }
         let line = crate::stop_line::stop_line(self.said, stopped);

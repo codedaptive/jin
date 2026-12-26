@@ -1,19 +1,17 @@
 use super::{bound::Bound, ProveArgs};
-use crate::ending_kept::ending_kept;
 use crate::context::{load_config, open_context_with, package_roots, Context};
-use crate::{store_call::StoreCall, tool_fault::tool_fault, with_store::with_store};
-use crate::with_joined_runners::with_joined_runners;
-use crate::{with_call::with_call, with_prune_context::with_prune_context};
+use crate::{ending_kept::ending_kept, store_call::StoreCall, tool_fault::tool_fault, with_call::with_call};
+use crate::{with_joined_runners::with_joined_runners, with_prune_context::with_prune_context, with_store::with_store};
 use ccsrv_db::OpenMode;
 use cjin_cases::ToolFault;
 use cjin_procedure::{Ask, DefaultBase, Proved, World};
 use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
+use cjin_runner::RunFault;
 use cjin_store::Store;
 use cjin_ting_cli::CliTing;
 use notify::Watcher;
-use std::sync::atomic::Ordering;
-use std::time::Instant;
+use std::{sync::atomic::Ordering, time::Instant};
 
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
@@ -23,12 +21,12 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     }
     let bound = Bound::new(args.within, started);
     let mut proved = Proved::default();
-    if let Err(message) = prove_inner(args, &bound, &mut report, &mut proved) {
-        let cut = super::bound_cut::bound_cut(message, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0)
+    if let Err(fault) = prove_inner(args, &bound, &mut report, &mut proved) {
+        let cut = super::bound_cut::bound_cut(fault, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0)
             .map(|cause| super::work_left::work_left(&mut report, cause, args, &bound, proved.stopped));
         report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
-        if let Err(message) = cut {
-            return crate::verbs::problem(report, &message, args.json, true);
+        if let Err(fault) = cut {
+            return crate::verbs::problem(report, &fault, args.json, true);
         }
     }
     crate::named_fault::named_fault(&mut report);
@@ -36,18 +34,18 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 
-fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mut Proved) -> Result<(), String> {
+fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mut Proved) -> Result<(), RunFault> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = load_config(&repo.top)?;
     if !config.levels.iter().any(|word| word == &args.level) {
-        return Err(crate::context::unknown_level(&config, &args.level));
+        return Err(crate::context::unknown_level(&config, &args.level).into());
     }
     if let Some(name) = &args.zone {
         if !config.zones.iter().any(|z| z.name == *name) {
             let names: Vec<&str> = config.zones.iter().map(|z| z.name.as_str()).collect();
             return Err(tool_fault("usage", "cjin prove --level <word> --zone <one of the zones listed>",
-                &format!("jin.toml declares no zone {name} (zones: {}).", names.join(", "))));
+                &format!("jin.toml declares no zone {name} (zones: {}).", names.join(", "))).into());
         }
     }
     let (base, default) = match &args.base {
@@ -63,7 +61,7 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
 fn prove_in(
     ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit, default): (String, Option<String>, DefaultBase),
     report: &mut Report, proved: &mut Proved,
-) -> Result<(), String> {
+) -> Result<(), RunFault> {
     ctx.evaluator.set_up()?;
     let call = if args.json { StoreCall::reporting() } else { StoreCall::new() };
     let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
@@ -86,7 +84,7 @@ fn prove_in(
 fn prove_with(
     args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, Option<String>, DefaultBase),
     report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved,
-) -> Result<(), String> {
+) -> Result<(), RunFault> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
     let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
@@ -113,10 +111,11 @@ fn prove_with(
         };
         let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, bounded);
         let stored = ended.as_ref().err().and_then(|error| {
-            super::store_failed::store_failed(error, report, proved.listings_saved + attempted.listings_saved)
-                .map(|(counted, cause)| (counted, cause, ToolFault::from_text(error)))
+            super::store_failed::store_failed(
+                error, report.ran.len(), proved.stopped + attempted.stopped, proved.listings_saved + attempted.listings_saved,
+            ).map(|(counted, cause)| (counted, cause, ToolFault::from_text(error.message())))
         });
-        let build_stop = !args.plan && ended.as_ref().is_err_and(|error| error.starts_with("1:"));
+        let build_stop = !args.plan && matches!(&ended, Err(RunFault::Failed(text)) if text.starts_with("1:"));
         let carried = super::carry::carry(proved, attempted, ended, args.plan || build_stop || stored.is_some(), db, call, report);
         let proof = match (carried, stored) {
             (_, Some((counted, cause, fault))) => (counted, Some(cause), fault, false),
@@ -130,15 +129,11 @@ fn prove_with(
                 return Err(error);
             }
             (Err(error), None) => {
-                if !args.plan && !report.ran.is_empty() {
-                    prune(report).ok();
-                }
+                if !args.plan && !report.ran.is_empty() { prune(report).ok(); }
                 return Err(error);
             }
         };
-        if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) {
-            prune(report)?;
-        }
+        if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) { prune(report)?; }
         Ok(())
     })
 }
@@ -146,11 +141,9 @@ fn prove_with(
 #[cfg(test)]
 #[path = "bound_cut_tests.rs"]
 mod bound_cut_tests;
-
 #[cfg(test)]
 #[path = "prove_tests.rs"]
 mod tests;
-
 #[cfg(test)]
 #[path = "prove_head_tests.rs"]
 mod prove_head_tests;

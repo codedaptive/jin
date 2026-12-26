@@ -1,6 +1,7 @@
 use super::{bound::Bound, work_left::work_left, ProveArgs};
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::{LateFault, Ran, Report, StopKind};
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 const STOPPED: fn() -> bool = || true;
@@ -47,17 +48,18 @@ fn deadline_after_launch() {
     let bound_saved = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved.";
     let mut failures = Vec::new();
     for (row, stop_line, expected_findings, expected_stop, expected_kind) in [
-        ("a signal on the bound's cut", None, vec![cause, repeat], Some(saved), Some(StopKind::Told)),
-        ("a signal after the bound line", Some(bound_line), vec![saved, cause, repeat], Some(bound_saved), Some(StopKind::Bound)),
+        ("a signal on the bound's cut", None, vec![cause, repeat], Some(saved), BTreeSet::from([StopKind::Told])),
+        ("a signal after the bound line", Some(bound_line), vec![saved, cause, repeat], Some(bound_saved), BTreeSet::from([StopKind::Bound])),
     ] {
         let mut report = Report {
-            remaining: 2, stop_line: stop_line.map(str::to_owned), stop_kind: stop_line.map(|_| StopKind::Bound), ..Report::default()
+            remaining: 2, stop_line: stop_line.map(str::to_owned), stop_kind: stop_line.into_iter().map(|_| StopKind::Bound).collect(),
+            ..Report::default()
         };
         let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
         work_left(&mut report, cause.into(), &args, &bound, 2);
         report.complete_ending(true, 2);
         if report.findings != expected_findings || report.stop_line.as_deref() != expected_stop
-            || (report.exit, report.stop_kind) != (5, expected_kind)
+            || report.exit != 5 || report.stop_kind != expected_kind
         {
             failures.push(format!("{row}: findings={:?}, stop_line={:?}, exit={}, kind={:?}",
                 report.findings, report.stop_line, report.exit, report.stop_kind));

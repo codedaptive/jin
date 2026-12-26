@@ -1,4 +1,6 @@
-pub(super) fn base_commit(plan: bool, resolve: impl FnOnce() -> Result<String, String>) -> Result<Option<String>, String> {
+use cjin_runner::RunFault;
+
+pub(super) fn base_commit(plan: bool, resolve: impl FnOnce() -> Result<String, RunFault>) -> Result<Option<String>, RunFault> {
     if plan {
         return Ok(None);
     }
