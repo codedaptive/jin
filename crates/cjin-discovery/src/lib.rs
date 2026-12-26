@@ -19,6 +19,9 @@ mod listing_stop_tests;
 mod listing_why;
 #[cfg(test)]
 mod listing_why_tests;
+mod met_before_stop;
+#[cfg(test)]
+mod met_before_stop_tests;
 mod missing_store;
 mod pending_reason;
 mod record_stop;
@@ -31,6 +34,7 @@ mod refuse_listing;
 #[cfg(test)]
 mod refuse_listing_tests;
 mod work_stopped_at;
+pub use met_before_stop::met_before_stop;
 pub use missing_store::MissingStore;
 pub use work_stopped_at::work_stopped_at;
 
@@ -52,6 +56,7 @@ pub struct Refused {
     pub fatal_source: Option<String>,
     pub visited: Vec<String>,
     pub stopped: Option<(String, String, StopKind)>,
+    pub stopped_at: Option<std::time::Instant>,
     pub tracer_faulted: Vec<String>,
     pub met_faults: Vec<cjin_runner::MetFault>,
 }

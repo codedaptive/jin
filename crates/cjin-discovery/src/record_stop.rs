@@ -8,5 +8,6 @@ impl Refused {
         self.messages.push(format!("{source}: {}", bounded_listing(&stop)));
         self.whole.push(format!("{source}: {stop}"));
         self.stopped = Some((source, bounded_listing(&stop), kind));
+        self.stopped_at = crate::work_stopped_at(true);
     }
 }
