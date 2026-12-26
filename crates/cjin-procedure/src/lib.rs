@@ -100,6 +100,7 @@ mod finish_left_out_tests;
 mod folder_reason;
 #[cfg(test)]
 mod folder_reason_tests;
+mod forget_every_result;
 mod forget_reached;
 mod git_read_error;
 #[cfg(test)]
