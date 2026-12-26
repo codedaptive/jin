@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) fn stored_held(
     db: &dyn Inventories,
     runners: &[RunnerConfig],
-    place: &dyn Fn(&str) -> Result<Option<(String, Option<String>)>, String>,
+    place: &dyn Fn(&str) -> Result<super::stored_placement::Placement, String>,
     path: &str,
 ) -> Result<BTreeSet<String>, String> {
     let mut sources = BTreeSet::new();

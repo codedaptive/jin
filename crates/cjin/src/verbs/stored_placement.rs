@@ -1,10 +1,12 @@
 use cjin_cases::{RunnerConfig, TestCase};
 
+pub(crate) type Placement = Option<(String, Option<String>)>;
+
 pub(crate) fn stored_placement(
     configs: &[RunnerConfig],
     runners: &dyn cjin_procedure::Runners,
     test: &str,
-) -> Result<Option<(String, Option<String>)>, String> {
+) -> Result<Placement, String> {
     if let Some((file, _)) = super::stored_place::stored_place(configs, runners, test)? {
         return Ok(Some((file, None)));
     }
