@@ -179,8 +179,8 @@ fn a_revisions_paths_are_read_as_git_stores_them() {
     std::fs::write(top.join("quoted-body"), quoted).unwrap();
     let blob = git(top, &["hash-object", "-w", "quoted-body"]);
     std::fs::remove_file(top.join("quoted-body")).unwrap();
-    git(top, &["update-index", "--add", "--cacheinfo", &format!("100644,{blob},{quoted}")]);
-    git(top, &["commit", "-q", "-m", "odd"]);
+    git(top, &["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", &format!("100644,{blob},{quoted}")]);
+    git(top, &["-c", "core.protectNTFS=false", "commit", "-q", "-m", "odd"]);
     let states = Git.file_states_at(top, "HEAD").unwrap();
     assert_eq!(states.0.keys().map(String::as_str).collect::<Vec<_>>(), {
         let mut sorted = odd.to_vec();
