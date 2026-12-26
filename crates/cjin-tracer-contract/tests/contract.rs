@@ -1,10 +1,16 @@
 // codechi:test zit
+#[cfg(unix)]
 use cjin_tracer::{Traced, Tracer};
+#[cfg(unix)]
 use cjin_tracer_procio::Procio;
+#[cfg(unix)]
 use std::path::Path;
+#[cfg(unix)]
 use std::ffi::OsStr;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 fn check(tracer: &dyn Tracer, dir: &Path, input: &str, expected: &str) -> Traced {
     let path = dir.join(input);
     let args = vec!["-c".into(), r#"read -r value < "$1" && echo "$value""#.into(), "bash".into(), input.into()];
@@ -18,6 +24,7 @@ fn check(tracer: &dyn Tracer, dir: &Path, input: &str, expected: &str) -> Traced
     run
 }
 
+#[cfg(unix)]
 #[test]
 fn returns_exit_output_and_opened_path() {
     let tmp = tempfile::tempdir().unwrap();
@@ -39,6 +46,7 @@ fn returns_exit_output_and_opened_path() {
     assert!((before..=after).contains(&seen));
 }
 
+#[cfg(unix)]
 #[test]
 fn real_process_reports_ownership_of_the_read() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
@@ -86,6 +94,7 @@ fn a_successful_write_open_is_also_a_content_read() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn process_reads_keep_a_child_separate_from_its_parent() {
     let dir = tempfile::tempdir().unwrap();
