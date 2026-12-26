@@ -206,12 +206,12 @@ fn stopped_prove_reports_failed_close_before_stop() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(f.state.path().join("first").exists() && f.state.path().join("stop").exists(), "stdout={stdout}\nstderr={stderr}");
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
-    let lines: Vec<_> = stdout.lines().collect();
-    let close = lines.iter().position(|line| *line == UNCLOSED).unwrap_or_else(|| panic!("stdout={stdout}\nstderr={stderr}"));
-    let stop = lines.iter().position(|line| line.starts_with("Jin was told to stop; it ended "))
+    let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
+    let close = findings.iter().position(|line| *line == UNCLOSED).unwrap_or_else(|| panic!("stdout={stdout}\nstderr={stderr}"));
+    let stop = findings.iter().position(|line| line.starts_with("finding: Jin was told to stop; it ended "))
         .unwrap_or_else(|| panic!("stdout={stdout}\nstderr={stderr}"));
     assert!(close < stop, "stdout={stdout}\nstderr={stderr}");
-    if let Some(not_kept) = lines.iter().position(|line| *line == NOT_KEPT) {
+    if let Some(not_kept) = findings.iter().position(|line| *line == NOT_KEPT) {
         assert!(close < not_kept, "stdout={stdout}\nstderr={stderr}");
     }
 }
@@ -267,11 +267,11 @@ fn failed_save_after_bound_says_finished_work_is_not_kept() {
     assert!(stdout.lines().any(|line| {
         line.starts_with("finding: py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after ") && !line.contains("What finished is")
     }), "{stdout}");
-    let lines: Vec<_> = stdout.lines().collect();
-    let bound = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
-    assert_eq!(lines.iter().filter(|line| **line == bound).count(), 1, "{stdout}");
-    assert!(lines.iter().position(|line| *line == bound).unwrap() < lines.iter().position(|line| *line == NOT_KEPT).unwrap(), "{stdout}");
-    assert_eq!(lines.iter().rfind(|line| line.starts_with("finding: ")), Some(&NOT_KEPT), "{stdout}");
+    let findings: Vec<_> = stdout.lines().filter(|line| line.starts_with("finding: ")).collect();
+    let bound = "finding: the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
+    assert_eq!(findings.iter().filter(|line| **line == bound).count(), 1, "{stdout}");
+    assert!(findings.iter().position(|line| *line == bound).unwrap() < findings.iter().position(|line| *line == NOT_KEPT).unwrap(), "{stdout}");
+    assert_eq!(findings.last(), Some(&NOT_KEPT), "{stdout}");
     assert_close_before_not_kept(&stdout, UNCLOSED, NOT_KEPT);
     assert_eq!(stdout.lines().last(), Some(FAULT), "{stdout}");
     assert!(!stdout.lines().chain(stderr.lines()).any(|line| line.contains("is saved")), "stdout={stdout}\nstderr={stderr}");
