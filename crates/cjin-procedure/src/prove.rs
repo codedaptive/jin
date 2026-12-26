@@ -33,7 +33,7 @@ pub(crate) struct Run<'a> {
     pub order: Vec<(String, String)>,
     pub listed: BTreeMap<String, Vec<Listed>>,
     pub unlisted: Vec<cjin_cases::TestCase>,
-    pub prepared: BTreeMap<(String, String), crate::stored::Stored>,
+    pub prepared: BTreeMap<(String, String), crate::judged::Judged>,
     pub product: BTreeSet<String>,
     pub named: BTreeSet<String>,
     pub proved: Proved,
@@ -99,9 +99,6 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     report.set_aside = missing.set_aside().map(|s| (s.old, s.new));
     world.runners.finish();
     report.findings.extend(world.runners.notes());
-    if let Some(line) = missing.unread_line() {
-        (world.say)(&line);
-    }
     if let Some(met) = missing.unusable_at() {
         report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
     }
@@ -232,7 +229,12 @@ impl Run<'_> {
         let (code, now) = self.scope.code(id);
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let unrun = if self.ask.include_ignored { self.unrun_ignored(id, level)? } else { Vec::new() };
-        let failing = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
+        let (failing, unread) = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
+        for line in unread.iter().filter(|_| !self.missing.unusable()).map(crate::unread_line::unread_line) {
+            if !report.findings.contains(&line) {
+                report.findings.push(line);
+            }
+        }
         let stored_receipt = world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?;
         let mut unheld = Vec::new();
         if let Some(receipt) = &stored_receipt {
@@ -247,7 +249,7 @@ impl Run<'_> {
                         &receipt.id()[..12], unrun.len()
                     ));
                 }
-                None if !failing.is_empty() => {
+                None if !failing.is_empty() && !self.missing.unusable() => {
                     let (test, outcome) = &failing[0];
                     let more = cjin_cases::and_more(&failing, 1).map_or_else(String::new, |m| format!(" {m}"));
                     report.findings.push(format!("{id} {level}: receipt {} is not trusted: {test}{more} has a stored {outcome} for the code now.", &receipt.id()[..12]));

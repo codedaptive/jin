@@ -88,34 +88,19 @@ fn unusable_reason_latches_on_read() {
 }
 
 #[test]
-fn unread_line_only_while_the_store_is_usable() {
-    for (faulted, expected) in [
-        (false, Some("The store could not read a record (row 9): the tests it would have answered ran fresh.")),
-        (true, None),
-    ] {
-        let memory = Memory::default();
-        let store = MissingStore::new(&memory);
-        store.read::<()>(|_| Err("row 9".into()));
-        if faulted {
-            store.read::<()>(|_| Err(Unusable::new("offline").to_string()));
-        }
-        assert_eq!(store.unread_line().as_deref(), expected, "faulted={faulted}");
-    }
-}
-
-#[test]
 fn read_write_and_report_by_store_state() {
     let tagged = || format!("lookup: {}", Unusable::new("deadline"));
     for (read, write, value, saved, reason, stopped) in [
         (Ok(3), Ok(7), 3, Ok(7), None, false),
-        (Err("row 9".into()), Ok(7), 0, Ok(7), Some("row 9"), false),
+        (Err("row 9".into()), Ok(7), 0, Ok(2), Some("store unusable for this call: row 9"), true),
+        (Err("4:row 9".into()), Ok(7), 0, Ok(2), Some("store unusable for this call: row 9"), true),
         (Err(tagged()), Ok(7), 0, Ok(2), Some("store unusable for this call: deadline"), true),
         (Ok(3), Err("4:disk full".into()), 3, Ok(2), Some("store unusable for this call: disk full"), true),
         (Ok(3), Err("refused".into()), 3, Ok(2), Some("refused"), true),
         (Ok(3), Err("refused: conflict".into()), 3, Err("refused: conflict".into()), None, false),
         (Ok(3), Err(ReadOnlyRefusal::new("save_pending").into()), 3,
             Err(ReadOnlyRefusal::new("save_pending").to_string()), None, false),
-        (Err("row 9".into()), Err(tagged()), 0, Ok(2), Some("deadline"), true),
+        (Ok(3), Err(tagged()), 3, Ok(2), Some("store unusable for this call: deadline"), true),
     ] {
         let memory = Memory::default();
         let store = MissingStore::new(&memory);

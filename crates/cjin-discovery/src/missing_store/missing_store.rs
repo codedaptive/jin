@@ -8,14 +8,13 @@ pub struct MissingStore<'a> {
     pub(super) clock: Option<&'a (dyn Fn() -> Duration + Sync)>,
     pub(super) unusable: Mutex<Option<(String, LatchKind, Option<Duration>)>>,
     pub(super) saved: Mutex<Vec<String>>,
-    unread: Mutex<Option<String>>,
     first_call: OnceLock<Duration>,
 }
 
 impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
         Self {
-            inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()), unread: Mutex::new(None),
+            inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
             first_call: OnceLock::new(),
         }
     }
@@ -38,11 +37,7 @@ impl<'a> MissingStore<'a> {
         match self.call(read) {
             Ok(value) => value,
             Err(error) => {
-                if let Some(problem) = Unusable::of(&error) {
-                    self.mark_unusable(problem, false);
-                } else {
-                    self.unread.lock().unwrap_or_else(PoisonError::into_inner).get_or_insert(error);
-                }
+                self.mark_unusable(Unusable::of(&error).unwrap_or_else(|| plain_failure(&error)), false);
                 T::default()
             }
         }
@@ -57,7 +52,7 @@ impl<'a> MissingStore<'a> {
             Err(error) if !error.starts_with(cjin_store::REFUSED_RECEIPT) => {
                 match Unusable::of(&error) {
                     Some(problem) => self.mark_unusable(problem, false),
-                    None => self.mark_unusable(Unusable::new(error.strip_prefix("4:").unwrap_or(&error)), true),
+                    None => self.mark_unusable(plain_failure(&error), true),
                 }
                 Ok(skipped)
             }
@@ -90,18 +85,10 @@ impl<'a> MissingStore<'a> {
     }
 
     pub fn said(&self) -> Option<String> {
-        if let Some(reason) = self.unusable_reason() {
-            return Some(Unusable::new(reason).to_string());
-        }
-        self.unread_line()
+        self.unusable_reason().map(|reason| Unusable::new(reason).to_string())
     }
+}
 
-    pub fn unread_line(&self) -> Option<String> {
-        if self.unusable() {
-            return None;
-        }
-        self.unread.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(|e| {
-            format!("The store could not read a record ({e}): the tests it would have answered ran fresh.")
-        })
-    }
+fn plain_failure(error: &str) -> Unusable {
+    Unusable::new(error.strip_prefix("4:").unwrap_or(error))
 }

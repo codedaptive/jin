@@ -126,7 +126,7 @@ fn kept_children(world: &World, scope: &Scope, ignored: &BTreeSet<String>) -> Re
         unsettled.retain(|test| !ignored.contains(test));
         for level in &scope.zone_levels {
             let changed = scope.changed.get(&(zone.id.clone(), level.clone())).cloned().unwrap_or_default();
-            if !failing(world, scope, &zone.id, level, &changed, &unsettled)?.is_empty() { continue 'zones; }
+            if !failing(world, scope, &zone.id, level, &changed, &unsettled)?.0.is_empty() { continue 'zones; }
         }
         kept.push(receipt.id());
     }

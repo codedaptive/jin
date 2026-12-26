@@ -1,6 +1,8 @@
 // codechi:test zut
+use super::observations::read_record;
 use super::MissingStore;
-use cjin_store::{History, Live, Observations, Prune, SavedRun, StoredObservation, StoredOutcome, Unusable};
+use cjin_store::{Deadline, History, Live, Observations, Prune, RecordTime, SavedRun, StoredObservation, StoredOutcome, Unusable};
+use std::time::Duration;
 use store_memory::Memory;
 
 fn run(key: &str) -> SavedRun<'_> {
@@ -15,9 +17,37 @@ fn observation_of() {
         let store = MissingStore::new(&memory);
         if latched { store.read::<()>(|_| Err(Unusable::new("offline").to_string())); }
         let expected = if latched { None } else { Some(StoredObservation {
-            id: "1".into(), test: "t".into(), key: "k".into(), time: 1, outcome: StoredOutcome::Result("pass".into()),
+            id: "1".into(), test: "t".into(), key: "k".into(), time: RecordTime::At(1), outcome: StoredOutcome::Result("pass".into()),
         }) };
         assert_eq!(store.observation_of(&id), Ok(expected), "{case}");
+    }
+}
+
+#[test]
+fn read_record_latches_only_an_unusable_store() {
+    for (error, expected, latched) in [
+        ("output_for: the stored output is not text", Err("output_for: the stored output is not text".to_string()), None),
+        ("lookup: store unusable for this call: deadline", Ok(None), Some("deadline")),
+    ] {
+        let memory = Memory::default();
+        let store = MissingStore::new(&memory);
+        assert_eq!(read_record::<String>(&store, |_| Err(error.into())), expected, "{error}");
+        assert_eq!(store.unusable_reason().as_deref(), latched, "{error}");
+    }
+}
+
+#[test]
+fn record_reads_of_an_unusable_store_give_nothing_and_latch() {
+    type Read = fn(&MissingStore) -> bool;
+    let reads: [(&str, Read); 2] = [
+        ("output_for", |store| store.output_for("1") == Ok(None)),
+        ("observation_of", |store| store.observation_of("1") == Ok(None)),
+    ];
+    for (call, nothing) in reads {
+        let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+        let store = MissingStore::new(&memory);
+        assert!(nothing(&store), "{call}");
+        assert!(store.unusable(), "{call}");
     }
 }
 

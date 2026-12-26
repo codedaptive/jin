@@ -1,7 +1,7 @@
-use crate::stored::Stored;
+use crate::judged::Judged;
 use crate::World;
 
-impl Stored {
+impl Judged {
     pub(crate) fn retire_pending(&self, world: &World) -> Result<(), String> {
         if self.retired.is_empty() {
             return Ok(());
