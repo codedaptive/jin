@@ -2608,10 +2608,14 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     numbered files that are there, the one of rule 12.1 first, read in number order whatever numbers are missing, so
     removing a store never hides the ones after it. The store Jin uses is the first one at this Jin's schema. Where
     none is at it, a writing open sets aside the highest-numbered store and makes the new store with the next number.
-    An empty file (0 bytes) is no database: it is not in the line, and a new store may be made over it, so a creation
-    cut short is made again. A store of a schema this Jin does not know, a file at schema 0 that is not empty
-    included, is met as a newer schema is (below); when the highest-numbered store is one, Jin writes nothing.
-    [answer]
+    Jin reads a file as the storage library reads it, the write-ahead log beside it included, and changes nothing
+    while it reads. A record lives only in a table, so a file that holds no table, read that way, holds no record and
+    is no database, such as an empty file whose log holds no table either, or one that an earlier Jin's creation,
+    cut short, left with no table. It is not in the line, and a new store may be made in its place, its log and the
+    storage library's other files beside it going with it, so a creation cut short is made again. A new store is made
+    whole under another name and then moved into its place, so a store being made is never in the line. A file that
+    holds a table at a schema this Jin does not know, schema 0 included, is met as a newer schema is (below), and
+    nothing beside it is removed; when the highest-numbered store is one, Jin writes nothing. [answer]
   - **Named once.** The open that sets the store aside names it, whatever the call then ends as, a tool fault
     included: the line is among those named before the last (rule 9.1). It names only the store it set aside to make
     the new one; a store earlier in the line was named by the open that set it aside. A later open that finds the new
