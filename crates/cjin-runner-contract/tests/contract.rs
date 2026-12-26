@@ -3,6 +3,7 @@
 mod stored_file;
 mod grouped;
 mod versions;
+mod faults_left;
 mod cargo;
 mod python;
 #[cfg(unix)]
@@ -111,6 +112,23 @@ fn fake_tool_versions_follow_a_run() {
         );
         assert_passed(&run);
     }
+}
+
+#[test]
+fn faults_left_drains_each_recorded_bound_fault_once() {
+    let runner = runner_fake::Fake::default();
+    runner.list(&config("pytest").runners[0], "sample").unwrap();
+    faults_left::check(&runner, None);
+    let bound = std::time::Instant::now();
+    let met = bound + std::time::Duration::from_millis(5);
+    runner.bound_faults.record("sample", cjin_runner::MetFault::new("tool", "tool list", "not installed", "tool-missing", met));
+    faults_left::check(&runner, Some(("tool-missing", bound, std::time::Instant::now() + std::time::Duration::from_millis(5))));
+    #[cfg(unix)]
+    fixture("swift", &[], |ctx| {
+        let runner = cjin_runner_swift::Swift::new(ctx, None);
+        assert!(runner.tool_versions(&ctx.config.runners[0], std::path::Path::new("sample")).is_none());
+        faults_left::check(&runner, None);
+    });
 }
 
 #[test]

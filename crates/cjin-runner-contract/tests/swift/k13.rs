@@ -56,7 +56,7 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
                 }
                 (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
                 (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("1:"), "{message}"),
-                (Expected::Bounded, Err(RunError::Bounded { message, kept })) => {
+                (Expected::Bounded, Err(RunError::Bounded { message, kept, fault: None })) => {
                     assert!(cjin_runner::at_bound(&message) && !message.starts_with("4:") && kept.is_empty(), "{message}");
                 }
                 other => panic!("listing {list:?}: {other:?}"),

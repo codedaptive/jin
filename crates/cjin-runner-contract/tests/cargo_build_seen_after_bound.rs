@@ -4,7 +4,7 @@ mod fixture;
 use cjin_execution::Execution;
 use cjin_runner::{ListingError, Runner};
 use cjin_runner_cargo::Cargo;
-use cjin_tracer::{Traced, Tracer};
+use cjin_tracer::{StartFault, Traced, Tracer};
 use std::{ffi::OsStr, fs, path::Path, sync::Mutex, time::{Duration, Instant}};
 
 struct Sleeping {
@@ -18,7 +18,13 @@ impl Tracer for Sleeping {
         _: Option<&Path>) -> Traced {
         std::thread::sleep(self.wake.lock().unwrap().saturating_duration_since(Instant::now()));
         let mut reply = self.reply.lock().unwrap().take().expect("unexpected command");
-        reply.seen = Some(self.seen.lock().unwrap().unwrap_or_else(Instant::now));
+        if reply.not_installed {
+            reply.fault = Some(StartFault {
+                reason: "tool-missing".into(), cause: "not installed".into(), met: Instant::now(),
+            });
+        } else {
+            reply.seen = Some(self.seen.lock().unwrap().unwrap_or_else(Instant::now));
+        }
         reply
     }
 }
@@ -36,9 +42,11 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
             Traced { code: Some(1), why: "exit 1".into(), ..Default::default() },
             Traced { code: Some(101), why: "exit 101".into(), output: format!("{left_out}\n{stale}"), ..Default::default() },
             Traced { code: Some(1), why: "exit 1".into(), ..Default::default() },
+            Traced { not_installed: true, code: None, why: "cargo is not installed".into(), ..Default::default() },
+            Traced { not_installed: true, code: None, why: "cargo is not installed".into(), ..Default::default() },
         ].map(|reply| Sleeping { wake: Mutex::new(Instant::now()), seen: Mutex::new(None), reply: Mutex::new(Some(reply)) });
-        let stores = [(); 3].map(|()| store_memory::Memory::default());
-        let [before, after, delayed] = [0, 1, 2].map(|i| {
+        let stores = [(); 5].map(|()| store_memory::Memory::default());
+        let [before, after, delayed, missing_after, missing_before] = [0, 1, 2, 3, 4].map(|i| {
             let cargo = Cargo::new(Execution { tracer: &tracers[i], ..ctx }).with_build_reads(&stores[i]);
             cargo.workspace_meta("sample").unwrap();
             cargo
@@ -47,6 +55,7 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         *tracers[1].wake.lock().unwrap() = bound + Duration::from_millis(100);
         *tracers[2].wake.lock().unwrap() = bound + Duration::from_millis(100);
         *tracers[2].seen.lock().unwrap() = Some(bound - Duration::from_millis(100));
+        *tracers[3].wake.lock().unwrap() = bound + Duration::from_millis(100);
         cjin_runner::bound_invocation(bound);
 
         let error = before.list(&ctx.config.runners[0], "sample").err().unwrap();
@@ -60,10 +69,46 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         }
         drop(before);
 
-        let (error, delayed_error) = std::thread::scope(|scope| {
-            let after = scope.spawn(|| after.list(&ctx.config.runners[0], "sample").err().unwrap());
+        let error = missing_before.list(&ctx.config.runners[0], "sample").err().unwrap();
+        assert!(tracers[4].reply.lock().unwrap().is_none(), "missing before the bound: the build never ran");
+        match error {
+            ListingError::Fatal(message) => assert!(!cjin_runner::at_bound(&message), "{message}"),
+            ListingError::Pending { message, fault, .. } => {
+                assert!(!cjin_runner::at_bound(&message), "{message}");
+                assert!(fault.is_none(), "{fault:?}");
+            }
+        }
+        drop(missing_before);
+
+        let delayed_error = std::thread::scope(|scope| {
             let delayed = scope.spawn(|| delayed.list(&ctx.config.runners[0], "sample").err().unwrap());
-            (after.join().unwrap(), delayed.join().unwrap())
+            for (name, cargo, tracer, reason) in [
+                ("exit 101 seen after", after, &tracers[1], None),
+                ("missing cargo seen after", missing_after, &tracers[3], Some("tool-missing")),
+            ] {
+                let left_out = &left_out;
+                scope.spawn(move || {
+                    let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
+                    let returned = Instant::now();
+                    assert!(tracer.reply.lock().unwrap().is_none(), "{name}: the build never ran");
+                    match error {
+                        ListingError::Pending { message, fault, .. } => {
+                            assert!(!message.starts_with("1:"), "{name}: {message}");
+                            assert!(cjin_runner::at_bound(&message), "{name}: {message}");
+                            assert!(message.contains("the Cargo build was stopped at the bound --within gave this invocation. Give a larger --within, or none."), "{name}: {message}");
+                            for classified in ["tool fault", left_out.as_str(), stale] {
+                                assert!(!message.contains(classified), "{name}: {message}");
+                            }
+                            assert_eq!(fault.as_ref().map(|f| f.fault.reason.as_str()), reason, "{name}");
+                            if let Some(fault) = fault {
+                                assert!((bound..=returned).contains(&fault.met), "{name}: {:?}", fault.met);
+                            }
+                        }
+                        other => panic!("{name}: {other:?}"),
+                    }
+                });
+            }
+            delayed.join().unwrap()
         });
         assert!(tracers[2].reply.lock().unwrap().is_none(), "seen before, returned after: the build never ran");
         match delayed_error {
@@ -72,18 +117,6 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
                 assert!(!cjin_runner::at_bound(&message), "{message}");
             }
             other => panic!("seen before, returned after: {other:?}"),
-        }
-        assert!(tracers[1].reply.lock().unwrap().is_none(), "seen after the bound: the build never ran");
-        match error {
-            ListingError::Pending { message, .. } => {
-                assert!(!message.starts_with("1:"), "{message}");
-                assert!(cjin_runner::at_bound(&message), "{message}");
-                assert!(message.contains("the Cargo build was stopped at the bound --within gave this invocation. Give a larger --within, or none."), "{message}");
-                for classified in ["tool fault", &left_out, stale] {
-                    assert!(!message.contains(classified), "{message}");
-                }
-            }
-            other => panic!("seen after the bound: {other:?}"),
         }
     });
 }

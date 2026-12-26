@@ -1,5 +1,5 @@
 use cjin_cases::TestCase;
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{MetFault, RunError, TestRun};
 
 type Attempt = Result<TestRun, RunError>;
 type Batch = Vec<(usize, Option<Attempt>)>;
@@ -40,9 +40,9 @@ pub(super) fn run_unit(
         let Some(outcome) = launch(rest) else { break };
         let kept = match part(rest, outcome) {
             Part::Results(kept) => kept,
-            Part::Bounded(message, kept) => {
+            Part::Bounded(message, kept, fault) => {
                 stop();
-                save(bounded(from, rest.len(), message, kept));
+                save(bounded(from, rest.len(), message, kept, fault));
                 break;
             }
             Part::Error(error) => {
@@ -78,7 +78,7 @@ fn stops(error: &RunError) -> bool {
 
 enum Part {
     Results(Vec<Option<TestRun>>),
-    Bounded(String, Vec<Option<TestRun>>),
+    Bounded(String, Vec<Option<TestRun>>, Option<MetFault>),
     Error(RunError),
 }
 
@@ -87,7 +87,7 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
     match outcome {
         Ok(runs) if valid.contains(&runs.len()) => Part::Results(runs.into_iter().map(Some).collect()),
         Err(RunError::Partial(kept)) if valid.contains(&kept.len()) => Part::Results(kept),
-        Err(RunError::Bounded { message, kept }) => Part::Bounded(message, kept),
+        Err(RunError::Bounded { message, kept, fault }) => Part::Bounded(message, kept, fault),
         Err(e @ RunError::LeftOut(_)) => Part::Error(e),
         Err(e) if rest.len() == 1 || stops(&e) => Part::Error(e),
         _ if rest.len() == 1 => Part::Error(RunError::unknown(&rest[0].id)),
@@ -95,11 +95,13 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
     }
 }
 
-fn bounded(from: usize, len: usize, message: String, kept: Vec<Option<TestRun>>) -> Batch {
+fn bounded(
+    from: usize, len: usize, message: String, kept: Vec<Option<TestRun>>, fault: Option<MetFault>,
+) -> Batch {
     let mut runs = kept.into_iter();
     (from..from + len).map(|at| {
         let result = runs.next().flatten().ok_or_else(|| RunError::Bounded {
-            message: message.clone(), kept: Vec::new(),
+            message: message.clone(), kept: Vec::new(), fault: fault.clone(),
         });
         (at, Some(result))
     }).collect()
@@ -118,9 +120,9 @@ fn retry_alone(
         let result = match outcome {
             Ok(mut runs) if runs.len() == 1 => Ok(runs.remove(0)),
             Err(RunError::Partial(mut kept)) if kept.len() == 1 => kept.remove(0).ok_or_else(unknown),
-            Err(RunError::Bounded { message, mut kept }) => {
+            Err(RunError::Bounded { message, mut kept, fault }) => {
                 stop();
-                let result = kept.pop().flatten().ok_or(RunError::Bounded { message, kept: Vec::new() });
+                let result = kept.pop().flatten().ok_or(RunError::Bounded { message, kept: Vec::new(), fault });
                 save(vec![(at, Some(result))]);
                 return false;
             }

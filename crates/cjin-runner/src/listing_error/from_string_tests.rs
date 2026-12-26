@@ -13,7 +13,7 @@ fn a_bound_or_stop_leaves_the_listing_pending() {
         ("1:x was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", false),
     ] {
         match ListingError::from(text.to_owned()) {
-            ListingError::Pending { message, tracer_fault: false, tests } if pending && tests.is_empty() => assert_eq!(message, text),
+            ListingError::Pending { message, tracer_fault: false, tests, fault: None } if pending && tests.is_empty() => assert_eq!(message, text),
             ListingError::Fatal(message) if !pending => assert_eq!(message, text),
             other => panic!("{text}: unexpected {other:?}"),
         }

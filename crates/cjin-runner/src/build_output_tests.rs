@@ -22,6 +22,7 @@ fn build_output_classifies_the_process_outcome() {
             cut: false,
             held: false,
             stop: stopped.then_some(crate::StopKind::Ended),
+            fault: None,
         };
         let result = ended.build_output("x", "build-timeout");
         match expected {

@@ -18,7 +18,7 @@ pub enum RunError {
         reads: Vec<Row>,
     },
     Partial(Vec<Option<TestRun>>),
-    Bounded { message: String, kept: Vec<Option<TestRun>> },
+    Bounded { message: String, kept: Vec<Option<TestRun>>, fault: Option<crate::MetFault> },
 }
 
 mod file_not_found;

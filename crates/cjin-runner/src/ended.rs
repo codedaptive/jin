@@ -1,4 +1,4 @@
-use crate::StopKind;
+use crate::{MetFault, StopKind};
 use std::process::ExitStatus;
 use std::time::Duration;
 
@@ -13,11 +13,13 @@ pub struct Ended {
     pub cut: bool,
     pub held: bool,
     pub stop: Option<StopKind>,
+    pub fault: Option<MetFault>,
 }
 
 impl Ended {
     pub(crate) fn from_drained(
         program: &str, end: crate::WaitEnd, drained: crate::Drained, limit: Duration, bounded: bool, cut: bool,
+        fault: Option<MetFault>,
     ) -> Self {
         let (status, stop) = match end {
             crate::WaitEnd::Exited(status) => (Some(status), None),
@@ -37,6 +39,7 @@ impl Ended {
             cut,
             held,
             stop,
+            fault,
         }
     }
 
@@ -60,7 +63,7 @@ impl Ended {
     pub(crate) fn too_late(limit: Duration, bounded: bool, stopped: bool) -> Option<Ended> {
         (stopped || (bounded && limit.is_zero())).then(|| Ended {
             status: None, stdout: String::new(), stderr: String::new(), limit, bounded, cut: false, held: false,
-            stop: stopped.then_some(StopKind::Refused),
+            stop: stopped.then_some(StopKind::Refused), fault: None,
         })
     }
 }

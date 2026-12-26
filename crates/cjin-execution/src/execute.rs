@@ -29,7 +29,7 @@ pub fn execute(
     let stopped = (run.over_limit || told) && run.code.is_none();
     let by_bound = by_bound || told;
     let bounded = || RunError::Bounded {
-        message: super::verdict::bound_message(&case.id, limit, told, refused), kept: vec![None; cases.max(1)],
+        message: super::verdict::bound_message(&case.id, limit, told, refused), kept: vec![None; cases.max(1)], fault: None,
     };
     if stopped && by_bound && cases < 2 {
         return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));

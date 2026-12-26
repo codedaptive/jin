@@ -31,7 +31,8 @@ pub(super) fn list_doctests(
     command.args.extend(["--", "--list", "--format", "terse"].map(std::ffi::OsString::from));
     let top = runner.ctx.evaluator.top();
     command.cwd = Some(top.into());
-    let ended = cjin_runner::run_bounded_merged(&command).map_err(cjin_runner::tool_fault)?;
+    let mut ended = cjin_runner::run_bounded_merged(&command).map_err(cjin_runner::tool_fault)?;
+    runner.bound_faults.keep(&super::fault_key::fault_key(workspace), &mut ended);
     if ended.bounded && ended.status.is_none() {
         return ended.output(&cjin_runner::command_line(&command), "listing-timeout").map(|_| (None, false));
     }

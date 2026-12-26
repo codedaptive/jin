@@ -24,7 +24,7 @@ fn take_held_open_line_sorts_deduplicates_and_empties() {
         assert_eq!(crate::take_held_open_line(), None);
     }
     let drained = crate::Drained { stdout: vec![], stderr: vec![], held: true, holders: vec![] };
-    let ended = crate::Ended::from_drained("x", crate::WaitEnd::Deadline, drained, std::time::Duration::from_secs(5), true, true);
+    let ended = crate::Ended::from_drained("x", crate::WaitEnd::Deadline, drained, std::time::Duration::from_secs(5), true, true, None);
     assert!(!ended.held);
     assert_eq!(crate::take_held_open_line(), None);
 }

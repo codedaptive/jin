@@ -44,7 +44,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
                 ..procio::Cmd::new("/bin/sh")
             }).unwrap();
             if ended.stop.is_some() {
-                return Err(RunError::Bounded { message: told_to_stop(id), kept: vec![None] });
+                return Err(RunError::Bounded { message: told_to_stop(id), kept: vec![None], fault: None });
             }
         }
         Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),

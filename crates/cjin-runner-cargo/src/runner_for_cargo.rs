@@ -1,7 +1,7 @@
 use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use super::{binary_listings::BinaryListings, listing_untracked::listing_untracked, target_src::target_src};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Chain, Discovery, ListingError, Runner, Uncollected};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
@@ -39,18 +39,19 @@ impl Runner for Cargo<'_> {
         let message = uncollected.into_iter().map(|u| {
             format!("Listing {root}: cargo could not list {}:\n{}", u.path, u.output)
         }).collect::<Vec<_>>().join("\n");
-        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests })
+        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests, fault: None })
     }
 
     fn list_collected(
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests };
+        let pending = |message, tests| self.bound_faults
+            .attach_listing(root, ListingError::Pending { message, tracer_fault: false, tests, fault: None });
         let build = self.build_with_dep_info(root, "listing-timeout")
-            .map_err(|e| super::plan_fault::plan_fault(self.store.read_only, e))?;
+            .map_err(|e| self.bound_faults.attach_listing(root, super::plan_fault::plan_fault(self.store.read_only, e)))?;
         let mut listed = BinaryListings::default();
-        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests };
+        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests, fault: None };
         if let Some(why) = &build.unknown {
             return Err(missing_dep_info(why.clone(), Vec::new()));
         }
@@ -63,7 +64,7 @@ impl Runner for Cargo<'_> {
             let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
-            let names = cargo_list(binary, &top.join(root)).map_err(|e| {
+            let names = cargo_list(binary, &top.join(root), &self.bound_faults, root).map_err(|e| {
                 if e.starts_with("1:") { ListingError::Fatal(e) } else { pending(e, listed.tests.clone()) }
             })?;
             let (kind, name) = target.split_once('/').unwrap_or_default();
@@ -120,7 +121,7 @@ impl Runner for Cargo<'_> {
             _ => Err(format!("{} is outside the selected cargo target", c.id)),
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
-        let runs = self.trace(cases, &names)?;
+        let runs = self.trace(cases, &names).map_err(|e| self.bound_faults.attach_run(root, e))?;
         self.store.refusal().map_or(Ok(runs), |text| Err(RunError::Fatal(text)))
     }
 
@@ -131,5 +132,9 @@ impl Runner for Cargo<'_> {
     fn chain(&self, case: &TestCase) -> Chain {
         let TestKind::Cargo { root, .. } = &case.kind else { return Chain::CannotTell };
         Chain::Rows(build_level_rows(&self.ctx, root))
+    }
+
+    fn faults_left(&self) -> Vec<MetFault> {
+        self.bound_faults.drain()
     }
 }

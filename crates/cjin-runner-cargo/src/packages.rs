@@ -42,7 +42,8 @@ fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>,
         args.extend(["--manifest-path", &manifest]);
     }
     args.push("--locked");
-    let result = run_cargo(&args, if explicit { top } else { folder }, &[], "listing-timeout");
+    let result = run_cargo(&args, if explicit { top } else { folder }, &[], "listing-timeout",
+        &cjin_runner::BoundFaults::default(), "");
     if !explicit && result.as_ref().is_err_and(|e| e.contains("could not find `Cargo.toml`")) {
         return Ok(None);
     }

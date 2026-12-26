@@ -27,7 +27,7 @@ fn cargo_listing_faults_in_plan_and_prove() {
     ] {
         match (plan_fault(read_only, error.into()), pending) {
             (ListingError::Fatal(text), None) => assert_eq!(text, error),
-            (ListingError::Pending { message, tracer_fault: false, tests }, Some(expected)) if tests.is_empty() => {
+            (ListingError::Pending { message, tracer_fault: false, tests, fault: None }, Some(expected)) if tests.is_empty() => {
                 assert_eq!(message, expected);
             }
             (other, _) => panic!("read_only={read_only}, {error}: {other:?}"),

@@ -1,10 +1,8 @@
 use super::*;
 use crate::finished::finished;
 use crate::reported::reported;
-use crate::result::result;
 use cjin_rows::{DECL, ENV};
-use cjin_runner::{run_reason, wait_watched, Reason, Waited};
-use std::process::Stdio;
+use cjin_runner::{wait_watched, Reason, Waited};
 use std::time::Instant;
 
 impl Swift<'_> {
@@ -14,11 +12,13 @@ impl Swift<'_> {
         let runner = ctx.config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
         let file = case.file();
         let ids = selected_ids::selected_ids(cases, case, &file)?;
-        let package = self.package(runner, &file)?;
+        let key = self.package_key(runner, &file)?;
+        let attach = package_error::package_error(&self.bound_faults, &key);
+        let swift = self.swift(Some(runner));
+        let package = self.package_at(&swift, &key, &key).map_err(attach)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(cjin_runner::tool_fault)?;
-        let swift = self.swift(Some(runner));
+        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(cjin_runner::tool_fault).map_err(attach)?;
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
         static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -39,18 +39,14 @@ impl Swift<'_> {
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
         rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
         let started = Instant::now();
-        if cjin_runner::stop_requested() {
-            return Err(RunError::Bounded { message: cjin_runner::refused_by_stop(&case.id), kept: vec![None; cases.len()] });
-        }
-        let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&cmd, None, &[], false)
-            .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()))
-            .map_err(|e| cjin_runner::start_fault(&cmd, e))?;
+        let (mut child, mut family) = spawn_test::spawn_test(&cmd, &case.id, cases.len(), cjin_runner::deadline())?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended::test_ended);
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
-        let waited = wait_watched(&mut child, &mut family, limit, (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline())))?;
-        let status = match waited {
-            Waited::Exited(status) => Some(status),
-            Waited::Limit | Waited::Quiet | Waited::Told => None,
+        let quiet = (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline()));
+        let waited = wait_watched(&mut child, &mut family, limit, quiet, &cmd)?;
+        let status = match &waited {
+            Waited::Exited(status) => Some(*status),
+            Waited::Limit | Waited::Quiet | Waited::Told | Waited::Bound(_) => None,
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();
@@ -61,17 +57,24 @@ impl Swift<'_> {
             let _ = std::fs::remove_file(path);
         }
         ctx.evaluator.forget();
-        let (mut members, mut untracked) = self.covered(&swift, &package, &target)?;
-        untracked.extend(inputs.remove(&target).into_iter().flatten());
-        let moved = moved_since_build::moved_since_build(&mut members, &built);
-        let name = cjin_rows::build_group(&format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")));
-        let group_row = cjin_rows::group_row(&name, &members);
-        rows.push(group_row.clone());
+        let mut untracked = inputs.remove(&target).unwrap_or_default();
+        let mut group = None;
+        let coverage = self.covered(&swift, &package, &target).map(|(mut members, extra)| {
+            untracked.extend(extra);
+            let moved = moved_since_build::moved_since_build(&mut members, &built);
+            if moved.is_some() {
+                self.forget_listings();
+            }
+            let name = cjin_rows::build_group(&format!("swift:{}", package.closure(&target).iter().map(|t| t.name.as_str()).collect::<Vec<_>>().join("+")));
+            let group_row = cjin_rows::group_row(&name, &members);
+            group = Some((name, group_row.hash.clone(), members));
+            rows.push(group_row);
+            moved
+        });
         rows.sort();
         let base = TestRun {
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
-            duration_ms: wall, rows, group: Some((name, group_row.hash, members)),
-            untracked: untracked.into_iter().collect(),
+            duration_ms: wall, rows, group, untracked: untracked.into_iter().collect(),
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));
@@ -79,24 +82,18 @@ impl Swift<'_> {
         if status.is_none() {
             said_passed(&mut ended, &ids, &module, &output);
         }
-        if let Some(moved) = moved {
-            self.forget_listings();
-            let message = format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id);
-            return Err(reported(&ids, &ended, &base).unwrap_or(RunError::Pending {
-                message, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None,
-                reads: Vec::new(),
-            }));
+        let input_error = || match coverage {
+            Err(e) => Some(attach(e)),
+            Ok(None) => None,
+            Ok(Some(moved)) => Some(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::Pending {
+                message: format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id),
+                fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None, reads: Vec::new(),
+            })),
+        };
+        if let Some(error) = interrupted::interrupted(waited, by_bound, &case.id, limit, input_error, || finished(&ids, &ended, &base)) {
+            return Err(error);
         }
         let Some(status) = status else {
-            if waited == Waited::Quiet {
-                return Err(RunError::Partial(finished(&ids, &ended, &base)));
-            }
-            if waited == Waited::Told {
-                return Err(RunError::Bounded { message: cjin_runner::told_to_stop(&case.id), kept: finished(&ids, &ended, &base) });
-            }
-            if by_bound {
-                return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&case.id, limit), kept: finished(&ids, &ended, &base) });
-            }
             if let Some(kept) = reported(&ids, &ended, &base) {
                 return Err(kept);
             }
@@ -106,45 +103,11 @@ impl Swift<'_> {
             let why = cjin_runner::slow_test(None);
             return Ok(vec![TestRun { reason: Some(Reason::Limit), why, output, ..base }]);
         };
-        if let Some(stray) = ended.keys().find(|id| !ids.contains(id)) {
-            if let Some(kept) = reported(&ids, &ended, &base) {
-                return Err(kept);
-            }
-            let message = format!(
-                "{}: swift test also gave a result for {stray}, which was not asked for, so no result of the run is kept.", case.id
-            );
-            return Err(RunError::Pending { reads: Vec::new(), message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None });
-        }
-        let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
-        if let Some(missing) = found.iter().position(Option::is_none) {
-            return Err(reported(&ids, &ended, &base).unwrap_or_else(|| {
-                let id = &cases[missing].id;
-                if cases.len() > 1 {
-                    return RunError::unknown(id);
-                }
-                let listed_now = |name: &str| -> Result<bool, String> {
-                    Ok(self.listed_now(&swift, &scratch, &package.root)?.lines().any(|line| line.trim() == name))
-                };
-                match listed_now(&ids[missing]) {
-                    Err(e) => return cjin_runner::tool_fault(e).into(),
-                    Ok(false) => return RunError::gone(id),
-                    Ok(true) => {}
-                }
-                RunError::no_result(id, run_reason(false, status.code(), cjin_runner::exit_signal(&status), false))
-            }));
-        }
-        let failed = found.iter().flatten().any(|end| matches!(end.outcome.as_str(), "fail" | "error"));
-        if !status.success() && !failed {
-            if cases.len() > 1 {
-                return Err(RunError::unknown(&case.id));
-            }
-            let said = if found.iter().flatten().any(|end| end.outcome == "skipped") { "was skipped" } else { "passed" };
-            let why = format!("swift test exited with {status} though the test {said}");
-            return Ok(vec![TestRun { reason: Some(Reason::Unclear), why, output, ..base }]);
-        }
-        let own: f64 = found.iter().flatten().map(|end| end.seconds).sum();
-        let overhead = (wall - (own * 1000.0) as i64).max(0) / cases.len() as i64;
-        Ok(found.into_iter().flatten().map(|end| result(end, &base, overhead)).collect())
+        exited::exited(cases, &ids, &ended, base, output, status, |name| {
+            self.listed_now(&swift, &scratch, &package.root)
+                .map(|listed| listed.lines().any(|line| line.trim() == name))
+                .map_err(cjin_runner::tool_fault).map_err(attach)
+        })
     }
 }
 

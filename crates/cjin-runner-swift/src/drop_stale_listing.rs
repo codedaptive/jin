@@ -19,6 +19,6 @@ impl Swift<'_> {
             !id.split_once(':').and_then(|(_, rest)| rest.split_once("/::"))
                 .is_some_and(|(folder, _)| folders.contains(folder))
         });
-        self.package_at(swift, &package.root)
+        self.package_at(swift, &package.root, &package.root)
     }
 }

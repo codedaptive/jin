@@ -47,4 +47,7 @@ pub trait Runner {
     fn holder_of(&self, _case: &TestCase) -> Option<String> {
         None
     }
+    fn faults_left(&self) -> Vec<crate::MetFault> {
+        Vec::new()
+    }
 }

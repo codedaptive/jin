@@ -8,7 +8,11 @@ impl Cargo<'_> {
         let program = if tool == "cargo" { cargo() } else { tool.into() };
         let env = toolchain_env(cfg!(windows), |key| std::env::var(key).ok());
         let asked = cmd(program, &[arg], &self.ctx.evaluator.top().join(root), &env);
-        version_question(run_judged(&asked, QUESTION_JUDGE), tool, &format!("{tool} {arg}"), stopped, root, reason)
+        let ended = run_judged(&asked, QUESTION_JUDGE);
+        if let Some(fault) = ended.as_ref().ok().and_then(|end| end.fault.clone()) {
+            self.bound_faults.record(root, fault);
+        }
+        version_question(ended, tool, &format!("{tool} {arg}"), stopped, root, reason)
     }
 }
 

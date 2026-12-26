@@ -20,15 +20,18 @@ impl Watch {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Waited {
     Exited(ExitStatus),
     Limit,
     Quiet,
     Told,
+    Bound(crate::MetFault),
 }
 
-pub fn wait_watched(child: &mut Child, family: &mut crate::Family, limit: Duration, quiet: Option<(&Watch, Duration)>) -> Result<Waited, String> {
+pub fn wait_watched(
+    child: &mut Child, family: &mut crate::Family, limit: Duration, quiet: Option<(&Watch, Duration)>, cmd: &procio::Cmd,
+) -> Result<Waited, String> {
     let end = Instant::now() + limit;
     let mut next_look = Instant::now();
     let mut told = procio::ToldStop::default();
@@ -37,7 +40,14 @@ pub fn wait_watched(child: &mut Child, family: &mut crate::Family, limit: Durati
             Ok(Some(status)) => break Ok(if told.sent() { Waited::Told } else { Waited::Exited(status) }),
             Ok(None) => {}
             Err(_) if crate::stop_requested() => break Ok(Waited::Told),
-            Err(e) => break Err(e.to_string()),
+            Err(e) => {
+                let seen = Instant::now();
+                if crate::deadline().is_none_or(|deadline| seen < deadline) {
+                    break Err(e.to_string());
+                }
+                break Ok(Waited::Bound(crate::MetFault::new(
+                    &cmd.program.to_string_lossy(), &crate::command_line(cmd), &e.to_string(), "tool-failed", seen)));
+            }
         }
         if told.due(|| term_family(child, family)) {
             break Ok(Waited::Told);

@@ -60,9 +60,10 @@ impl Cargo<'_> {
         }
         drop(rebuilt);
         for missing in &gone {
-            self.rebuild_once(missing.owner, missing.program, "build-timeout")?;
+            self.rebuild_once(missing.owner, missing.program, "build-timeout")
+                .inspect_err(|_| { self.pass_fault(missing.owner, root); })?;
         }
-        self.rebuild_programs(roots, programs)?;
+        self.rebuild_programs(root, roots, programs)?;
         self.check_programs(programs, &gone)
     }
 
@@ -85,7 +86,7 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    fn rebuild_programs(&self, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), String> {
+    fn rebuild_programs(&self, root: &str, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), String> {
         let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for r in &roots {
             builds.remove(r);
@@ -94,7 +95,9 @@ impl Cargo<'_> {
         self.prebuild_roots(roots, "build-timeout");
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
-            if let Some(Err(e)) = builds.get(program_owner(program).ok_or("invalid cargo program")?) {
+            let owner = program_owner(program).ok_or("invalid cargo program")?;
+            if let Some(Err(e)) = builds.get(owner) {
+                self.pass_fault(owner, root);
                 return Err(e.clone());
             }
         }

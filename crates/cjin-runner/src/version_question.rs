@@ -7,14 +7,14 @@ pub fn version_question(
         Err(e) if crate::passes_through(&e) => return Err(e),
         Err(e) => e,
         Ok(end) => {
+            if end.fault.is_some() {
+                return Err(crate::cut_text(stopped));
+            }
             let Some(status) = end.status else { return end.output(stopped, reason) };
             if status.success() {
                 return Ok(end.stdout + &end.stderr);
             }
-            let mut cause = match status.code() {
-                Some(code) => format!("exited with {code}"),
-                None => status.to_string(),
-            };
+            let mut cause = crate::exit_cause::exit_cause(&status);
             if let Some(line) = end.stderr.lines().rfind(|line| !line.trim().is_empty()) {
                 cause.push_str(": ");
                 cause.push_str(line);

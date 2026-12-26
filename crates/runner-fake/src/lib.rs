@@ -12,6 +12,7 @@ pub struct Fake {
     pub results: BTreeMap<String, Result<TestRun, RunError>>,
     pub versions: Option<Vec<(String, String)>>,
     pub ran: AtomicBool,
+    pub bound_faults: cjin_runner::BoundFaults,
 }
 impl Runner for Fake {
     fn tool_versions(&self, _runner: &RunnerConfig, _root: &Path) -> Option<Vec<(String, String)>> {
@@ -41,5 +42,8 @@ impl Runner for Fake {
     }
     fn chain(&self, _case: &TestCase) -> Chain {
         Chain::NoChain
+    }
+    fn faults_left(&self) -> Vec<cjin_runner::MetFault> {
+        self.bound_faults.drain()
     }
 }

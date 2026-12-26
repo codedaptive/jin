@@ -19,7 +19,8 @@ impl Cargo<'_> {
         let top = self.ctx.evaluator.top();
         let lock = workspace.join("Cargo.lock");
         let absent = !locked && !lock.exists();
-        let result = super::run_cargo::run_cargo(&args, top, &self.target_env(&workspace), "listing-timeout");
+        let result = super::run_cargo::run_cargo(&args, top, &self.target_env(&workspace), "listing-timeout",
+            &self.bound_faults, &super::fault_key::fault_key(&workspace));
         let ended = std::time::SystemTime::now();
         if absent && lock.is_file() {
             let path = cjin_cases::normal_path(&lock.strip_prefix(top).unwrap_or(&lock).to_string_lossy());

@@ -5,7 +5,7 @@ impl Cargo<'_> {
         let links = build.binary(root, kind, target).ok()
             .and_then(|binary| self.outputs.lock().unwrap_or_else(|e| e.into_inner()).links(binary));
         if let Some(links) = links {
-            let meta = self.workspace_meta(root)?;
+            let meta = self.workspace_meta(root).inspect_err(|_| self.carry_meta_fault(root, root))?;
             return Ok(super::cargo_graph::cargo_graph(self, &meta, root, super::cargo_graph::Compilation::Harness, Some(&links))?.0);
         }
         let mut members = build.graph.clone();

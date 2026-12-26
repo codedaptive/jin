@@ -1,3 +1,7 @@
-pub fn run_build(cmd: &procio::Cmd, reason: &str) -> Result<String, String> {
-    crate::run_bounded(cmd).map_err(crate::tool_fault)?.build_output(&crate::command_line::command_line(cmd), reason)
+pub fn run_build(
+    cmd: &procio::Cmd, reason: &str, faults: &crate::BoundFaults, key: &str,
+) -> Result<String, String> {
+    let mut ended = crate::run_bounded(cmd).map_err(crate::tool_fault)?;
+    faults.keep(key, &mut ended);
+    ended.build_output(&crate::command_line(cmd), reason)
 }
