@@ -26,7 +26,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
             .map(|cause| super::work_left::work_left(&mut report, cause, args, &bound, proved.stopped));
         report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
         if let Err(fault) = cut {
-            return crate::verbs::problem(report, &fault, args.json, true, true);
+            return crate::verbs::problem(report, &fault, args.json, true);
         }
     }
     crate::named_fault::named_fault(&mut report);
@@ -54,8 +54,8 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
     };
     report.default_base = default.line(&base);
     let commit = super::base_commit::base_commit(args.plan, || cjin_runner::commit_of(&repo.top, &base))?;
-    let config = package_roots(&Git, &repo.top, config)?;
-    prove_in(open_context_with(!args.plan, Some(config))?, args, bound, (base, commit, default), report, proved)
+    let expanded = package_roots(&Git, &repo.top, config)?;
+    prove_in(open_context_with(!args.plan, Some(expanded))?, args, bound, (base, commit, default), report, proved)
 }
 
 fn prove_in(

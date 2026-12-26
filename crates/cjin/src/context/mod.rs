@@ -7,6 +7,7 @@ mod config_fault_tests;
 mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
+mod failed_roots;
 mod package_roots;
 #[cfg(test)]
 pub(crate) mod package_roots_tests;
@@ -30,6 +31,7 @@ pub(crate) mod unresolved_tests;
 
 pub(crate) use config_fault::config_fault;
 pub(crate) use default_levels::default_levels;
+pub(crate) use failed_roots::FailedRoots;
 pub(crate) use unknown_level::unknown_level;
 pub(crate) use package_roots::package_roots;
 pub(crate) use repo_name::repo_name;
@@ -50,6 +52,7 @@ use std::path::PathBuf;
 pub(crate) struct Context {
     pub repo: cjin_repo::Repo,
     pub config: JinConfig,
+    pub failed: FailedRoots,
     pub tracked: BTreeSet<String>,
     pub left_out: BTreeSet<String>,
     pub evaluator: RowsOnce,
@@ -78,11 +81,11 @@ pub(crate) fn open_context(write: bool) -> Result<Context, RunFault> {
     open_context_with(write, None)
 }
 
-pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Result<Context, RunFault> {
+pub(crate) fn open_context_with(write: bool, config: Option<(JinConfig, FailedRoots)>) -> Result<Context, RunFault> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
-    let config = match config {
-        Some(config) => config,
+    let (config, failed) = match config {
+        Some(given) => given,
         None => package_roots(&Git, &repo.top, load_config(&repo.top)?)?,
     };
     let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(cjin_procedure::git_fault)?;
@@ -100,7 +103,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Resul
         .with_left_out(&left_out);
     let tools = if write { tool_copies::tool_copies(&state) } else { None };
     let evaluator = RowsOnce::new(environments(&config, evaluator));
-    Ok(Context { repo, config, tracked, left_out, evaluator, state_folder, name, state, tools })
+    Ok(Context { repo, config, failed, tracked, left_out, evaluator, state_folder, name, state, tools })
 }
 
 pub(crate) fn state_folder() -> Result<PathBuf, String> {

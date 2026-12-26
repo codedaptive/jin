@@ -17,6 +17,9 @@ mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
 mod exe_digest;
+mod failed_first;
+#[cfg(test)]
+mod failed_first_tests;
 mod fault_ending;
 mod internal_path;
 mod missing_reads;

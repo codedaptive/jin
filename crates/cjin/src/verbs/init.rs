@@ -68,7 +68,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     for line in lines {
         eprintln!("cjin init: {line}");
     }
-    let mut config = crate::context::package_roots(&Git, &repo.top, config)?;
+    let (mut config, failed_roots) = crate::context::package_roots(&Git, &repo.top, config)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
     let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();
     let builds: Vec<&str> = kinds.iter().filter_map(|kind| match *kind {
@@ -156,7 +156,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
-    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, &config);
+    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots));
     super::init_feedback::init_feedback(&feedback);
     let (mut tests, failed, unplaced) = listed?;
     if !failed.is_empty() {

@@ -10,6 +10,7 @@ fn prune_borrows_the_context_and_any_supplied_runners() {
     let ctx = crate::context::Context {
         repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
         config: Default::default(),
+        failed: Default::default(),
         evaluator: crate::context::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
             top, cjin_tree::CommitTree::from_paths(tracked.iter()), &tracked,
         )),

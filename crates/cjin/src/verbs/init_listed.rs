@@ -1,7 +1,7 @@
 use super::init_kept::init_kept;
 use super::listed::Listed;
 use super::listing_stop::listing_stop;
-use crate::context::{open_context_with, Context};
+use crate::context::{open_context_with, Context, FailedRoots};
 use crate::store_call::StoreCall;
 use crate::with_call::with_call;
 use crate::with_prune_context::with_prune_context;
@@ -17,10 +17,10 @@ use std::collections::BTreeSet;
 
 pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Option<String>)>>;
 
-pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: &cjin_cases::JinConfig)
+pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: (cjin_cases::JinConfig, FailedRoots))
     -> (Result<Listed, RunFault>, Vec<String>) {
     let mut feedback = Vec::new();
-    let listed = open_context_with(true, Some(config.clone())).and_then(|ctx| listed_in(ctx, ting, known, &mut feedback));
+    let listed = open_context_with(true, Some(config)).and_then(|ctx| listed_in(ctx, ting, known, &mut feedback));
     crate::removal_findings::removal_findings(&mut feedback);
     (listed, feedback)
 }

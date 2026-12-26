@@ -41,7 +41,11 @@ fn package_roots_preserves_unexpanded_roots_and_reports_git_errors() {
         };
         let result = package_roots(&Sparse(left_out), Path::new("/work"), config);
         match expected {
-            Ok(paths) => assert_eq!(result.unwrap().runners[0].roots, paths.map(cjin_cases::TestRoot::from), "{kind}"),
+            Ok(paths) => {
+                let (config, failed) = result.unwrap();
+                assert_eq!(config.runners[0].roots, paths.map(cjin_cases::TestRoot::from), "{kind}");
+                assert!(failed.is_empty(), "{kind}: {failed:?}");
+            },
             Err(line) => assert_eq!(result.unwrap_err().message().lines().last(), Some(line)),
         }
     }
