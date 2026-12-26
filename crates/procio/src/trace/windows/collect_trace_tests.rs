@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::trace::windows::collect_trace::collect_trace;
 use crate::trace::windows::process_report::ProcessReport;
-use crate::{Unseen, UnseenWhy};
+use crate::{ReadKind, Unseen, UnseenWhy};
 
 const APP: &str = r"C:\tools\app.exe";
 
@@ -13,8 +13,8 @@ fn reads(paths: &[&str]) -> BTreeSet<PathBuf> {
 
 fn seen(pid: u32, read: &[&str], children: &[(u32, &str)], unseen: &[(u32, &str)]) -> (u32, ProcessReport) {
     let processes = |list: &[(u32, &str)]| list.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect();
-    let report =
-        ProcessReport { image: None, read: reads(read), writes: Default::default(), children: processes(children), unseen: processes(unseen) };
+    let read = read.iter().map(|path| (PathBuf::from(path), ReadKind::Open)).collect();
+    let report = ProcessReport { image: None, read, children: processes(children), unseen: processes(unseen) };
     (pid, report)
 }
 
