@@ -16,7 +16,7 @@ pub(crate) fn declared_now(
     let mut missing = Vec::new();
     for file in files {
         match read_regular(&top.join(file)) {
-            PathRead::Bytes(bytes) => { current.insert(file.clone(), declared_level(&bytes, levels)); }
+            PathRead::Bytes { bytes, .. } => { current.insert(file.clone(), declared_level(&bytes, levels)); }
             PathRead::Absent => missing.push(file),
             PathRead::Special | PathRead::Unreadable | PathRead::Directory => {
                 current.insert(file.clone(), Declared::Undeclared);
