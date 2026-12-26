@@ -229,10 +229,15 @@ mod root_listings_saved_tests;
 mod stop_of;
 #[cfg(test)]
 mod stop_of_tests;
+mod stopped_at;
 mod nothing_run;
 #[cfg(test)]
 mod nothing_run_tests;
 mod nothing_saved;
+mod store_leaves_ending;
+mod store_met_late;
+#[cfg(test)]
+mod store_met_late_tests;
 mod store_not_ready;
 mod store_ready;
 #[cfg(test)]

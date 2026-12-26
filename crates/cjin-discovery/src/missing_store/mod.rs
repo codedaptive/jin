@@ -11,6 +11,9 @@ mod on_clock;
 mod paths;
 mod receipts;
 mod registration_index;
+mod save_failed;
+#[cfg(test)]
+mod save_failed_tests;
 mod saved_listings;
 #[cfg(test)]
 mod saved_listings_tests;

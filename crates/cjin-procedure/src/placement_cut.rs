@@ -1,6 +1,7 @@
 use crate::prove::Run;
 use crate::select::Selection;
 use crate::stop_of::stop_of;
+use crate::store_leaves_ending::store_leaves_ending;
 use crate::store_not_ready::store_not_ready;
 use crate::store_ready::store_ready;
 use cjin_report::{Report, StopKind};
@@ -27,13 +28,19 @@ impl Run<'_> {
                 Ok(stored) => {
                     self.prepared.insert((id.clone(), level.clone()), stored);
                 }
-                Err(error) if store_ready(self.missing).err().as_ref() == Some(&error) => report.add_fault(store_not_ready()),
+                Err(error) if store_ready(self.missing).err().as_ref() == Some(&error) => {
+                    if !store_leaves_ending(self.missing, self.bound.now(), crate::stopped_at::stopped_at(), report) {
+                        report.add_fault(store_not_ready());
+                    }
+                }
                 Err(error) if stop_of(&error) == Some(StopKind::Bound) => {}
                 Err(error) => return Err(error),
             }
         }
         if report.pending.len() == pending && self.prepared.values().all(|stored| stored.to_run.is_empty()) {
-            store_ready(self.missing)?;
+            if let Err(error) = store_ready(self.missing) {
+                return Err(if store_leaves_ending(self.missing, self.bound.now(), crate::stopped_at::stopped_at(), report) { stop } else { error });
+            }
             return self.prepared.values().try_for_each(|stored| stored.retire_pending(self.world));
         }
         Err(stop)
