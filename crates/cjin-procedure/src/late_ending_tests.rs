@@ -4,15 +4,17 @@ use cjin_cases::ToolFault;
 use cjin_report::{LateFault, Report};
 use std::time::Instant;
 
+const TOLD: &str = "Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command.";
+
 #[test]
-fn a_late_fault_ends_five_on_the_line_of_what_stopped_the_call() {
+fn a_told_stop_ends_five_on_its_line_unless_a_fault_outranks_it() {
     let git = || ToolFault::new("git", "run tests");
     for (label, fault, late, told, exit, stop_line) in [
-        ("no faults", None, None, false, 0, None),
-        ("an outranking fault", Some(git()), None, false, 4, None),
-        ("a late fault, told", None, Some(git()), true, 5,
-            Some("Jin was told to stop; 0 runs ended. Run the same command again to do the work.")),
-        ("a late fault, bound", None, Some(git()), false, 5, Some("the bound passed.")),
+        ("no fault, not told", None, None, false, 0, None),
+        ("an outranking fault, told", Some(git()), None, true, 4, None),
+        ("no fault, told", None, None, true, 5, Some(TOLD)),
+        ("a late fault, told", None, Some(git()), true, 5, Some(TOLD)),
+        ("a late fault, not told", None, Some(git()), false, 0, None),
     ] {
         let mut report = Report::default();
         if let Some(fault) = fault {

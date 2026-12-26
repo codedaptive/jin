@@ -1,17 +1,13 @@
-use cjin_report::Report;
+use cjin_report::{repeat_said, told_stop_line, Report};
 
 pub(crate) fn late_ending(report: &mut Report, told: bool) -> i32 {
     if report.faults_outrank() {
         return 4;
     }
-    if report.late_faults.is_empty() {
+    if !told {
         return 0;
     }
-    report.stop_line = Some(if told {
-        crate::told_line::told_line("", 0).trim_end().to_owned()
-    } else {
-        format!("{}.", cjin_report::ENDING_STARTS[1])
-    });
+    report.stop_line = Some(repeat_said(&told_stop_line(0)));
     5
 }
 
