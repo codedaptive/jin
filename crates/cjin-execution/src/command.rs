@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 pub struct Command {
     pub program: OsString,
+    pub tool_run: bool,
     pub cases: usize,
     pub args: Vec<String>,
     pub cwd: PathBuf,
