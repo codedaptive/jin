@@ -2,7 +2,7 @@ use std::fs;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 
 pub struct ScratchTing {
     dir: scratch_procs::StateTemp,
@@ -77,6 +77,18 @@ impl ScratchTing {
 
     pub fn ting(&self) -> Command {
         Command::new(self.wrapper())
+    }
+
+    #[allow(dead_code)]
+    pub fn call(&self, verb: &str, top: &Path) -> Output {
+        let mut command = self.ting();
+        command.arg(verb).arg(top);
+        scratch_procs::output_via_files(&mut command).unwrap_or_else(|e| panic!("{command:?}: {e}"))
+    }
+
+    #[allow(dead_code)]
+    pub fn tool_faults(&self) -> String {
+        fs::read_to_string(self.dir.path().join("home").join(".local/state/code-chi/tool-faults.log")).unwrap_or_default()
     }
 
     pub fn cjin(&self) -> Command {

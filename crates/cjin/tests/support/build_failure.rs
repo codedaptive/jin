@@ -59,6 +59,25 @@ impl BuildFailure {
             .env("CJIN_CCTING", self.state.path().join("not-installed"))
             .env("CARGO", script).args(["prove", "--level", "zut", "--zone", "pkg"]).args(args).output().unwrap()
     }
+
+    #[allow(dead_code)]
+    pub fn diagnosis(&self, output: &Output) -> String {
+        format!(
+            "stderr: {}\ntool faults: {}\ninvocations: {}",
+            String::from_utf8_lossy(&output.stderr),
+            self.ting.tool_faults(),
+            self.invocations().unwrap_or_else(|e| e.to_string())
+        )
+    }
+
+    #[allow(dead_code)]
+    fn invocations(&self) -> rusqlite::Result<String> {
+        let conn = rusqlite::Connection::open(cjin_store_db::store_path(self.state.path(), &self.id))?;
+        let mut query = conn.prepare("SELECT kind, reason, caller FROM invocations ORDER BY id")?;
+        let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<rusqlite::Result<Vec<(String, String, String)>>>()?;
+        Ok(format!("{rows:?}"))
+    }
 }
 
 fn sh_quoted(text: &str) -> String {

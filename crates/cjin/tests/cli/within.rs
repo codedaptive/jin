@@ -20,10 +20,10 @@ fn r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests() {
     write(top, "z/test_a.py", &format!("# codechi:test zut\n{six}"));
     write(top, "z/test_b.py", "# codechi:test zut\n\n\ndef test_b():\n    assert True\n");
     assert!(Command::new("git").current_dir(top).args(["add", "-A"]).status().unwrap().success());
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let (bounded, first) = prove(top, &ting, &["--within", "150s"]);
     write(top, "z/test_a.py", &format!("# codechi:test zut\n{six}\n"));
-    let synced = ting.ting().arg("sync").arg(top).output().unwrap();
+    let synced = ting.call("sync", top);
     let (_, known) = prove(top, &ting, &["--within", "150s", "--jobs", "2"]);
     assert!(indexed.status.success(), "{indexed:?}");
     assert_eq!((first["exit"].as_i64(), first["ran"].as_i64()), (Some(0), Some(7)),

@@ -28,9 +28,9 @@ fn build_failure_finishes_the_call() {
                     let path = cjin_store_db::store_path(fixture.state.path(), &fixture.id);
                     let conn = rusqlite::Connection::open(path).unwrap();
                     let count: i64 = conn.query_row("SELECT COUNT(*) FROM invocations WHERE kind = 'prove'", [], |row| row.get(0)).unwrap();
-                    assert_eq!(count, 1, "{case}: {stdout}");
+                    assert_eq!(count, 1, "{case}: {stdout}\n{}", fixture.diagnosis(&output));
                 }
-                "because" => assert!(db.findings().unwrap().contains(&("full run".into(), "repair the build".into())), "{case}: {stdout}"),
+                "because" => assert!(db.findings().unwrap().contains(&("full run".into(), "repair the build".into())), "{case}: {stdout}\n{}", fixture.diagnosis(&output)),
                 "closed" => assert!(db.unclosed_calls().unwrap().is_empty(), "{case}: {stdout}"),
                 _ => unreachable!(),
             }

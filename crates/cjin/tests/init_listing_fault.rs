@@ -42,7 +42,7 @@ fn init_lists_every_fault_with_first_fault_last_and_its_reason() {
                 "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = \"cjin-intentionally-missing-python\"\nroots = [{roots}]\n\n[[zone]]\nname = \"shop\"\npaths = [\"src\"]\n"
             ));
             commit_all(top);
-            let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+            let indexed = ting.call("init", top);
             assert!(indexed.status.success(), "{case}: {indexed:?}");
             let out = init_command(top, &ting).output().unwrap();
             let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));

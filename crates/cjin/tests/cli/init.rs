@@ -39,7 +39,7 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let first = init(top, &ting);
     let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
     let second = init(top, &ting);
@@ -78,7 +78,7 @@ fn r46_a_test_files_measure_does_not_change_when_another_test_file_it_uses_is_pl
     write(top, "jin.toml", &config("\"src/hooks\""));
     std::fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
     commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let run = || ting.cjin().current_dir(top).arg("init").output().unwrap();
     let loose = run();
     write(top, "jin.toml", &config("\"src/hooks\", \"tests/test_shell.py\""));
@@ -109,7 +109,7 @@ fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let out = init(top, &ting);
     assert!(indexed.status.success(), "{indexed:?}");
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -143,7 +143,7 @@ fn init_drafts_a_zone_per_swift_library_target_places_each_test_target_and_lists
     let top = dir.path();
     let ting = ScratchTing::new();
     swift_package(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let out = init(top, &ting);
     let lines = undeclared(top, &ting);
     assert!(indexed.status.success(), "{indexed:?}");
@@ -183,7 +183,7 @@ fn init_takes_test_files_from_the_runners_listing_and_never_changes_a_zone_that_
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let run = |args: &[&str]| ting.cjin().current_dir(top).arg("init").args(args).output().unwrap();
     let out = run(&[]);
     let lines = run(&["--undeclared"]);
@@ -210,7 +210,7 @@ fn init_reads_declared_and_unlisted_levels_from_test_files() {
     write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]\n\n[[zone]]\nname = \"shop\"\npaths = [\"src/shop\"]\n");
     std::fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
     commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = init_command(top, &ting).arg("--undeclared").output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
@@ -230,7 +230,7 @@ fn r71_init_writes_the_runner_tables_it_detects_and_never_changes_existing_ones(
     write(top, "crates/a/tests/t.rs", "// codechi:test zut\n#[test]\nfn one() {\n    assert_eq!(a::one(), 1);\n}\n");
     std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
     commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let first = init(top, &ting);
     let written = std::fs::read_to_string(top.join("jin.toml")).unwrap_or_default();
     let mine = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"mine\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n";
@@ -258,7 +258,7 @@ fn init_stops_with_exit_1_when_a_roots_tests_do_not_build() {
     write(top, "tests/broken.rs", "#[test]\nfn does_not_build() {\n    let x: i32 = \"text\";\n}\n");
     write(top, ".gitignore", ".ccting/\ntarget/\n");
     commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = init(top, &ting);
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
@@ -280,7 +280,7 @@ fn init_stops_with_exit_1_when_cargo_refuses_an_unlisted_workspace_member() {
     write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n");
     write(top, ".gitignore", ".ccting/\ntarget/\n");
     commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let before = file_bytes(top, &[".git", ".ccting"]);
     let out = init(top, &ting);
@@ -301,7 +301,7 @@ fn init_ends_as_a_named_fault_when_a_cargo_root_holds_no_package() {
     write(top, "Cargo.toml", "[workspace]\nmembers = []\nresolver = \"2\"\n");
     write(top, ".gitignore", ".ccting/\ntarget/\n");
     commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let before = file_bytes(top, &[".git", ".ccting"]);
     let out = init(top, &ting);
@@ -339,7 +339,7 @@ fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
         "@echo off\r\n>>\"{}\" echo %1\r\n\"{}\" %*\r\nexit /b %ERRORLEVEL%\r\n",
         crate::scratch_ting::batch_safe(log.to_str().unwrap()), crate::scratch_ting::batch_safe(ting.wrapper().to_str().unwrap())
     ));
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     let out = init_command(top, &ting).env("CJIN_CCTING", &wrapper).arg("--undeclared").output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
     assert_eq!(out.status.code(), Some(0), "{out:?}");
