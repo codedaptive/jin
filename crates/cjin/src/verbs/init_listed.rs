@@ -106,3 +106,7 @@ fn remember(
 #[cfg(test)]
 #[path = "init_listed_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "init_listed_head_tests.rs"]
+mod init_listed_head_tests;
