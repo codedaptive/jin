@@ -2,11 +2,11 @@
 use crate::context::unresolved_tests::unresolved;
 use crate::prove::{bound::Bound, ProveArgs};
 use crate::store_call::StoreCall;
-use cjin_cases::{ToolFault, STORE_NOT_READY};
+use cjin_cases::{ToolFault, NO_PROGRESS, STORE_NOT_READY};
 use cjin_procedure::Proved;
-use cjin_report::{Report, StopKind};
+use cjin_report::{LateFault, Report, StopKind};
 use cjin_store::{Faults, History};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use store_memory::Memory;
 
 const CORE: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
@@ -104,4 +104,34 @@ fn the_ending_says_whether_what_finished_is_kept_once_something_launched() {
         assert_eq!(report.stop_kept, kept_after, "{row}");
         assert_eq!(report.findings, findings, "{row}");
     }
+}
+
+#[test]
+fn a_store_met_late_after_the_bound_exits_4_with_the_fault_named() {
+    let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
+    let ctx = unresolved(std::path::Path::new("/no-such-state/jin"));
+    let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2)).with_stop(|| false);
+    let findings = [
+        "The store was first found not ready after the stop.",
+        "0 test runs started, and neither a finished test nor the whole listing of a root was saved.",
+        "store not ready, nothing run: busy",
+    ];
+    let mut report = Report { exit: 4, findings: findings.map(str::to_owned).to_vec(), ..Report::default() };
+    report.add_fault(ToolFault::new(NO_PROGRESS, "a longer --within, or none"));
+    report.add_late_fault(LateFault {
+        fault: ToolFault::new(STORE_NOT_READY, "The same command once the store is ready; if it stays slow, cjin prune first"),
+        met: Instant::now(),
+    });
+    let proof = (Proved::default(), None, None, false);
+    let saved = super::finish_proof(&args, &bound, &mut report, &ctx, &Memory::default(), &StoreCall::new(), proof);
+    assert!(!saved);
+    assert_eq!(report.exit, 4);
+    assert_eq!(report.findings, findings);
+    let text = report.text();
+    let faults: Vec<_> = text.lines().filter(|line| line.starts_with("tool fault: ")).collect();
+    assert_eq!(faults, [
+        "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first",
+        "tool fault: no-progress; slower path: a longer --within, or none",
+    ], "{text}");
+    assert_eq!(text.lines().last(), faults.last().copied(), "{text}");
 }
