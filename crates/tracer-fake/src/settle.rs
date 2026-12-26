@@ -23,7 +23,6 @@ fn margin(time: SystemTime) -> Duration {
     }
 }
 
-#[cfg(unix)]
 fn change_times(tree: &Path, leave_out: Option<&Path>) -> Vec<SystemTime> {
     let mut times = Vec::new();
     let mut pending = vec![tree.to_path_buf()];
@@ -53,8 +52,8 @@ fn change_time(meta: &std::fs::Metadata) -> Option<SystemTime> {
 }
 
 #[cfg(not(unix))]
-fn change_times(_tree: &Path, _leave_out: Option<&Path>) -> Vec<SystemTime> {
-    Vec::new()
+fn change_time(meta: &std::fs::Metadata) -> Option<SystemTime> {
+    meta.modified().ok()
 }
 
 #[cfg(test)]
