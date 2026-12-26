@@ -88,6 +88,41 @@ fn proven_fault_met_after_signal_is_late() {
 }
 
 #[test]
+fn proven_missing_before_later_signal_remains_not_proven() {
+    if ran_in_child("proven_missing_before_later_signal_remains_not_proven") {
+        return;
+    }
+    let mut repo = Repo::new();
+    repo.reaches.clear();
+    let test = id("b/test_b.py");
+    repo.outcomes.remove(&test);
+    let (first, result) = repo.prove("zut", Some("b"), false, true);
+    assert!(result.is_ok(), "{result:?}: {}", first.text());
+    assert_eq!(first.exit, 0, "{}", first.text());
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "held", rows: &[Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"])],
+        duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", group: None,
+    }).unwrap();
+    let (report, result) = repo.with_world(|world| {
+        let runners = SignalOnFault { inner: world.runners };
+        let world = World { runners: &runners, ..*world };
+        let mut report = Report::default();
+        let result = cjin_procedure::proven(&world, "zut", None, &mut report);
+        (report, result)
+    });
+    let text = report.text();
+    let told = "Jin was told to stop; it ended 0 runs and launched nothing more.";
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert_eq!(report.exit, 1, "{text}");
+    let stop = report.stop_line.as_deref().unwrap_or_default();
+    assert!(stop.starts_with("not proven: zone:a "), "{text}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == told).count(), 1, "{text}");
+    assert_eq!(text.lines().last(), Some(stop), "{text}");
+    assert!(stand_ins::in_order(&text, &[told, stop]), "{text}");
+    assert!(text.lines().filter(|line| line.starts_with(told)).all(|line| !line.contains("Repeat the same command.")), "{text}");
+}
+
+#[test]
 fn proven_told_without_fault_ends_on_told_line() {
     if ran_in_child("proven_told_without_fault_ends_on_told_line") {
         return;
