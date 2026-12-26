@@ -1,5 +1,6 @@
 // codechi:test zut
 use crate::with_call::with_call;
+use cjin_runner::{RunFault, StopKind};
 use cjin_store::{
     CallKind, CallStart, Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned, Unread,
     UnreadKind,
@@ -50,50 +51,51 @@ fn with_call_opens_before_the_body_and_closes_whatever_it_returned() {
     let folder = Path::new("/no-such-folder/with-call");
     let whole = vec!["start", "body", "close", "unread"];
     let fail = |text: &str| Err::<(), String>(text.into());
-    let stop = cjin_runner::told_to_stop("git worktree list");
-    let c1 = Ok(Some("c1"));
+    let failed = |text: &str| RunFault::Failed(text.to_owned());
+    let stop = RunFault::Stopped(StopKind::Ended, "git worktree list was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into());
+    let c1 = || Ok(Some("c1"));
     let record = Unread { kind: UnreadKind::CallRecord, name: "2".into(), reason: "its folder cannot be read".into() };
     let hold = Unread { kind: UnreadKind::Hold, name: "3".into(), reason: "its time cannot be read".into() };
     let record_line = "a call record Jin cannot read (its folder cannot be read); it holds nothing";
     let hold_line = "a hold Jin cannot read (its time cannot be read); it holds nothing";
     let both = vec![record.clone(), hold.clone()];
     for (name, kind, head, start, close, unread, body, order, result, lines) in [
-        ("no call", None, c1, Ok(()), Ok(()), vec![hold], Ok(7), vec!["body", "unread"], Ok(7), vec![hold_line]),
-        ("no call, body error", None, c1, Ok(()), Ok(()), vec![], Err("4:broken"), vec!["body", "unread"],
-            Err("4:broken"), vec![]),
-        ("prove", Some(CallKind::Prove), c1, Ok(()), Ok(()), both.clone(), Ok(7), whole.clone(), Ok(7),
+        ("no call", None, c1(), Ok(()), Ok(()), vec![hold], Ok(7), vec!["body", "unread"], Ok(7), vec![hold_line]),
+        ("no call, body error", None, c1(), Ok(()), Ok(()), vec![], Err(failed("4:broken")), vec!["body", "unread"],
+            Err(failed("4:broken")), vec![]),
+        ("prove", Some(CallKind::Prove), c1(), Ok(()), Ok(()), both.clone(), Ok(7), whole.clone(), Ok(7),
             vec![record_line, hold_line]),
-        ("init, body error", Some(CallKind::Init), c1, Ok(()), Ok(()), vec![], Err("4:broken"), whole.clone(),
-            Err("4:broken"), vec![]),
-        ("stop", Some(CallKind::Forget), c1, Ok(()), Ok(()), vec![], Err(stop.as_str()), whole.clone(),
-            Err(stop.as_str()), vec![]),
-        ("commit lookup fails", Some(CallKind::Forget), Err("git: broken"), Ok(()), Ok(()), vec![], Ok(7),
-            vec!["unread"], Err("git: broken"), vec![]),
-        ("start fails", Some(CallKind::Forget), c1, fail("busy"), Ok(()), vec![record], Ok(7), vec!["start", "unread"],
-            Err("store not ready, nothing run: busy"), vec![record_line]),
-        ("start fails with a store fault", Some(CallKind::Init), c1, fail("4:database error: lost"), Ok(()), vec![],
-            Ok(7), vec!["start", "unread"], Err("store not ready, nothing run: database error: lost"), vec![]),
-        ("close fails", Some(CallKind::Forget), c1, Ok(()), fail("locked"), both, Ok(7), whole.clone(), Ok(7),
+        ("init, body error", Some(CallKind::Init), c1(), Ok(()), Ok(()), vec![], Err(failed("4:broken")), whole.clone(),
+            Err(failed("4:broken")), vec![]),
+        ("stop", Some(CallKind::Forget), c1(), Ok(()), Ok(()), vec![], Err(stop.clone()), whole.clone(),
+            Err(stop.clone()), vec![]),
+        ("commit lookup fails", Some(CallKind::Forget), Err(failed("git: broken")), Ok(()), Ok(()), vec![], Ok(7),
+            vec!["unread"], Err(failed("git: broken")), vec![]),
+        ("start fails", Some(CallKind::Forget), c1(), fail("busy"), Ok(()), vec![record], Ok(7), vec!["start", "unread"],
+            Err(failed("store not ready, nothing run: busy")), vec![record_line]),
+        ("start fails with a store fault", Some(CallKind::Init), c1(), fail("4:database error: lost"), Ok(()), vec![],
+            Ok(7), vec!["start", "unread"], Err(failed("store not ready, nothing run: database error: lost")), vec![]),
+        ("close fails", Some(CallKind::Forget), c1(), Ok(()), fail("locked"), both, Ok(7), whole.clone(), Ok(7),
             vec!["call not closed: locked", record_line, hold_line]),
-        ("body and close fail", Some(CallKind::Prove), c1, Ok(()), fail("locked"), vec![], Err("4:broken"), whole,
-            Err("4:broken"), vec!["call not closed: locked"]),
+        ("body and close fail", Some(CallKind::Prove), c1(), Ok(()), fail("locked"), vec![], Err(failed("4:broken")),
+            whole, Err(failed("4:broken")), vec!["call not closed: locked"]),
     ] {
         let db = Recorder { order: RefCell::default(), started: RefCell::default(), start, close, unread };
         let commit = || {
             assert!(kind.is_some(), "{name}: the commit was looked up without a call");
-            head.map(|sha| sha.map(str::to_owned)).map_err(str::to_owned)
+            head.map(|sha| sha.map(str::to_owned))
         };
         let (ended, said) = with_call(&db, kind, folder, commit, || {
             db.order.borrow_mut().push("body");
-            body.map_err(str::to_owned)
+            body
         });
         if db.start.is_err() {
             let error = ended.unwrap_err();
-            let fault = cjin_cases::ToolFault::from_text(&error).map(|fault| fault.reason);
+            let fault = cjin_cases::ToolFault::from_text(error.message()).map(|fault| fault.reason);
             assert_eq!(fault.as_deref(), Some(cjin_cases::STORE_NOT_READY), "{name}");
-            assert!(error.contains(result.unwrap_err()), "{name}: {error}");
+            assert!(error.message().contains(result.unwrap_err().message()), "{name}: {error:?}");
         } else {
-            assert_eq!(ended, result.map_err(str::to_owned), "{name}");
+            assert_eq!(ended, result, "{name}");
         }
         assert_eq!(said, lines, "{name}");
         assert_eq!(db.order.into_inner(), order, "{name}");

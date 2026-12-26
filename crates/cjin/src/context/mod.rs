@@ -41,6 +41,7 @@ use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;
 use cjin_repo::Repository;
 use cjin_repo_git::{open_repo, Git};
+use cjin_runner::RunFault;
 use cjin_tree::CommitTree;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -73,11 +74,11 @@ fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
     evaluator.with_isolation(&config.feedback.per_case).with_outside(&config.outside)
 }
 
-pub(crate) fn open_context(write: bool) -> Result<Context, String> {
+pub(crate) fn open_context(write: bool) -> Result<Context, RunFault> {
     open_context_with(write, None)
 }
 
-pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Result<Context, String> {
+pub(crate) fn open_context_with(write: bool, config: Option<JinConfig>) -> Result<Context, RunFault> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let config = match config {

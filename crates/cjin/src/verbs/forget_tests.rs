@@ -31,11 +31,12 @@ fn forget_in_starts_with_the_repository_head() {
             let captured: Vec<(String, Option<String>)> = sql.prepare("SELECT kind, head FROM test_started_calls").unwrap()
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
             if head == "git fails" {
-                let error = result.unwrap_err();
-                let fault = cjin_cases::ToolFault::from_text(&error);
+                let fault = result.unwrap_err();
+                let error = fault.message();
+                let fault = cjin_cases::ToolFault::from_text(error);
                 assert!(fault.is_some(), "{head}: {error}");
                 assert_eq!(fault.unwrap().reason, "git", "{head}");
-                assert!(cjin_cases::ToolFault::cause(&error).is_some_and(|cause| cause.contains("HEAD^{commit}")), "{head}: {error}");
+                assert!(cjin_cases::ToolFault::cause(error).is_some_and(|cause| cause.contains("HEAD^{commit}")), "{head}: {error}");
                 assert!(captured.is_empty(), "{head}: {captured:?}");
             } else if head == "commit missing" {
                 assert_eq!(captured.first(), Some(&("forget".to_string(), None)), "{head}");
@@ -53,7 +54,7 @@ fn forget_in_starts_with_the_repository_head() {
 fn forget_in_sets_up_rows_only_for_stored_registrations() {
     for (case, stored, expected) in [
         ("nothing stored", false, Ok((None, None))),
-        ("registration stored", true, Err(unresolved_fault())),
+        ("registration stored", true, Err(cjin_runner::RunFault::Failed(unresolved_fault()))),
     ] {
         let temp = tempfile::tempdir().unwrap();
         let unborn = tempfile::tempdir().unwrap();

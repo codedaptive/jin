@@ -6,7 +6,6 @@ mod command_ending;
 mod command_error;
 mod declared_now;
 mod dispatch;
-mod ended_runs;
 mod error_told;
 #[cfg(test)]
 mod error_told_tests;

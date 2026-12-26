@@ -8,7 +8,7 @@ fn lookup_in_sets_up_rows_only_for_requested_files() {
     let temp = tempfile::tempdir().unwrap();
     let file = "src/example.rs".to_string();
     for (case, files, expected) in [
-        ("one file", vec![&file], Err(unresolved_fault())),
+        ("one file", vec![&file], Err(cjin_runner::RunFault::Failed(unresolved_fault()))),
         ("no files", vec![], Ok((vec![], 0))),
     ] {
         let call = StoreCall::saying(|_| panic!());

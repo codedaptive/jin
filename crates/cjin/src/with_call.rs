@@ -1,4 +1,5 @@
 use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
+use cjin_runner::RunFault;
 use cjin_store::{CallKind, CallStart, History};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -7,15 +8,15 @@ pub(crate) fn with_call<T>(
     db: &dyn History,
     kind: Option<CallKind>,
     folder: &Path,
-    commit: impl FnOnce() -> Result<Option<String>, String>,
-    body: impl FnOnce() -> Result<T, String>,
-) -> (Result<T, String>, Vec<String>) {
+    commit: impl FnOnce() -> Result<Option<String>, RunFault>,
+    body: impl FnOnce() -> Result<T, RunFault>,
+) -> (Result<T, RunFault>, Vec<String>) {
     let mut lines = Vec::new();
     let result = match kind {
         None => body(),
         Some(kind) => commit()
             .and_then(|commit| call_start(kind, folder, commit))
-            .and_then(|start| db.start_call(&start).map_err(|e| store_not_ready_nothing_run(&e)))
+            .and_then(|start| db.start_call(&start).map_err(|e| store_not_ready_nothing_run(&e).into()))
             .and_then(|()| {
                 let result = body();
                 lines.extend(db.close_call(None).err().map(|e| format!("call not closed: {e}")));
@@ -26,7 +27,7 @@ pub(crate) fn with_call<T>(
     (result, lines)
 }
 
-fn call_start(kind: CallKind, folder: &Path, commit: Option<String>) -> Result<CallStart, String> {
+fn call_start(kind: CallKind, folder: &Path, commit: Option<String>) -> Result<CallStart, RunFault> {
     let since = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| format!("4:clock: {e}"))?;
     Ok(CallStart {
         pid: std::process::id(),

@@ -1,4 +1,3 @@
-use super::ended_runs::ended_runs;
 use super::finding_line::finding_line;
 use super::first_fault_last::first_fault_last;
 use super::first_met_last::first_met_last;
@@ -8,22 +7,23 @@ use crate::error_exit::error_exit;
 use crate::fault_ending::fault_ending;
 use cjin_cases::ToolFault;
 use cjin_report::{Report, ENDING_STARTS};
+use cjin_runner::RunFault;
 
 pub(crate) fn problem_report(
     mut report: Report,
-    error: &str,
+    error: &RunFault,
     json: bool,
     allow_finding: bool,
+    ended: usize,
     told: &dyn Fn(usize) -> Option<String>,
     held: &dyn Fn() -> Option<String>,
 ) -> Result<Report, String> {
-    let ended = ended_runs(&report.ran, error);
-    let stop = told_kept(told(ended), ended, crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error)));
+    let stop = told_kept(told(ended), ended, crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message())));
     let outranking = outranking(&report);
-    let late = unsaid_faults(&report, &[error, report.refusal.as_deref().unwrap_or_default()]);
+    let late = unsaid_faults(&report, &[error.message(), report.refusal.as_deref().unwrap_or_default()]);
     let (exit, message) = error_exit(error, allow_finding, report.faults_outrank());
     let (exit, message, earlier) = match (exit, report.refusal.take()) {
-        (5, Some(fault)) => (4, error_exit(&fault, false, false).1, Some(message)),
+        (5, Some(fault)) => (4, error_exit(&RunFault::Failed(fault), false, false).1, Some(message)),
         (exit, earlier) => (exit, message, earlier),
     };
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };

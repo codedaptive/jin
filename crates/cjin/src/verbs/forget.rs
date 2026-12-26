@@ -8,6 +8,7 @@ use ccsrv_db::OpenMode;
 use cjin_repo::{FileStates, Repository};
 use cjin_repo_git::Git;
 use cjin_report::Report;
+use cjin_runner::RunFault;
 use super::judge::judge;
 use super::judged::Judged;
 use cjin_store::CallKind;
@@ -20,8 +21,8 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     let (Some(test), Some(because)) = (test, because) else {
         return super::problem(
             Default::default(),
-            "4:forget needs <test> --because \"<reason>\".\n\
-             tool fault: usage; slower path: cjin forget --help",
+            &RunFault::Failed("4:forget needs <test> --because \"<reason>\".\n\
+                tool fault: usage; slower path: cjin forget --help".into()),
             false,
             false,
         );
@@ -43,7 +44,8 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false);
             }
             let lost = crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst);
-            let told = super::error_told::error_told(&e, lost, &crate::stop_said::stop_said)
+            let ended = usize::try_from(cjin_runner::runs_ended()).unwrap_or(usize::MAX);
+            let told = super::error_told::error_told(e.message(), lost, ended, &crate::stop_said::stop_said)
                 .map(|line| cjin_report::repeat_said(&line) + "\n")
                 .unwrap_or_default();
             crate::answer::answer(&format!("{text}{message}\n{told}"), 5)
@@ -54,7 +56,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
 
 fn forget_in(
     ctx: Context, states: &FileStates, test: &str, because: &str, feedback: &mut Vec<String>,
-) -> Result<(Option<usize>, Option<String>), String> {
+) -> Result<(Option<usize>, Option<RunFault>), RunFault> {
     let started = Instant::now();
     let clock = move || started.elapsed();
     let events = |_| (Default::default(), false);
@@ -65,7 +67,7 @@ fn forget_in(
         let (result, lines) = with_call(db, Some(CallKind::Forget), &ctx.repo.top, head, || {
             let named = &owned[..];
             let regs = db.registrations_of(named)?;
-            let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), String>| {
+            let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), RunFault>| {
                 with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, |runners, _| body(runners))
             };
             let mut holding = HashSet::new();
@@ -90,7 +92,7 @@ fn forget_in(
                 return Err(format!(
                     "4:{test} has a {held}. forget clears only an error or a dispute.\n\
                      tool fault: not-forgettable; slower path: prove after the change"
-                ));
+                ).into());
             }
             let mut keys = cjin_procedure::clearable_keys(
                 test, &observations, regs.unreadable_inputs.get(test), &|id| db.output_for(id),
@@ -113,7 +115,7 @@ fn forget_in(
             feedback.extend(said.findings);
             crate::removal_findings::removal_findings(feedback);
             match pruned {
-                Err(e) if cjin_runner::ended_by_stop(&e) => Ok((Some(count), Some(e))),
+                Err(e @ RunFault::Stopped(..)) => Ok((Some(count), Some(e))),
                 other => other.map(|()| (Some(count), None)),
             }
         });

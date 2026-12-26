@@ -12,6 +12,6 @@ fn an_error_s_told_line_ends_an_exit_5_and_goes_in_findings_otherwise() {
         assert_eq!(report.findings, findings, "exit {exit}");
         assert_eq!(report.stop_line.as_deref(), stop_line, "exit {exit}");
         assert_eq!(report.exit, exit, "exit {exit}");
-        assert_eq!(report.stop_kind, Some(StopKind::Told), "exit {exit}");
+        assert_eq!(report.stop_kind, std::collections::BTreeSet::from([StopKind::Told]), "exit {exit}");
     }
 }

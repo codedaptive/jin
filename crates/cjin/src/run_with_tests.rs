@@ -10,9 +10,9 @@ fn stop_keeps_the_recorded_refusal_before_it() {
     let call = StoreCall::saying(|_| panic!());
     let result = super::run_with(Ok(Memory::default()), ReadOnly, &call, &mut |_| {
         call.refuse(&ReadOnlyRefusal::new("save_inventory").to_string()).unwrap();
-        Err::<(), _>("1:Ting not ready, nothing run: index stale".into())
+        Err::<(), _>(RunFault::Failed("1:Ting not ready, nothing run: index stale".into()))
     });
-    assert_eq!(result.unwrap_err(), concat!(
+    assert_eq!(result.unwrap_err().message(), concat!(
         "1:a write reached a store Jin opened read-only and the store refused it (save_inventory).\n",
         "tool fault: internal; slower path: the tests run by their own tool, without Jin\n",
         "Ting not ready, nothing run: index stale",
@@ -63,10 +63,10 @@ fn run_with() {
             let saved = store.programs("test")?.contains("saved");
             seen.push(saved);
             match std::mem::replace(&mut first, Return) {
-                Fail(e) => Err(e),
+                Fail(e) => Err(e.into()),
                 RefuseThenFail => {
                     call.heard(&ReadOnlyRefusal::new("learn_program").to_string());
-                    Err(store_not_ready("store not ready, nothing run: late"))
+                    Err(store_not_ready("store not ready, nothing run: late").into())
                 }
                 Say(line) => {
                     call.heard(&line);
@@ -77,8 +77,8 @@ fn run_with() {
         });
         assert_eq!(seen, visits);
         match expected {
-            Err("tool fault: internal") => assert!(result.unwrap_err().contains("tool fault: internal")),
-            other => assert_eq!(result, other.map_err(String::from)),
+            Err("tool fault: internal") => assert!(result.unwrap_err().message().contains("tool fault: internal")),
+            other => assert_eq!(result, other.map_err(|text| RunFault::Failed(text.into()))),
         }
         assert_eq!(lines.try_iter().count(), notices);
         assert_eq!(call.unusable(), notices != 0);

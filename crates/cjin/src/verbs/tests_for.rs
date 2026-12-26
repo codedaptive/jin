@@ -11,6 +11,7 @@ use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_report::Report;
 use cjin_rows::{RowSource, WT};
+use cjin_runner::RunFault;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -49,11 +50,11 @@ fn tests_json(tests: &[Value]) -> Value {
     json!({"version": 1, "tests": tests, "set_aside": null})
 }
 
-fn lookup(files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(Vec<Value>, usize), String> {
+fn lookup(files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(Vec<Value>, usize), RunFault> {
     lookup_in(crate::context::open_context(false)?, files, level, call)
 }
 
-fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(Vec<Value>, usize), String> {
+fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(Vec<Value>, usize), RunFault> {
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
     if !files.is_empty() {

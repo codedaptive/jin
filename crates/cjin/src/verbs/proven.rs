@@ -7,6 +7,7 @@ use ccsrv_db::OpenMode;
 use cjin_procedure::World;
 use cjin_report::Report;
 use cjin_repo_git::Git;
+use cjin_runner::RunFault;
 use cjin_ting_cli::CliTing;
 use std::sync::atomic::AtomicBool;
 
@@ -27,7 +28,7 @@ fn said_text(report: &Report, json: bool, said: &AtomicBool) -> String {
     format!("{}\n", if json { report.json() } else { report.text() })
 }
 
-fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
+fn proven_inner(args: &[String], report: &mut Report) -> Result<(), RunFault> {
     let usage = |cause: &str| tool_fault("usage", "cjin proven --help", cause);
     let (mut level, mut zone) = (None, None);
     let mut rest = args.iter();
@@ -36,19 +37,19 @@ fn proven_inner(args: &[String], report: &mut Report) -> Result<(), String> {
             "--json" => {}
             "--level" => level = rest.next().filter(|w| !w.starts_with("--")).cloned(),
             "--zone" => zone = Some(rest.next().filter(|w| !w.starts_with("--")).cloned().ok_or_else(|| usage("--zone needs a zone of jin.toml."))?),
-            other => return Err(usage(&format!("proven does not take {other}."))),
+            other => return Err(usage(&format!("proven does not take {other}.")).into()),
         }
     }
     let level = level.ok_or_else(|| usage("proven needs --level <word>, one of jin.toml's levels."))?;
     proven_in(open_context(false)?, level, zone, report)
 }
 
-fn proven_in(ctx: Context, level: String, zone: Option<String>, report: &mut Report) -> Result<(), String> {
+fn proven_in(ctx: Context, level: String, zone: Option<String>, report: &mut Report) -> Result<(), RunFault> {
     if !ctx.config.levels.contains(&level) {
-        return Err(crate::context::unknown_level(&ctx.config, &level));
+        return Err(crate::context::unknown_level(&ctx.config, &level).into());
     }
     if let Some(name) = zone.as_ref().filter(|name| !ctx.config.zones.iter().any(|z| z.name == **name)) {
-        return Err(tool_fault("usage", "cjin proven --help", &format!("jin.toml declares no zone {name}.")));
+        return Err(tool_fault("usage", "cjin proven --help", &format!("jin.toml declares no zone {name}.")).into());
     }
     ctx.evaluator.set_up()?;
     let call = StoreCall::new();

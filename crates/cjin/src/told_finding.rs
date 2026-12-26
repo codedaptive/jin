@@ -5,8 +5,8 @@ pub(crate) fn told_finding(report: &mut Report, line: Option<String>) -> bool {
         return false;
     }
     report.findings.extend(line);
-    if report.stop_kind.is_none() {
-        report.stop_kind = Some(StopKind::Told);
+    if report.stop_kind.is_empty() {
+        report.stop_kind.insert(StopKind::Told);
     }
     true
 }

@@ -9,7 +9,7 @@ fn prune_in_stops_for_an_unresolved_worktree() {
     for (case, json) in [("text", false), ("json", true)] {
         assert_eq!(
             super::prune_in(unresolved(temp.path()), json, &StoreCall::saying(|_| panic!()), &mut Vec::new()),
-            Err(unresolved_fault()), "{case}",
+            Err(unresolved_fault().into()), "{case}",
         );
     }
 }
