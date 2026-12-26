@@ -6,6 +6,7 @@ mod counts;
 mod ended_kind;
 mod execute;
 mod file_identity;
+mod interpreter_note;
 mod interpreters;
 mod into_error;
 mod missing_file;
