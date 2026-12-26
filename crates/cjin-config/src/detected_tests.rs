@@ -7,7 +7,7 @@ use std::{
 };
 
 #[test]
-fn detected_runners_only_uses_regular_manifests() {
+fn detected_runners_offers_present_manifests_and_names_unreadable_ones() {
     let dir = std::env::temp_dir().join(format!("detected-runners-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     for name in ["fifo", "cargo", "python", "unreadable"] {
@@ -24,7 +24,7 @@ fn detected_runners_only_uses_regular_manifests() {
     fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).unwrap();
     let rows = [
         ("fifo", vec![]),
-        ("unreadable", vec!["[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]".to_string()]),
+        ("unreadable", vec!["# Cargo.toml is unreadable: Jin may not read it.\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]".to_string()]),
         ("cargo", vec!["[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]".to_string()]),
         ("python", vec!["[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"tests\"]".to_string()]),
     ].map(|(name, expected)| (name, detected_runners(&dir.join(name)), expected));

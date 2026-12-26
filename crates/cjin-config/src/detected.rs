@@ -2,26 +2,39 @@ use read_regular::PathKind;
 use std::path::Path;
 
 pub fn detected_runners(top: &Path) -> Vec<String> {
-    let has = |file: &str| matches!(read_regular::look(&top.join(file)), PathKind::Regular | PathKind::Unreadable);
     let mut tables = Vec::new();
-    if has("Cargo.toml") {
-        tables.push("[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]".to_string());
+    if let Some(notes) = manifest_notes(top, &["Cargo.toml"]) {
+        tables.push(format!("{notes}[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\".\"]"));
     }
-    if ["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"].iter().any(|f| has(f)) {
+    if let Some(notes) = manifest_notes(top, &["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"]) {
         let root = ["tests", "test"]
             .into_iter()
             .find(|d| read_regular::look(&top.join(d)) == PathKind::Directory)
             .unwrap_or(".");
-        tables.push(format!("[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"{root}\"]"));
+        tables.push(format!("{notes}[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"{root}\"]"));
     }
-    if has("Package.swift") {
-        tables.push("[[runner]]\nname = \"swift\"\nkind = \"swift\"\nroots = [\".\"]".to_string());
+    if let Some(notes) = manifest_notes(top, &["Package.swift"]) {
+        tables.push(format!("{notes}[[runner]]\nname = \"swift\"\nkind = \"swift\"\nroots = [\".\"]"));
     }
     tables
 }
 
-/// A `jin.toml` to start from for the repository at `top`: the levels line and the runner tables `detected_runners`
-/// finds; with none, one table of each kind to keep or delete, each root the top (`.`) to be narrowed by hand.
+fn manifest_notes(top: &Path, names: &[&str]) -> Option<String> {
+    let mut present = false;
+    let mut notes = String::new();
+    for name in names {
+        match read_regular::look(&top.join(name)) {
+            PathKind::Regular { readable: true } => {}
+            PathKind::Regular { readable: false } | PathKind::Unreadable => {
+                notes.push_str(&format!("# {name} is unreadable: Jin may not read it.\n"));
+            }
+            PathKind::Directory | PathKind::Special | PathKind::Absent => continue,
+        }
+        present = true;
+    }
+    present.then_some(notes)
+}
+
 pub fn template_for(top: &Path) -> String {
     let mut tables = detected_runners(top);
     if tables.is_empty() {
