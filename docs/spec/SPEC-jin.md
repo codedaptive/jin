@@ -2617,7 +2617,12 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     storage library's other files beside it going with it, so a creation cut short is made again. A new store is made
     whole under another name and then moved into its place, so a store being made is never in the line. A file that
     holds a table at a schema this Jin does not know, schema 0 included, is met as a newer schema is (below), and
-    nothing beside it is removed; when the highest-numbered store is one, Jin writes nothing. [answer]
+    nothing beside it is removed; when the highest-numbered store is one, Jin writes nothing. A file Jin cannot read
+    without changing it, such as an empty file whose log the storage library would throw away, is a database Jin
+    cannot open (above): it and its log are left as they are, and when it is the highest-numbered store, Jin writes
+    nothing. A link at a line path, or at the next number, that leads nowhere makes the store one Jin cannot use for
+    the call (rule 7.8). It is never a gap and never a place to make a store, since the store it led to may only be
+    out of reach. [answer]
   - **Named once.** The open that sets the store aside names it, whatever the call then ends as, a tool fault
     included: the line is among those named before the last (rule 9.1). It names only the store it set aside to make
     the new one; a store earlier in the line was named by the open that set it aside. A later open that finds the new
