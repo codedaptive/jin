@@ -1,23 +1,24 @@
 // codechi:test zut
 use super::judge::judge;
-use cjin_store::{MissingHistory, Observation, Observed, RecordTime::At, Registrations, StoredObservation, StoredOutcome, Unusable};
+use cjin_store::{MissingHistory, Newest, Observation, Observed, RecordTime::At, Registrations, StoredObservation, StoredOutcome, Unusable};
 use std::collections::HashMap;
 
 #[test]
-fn missing_keys_name_the_registration_reason_only_without_a_live_record_then_records_once() {
+fn the_latest_unusable_keys_reason_joins_its_newest_own_record_or_stands_alone() {
     let older = Observation { time: At(10), id: "old".into(), outcome: "error".into(), cjin: None };
     let damaged = ("new".to_string(), "unknown outcome".to_string());
     for (mut unread, readable, lost, gone, expected) in [
         (vec![("old".into(), "unreadable inputs".into())], vec![], true, false, "unknown outcome; unreadable inputs"),
-        (vec![], vec![], true, false, "unknown outcome"),
+        (vec![], vec![], true, false, "unknown outcome; unreadable inputs"),
         (vec![], vec![], true, true, "unreadable inputs"),
+        (vec![], vec![older.clone()], true, false, "unknown outcome; unreadable inputs; bad output"),
         (vec![], vec![older], false, false, "unknown outcome; bad output"),
     ] {
         unread.push(damaged.clone());
         let mut regs = Registrations::default();
         if lost {
             regs.missing.insert("t".into(), [("a".into(), "unreadable inputs".into())].into());
-            regs.unreadable_inputs.insert("t".into(), ["a".into()].into());
+            regs.latest_key.insert("t".into(), Newest::Unusable("a".into()));
         }
         let rows = HashMap::from([
             (("t".into(), "a".into()), Observed::Missing(MissingHistory { unread, readable })),

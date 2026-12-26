@@ -50,7 +50,12 @@ pub(super) fn judge<'a>(
     let mut named = HashSet::new();
     let keyless = pairs.remove_entry("");
     for (key, unread) in pairs.into_iter().chain(keyless) {
-        let registration = lost_reason(regs, test, key, &unread, &observation_of)?;
+        let (own, readable): (&[_], &[_]) = match observations.get(&(test.to_owned(), key.to_owned())) {
+            Some(Observed::Missing(history)) => (&history.unread, &history.readable),
+            Some(Observed::Read(rows)) => (&[], rows),
+            None => (&[], &[]),
+        };
+        let registration = lost_reason(regs, test, key, own, readable, &output, &observation_of)?;
         let reasons = unread_reasons(&unread, registration, &mut named, &observation_of)?;
         if !reasons.is_empty() {
             judged.unreadable.insert(key.into(), reasons);

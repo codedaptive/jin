@@ -883,7 +883,7 @@ fn forget_says_once_which_result_is_unreadable_and_unknown() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "p:unknown-unreadable has no result on this tree; nothing to forget.\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = "cjin: p:unknown-unreadable: a stored record cannot be read (unknown outcome); nothing forgotten for it, and the next prove runs it.";
+    let said = "cjin: p:unknown-unreadable: a stored record cannot be read (unknown outcome; unreadable inputs); nothing forgotten for it, and the next prove runs it.";
     assert_eq!(stderr.lines().filter(|line| line.contains("a stored record cannot be read")).collect::<Vec<_>>(), [said], "{stderr}");
     assert!(!stderr.contains("the newest result of"), "{stderr}");
 }
