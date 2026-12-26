@@ -12,4 +12,5 @@ pub(crate) struct AttemptState<'a> {
     pub placement_causes: Vec<String>,
     pub unlisted: &'a mut Vec<String>,
     pub call_scope: Option<Vec<String>>,
+    pub bound_cut: &'a std::cell::Cell<bool>,
 }

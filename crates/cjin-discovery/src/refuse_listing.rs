@@ -12,13 +12,15 @@ impl Refused {
         let source = format!("{}:{root}", runner.name);
         match error {
             ListingError::Fatal(error) => self.refuse_fatal(source, error, db, current)?,
-            ListingError::Pending { message, tests, tracer_fault: true } => {
+            ListingError::Pending { message, tests, tracer_fault: true, fault } => {
+                self.met_faults.extend(fault);
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));
                 self.whole.push(format!("{source}: {message}"));
                 self.tracer_faulted.push(source);
                 return Ok(unique_cases(&tests, runner).collect());
             }
-            ListingError::Pending { message, mut tests, tracer_fault: false } => {
+            ListingError::Pending { message, mut tests, tracer_fault: false, fault } => {
+                self.met_faults.extend(fault);
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
                 let mut known = stored.clone();

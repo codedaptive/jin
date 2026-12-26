@@ -11,6 +11,9 @@ mod on_clock;
 mod paths;
 mod receipts;
 mod registration_index;
+mod save_failed;
+#[cfg(test)]
+mod save_failed_tests;
 mod saved_listings;
 #[cfg(test)]
 mod saved_listings_tests;
@@ -32,13 +35,8 @@ impl cjin_store::Store for MissingStore<'_> {
     }
 
     fn first_commit(&self) -> Result<Option<String>, String> {
-        if let Some(reason) = self.unusable_reason() {
-            return Err(cjin_store::Unusable::new(reason).to_string());
-        }
-        self.call(|store| store.first_commit()).inspect_err(|error| {
-            if let Some(problem) = cjin_store::Unusable::of(error) {
-                self.mark_unusable(problem, false);
-            }
-        })
+        let mut answer = None;
+        self.read(|store| answer.insert(store.first_commit()).clone());
+        answer.unwrap_or_else(|| self.said().map_or(Ok(None), Err))
     }
 }

@@ -161,7 +161,7 @@ impl Observations for Refusing<'_> {
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         check_unusable!(self);
-        if let Some(error) = self.3.as_ref().or(self.10.as_ref()) { return Err(error.clone()); }
+        if let Some(error) = self.3.as_ref().or(self.10.as_ref()).or_else(|| self.11.unreadable_outputs.get(id)) { return Err(error.clone()); }
         self.0.output_for(id)
     }
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
@@ -204,6 +204,9 @@ impl RegistrationIndex for Refusing<'_> {
         }
         for test in self.9.iter().chain(self.13) {
             if let Some(Newest::Usable(key)) = registrations.latest_key.get(test) {
+                if let Some(reason) = self.11.registration_reasons.get(test) {
+                    registrations.missing.entry(test.clone()).or_default().insert(key.clone(), reason.clone());
+                }
                 registrations.latest_key.insert(test.clone(), Newest::Unusable(key.clone()));
             }
         }

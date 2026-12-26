@@ -31,7 +31,7 @@ impl Runner for ToldListing<'_> {
         self.stopped.store(true, Ordering::SeqCst);
         cjin_runner::request_stop();
         Err(ListingError::Pending {
-            message: cjin_runner::told_to_stop("py:b listing"), tracer_fault: false, tests: vec![],
+            message: cjin_runner::told_to_stop("py:b listing"), tracer_fault: false, tests: vec![], fault: None,
         })
     }
 

@@ -7,8 +7,10 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_rows::{Row, CLAIM, NODE, WT};
 use cjin_runner::Chain;
-use cjin_store::{groups_for, Newest, CARGO_EVIDENCE};
-use std::collections::{BTreeMap, BTreeSet};
+use cjin_store::{groups_for, Newest, Observed, StoredObservation, CARGO_EVIDENCE};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+type Histories = HashMap<(String, String), Observed>;
 
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, String> {
@@ -65,7 +67,10 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let output = |id: &str| store.output_for(id);
         let record = |id: &str| store.observation_of(id);
         let mut blocked = false;
-        let (mut answers, unanswered) = keys_judged(&case.id, &observations, output, record)?;
+        let (mut answers, mut histories) = keys_judged(&case.id, &observations, output, record)?;
+        if let Some(Newest::Unusable(key)) = latest_key {
+            add_readable(&mut histories, &observations, (case.id.clone(), key.clone()), output, record)?;
+        }
         let mut foreign = BTreeSet::new();
         let unusable = matches!(latest_key, Some(Newest::Unusable(_)));
         let chain = if regs.by_test.contains_key(&case.id) { chain_of(world.config, world.runners, &case) } else { Chain::NoChain };
@@ -100,7 +105,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             blocked = false;
         }
         let result = if blocked { StoredResult::Missing } else { stored_answer(time_ordered(seen), None, output)? };
-        out.unread.extend(unread_of(&case.id, &regs, &unanswered, &output, record)?);
+        out.unread.extend(unread_of(&case.id, &regs, &histories, &output, record)?);
         match result {
             StoredResult::Answer(answer) => {
                 out.foreign.extend(outside_reads(scope, level, &case.id, &foreign));
@@ -126,4 +131,17 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     Ok(out)
+}
+
+fn add_readable(
+    histories: &mut Histories, observations: &Histories, pair: (String, String),
+    output: impl Fn(&str) -> Result<Option<String>, String>,
+    record: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
+) -> Result<(), String> {
+    if !histories.contains_key(&pair) {
+        let readable = read_observations(observations.get(&pair), record)?.into_iter()
+            .filter(|row| output(&row.id).is_ok()).cloned().collect();
+        histories.insert(pair, Observed::Read(readable));
+    }
+    Ok(())
 }

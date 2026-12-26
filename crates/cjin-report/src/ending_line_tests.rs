@@ -22,7 +22,6 @@ rows! {
     runner_build_bound_stop: "the Cargo build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.", false;
     ting_bound_stop: "ccting reach was stopped at the bound --within gave this invocation, with every process it started.", false;
     runner_not_started: "git status was not started, because Jin was told to stop; it runs again on the next call.", false;
-    cli_told_line:"cjin was told to stop: it ended 1 run and launched nothing more.", true;
     failed_runner_told_stop: "1:x was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", false;
     failed_runner_bound_stop: "1:test was stopped at the bound --within gave this invocation", false;
     told_outcome_without_runs: "Jin was told to stop before it started", false;

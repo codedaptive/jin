@@ -133,7 +133,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
     ];
     db.save_inventory_needing("s:a", "old", &[Row::new(WT, "a", "old")], &["s:a/stale".into()], &[], None).unwrap();
     let stopped = Fake {
-        listing_error: Some(cjin_runner::ListingError::Pending {
+        listing_error: Some(cjin_runner::ListingError::Pending { fault: None,
             message: cjin_runner::told_to_stop("swift package describe"),
             tracer_fault: false,
             tests: vec![],
@@ -160,7 +160,7 @@ fn a_trace_fault_runs_listed_tests_without_pending_or_saving_inventory() {
     let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
     db.save_inventory_needing("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[], None).unwrap();
     db.save_inventory_needing("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[], None).unwrap();
-    let error = cjin_runner::ListingError::Pending {
+    let error = cjin_runner::ListingError::Pending { fault: None,
         message: "trace lost".into(), tracer_fault: true, tests: vec!["r:a/test_sample.py::test_listed".into()],
     };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
@@ -186,7 +186,7 @@ fn discovery_reports_when_a_listing_lost_its_trace() {
             let db = Memory::default();
             let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
             let runner = Fake {
-                listing_error: fault.map(|tracer_fault| cjin_runner::ListingError::Pending {
+                listing_error: fault.map(|tracer_fault| cjin_runner::ListingError::Pending { fault: None,
                     message: "listing incomplete".into(), tracer_fault, tests: vec![],
                 }),
                 ..Default::default()

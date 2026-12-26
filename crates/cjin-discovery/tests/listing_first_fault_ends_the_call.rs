@@ -26,7 +26,7 @@ impl Runner for PendingAfterFault {
     fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         match root {
             "a" => Err(ListingError::Fatal("a holds no Package.swift.\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into())),
-            "b" => Err(ListingError::Pending { message: "boom".into(), tracer_fault: false, tests: vec![] }),
+            "b" => Err(ListingError::Pending { fault: None, message: "boom".into(), tracer_fault: false, tests: vec![] }),
             _ => unreachable!(),
         }
     }
@@ -150,7 +150,7 @@ fn picked_gone_stop_after_an_earlier_stop_keeps_its_own_line() {
         fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
             match root {
                 "a" => Err(ListingError::Fatal("1:a does not compile".into())),
-                "b" => Err(ListingError::Pending { message: "boom".into(), tracer_fault: false, tests: vec![] }),
+                "b" => Err(ListingError::Pending { fault: None, message: "boom".into(), tracer_fault: false, tests: vec![] }),
                 _ => unreachable!(),
             }
         }

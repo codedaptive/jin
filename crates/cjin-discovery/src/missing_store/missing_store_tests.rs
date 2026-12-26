@@ -1,5 +1,7 @@
 use super::MissingStore;
-use cjin_store::{CallerEnv, Deadline, History, ReadOnlyRefusal, Receipt, Receipts, Store, Unusable};
+use cjin_store::*;
+use cjin_rows::Row;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use store_memory::Memory;
@@ -48,6 +50,121 @@ fn first_commit_unusable_marks_the_store() {
     assert_eq!(calls, 0);
     let again = store.first_commit().unwrap_err();
     assert_eq!(Unusable::of(&again).map(|problem| problem.reason), store.unusable_reason());
+}
+
+struct FirstCommitFailure(String);
+
+macro_rules! unused_methods {
+    ($(fn $name:ident(&self $(, $arg:ident: $arg_type:ty)*) -> $result:ty;)*) => {
+        $(fn $name(&self $(, $arg: $arg_type)*) -> $result { unreachable!() })*
+    };
+}
+
+impl Store for FirstCommitFailure {
+    fn set_aside(&self) -> Option<SetAside> { None }
+    fn first_commit(&self) -> Result<Option<String>, String> { Err(self.0.clone()) }
+}
+
+impl Receipts for FirstCommitFailure {
+    unused_methods! {
+        fn save_receipt(&self, _receipt: &Receipt) -> Result<String, String>;
+        fn receipt(&self, _id: &str) -> Result<Option<Receipt>, String>;
+        fn receipt_for(&self, _node: &str, _level: &str, _code: &str) -> Result<Option<Receipt>, String>;
+        fn latest_receipt(&self, _node: &str, _level: &str) -> Result<Option<Receipt>, String>;
+        fn save_receipt_with_caller_env(&self, _receipt: &Receipt, _env: &CallerEnv) -> Result<String, String>;
+        fn caller_env_of_receipt(&self, _id: &str) -> Result<Option<CallerEnv>, String>;
+        fn save_receipt_with_config(&self, _receipt: &Receipt, _env: &CallerEnv, _digest: &str) -> Result<String, String>;
+        fn config_digest_of_receipt(&self, _id: &str) -> Result<Option<String>, String>;
+    }
+}
+
+impl BuildReads for FirstCommitFailure {
+    unused_methods! {
+        fn programs(&self, _test: &str) -> Result<BTreeSet<String>, String>;
+        fn learn_program(&self, _test: &str, _program: &str) -> Result<(), String>;
+        fn build_reads(&self, _unit: &str, _artifact: &str) -> Result<Option<Vec<Row>>, String>;
+        fn save_build_reads(&self, _unit: &str, _artifact: &str, _rows: &[Row]) -> Result<(), String>;
+        fn build_writes(&self, _unit: &str) -> Result<Vec<String>, String>;
+        fn save_build_writes(&self, _unit: &str, _files: &[String]) -> Result<(), String>;
+    }
+}
+
+impl Observations for FirstCommitFailure {
+    unused_methods! {
+        fn observations_of(&self, _tests: &[String]) -> Result<HashMap<(String, String), Observed>, String>;
+        fn unsettled_among(&self, _prefixes: &[String]) -> Result<BTreeSet<String>, String>;
+        fn output_for(&self, _id: &str) -> Result<Option<String>, String>;
+        fn observation_of(&self, _id: &str) -> Result<Option<StoredObservation>, String>;
+        fn save_runs(&self, _runs: &[SavedRun]) -> Result<Vec<String>, String>;
+        fn save_runs_made_with(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)]) -> Result<Vec<String>, String>;
+        fn save_runs_replacing(&self, _runs: &[SavedRun], _runner: &str, _root: &str, _tools: &[(String, String)], _replaced: &[(String, Vec<String>)], _kept: &[String]) -> Result<Vec<String>, String>;
+        fn forget_test(&self, _test: &str, _keys: &[String], _because: Option<&str>) -> Result<usize, String>;
+        fn forget_passes(&self, _tests: &[(String, Vec<String>)]) -> Result<usize, String>;
+    }
+}
+
+impl RegistrationIndex for FirstCommitFailure {
+    unused_methods! {
+        fn registrations_of(&self, _tests: &[String]) -> Result<Registrations, String>;
+        fn rows_of(&self, _test: &str, _key: &str) -> Result<Vec<Row>, String>;
+    }
+}
+
+impl Paths for FirstCommitFailure {
+    unused_methods! {
+        fn groups_of(&self, _wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String>;
+        fn tests_for_paths(&self, _name: &str, _hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
+        fn readers(&self, _kind: &str, _name: &str) -> Result<BTreeSet<(String, String)>, String>;
+        fn built_from(&self, _kind: &str, _name: &str, _hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
+    }
+}
+
+impl Inventories for FirstCommitFailure {
+    unused_methods! {
+        fn inventories_of(&self, _source: &str) -> Result<Vec<StoredInventory>, String>;
+        fn save_inventory_needing(&self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String], _needs: Option<&BTreeMap<String, String>>) -> Result<(), String>;
+    }
+}
+
+impl History for FirstCommitFailure {
+    fn read_budget_passed(&self) -> bool { false }
+    unused_methods! {
+        fn pending_of(&self, _tests: &[String]) -> Result<PendingTests, String>;
+        fn save_pending(&self, _test: &str, _reason: &str, _inputs: &[Row]) -> Result<(), String>;
+        fn clear_pending(&self, _tests: &[&str]) -> Result<(), String>;
+        fn update_faults(&self, _completed: &[&str], _faults: &Faults) -> Result<Faults, String>;
+        fn save_findings(&self, _findings: &[Finding]) -> Result<(), String>;
+        fn save_invocation(&self, _call: &Invocation) -> Result<(), String>;
+        fn findings(&self) -> Result<Vec<(String, String)>, String>;
+        fn start_call(&self, _start: &CallStart) -> Result<(), String>;
+        fn close_call(&self, _holder: Option<&Holder>) -> Result<(), String>;
+        fn hold_answered(&self, _results: &[String], _receipts: &[String], _listings: &[(String, String)]) -> Result<(), String>;
+        fn prune(&self, _prune: &Prune) -> Result<(), String>;
+        fn prune_all(&self, _prune: &Prune) -> Result<Pruned, String>;
+        fn read_window(&self, _total: Duration) -> bool;
+        fn prune_after_stop(&self, _prune: &Prune) -> Result<(), String>;
+        fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String>;
+    }
+}
+
+macro_rules! first_commit_rows {
+    ($($name:ident: $error:literal, $reason:literal, $said:literal;)*) => {
+        $(#[test]
+        fn $name() {
+            let inner = FirstCommitFailure($error.into());
+            let store = MissingStore::new(&inner);
+            assert!(store.first_commit().is_err());
+            assert!(store.unusable());
+            assert_eq!(store.unusable_reason().as_deref(), Some($reason));
+            assert_eq!(store.said().as_deref(), Some($said));
+            assert_eq!(Unusable::of(&store.first_commit().unwrap_err()).map(|problem| problem.reason), Some($reason.into()));
+        })*
+    };
+}
+
+first_commit_rows! {
+    first_commit_plain_error_marks_store_unusable: "disk I/O error", "disk I/O error", "store unusable for this call: disk I/O error";
+    first_commit_unusable_error_marks_store_unusable: "store unusable for this call: deadline", "deadline", "store unusable for this call: deadline";
 }
 
 #[test]

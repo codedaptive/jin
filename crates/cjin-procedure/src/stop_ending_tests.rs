@@ -1,18 +1,25 @@
 // codechi:test zut
 use crate::stop_ending::stop_ending;
-use cjin_report::{Report, StopKind};
+use cjin_report::{LateFault, Report, StopKind};
+use std::time::Instant;
 
 #[test]
 fn stop_keeps_prior_faults_in_order() {
     let listing = cjin_cases::ToolFault::new("listing-timeout", "retry listing");
     let progress = cjin_cases::ToolFault::new("no-progress", "a longer --within, or none");
-    for (stop, expected) in [
-        (StopKind::Bound, vec![listing.clone(), progress]),
-        (StopKind::Told, vec![listing.clone()]),
+    let late = LateFault { fault: cjin_cases::ToolFault::new("wait-error", "retry"), met: Instant::now() };
+    for (stop, expected, late_faults) in [
+        (StopKind::Bound, vec![listing.clone(), progress], vec![]),
+        (StopKind::Told, vec![listing.clone()], vec![]),
+        (StopKind::Told, vec![listing.clone(), late.fault.clone()], vec![late.clone()]),
     ] {
         let mut report = Report { faults: vec![listing.clone()], ..Report::default() };
+        for fault in &late_faults {
+            report.add_late_fault(fault.clone());
+        }
         stop_ending(stop, "placement stopped", &[], 0, 0, false, &mut report);
         assert_eq!(report.faults, expected);
+        assert_eq!(report.late_faults, late_faults);
     }
 }
 

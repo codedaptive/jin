@@ -90,6 +90,27 @@ fn bound_on_second_listing_excludes_the_listing_saved_in_this_call() {
 }
 
 #[test]
+fn placement_fault_after_bound_is_late() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "a/other".into()];
+    repo.edit("a/src.py", "2");
+    repo.store.save_inventory_needing("py:a/other", "cached", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "2")], &[], &[], None).unwrap();
+    repo.placement_errors.insert("pytest".into(), TingError::NotReady(NotReady::StoppedAtBound));
+    repo.placement_errors.insert("cargo".into(), TingError::Other("placement failed\ntool fault: git; slower path: retry".into()));
+    let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
+    let text = report.text();
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert_eq!(proved.listings_saved, 1, "{text}");
+    assert_eq!(report.exit, 5, "{text}");
+    assert!(report.late_faults.iter().any(|late| late.fault.reason == "git"), "{text}");
+    assert!(!report.faults_outrank(), "{text}");
+    let fault = text.find("tool fault: git; slower path: retry");
+    let last = text.lines().last().and_then(|line| text.rfind(line));
+    assert!(fault.zip(last).is_some_and(|(fault, last)| fault < last), "{text}");
+}
+
+#[test]
 fn told_stop_after_the_bound_names_the_unlisted_root_once_on_the_bound_line() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();

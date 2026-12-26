@@ -44,6 +44,8 @@ pub struct ReadWindow {
     pub opened: std::sync::atomic::AtomicBool,
     pub failure_seen: std::sync::atomic::AtomicBool,
     pub calls_before_failure: AtomicUsize,
+    pub unreadable_outputs: BTreeMap<String, String>,
+    pub registration_reasons: BTreeMap<String, String>,
 }
 
 pub struct Repo {
@@ -331,7 +333,7 @@ impl Repo {
     pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), String>) {
         self.with_world(|world| {
             let mut report = Report::default();
-            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, std::time::Instant::now(), &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }
@@ -776,7 +778,7 @@ impl Runners for SelectedRunners<'_> {
         self.by_kind.get(kind).map_or(self.inner as &dyn Runner, |runner| runner as &dyn Runner)
     }
 
-    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
         self.inner.prepare(cases, jobs)
     }
 }
@@ -863,7 +865,7 @@ impl Runners for Fakes<'_> {
         self
     }
 
-    fn prepare(&self, _: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+    fn prepare(&self, _: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
         self.prepared.lock().unwrap().push(jobs);
         Ok(BTreeSet::new())
     }
@@ -900,7 +902,7 @@ impl Runner for Fakes<'_> {
             listed.iter().filter(|entry| *entry == &key).count() == 1
         };
         if listing_matches(&self.failing, &key) {
-            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
+            return Err(ListingError::Pending { fault: None, message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
         }
         if self.broken.contains(&format!("4:{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
@@ -923,7 +925,7 @@ impl Runner for Fakes<'_> {
             return Err(cjin_runner::stopped_text(&format!("{root} listing"), Duration::ZERO, true, "").into());
         }
         if self.stopping.contains(&format!("{}:{root}", runner.name)) {
-            return Err(ListingError::Pending {
+            return Err(ListingError::Pending { fault: None,
                 message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(),
             });
         }
@@ -936,7 +938,7 @@ impl Runner for Fakes<'_> {
             })
         }).cloned().collect();
         if first && self.untraced_once.contains(&key) {
-            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests });
+            return Err(ListingError::Pending { fault: None, message: "listing pending".into(), tracer_fault: true, tests });
         }
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();
@@ -967,7 +969,7 @@ impl Runner for Fakes<'_> {
             let kept = cases.iter().map(|case| {
                 if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
             }).collect();
-            return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1)), kept });
+            return Err(RunError::Bounded { fault: None, message: cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1)), kept });
         }
         let results = cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect();
         if self.bound_at_run_end {

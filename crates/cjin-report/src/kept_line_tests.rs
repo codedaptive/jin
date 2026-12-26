@@ -23,8 +23,6 @@ fn kept_line_says_once_whether_what_finished_is_kept() {
         ("the bound passed. cut", true, "the bound passed. cut. What finished is saved."),
         ("the bound passed. cut. What finished is not kept.", true, "the bound passed. cut. What finished is saved."),
         ("the bound passed. cut. What finished is saved. ", true, "the bound passed. cut. What finished is saved."),
-        ("cjin was told to stop: it ended 1 run and launched nothing more.", false,
-         "cjin was told to stop: it ended 1 run and launched nothing more. What finished is not kept."),
     ] {
         assert_eq!(kept_line(line, kept), expected, "{line} {kept}");
     }

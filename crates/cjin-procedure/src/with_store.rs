@@ -8,6 +8,7 @@ use crate::restart_report::restart_report;
 use crate::result_stop::result_stop;
 use crate::stop_kept::stop_kept;
 use crate::stop_of::stop_of;
+use crate::store_leaves_ending::store_leaves_ending;
 use crate::store_ready::store_ready;
 use crate::store_ready_fault::store_ready_fault;
 use crate::unkept_ending::unkept_ending;
@@ -36,7 +37,13 @@ pub(crate) fn with_store(
         }
         let Err(error) = store_ready(missing) else { return (proved, result) };
         if stopped {
+            let leaves_ending = store_leaves_ending(missing, bound.now(), crate::stopped_at::stopped_at(), report);
             prune_slow_store(world, missing, ask, report);
+            if leaves_ending {
+                report.exit = if failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
+                stop_kept(report, !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY));
+                return (proved, result);
+            }
             return (proved, named_with_stop(report, result, &error));
         }
         if !missing.read_budget_passed() {
@@ -60,7 +67,8 @@ fn launched_ending(
         Some(reason) => unkept_ending(report, result, &reason),
         None => result,
     };
-    stop_kept(report, missing.unusable_reason().is_none());
+    let kept = missing.unusable_reason().is_none() && !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY);
+    stop_kept(report, kept);
     prune_slow_store(world, missing, ask, report);
     ended
 }

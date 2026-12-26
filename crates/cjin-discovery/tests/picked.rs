@@ -17,7 +17,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
         output: "", caller: "test", group: None,
     }).unwrap();
     let runner = Fake {
-        listing_error: Some(cjin_runner::ListingError::Pending { message: "boom".into(), tracer_fault: false, tests: vec![] }),
+        listing_error: Some(cjin_runner::ListingError::Pending { fault: None, message: "boom".into(), tracer_fault: false, tests: vec![] }),
         ..Default::default()
     };
     let line = "r:t tests p/a.py, which no longer exists. Delete the test or point it at the new file.\nboom";

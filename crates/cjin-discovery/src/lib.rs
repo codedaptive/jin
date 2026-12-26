@@ -2,6 +2,7 @@ mod bounded_listing;
 #[cfg(test)]
 mod bounded_listing_tests;
 mod diagnosis;
+mod fresh_listing;
 mod gone_files;
 #[cfg(test)]
 mod gone_files_tests;
@@ -31,7 +32,7 @@ pub use missing_store::MissingStore;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_diff::diff_rows;
 use cjin_rows::{registration_key, Row};
-use cjin_runner::{Discovery, ListingError, Runner};
+use cjin_runner::Runner;
 use cjin_store::Store;
 
 #[derive(Default, Debug)]
@@ -47,6 +48,7 @@ pub struct Refused {
     pub visited: Vec<String>,
     pub stopped: Option<(String, String)>,
     pub tracer_faulted: Vec<String>,
+    pub met_faults: Vec<cjin_runner::MetFault>,
 }
 
 pub fn discover_picked<'a>(
@@ -83,7 +85,7 @@ pub fn discover_picked<'a>(
                 }
                 None => {
                     let list = || select(&runner.kind).list(runner, root);
-                    let found = match fresh_listing(&mut refused, &source, list) {
+                    let found = match fresh_listing::fresh_listing(&mut refused, &source, list) {
                         None => break 'walk,
                         Some(Ok(found)) => found,
                         Some(Err(error)) => {
@@ -102,33 +104,6 @@ pub fn discover_picked<'a>(
         }
     }
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
-}
-
-fn fresh_listing(
-    refused: &mut Refused, source: &str, list: impl FnOnce() -> Result<Discovery, ListingError>,
-) -> Option<Result<Discovery, ListingError>> {
-    let told = cjin_runner::stop_requested();
-    if told || past_bound() {
-        let stop = if told { cjin_runner::told_to_stop(&format!("{source} listing")) }
-            else { cjin_runner::stopped_text("a listing", std::time::Duration::ZERO, true, "") };
-        refused.record_stop(source.to_owned(), stop);
-        return None;
-    }
-    let listing = list();
-    let told = cjin_runner::stop_requested();
-    let error = match &listing {
-        Err(ListingError::Fatal(message) | ListingError::Pending { message, .. }) => Some(listing_text(message)),
-        Ok(_) => None,
-    };
-    if let Some(stop) = listing_stop::listing_stop(source, error, told) {
-        refused.record_stop(source.to_owned(), stop);
-        return None;
-    }
-    Some(listing)
-}
-
-fn past_bound() -> bool {
-    cjin_runner::deadline().is_some_and(|end| std::time::Instant::now() >= end)
 }
 
 fn listing_text(text: &str) -> &str {

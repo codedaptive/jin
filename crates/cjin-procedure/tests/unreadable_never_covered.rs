@@ -144,7 +144,7 @@ fn proven_names_a_missing_newest_keys_record_once_when_its_receipt_is_not_truste
     assert_eq!(text.lines().last(), Some("not proven: zone:a zut: py:a/test_one.py::test_one has a stored result Jin cannot read for the code now. prove --level zut proves it."), "{text}");
 }
 
-fn repo_whose_store_fails_after_a_damaged_record(outcome: &str) -> Repo {
+fn repo_whose_store_fails_grouping_a_damaged_record(outcome: &str) -> Repo {
     let mut repo = Repo::new();
     let test = id("a/test_one.py");
     repo.reaches.clear();
@@ -161,9 +161,9 @@ fn repo_whose_store_fails_after_a_damaged_record(outcome: &str) -> Repo {
 }
 
 #[test]
-fn prove_names_no_unreadable_result_when_the_store_fails_after_reading_it() {
+fn prove_names_no_unreadable_result_when_grouping_fails() {
     for (read_in, outcome) in [("decide", "error"), ("level", "pass")] {
-        let mut repo = repo_whose_store_fails_after_a_damaged_record(outcome);
+        let mut repo = repo_whose_store_fails_grouping_a_damaged_record(outcome);
         repo.edit("a/src.py", "2");
         let (report, result) = repo.prove("zut", Some("a"), false, false);
         assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{read_in}: {}", report.text());
@@ -175,8 +175,8 @@ fn prove_names_no_unreadable_result_when_the_store_fails_after_reading_it() {
 }
 
 #[test]
-fn proven_names_no_missing_record_when_the_store_fails_after_reading_it() {
-    let repo = repo_whose_store_fails_after_a_damaged_record("error");
+fn proven_names_no_missing_record_when_grouping_fails() {
+    let repo = repo_whose_store_fails_grouping_a_damaged_record("error");
     let (report, result) = repo.proven("zut", Some("a"));
     assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
     assert_eq!(report.exit, 4, "{}", report.text());
@@ -274,7 +274,7 @@ fn pass_over_an_unreadable_older_record_answers_and_names_nothing() {
         if damaged {
             repo.damaged = vec![(older, "unknown outcome".into())];
         } else {
-            repo.unreadable_output = Some("output unavailable".into());
+            repo.reads_window.unreadable_outputs.insert(older, "output unavailable".into());
         }
         repo.edit("a/src.py", "2");
         let (report, proved) = repo.prove("zut", Some("a"), false, false);
@@ -403,6 +403,27 @@ fn w1_whole_store_unusable() {
 #[test]
 fn w2_store_deadline_mid_call() {
     unusable_store_stops(true);
+}
+
+#[test]
+fn prove_names_unreadable_registration_with_a_readable_result_once() {
+    let mut repo = Repo::new();
+    let test = id("a/test_one.py");
+    repo.outcomes.retain(|name, _| name == &test);
+    repo.reaches.clear();
+    let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
+    repo.store.save_run(&SavedRun {
+        test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
+        caller: "prove", group: None,
+    }).unwrap();
+    repo.newest_unusable.push(test.clone());
+    repo.reads_window.registration_reasons.insert(test.clone(), "unreadable inputs".into());
+    repo.edit("a/test_one.py", "2");
+    let (report, proved) = repo.prove("zut", Some("a"), false, false);
+    assert!(proved.is_ok(), "{proved:?}; {}", report.text());
+    assert!(ran(&report).contains(&test), "{}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() ==
+        "py:a/test_one.py::test_one: result Jin cannot read (unreadable inputs)").count(), 1, "{}", report.text());
 }
 
 #[test]
