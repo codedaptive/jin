@@ -1112,10 +1112,14 @@ that moment or after does not. A save of what finished that fails after the sign
 5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Every call
 names each tool fault it met, whatever it exits with. On exit 5 these are the faults it went around and those met
 once the work had stopped; they are named before the last line, which still says the work stopped before it was
-done (exit 5, not a stop). A call that ends in a stop ends on the line of the first stop it met; the other stops it
-met (each failing test, and each root whose build or listing failed, with its own text, rule 11.6) and the faults it
-met are named before it, first met first. Only a call nothing stopped ends on the first fault met. A root `proven`
-cannot list is the reason its node does not hold (rule 9.7), not a fault met.
+done (exit 5, not a stop). That last line ends with `Repeat the same command.`, whatever stopped the work: the bound,
+being told to stop, a run not kept (rule 12.2) or a receipt that no longer held. The sentence is said once, on that
+line alone: never on a line that says the bound passed or Jin was told to stop when that line is named before
+another ending, and never on exit 1 or 4. In `--json` it is part of `work_stopped` (rule 9.6). A call that ends in a
+stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
+or listing failed, with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a
+call nothing stopped ends on the first fault met. A root `proven` cannot list is the reason its node does not hold
+(rule 9.7), not a fault met.
 
 A test the call picked that neither ran, answered from a stored result, stayed pending, was left out, nor is gone
 (rule 6.8) is a fault in Jin: the call ends as the tool fault `internal` (exit 4), naming each such test. It never
