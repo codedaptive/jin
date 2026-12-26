@@ -29,6 +29,8 @@ mod change_margin;
 pub use change_margin::change_margin;
 mod whole_second;
 pub use whole_second::whole_second;
+mod special_kind;
+pub use special_kind::special_kind;
 mod recorded;
 pub use recorded::Recorded;
 mod before_run;
