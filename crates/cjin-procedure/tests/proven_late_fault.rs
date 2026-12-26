@@ -1,9 +1,44 @@
 // codechi:test zit
 mod stand_ins;
 
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_procedure::{Runners, World};
+use cjin_report::Report;
 use cjin_rows::{Row, WT};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::{Observations, SavedRun};
 use stand_ins::{id, Repo};
+use std::path::Path;
+
+struct SignalOnFault<'a> {
+    inner: &'a dyn Runners,
+}
+
+impl Runners for SignalOnFault<'_> {
+    fn runner(&self, kind: &str) -> &dyn Runner {
+        if kind == "pytest" { self } else { self.inner.runner(kind) }
+    }
+}
+
+impl Runner for SignalOnFault<'_> {
+    fn file_of(&self, _: &TestCase) -> Result<String, String> {
+        cjin_runner::request_stop();
+        Err("4:placement failed\ntool fault: git; slower path: retry".into())
+    }
+    fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        self.inner.runner("pytest").list(config, root)
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.inner.runner("pytest").run_file(cases)
+    }
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.inner.runner("pytest").stored_file_of(case)
+    }
+    fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+    fn tool_versions(&self, config: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> {
+        self.inner.runner("pytest").tool_versions(config, root)
+    }
+}
 
 const TOLD: &str = "Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command.";
 
@@ -35,9 +70,13 @@ fn proven_fault_met_after_signal_is_late() {
         test: &test, key: "held", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
         duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", group: None,
     }).unwrap();
-    repo.file_of_error = Some("4:placement failed\ntool fault: git; slower path: retry".into());
-    cjin_runner::request_stop();
-    let (report, result) = repo.proven("zut", Some("a"));
+    let (report, result) = repo.with_world(|world| {
+        let runners = SignalOnFault { inner: world.runners };
+        let world = World { runners: &runners, ..*world };
+        let mut report = Report::default();
+        let result = cjin_procedure::proven(&world, "zut", Some("a"), &mut report);
+        (report, result)
+    });
     let text = report.text();
     assert!(result.is_ok(), "{result:?}: {text}");
     assert_eq!(report.exit, 5, "{text}");
