@@ -337,7 +337,7 @@ fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
         log.to_str().unwrap().replace('\'', "'\\''"), ting.wrapper().to_str().unwrap().replace('\'', "'\\''")
     ), &format!(
         "@echo off\r\n>>\"{}\" echo %1\r\n\"{}\" %*\r\nexit /b %ERRORLEVEL%\r\n",
-        crate::scratch_ting::batch_safe(log.to_str().unwrap()), crate::scratch_ting::batch_safe(ting.wrapper().to_str().unwrap())
+        crate::scratch_ting::batch_safe(log.to_str().unwrap()), crate::scratch_ting::batch_path(&ting.wrapper())
     ));
     let indexed = ting.call("init", top);
     let out = init_command(top, &ting).env("CJIN_CCTING", &wrapper).arg("--undeclared").output().unwrap();
