@@ -164,16 +164,14 @@ fn file_states_reports_link_loop_as_unreadable() {
 
 #[cfg(unix)]
 #[test]
-fn file_states_reports_path_under_non_folder_as_absent() {
+fn file_states_keeps_the_link_state_of_a_link_through_a_non_folder() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     states_fixture(top);
-    std::fs::remove_file(top.join("other/file")).unwrap();
-    std::fs::remove_dir(top.join("other")).unwrap();
-    std::fs::write(top.join("other"), "not a folder").unwrap();
+    std::os::unix::fs::symlink("../other/file/x", top.join("zone/through")).unwrap();
     let answer = Git.file_states(top);
-    assert!(answer.is_ok(), "path under a non-folder must produce a state: {answer:?}");
-    assert_eq!(answer.unwrap().0.get("other/file").map(String::as_str), Some(cjin_rows::ABSENT), "parent is not a folder");
+    assert!(answer.is_ok(), "link through a non-folder must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/through"), format!("{}@", blob_id(b"../other/file/x")), "parent is not a folder");
 }
 
 #[cfg(unix)]
