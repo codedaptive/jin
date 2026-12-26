@@ -34,10 +34,13 @@ fn under_build(top: &Path) -> Result<RunFolder, String> {
     let parent = top.join(".build");
     if parent.is_symlink() { return Err(".build is a link".into()); }
     let ignored = |path: &str| git_call(top, &["check-ignore", "-q", "--", path], None).map(|git| git.status.success());
-    if !ignored(".build/ccjin-0-0-0/")? { return Err("git does not ignore .build/ccjin-*".into()); }
+    if !ignored(".build/ccjin-0-0-0/")? || !ignored(".build/ccjin-0-0-0.cjin-lock")? {
+        return Err("git does not ignore .build/ccjin-*".into());
+    }
     let folder = make(&parent, "ccjin-")?;
     let relative = folder.path().strip_prefix(top).map_err(|e| e.to_string())?;
-    eligible(parent.is_symlink(), folder.path().is_symlink(), ignored(&format!("{}/", relative.display()))?)?;
+    let run_ignored = ignored(&format!("{}/", relative.display()))? && ignored(&format!("{}.cjin-lock", relative.display()))?;
+    eligible(parent.is_symlink(), folder.path().is_symlink(), run_ignored)?;
     Ok(folder)
 }
 
