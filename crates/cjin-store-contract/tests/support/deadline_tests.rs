@@ -220,6 +220,7 @@ fn a_broken_newest_set_answers_unusable_and_unrelated_reads_and_writes_go_on() {
     assert_eq!(db.tests_for_paths("data", None).unwrap(), [("a".into(), "k".into())].into());
 }
 
+#[cfg(unix)]
 #[test]
 fn a_spent_handle_does_not_recreate_the_database() {
     let dir = tempfile::tempdir().unwrap();

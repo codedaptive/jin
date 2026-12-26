@@ -133,11 +133,14 @@ mod set_aside;
 mod not_a_store;
 mod store_path;
 mod new_store_path;
+mod repo_folder_name;
+#[cfg(test)] mod repo_folder_name_tests;
 use decode_rows::decode_rows;
 use encode_rows::encode_rows;
 use open_error::open_error;
 pub use open_store::open_store;
 pub use store_path::store_path;
+pub use repo_folder_name::repo_folder_name;
 
 pub struct Database(
     Db, i32, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>, std::sync::Mutex<cjin_store::CallState>,
