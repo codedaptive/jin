@@ -24,6 +24,7 @@ impl Run<'_> {
             return Ok(());
         }
         let tests: Vec<_> = reached.into_iter().collect();
-        forget_every_result(self.world.store, &tests)
+        forget_every_result(self.world.store, &tests)?;
+        Ok(())
     }
 }
