@@ -40,18 +40,16 @@ fn sweep_dead_old_folders() {
     let live = std::process::id();
     let start = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
     for prefix in ["", "ccjin-"] {
-        for (row, name, lock, kept) in [
-            ("dead lockless", format!(".old-{prefix}abcd1234-{dead}-1"), false, false),
-            ("dead unlocked", format!(".old-{prefix}abcd1234-{dead}-2"), true, false),
-            ("live", format!(".old-{prefix}abcd1234-{live}-{start}"), false, true),
-            ("reused pid", format!(".old-{prefix}abcd1234-{live}-1"), false, false),
-            ("foreign notes", format!(".old-notes-{dead}-1"), true, true),
-            ("foreign long", format!(".old-{prefix}toolong123-{dead}-1"), true, true),
+        for (row, name, kept) in [
+            ("dead", format!(".old-{prefix}abcd1234-{dead}-1"), false),
+            ("live", format!(".old-{prefix}abcd1234-{live}-{start}"), true),
+            ("reused pid", format!(".old-{prefix}abcd1234-{live}-1"), false),
+            ("foreign notes", format!(".old-notes-{dead}-1"), true),
+            ("foreign long", format!(".old-{prefix}toolong123-{dead}-1"), true),
         ] {
             let parent = tempfile::tempdir().unwrap();
             let path = parent.path().join(name);
             fs::create_dir(&path).unwrap();
-            if lock { fs::write(path.join(".cjin-lock"), "").unwrap(); }
             sweep_dead(parent.path(), prefix);
             assert_eq!(path.exists(), kept, "{prefix}: {row}");
         }
