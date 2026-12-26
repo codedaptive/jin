@@ -360,7 +360,7 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
         ("findings and core told", vec![stopped, bound], Some(core), &error, vec![stopped_found, bound, core, refused, internal_said]),
         ("cli told among findings", vec![stopped, unkept, bound], None, &error, vec![stopped_found, unkept, bound, refused, internal_said]),
         ("bound line before an ordinary finding", vec![bound, stopped], None, &error, vec![bound, stopped_found, refused, internal_said]),
-        ("cli's line at another count", vec![told3], None, &error, vec![told3, refused, internal_said]),
+        ("cli's line at another count", vec![told3], Some(core), &error, vec![core, refused, internal_said]),
         ("a malformed told head is core's ending", vec![malformed, unkept], None, &error, vec![malformed, refused, internal_said]),
     ] {
         let report = Report {
