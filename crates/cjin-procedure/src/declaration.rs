@@ -30,7 +30,12 @@ pub const PLACE: &str = "on its first lines, before any code (an attribute such 
 pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) -> String {
     let marker = comment_marker(file).unwrap_or("//");
     let mut line = format!("{file} declares no level. Add this line {PLACE}: {marker} codechi:test <level>, <level> one of {}.", levels.join(", "));
-    let text = std::fs::read(top.join(file)).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+    let path = top.join(file);
+    let text = if crate::special_path::special_path(&path) {
+        String::new()
+    } else {
+        std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+    };
     if let Some(at) = text.lines().position(|l| l.contains("codechi:test")) {
         line.push_str(&format!(
             " It holds codechi:test on line {}, which is not read as its declaration: the declaration must come before \

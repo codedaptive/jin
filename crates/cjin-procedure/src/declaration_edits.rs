@@ -16,11 +16,12 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
     let mut ids: Vec<String> = Vec::new();
     for (file, old_id, new_id) in &edits {
         ids.push(old_id.to_string());
-        match std::fs::read(world.top.join(file.as_str())) {
-            Ok(bytes) => {
+        let path = world.top.join(file.as_str());
+        match (!crate::special_path::special_path(&path)).then(|| std::fs::read(path)) {
+            Some(Ok(bytes)) => {
                 on_disk.insert(file, bytes);
             }
-            Err(_) => ids.push(new_id.to_string()),
+            _ => ids.push(new_id.to_string()),
         }
     }
     let blobs = world.repo.blobs(world.top, &ids).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
