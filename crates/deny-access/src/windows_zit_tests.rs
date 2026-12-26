@@ -214,7 +214,7 @@ fn folder_failed_restore() {
         let inner = outer.join("inner");
         fs::create_dir_all(&inner).expect("inner folder");
         let saved = platform::deny(&inner, Kind::Folder).expect("deny set");
-        let acl = saved.acl.clone();
+        let dacl = saved.dacl.clone();
         let d = Deny { path: inner.clone(), saved: Some(saved) };
         let moved = scratch.path().join(format!("{name}-moved"));
         fs::rename(&outer, &moved).expect("move the folder away");
@@ -222,7 +222,7 @@ fn folder_failed_restore() {
             None => {
                 let err = d.restore().expect_err("restore into a folder that moved");
                 assert_eq!(err.path, inner, "{name}: path");
-                assert!(err.detail.contains(&acl.display().to_string()), "{name}: detail names the saved ACL: {}", err.detail);
+                assert!(err.detail.contains(&dacl), "{name}: detail carries the saved DACL: {}", err.detail);
             }
             Some(panicking) => {
                 let caught = catch_unwind(AssertUnwindSafe(move || {
@@ -240,11 +240,23 @@ fn folder_failed_restore() {
                 assert!(message.starts_with(&expected), "{name}: panic message {message:?}");
             }
         }
-        assert!(acl.exists(), "{name}: the saved ACL is kept after a failed restore");
-        icacls(&[moved.as_os_str(), "/restore".as_ref(), acl.as_os_str()]);
-        assert!(!acl_text(&moved.join("inner")).contains("(DENY)"), "{name}: the kept ACL restores the folder");
-        let _ = fs::remove_file(&acl);
+        platform::put_back(&moved.join("inner"), &platform::Saved { dacl }).expect("the saved DACL restores the moved folder");
+        assert!(!acl_text(&moved.join("inner")).contains("(DENY)"), "{name}: the saved DACL restores the folder");
     }
+}
+
+#[test]
+fn folder_same_sid_deny_kept() {
+    let (_scratch, inner) = inner_folder("folder-same-sid");
+    let child = new_file(&inner, "child");
+    let entry = format!("*{}:(OI)(CI)(W)", platform::current_sid().expect("current SID"));
+    icacls(&[inner.as_os_str(), "/deny".as_ref(), entry.as_ref()]);
+    let before = acl_text(&inner);
+    assert!(before.contains("(DENY)"), "the folder's own deny for the same SID is set");
+    let saved = platform::deny(&inner, Kind::Folder).expect("deny set");
+    assert_eq!(open_kind(&child), Err(ErrorKind::PermissionDenied), "child while denied");
+    platform::put_back(&inner, &saved).expect("restore");
+    assert_eq!(acl_text(&inner), before, "the folder keeps its own deny for the same SID");
 }
 
 #[test]
@@ -257,16 +269,14 @@ fn restore() {
         Ok(d) => d,
         Err(e) => panic!("deny did not take: {e:?}"),
     };
-    let acl = d.saved.as_ref().expect("saved acl").acl.clone();
+    let dacl = d.saved.as_ref().expect("saved DACL").dacl.clone();
     let moved = scratch.path().join("moved");
     fs::rename(&inner, &moved).expect("move the folder away");
     let err = d.restore().expect_err("restore into a folder that moved");
     assert_eq!(err.path, path);
-    assert!(acl.exists(), "the saved ACL is kept after a failed restore");
-    assert!(err.detail.contains(&acl.display().to_string()), "detail names the saved ACL: {}", err.detail);
-    icacls(&[moved.as_os_str(), "/restore".as_ref(), acl.as_os_str()]);
-    assert!(fs::File::open(moved.join("kept")).is_ok(), "the kept ACL restores the file");
-    let _ = fs::remove_file(&acl);
+    assert!(err.detail.contains(&dacl), "detail carries the saved DACL: {}", err.detail);
+    platform::put_back(&moved.join("kept"), &platform::Saved { dacl }).expect("the saved DACL restores the moved file");
+    assert!(fs::File::open(moved.join("kept")).is_ok(), "the saved DACL restores the file");
 }
 
 #[test]
