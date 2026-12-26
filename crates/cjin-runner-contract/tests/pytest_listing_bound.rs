@@ -3,7 +3,7 @@
 mod fixture;
 
 use cjin_execution::Execution;
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::{ListingError, Runner, StopKind};
 use cjin_runner_pytest::Pytest;
 use std::time::{Duration, Instant};
 use tracer_fake::Fake;
@@ -17,8 +17,8 @@ fn list_reports_invocation_bound_when_listing_times_out() {
         }]);
         let config = &ctx.config.runners[0];
         let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
-        let message = match error {
-            ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
+        let ListingError::Pending { message, stop: Some(StopKind::Bound), .. } = error else {
+            panic!("expected a listing pending at the bound, got {error:?}");
         };
         assert!(message.contains("Listing sample was stopped at the bound"), "{message}");
         assert!(!message.contains("failed ("), "{message}");

@@ -1,6 +1,7 @@
-use super::{session, Execution};
+use cjin_execution::Execution;
+use cjin_rows::{session, Row};
 
-pub(crate) fn session_rows(ctx: &Execution<'_>, data: &str, rows: &mut Vec<cjin_rows::Row>) -> Result<(), String> {
+pub(super) fn session_rows(ctx: &Execution<'_>, data: &str, rows: &mut Vec<Row>) -> Result<(), String> {
     let names: Vec<String> = serde_json::from_str(data).map_err(|_| "invalid pytest environment reads")?;
     for name in names {
         if session::lookup(&name) && !name.contains(['=', '\0']) {

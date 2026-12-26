@@ -1,4 +1,5 @@
 use super::*;
+use cjin_runner::StopKind;
 
 #[test]
 fn verdict_reasons() {
@@ -19,7 +20,7 @@ fn verdict_reasons() {
         (&pytest, None, None, "running helper\n1 failed in 0.1s", true, None, true, "error", Reason::Limit),
         (&pytest, None, None, "", true, None, true, "error", Reason::Limit),
         (&pytest, None, None, "1 error in 0.1s", true, None, true, "error", Reason::Limit),
-        (&cargo, None, None, "", true, Some(Stop::Bound), true, "error", Reason::Unclear),
+        (&cargo, None, None, "", true, Some(Stop::Cut(StopKind::Bound)), true, "error", Reason::Unclear),
         (&pytest, Some(1), None, "1 failed in 0.1s", false, None, true, "fail", Reason::Reported),
         (&pytest, Some(0), None, "1 skipped in 0.01s", false, None, true, "skipped", Reason::Reported),
         (&pytest, Some(1), None, "1 passed in 0.1s", false, None, true, "error", Reason::Unclear),
@@ -36,13 +37,14 @@ fn verdict_reasons() {
         }
     }
     let case = TestCase { id: "a".into(), runner: "r".into(), kind: cargo };
-    for (refused, message) in [
-        (false, cjin_runner::told_to_stop("a")),
-        (true, cjin_runner::refused_by_stop("a")),
+    for (refused, kind, message) in [
+        (false, StopKind::Ended, cjin_runner::told_to_stop("a")),
+        (true, StopKind::Refused, cjin_runner::refused_by_stop("a")),
+        (false, StopKind::Bound, cjin_runner::stopped_at_bound("a", Duration::from_secs(30))),
     ] {
         let run = Traced { told: true, refused, code: None, ..Default::default() };
         assert_eq!(
-            verdict(&case, &run, true, Some(Stop::Bound), Duration::from_secs(30), true),
+            verdict(&case, &run, true, Some(Stop::Cut(kind)), Duration::from_secs(30), true),
             ("error".into(), message, Some(Reason::Unclear)),
         );
     }

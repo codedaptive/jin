@@ -1,8 +1,8 @@
 // codechi:test rit
-use cjin_launch::Launch;
+use cjin_launch::{Launch, Ready};
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{RunError, RunFault, StopKind, TestRun};
 use std::sync::Mutex;
 use store_memory::Memory;
 
@@ -18,7 +18,7 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
     let units = [case("pair.py", 1), case("pair.py", 2), case("solo.py", 1), case("solo.py", 2)];
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| true, |_| (".".to_string(), None), |group| {
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.len());
         if group.len() > 1 { return Err(RunError::unknown(&group[0].id)); }
         Ok(vec![passed()])
@@ -41,8 +41,8 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
     let mut report = Report::default();
     let permits = std::sync::atomic::AtomicI32::new(3);
     let both = std::sync::Barrier::new(2);
-    Launch::default().run(&Memory::default(), "host", &cases, &mut report, 2, |_| {
-        permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0
+    let result = Launch::default().run(&Memory::default(), "host", &cases, &mut report, 2, |_| {
+        if permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0 { Ready::Yes } else { Ready::No }
     }, |_| (".".to_string(), None), |group| {
         if group.len() == 2 {
             both.wait();
@@ -50,7 +50,8 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
         }
         if group[0].file() == "b.py" { both.wait(); }
         Ok(vec![passed()])
-    }).unwrap();
+    });
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
     let mut ran: Vec<&String> = report.ran.iter().map(|r| &r.case.id).collect();
     ran.sort();
     assert_eq!(ran, [&cases[0].0.id, &cases[2].0.id]);
@@ -69,7 +70,7 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
     let mut report = Report::default();
     let mut launch = Launch::default();
     let calls = Mutex::new(Vec::new());
-    launch.run(&db, "host", &cases, &mut report, 1, |_| true, |_| (".".to_string(), None), |unit| {
+    launch.run(&db, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
             return Err(RunError::Pending {
@@ -99,7 +100,7 @@ fn r61_a_launch_needs_its_stored_durations_and_a_file_with_none_needs_no_time() 
     let asked = Mutex::new(Vec::new());
     launch.run(&Memory::default(), "test", &units, &mut report, 1, |need| {
         asked.lock().unwrap().push(need);
-        true
+        Ready::Yes
     }, |_| (".".to_string(), None), |group| Ok(group.iter().map(|_| passed()).collect())).unwrap();
     assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::ZERO, std::time::Duration::from_millis(20)]);
 }
@@ -110,7 +111,7 @@ fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one
     let units = [case("pair.py", 1), case("pair.py", 2)];
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| true, |_| (".".to_string(), None), |group| {
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
         if group.len() > 1 {
             return Err(RunError::Partial(vec![Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
@@ -128,14 +129,19 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
     let mut launch = Launch::default();
     let mut report = Report::default();
     let launches = std::sync::atomic::AtomicUsize::new(0);
-    let ready = |_| launches.load(std::sync::atomic::Ordering::SeqCst) == 0;
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, ready, |_| (".".to_string(), None), |group| {
+    let ready = |_| if launches.load(std::sync::atomic::Ordering::SeqCst) == 0 {
+        Ready::Yes
+    } else {
+        Ready::No
+    };
+    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, ready, |_| (".".to_string(), None), |group| {
         launches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if group.len() > 1 {
             return Err(RunError::Partial(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
         }
         Ok(vec![passed()])
-    }).unwrap();
+    });
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
     let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();
     assert_eq!(outcomes, [(units[1].0.id.as_str(), "fail")], "the reported failure was lost: {:?}", report.pending);
     assert_eq!(report.pending.len(), 2);
@@ -146,13 +152,13 @@ fn a_reported_failure_is_kept_after_a_fatal_retry_before_it() {
     let units = [case("g.py", 1), case("g.py", 2)];
     let mut launch = Launch::default();
     let mut report = Report::default();
-    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| true, |_| (".".to_string(), None), |group| {
+    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         if group.len() > 1 {
             return Err(RunError::Partial(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() })]));
         }
         Err(RunError::Fatal("the machine ran out of disk".into()))
     });
-    assert!(result.is_err());
+    assert_eq!(result, Err(RunFault::Failed("the machine ran out of disk".into())));
     let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();
     assert_eq!(outcomes, [(units[1].0.id.as_str(), "fail")], "the reported failure was lost: {:?}", report.pending);
 }

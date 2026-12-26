@@ -8,7 +8,7 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
     let pair = Barrier::new(2);
     let completed = AtomicUsize::new(0);
     let mut report = Report::default();
-    launch.run(&Memory::default(), "host", &cases(), &mut report, 4, |_| true, |_| (".".to_string(), None), |unit| {
+    launch.run(&Memory::default(), "host", &cases(), &mut report, 4, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         match case.id.as_str() {
             "p:2" => assert_eq!(completed.load(SeqCst), 2),
@@ -36,10 +36,12 @@ fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
     let granted = std::sync::atomic::AtomicBool::new(false);
     let launched = std::sync::Mutex::new(Vec::new());
     let mut report = Report::default();
-    launch.run(&Memory::default(), "host", &cases(), &mut report, 2, |_| !granted.swap(true, SeqCst), |_| (".".to_string(), None), |unit| {
+    let ready = |_| if granted.swap(true, SeqCst) { Ready::No } else { Ready::Yes };
+    let result = launch.run(&Memory::default(), "host", &cases(), &mut report, 2, ready, |_| (".".to_string(), None), |unit| {
         launched.lock().unwrap().push(unit[0].id.clone());
         response(unit[0]).map(|run| vec![run])
-    }).unwrap();
+    });
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
     assert_eq!(launched.into_inner().unwrap(), ["p:0"]);
     assert_eq!(report.ran.len(), 1);
     assert_eq!(report.remaining, 5);
@@ -51,7 +53,7 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         let db = Memory::default();
         let mut report = Report::default();
         let message = "xcodebuild (NotInjected)";
-        Launch::default().run(&db, "host", &cases(), &mut report, jobs, |_| true, |_| (".".to_string(), None), |unit| {
+        Launch::default().run(&db, "host", &cases(), &mut report, jobs, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
             let case = unit[0];
             if case.id == "p:2" {
                 return Err(RunError::Pending {

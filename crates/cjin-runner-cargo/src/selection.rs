@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::SystemTime;
 
 impl Cargo<'_> {
-    pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, String> {
+    pub fn prebuild_selected(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, cjin_runner::RunFault> {
         self.parallel.store(jobs > 1, std::sync::atomic::Ordering::Relaxed);
         let mut roots = BTreeSet::new();
         for (case, _) in cases {
@@ -18,8 +18,17 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_roots(roots, "build-timeout");
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases)
+        self.prebuild_roots(roots.clone(), "build-timeout");
+        let stopped = self.builds.lock().unwrap_or_else(|e| e.into_inner()).iter()
+            .filter(|(root, _)| roots.contains(*root))
+            .find_map(|(_, build)| match build {
+                Err(stop @ cjin_runner::RunFault::Stopped(..)) => Some(stop.clone()),
+                _ => None,
+            });
+        if let Some(stop) = stopped {
+            return Err(stop);
+        }
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).stage_private(self, cases).map_err(cjin_runner::RunFault::Failed)
     }
 
     pub(super) fn run_prepared(&self, shared: std::sync::RwLockReadGuard<'_, ()>, cases: &[&TestCase], started: SystemTime, command: Command,
@@ -31,7 +40,8 @@ impl Cargo<'_> {
         let launched = PathBuf::from(&command.program);
         let mut named = Vec::new();
         let inputs_not_known = std::cell::Cell::new(false);
-        let mut run = execute(&self.ctx, case, started, command, |trace| {
+        let mut registration = Ok(());
+        let run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
             if names.len() > 1 {
@@ -49,7 +59,7 @@ impl Cargo<'_> {
                     named.push(paths);
                 }
             }
-            self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
+            registration = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())
         }, &|program| {
             self.protected.lock().unwrap_or_else(|e| e.into_inner()).insert(program.to_owned());
@@ -58,19 +68,17 @@ impl Cargo<'_> {
             inputs_not_known.set(true);
         }, &|fault| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(fault.to_owned());
-        }).map_err(|refused| Refused::into_error(*refused))?;
+        });
+        if let Err(error) = registration {
+            return Err(Self::keep_finished(error.into(), run.ok(), cases.len(), names));
+        }
+        let mut run = run.map_err(|refused| Refused::into_error(*refused))?;
         drop(shared);
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         if inputs_not_known.get() {
             if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
-                let RunError::Bounded { message, fault, .. } = error else { return Err(error) };
-                let kept = if cases.len() == 1 {
-                    vec![Some(run)]
-                } else {
-                    Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0)
-                };
-                return Err(RunError::Bounded { message, kept, fault });
+                return Err(Self::keep_finished(error, Some(run), cases.len(), names));
             }
         } else if !new.is_empty() {
             for item in cases { self.store.remember(&item.id, &new); }
@@ -82,5 +90,15 @@ impl Cargo<'_> {
         }
         run.input_gap = run.gap(&mut named);
         Ok((run, code, stop))
+    }
+
+    fn keep_finished(error: RunError, run: Option<TestRun>, count: usize, names: &[&str]) -> RunError {
+        let RunError::Bounded { message, stop, fault, .. } = error else { return error };
+        let kept = match run {
+            None => Vec::new(),
+            Some(run) if count == 1 => vec![Some(run)],
+            Some(run) => Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0),
+        };
+        RunError::Bounded { message, stop, kept, fault }
     }
 }

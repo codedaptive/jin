@@ -3,7 +3,7 @@
 #[path = "swift/fake.rs"]
 mod fake;
 
-use cjin_cases::{JinConfig, RunnerConfig, TestCase};
+use cjin_cases::TestCase;
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_runner::{RunError, Runner};
@@ -46,18 +46,17 @@ fn a_stopped_swift_run_launches_no_more_tests() {
     cjin_runner::request_stop();
     assert_eq!(unbuilt.prepare(&[(case.clone(), vec![])]).unwrap_err(), RunError::Bounded {
         message: "the Swift build was not started, because Jin was told to stop; it runs again on the next call.".into(),
-        kept: vec![], fault: None,
+        stop: cjin_runner::StopKind::Refused, kept: vec![], fault: None,
     });
     let stopped = runner.run_file(&[&case]);
     let after = fs::read_to_string(&log).unwrap();
     assert_eq!(after, before, "a program was launched after the stop");
     match stopped {
-        Err(RunError::Bounded { message, kept, fault: None }) => {
+        Err(RunError::Bounded { message, stop: cjin_runner::StopKind::Refused, kept, fault: None }) => {
             assert_eq!(message, cjin_runner::refused_by_stop(&case.id));
-            assert!(cjin_runner::ended_by_stop(&message), "{message}");
             assert_eq!(kept.len(), 1);
             assert!(kept.iter().all(Option::is_none), "{kept:?}");
         }
-        other => panic!("expected a told stop, got {other:?}"),
+        other => panic!("expected a refusal, got {other:?}"),
     }
 }

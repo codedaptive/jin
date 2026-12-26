@@ -10,7 +10,7 @@ impl Drop for Cargo<'_> {
             }
             if let Err(error) = self.place_cache(&workspace, &target) {
                 let _ = writeln!(std::io::stderr(), "could not place the Cargo build cache of {}: {}",
-                    workspace.display(), error.replace('\n', "; "));
+                    workspace.display(), error.message().replace('\n', "; "));
             }
         }
     }

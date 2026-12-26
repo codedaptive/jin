@@ -45,6 +45,7 @@ impl Pytest<'_> {
         let mut reports = results::Reports::new();
         let mut versions = None;
         let mut code = None;
+        let (mut cut, mut ended) = (None, None);
         let mut unscanned = None;
         let record_note = |note: &str| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
@@ -60,6 +61,10 @@ impl Pytest<'_> {
             },
             |trace| {
                 code = trace.code;
+                ended = trace.ended;
+                if let Some(cjin_execution::Stop::Cut(kind)) = trace.stop {
+                    cut = Some(kind);
+                }
                 scans::read(&scans, trace, &mut reports, ctx, &mut versions).or_else(|error| {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
@@ -80,7 +85,7 @@ impl Pytest<'_> {
         self.learn_versions(runner, self.runner_root(runner, &case.file()), versions);
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
-        let stopped = std::fs::read_to_string(&stop).ok();
+        let ended_by = std::fs::read_to_string(&stop).ok();
         let _ = std::fs::remove_file(&stop);
         let _ = std::fs::remove_file(&owner);
         match (result, unscanned) {
@@ -89,7 +94,8 @@ impl Pytest<'_> {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
-                results::split(cases, reports, code, run, stopped.as_deref())
+                let kind = run_kind::run_kind(cut, ended, ended_by.as_deref());
+                results::split(cases, reports, code, run, kind, ended_by.is_some())
             }
             (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
         }

@@ -1,11 +1,15 @@
 use cjin_cases::ToolFault;
-use cjin_runner::passes_through;
+use cjin_runner::{passes_through, RunFault};
 
-pub(super) fn metadata_fault(command: &str, result: Result<String, String>) -> Result<serde_json::Value, String> {
-    let text = result.map_err(|error| {
-        if passes_through(&error) { error } else { format!("1:{command} failed: {}", printed(&error)) }
+pub(super) fn metadata_fault(command: &str, result: Result<String, RunFault>) -> Result<serde_json::Value, RunFault> {
+    let text = result.map_err(|fault| match fault {
+        RunFault::Failed(error) if !passes_through(&error) => {
+            RunFault::Failed(format!("1:{command} failed: {}", printed(&error)))
+        }
+        fault => fault,
     })?;
-    serde_json::from_str(&text).map_err(|error| ToolFault::internal().error(&format!("cargo: {command}: {error}")))
+    serde_json::from_str(&text)
+        .map_err(|error| RunFault::Failed(ToolFault::internal().error(&format!("cargo: {command}: {error}"))))
 }
 
 fn printed(error: &str) -> String {

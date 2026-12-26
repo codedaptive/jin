@@ -2,7 +2,7 @@ use super::{metadata_fault::metadata_fault, run_cargo::run_cargo};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, String> {
+pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, cjin_runner::RunFault> {
     let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
     let relative = |folder: &Path| -> Option<String> {
         let rest = folder.strip_prefix(&canonical).or_else(|_| folder.strip_prefix(top)).ok()?;
@@ -30,7 +30,7 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
     Ok(found.into_iter().map(|(folder, (name, deps))| (name, folder, deps)).collect())
 }
 
-fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>, String> {
+fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>, cjin_runner::RunFault> {
     let manifest = folder.join("Cargo.toml");
     let explicit = manifest.is_file();
     if !explicit && !folder.is_dir() {
@@ -44,11 +44,11 @@ fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>,
     args.push("--locked");
     let result = run_cargo(&args, if explicit { top } else { folder }, &[], "listing-timeout",
         &cjin_runner::BoundFaults::default(), "");
-    if !explicit && result.as_ref().is_err_and(|e| e.contains("could not find `Cargo.toml`")) {
+    if !explicit && matches!(&result, Err(cjin_runner::RunFault::Failed(e)) if e.contains("could not find `Cargo.toml`")) {
         return Ok(None);
     }
     metadata_fault(
         &format!("cargo {}", args.join(" ")),
-        result.map_err(|e| super::workspace_fault::workspace_fault(top, false, &e).unwrap_or(e)),
+        result.map_err(|e| super::workspace_run_fault::workspace_run_fault(top, false, e)),
     ).map(Some)
 }

@@ -52,7 +52,7 @@ fn host_probe_start_fault() {
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
     };
     let result = Cargo::new(ctx).workspace_meta("a");
-    assert_eq!(result.unwrap_err(), "4:rustc: rustc -vV: not installed\ntool fault: tool-missing; slower path: rustc installed, then the same command");
+    assert_eq!(result.unwrap_err(), cjin_runner::RunFault::Failed("4:rustc: rustc -vV: not installed\ntool fault: tool-missing; slower path: rustc installed, then the same command".into()));
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn host_probe_answer_fault() {
     ] {
         script(&top.join("rustc"), body);
         let result = Cargo::new(ctx).workspace_meta("a");
-        assert_eq!(result.unwrap_err(), expected, "{body}");
+        assert_eq!(result.unwrap_err(), cjin_runner::RunFault::Failed(expected.into()), "{body}");
     }
 }
 
@@ -95,7 +95,8 @@ fn cargo_metadata_fault() {
         ("echo '!'", Some("internal")),
     ] {
         script(&top.join("cargo"), &format!("[[ $1 == metadata ]]\n{body}"));
-        let text = Cargo::new(ctx).workspace_meta("a").unwrap_err();
+        let result = Cargo::new(ctx).workspace_meta("a");
+        let Err(cjin_runner::RunFault::Failed(text)) = result else { panic!("{body}: {result:?}") };
         match reason {
             None => {
                 assert!(text.starts_with("1:"), "{body}: {text}");

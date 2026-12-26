@@ -16,3 +16,7 @@ pub fn spawn_failed(
         fault: Some(MetFault::new(&cmd.program.to_string_lossy(), &command_line(cmd), &cause, reason, seen)),
     })
 }
+
+#[cfg(test)]
+#[path = "spawn_failed_tests.rs"]
+mod tests;

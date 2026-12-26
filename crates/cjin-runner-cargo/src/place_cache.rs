@@ -5,7 +5,7 @@ use cjin_runner::{caches, commit_of, evicted};
 use std::{fs, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn place_cache(&self, workspace: &Path, target: &Path) -> Result<(), String> {
+    pub(super) fn place_cache(&self, workspace: &Path, target: &Path) -> Result<(), cjin_runner::RunFault> {
         let Some(base) = &self.base else { return Ok(()) };
         let top = self.ctx.evaluator.top();
         let commit = commit_of(top, base)?;

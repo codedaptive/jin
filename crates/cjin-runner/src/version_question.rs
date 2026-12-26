@@ -1,14 +1,14 @@
-use crate::Ended;
+use crate::{Ended, RunFault, StopKind};
 
 pub fn version_question(
     ended: Result<Ended, String>, tool: &str, asked: &str, stopped: &str, root: &str, reason: &str,
-) -> Result<String, String> {
+) -> Result<String, RunFault> {
     let cause = match ended {
-        Err(e) if crate::passes_through(&e) => return Err(e),
+        Err(e) if crate::passes_through(&e) => return Err(RunFault::Failed(e)),
         Err(e) => e,
         Ok(end) => {
             if end.fault.is_some() {
-                return Err(crate::cut_text(stopped));
+                return Err(RunFault::Stopped(StopKind::Bound, crate::cut_text(stopped)));
             }
             let Some(status) = end.status else { return end.output(stopped, reason) };
             if status.success() {
@@ -23,7 +23,7 @@ pub fn version_question(
         }
     };
     let shown = if root.is_empty() { "the top" } else { root };
-    Err(crate::tool_fault_lines(tool, asked, &format!("{shown}: {cause}"), "tool-failed"))
+    Err(RunFault::Failed(crate::tool_fault_lines(tool, asked, &format!("{shown}: {cause}"), "tool-failed")))
 }
 
 #[cfg(test)]

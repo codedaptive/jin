@@ -4,7 +4,7 @@ use cjin_runner::commit_of;
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn fill_target(&self, workspace: &Path, target: &Path) -> Result<(), String> {
+    pub(super) fn fill_target(&self, workspace: &Path, target: &Path) -> Result<(), cjin_runner::RunFault> {
         let Some(base) = &self.base else { return Ok(()) };
         let commit = commit_of(self.ctx.evaluator.top(), base)?;
         let from = self.fill_empty(workspace, target, &commit)?;

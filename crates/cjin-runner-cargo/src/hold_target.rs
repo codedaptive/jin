@@ -3,7 +3,7 @@ use cjin_runner::{sweep_dead, RunFolder};
 use std::collections::hash_map::Entry;
 
 impl Cargo<'_> {
-    pub(super) fn hold_target(&self, root: &str, meta: std::sync::Arc<serde_json::Value>) -> Result<std::sync::Arc<serde_json::Value>, String> {
+    pub(super) fn hold_target(&self, root: &str, meta: std::sync::Arc<serde_json::Value>) -> Result<std::sync::Arc<serde_json::Value>, cjin_runner::RunFault> {
         let workspace = self.workspace_of(root)?;
         let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let mut slots = self.slot.lock().unwrap_or_else(|e| e.into_inner());

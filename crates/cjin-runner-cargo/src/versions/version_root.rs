@@ -1,6 +1,6 @@
 use crate::{home::Home, Cargo};
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::root_key;
+use cjin_runner::{root_key, RunFault};
 
 impl Cargo<'_> {
     pub(crate) fn version_root(&self, case: &TestCase) -> Option<String> {
@@ -9,7 +9,7 @@ impl Cargo<'_> {
     }
 }
 
-fn version_key(owner: &str, home: &Result<Home, String>) -> String {
+fn version_key(owner: &str, home: &Result<Home, RunFault>) -> String {
     match home {
         Ok(Home::Built { root, .. }) => root_key(root),
         _ => root_key(owner),

@@ -13,7 +13,7 @@ impl Cargo<'_> {
         let preparation = self.learn_inputs(&mut run, cases, root, new);
         let kept = Self::reported(&run, failures);
         Some(match preparation {
-            Err(RunError::Bounded { message, fault, .. }) => RunError::Bounded { message, kept, fault },
+            Err(RunError::Bounded { message, stop, fault, .. }) => RunError::Bounded { message, stop, kept, fault },
             Err(error) => error,
             Ok(()) => RunError::Partial(kept),
         })

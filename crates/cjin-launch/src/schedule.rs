@@ -2,13 +2,13 @@
 #[path = "schedule_tests.rs"]
 mod tests;
 
-use crate::run_unit::run_unit;
+use crate::{launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
 use cjin_cases::TestCase;
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 type Attempt = Result<TestRun, RunError>;
 type Job<'a> = Vec<&'a TestCase>;
@@ -19,13 +19,16 @@ pub(super) fn schedule(
     jobs: usize,
     exclusive: &BTreeSet<String>,
     need: impl Fn(&[&TestCase]) -> Duration + Sync,
-    ready: impl Fn(Duration) -> bool + Sync,
-    stopped: impl Fn() -> bool + Sync,
+    ready: impl Fn(Duration) -> Ready + Sync,
+    deadline: Option<Instant>,
+    told: impl Fn() -> Option<Instant> + Sync,
+    shut: impl Fn() -> bool + Sync,
+    met: &StopMet,
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
     mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>) -> bool,
-) -> usize {
+) -> (usize, Option<StopKind>) {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let run = |unit: &[&TestCase]| {
         started.fetch_add(1, Ordering::Relaxed);
@@ -38,8 +41,14 @@ pub(super) fn schedule(
         let queue = Mutex::new(group.iter().enumerate());
         let halted = AtomicBool::new(false);
         let stop = || halted.store(true, Ordering::Release);
-        let gate = || !halted.load(Ordering::Acquire) && !stopped();
-        let fits = |unit: &[&TestCase]| ready(need(unit));
+        let allowed = |fits: bool| {
+            let now = Instant::now();
+            let Some(kind) = launch_stop(deadline, told(), now, fits) else { return true };
+            met.record(kind, None);
+            false
+        };
+        let gate = || !halted.load(Ordering::Acquire) && !shut() && allowed(true);
+        let fits = |unit: &[&TestCase]| allowed(ready(need(unit)) == Ready::Yes);
         let permit = |unit: &[&TestCase]| gate() && fits(unit);
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
@@ -88,5 +97,5 @@ pub(super) fn schedule(
         if !complete { break; }
         offset += group.len();
     }
-    started.load(Ordering::Relaxed)
+    (started.load(Ordering::Relaxed), met.kind())
 }

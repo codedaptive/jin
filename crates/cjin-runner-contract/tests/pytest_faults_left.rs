@@ -34,10 +34,10 @@ fn faults_left_after_a_pytest_listing_attaches_its_fault() {
         cjin_runner::bound_invocation(bound);
         let error = runner.list(&ctx.config.runners[0], "sample").err().unwrap();
         let returned = Instant::now();
-        let ListingError::Pending { message, fault: Some(fault), .. } = error else {
+        let ListingError::Pending { message, stop, fault: Some(fault), .. } = error else {
             panic!("the cut listing did not carry its fault")
         };
-        assert!(cjin_runner::at_bound(&message), "{message}");
+        assert_eq!(stop, Some(cjin_runner::StopKind::Bound), "{message}");
         assert_eq!(fault.fault.reason, "tool-missing");
         assert!((bound..=returned).contains(&fault.met));
         faults_left::check(&runner, None);

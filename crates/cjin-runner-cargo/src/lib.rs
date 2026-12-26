@@ -139,14 +139,11 @@ mod cargo_program;
 #[cfg(test)]
 mod cargo_program_tests;
 mod binary_listings;
-#[cfg(test)]
-mod binary_listings_tests;
+#[cfg(test)] mod binary_listings_tests;
 mod target_src;
-#[cfg(test)]
-mod target_src_tests;
+#[cfg(test)] mod target_src_tests;
 mod listing_names;
-#[cfg(test)]
-mod listing_names_tests;
+#[cfg(test)] mod listing_names_tests;
 mod doctest;
 mod library;
 mod libtest_args;
@@ -158,6 +155,8 @@ mod run_part;
 mod links;
 mod root_reads;
 mod list_doctests;
+mod listing_fault;
+#[cfg(test)] mod listing_fault_tests;
 mod pinned_elsewhere;
 mod rows_from_dep_info;
 mod no_wrappers;
@@ -177,14 +176,15 @@ mod toolchain_env;
 mod toolchain_env_tests;
 mod validated_copy;
 mod workspace_fault;
+mod workspace_run_fault;
+#[cfg(test)] mod workspace_run_fault_tests;
 mod workspace_meta;
 mod workspace_of;
 mod off_by_default;
 mod package_of;
 mod packages;
 mod metadata_fault;
-#[cfg(test)]
-mod metadata_fault_tests;
+#[cfg(test)] mod metadata_fault_tests;
 mod lock_absent;
 mod needs_build;
 #[cfg(test)]
@@ -221,8 +221,8 @@ pub struct Cargo<'a> {
     access: std::sync::RwLock<()>,
     rebuilt: Mutex<BTreeSet<String>>,
     outside: Mutex<BTreeSet<String>>,
-    builds: Mutex<HashMap<String, Result<CargoBuild, String>>>,
-    workspaces: Mutex<HashMap<String, Result<PathBuf, String>>>,
+    builds: Mutex<HashMap<String, Result<CargoBuild, cjin_runner::RunFault>>>,
+    workspaces: Mutex<HashMap<String, Result<PathBuf, cjin_runner::RunFault>>>,
     metadata: Mutex<HashMap<PathBuf, Arc<serde_json::Value>>>,
     listing_only: bool,
     left_out: BTreeSet<String>,

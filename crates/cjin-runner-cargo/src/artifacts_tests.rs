@@ -71,12 +71,13 @@ fn register_keeps_an_unreadable_target_read_as_a_row_instead_of_refusing() {
         let mut inputs_not_known = Vec::new();
         let mut shared = BTreeSet::new();
         let trace = TraceInputs {
-            code: None, stop: None, named: &named, processes: &processes, created: &created, writes: &writes,
+            code: None, stop: None, ended: None, named: &named, processes: &processes, created: &created, writes: &writes,
             reads: &mut reads, kinds: &mut kinds, rows: &mut rows, built: &mut built, programs: &mut programs,
             changed: &mut changed, refusal: &mut refusal, inputs_not_known: &mut inputs_not_known, shared: &mut shared,
         };
         let mut learned = BTreeSet::new();
-        Artifacts::register(&artifacts, &cargo, &[&case], &launched, trace, &mut learned);
+        let registered = Artifacts::register(&artifacts, &cargo, &[&case], &launched, trace, &mut learned);
+        assert!(registered.is_ok(), "{name}: register failed: {registered:?}");
         let attributed = refusal.as_deref().is_some_and(|text| text.contains("did not attribute"));
         if refusal.is_some() != refused || (refused && !attributed) || built != expected {
             failures.push(format!("{name}: refusal {refusal:?}, built {built:?}"));

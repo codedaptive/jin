@@ -9,7 +9,7 @@ pub(super) fn list_doctests(
     packages: &[(String, String)],
     meta: &Value,
     runner: &super::Cargo,
-) -> Result<(Option<BTreeMap<String, Vec<String>>>, bool), String> {
+) -> Result<(Option<BTreeMap<String, Vec<String>>>, bool), cjin_runner::RunFault> {
     let Some((lib_to_root, selected)) = libraries(packages, meta) else { return Ok((None, true)) };
     if lib_to_root.is_empty() {
         return Ok((Some(BTreeMap::new()), true));
@@ -33,12 +33,12 @@ pub(super) fn list_doctests(
     command.cwd = Some(top.into());
     let mut ended = cjin_runner::run_bounded_merged(&command).map_err(cjin_runner::tool_fault)?;
     runner.bound_faults.keep(&super::fault_key::fault_key(workspace), &mut ended);
-    if ended.bounded && ended.status.is_none() {
+    if ended.stop.is_some() || (ended.status.is_none() && ended.bounded) {
         return ended.output(&cjin_runner::command_line(&command), "listing-timeout").map(|_| (None, false));
     }
     if !ended.status.is_some_and(|status| status.success()) {
         if let Some(fault) = super::workspace_fault::workspace_fault(top, locked, &ended.stdout) {
-            return Err(fault);
+            return Err(cjin_runner::RunFault::Failed(fault));
         }
         return Ok((None, false));
     }

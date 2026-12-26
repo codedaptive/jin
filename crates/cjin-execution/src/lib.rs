@@ -3,6 +3,7 @@ mod check;
 mod changes;
 mod command;
 mod counts;
+mod ended_kind;
 mod execute;
 mod file_identity;
 mod into_error;
@@ -14,12 +15,14 @@ mod read_stat;
 mod read_written;
 mod record_with;
 mod record_written;
+mod refuse_launch;
 mod refused;
 mod rewrites;
 mod same_bytes;
 mod settle_wait;
 mod stat;
 mod stop;
+mod stop_message;
 mod verdict;
 mod widest_cover;
 mod written;
@@ -42,6 +45,7 @@ pub(crate) use same_bytes::same_bytes;
 pub use read_written::read_written;
 pub use record_written::record_written;
 pub use stop::Stop;
+pub use stop_message::stop_message;
 pub use written::Written;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -49,6 +53,7 @@ use std::path::Path;
 pub struct TraceInputs<'a> {
     pub code: Option<i32>,
     pub stop: Option<Stop>,
+    pub ended: Option<cjin_runner::StopKind>,
     pub named: &'a std::collections::BTreeMap<String, BTreeSet<std::path::PathBuf>>,
     pub processes: &'a std::collections::BTreeMap<u32, cjin_tracer::Process>,
     pub created: &'a BTreeSet<std::path::PathBuf>,

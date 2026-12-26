@@ -17,7 +17,8 @@ fn unfinished_reasons() {
         (Reason::Limit, None, "test a ... FAILED\nhelper says\nok\ntest b ... ok", None, [None, None]),
         (Reason::Limit, None, "test a ... FAILED\nok\ntest b ... FAILED", None, [None, Some(Reason::Reported)]),
         (Reason::Unclear, None, "test b ... ", Some(Stop::Quiet), [None, Some(Reason::Limit)]),
-        (Reason::Signal("SIGSEGV".into()), None, "test a ... ok", Some(Stop::Bound), [Some(Reason::Reported), None]),
+        (Reason::Unclear, None, "test a ... ok", Some(Stop::Cut(cjin_runner::StopKind::Ended)), [Some(Reason::Reported), None]),
+        (Reason::Signal("SIGSEGV".into()), None, "test a ... ok", Some(Stop::Cut(cjin_runner::StopKind::Bound)), [Some(Reason::Reported), None]),
     ] {
         let run = TestRun {
             reason: Some(reason), output: output.into(), outcome: "error".into(), duration_ms: 30000,
@@ -25,7 +26,7 @@ fn unfinished_reasons() {
             untracked: Vec::new(),
         };
         let kept = match (stop, unfinished(&run, code, stop, &[&cases[0], &cases[1]], &["a", "b"])) {
-            (Some(Stop::Bound), RunError::Bounded { kept, .. }) => kept,
+            (Some(Stop::Cut(kind)), RunError::Bounded { stop, kept, .. }) if kind == stop => kept,
             (None | Some(Stop::Quiet), RunError::Partial(kept)) => kept,
             (None, RunError::Unknown { reason: Reason::Unclear, .. }) => vec![None, None],
             other => panic!("{output}: unexpected result {other:?}"),

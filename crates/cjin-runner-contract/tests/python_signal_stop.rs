@@ -39,8 +39,9 @@ def test_two():
         });
         let result = Pytest::new(ctx).run_file(&[&one, &two]);
         assert!(stopper.join().unwrap().elapsed() < Duration::from_secs(10));
-        let Err(RunError::Bounded { message, kept, .. }) = result else { panic!("{result:?}") };
-        assert!(cjin_runner::ended_by_stop(&message), "{message}");
+        let Err(RunError::Bounded { stop: cjin_runner::StopKind::Ended, kept, .. }) = result else {
+            panic!("{result:?}")
+        };
         assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("pass"), "{kept:?}");
         assert!(kept[1].is_none(), "{kept:?}");
     });

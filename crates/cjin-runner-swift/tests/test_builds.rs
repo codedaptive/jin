@@ -525,7 +525,7 @@ fn a_git_fault_in_the_cache_choice_is_the_git_tool_fault() {
     file(&slot, "product");
     first.place("pkg", &record());
     let second = TestBuilds::new(&dir.0, &dir.0, Some("b".repeat(40)));
-    let fault = second.hold("pkg").unwrap_err();
+    let cjin_runner::RunFault::Failed(fault) = second.hold("pkg").unwrap_err() else { panic!("expected a git failure") };
     assert!(fault.starts_with("4:git cat-file -e"), "{fault}");
     assert!(fault.contains("tool fault: git; slower path: the same command once git answers"), "{fault}");
 }

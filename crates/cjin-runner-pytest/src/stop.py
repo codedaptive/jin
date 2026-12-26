@@ -3,7 +3,7 @@ import signal
 import threading
 import time
 
-stopping = None
+stopping = False
 finishing = False
 started_at = {}
 clock = time.monotonic
@@ -18,14 +18,14 @@ def watch_limits(spec):
         return
     end = None if bound is None else clock() + (bound - wall())
 
-    def write_stop():
+    def write_stop(ended_by):
         with open(destination + ".stop", "w") as stream:
-            stream.write(stopping)
+            stream.write(ended_by)
 
     def terminate(signum, frame):
         global stopping
-        stopping = "signal"
-        write_stop()
+        stopping = True
+        write_stop("early")
         if not finishing:
             raise KeyboardInterrupt
 
@@ -35,19 +35,21 @@ def watch_limits(spec):
         global stopping
         while not finishing:
             nap(0.05)
-            if stopping is not None:
+            if stopping:
                 return
             now, node = clock(), active
             if end is not None and now >= end:
-                stopping = "bound"
+                stopping = True
+                ended_by = "early"
             elif limit is not None and node is not None and now - started_at.get(node, now) >= limit:
-                stopping = "slow"
+                stopping = True
+                ended_by = "limit"
                 with open(destination + ".failed", "a") as stream:
                     why = f"it ran past the {limit:.0f} s limit on one test and was stopped: the test is slow. Make it faster, or split it."
                     stream.write(json.dumps([node, "error", why, round(limit * 1000)]) + "\n")
             else:
                 continue
-            write_stop()
+            write_stop(ended_by)
             if not finishing:
                 os.kill(os.getpid(), signal.SIGINT)
             return

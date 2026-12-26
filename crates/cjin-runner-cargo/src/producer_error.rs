@@ -1,9 +1,20 @@
 use std::fmt;
+use cjin_runner::RunFault;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ProducerError {
     DepInfoGone(String),
     Other(String),
+    Stopped(RunFault),
+}
+
+impl From<RunFault> for ProducerError {
+    fn from(error: RunFault) -> Self {
+        match error {
+            RunFault::Failed(message) => Self::Other(message),
+            stop => Self::Stopped(stop),
+        }
+    }
 }
 
 impl From<String> for ProducerError {
@@ -15,6 +26,7 @@ impl From<String> for ProducerError {
 impl fmt::Display for ProducerError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Stopped(stop) => f.write_str(stop.message()),
             Self::DepInfoGone(reason) | Self::Other(reason) => f.write_str(reason),
         }
     }

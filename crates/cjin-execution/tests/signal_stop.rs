@@ -1,37 +1,63 @@
 // codechi:test zit
+#[path = "session/told_during.rs"]
+mod told_during;
+
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
-use cjin_execution::{begin, execute, Command, Execution};
-use cjin_runner::RunError;
+use cjin_execution::{begin, execute, Command, Execution, Stop};
+use cjin_runner::{RunError, StopKind};
 use cjin_tracer::Traced;
 use std::path::Path;
+use std::time::{Duration, Instant};
+use told_during::ToldDuring;
 use tracer_fake::Fake;
 
 #[test]
 fn stopped_trace_is_returned_only_for_multiple_cases() {
     let top = Path::new(".");
-    let counts = [1, 2];
-    let tracer = Fake::new(counts.map(|_| Traced { code: None, told: true, ..Default::default() }));
+    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(20));
+    let rows = [
+        (1, false, false, true, StopKind::Bound),
+        (2, false, false, true, StopKind::Bound),
+        (1, true, true, false, StopKind::Refused),
+        (2, true, true, false, StopKind::Refused),
+        (2, true, false, false, StopKind::Ended),
+    ];
+    let tracer = ToldDuring { reports: Fake::new(rows.map(|(_, told, refused, over_limit, _)| Traced {
+        code: None, told, refused, over_limit, ..Default::default()
+    })), until: None };
     let ctx = Execution {
         config: &Default::default(), tracer: &tracer, evaluator: &Evaluator::new(top).set_up().unwrap(),
         state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    for cases in counts {
-        let command = Command { program: "python".into(), cases, args: vec![], cwd: top.into(),
-            env: vec![], rows: vec![], graph: None, quiet: None, grace: std::time::Duration::ZERO,
-            untracked: vec![], rewrites: None };
-        match execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
+    let command = |cases| Command { program: "python".into(), cases, args: vec![], cwd: top.into(),
+        env: vec![], rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+        untracked: vec![], rewrites: None };
+    for (cases, _, _, _, expected) in rows {
+        let mut cut = None;
+        match execute(&ctx, &case, begin(&ctx), command(cases), |trace| {
+            cut = trace.stop;
+            Ok(())
+        }, &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) => {
                 assert_eq!(cases, 1);
-                let RunError::Bounded { message, .. } = refused.error else { panic!("expected bounded stop") };
-                assert!(cjin_runner::ended_by_stop(&message), "{message}");
+                let RunError::Bounded { stop, .. } = refused.error else { panic!("expected bounded stop") };
+                assert_eq!(stop, expected);
             }
             Ok(run) => {
                 assert_eq!(cases, 2);
                 assert_eq!(run.outcome, "error");
-                assert!(cjin_runner::ended_by_stop(&run.why), "{}", run.why);
+                assert_eq!(cut, Some(Stop::Cut(expected)));
             }
         }
     }
+    for cases in [1, 2] {
+        let refused = execute(&ctx, &case, begin(&ctx), command(cases), |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
+            .map_err(|refused| refused.error);
+        assert_eq!(refused, Err(RunError::Bounded {
+            message: cjin_runner::refused_by_stop("p:test"), stop: StopKind::Refused, kept: vec![None; cases], fault: None,
+        }));
+    }
+    assert_eq!(tracer.reports.calls.lock().unwrap().len(), rows.len(), "a program was launched after the stop");
 }

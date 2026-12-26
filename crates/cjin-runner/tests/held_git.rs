@@ -57,7 +57,7 @@ fn git_calls_report_held_output() {
     )));
 
     let err = cjin_runner::git_call(&repo, &["rev-parse", "HEAD"], Some(vec![b'x'; 1 << 20])).unwrap_err();
-    assert_eq!(err, "4:git rev-parse HEAD: ended without reading all the input it was given; tool fault: git; slower path: the same command once git answers");
+    assert_eq!(err, cjin_runner::RunFault::Failed("4:git rev-parse HEAD: ended without reading all the input it was given; tool fault: git; slower path: the same command once git answers".into()));
     let c: u32 = fs::read_to_string(&pidfile).unwrap().lines().nth(2).unwrap().parse().unwrap();
     assert_eq!(cjin_runner::take_held_open_line(), Some(format!(
         "git exited with its output held open by a process it left (sleep, pid {c}); what came later was not read"

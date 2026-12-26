@@ -1,10 +1,11 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{run_reason, Reason, RunError, TestRun};
+use cjin_runner::{run_reason, Reason, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 
-pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<&str>)
-    -> Result<Vec<TestRun>, RunError> {
+pub(crate) fn split(
+    cases: &[&TestCase], mut reports: Reports, code: Option<i32>, run: TestRun, stop: Option<StopKind>, ended_early: bool,
+) -> Result<Vec<TestRun>, RunError> {
     let invalid = || RunError::unknown(&cases[0].id);
     let asked: Vec<&str> = cases.iter().filter_map(|case| match &case.kind {
         TestKind::Pytest { node } => Some(node.as_str()),
@@ -23,10 +24,10 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
     if cases.len() == 1 {
         return single(cases[0], reports.remove(asked[0]), code, run).map(|test| vec![test]);
     }
-    if let Some(stop) = stop {
-        return Err(stopped(cases, &asked, reports, &run, stop));
-    }
     if reports.len() != cases.len() || !fits(&reports, code) {
+        if stop.is_some() || ended_early {
+            return Err(stopped(cases, &asked, reports, &run, stop));
+        }
         return Err(reported(cases, &reports, &run).unwrap_or_else(invalid));
     }
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
@@ -39,7 +40,7 @@ pub(crate) fn split(cases: &[&TestCase], mut reports: Reports, code: Option<i32>
     }).collect())
 }
 
-fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &TestRun, stop: &str) -> RunError {
+fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &TestRun, stop: Option<StopKind>) -> RunError {
     let input_gap = run.gap(reports.values_mut().map(|r| &mut r.3));
     let kept: Vec<Option<TestRun>> = asked.iter().map(|node| {
         let (outcome, output, duration, _) = reports.remove(*node)?;
@@ -48,12 +49,10 @@ fn stopped(cases: &[&TestCase], asked: &[&str], mut reports: Reports, run: &Test
         cjin_runner::past_limit(&mut test, duration);
         Some(test)
     }).collect();
-    if stop == "signal" {
-        return RunError::Bounded { message: cjin_runner::told_to_stop(&cases[0].id), kept, fault: None };
-    }
-    if stop == "bound" {
+    if let Some(stop) = stop {
         let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
-        return RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, ran), kept, fault: None };
+        let message = cjin_execution::stop_message(&cases[0].id, ran, stop);
+        return RunError::Bounded { stop, message, kept, fault: None };
     }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);

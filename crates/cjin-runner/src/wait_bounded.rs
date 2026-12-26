@@ -16,3 +16,7 @@ pub(crate) fn wait_bounded(
         Ok(end) => Ok((end, false, None)),
     }
 }
+
+#[cfg(test)]
+#[path = "wait_bounded_tests.rs"]
+mod tests;

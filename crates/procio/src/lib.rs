@@ -153,6 +153,7 @@ mod run_clean;
 mod run_clean_measured;
 #[cfg(any(unix, windows))]
 mod run_clean_watched;
+mod run_fault;
 #[cfg(any(unix, windows))]
 mod run_logged;
 #[cfg(any(unix, windows))]
@@ -192,6 +193,7 @@ mod stop_clock;
 mod stop_due;
 mod stop_due_at;
 mod stop_grace;
+mod stop_kind;
 mod stop_requested;
 mod stop_requested_at;
 mod stop_requested_at_from;
@@ -275,8 +277,7 @@ pub use stale::stale;
 pub use sweep_temp::sweep_temp;
 pub use take_removals::take_removals;
 pub use request_stop::request_stop;
-pub use run::run;
-pub use run_report::RunReport;
+pub use self::{run::run, run_fault::RunFault, run_report::RunReport, run_spec::RunSpec};
 #[cfg(any(unix, windows))]
 pub use run_clean::run_clean;
 #[cfg(any(unix, windows))]
@@ -285,7 +286,6 @@ pub use run_clean_measured::run_clean_measured;
 pub use run_logged::run_logged;
 #[cfg(any(unix, windows))]
 pub use run_logged_measured::run_logged_measured;
-pub use run_spec::RunSpec;
 #[cfg(any(unix, windows))]
 pub use run_traced::run_traced;
 #[cfg(any(unix, windows))]
@@ -294,11 +294,10 @@ pub use note_run_end::note_run_end;
 pub use runs_ended::runs_ended;
 pub use seal_fds::seal_fds;
 pub use seal_fds_with::seal_fds_with;
-pub use stop_due::stop_due;
-pub use stop_grace::STOP_GRACE;
-pub use stop_requested::stop_requested;
-pub use stop_requested_at::stop_requested_at;
-pub use told_stop::ToldStop;
+pub use self::{
+    stop_due::stop_due, stop_grace::STOP_GRACE, stop_kind::StopKind,
+    stop_requested::stop_requested, stop_requested_at::stop_requested_at, told_stop::ToldStop,
+};
 pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;
 pub use unseen::Unseen;
@@ -380,6 +379,7 @@ mod read_refusal_tests;
 mod resolve_program_tests;
 #[cfg(all(test, unix))]
 mod root_state_of_tests;
+#[cfg(test)] mod run_fault_tests;
 #[cfg(test)]
 mod run_spec_new_tests;
 #[cfg(all(test, unix))]

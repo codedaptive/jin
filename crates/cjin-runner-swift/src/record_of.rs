@@ -1,7 +1,7 @@
 use crate::{Built, Package, Record, Swift};
 
 impl Swift<'_> {
-    pub(crate) fn record_of(&self, swift: &str, package: &Package) -> Result<(Record, crate::Untracked), String> {
+    pub(crate) fn record_of(&self, swift: &str, package: &Package) -> Result<(Record, crate::Untracked), cjin_runner::RunFault> {
         let mut untracked = crate::Untracked::new();
         let pins = self.ctx.evaluator.top().join(&package.root).join("Package.resolved");
         let mut record = Record {

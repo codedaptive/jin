@@ -1,7 +1,7 @@
 use crate::{Package, Swift};
 
 impl Swift<'_> {
-    pub(crate) fn drop_stale_listing(&self, swift: &str, package: Package) -> Result<Package, String> {
+    pub(crate) fn drop_stale_listing(&self, swift: &str, package: Package) -> Result<Package, cjin_runner::RunFault> {
         let rows: Vec<_> = self.covers.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .filter(|((root, _), _)| root == &package.root)
             .flat_map(|(_, (members, _))| members.iter().cloned()).collect();

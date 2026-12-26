@@ -15,7 +15,13 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         untracked: Vec::new(),
     };
     let partial = || Err(RunError::Partial(vec![Some(run("fail")), None]));
+    let met = MetFault::new("swift", "swift test", "wait failed", "tool-failed", std::time::Instant::now());
+    let faulted = |count| Err(RunError::Bounded {
+        message: "time".into(), stop: StopKind::Bound, kept: vec![None; count], fault: Some(met.clone()),
+    });
     for (label, count, script, expected) in [
+        ("bound fault on both cases", 2, vec![faulted(2)], "run a,b; stop; save a:Bound+fault,b:Bound+fault"),
+        ("bound fault on retry", 2, vec![partial(), faulted(1)], "run a,b; save a:fail; run b; stop; save b:Bound+fault"),
         ("attempt refused", 2, vec![], "run a,b; final a:none,b:none"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
@@ -26,8 +32,11 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         ("relearn keeps only failure", 2, vec![partial(), Ok(vec![run("fail")])],
             "run a,b; save a:fail; run b; save b:fail"),
         ("bound", 2, vec![Err(RunError::Bounded {
-            message: "time".into(), kept: vec![Some(run("pass")), None], fault: None,
-        })], "run a,b; stop; save a:pass,b:bounded"),
+            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), None], fault: None,
+        })], "run a,b; stop; save a:pass,b:Bound"),
+        ("refused retry", 2, vec![partial(), Err(RunError::Bounded {
+            message: "time".into(), stop: StopKind::Refused, kept: vec![None], fault: None,
+        })], "run a,b; save a:fail; run b; stop; save b:Refused"),
         ("no clear result, retried alone, then pass", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("pass")]), Ok(vec![run("pass")])],
             "run a,b; run a; save a:pass; run b; save b:pass"),
         ("no clear result, retried alone, then error", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("error")]), Ok(vec![run("fail")])],
@@ -41,7 +50,13 @@ fn run_unit_saves_each_run_before_the_next_launch() {
                 let outcome = match result {
                     Some(Ok(run)) => run.outcome,
                     Some(Err(RunError::Fatal(_))) => "fatal".into(),
-                    Some(Err(RunError::Bounded { kept, .. })) if kept.is_empty() => "bounded".into(),
+                    Some(Err(RunError::Bounded { stop, kept, fault, .. })) if kept.is_empty() => match fault {
+                        Some(fault) => {
+                            assert_eq!(fault, met, "{label}");
+                            format!("{stop:?}+fault")
+                        }
+                        None => format!("{stop:?}"),
+                    },
                     Some(Err(_)) => panic!("{label}: unexpected error"),
                     None => "none".into(),
                 };

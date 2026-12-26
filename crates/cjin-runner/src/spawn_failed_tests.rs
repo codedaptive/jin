@@ -29,7 +29,8 @@ fn a_spawn_error_is_a_cut_with_its_fault_only_once_the_bound_has_passed() {
         assert_eq!((ended.status, ended.stop, ended.held), (None, None, false), "{kind:?}");
         assert_eq!(
             ended.output("x", "build-timeout"),
-            Err("x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into()),
+            Err(crate::RunFault::Stopped(crate::StopKind::Bound,
+                "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into())),
             "{kind:?}",
         );
     }

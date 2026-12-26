@@ -1,4 +1,4 @@
-use crate::{Reason, TestRun};
+use crate::{Reason, StopKind, TestRun};
 use cjin_rows::Row;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -18,10 +18,11 @@ pub enum RunError {
         reads: Vec<Row>,
     },
     Partial(Vec<Option<TestRun>>),
-    Bounded { message: String, kept: Vec<Option<TestRun>>, fault: Option<crate::MetFault> },
+    Bounded { message: String, stop: StopKind, kept: Vec<Option<TestRun>>, fault: Option<crate::MetFault> },
 }
 
 mod file_not_found;
+mod from_run_fault;
 mod from_string;
 mod gone;
 mod no_result;

@@ -1,6 +1,7 @@
 use std::collections::VecDeque;
 use std::io;
 use std::process::ExitStatus;
+use std::time::Instant;
 
 #[derive(Default)]
 pub struct ScriptedWait {
@@ -8,6 +9,7 @@ pub struct ScriptedWait {
     pub stops: usize,
     pub looks: usize,
     pub terms: usize,
+    pub stop_at: Option<Instant>,
 }
 
 impl crate::wait_stoppable::Waitable for ScriptedWait {

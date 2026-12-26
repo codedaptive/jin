@@ -3,7 +3,7 @@ use crate::Record;
 use std::path::Path;
 
 impl TestBuilds {
-    pub(super) fn fill(&self, root: &str, path: &Path) -> Result<Option<Record>, String> {
+    pub(super) fn fill(&self, root: &str, path: &Path) -> Result<Option<Record>, cjin_runner::RunFault> {
         let Some((cache, record)) = self.cached_build(root)? else { return Ok(None) };
         if !cjin_runner::fill_marked(path, &[], || {
             cjin_runner::clone_folder(&cache, path, &[".cjin-origin"]).is_ok()

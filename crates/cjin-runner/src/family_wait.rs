@@ -10,6 +10,7 @@ impl Family {
             &mut watched,
             until,
             || (crate::stop_requested(), crate::stop_due()),
+            crate::stop_requested_at,
             |after_stop| {
                 if after_stop {
                     crate::note_run_end();

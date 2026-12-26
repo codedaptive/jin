@@ -20,8 +20,9 @@ fn a_bound_stop_keeps_finished_cases_and_only_a_wait_error_carries_a_fault() {
         }), Some(&met)),
         ("ordinary bound", Waited::Limit, true, None, None),
     ] {
-        let result = interrupted(waited, by_bound, "case-a", Duration::from_secs(2), || input_error, || kept.clone());
-        let Some(RunError::Bounded { message, kept: actual, fault }) = result else { panic!("{name}: {result:?}") };
+        let result = interrupted(waited, by_bound, "case-a", Duration::from_secs(2), Instant::now(), || input_error, || kept.clone());
+        let Some(RunError::Bounded { message, stop, kept: actual, fault }) = result else { panic!("{name}: {result:?}") };
+        assert_eq!(stop, cjin_runner::StopKind::Bound, "{name}");
         assert_eq!(actual, kept, "{name}");
         assert_eq!(fault.as_ref(), expected, "{name}");
         assert!(message.contains("case-a") && message.contains("--within") && !message.contains("wait failed"), "{name}");

@@ -1,8 +1,8 @@
-use cjin_runner::{stopped_at_bound, told_to_stop, RunError, TestRun, Waited};
-use std::time::Duration;
+use cjin_runner::{RunError, TestRun, Waited};
+use std::time::{Duration, Instant};
 
 pub(crate) fn interrupted(
-    waited: Waited, by_bound: bool, id: &str, limit: Duration,
+    waited: Waited, by_bound: bool, id: &str, limit: Duration, limited_at: Instant,
     input_error: impl FnOnce() -> Option<RunError>, finished: impl FnOnce() -> Vec<Option<TestRun>>,
 ) -> Option<RunError> {
     if !matches!(waited, Waited::Bound(_)) {
@@ -10,14 +10,7 @@ pub(crate) fn interrupted(
             return Some(error);
         }
     }
-    let (message, fault) = match waited {
-        Waited::Quiet => return Some(RunError::Partial(finished())),
-        Waited::Told => (told_to_stop(id), None),
-        Waited::Bound(fault) => (stopped_at_bound(id, limit), Some(fault)),
-        Waited::Limit if by_bound => (stopped_at_bound(id, limit), None),
-        Waited::Limit | Waited::Exited(_) => return None,
-    };
-    Some(RunError::Bounded { message, kept: finished(), fault })
+    crate::cut::cut(id, waited, by_bound, limit, limited_at, finished)
 }
 
 #[cfg(test)]

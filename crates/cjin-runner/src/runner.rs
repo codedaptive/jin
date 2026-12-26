@@ -31,7 +31,7 @@ pub trait Runner {
     fn kept_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
         self.stored_file_of(case)
     }
-    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+    fn file_of(&self, case: &TestCase) -> Result<String, crate::RunFault> {
         Ok(case.file())
     }
     fn is_test_module(&self, file: &str) -> bool {

@@ -33,8 +33,11 @@ pub use built::Built;
 pub use test_builds::TestBuilds;
 mod learn;
 mod console;
+mod cut;
+mod describe_fault;
 mod filter_args;
 mod holders;
+mod listing_pending;
 mod manifest;
 mod manifest_state;
 mod names;
@@ -68,7 +71,7 @@ pub use results::{filter, testing, xctest, End, Ended};
 use cjin_cases::{path_within, RunnerConfig, TestCase};
 use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, TestRun};
 use cjin_ting::{Ting, TingError};
 use once::once;
 use std::collections::{BTreeMap, BTreeSet};
@@ -92,11 +95,11 @@ pub struct Swift<'a> {
     listings: Mutex<BTreeMap<String, String>>,
     covers: Mutex<BTreeMap<(String, String), (Vec<Row>, BTreeSet<String>)>>,
     placed: Mutex<placed::Placed>,
-    built: Mutex<BTreeMap<String, Result<Build, String>>>,
-    versions: Mutex<BTreeMap<(String, String), Result<String, String>>>,
+    built: Mutex<BTreeMap<String, Result<Build, RunFault>>>,
+    versions: Mutex<BTreeMap<(String, String), Result<String, RunFault>>>,
     builds: TestBuilds,
     bound_faults: cjin_runner::BoundFaults,
-    base_fault: Option<String>,
+    base_fault: Option<RunFault>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
     unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
@@ -147,15 +150,11 @@ impl<'a> Swift<'a> {
         self.driver.get_or_init(|| "swift".into()).clone()
     }
 
-    fn package(&self, runner: &RunnerConfig, path: &str) -> Result<Package, String> {
+    fn package(&self, runner: &RunnerConfig, path: &str) -> Result<Package, RunFault> {
         let root = self.package_key(runner, path)?;
         self.package_at(&self.swift(Some(runner)), &root, &root)
     }
 
-    /// The `list` rows of the folders SwiftPM takes `target`'s sources and resources from, and of every folder below
-    /// them its manifest does not exclude: its own folder, or, when its manifest lists its sources, only the folders
-    /// among those and its resources. A source or resource added or removed there changes them; a file added where
-    /// SwiftPM takes none (beside the sources a manifest lists, or where it excludes) does not.
     fn listed(&self, target: &Target) -> Vec<Row> {
         let top = self.ctx.evaluator.top();
         let roots: Vec<&String> = match &target.listed {
@@ -165,7 +164,7 @@ impl<'a> Swift<'a> {
         roots.into_iter().flat_map(|root| self.ctx.evaluator.list_rows(root)).filter(|row| !target.excludes(&row.name)).collect()
     }
 
-    fn package_at(&self, swift: &str, root: &str, key: &str) -> Result<Package, String> {
+    fn package_at(&self, swift: &str, root: &str, key: &str) -> Result<Package, RunFault> {
         if let Some(found) = self.packages.lock().unwrap_or_else(|e| e.into_inner()).get(root) {
             return Ok(found.clone());
         }
@@ -176,11 +175,11 @@ impl<'a> Swift<'a> {
             let text = std::fs::read_to_string(&kept).map_err(|_| format!("no description of {} is kept from a proof", shown(root)))?;
             let saved: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
             if saved["manifest"].as_str().is_none_or(|kept| !same_manifest::same_manifest(kept, &manifest_hash)) {
-                return Err(format!("{}'s Package.swift changed since its description was kept", shown(root)));
+                return Err(format!("{}'s Package.swift changed since its description was kept", shown(root)).into());
             }
             (saved["describe"].as_str().unwrap_or_default().to_string(), saved["dump"].as_str().unwrap_or_default().to_string())
         } else {
-            let scratch = self.scratch(root)?.to_string_lossy().into_owned();
+            let scratch = self.scratch(root).map_err(|fault| describe_fault::describe_fault(fault, swift, root))?.to_string_lossy().into_owned();
             let cache = self.package_cache();
             let cwd = top.join(root);
             let learn = |args: &[&str]| learn::learn(swift, args, &cwd, &self.bound_faults, key);
@@ -202,7 +201,7 @@ impl<'a> Swift<'a> {
         Ok(package)
     }
 
-    pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<(Vec<Row>, BTreeSet<String>), String> {
+    pub(crate) fn covered(&self, swift: &str, package: &Package, target: &str) -> Result<(Vec<Row>, BTreeSet<String>), RunFault> {
         let top = self.ctx.evaluator.top();
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
         let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
@@ -223,7 +222,7 @@ impl<'a> Swift<'a> {
                     };
                     let local = match self.package_at(swift, &root, &package.root) {
                         Ok(local) => local,
-                        Err(e) if outside && !declared(&root) && !cjin_runner::at_bound(&e) => continue,
+                        Err(RunFault::Failed(_)) if outside && !declared(&root) => continue,
                         Err(e) => return Err(e),
                     };
                     let Some(targets) = local.product(&product).cloned() else { continue };
@@ -289,7 +288,7 @@ impl Runner for Swift<'_> {
         let targets: Vec<Target> = package.targets.iter()
             .filter(|t| t.test && (path_within(root, &t.folder) || path_within(&t.folder, root))).cloned().collect();
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
-        let pending = |message: String| ListingError::Pending { message, tracer_fault: false, tests: Vec::new(), fault: None };
+        let pending = listing_pending::listing_pending;
         if targets.is_empty() {
             return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
         }
@@ -297,7 +296,7 @@ impl Runner for Swift<'_> {
             return Err(pending(format!(
                 "{}: listing its tests needs a build, and a call that writes nothing builds nothing, so its tests are not yet known. Next: cjin prove.",
                 shown(&package.root)
-            )));
+            ).into()));
         }
         let (_, read) = self.build(runner, &package, "listing-timeout").map_err(|e| attach(e.into()))?;
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
@@ -310,8 +309,10 @@ impl Runner for Swift<'_> {
         }
         let scratch = self.scratch(&package.root).map_err(pending)?;
         let listed = once(&self.listings, package.root.clone(), || self.listed_now(&swift, &scratch, &package.root))
-            .map_err(|e| if e.starts_with("1:") || e.starts_with("4:") { ListingError::Fatal(e) } else { pending(e) })
-            .map_err(attach)?;
+            .map_err(|fault| attach(match fault {
+                RunFault::Failed(message) if message.starts_with("1:") || message.starts_with("4:") => ListingError::Fatal(message),
+                other => pending(other),
+            }))?;
         let mut unplaced = Vec::new();
         let mut ours: Vec<(&str, &Target)> = Vec::new();
         for id in listed.lines().map(str::trim).filter(|l| !l.is_empty()) {
@@ -328,7 +329,7 @@ impl Runner for Swift<'_> {
             }
         }
         if !unplaced.is_empty() {
-            return Err(pending(unplaced.join("\n")));
+            return Err(pending(unplaced.join("\n").into()));
         }
         let (tests, new_holders, failed) = place_listed::place_listed(
             self.available_ting(), &runner.name, root, &targets, &ours, &self.placed,
@@ -431,15 +432,12 @@ impl Swift<'_> {
     }
 }
 
-/// The targets of the package at `root` (a runner's root, `package_root`) as its manifest declares them, each with
-/// what decides its sources (its folder, what it excludes, the sources it lists): for `cjin new-test`, which says
-/// where SwiftPM builds a new file.
-pub fn places(top: &Path, root: &str, program: Option<&str>, scratch: &Path) -> Result<Vec<Place>, String> {
+pub fn places(top: &Path, root: &str, program: Option<&str>, scratch: &Path) -> Result<Vec<Place>, RunFault> {
     Ok(dumped(top, root, program, scratch, &mut BTreeMap::new())?.places)
 }
 
 fn dumped(top: &Path, root: &str, program: Option<&str>, scratch: &Path, read: &mut BTreeMap<String, manifest::Manifest>)
-    -> Result<manifest::Manifest, String> {
+    -> Result<manifest::Manifest, RunFault> {
     if let Some(found) = read.get(root) {
         return Ok(found.clone());
     }

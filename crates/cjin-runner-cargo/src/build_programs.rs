@@ -3,16 +3,16 @@ use std::path::Path;
 
 impl Cargo<'_> {
     pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str)
-        -> Result<(), String> {
+        -> Result<(), cjin_runner::RunFault> {
         let was_pending = self.unpend_cache(workspace);
         if self.store.read_only {
-            return Err(super::needs_build::needs_build(root));
+            return Err(cjin_runner::RunFault::Failed(super::needs_build::needs_build(root)));
         }
         self.ask_versions(root, reason).inspect_err(|_| {
             self.bound_faults.move_to(root, &[root.to_owned(), super::fault_key::fault_key(workspace)]);
         })?;
         let meta = self.hold_target(root, self.workspace_meta(root)?)?;
-        let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
         if self.reads.is_some() {
             self.fill_target(workspace, target)?;
         }

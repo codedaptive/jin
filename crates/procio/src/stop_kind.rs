@@ -2,4 +2,5 @@
 pub enum StopKind {
     Refused,
     Ended,
+    Bound,
 }

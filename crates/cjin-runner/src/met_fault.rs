@@ -17,3 +17,7 @@ impl MetFault {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "met_fault_tests.rs"]
+mod tests;

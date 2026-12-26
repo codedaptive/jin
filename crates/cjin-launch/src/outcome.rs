@@ -1,24 +1,24 @@
 use cjin_cases::TestCase;
 use cjin_report::Report;
-use cjin_runner::{Reason, RunError, TestRun};
+use cjin_runner::{Reason, RunError, RunFault, TestRun};
 use cjin_store::*;
 use crate::Latch;
 
 pub(crate) struct Left {
     pub read_left_out: Vec<(TestCase, String)>,
-    pub told: fn() -> bool,
     pub faults: Faults,
     pub tracer_fault: bool,
     pub launched: usize,
     pub stopped: usize,
-    pub result: Result<(), String>,
+    pub stop: std::sync::Arc<crate::stop_met::StopMet>,
+    pub result: Result<(), RunFault>,
 }
 
 impl Default for Left {
     fn default() -> Self {
         Left {
-            read_left_out: Vec::new(), told: cjin_runner::stop_requested, faults: Faults::new(), tracer_fault: false,
-            launched: 0, stopped: 0, result: Ok(()),
+            read_left_out: Vec::new(), faults: Faults::new(), tracer_fault: false,
+            launched: 0, stopped: 0, stop: Default::default(), result: Ok(()),
         }
     }
 }
@@ -62,17 +62,15 @@ impl Left {
             Err(RunError::Partial(kept)) => Ok(Some(kept.into_iter().next().flatten()
                 .filter(|run| run.outcome == "fail")
                 .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, report)))),
-            Err(RunError::Bounded { message, .. }) => {
-                self.ended(case, why, message, report);
-                Ok(None)
-            }
-            Err(RunError::Fatal(message)) if (self.told)() && cjin_runner::ended_by_stop(&message) => {
-                self.ended(case, why, message, report);
+            Err(RunError::Bounded { message, stop, .. }) => {
+                pending(report, why.to_vec());
+                self.stopped += 1;
+                self.stop.record(stop, Some(&message));
                 Ok(None)
             }
             Err(RunError::Fatal(error)) => {
                 pending(report, why.to_vec());
-                self.result = Err(error);
+                self.result = Err(RunFault::Failed(error));
                 Err(())
             }
             Err(RunError::Pending { message, fault, tracer_fault, retry_on_change, .. }) => {
@@ -97,12 +95,6 @@ impl Left {
                 Ok(None)
             }
         }
-    }
-
-    fn ended(&mut self, case: &TestCase, why: &[String], message: String, report: &mut Report) {
-        report.pending.push((case.clone(), why.to_vec()));
-        Self::finding(report, message);
-        self.stopped += 1;
     }
 
     fn finding(report: &mut Report, message: String) {

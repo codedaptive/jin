@@ -4,7 +4,7 @@ use std::process::Stdio;
 pub fn run_judged(cmd: &procio::Cmd, judge: crate::Judge) -> Result<crate::Ended, String> {
     let program = cmd.program.to_string_lossy();
     let (limit, bounded) = crate::build_limit();
-    if let Some(ended) = Ended::too_late(limit, bounded, crate::stop_requested()) {
+    if let Some(ended) = Ended::too_late(limit, bounded, crate::launch_refused()) {
         return Ok(ended);
     }
     let spawned = held_spawn(procio::command_for(cmd, None, &[], false)

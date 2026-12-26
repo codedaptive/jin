@@ -20,11 +20,10 @@ fn a_build_after_the_bound_has_passed_launches_nothing() {
         cjin_runner::bound_invocation(Instant::now());
         let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracer.calls.lock().unwrap().is_empty());
-        match error {
-            ListingError::Pending { message, .. } => assert!(message.contains(
-                "the Cargo build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none."
-            ), "{message}"),
-            other => panic!("{other:?}"),
-        }
+        let ListingError::Pending { message, stop, .. } = error else { panic!("{error:?}") };
+        assert_eq!(stop, Some(cjin_runner::StopKind::Bound), "{message}");
+        assert!(message.contains(
+            "the Cargo build was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none."
+        ), "{message}");
     });
 }

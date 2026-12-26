@@ -36,25 +36,33 @@ pub(crate) fn wait_on(
     child: &mut impl Waitable,
     until: Option<Instant>,
     signals: impl Fn() -> (bool, bool),
+    stop_at: impl Fn() -> Option<Instant>,
     ended: impl FnOnce(bool),
 ) -> Result<WaitEnd, String> {
     let mut told = procio::ToldStop::default();
     let mut next_look = Instant::now();
+    let passed = || until.filter(|end| Instant::now() >= *end);
+    let stop_before = |end: Instant| stop_at().is_some_and(|at| at < end);
+    let end_at = |end: Instant| {
+        if stop_before(end) { (Ok(WaitEnd::Stopped), true) } else { (Ok(WaitEnd::Deadline), false) }
+    };
     let (end, after_stop) = loop {
         let (requested, due) = signals();
-        if let Some(end) = look_once(child, &told, &signals) {
-            break end;
+        let stop_known = || passed().map_or_else(|| told.sent() || signals().0, stop_before);
+        if let Some(seen) = look_once(child, stop_known) {
+            break seen;
         }
         if told.step(requested, due, || child.term()) {
+            let bound = passed();
             child.stop_tree();
-            break (Ok(WaitEnd::Stopped), requested);
+            break bound.map_or((Ok(WaitEnd::Stopped), requested), end_at);
         }
-        if until.is_some_and(|end| Instant::now() >= end) {
-            if let Some(end) = look_once(child, &told, &signals) {
-                break end;
+        if let Some(end) = passed() {
+            if let Some(seen) = look_once(child, || stop_before(end)) {
+                break seen;
             }
             child.stop_tree();
-            break (Ok(WaitEnd::Deadline), requested);
+            break end_at(end);
         }
         if Instant::now() >= next_look {
             child.look();
@@ -67,13 +75,13 @@ pub(crate) fn wait_on(
 }
 
 fn look_once(
-    child: &mut impl Waitable, told: &procio::ToldStop, signals: &impl Fn() -> (bool, bool),
+    child: &mut impl Waitable, stop_known: impl FnOnce() -> bool,
 ) -> Option<(Result<WaitEnd, String>, bool)> {
     let seen = child.try_wait();
     if matches!(seen, Ok(None)) {
         return None;
     }
-    let stop_known = told.sent() || signals().0;
+    let stop_known = stop_known();
     match seen {
         Ok(None) => None,
         Ok(Some(_)) if stop_known => Some((Ok(WaitEnd::Stopped), true)),

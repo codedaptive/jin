@@ -4,7 +4,7 @@ mod fixture;
 use cjin_execution::Execution;
 use cjin_runner::{ListingError, Runner};
 use cjin_runner_cargo::Cargo;
-use std::fs;
+use std::{fs, time::{Duration, Instant}};
 
 #[test]
 fn a_build_after_a_requested_stop_is_refused_before_it_launches() {
@@ -17,10 +17,12 @@ fn a_build_after_a_requested_stop_is_refused_before_it_launches() {
         let store = store_memory::Memory::default();
         let cargo = Cargo::new(Execution { tracer: &tracer, ..ctx }).with_build_reads(&store);
         cargo.workspace_meta("sample").unwrap();
+        cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(40));
         cjin_runner::request_stop();
         let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracer.calls.lock().unwrap().is_empty());
-        let (ListingError::Pending { message, .. } | ListingError::Fatal(message)) = error;
+        let ListingError::Pending { message, stop, .. } = error else { panic!("{error:?}") };
+        assert_eq!(stop, Some(cjin_runner::StopKind::Refused), "{message}");
         assert!(message.contains("the Cargo build was not started, because Jin was told to stop; it runs again on the next call."), "{message}");
     });
 }

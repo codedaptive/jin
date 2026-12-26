@@ -1,7 +1,8 @@
 use super::{home::Home, owner_home::owner_home, Cargo};
+use cjin_runner::RunFault;
 
 impl Cargo<'_> {
-    pub(super) fn home_of(&self, owner: &str) -> Result<Home, String> {
+    pub(super) fn home_of(&self, owner: &str) -> Result<Home, RunFault> {
         let roots = self.ctx.config.runners.iter().filter(|runner| runner.kind == "cargo")
             .flat_map(|runner| &runner.roots).map(|root| root.path.as_str());
         if roots.clone().any(|root| root == owner) {
@@ -12,6 +13,10 @@ impl Cargo<'_> {
         for root in roots {
             let meta = match self.workspace_meta(root) {
                 Ok(meta) => meta,
+                Err(stop @ RunFault::Stopped(..)) => {
+                    self.carry_meta_fault(root, owner);
+                    return Err(stop);
+                }
                 Err(error) => {
                     first_error.get_or_insert((error, root));
                     continue;

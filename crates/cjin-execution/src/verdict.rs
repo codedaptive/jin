@@ -1,20 +1,15 @@
 use super::Stop;
 use cjin_cases::{TestCase, TestKind};
 use cjin_outcome::{cargo_clear_failed, cargo_finished, cargo_outcome, pytest_outcome};
-use cjin_runner::{run_reason, stopped_at_bound, Reason};
+use cjin_runner::{run_reason, Reason};
 use cjin_tracer::Traced;
 use std::time::Duration;
-
-pub(super) fn bound_message(id: &str, limit: Duration, told: bool, refused: bool) -> String {
-    if refused { return cjin_runner::refused_by_stop(id); }
-    if told { cjin_runner::told_to_stop(id) } else { stopped_at_bound(id, limit) }
-}
 
 pub(crate) fn verdict(
     case: &TestCase, run: &Traced, stopped: bool, stop: Option<Stop>, limit: Duration, alone: bool,
 ) -> (String, String, Option<Reason>) {
-    if stop == Some(Stop::Bound) {
-        return ("error".into(), bound_message(&case.id, limit, run.told, run.refused), Some(Reason::Unclear));
+    if let Some(Stop::Cut(kind)) = stop {
+        return ("error".into(), super::stop_message(&case.id, limit, kind), Some(Reason::Unclear));
     }
     if stopped {
         if alone && reported_fail(&case.kind, &run.output) {

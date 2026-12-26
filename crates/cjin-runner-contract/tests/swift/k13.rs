@@ -35,13 +35,13 @@ fn package(top: &Path, listed: bool, list: &str, run: &str, check: impl FnOnce(&
 fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
     let id = "r:app/Tests/ATests/Main/T.swift::ATests.ATests/testT";
     #[derive(Debug)]
-    enum Expected { Unknown, Gone, Fatal, Bounded }
+    enum Expected { Unknown, Gone, Fatal }
     let bound = "echo 'swift test list was stopped at the bound --within gave this invocation' >&2\nexit 1\n";
     for (list, hook, expected) in [
         ("ATests.ATests/testT\n", None, Expected::Unknown),
         ("", None, Expected::Gone),
         ("", Some("exit 1\n"), Expected::Fatal),
-        ("", Some(bound), Expected::Bounded),
+        ("", Some(bound), Expected::Fatal),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
@@ -56,9 +56,6 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
                 }
                 (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
                 (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("1:"), "{message}"),
-                (Expected::Bounded, Err(RunError::Bounded { message, kept, fault: None })) => {
-                    assert!(cjin_runner::at_bound(&message) && !message.starts_with("4:") && kept.is_empty(), "{message}");
-                }
                 other => panic!("listing {list:?}: {other:?}"),
             }
         });

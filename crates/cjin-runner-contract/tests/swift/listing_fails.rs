@@ -1,6 +1,7 @@
 // codechi:test rit
 use super::fake::{config, driver, tree, Answer};
 use super::*;
+use cjin_runner::RunFault;
 
 #[test]
 fn failed_swift_learn_calls_stop_the_listing_and_leave_other_roots_running() {
@@ -37,7 +38,8 @@ fn failed_swift_learn_calls_stop_the_listing_and_leave_other_roots_running() {
         let runner = Swift::new(ctx, Some(&ting));
         let message = if places {
             match cjin_runner_swift::places(&top, "app", Some(&program), &state) {
-                Err(message) => Some(message),
+                Err(RunFault::Failed(message)) => Some(message),
+                Err(other) => { failures.push(format!("{name}: expected a failure, got {other:?}")); None }
                 Ok(_) => { failures.push(format!("{name}: expected an error")); None }
             }
         } else {
@@ -79,7 +81,8 @@ fn missing_swift_is_a_tool_fault_at_each_learn_site() {
         let runner = Swift::new(ctx, Some(&ting));
         let message = if places {
             match cjin_runner_swift::places(&top, "app", Some(&missing), &state) {
-                Err(message) => Some(message),
+                Err(RunFault::Failed(message)) => Some(message),
+                Err(other) => { failures.push(format!("{command}: expected a failure, got {other:?}")); None }
                 Ok(_) => { failures.push(format!("{command}: expected an error")); None }
             }
         } else {

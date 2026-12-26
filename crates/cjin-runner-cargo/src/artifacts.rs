@@ -50,7 +50,6 @@ impl Artifacts {
         self.files.get(&resolved(binary)).and_then(|(_, producer)| producer.links.clone())
     }
 
-    /// A validated test copy has the same producer as its original.
     pub(super) fn copy(&mut self, binary: &Path, copy: &Path) -> Result<(), String> {
         let Some((original, producer)) = self.files.get(&resolved(binary)) else {
             return Err(format!("no Cargo output for {}", binary.display()));
@@ -64,7 +63,7 @@ impl Artifacts {
     }
 
     pub(super) fn register(&self, runner: &Cargo, cases: &[&super::TestCase], launched: &Path, trace: TraceInputs<'_>,
-        learned: &mut BTreeSet<String>) {
+        learned: &mut BTreeSet<String>) -> Result<(), cjin_runner::RunFault> {
         let id = &cases[0].id;
         let unknown = |program: &str| {
             let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
@@ -138,6 +137,7 @@ impl Artifacts {
                         let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),
+                    Err(ProducerError::Stopped(stop)) => return Err(stop),
                     Err(ProducerError::DepInfoGone(_)) if producer.program.is_some() => {
                         trace.inputs_not_known.push(unknown(&path.to_string_lossy()));
                     }
@@ -145,5 +145,6 @@ impl Artifacts {
                 }
             }
         }
+        Ok(())
     }
 }

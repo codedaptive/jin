@@ -37,7 +37,7 @@ fn package_roots_row(row: u8) {
     match row {
         0 => assert_eq!(result, Ok(vec!["w/a".into(), "w/b".into()])),
         1 => {
-            let error = result.unwrap_err();
+            let Err(cjin_runner::RunFault::Failed(error)) = result else { panic!("{result:?}") };
             assert_eq!(ToolFault::from_text(&error).map(|f| f.reason), Some("no-package".into()), "{error}");
         }
         2 => {
@@ -51,7 +51,7 @@ fn package_roots_row(row: u8) {
             assert!(calls.split_whitespace().any(|arg| arg == "--locked"), "{calls}");
         }
         5 => {
-            let error = result.unwrap_err();
+            let Err(cjin_runner::RunFault::Failed(error)) = result else { panic!("{result:?}") };
             assert_eq!(ToolFault::from_text(&error).map(|f| f.reason), Some("no-package".into()), "{error}");
             let cause = error.lines().next().unwrap();
             assert!(cause.contains("\"gone\""), "{error}");
@@ -59,7 +59,7 @@ fn package_roots_row(row: u8) {
             assert!(calls.is_empty(), "{calls}");
         }
         _ => {
-            let error = result.unwrap_err();
+            let Err(cjin_runner::RunFault::Failed(error)) = result else { panic!("{result:?}") };
             assert!(error.starts_with("4:"), "{error}");
             assert!(error.contains("\"pkg\""), "{error}");
             let fault = ToolFault::from_text(&error).unwrap();

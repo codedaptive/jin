@@ -14,7 +14,9 @@ fn left_out_workspace(root_discovery: bool) {
     script(&top.join("cargo"), &format!("[[ $1 == metadata ]]\nprintf '%s\\n' '{text}' >&2\nexit 101"));
     tracer_fake::settle(&dir, None);
     let error = if root_discovery {
-        cjin_runner_cargo::package_roots(&top, &["w".into()]).unwrap_err()
+        let result = cjin_runner_cargo::package_roots(&top, &["w".into()]);
+        let Err(cjin_runner::RunFault::Failed(message)) = result else { panic!("{result:?}") };
+        message
     } else {
         let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["w/a".into()], program: None };
         let evaluator = Evaluator::new(&top).set_up().unwrap();
@@ -83,7 +85,9 @@ esac"#));
         let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
         message
     } else {
-        runner.workspace_meta("w/a").unwrap_err()
+        let result = runner.workspace_meta("w/a");
+        let Err(cjin_runner::RunFault::Failed(message)) = result else { panic!("{result:?}") };
+        message
     };
     let calls = fs::read_to_string(top.join("calls")).unwrap();
     assert!(calls.lines().any(|line| line.contains("--no-deps")), "{calls}");
