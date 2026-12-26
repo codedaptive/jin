@@ -195,7 +195,7 @@ fn close() {
         ("a signal met after core's told snapshot", STOPPED, None),
         ("a told stop with no signal", RUNNING, Some(StopKind::Told)),
     ] {
-        let mut report = Report { told: false, stop_kind, ..Report::default() };
+        let mut report = Report { told: false, stop_kind: BTreeSet::from_iter(stop_kind), ..Report::default() };
         assert_eq!(cjin_report::finish::exit_code(&report), 0, "{row}");
         Bound::new(None, Instant::now()).with_stop(signal).close(&args, 1, 1, 0, &mut report);
         assert_eq!(report.exit, 5, "{row}");
