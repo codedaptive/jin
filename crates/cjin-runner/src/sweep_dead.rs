@@ -28,7 +28,8 @@ fn remove_unheld(parent: &Path, name: &str) {
         return;
     }
     let Ok(file) = fs::File::options().read(true).write(true).open(path) else { return };
-    if let Ok(_lock) = HeldLock::try_hold(file) {
+    if let Ok(lock) = HeldLock::try_hold(file) {
+        drop(lock);
         procio::note_removal(&folder, procio::remove_folder(parent, name));
     }
 }
