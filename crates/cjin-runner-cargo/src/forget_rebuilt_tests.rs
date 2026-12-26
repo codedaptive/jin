@@ -16,12 +16,12 @@ fn forget_rebuilt_keeps_unselected_harnesses() {
             "profile": {"test": true}, "executable": path
         });
         let producer = Producer::new(root, workspace, &message, &path, dir.path(), dir.path());
-        artifacts.files.insert(cjin_runner::canonical(&path).unwrap(),(stamp(&path).unwrap(), producer));
+        artifacts.files.insert(path.canonicalize().unwrap(), (stamp(&path).unwrap(), producer));
     }
 
     artifacts.forget_rebuilt(&ws, &["b".into()]);
 
     for (root, kept) in [("a", true), ("c", true), ("b", false)] {
-        assert_eq!(artifacts.files.contains_key(&cjin_runner::canonical(&dir.path().join(root)).unwrap()), kept, "root {root}");
+        assert_eq!(artifacts.files.contains_key(&dir.path().join(root).canonicalize().unwrap()), kept, "root {root}");
     }
 }
