@@ -4,6 +4,34 @@ use ccsrv_db::OpenMode;
 use cjin_store::{Observations, RegistrationIndex, SavedRun};
 
 #[test]
+fn forget_in_starts_with_the_repository_head() {
+    use cjin_repo::Repository as _;
+    let mut failed = Vec::new();
+    for head in ["named", "unborn"] {
+        let row = std::panic::catch_unwind(|| {
+        let top = tempfile::tempdir().unwrap();
+        let state = tempfile::tempdir().unwrap();
+        let (ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path(), head);
+        let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.name, &ctx.repo.id, OpenMode::Write).unwrap();
+        db.save_run(&SavedRun {
+            test: "example", key: "key", rows: &[cjin_rows::Row::new("wt", "example.rs", "hash")],
+            duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "test", group: None,
+        }).unwrap();
+        drop(db);
+        let sql = crate::context::unresolved_tests::watch_calls(&ctx);
+        let states = cjin_repo_git::Git.file_states(top.path()).unwrap();
+        let result = super::forget_in(ctx, &states, "example", "reason", &mut Vec::new());
+        assert_eq!(result, Ok((Some(1), None)), "{head}");
+        let captured: Vec<(String, Option<String>)> = sql.prepare("SELECT kind, head FROM test_started_calls").unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
+        assert_eq!(captured, vec![("forget".into(), commit)], "{head}");
+        });
+        if row.is_err() { failed.push(head); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn forget_in_sets_up_rows_only_for_stored_registrations() {
     for (case, stored, expected) in [
         ("nothing stored", false, Ok((None, None))),
