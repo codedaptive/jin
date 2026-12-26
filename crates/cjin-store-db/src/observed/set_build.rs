@@ -1,4 +1,4 @@
-pub fn set_build(runner: &str, tools: &[(String, String)]) -> Option<String> {
+pub(super) fn set_build(runner: &str, tools: &[(String, String)]) -> Option<String> {
     if !runner.is_empty() {
         return None;
     }

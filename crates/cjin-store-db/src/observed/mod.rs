@@ -12,6 +12,7 @@ mod observed_of;
 mod record_id;
 mod record_missing;
 mod rows_to_clear;
+mod set_build;
 mod sets;
 mod sets_of;
 mod stored_result;

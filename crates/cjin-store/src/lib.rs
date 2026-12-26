@@ -145,6 +145,5 @@ mod calls;
 pub use calls::{call_order, next_call, proving, CallWrite};
 mod build_reads;
 mod set_aside;
-mod set_build;
 mod store;
-pub use {build_reads::BuildReads, set_aside::SetAside, set_build::set_build, store::Store};
+pub use {build_reads::BuildReads, set_aside::SetAside, store::Store};

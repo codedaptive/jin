@@ -6,7 +6,6 @@ pub(super) fn save_into(
     build: Option<String>, own: Option<i64>, now: std::time::SystemTime,
 ) -> (Vec<String>, Held) {
     let made = if runner.is_empty() { None } else { state.version(runner, root, tools) };
-    let cjin = build.or_else(|| cjin_store::set_build(runner, tools));
     let mut ids = Vec::with_capacity(runs.len());
     let mut groups = Vec::new();
     for run in runs {
@@ -23,7 +22,7 @@ pub(super) fn save_into(
             state.groups.insert(group, members.to_vec());
         }
         let id = time.to_string();
-        let obs = Observation { time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into(), cjin: cjin.clone() };
+        let obs = Observation { time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into(), cjin: build.clone() };
         state.runs.entry(key).or_default().push((obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);
     }
