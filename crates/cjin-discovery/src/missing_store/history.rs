@@ -1,7 +1,7 @@
 use super::latch_kind::LatchKind;
 use super::MissingStore;
 use cjin_rows::Row;
-use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned, Unusable};
+use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, OpenCall, PendingTests, Prune, Pruned, Unread, Unusable};
 use std::sync::PoisonError;
 use std::time::Duration;
 
@@ -77,6 +77,10 @@ impl History for MissingStore<'_> {
 
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
         Ok(self.read(|s| s.unclosed_calls()))
+    }
+
+    fn unread_calls(&self) -> Vec<Unread> {
+        self.call(|s| s.unread_calls())
     }
 
     fn save_invocation(&self, call: &Invocation) -> Result<(), String> {
