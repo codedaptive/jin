@@ -120,6 +120,7 @@ mod keys_judged;
 mod known;
 mod late_ending;
 mod live_unread;
+mod newest_own;
 mod left_by;
 #[cfg(test)]
 mod left_by_tests;
@@ -461,6 +462,7 @@ pub use declared::Declared;
 pub use declared_level::declared_level;
 pub use clearable_keys::clearable_keys;
 pub use distinct_reasons::distinct_reasons;
+pub use newest_own::newest_own;
 pub use record_reasons::record_reasons;
 pub use holding_keys::holding_keys;
 pub use known::Known;
