@@ -156,7 +156,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
-    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots));
+    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots.clone()));
     super::init_feedback::init_feedback(&feedback);
     let (mut tests, failed, unplaced, held) = listed?;
     if !failed.is_empty() {
@@ -191,7 +191,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file) && !unreadable.contains(file);
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
     let (holder_levels, unreadable_holders) = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
-    for (file, tests) in super::init_unreadable::init_unreadable(&|| crate::context::open_context_with(false, Some(config.clone())),
+    for (file, tests) in super::init_unreadable::init_unreadable(&|| crate::context::open_context_with(false, Some((config.clone(), failed_roots.clone()))),
         &unreadable.union(&unreadable_holders).cloned().collect(), &held, &unplaced)? {
         eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(&file, &tests));
     }

@@ -1,5 +1,6 @@
 use super::listed_files::listed_files;
 use cjin_cases::{TestCase, TestKind};
+use cjin_runner::RunFault;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[test]
@@ -26,13 +27,13 @@ fn listed_files_collects_kept_cases() {
                 let (_, _, file, module) = cases.iter().find(|(id, _, _, _)| *id == case.id).unwrap();
                 match *file {
                     "unconfigured" => None,
-                    "error" => Some(Err("file error".into())),
+                    "error" => Some(Err(RunFault::Failed("file error".into()))),
                     file => Some(Ok((file.into(), *module))),
                 }
             };
             let holder_of = |_: &TestCase| Some("tests/a.rs".into());
             let expected = match error {
-                Some(error) => Err(error.to_string()),
+                Some(error) => Err(RunFault::Failed(error.into())),
                 None => Ok((
                     files.into_iter().map(String::from).collect(),
                     unplaced.into_iter().map(|(path, ids)| (path.into(), ids.into_iter().map(|(id, holder)| (id.into(), holder.map(String::from))).collect())).collect(),

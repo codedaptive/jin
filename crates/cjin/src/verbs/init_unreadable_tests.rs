@@ -3,6 +3,7 @@ use super::init_listed::Unplaced;
 use super::init_unreadable::init_unreadable;
 use ccsrv_db::OpenMode;
 use cjin_rows::{Row, WT};
+use cjin_runner::RunFault;
 use cjin_store::SavedRun;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +22,7 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
                         db.save_runs(&[SavedRun {
                             test: "reader_t", key: "key", rows: &[Row::new(WT, "tests/b.rs", "hash")],
                             duration_ms: 1, platform: "test", outcome: "pass", output: "", caller: "test", group: None,
-                        }]).map(|_| ())
+                        }]).map(|_| ()).map_err(RunFault::from)
                     }).unwrap();
                 }
                 if label == "unreadable store" {
@@ -34,7 +35,7 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
             let context = RefCell::new(context);
             let open = || {
                 if label == "empty files" { panic!("open called for empty files"); }
-                if label == "open error" { return Err("4:boom".to_string()); }
+                if label == "open error" { return Err(RunFault::Failed("4:boom".into())); }
                 Ok(context.borrow_mut().take().unwrap())
             };
             let files: BTreeSet<String> = match label {
@@ -59,10 +60,10 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
                     "tests/b.rs".to_string(),
                     BTreeSet::from(["held_b".to_string(), "reader_t".to_string(), "unplaced_b".to_string()]),
                 )])), "{label}"),
-                "open error" => assert_eq!(result, Err("4:boom".to_string()), "{label}"),
+                "open error" => assert_eq!(result, Err(RunFault::Failed("4:boom".into())), "{label}"),
                 "unreadable store" => {
                     let e = result.unwrap_err();
-                    assert_eq!(cjin_cases::ToolFault::from_text(&e).unwrap().reason, "store-not-ready", "{label}: {e}");
+                    assert_eq!(cjin_cases::ToolFault::from_text(e.message()).unwrap().reason, "store-not-ready", "{label}: {e:?}");
                 }
                 _ => unreachable!(),
             }
