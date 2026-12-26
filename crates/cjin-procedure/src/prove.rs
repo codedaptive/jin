@@ -135,7 +135,7 @@ impl Run<'_> {
                     cut.get_or_insert(error);
                 }
                 _ if cut.is_some() => {
-                    self.told = crate::later_placement_error::later_placement_error(&error, report, &mut self.placement_causes);
+                    self.told = crate::later_placement_error::later_placement_error(&error, Instant::now(), report, &mut self.placement_causes);
                     if self.told.is_some() {
                         break;
                     }
