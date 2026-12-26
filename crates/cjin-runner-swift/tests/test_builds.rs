@@ -501,7 +501,7 @@ fn hold_without_base_does_not_fill_or_place() {
     first.place("pkg", &record());
     let second = TestBuilds::new(&dir.0, &dir.0, None);
     let empty = second.hold("pkg").unwrap();
-    assert_eq!(fs::read_dir(&empty).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(&empty).unwrap().count(), 0);
     assert!(!empty.join("product").exists());
     assert!(second.started("pkg").unwrap().contains("had no cache to start from: no base was given"));
     let other = second.hold("other").unwrap();
