@@ -434,8 +434,9 @@ pass, never a failure and never an error.
   stays. A run on other code never changes what is kept for this one.
   - **A skip stored at the same time as a pass on that code is newer, and replaces it.** Jin cannot tell which ran
     last, and it never claims a pass it cannot place before the skip. [answer]
-  - **Skips stored at the same time are all the newest.** None is chosen over another, so no answer depends on the
-    order the store happens to keep them in (rule 12.3). [answer]
+  - **Skips stored at the same time are all the newest.** None outranks another, so no answer depends on the order
+    the store happens to keep them in (rule 12.3). Where exactly one must be shown, such as the result `tests-for`
+    gives (rule 9.26), it is the one whose id sorts first as text, the same on every call. [answer]
 - **A test marked as expected to fail ran, so it is no skip.** It is judged as the tool judges it. Under pytest, an
   expected failure that fails (`xfail`) passes, and one that passes (`xpass`) passes unless the tool's strict mode
   makes it a failure, as pytest then reports it. A test marked expected to fail and not to run (pytest's
