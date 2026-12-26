@@ -1118,8 +1118,9 @@ line alone: never on a line that says the bound passed or Jin was told to stop w
 another ending, and never on exit 1 or 4. In `--json` it is part of `work_stopped` (rule 9.6). A call that ends in a
 stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
 or listing failed, with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a
-call nothing stopped ends on the first fault met. A root `proven` cannot list is the reason its node does not hold
-(rule 9.7), not a fault met.
+call nothing stopped ends on the first fault met. Faults met at the same moment count as met in the order Jin
+added them, so the same call names them, and ends on one, the same way every time. A root `proven` cannot list is
+the reason its node does not hold (rule 9.7), not a fault met.
 
 A test the call picked that neither ran, answered from a stored result, stayed pending, was left out, nor is gone
 (rule 6.8) is a fault in Jin: the call ends as the tool fault `internal` (exit 4), naming each such test. It never
@@ -1241,10 +1242,14 @@ rules.
     text report shows it (rule 4.24). It holds short prose lines, one per entry, each saying what happened or what to
     do; never the test's output, which stays in `output`, bounded by rule 10.11. A pytest error row's why is the
     error's last line, bounded as rule 10.11 bounds a test's output, or `pytest reported an error; see the output`
-    when there is none.
+    when there is none. A skipped test did not run (rule 4.23), so it has no run's why: its row's `why` is `[]`, as
+    the text report, which only names it, shows it.
   - A row's why lists at most 10 reasons, then `and <n> more` with the exact count of those not shown; the text
     report's not-run and plan lines show the same. A changed folder is one reason: `it is built from the files of
-    <folder>, and <n> changed files lie under it`, or `and 1 changed file lies under it` when there is one.
+    <folder>, and <n> changed files lie under it`, or `and 1 changed file lies under it` when there is one. What
+    happened to the run, such as a pytest error's last line, is not a reason: it is the why's first entry, bounded
+    as rule 10.11 says, and the reasons and `and <n> more` follow it, so the same picks show the same reasons on
+    every row and line.
   - A test left alone (rules 6.4 and 6.7) is neither a row nor counted as answered, except in a bounded proof that
     keeps one total from call to call (rule 9.3).
   - `result_id` is the id of the stored result the row answers from, or that its run saved. It is `null` where nothing
@@ -1468,6 +1473,12 @@ null: a test with no level to run at has no stored result, so `tests-for` never 
 A test's newest outcome may be `skipped`: Jin keeps a skip as a record (rule 4.23), so `tests-for` gives it, with no
 reason (rule 4.24). A failure, error or dispute stored on the same content outranks a newer skip there, since a skip
 replaces only passes (rule 4.23) and `prove` answers from that failure, error or dispute (rule 4.18). [answer]
+
+The newest outcome is taken among the test's results on that content under every key it was stored under. Each key
+is its own code, so results under different keys never form a dispute (rule 4.1): a pass under one and a failure
+under another give whichever is newer. Results of one key that disagree give `disputed`, as of that key's newest
+result, whichever record the id shown names: a dispute is no one record, and which one is named never decides the
+answer (rule 4.1). [answer]
 
 `tests-for` asks Ting nothing (rule 7.7). It starts no program but git, and asks git only what every verb asks it to
 read the folder (rule 10.13 bounds each call); it never starts the build tool. It takes a test's file from what Jin
