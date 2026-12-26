@@ -1,4 +1,4 @@
-use crate::{is_run_name::is_run_name, HeldLock};
+use crate::{is_run_name::is_run_name, SiblingLock};
 use std::{fs, path::Path};
 
 pub fn sweep_dead(parent: &Path, prefix: &str) {
@@ -6,30 +6,27 @@ pub fn sweep_dead(parent: &Path, prefix: &str) {
     for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            continue;
-        }
-        if name.starts_with(".old-") {
+        let Ok(kind) = entry.file_type() else { continue };
+        if kind.is_dir() {
             if procio::old_name(name)
                 .is_some_and(|(inner, pid, nanos)| is_run_name(inner, prefix) && procio::stale(pid, nanos))
             {
                 procio::remove_entry(&entry.path(), true);
             }
-        } else if name.starts_with(prefix) {
-            remove_unheld(parent, name);
+        } else if kind.is_file() {
+            let Some(stem) = name.strip_suffix(".cjin-lock") else { continue };
+            if !stem.is_empty() && stem.starts_with(prefix) && !stem.starts_with(".old-") {
+                remove_unheld(parent, stem);
+            }
         }
     }
 }
 
 fn remove_unheld(parent: &Path, name: &str) {
     let folder = parent.join(name);
-    let path = folder.join(".cjin-lock");
-    if !path.symlink_metadata().is_ok_and(|m| m.is_file()) {
-        return;
-    }
-    let Ok(file) = fs::File::options().read(true).write(true).open(path) else { return };
-    if let Ok(lock) = HeldLock::try_hold(file) {
-        drop(lock);
+    let Some(lock) = SiblingLock::existing(&folder) else { return };
+    if folder.symlink_metadata().is_ok_and(|m| m.is_dir()) {
         procio::note_removal(&folder, procio::remove_folder(parent, name));
     }
+    drop(lock);
 }
