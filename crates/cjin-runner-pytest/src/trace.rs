@@ -20,13 +20,13 @@ impl Pytest<'_> {
         ].join("\n");
         let (file, text) = node_selection::node_selection(&nodes);
         let selected = scans.with_extension("nodes");
-        std::fs::write(&selected, text).map_err(|e| {
+        let script_path = std::path::PathBuf::from(format!("{}.script", scans.display()));
+        std::fs::write(&selected, text).and_then(|_| script_file::script_file(&script_path, &script)).map_err(|e| {
             let _ = std::fs::remove_file(&selected);
             format!("4:cannot prepare pytest trace: {e}")
         })?;
         let args = vec![
-            "-c".into(),
-            script,
+            script_path.to_string_lossy().into_owned(),
             scans.to_string_lossy().into_owned(),
             limits(cases.len()),
             selected.to_string_lossy().into_owned(),
@@ -76,6 +76,7 @@ impl Pytest<'_> {
             &record_note,
         );
         let _ = std::fs::remove_file(&selected);
+        let _ = std::fs::remove_file(script_path);
         self.learn_versions(runner, self.runner_root(runner, &case.file()), versions);
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
