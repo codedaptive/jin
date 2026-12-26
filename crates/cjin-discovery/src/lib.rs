@@ -89,14 +89,14 @@ pub fn discover_picked<'a>(
                 }
                 None => {
                     let list = || match &root.failed {
-                        Some(text) => Err(cjin_runner::ListingError::Fatal(text.clone())),
-                        None => select(&runner.kind).list(runner, &root.path),
+                        Some(text) => Err(Box::new(cjin_runner::ListingError::Fatal(text.clone()))),
+                        None => select(&runner.kind).list(runner, &root.path).map_err(Box::new),
                     };
                     let found = match fresh_listing::fresh_listing(&mut refused, &source, list) {
                         None => break 'walk,
                         Some(Ok(found)) => found,
                         Some(Err(error)) => {
-                            tests.extend(refused.refuse_listing(error, runner, &root.path, select(&runner.kind),
+                            tests.extend(refused.refuse_listing(*error, runner, &root.path, select(&runner.kind),
                                 db, current, picked)?);
                             continue;
                         }
