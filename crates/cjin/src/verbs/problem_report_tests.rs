@@ -170,14 +170,96 @@ fn an_exit_1_text_names_each_fault_once() {
 #[test]
 fn ting_stop_outranks_and_keeps_the_fault() {
     let report = Report {
+        stop_line: Some("cargo:crates/a: cargo test --list failed: error[E0425]: cannot find value `x`".into()),
+        stop_kind: Some(cjin_report::StopKind::Listing),
         faults: vec![cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")],
         ..Report::default()
     };
     let report = problem_report(report, "1:Ting not ready, nothing run: index stale", false, true, &|_| None, &|| None).unwrap();
     assert_eq!(report.exit, 1);
-    assert_eq!(report.findings.last().map(String::as_str), Some("Ting not ready, nothing run: index stale"));
-    assert_eq!(report.refusal, None);
+    assert_eq!(report.stop_line.as_deref(), Some("cargo:crates/a: cargo test --list failed: error[E0425]: cannot find value `x`"));
     assert_eq!(report.faults, [cjin_cases::ToolFault::new("ting-not-ready", "the same command once ready")]);
+    let text = report.text();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.last(), Some(&"cargo:crates/a: cargo test --list failed: error[E0425]: cannot find value `x`"));
+    assert!(lines[..lines.len() - 1].contains(&"finding: Ting not ready, nothing run: index stale"), "{text}");
+}
+
+#[test]
+fn ting_not_ready_with_nothing_run_exits_4_as_its_fault() {
+    for json in [false, true] {
+        let report = Report {
+            faults: vec![cjin_cases::ToolFault::new("ting-not-ready", "The same command once Ting is ready")],
+            ..Report::default()
+        };
+        let error = "4:Ting not ready, nothing run: Ting's index is stale: 2 files\ntool fault: ting-not-ready; slower path: The same command once Ting is ready";
+        let result = problem_report(report, error, json, true, &|_| None, &|| None);
+        if json {
+            let report = result.unwrap();
+            assert_eq!(report.exit, 4, "json={json}");
+            let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+            assert_eq!(value["fault"]["reason"], "ting-not-ready", "json={json}");
+        } else {
+            let text = result.err().expect("text mode must return an error");
+            assert_eq!(text.lines().next(), Some("Ting not ready, nothing run: Ting's index is stale: 2 files"), "json={json}");
+            assert_eq!(text.lines().last(), Some("cjin: tool fault: ting-not-ready; slower path: The same command once Ting is ready"), "json={json}");
+            assert!(!text.lines().any(|line| line.contains("internal")), "json={json}: {text}");
+        }
+    }
+}
+
+#[test]
+fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
+    let not_kept = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
+    let failure = "py:test_a.py::test_a failed";
+    for (row, failed, json) in [("failed run json", true, true), ("failed run text", true, false), ("earlier fault", false, false)] {
+        let mut report = Report {
+            faults: vec![cjin_cases::ToolFault::new(cjin_cases::STORE_NOT_READY, "The same command once the store is ready; if it stays slow, cjin prune first")],
+            stop_kept: None,
+            ..Report::default()
+        };
+        if failed {
+            report.stop_line = Some(failure.into());
+            report.stop_kind = Some(cjin_report::StopKind::Failed);
+            report.ran.push(Ran {
+                case: TestCase {
+                    id: "py:test_a.py::test_a".into(), runner: "py".into(),
+                    kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
+                },
+                outcome: "fail".into(), why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
+                why: vec![], duration_ms: 0,
+            });
+        }
+        let error = if failed {
+            cjin_runner::told_to_stop("pytest")
+        } else {
+            format!("4:{}\ngit rev-parse failed\ntool fault: git; slower path: retry git", cjin_runner::told_to_stop("pytest"))
+        };
+        let told = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
+        let result = problem_report(report, &error, json, true, &told, &|| None);
+        if failed && json {
+            let report = result.unwrap();
+            assert_eq!(report.exit, 1, "{row}");
+            assert!(report.findings.iter().any(|line| line == not_kept), "{row}: {:?}", report.findings);
+            assert!(!report.findings.iter().any(|line| line.contains("saved")), "{row}: {:?}", report.findings);
+        } else if failed {
+            let report = result.unwrap_or_else(|text| panic!("{row}: exit 1 gave text {text}"));
+            assert_eq!(report.exit, 1, "{row}");
+            assert!(report.findings.iter().any(|line| line == not_kept), "{row}: {:?}", report.findings);
+            let text = report.text();
+            let lines: Vec<_> = text.lines().collect();
+            assert_eq!(lines.last(), Some(&failure), "{row}: {text}");
+            let told_at = lines.iter().position(|line| line.strip_prefix("finding: ").unwrap_or(line) == not_kept);
+            assert!(told_at.is_some_and(|at| at < lines.len() - 1), "{row}: {text}");
+            assert!(!text.contains("is saved"), "{row}: {text}");
+        } else {
+            let text = result.err().expect("text mode must return an error");
+            assert!(text.lines().any(|line| line == not_kept), "{row}: {text}");
+            assert!(!text.lines().any(|line| line.contains("is saved")), "{row}: {text}");
+            assert!(text.lines().last().is_some_and(|line| line.starts_with("cjin: tool fault: ")), "{row}: {text}");
+        }
+    }
 }
 
 #[test]
@@ -211,8 +293,6 @@ fn a_read_only_refusal_from_core_exits_4_internal() {
 fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
     let core = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
     let unkept = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
-    let core_found = "finding: Jin was told to stop; 1 run ended. Run the same command again to do the work.";
-    let unkept_found = "finding: Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
     let refused = "a write reached a store Jin opened read-only and the store refused it (save_inventory).";
     let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
     let internal_said = "cjin: tool fault: internal; slower path: the tests run by their own tool, without Jin";
@@ -221,17 +301,17 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
     let stopped = "py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after 20.0 s";
     let stopped_found = "finding: py:z/test_b.py::test_b was stopped at the bound --within gave this invocation after 20.0 s";
     let bound = "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
-    let bound_found = "finding: the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is not kept.";
     let mut failures = Vec::new();
     for (row, findings, stop_line, error, expected) in [
         ("core's line", vec![], Some(core), &error, vec![core, refused, internal_said]),
-        ("cli's line", vec![unkept], None, &error, vec![unkept_found, refused, internal_said]),
+        ("cli's line", vec![unkept], None, &error, vec![unkept, refused, internal_said]),
         ("both", vec![unkept], Some(core), &error, vec![core, refused, internal_said]),
-        ("core and cli in findings", vec![core, unkept], None, &error, vec![core_found, refused, internal_said]),
+        ("core and cli in findings", vec![core, unkept], None, &error, vec![core, refused, internal_said]),
         ("core's line already in the error", vec![unkept], Some(core), &said, vec![core, refused, internal_said]),
-        ("ordinary findings", vec![stopped, bound], None, &error, vec![stopped_found, bound_found, refused, internal_said]),
-        ("findings and core told", vec![stopped, bound], Some(core), &error, vec![stopped_found, bound_found, core, refused, internal_said]),
-        ("cli told among findings", vec![stopped, unkept, bound], None, &error, vec![stopped_found, unkept_found, bound_found, refused, internal_said]),
+        ("ordinary findings", vec![stopped, bound], None, &error, vec![stopped_found, bound, refused, internal_said]),
+        ("findings and core told", vec![stopped, bound], Some(core), &error, vec![stopped_found, bound, core, refused, internal_said]),
+        ("cli told among findings", vec![stopped, unkept, bound], None, &error, vec![stopped_found, unkept, bound, refused, internal_said]),
+        ("bound line before an ordinary finding", vec![bound, stopped], None, &error, vec![bound, stopped_found, refused, internal_said]),
     ] {
         let report = Report {
             findings: findings.into_iter().map(str::to_owned).collect(), stop_line: stop_line.map(str::to_owned),

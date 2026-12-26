@@ -37,6 +37,12 @@ pub(crate) fn problem_report(
             lines.push(fault_ending(held(), &text));
             return Err(lines.join("\n"));
         }
+        let stop = if report.exit == 1 {
+            super::told_on_error::told_on_error(&mut report, 1, stop);
+            None
+        } else {
+            stop
+        };
         report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));
     } else {
         report.refusal = earlier;
@@ -74,7 +80,9 @@ fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a
         }
         new
     };
-    let findings = report.findings.iter().map(String::as_str).filter(&mut unsaid).map(finding_line).collect();
+    let findings = report.findings.iter().map(String::as_str).filter(&mut unsaid)
+        .map(|line| if ENDING_STARTS.iter().any(|start| line.starts_with(start)) { line.to_owned() } else { finding_line(line) })
+        .collect();
     let told: Vec<&str> = stop.into_iter().chain(report.stop_line.as_deref()).filter(unsaid).collect();
     (findings, (!told.is_empty()).then(|| told.join("\n")))
 }
