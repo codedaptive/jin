@@ -395,12 +395,12 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     first.place("pkg", &changed);
     assert_eq!(fs::read_to_string(&marker).unwrap(), text);
     assert!(!cache.join(&first_commit).join("later").exists());
-    fs::File::open(&marker).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1)).unwrap();
+    fs::File::options().write(true).open(&marker).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1)).unwrap();
     let second_commit = commit();
     let second = TestBuilds::new(&dir.0, &dir.0, Some(second_commit.clone()));
     second.hold("pkg").unwrap();
     second.place("pkg", &original);
-    fs::File::open(cache.join(&second_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(2)).unwrap();
+    fs::File::options().write(true).open(cache.join(&second_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(2)).unwrap();
     for (name, marker) in [("F".repeat(40), true), ("c".repeat(40), false), (".tmp".into(), true)] {
         fs::create_dir(cache.join(&name)).unwrap();
         if marker { fs::write(cache.join(name).join(".cjin-origin"), "not a record").unwrap(); }
@@ -409,7 +409,7 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let third = TestBuilds::new(&dir.0, &dir.0, Some(third_commit.clone()));
     third.hold("pkg").unwrap();
     third.place("pkg", &original);
-    fs::File::open(cache.join(&third_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(3)).unwrap();
+    fs::File::options().write(true).open(cache.join(&third_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(3)).unwrap();
     let fourth_commit = commit();
     let fourth = TestBuilds::new(&dir.0, &dir.0, Some(fourth_commit.clone()));
     fourth.hold("pkg").unwrap();
