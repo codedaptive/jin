@@ -1,8 +1,8 @@
-use read_regular::PathKind;
+use read_regular::PathShape;
 use std::path::Path;
 
 pub(super) fn unlistable_kind(path: &Path) -> bool {
-    matches!(read_regular::look(path), PathKind::Special | PathKind::Regular { .. })
+    matches!(read_regular::shape(path), PathShape::Special | PathShape::Regular)
 }
 
 #[cfg(all(test, unix))]
