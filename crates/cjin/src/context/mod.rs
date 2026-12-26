@@ -10,9 +10,6 @@ mod default_levels_tests;
 mod package_roots;
 #[cfg(test)]
 pub(crate) mod package_roots_tests;
-mod repo_folder_name;
-#[cfg(test)]
-mod repo_folder_name_tests;
 mod repo_name;
 mod rows_once;
 mod rows_once_set_up;
@@ -39,7 +36,6 @@ pub(crate) use repo_name::repo_name;
 pub(crate) use rows_once::RowsOnce;
 pub(crate) use setup_failed::SetupFailed;
 use chosen_name::chosen_name;
-use repo_folder_name::repo_folder_name;
 use cjin_cases::JinConfig;
 use cjin_config::config_from_text;
 use cjin_evaluator::Evaluator;
