@@ -686,7 +686,10 @@ runners list no such tests.
   includes ignored tests runs the test again. The exit is that of any error, and the time limit of rule 10.6 applies
   as to any test.
 - **A change seen without the option still counts.** When a run without the option sees a change that would pick an
-  ignored test in a run with it, the test is not run, and its stored result no longer answers from then on. That is
+  ignored test in a run with it, the test is not run, and its stored result no longer answers from then on: Jin
+  clears every result stored for the test, under every key and whatever its outcome, a pass included. This is not
+  `forget` (rule 9.27): it judges no answer and does not ask which keys hold. Clearing a result that would not have
+  answered costs only a rerun. That is
   every pick of rules 6.4 to 6.6. A reach Ting is sure of always counts, as do recorded reads that include a changed
   file and a changed test file. A reach only through edges Ting marks uncertain counts unless rule 6.6 spares the
   test: a stored pass that has recorded reads, none of them the changed file, keeps answering, as it would for any
