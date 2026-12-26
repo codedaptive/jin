@@ -1,7 +1,8 @@
 // codechi:test zut
-use super::{Answer, CheckDeadline, NotKept, NotKeptReason, Ran, Report, TestCase};
+use super::{Answer, CheckDeadline, LateFault, NotKept, NotKeptReason, Ran, Report, TestCase};
 use cjin_cases::{TestKind, ToolFault};
 use serde_json::{json, Value};
+use std::time::Instant;
 
 #[test]
 fn json_names_set_aside_or_null() {
@@ -71,7 +72,7 @@ fn first_fault_paths() {
         (uncovered, json!({"reason": "no-runner", "slower_path": "add roots", "paths": ["a/x.rs", "b/y.rs"]})),
         (ToolFault::internal(), json!({"reason": "internal", "slower_path": "the tests run by their own tool, without Jin"})),
     ] {
-        let report = Report { faults: vec![fault, ToolFault::new("git", "run git")], ..Report::default() };
+        let report = Report { exit: 4, faults: vec![fault, ToolFault::new("git", "run git")], ..Report::default() };
         let output: Value = serde_json::from_str(&report.json()).unwrap();
         assert_eq!(output["fault"], expected);
     }
@@ -178,13 +179,35 @@ fn check_deadline_is_structured_in_json_and_said_once_in_text() {
 #[test]
 fn each_exit_has_one_home_for_its_ending() {
     let stop = "Jin was told to stop; 0 runs ended.";
-    let mut report = Report { exit: 4, stop_line: Some(stop.into()), findings: vec!["earlier".into()], ..Report::default() };
-    report.add_fault(ToolFault::new("git", "run git"));
-    let output: Value = serde_json::from_str(&report.json()).unwrap();
-    assert_eq!(output["findings"], json!(["earlier", stop]));
-    assert_eq!(output["stop_line"], Value::Null);
-    assert_eq!(output["work_stopped"], Value::Null);
-    let text = report.text();
-    let lines: Vec<&str> = text.lines().filter(|line| *line == "finding: earlier" || *line == stop).collect();
-    assert_eq!(lines, ["finding: earlier", stop], "{text}");
+    let git = "tool fault: git; slower path: run git";
+    let build = "tool fault: build; slower path: run build";
+    let git_json = json!({"reason": "git", "slower_path": "run git"});
+    for (row, exit, stop_line, early, late, fault, findings, ending, work_stopped, said) in [
+        ("exit 4", 4, Some(stop), vec!["git"], None, git_json.clone(), json!(["earlier", stop]), Value::Null, Value::Null,
+            vec!["finding: earlier", stop, git]),
+        ("exit 4, two faults", 4, Some(stop), vec!["git", "build"], None, git_json, json!(["earlier", stop, build]), Value::Null, Value::Null,
+            vec!["finding: earlier", stop, build, git]),
+        ("exit 5, late fault", 5, Some(stop), vec![], Some("git"), Value::Null, json!(["earlier", git]), Value::Null, json!(stop),
+            vec!["finding: earlier", git, stop]),
+        ("exit 1, two faults", 1, Some(stop), vec!["git", "build"], None, Value::Null, json!(["earlier", git, build]), json!(stop), Value::Null,
+            vec!["finding: earlier", git, build, stop]),
+        ("exit 0, late fault", 0, None, vec![], Some("git"), Value::Null, json!(["earlier", git]), Value::Null, Value::Null,
+            vec!["finding: earlier", git]),
+    ] {
+        let mut report = Report { exit, stop_line: stop_line.map(String::from), findings: vec!["earlier".into()], ..Report::default() };
+        for reason in early {
+            report.add_fault(ToolFault::new(reason, format!("run {reason}")));
+        }
+        if let Some(reason) = late {
+            report.add_late_fault(LateFault { fault: ToolFault::new(reason, format!("run {reason}")), met: Instant::now() });
+        }
+        let output: Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(output["fault"], fault, "{row}");
+        assert_eq!(output["findings"], findings, "{row}");
+        assert_eq!(output["stop_line"], ending, "{row}");
+        assert_eq!(output["work_stopped"], work_stopped, "{row}");
+        let text = report.text();
+        let lines: Vec<&str> = text.lines().filter(|line| !line.starts_with("0 tests: ")).collect();
+        assert_eq!(lines, said, "{row}: {text}");
+    }
 }

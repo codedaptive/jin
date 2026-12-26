@@ -75,6 +75,7 @@ impl Run<'_> {
         -> Result<BTreeMap<String, Missing<'a>>, String> {
         let mut listed: BTreeSet<_> = have.iter().collect();
         listed.extend(self.listed.values().flatten().map(|l| &l.case.id));
+        listed.extend(self.listing_cut.unclassified.iter().map(|case| &case.id));
         let mut files: BTreeMap<String, Missing<'a>> = BTreeMap::new();
         for (test, why) in &picked.ids {
             if (!self.ask.include_ignored && self.ignored.contains(test)) || listed.contains(test) || why.iter().any(|w| w.starts_with(crate::failing::STORED))

@@ -11,6 +11,10 @@ struct Sparse {
 }
 
 impl Repository for Sparse {
+    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     fn files(&self, _: &Path) -> Result<Files, String> {
         Ok(Files { tracked: self.tracked.clone(), ..Files::default() })
     }

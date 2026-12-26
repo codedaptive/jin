@@ -1,15 +1,25 @@
 mod add_fault;
+mod add_late_fault;
 mod add_slower_path;
+mod faults_outrank;
+mod late_fault;
 mod slower_path;
 mod slower_reason;
 mod slower_reason_tool;
 mod slower_reason_word;
+pub use late_fault::LateFault;
 pub use slower_path::SlowerPath;
 pub use slower_reason::SlowerReason;
 #[cfg(test)]
 mod add_fault_tests;
 #[cfg(test)]
+mod add_late_fault_tests;
+#[cfg(test)]
 mod add_slower_path_tests;
+#[cfg(test)]
+mod faults_outrank_tests;
+#[cfg(test)]
+mod late_fault_tests;
 #[cfg(test)]
 mod slower_reason_tool_tests;
 #[cfg(test)]
@@ -59,6 +69,9 @@ mod skipped;
 mod complete_ending;
 #[cfg(test)]
 mod complete_ending_tests;
+mod ending_faults;
+#[cfg(test)]
+mod ending_faults_tests;
 mod ending_line;
 #[cfg(test)]
 mod ending_line_tests;
@@ -106,6 +119,7 @@ pub struct Report {
     pub default_base: Option<String>,
     pub check_deadline: Option<CheckDeadline>,
     pub faults: Vec<ToolFault>,
+    pub late_faults: Vec<LateFault>,
     pub stop_line: Option<String>,
     pub stop_kind: Option<StopKind>,
     pub stop_kept: Option<bool>,

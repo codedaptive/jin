@@ -15,7 +15,7 @@ pub(crate) fn name_told(told: Option<String>, ended: usize, no_error: bool, repo
         report.findings.push(raw.to_owned());
     }
     let line = told_line(raw, ended);
-    if !no_error || !report.faults.is_empty() {
+    if !no_error || report.faults_outrank() {
         report.findings.push(line);
     } else if later_stop(report, StopKind::Told, line) {
         report.exit = cjin_report::finish::exit_code(report);

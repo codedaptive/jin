@@ -9,6 +9,10 @@ struct Repo {
 }
 
 impl Repository for Repo {
+    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
     fn files(&self, _: &Path) -> Result<Files, String> {
         assert!(self.allow_files, "unexpected files call");
         Ok(Files { tracked: BTreeSet::from(["a".into(), "b".into()]), ..Files::default() })
