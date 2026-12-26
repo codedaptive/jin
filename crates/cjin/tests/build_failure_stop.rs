@@ -1,11 +1,12 @@
 // codechi:test zit
-#![cfg(unix)]
 #[path = "support/scratch_ting.rs"]
 mod scratch_ting;
 #[path = "json/throwaway_repo.rs"]
 mod throwaway_repo;
 #[path = "support/build_failure.rs"]
 mod build_failure;
+#[path = "support/interpreter.rs"]
+mod interpreter;
 
 use build_failure::BuildFailure;
 use cjin_store::History;
