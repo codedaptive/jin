@@ -223,6 +223,7 @@ mod tree_rows;
 mod under_protected_folder;
 mod unseen;
 mod unseen_why;
+mod unverbatim;
 mod wait_deadline;
 // The unix watch loop reads the process table and signals the tree; on Windows the job serves `windows::watch_run`.
 #[cfg(unix)]
@@ -303,6 +304,7 @@ pub use traced_run::TracedRun;
 pub use under_protected_folder::under_protected_folder;
 pub use unseen::Unseen;
 pub use unseen_why::UnseenWhy;
+pub use unverbatim::unverbatim;
 pub use which::which;
 pub use which_for::which_for;
 #[cfg(windows)]
@@ -418,6 +420,8 @@ mod tree_of_tests;
 mod tree_rows_tests;
 #[cfg(test)]
 mod under_protected_folder_tests;
+#[cfg(test)]
+mod unverbatim_tests;
 #[cfg(test)]
 mod wait_deadline_tests;
 #[cfg(test)]
