@@ -132,8 +132,8 @@ impl Observations for FailingStore {
         self.check("save_runs_replacing", true)?;
         self.memory.save_runs_replacing(runs, runner, root, tools, replaced, kept)
     }
-    fn forget_passes(&self, tests: &[(String, Vec<String>)]) -> Result<usize, String> {
-        self.check("forget_passes", true)?; self.memory.forget_passes(tests)
+    fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
+        self.check("clear_tests", true)?; self.memory.clear_tests(tests)
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         self.check("forget_test", true)?; self.memory.forget_test(test, keys, because)
