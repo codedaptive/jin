@@ -21,13 +21,15 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     }
     let bound = Bound::new(args.within, started);
     let mut proved = Proved::default();
-    if let Err(fault) = prove_inner(args, &bound, &mut report, &mut proved) {
+    let ended = prove_inner(args, &bound, &mut report, &mut proved).or_else(|fault| {
         let cut = super::bound_cut::bound_cut(fault, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0)
             .map(|cause| super::work_left::work_left(&mut report, cause, args, &bound, proved.stopped));
         report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
-        if let Err(fault) = cut {
-            return crate::verbs::problem(report, &fault, args.json, true);
-        }
+        cut
+    });
+    crate::told_repeat::told_repeat(&mut report);
+    if let Err(fault) = ended {
+        return crate::verbs::problem(report, &fault, args.json, true);
     }
     crate::named_fault::named_fault(&mut report);
     crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);

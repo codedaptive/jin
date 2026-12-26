@@ -153,7 +153,7 @@ fn a_stop_signal_ends_the_run_and_exits_5() {
                 .filter_map(serde_json::Value::as_str).chain([&*stderr]).flat_map(str::lines)
                 .map(|line| line.strip_prefix("finding: ").or_else(|| line.strip_prefix("cjin: ")).unwrap_or(line))
                 .filter(|line| line.starts_with("Jin was told to stop; ")).collect();
-            assert_eq!(told, ["Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved."], "{name}: {out:?}");
+            assert_eq!(told, ["Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command."], "{name}: {out:?}");
             assert!(!message.contains("cannot be used"), "{name}: {out:?}");
             let plan = fixture.command().arg("--plan").output().unwrap();
             assert!(plan.status.success() && plan_selects_slow_test(&plan), "{name}: {plan:?}");
