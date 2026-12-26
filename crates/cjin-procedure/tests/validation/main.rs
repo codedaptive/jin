@@ -1,4 +1,5 @@
 // codechi:test validation
+#[path = "../stand_ins/mod.rs"]
 mod stand_ins;
 
 use cjin_rows::{Row, WT};
