@@ -1,14 +1,12 @@
 use std::env;
 use std::ffi::OsStr;
-use std::fs::{self, File};
+use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
-use std::sync::atomic::{AtomicUsize, Ordering};
 
 pub(super) struct ScratchTing {
     dir: scratch_procs::StateTemp,
     program: PathBuf,
-    calls: AtomicUsize,
 }
 
 impl ScratchTing {
@@ -18,10 +16,8 @@ impl ScratchTing {
 
     pub fn with_program(program: PathBuf) -> Self {
         let dir = scratch_procs::StateTemp::new(tempfile::tempdir().unwrap());
-        let scratch = Self { dir, program, calls: AtomicUsize::new(0) };
-        for folder in ["home", "calls"] {
-            fs::create_dir(scratch.dir.path().join(folder)).unwrap();
-        }
+        let scratch = Self { dir, program };
+        fs::create_dir(scratch.dir.path().join("home")).unwrap();
         scratch
     }
 
@@ -30,12 +26,9 @@ impl ScratchTing {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        let call = self.calls.fetch_add(1, Ordering::Relaxed);
-        let [out, err] = ["out", "err"].map(|end| self.dir.path().join("calls").join(format!("{call}.{end}")));
-        let mut cmd = self.ting();
-        cmd.args(args).stdout(File::create(&out).unwrap()).stderr(File::create(&err).unwrap());
-        let status = cmd.spawn().unwrap_or_else(|e| panic!("{cmd:?}: {e}")).wait().unwrap();
-        Output { status, stdout: fs::read(out).unwrap(), stderr: fs::read(err).unwrap() }
+        let mut command = self.ting();
+        command.args(args);
+        scratch_procs::output_via_files(&mut command).unwrap_or_else(|e| panic!("{command:?}: {e}"))
     }
 
     fn ting(&self) -> Command {
@@ -56,12 +49,7 @@ impl ScratchTing {
 
 impl Drop for ScratchTing {
     fn drop(&mut self) {
-        let quiet = || {
-            let mut command = self.ting();
-            command.stdout(Stdio::null()).stderr(Stdio::null());
-            command
-        };
-        scratch_procs::stop_daemon(quiet, &self.dir.state_dir());
+        scratch_procs::stop_daemon(|| self.ting(), &self.dir.state_dir());
     }
 }
 
