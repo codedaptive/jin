@@ -3,11 +3,11 @@ use crate::stop_met::StopMet;
 use cjin_runner::{RunFault, StopKind::*};
 
 #[test]
-fn first_told_stop_wins_otherwise_first_bound_wins() {
+fn the_first_stop_met_stands() {
     for (first, next, expected, message) in [
         (Bound, Bound, Bound, "first"),
-        (Bound, Refused, Refused, "next"),
-        (Bound, Ended, Ended, "next"),
+        (Bound, Refused, Bound, "first"),
+        (Bound, Ended, Bound, "first"),
         (Ended, Refused, Ended, "first"),
         (Refused, Ended, Refused, "first"),
         (Ended, Bound, Ended, "first"),
