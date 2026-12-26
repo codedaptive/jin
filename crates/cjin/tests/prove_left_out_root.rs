@@ -28,7 +28,7 @@ fn a_sparse_prove_names_a_left_out_cargo_root_once_and_exits_4() {
     fs::write(top.join("crates/a/tests/value.rs"), "// codechi:test zut\n#[test]\nfn one() { assert!(a::one() > 0); }\n").unwrap();
     git(&["add", "-A"]);
     let ting = ScratchTing::new();
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
         .args(["prove", "--level", "rit", "--json"]).output().unwrap();

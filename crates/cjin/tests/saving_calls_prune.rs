@@ -65,7 +65,7 @@ fn init_prunes_after_saving_a_pytest_listing() {
     write(top, "tests/test_one.py", "# codechi:test zut\ndef test_one():\n    assert True\n");
     write(top, ".gitignore", ".ccting/\n__pycache__/\n.pytest_cache/\n");
     commit_all(top);
-    assert!(ting.ting().arg("init").arg(top).status().unwrap().success());
+    assert!(ting.call("init", top).status.success());
     let repo = cjin_repo_git::open_repo(top).unwrap();
     let db = cjin_store_db::open_store(state.path(), &repo.id, &repo.id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:tests/test_one.py::test_one";
