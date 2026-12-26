@@ -26,7 +26,7 @@ fn observation_of() {
 #[test]
 fn read_record_latches_only_an_unusable_store() {
     for (error, expected, latched) in [
-        ("output_for: the stored output is not text", Err("output_for: the stored output is not text".to_string()), None),
+        ("its output cannot be decoded", Err("its output cannot be decoded".to_string()), None),
         ("lookup: store unusable for this call: deadline", Ok(None), Some("deadline")),
     ] {
         let memory = Memory::default();
