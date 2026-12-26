@@ -14,7 +14,8 @@ impl RunFolder {
     pub fn make(parent: &Path, prefix: &str) -> std::io::Result<RunFolder> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         fs::create_dir_all(parent)?;
-        let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
+        let nanos = u64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos())
+            .unwrap_or(u64::MAX);
         let start = nanos.wrapping_add(u64::from(std::process::id()).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         loop {
             let n = NEXT.fetch_add(1, Ordering::Relaxed);

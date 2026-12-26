@@ -1,6 +1,6 @@
 use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, owner::owner, Cargo};
-use super::{build_files::BuildFiles, combined::combined, held_readers_of::held_readers_of, unit_writes::unit_writes};
+use super::{build_files::{BuildFiles, ReadChecks}, combined::combined, held_readers_of::held_readers_of, unit_writes::unit_writes};
 use super::{read_save::ReadSave, save_units::save_units};
 use cjin_rows::WT;
 use cjin_tracer::Traced;
@@ -80,10 +80,11 @@ impl Cargo<'_> {
                 continue;
             }
             let mut denied = Vec::new();
-            let unknown = files.classify(index, unit, &mut kinds, &mut edges[index],
-                &|p| evaluator.declared_outside(p),
-                &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p),
-                &mut |p, kind| super::unreadable_read::unreadable_read(evaluator, self.ctx.tracked, p, kind, &mut denied));
+            let unknown = files.classify(index, unit, &mut kinds, &mut edges[index], ReadChecks {
+                declared: &|p| evaluator.declared_outside(p),
+                absent: &|p| super::absent_untracked::absent_untracked(evaluator, self.ctx.tracked, p),
+                unreadable: &mut |p, kind| super::unreadable_read::unreadable_read(evaluator, self.ctx.tracked, p, kind, &mut denied),
+            });
             if !unknown.is_empty() {
                 gaps.insert(format!(
                     "{} reads target files Cargo did not attribute: {}",

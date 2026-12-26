@@ -225,6 +225,9 @@ impl History for FailingStore {
     fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String> {
         self.check("unclosed_calls", false)?; self.memory.unclosed_calls()
     }
+    fn unread_calls(&self) -> Vec<Unread> {
+        self.memory.unread_calls()
+    }
 }
 
 fn passed() -> TestRun {

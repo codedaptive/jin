@@ -1,7 +1,3 @@
-//! `unsafe`: `CommandExt::pre_exec`, whose hook runs in the forked child, where only async-signal-safe calls are
-//! allowed. The hook makes two (ptrace and write), allocates nothing and touches no lock: it holds only the pipe's
-//! descriptor number.
-
 use std::ffi::{c_void, OsString};
 use std::io;
 use std::os::fd::AsRawFd;
@@ -46,7 +42,8 @@ pub(crate) fn spawn_traced(
         }
         Ok(())
     };
-    // SAFETY: the hook makes only async-signal-safe calls, as the module header says.
+    // SAFETY: the hook runs in the forked child and makes only async-signal-safe calls (ptrace, write); it
+    // allocates nothing and takes no lock.
     let spawned = unsafe { command.pre_exec(hook) }.spawn();
     drop(command);
     drop(writer);

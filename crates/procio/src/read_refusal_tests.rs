@@ -18,6 +18,8 @@ impl Read for Reads {
     }
 }
 
+type Row = (&'static str, Vec<io::Result<usize>>, Result<bool, ErrorKind>, &'static [&'static str]);
+
 struct Child<'a>(&'a RefCell<Vec<&'static str>>);
 
 impl Reap for Child<'_> {
@@ -32,7 +34,7 @@ impl Reap for Child<'_> {
 
 #[test]
 fn read_refusal_reaps_and_reports_only_a_read_failure() {
-    let rows: [(&str, Vec<io::Result<usize>>, Result<bool, ErrorKind>, &[&str]); 5] = [
+    let rows: [Row; 5] = [
         ("end of file", vec![Ok(0)], Ok(false), &[]),
         ("one byte", vec![Ok(1)], Ok(true), &[]),
         ("interrupted then end of file", vec![Err(ErrorKind::Interrupted.into()), Ok(0)], Ok(false), &[]),
