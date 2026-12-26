@@ -29,8 +29,10 @@ fn classify_own_package_build_outputs() {
 
 #[test]
 fn classify_cross_package_build_outputs() {
-    let build = Path::new("/nonexistent-req173/target/debug/build");
-    let meta = json!({"target_directory": "/nonexistent-req173/target", "packages": [
+    let root = tempfile::tempdir().unwrap();
+    let target = root.path().canonicalize().unwrap().join("target");
+    let build = target.join("debug/build");
+    let meta = json!({"target_directory": target, "packages": [
         {"id":"a", "source":null}, {"id":"b", "source":null},
         {"id":"reg", "source":"registry+https://github.com/rust-lang/crates.io-index"},
         {"id":"gitp", "source":"git+https://example.invalid/gitp#0123abcd"}
@@ -55,16 +57,17 @@ fn classify_cross_package_build_outputs() {
 
     let files = BuildFiles::new(&meta, &output, &units[..2]).unwrap();
     let debug = build.parent().unwrap();
+    let unexplained = |kind: &str, name: &str| Some(format!("{kind} {}", debug.join(name).display()));
     for (label, kind, name, absent, edge, gap, denied) in [
         ("local read", WT, "build/a-x/out/f", false, Some(0), None, false),
         ("registry read", WT, "build/reg-x/out/f", false, None, None, false),
         ("git read", WT, "build/gitp-x/out/f", false, None, None, false),
         ("local stat", STAT, "build/a-x/out/f", false, None, None, false),
-        ("unproduced", WT, "build/zzz/out/f", false, None, Some("wt /nonexistent-req173/target/debug/build/zzz/out/f"), false),
+        ("unproduced", WT, "build/zzz/out/f", false, None, unexplained("wt", "build/zzz/out/f"), false),
         ("missing stat", STAT, "git", true, None, None, false),
         ("missing read", WT, "git", true, None, None, false),
-        ("tracked or present stat", STAT, "git", false, None, Some("stat /nonexistent-req173/target/debug/git"), false),
-        ("tracked or present read", WT, "git", false, None, Some("wt /nonexistent-req173/target/debug/git"), false),
+        ("tracked or present stat", STAT, "git", false, None, unexplained("stat", "git"), false),
+        ("tracked or present read", WT, "git", false, None, unexplained("wt", "git"), false),
         ("denied read", WT, "git", false, None, None, true),
         ("missing list", cjin_rows::LIST, "git", true, None, None, false),
         ("missing read under a produced out", WT, "build/a-x/out/f", true, None, None, false),
@@ -80,7 +83,7 @@ fn classify_cross_package_build_outputs() {
         });
         assert!(!denied || asked.contains(&(path.clone(), "wt".to_owned())), "{label}");
         assert!(kinds.is_empty(), "{label}");
-        assert_eq!(result, gap.into_iter().map(String::from).collect(), "{label}");
+        assert_eq!(result, gap.into_iter().collect(), "{label}");
         assert_eq!(edges[1], edge.into_iter().collect(), "{label}");
         if edge.is_some() {
             let rows = [vec![Row::new(WT, "a-input", "h")], vec![]];
@@ -91,12 +94,12 @@ fn classify_cross_package_build_outputs() {
     for (kind, name, info, read, gap) in [
         ("bin", "a", bin, "deps/a-0123456789abcdef", None),
         ("bin", "a", bin, "deps/a-fedcba9876543210",
-            Some("wt /nonexistent-req173/target/debug/deps/a-fedcba9876543210")),
+            unexplained("wt", "deps/a-fedcba9876543210")),
         ("example", "demo", "examples/demo-0123456789abcdef.d", "examples/demo-0123456789abcdef", None),
         ("bin", "a", bin, "deps/libserde_derive-0123456789abcdef.dylib",
-            Some("wt /nonexistent-req173/target/debug/deps/libserde_derive-0123456789abcdef.dylib")),
+            unexplained("wt", "deps/libserde_derive-0123456789abcdef.dylib")),
         ("bin", "a", bin, "deps/other-0123456789abcdef",
-            Some("wt /nonexistent-req173/target/debug/deps/other-0123456789abcdef")),
+            unexplained("wt", "deps/other-0123456789abcdef")),
     ] {
         let unit = Compilation {
             message: json!({"profile":{"test":false},"target":{"kind":[kind],"name":name}}),
@@ -105,7 +108,7 @@ fn classify_cross_package_build_outputs() {
         let mut kinds = BTreeMap::from([(debug.join(info), WT), (debug.join(read), WT)]);
         let mut edges = BTreeSet::new();
         let result = files.classify(0, &unit, &mut kinds, &mut edges, ReadChecks { declared: &|_| false, absent: &|_| false, unreadable: &mut |_, _| false });
-        assert_eq!(result, gap.into_iter().map(String::from).collect(), "{read}");
+        assert_eq!(result, gap.into_iter().collect(), "{read}");
         assert!(edges.is_empty() && kinds.is_empty(), "{read}");
     }
 }
