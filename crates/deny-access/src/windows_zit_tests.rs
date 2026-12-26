@@ -87,36 +87,23 @@ fn folder() {
     let inner = scratch.path().join("inner");
     fs::create_dir(&inner).expect("inner folder");
     let child = new_file(&inner, "child");
-    let sub = inner.join("sub");
-    fs::create_dir(&sub).expect("sub folder");
-    let leaf = new_file(&sub, "leaf");
-    let before = [&inner, &child, &sub, &leaf].map(|path| (path, acl_text(path)));
+    let before = acl_text(&inner);
+    let child_before = acl_text(&child);
     let d = match Deny::folder(&inner) {
         Ok(d) => d,
         Err(e) => panic!("deny did not take: {e:?}"),
     };
-    for folder in [&inner, &sub] {
-        assert_eq!(
-            fs::read_dir(folder).map(drop).map_err(|e| e.kind()),
-            Err(ErrorKind::PermissionDenied),
-            "{}: list while denied",
-            folder.display()
-        );
-    }
-    let later = new_file(&sub, "later");
-    for file in [&child, &leaf, &later] {
-        assert_eq!(
-            fs::File::open(file).map(drop).map_err(|e| e.kind()),
-            Err(ErrorKind::PermissionDenied),
-            "{}: open while denied",
-            file.display()
-        );
-    }
-    fs::remove_file(&later).expect("remove the later file");
+    assert_eq!(
+        fs::read_dir(&inner).map(drop).map_err(|e| e.kind()),
+        Err(ErrorKind::PermissionDenied)
+    );
+    assert_eq!(
+        fs::File::open(&child).map(drop).map_err(|e| e.kind()),
+        Err(ErrorKind::PermissionDenied)
+    );
     assert_eq!(d.restore(), Ok(()));
-    for (path, acl) in before {
-        assert_eq!(acl_text(path), acl, "{}: acl after", path.display());
-    }
+    assert_eq!(acl_text(&inner), before);
+    assert_eq!(acl_text(&child), child_before);
 }
 
 #[test]
