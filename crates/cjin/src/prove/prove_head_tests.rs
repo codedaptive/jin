@@ -27,10 +27,10 @@ fn prove_in_starts_with_the_repository_head() {
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
             if head == "git fails" {
                 let error = result.unwrap_err();
-                let fault = cjin_cases::ToolFault::from_text(&error);
-                assert!(fault.is_some(), "{head}: {error}");
+                let fault = cjin_cases::ToolFault::from_text(error.message());
+                assert!(fault.is_some(), "{head}: {error:?}");
                 assert_eq!(fault.unwrap().reason, "git", "{head}");
-                assert!(cjin_cases::ToolFault::cause(&error).is_some_and(|cause| cause.contains("HEAD^{commit}")), "{head}: {error}");
+                assert!(cjin_cases::ToolFault::cause(error.message()).is_some_and(|cause| cause.contains("HEAD^{commit}")), "{head}: {error:?}");
                 assert!(captured.is_empty(), "{head}: {captured:?}");
             } else if head == "commit missing" {
                 assert_eq!(captured.first(), Some(&("prove".to_string(), None)), "{head}");

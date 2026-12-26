@@ -8,6 +8,7 @@ use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_cases::ToolFault;
 use cjin_rows::ABSENT;
+use cjin_runner::RunFault;
 use cjin_store::Receipt;
 use cjin_ting::{NotReady, Reach, TestFile, TingError};
 use std::cell::RefCell;
@@ -49,7 +50,7 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, String> {
+    pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, RunFault> {
         let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, None);
         read.map_err(crate::git_fault::git_fault)?;
         let until = crate::ting_until::ting_until(std::time::Instant::now(), std::time::Duration::ZERO);
@@ -60,7 +61,7 @@ impl Scope {
     pub(crate) fn open(
         world: &World, ask: &Ask, paths: crate::left_out_paths::LeftOutPaths, until: std::time::Instant, no_ting: bool, query_ting: bool,
         findings: &mut Vec<String>, touched: &mut Option<(Vec<String>, bool)>,
-    ) -> Result<Scope, String> {
+    ) -> Result<Scope, RunFault> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
             let (listed, path) = if levels.is_empty() {
@@ -88,18 +89,16 @@ impl Scope {
                     let path = if names.is_empty() { "without --zone".into() } else {
                         format!("cjin prove --level {} --zone <{}>", ask.level, names.join("|"))
                     };
-                    return Err(ToolFault::new("usage", path).error(&format!("jin.toml declares no zone {name} (zones: {}).", names.join(", "))));
+                    return Err(RunFault::Failed(ToolFault::new("usage", path).error(&format!("jin.toml declares no zone {name} (zones: {}).", names.join(", ")))));
                 }
                 vec![id]
             }
             None => tree.children(ROOT).iter().map(|zone| zone.id.clone()).collect(),
         };
         let base = world.repo.file_states_at(world.top, &ask.base).map_err(|e| {
-            if cjin_runner::ended_by_stop(&e) {
-                return e;
-            }
-            ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base))
-                .error(e.strip_prefix("3:").or_else(|| e.strip_prefix("4:")).unwrap_or(&e))
+            let RunFault::Failed(text) = &e else { return e };
+            let fault = ToolFault::new("git", format!("the same command once git answers for {}, or --base <a revision git knows>", ask.base));
+            RunFault::Failed(fault.error(text.strip_prefix("3:").or_else(|| text.strip_prefix("4:")).unwrap_or(text)))
         })?;
         *touched = Some(crate::touched_zones::touched_zones(&world.config.zones, &states, &base, !repo_levels.is_empty()));
         let crate::left_out_paths::LeftOutPaths { left_out, tracked, folders: left_out_folders } = paths;
@@ -284,7 +283,7 @@ impl Scope {
         (self.states.code_hash(&paths), files)
     }
 
-    fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, String> {
+    fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, RunFault> {
         let fail = |error: TingError| ting_error(error, world.top);
         let mut reach = world.ting.reach(files).map_err(fail)?;
         if matches!(reach.not_ready(&self.left_out), Some(NotReady::Stale(_))) {
@@ -300,7 +299,7 @@ impl Scope {
         Ok(reach)
     }
 
-    pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, String> {
+    pub(crate) fn reach_of(&self, world: &World, file: &str) -> Result<std::cell::Ref<'_, BTreeSet<String>>, RunFault> {
         if !self.per_file.borrow().contains_key(file) {
             let tests = if self.no_ting {
                 let zone = self.zone_of(file);
@@ -315,7 +314,7 @@ impl Scope {
         Ok(std::cell::Ref::map(self.per_file.borrow(), |cache| &cache[file]))
     }
 
-    pub(crate) fn reaching(&self, world: &World, set: &[String], test: &str) -> Result<Vec<String>, String> {
+    pub(crate) fn reaching(&self, world: &World, set: &[String], test: &str) -> Result<Vec<String>, RunFault> {
         let mut out = Vec::new();
         for file in set {
             if self.reach_of(world, file)?.contains(test) {
@@ -325,7 +324,7 @@ impl Scope {
         Ok(out)
     }
 
-    pub(crate) fn zone_reach(&self, world: &World, zone: &str) -> Result<BTreeMap<String, bool>, String> {
+    pub(crate) fn zone_reach(&self, world: &World, zone: &str) -> Result<BTreeMap<String, bool>, RunFault> {
         if self.no_ting {
             return Ok(BTreeMap::new());
         }
@@ -363,7 +362,7 @@ impl Scope {
         Ok(false)
     }
 
-    fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, String> {
+    fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, RunFault> {
         let (_, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         let node = self.node(id);
@@ -403,12 +402,13 @@ impl Scope {
         Ok(Changed { files, outside, receipt: None })
     }
 
-    fn test_files(&self, world: &World) -> Result<BTreeSet<String>, String> {
+    fn test_files(&self, world: &World) -> Result<BTreeSet<String>, RunFault> {
         if let Some(paths) = self.test_paths.borrow().as_ref() {
             return Ok(paths.clone());
         }
         let files = match world.ting.test_files(&self.left_out) {
-            Err(error @ TingError::NotReady(_)) => self.listed_past_left_out(world).ok_or_else(|| ting_error(error, world.top))?,
+            Err(error @ TingError::NotReady(NotReady::Stopped(..))) => return Err(ting_error(error, world.top)),
+            Err(error @ TingError::NotReady(_)) => self.listed_past_left_out(world, error)?,
             listed => listed.map_err(|error| ting_error(error, world.top))?,
         };
         let paths: BTreeSet<String> = files.into_iter().map(|file| file.path).collect();
@@ -416,17 +416,24 @@ impl Scope {
         Ok(paths)
     }
 
-    fn listed_past_left_out(&self, world: &World) -> Option<Vec<TestFile>> {
-        let listing = world.ting.test_listing(&self.left_out).ok()?;
+    fn listed_past_left_out(&self, world: &World, original: TingError) -> Result<Vec<TestFile>, RunFault> {
+        let listing = match world.ting.test_listing(&self.left_out) {
+            Ok(listing) => listing,
+            Err(error) => return Err(match ting_error(error, world.top) {
+                stop @ RunFault::Stopped(..) => stop,
+                RunFault::Failed(_) => ting_error(original, world.top),
+            }),
+        };
         let stale = Reach { stale: listing.stale, ..Reach::default() };
         (!stale.stale.is_empty() && stale.not_ready(&self.left_out).is_none()).then_some(listing.files)
+            .ok_or_else(|| ting_error(original, world.top))
     }
 
-    fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, String> {
+    fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, RunFault> {
         Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
     }
 
-    fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, String> {
+    fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, RunFault> {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }
@@ -445,7 +452,7 @@ impl Scope {
         self.unread.get(file).cloned().unwrap_or_else(|| crate::declaration::declaration(top, file, levels))
     }
 
-    fn collect_reach(&mut self, world: &World, findings: &mut Vec<String>) -> Result<(), String> {
+    fn collect_reach(&mut self, world: &World, findings: &mut Vec<String>) -> Result<(), RunFault> {
         let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
         let mut remarks = BTreeSet::new();
         for set in sets {
@@ -457,7 +464,7 @@ impl Scope {
         Ok(())
     }
 
-    fn ask_ting(&mut self, world: &World, query_ting: bool, findings: &mut Vec<String>) -> Result<(), String> {
+    fn ask_ting(&mut self, world: &World, query_ting: bool, findings: &mut Vec<String>) -> Result<(), RunFault> {
         if self.changed.is_empty() && self.moved.is_empty() {
             return Ok(());
         }

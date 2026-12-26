@@ -4,9 +4,9 @@ mod stand_ins;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::Report;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun};
 use cjin_store::Paths;
-use cjin_ting::{NotReady, Passage, Reach, TestFile, Ting, TingError};
+use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,14 +28,13 @@ impl Runner for Interrupted<'_> {
             return self.inner.runner(&config.kind).list(config, root);
         }
         self.stopped.store(true, Ordering::SeqCst);
-        let message = if self.told {
+        Err(if self.told {
             cjin_runner::request_stop();
-            cjin_runner::told_to_stop("py:b listing")
+            RunFault::Stopped(StopKind::Ended, cjin_runner::told_to_stop("py:b listing"))
         } else {
             cjin_runner::bound_invocation(std::time::Instant::now());
-            "py:b listing was stopped at the bound --within gave this invocation".into()
-        };
-        Err(ListingError::Pending { fault: None, message, tracer_fault: false, tests: vec![] })
+            RunFault::Stopped(StopKind::Bound, "py:b listing was stopped at the bound --within gave this invocation".into())
+        }.into())
     }
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
@@ -61,7 +60,7 @@ impl Ting for CutTing<'_> {
 
     fn reach(&self, changed: &[String]) -> Result<Reach, TingError> {
         if self.stopped.load(Ordering::SeqCst) {
-            return Err(TingError::NotReady(NotReady::StoppedAtBound));
+            return Err(stand_ins::ting_cut());
         }
         self.inner.reach(changed)
     }
@@ -113,7 +112,7 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
             plan: false, full: case != Case::CutPickedId, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
         let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);
-        let stop = result.err().into_iter().chain(report.findings.iter().cloned()).collect::<Vec<_>>().join("\n");
+        let stop = result.err().into_iter().map(|fault| fault.message().to_owned()).chain(report.findings.iter().cloned()).collect::<Vec<_>>().join("\n");
         if told {
             let stopped = stop.lines().find(|line| line.contains("because Jin was told to stop")).unwrap();
             assert!(stopped.contains("py:b"), "{stopped}");
@@ -125,7 +124,7 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
             let roots = bound.split_once("roots not listed: ").unwrap().1;
             assert_eq!(roots.split([';', '.']).next(), Some("py:b"), "{text}");
             assert_eq!(text.matches("roots not listed").count(), 1, "{text}");
-            assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Bound), "{text}");
+            assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Bound]), "{text}");
             assert_eq!(report.stop_line.as_deref(), Some(bound), "{text}");
             assert_eq!(text.lines().last(), Some(bound), "{text}");
             assert!(bound.contains("py:b listing was stopped at the bound"), "{text}");
@@ -136,7 +135,8 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
             let text = report.text();
             let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", world.top.display());
             assert_eq!(text.matches(&wait).count(), usize::from(!told), "{text}");
-            assert_eq!(report.stop_kind, Some(if told { cjin_report::StopKind::Told } else { cjin_report::StopKind::Bound }), "{text}");
+            let kinds = if told { vec![cjin_report::StopKind::Told, cjin_report::StopKind::Bound] } else { vec![cjin_report::StopKind::Bound] };
+            assert_eq!(report.stop_kind, BTreeSet::from_iter(kinds), "{text}");
             let order = if told {
                 ["finding: py:b listing was stopped, with every process it started", "\nJin was told to stop; "]
             } else {

@@ -1,12 +1,20 @@
 mod can_write;
 mod files;
 mod latch;
+mod launch_stop;
+#[cfg(test)]
+mod launch_stop_tests;
 mod least_need;
 mod left_out_path;
 mod mark;
 mod outcome;
 #[cfg(test)]
 mod outcome_tests;
+mod ready;
+pub use ready::Ready;
+mod stop_met;
+#[cfg(test)]
+mod stop_met_tests;
 mod record;
 mod refused;
 #[cfg(test)]
@@ -66,10 +74,10 @@ impl Launch {
         cases: &[(TestCase, Vec<String>)],
         report: &mut Report,
         jobs: usize,
-        ready: impl Fn(Duration) -> bool + Sync,
+        ready: impl Fn(Duration) -> Ready + Sync,
         versions: impl Fn(&TestCase) -> (String, Option<Vec<(String, String)>>) + Sync,
         run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
-    ) -> Result<(), String> {
+    ) -> Result<(), cjin_runner::RunFault> {
         let (starts, units): (Vec<_>, Vec<_>) = self.units(cases).into_iter().unzip();
         let mut left = outcome::Left::default();
         let mut handled = vec![false; cases.len()];
@@ -81,8 +89,9 @@ impl Launch {
                 learn_programs(db, case, programs, &latch);
             }
         };
-        let started = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit),
-            &ready, || !latch.can_write() || cjin_runner::stop_requested(),
+        let met = left.stop.clone();
+        let (started, stop) = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
+            cjin_runner::deadline(), cjin_runner::stop_requested_at, || !latch.can_write(), &met,
             |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
             learn, LEARNING, |unit, batch| {
             let start = starts[unit];
@@ -120,6 +129,12 @@ impl Launch {
             report.findings.push(line);
         }
         left.result?;
-        latch.refused.into_inner().map_or(Ok(()), Err)
+        if let Some(text) = latch.refused.into_inner() {
+            return Err(cjin_runner::RunFault::Failed(text));
+        }
+        match stop {
+            Some(kind) => Err(met.fault(kind)),
+            None => Ok(()),
+        }
     }
 }

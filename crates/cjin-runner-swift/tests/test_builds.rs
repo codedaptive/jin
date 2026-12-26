@@ -58,7 +58,8 @@ fn working_folders_are_per_package_and_run() {
     assert_ne!(a, c);
     for path in [&a, &b, &c] {
         assert_eq!(path.parent().unwrap(), dir.0.join(".git/ccjin"));
-        assert!(path.join(".cjin-lock").is_file());
+        assert!(path.parent().unwrap().join(format!("{}.cjin-lock", path.file_name().unwrap().to_string_lossy())).is_file());
+        assert!(!path.join(".cjin-lock").exists());
     }
     drop(first);
     assert!(!a.exists() && !b.exists() && c.is_dir());
@@ -86,17 +87,26 @@ fn working_folder_fallbacks() {
     git(&dir.0, &["init", "-q"]);
     file(&dir.0, ".git/ccjin");
     let build = dir.0.join(".build");
-    fs::write(dir.0.join(".gitignore"), ".build/ccjin-*/\n").unwrap();
-    file(&build, "ccjin-dead/.cjin-lock");
-    file(&build, "product/.cjin-lock");
+    fs::write(dir.0.join(".gitignore"), ".build/ccjin-*/\n.build/ccjin-*.cjin-lock\n").unwrap();
+    fs::create_dir_all(build.join("ccjin-dead")).unwrap();
+    fs::create_dir_all(build.join("product")).unwrap();
+    file(&build, "ccjin-dead.cjin-lock");
+    file(&build, "product.cjin-lock");
     let run = TestBuilds::new(&dir.0, &dir.0, None);
     let path = run.hold("pkg").unwrap();
     assert_eq!(path.parent().unwrap(), build);
-    assert!(path.file_name().unwrap().to_str().unwrap().starts_with("ccjin-"));
+    let name = path.file_name().unwrap().to_str().unwrap().to_owned();
+    assert!(name.starts_with("ccjin-"));
+    git(&dir.0, &["check-ignore", "-q", "--", &format!(".build/{name}/")]);
+    git(&dir.0, &["check-ignore", "-q", "--", &format!(".build/{name}.cjin-lock")]);
     assert!(!build.join("ccjin-dead").exists());
     assert!(build.join("product").is_dir());
     drop(run);
     assert!(!path.exists());
+    fs::write(dir.0.join(".gitignore"), ".build/ccjin-*/\n").unwrap();
+    let run = TestBuilds::new(&dir.0, &dir.0, None);
+    assert_eq!(run.hold("pkg").unwrap().parent().unwrap(), dir.0.join("swift/work"));
+    drop(run);
     fs::write(dir.0.join(".gitignore"), "!.build/\n!.build/*\n").unwrap();
     let run = TestBuilds::new(&dir.0, &dir.0, None);
     assert_eq!(run.hold("pkg").unwrap().parent().unwrap(), dir.0.join("swift/work"));
@@ -127,7 +137,7 @@ fn ancestor_fill_and_prune_changed_target() {
     let mut changed = original.clone();
     changed.targets.get_mut("Lib").unwrap().files.insert("file:source".into(), "new".into());
     assert_eq!(second.prune("pkg", &changed).unwrap(), ["Lib"]);
-    for (path, kept) in [("arm64-apple-macosx/debug/Lib.build", false), ("arm64-apple-macosx/debug/Modules/Lib.swiftmodule", false), ("out/Intermediates.noindex/Pkg.build/Debug/LibTests-p.build", true), ("out/Products/Debug/LibTests.xctest", true), (".cjin-lock", true)] { assert_eq!(filled.join(path).exists(), kept, "{path}"); }
+    for (path, kept) in [("arm64-apple-macosx/debug/Lib.build", false), ("arm64-apple-macosx/debug/Modules/Lib.swiftmodule", false), ("out/Intermediates.noindex/Pkg.build/Debug/LibTests-p.build", true), ("out/Products/Debug/LibTests.xctest", true), (".cjin-lock", false)] { assert_eq!(filled.join(path).exists(), kept, "{path}"); }
     assert_eq!(second.prune("pkg", &changed).unwrap(), Vec::<String>::new());
 }
 
@@ -208,7 +218,7 @@ fn prune_removes_linked_products_of_a_changed_dependency() {
         ("out/Products/Debug/tool", false), ("arch/debug/SamplePackageTests.xctest", false),
         ("arch/debug/SamplePackageTests.product", false), ("arch/debug/Other", true),
         ("arch/debug/Other.build", true), ("out/Products/Debug/Other", true),
-        ("checkouts/tool", true), (".cjin-lock", true),
+        ("checkouts/tool", true), (".cjin-lock", false),
         ("arch/debug/mixed", false), ("out/Products/Debug/mixed", false),
     ] { assert_eq!(filled.join(path).exists(), kept, "{path}"); }
 }
@@ -324,7 +334,7 @@ fn prune_manifest_and_hyphenated_module_artifacts() {
     let mut changed = original;
     changed.manifest = "changed".into();
     assert_eq!(second.prune("pkg", &changed).unwrap(), ["A-B", "Lib", "LibTests"]);
-    for (path, kept) in [("arch/debug/A-B.build", false), ("arch/debug/Modules/A_B.swiftmodule", false), ("out/Intermediates.noindex/P.build/Debug/A-B-p.build", false), ("out/Intermediates.noindex/P.build/Debug/A-B.build", false), ("out/Intermediates.noindex/P.build/Debug/Other.build", true), ("out/Products/Debug/A_B.swiftmodule", false), ("out/Products/Debug/Other.swiftmodule", true), ("Other.o", true), ("arch/debug/Lib.build", false), ("arch/debug/LibTests.build", false), (".cjin-lock", true)] { assert_eq!(filled.join(path).exists(), kept, "{path}"); }
+    for (path, kept) in [("arch/debug/A-B.build", false), ("arch/debug/Modules/A_B.swiftmodule", false), ("out/Intermediates.noindex/P.build/Debug/A-B-p.build", false), ("out/Intermediates.noindex/P.build/Debug/A-B.build", false), ("out/Intermediates.noindex/P.build/Debug/Other.build", true), ("out/Products/Debug/A_B.swiftmodule", false), ("out/Products/Debug/Other.swiftmodule", true), ("Other.o", true), ("arch/debug/Lib.build", false), ("arch/debug/LibTests.build", false), (".cjin-lock", false)] { assert_eq!(filled.join(path).exists(), kept, "{path}"); }
     assert!(second.prune("pkg", &changed).unwrap().is_empty());
 }
 
@@ -359,14 +369,21 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let slot = first.hold("pkg").unwrap();
     file(&slot, "product");
     let original = record();
-    file(&cache, ".tmp-dead/.cjin-lock");
-    file(&cache, ".tmp-live/.cjin-lock");
-    let live = cache.join(".tmp-live/.cjin-lock");
+    fs::create_dir_all(cache.join(".tmp-dead")).unwrap();
+    fs::create_dir_all(cache.join(".tmp-live")).unwrap();
+    file(&cache, ".tmp-dead.cjin-lock");
+    file(&cache, ".tmp-live.cjin-lock");
+    let live = cache.join(".tmp-live.cjin-lock");
     let _held = cjin_runner::HeldLock::try_hold(fs::File::open(&live).unwrap()).unwrap();
     first.place("pkg", &original);
     assert!(!cache.join(".tmp-dead").exists());
+    assert!(!cache.join(".tmp-dead.cjin-lock").exists());
+    assert!(cache.join(".tmp-live").is_dir());
     assert!(live.is_file());
-    assert!(cache.join(&first_commit).join(".cjin-lock").is_file());
+    assert!(!cache.join(&first_commit).join(".cjin-lock").exists());
+    assert!(!cache.join(format!("{first_commit}.cjin-lock")).exists());
+    let locks: Vec<_> = fs::read_dir(&cache).unwrap().map(|e| e.unwrap().file_name()).filter(|name| name.to_string_lossy().ends_with(".cjin-lock")).collect();
+    assert_eq!(locks, [std::ffi::OsString::from(".tmp-live.cjin-lock")]);
     let marker = cache.join(&first_commit).join(".cjin-origin");
     let text = fs::read_to_string(&marker).unwrap();
     let mut expected = original.clone();
@@ -378,12 +395,12 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     first.place("pkg", &changed);
     assert_eq!(fs::read_to_string(&marker).unwrap(), text);
     assert!(!cache.join(&first_commit).join("later").exists());
-    fs::File::open(&marker).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1)).unwrap();
+    fs::File::options().write(true).open(&marker).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1)).unwrap();
     let second_commit = commit();
     let second = TestBuilds::new(&dir.0, &dir.0, Some(second_commit.clone()));
     second.hold("pkg").unwrap();
     second.place("pkg", &original);
-    fs::File::open(cache.join(&second_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(2)).unwrap();
+    fs::File::options().write(true).open(cache.join(&second_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(2)).unwrap();
     for (name, marker) in [("F".repeat(40), true), ("c".repeat(40), false), (".tmp".into(), true)] {
         fs::create_dir(cache.join(&name)).unwrap();
         if marker { fs::write(cache.join(name).join(".cjin-origin"), "not a record").unwrap(); }
@@ -392,7 +409,7 @@ fn place_records_once_and_evicts_only_oldest_valid_caches() {
     let third = TestBuilds::new(&dir.0, &dir.0, Some(third_commit.clone()));
     third.hold("pkg").unwrap();
     third.place("pkg", &original);
-    fs::File::open(cache.join(&third_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(3)).unwrap();
+    fs::File::options().write(true).open(cache.join(&third_commit).join(".cjin-origin")).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(3)).unwrap();
     let fourth_commit = commit();
     let fourth = TestBuilds::new(&dir.0, &dir.0, Some(fourth_commit.clone()));
     fourth.hold("pkg").unwrap();
@@ -410,7 +427,8 @@ fn hold_refills_an_interrupted_working_folder() {
     first.place("pkg", &record());
     drop(first);
     assert!(!slot.exists());
-    file(&slot, ".cjin-lock");
+    fs::create_dir(&slot).unwrap();
+    fs::write(slot.parent().unwrap().join(format!("{}.cjin-lock", slot.file_name().unwrap().to_string_lossy())), []).unwrap();
     fs::write(slot.join(FILLING), []).unwrap();
     file(&slot, "stray");
 
@@ -490,7 +508,7 @@ fn hold_without_base_does_not_fill_or_place() {
     first.place("pkg", &record());
     let second = TestBuilds::new(&dir.0, &dir.0, None);
     let empty = second.hold("pkg").unwrap();
-    assert_eq!(fs::read_dir(&empty).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(&empty).unwrap().count(), 0);
     assert!(!empty.join("product").exists());
     assert!(second.started("pkg").unwrap().contains("had no cache to start from: no base was given"));
     let other = second.hold("other").unwrap();
@@ -507,7 +525,7 @@ fn a_git_fault_in_the_cache_choice_is_the_git_tool_fault() {
     file(&slot, "product");
     first.place("pkg", &record());
     let second = TestBuilds::new(&dir.0, &dir.0, Some("b".repeat(40)));
-    let fault = second.hold("pkg").unwrap_err();
+    let cjin_runner::RunFault::Failed(fault) = second.hold("pkg").unwrap_err() else { panic!("expected a git failure") };
     assert!(fault.starts_with("4:git cat-file -e"), "{fault}");
     assert!(fault.contains("tool fault: git; slower path: the same command once git answers"), "{fault}");
 }

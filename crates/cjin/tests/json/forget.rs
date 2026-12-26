@@ -94,6 +94,20 @@ fn forget_does_not_ask_ting_about_a_cargo_test() {
 }
 
 #[test]
+fn forget_exits_one_when_holding_keys_listing_hits_a_cargo_build_stop() {
+    let (fixture, repo, id) = doc_test_repo();
+    let test = "rs:a/unit/a::example";
+    seed(&fixture, &id, test, &[("cargo-v3:k", "error")], "");
+    std::fs::write(repo.path().join("a/Cargo.toml"), "[package]\nname = 'a'\nversion =\n").unwrap();
+    let out = forget_command(&fixture, repo.path()).env("CARGO", env!("CARGO"))
+        .env("CARGO_NET_OFFLINE", "true").args([test, "--because", "build repaired"]).output().unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(text.contains("error:") && text.contains("Cargo.toml"), "{text}");
+    assert!(!text.contains("tool fault: internal"), "{text}");
+}
+
+#[test]
 fn forget_without_because_reports_usage() {
     let (fixture, repo, _) = forget_repo();
     let out = forget_command(&fixture, repo.path()).arg("p:x").output().unwrap();
@@ -157,7 +171,8 @@ fn forget_told_to_stop_while_pruning_says_what_it_forgot_then_one_stop_line() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.lines().any(|line| line == "forgot 1 observation of p:tests/test_forget.py::test_error."), "{out:?}");
     let last = stdout.lines().rfind(|line| !line.trim().is_empty()).unwrap();
-    assert!(last.starts_with("Jin was told to stop; it ended "), "{out:?}");
+    let told = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.";
+    assert_eq!(last, told, "{out:?}");
     let told_index = stdout.lines().position(|line| line.starts_with("Jin was told to stop; ")).unwrap();
     let run_index = stdout.lines().position(|line| line.contains("because Jin was told to stop")
         && !line.starts_with("Jin was told to stop; "));

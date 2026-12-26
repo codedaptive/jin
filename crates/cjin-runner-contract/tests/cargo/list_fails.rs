@@ -10,10 +10,10 @@ fn failed_listing_stops_its_root_and_preserves_other_roots() {
         return;
     }
     let mut failures = Vec::new();
-    for (name, body, expected, bounded) in [
-        ("exit", "eprintln!(\"only_list_broke\"); std::process::exit(1);", "only_list_broke", false),
-        ("signal", "std::process::Command::new(\"/bin/kill\").args([\"-9\", &std::process::id().to_string()]).status().unwrap();", "with signal SIGKILL", false),
-        ("bound", "eprintln!(\"was stopped at the bound --within gave this invocation\"); std::process::exit(1);", "", true),
+    for (name, body, expected) in [
+        ("exit", "eprintln!(\"only_list_broke\"); std::process::exit(1);", "only_list_broke"),
+        ("signal", "std::process::Command::new(\"/bin/kill\").args([\"-9\", &std::process::id().to_string()]).status().unwrap();", "with signal SIGKILL"),
+        ("bound", "eprintln!(\"was stopped at the bound --within gave this invocation\"); std::process::exit(1);", "was stopped at the bound"),
     ] {
         fixture("cargo", &[], |ctx| {
             let top = ctx.evaluator.top();
@@ -37,8 +37,7 @@ fn failed_listing_stops_its_root_and_preserves_other_roots() {
             let cargo = Cargo::new(Execution { config: &jin, tracked: &tracked, ..ctx }).listing_only();
             let config = &jin.runners[0];
             match cargo.list(config, "sample") {
-                Err(ListingError::Fatal(message)) if !bounded && message.starts_with("1:") && message.contains(expected) => {}
-                Err(ListingError::Pending { message, .. }) if bounded && cjin_runner::at_bound(&message) && !message.starts_with("1:") => {}
+                Err(ListingError::Fatal(message)) if message.starts_with("1:") && message.contains(expected) => {}
                 other => failures.push(format!("{name}: unexpected sample listing {:?}", other.map(|found| found.tests))),
             }
             if let Err(error) = cargo.list(config, "good") {

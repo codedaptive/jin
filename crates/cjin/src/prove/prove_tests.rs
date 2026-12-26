@@ -15,7 +15,7 @@ fn prove_in_stops_before_launch_for_an_unresolved_worktree() {
         let result = super::prove_in(
             unresolved(temp.path()), &args, &bound, ("main".into(), None, DefaultBase::None), &mut report, &mut proved,
         );
-        assert_eq!(result, Err(unresolved_fault()), "{case}");
+        assert_eq!(result, Err(cjin_runner::RunFault::Failed(unresolved_fault())), "{case}");
         assert_eq!(proved.launched, 0, "{case}");
         assert!(report.ran.is_empty(), "{case}");
     }

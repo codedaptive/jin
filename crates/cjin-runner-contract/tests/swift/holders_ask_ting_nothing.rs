@@ -14,7 +14,6 @@ impl Ting for NoTing {
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { panic!("Ting was asked") }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { panic!("Ting was asked") }
     fn dependents(&self, _: &[String], _: &[String]) -> Result<Reach, TingError> { panic!("Ting was asked") }
-    fn declared(&self, _: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> { panic!("Ting was asked") }
     fn declared_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> { panic!("Ting was asked") }
     fn mentioned_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<String>, NotReady>>, TingError> { panic!("Ting was asked") }
 }

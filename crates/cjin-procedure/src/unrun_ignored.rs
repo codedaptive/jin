@@ -2,7 +2,7 @@ use crate::observed_answer::observed_answer;
 use crate::prove::Run;
 
 impl Run<'_> {
-    pub(crate) fn unrun_ignored(&self, id: &str, level: &str) -> Result<Vec<String>, String> {
+    pub(crate) fn unrun_ignored(&self, id: &str, level: &str) -> Result<Vec<String>, cjin_runner::RunFault> {
         let world = self.world;
         let mut tests = Vec::new();
         for test in &self.ignored {

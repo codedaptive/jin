@@ -2,7 +2,6 @@
 //! A stand-in `swift` driver for the Swift runner: it answers `package describe` and `dump-package` for each package
 //! folder from the JSON it is given, builds nothing, lists the ids it is given and runs a test as a shell script says,
 //! so a case meets one SwiftPM answer exactly and quickly. Every call is logged with the folder it ran in.
-use super::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -60,9 +59,8 @@ pub(super) fn tree(top: &Path, files: &[(&str, &str)]) -> std::collections::BTre
     files.iter().map(|(f, _)| f.to_string()).collect()
 }
 
-/// A Swift runner `r` over `roots`, driven by `program`, as the case under `top` needs it.
-pub(super) fn config(roots: &[&str], program: &str) -> (RunnerConfig, JinConfig) {
-    let runner = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: roots.iter().map(|r| (*r).into()).collect(), program: Some(program.into()) };
-    let jin = JinConfig { runners: vec![runner.clone()], ..Default::default() };
+pub(super) fn config(roots: &[&str], program: &str) -> (cjin_cases::RunnerConfig, cjin_cases::JinConfig) {
+    let runner = cjin_cases::RunnerConfig { name: "r".into(), kind: "swift".into(), roots: roots.iter().map(|r| (*r).into()).collect(), program: Some(program.into()) };
+    let jin = cjin_cases::JinConfig { runners: vec![runner.clone()], ..Default::default() };
     (runner, jin)
 }

@@ -36,7 +36,7 @@ fn listing_saved_before_fatal() {
     repo.broken.push("1:py:b".into());
 
     let (report, proved, result) = repo.prove_carried("zut", None, false, true);
-    assert_eq!(result.unwrap_err(), "1:b does not compile");
+    assert_eq!(stand_ins::failed(result), "1:b does not compile");
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b"]);
     assert_eq!(repo.store.inventories_of("py:a").unwrap().len(), 1);
     assert_eq!(proved.listings_saved, 1, "{}", report.text());
@@ -90,7 +90,7 @@ fn ting_error_after_a_launch_keeps_the_launch_count() {
     repo.ting_once.push(id("a/test_one.py"));
 
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, true);
-    let error = result.expect_err("Ting failure must end the call");
+    let error = stand_ins::failed(result);
     assert!(error.contains("ting-not-ready"), "{error}");
     assert!(!error.contains("nothing run"), "{error}");
     let started = repo.started_cases.lock().unwrap();
@@ -105,7 +105,7 @@ fn store_unusable_after_a_launch_keeps_the_launch_count() {
     repo.unusable_at = Some(("save_runs", "store failed after launch".into()));
 
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, true);
-    let error = result.expect_err("unusable store must end the call");
+    let error = stand_ins::failed(result);
     assert!(error.starts_with("4:"), "{error}");
     assert!(error.contains("store-not-ready"), "{error}");
     assert!(error.contains("results not kept"), "{error}");

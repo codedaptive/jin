@@ -11,7 +11,8 @@ fn host_triple() {
     ] {
         with_reads(Ok(None), |runner| {
             *runner.host.lock().unwrap() = set.map(String::from);
-            assert_eq!(runner.host_triple(), expected.map(String::from).map_err(String::from), "{name}");
+            let expected = expected.map(String::from).map_err(|error: &str| cjin_runner::RunFault::Failed(error.into()));
+            assert_eq!(runner.host_triple(), expected, "{name}");
         });
     }
 }

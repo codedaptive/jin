@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) fn without_level(
     tree: &cjin_nodes::Tree, zone_asked: bool, touches: &dyn Fn(&str) -> bool,
     left_out: &BTreeSet<String>, folders: &BTreeSet<String>, runners: &[RunnerConfig],
-    read: &dyn Fn(BTreeSet<String>) -> Result<BTreeMap<String, Declared>, String>,
-) -> Result<BTreeMap<String, Declared>, String> {
+    read: &dyn Fn(BTreeSet<String>) -> Result<BTreeMap<String, Declared>, cjin_runner::RunFault>,
+) -> Result<BTreeMap<String, Declared>, cjin_runner::RunFault> {
     if !crate::undeclared_gate_open::undeclared_gate_open(tree, zone_asked) {
         return Ok(BTreeMap::new());
     }

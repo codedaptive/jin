@@ -3,8 +3,8 @@ mod stand_ins;
 
 use cjin_rows::{Row, WT};
 use cjin_store::{Inventories, Observations, SavedRun};
-use cjin_ting::{NotReady, TingError};
 use stand_ins::Repo;
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 fn ran_in_child(name: &str) -> bool {
@@ -29,7 +29,7 @@ fn bound_after_a_saved_listing_reports_work_left() {
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.bound_at_placement = true;
-    repo.placement_error = Some(TingError::NotReady(NotReady::StoppedAtBound));
+    repo.placement_error = Some(stand_ins::ting_cut());
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert!(cjin_runner::deadline().is_some_and(|end| end <= Instant::now()));
@@ -38,7 +38,7 @@ fn bound_after_a_saved_listing_reports_work_left() {
     assert_eq!(proved.launched, 0);
     assert_eq!(repo.store.inventories_of("py:a").unwrap().len(), 1);
     assert_eq!(report.exit, 5, "{}", report.text());
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Bound));
+    assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Bound]));
     assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     assert!(!report.text().contains("roots not listed"), "{}", report.text());
     let left = "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1); 0 test runs started.";
@@ -73,7 +73,7 @@ macro_rules! placement_bound_rows {
                 }).unwrap();
             }
             repo.bound_at_placement = true;
-            repo.placement_error = Some(TingError::NotReady(NotReady::StoppedAtBound));
+            repo.placement_error = Some(stand_ins::ting_cut());
             let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
             assert!(result.is_ok(), "{result:?}: {}", report.text());
             assert_eq!(proved.listings_saved, 1, "{}", report.text());
@@ -92,7 +92,7 @@ macro_rules! placement_bound_rows {
                     assert!(line.contains("answered fail") && line.contains(placed), "{}", report.text());
                     assert_eq!(report.text().lines().last(), Some(line), "{}", report.text());
                 }
-                assert_ne!(report.stop_kind, Some(cjin_report::StopKind::Bound), "{}", report.text());
+                assert!(!report.stop_kind.contains(&cjin_report::StopKind::Bound), "{}", report.text());
                 assert!(!report.text().contains("the bound passed"), "{}", report.text());
                 assert!(!report.text().lines().any(|line| line.starts_with("the bound passed")), "{}", report.text());
                 assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());

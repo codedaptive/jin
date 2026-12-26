@@ -1,7 +1,7 @@
-use super::{artifacts, build_level_rows, cargo_list::cargo_list, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
+use super::{artifacts, build_level_rows, cargo_list::cargo_list, listing_fault::listing_fault, rows_from_dep_info, Cargo, RunError, TestCase, TestKind, TestRun, WT};
 use super::{binary_listings::BinaryListings, listing_untracked::listing_untracked, target_src::target_src};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, Runner, Uncollected};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunFault, Runner, Uncollected};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Runner for Cargo<'_> {
@@ -15,7 +15,7 @@ impl Runner for Cargo<'_> {
 
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
 
-    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+    fn file_of(&self, case: &TestCase) -> Result<String, RunFault> {
         self.test_file(case)
     }
 
@@ -39,24 +39,24 @@ impl Runner for Cargo<'_> {
         let message = uncollected.into_iter().map(|u| {
             format!("Listing {root}: cargo could not list {}:\n{}", u.path, u.output)
         }).collect::<Vec<_>>().join("\n");
-        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests, fault: None })
+        Err(ListingError::Pending { message, tracer_fault: false, tests: discovery.tests, stop: None, fault: None })
     }
 
     fn list_collected(
         &self, runner: &RunnerConfig, root: &str,
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         let ctx = &self.ctx;
-        let pending = |message, tests| self.bound_faults
-            .attach_listing(root, ListingError::Pending { message, tracer_fault: false, tests, fault: None });
         let build = self.build_with_dep_info(root, "listing-timeout")
             .map_err(|e| self.bound_faults.attach_listing(root, super::plan_fault::plan_fault(self.store.read_only, e)))?;
         let mut listed = BinaryListings::default();
-        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests, fault: None };
+        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests, stop: None, fault: None };
+        let missing_dep_info = |message, tests| ListingError::Pending { message, tracer_fault: true, tests, stop: None, fault: None };
+        let faulted = |error, tests| self.bound_faults.attach_listing(root, listing_fault(error, tests));
         if let Some(why) = &build.unknown {
             return Err(missing_dep_info(why.clone(), Vec::new()));
         }
         let top = ctx.evaluator.top();
-        let targets = self.package_targets(root).map_err(|e| pending(e, Vec::new()))?;
+        let targets = self.package_targets(root).map_err(|e| faulted(e, Vec::new()))?;
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
         let mut compiled: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -64,8 +64,9 @@ impl Runner for Cargo<'_> {
             let harness_start = rows.len();
             rows.extend(self.outputs.lock().unwrap_or_else(|e| e.into_inner()).harness(self, binary)?
                 .ok_or_else(|| pending(artifacts::Artifacts::missing_harness(binary), listed.tests.clone()))?);
-            let names = cargo_list(binary, &top.join(root), &self.bound_faults, root).map_err(|e| {
-                if e.starts_with("1:") { ListingError::Fatal(e) } else { pending(e, listed.tests.clone()) }
+            let names = cargo_list(binary, &top.join(root), &self.bound_faults, root).map_err(|e| match e {
+                RunFault::Failed(message) if message.starts_with("1:") => ListingError::Fatal(message),
+                e => faulted(e, listed.tests.clone()),
             })?;
             let (kind, name) = target.split_once('/').unwrap_or_default();
             let source = target_src(&targets, top, kind, name).unwrap_or_else(|| {
@@ -85,7 +86,7 @@ impl Runner for Cargo<'_> {
             compiled.insert(target.clone(), files);
             rows.extend(read);
             let mut record = self.harness_graph(&build, root, kind, name)
-                .map_err(|e| pending(e, listed.tests.clone()))?;
+                .map_err(|e| faulted(e, listed.tests.clone()))?;
             record.extend(build_level_rows(ctx, root));
             record.extend_from_slice(&rows[harness_start..]);
             record.sort();
@@ -95,10 +96,10 @@ impl Runner for Cargo<'_> {
             }
         }
         if build.has_lib && !self.listing_only {
-            let names = build.doc_names(self, root).map_err(|e| pending(e, listed.tests.clone()))?;
+            let names = build.doc_names(self, root).map_err(|e| faulted(e, listed.tests.clone()))?;
             listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
-        self.place(runner, &listed.tests, &compiled).map_err(|e| pending(e, Vec::new()))?;
+        self.place(runner, &listed.tests, &compiled).map_err(|e| faulted(e, Vec::new()))?;
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
         if listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator) {

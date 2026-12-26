@@ -28,6 +28,9 @@ mod read_fault_tests;
 mod state_of_mode;
 #[cfg(test)]
 mod state_of_mode_tests;
+mod stop_kind_now;
+#[cfg(test)]
+mod stop_kind_now_tests;
 mod tracked;
 mod tracked_files;
 mod untracked_files;
@@ -47,25 +50,27 @@ mod head;
 mod is_ancestor;
 mod live_folders;
 mod live_set;
+mod missing;
 use cjin_tree::CommitTree;
+use cjin_runner::RunFault;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub struct Git;
 impl Repository for Git {
-    fn head(&self, top: &Path) -> Result<Option<String>, String> {
+    fn head(&self, top: &Path) -> Result<Option<String>, RunFault> {
         head::head(top)
     }
     fn commit_of(&self, top: &Path, rev: &str) -> CommitAnswer {
         commit_of::commit_of(top, rev)
     }
-    fn is_ancestor(&self, top: &Path, commit: &str) -> Result<bool, String> {
+    fn is_ancestor(&self, top: &Path, commit: &str) -> Result<bool, RunFault> {
         is_ancestor::is_ancestor(top, commit)
     }
-    fn live_set(&self, top: &Path) -> Result<Option<LiveSet>, String> {
+    fn live_set(&self, top: &Path) -> Result<Option<LiveSet>, RunFault> {
         live_set::live_set(top)
     }
-    fn files(&self, top: &Path) -> Result<Files, String> {
+    fn files(&self, top: &Path) -> Result<Files, RunFault> {
         let tracked: BTreeSet<_> = tracked_files(top)?.into_iter().map(|file| file.path).collect();
         let mut visible = tracked.clone();
         visible.extend(untracked_files(top)?.into_iter().filter(|path| !path.ends_with('/')));
@@ -76,33 +81,34 @@ impl Repository for Git {
             .collect();
         Ok(Files { tracked, visible, ignored })
     }
-    fn left_out_files(&self, top: &Path) -> Result<BTreeSet<String>, String> {
+    fn left_out_files(&self, top: &Path) -> Result<BTreeSet<String>, RunFault> {
         left_out::left_out_files(top)
     }
-    fn file_states(&self, top: &Path) -> Result<FileStates, String> {
+    fn file_states(&self, top: &Path) -> Result<FileStates, RunFault> {
         file_states::file_states(top)
     }
-    fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
+    fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, RunFault> {
         file_states::file_states_at(top, rev)
     }
-    fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, RunFault> {
         blobs::blobs(top, ids)
     }
 }
-pub fn open_repo(dir: &Path) -> Result<Repo, String> {
+pub fn open_repo(dir: &Path) -> Result<Repo, RunFault> {
     let top = worktree_top(dir)?;
     let shallow = git_lines(&top, &["rev-parse", "--is-shallow-repository"])?;
     if shallow.first().map(String::as_str) == Some("true") {
-        return Err("4:This is a shallow clone: it hides the repository's first commit, which is the repository's id.\n\
+        return Err(RunFault::Failed("4:This is a shallow clone: it hides the repository's first commit, which is the repository's id.\n\
             tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
-            .to_string());
+            .to_string()));
     }
     let roots = git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(roots_error::roots_error)?;
-    let id = roots.into_iter().min().ok_or("The repository has no commit. Commit once before proving.")?;
+    let id = roots.into_iter().min()
+        .ok_or_else(|| RunFault::Failed("The repository has no commit. Commit once before proving.".into()))?;
     Ok(Repo { top, id })
 }
 
-pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, String> {
+pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, RunFault> {
     let mut tree = CommitTree { states: BTreeMap::new(), members: BTreeMap::new() };
     tree.members.insert(String::new(), BTreeSet::new());
     for line in git_records(top, &["ls-tree", "-r", "-t", "-z", "--full-tree", commit])? {

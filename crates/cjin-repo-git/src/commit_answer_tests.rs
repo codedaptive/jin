@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::commit_answer;
 use cjin_repo::CommitAnswer;
+use cjin_runner::RunFault;
 
 #[test]
 fn commit_answer_maps_gits_exit() {
@@ -17,13 +18,13 @@ fn commit_answer_maps_gits_exit() {
             Some(128),
             "",
             "fatal: not a git repository (or any of the parent directories): .git\n",
-            CommitAnswer::Fault("git rev-parse --verify --quiet --end-of-options x^{commit}: fatal: not a git repository (or any of the parent directories): .git".to_owned()),
+            CommitAnswer::Fault(RunFault::Failed("git rev-parse --verify --quiet --end-of-options x^{commit}: fatal: not a git repository (or any of the parent directories): .git".to_owned())),
         ),
         (
             None,
             "",
             "killed",
-            CommitAnswer::Fault("git rev-parse --verify --quiet --end-of-options x^{commit}: killed".to_owned()),
+            CommitAnswer::Fault(RunFault::Failed("git rev-parse --verify --quiet --end-of-options x^{commit}: killed".to_owned())),
         ),
     ] {
         assert_eq!(commit_answer(what, code, stdout.as_bytes(), stderr.as_bytes()), expected, "{code:?}");

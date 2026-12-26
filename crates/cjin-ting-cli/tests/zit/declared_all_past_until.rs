@@ -2,7 +2,7 @@
 #![cfg(unix)]
 
 use crate::common;
-use cjin_ting::{NotReady, Ting, TingError, NOT_ASKED_PAST_DEADLINE};
+use cjin_ting::{NotReady, Ting, TingError};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -17,7 +17,7 @@ esac
     let names = vec!["example".to_string()];
     assert_eq!(
         ting.declared_all(&names, "", Instant::now() - Duration::from_secs(1)),
-        Err(TingError::NotReady(NotReady::Failed(NOT_ASKED_PAST_DEADLINE.into())))
+        Err(TingError::NotReady(NotReady::NotAsked))
     );
     common::settled(dir.path());
 }

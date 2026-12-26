@@ -1,11 +1,13 @@
 use crate::{status_in_flight::status_in_flight, status_work::StatusWork, CliTing};
+use cjin_ting::TingError;
 use std::time::Instant;
 
 impl CliTing {
-    pub(crate) fn in_flight(&self, until: Option<Instant>) -> StatusWork {
-        let Ok((exit, stdout, _)) = self.call(&["status", "--json", &self.top.to_string_lossy()], None, until) else {
-            return StatusWork::Unread;
-        };
-        status_in_flight(exit.success(), &stdout, &self.top)
+    pub(crate) fn in_flight(&self, until: Option<Instant>) -> Result<StatusWork, TingError> {
+        match self.call(&["status", "--json", &self.top.to_string_lossy()], None, until) {
+            Err(stop @ TingError::Stopped(..)) => Err(stop),
+            Err(_) => Ok(StatusWork::Unread),
+            Ok((exit, stdout, _)) => Ok(status_in_flight(exit.success(), &stdout, &self.top)),
+        }
     }
 }

@@ -5,7 +5,7 @@ use cjin_cases::{path_within, RunnerConfig, TestCase, TestKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
-    pub(super) fn place(&self, runner: &RunnerConfig, ids: &[String], harnesses: &BTreeMap<String, BTreeSet<String>>) -> Result<(), String> {
+    pub(super) fn place(&self, runner: &RunnerConfig, ids: &[String], harnesses: &BTreeMap<String, BTreeSet<String>>) -> Result<(), cjin_runner::RunFault> {
         let Some(ting) = self.ting else { return Ok(()) };
         let cases: Vec<TestCase> = ids.iter().filter_map(|id| TestCase::parse(id, runner))
             .filter(|case| matches!(&case.kind, TestKind::Cargo { kind, .. } if kind != "doc")).collect();
@@ -126,7 +126,7 @@ impl Cargo<'_> {
         self.placed.lock().unwrap_or_else(|e| e.into_inner()).insert(case.id.clone(), file);
     }
 
-    fn put_cut<'c>(&self, left: Vec<&'c TestCase>, cut: &[BTreeSet<String>; 2], several: &BTreeSet<&str>) -> Result<Vec<&'c TestCase>, String> {
+    fn put_cut<'c>(&self, left: Vec<&'c TestCase>, cut: &[BTreeSet<String>; 2], several: &BTreeSet<&str>) -> Result<Vec<&'c TestCase>, cjin_runner::RunFault> {
         let (gone, kept): (Vec<_>, Vec<_>) = left.into_iter().partition(|case| {
             let cut_at = |depth: usize| segment(case, depth).is_some_and(|name| cut[depth - 1].contains(&name));
             cut_at(1) || (several.contains(case.id.as_str()) && cut_at(2))

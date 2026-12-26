@@ -1,9 +1,9 @@
 // codechi:test rit
 use cjin_cases::{TestCase, TestKind};
-use cjin_launch::Launch;
+use cjin_launch::{Launch, Ready};
 use cjin_report::{finish::exit_code, Report};
 use cjin_rows::{Row, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{RunError, RunFault, TestRun};
 use cjin_store::{Observations, RegistrationIndex};
 use store_memory::Memory;
 
@@ -40,7 +40,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
         "host",
         &cases,
         &mut report,
-        1, |_| true, |_| (".".to_string(), None),
+        1, |_| Ready::Yes, |_| (".".to_string(), None),
         |unit| {
             let case = unit[0];
             launched.lock().unwrap().push(case.id.clone());
@@ -68,7 +68,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     }
     match result {
         Ok(()) => assert_eq!(exit_code(&report), exit),
-        Err(e) => assert_eq!(e, "4:startup failed"),
+        Err(e) => assert_eq!(e, RunFault::Failed("4:startup failed".into())),
     }
     let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
     let index = store.registrations_of(&ids).unwrap().latest_key;
@@ -120,7 +120,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     let cases = [(case, vec!["new test".to_string()])];
     let mut first = Report::default();
     let mut launch = Launch::default();
-    launch.run(&store, "host", &cases, &mut first, 1, |_| true, |_| (".".to_string(), None), |_| Err(pending("x changed while edit ran", false, true))).unwrap();
+    launch.run(&store, "host", &cases, &mut first, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| Err(pending("x changed while edit ran", false, true))).unwrap();
     assert_eq!(exit_code(&first), 5);
     assert_eq!(first.refusal, None);
     assert_eq!(first.findings, ["x changed while edit ran"]);
@@ -129,7 +129,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     assert!(store.registrations_of(&ids).unwrap().latest_key.is_empty());
     let mut second = Report::default();
     let mut launch = Launch::default();
-    launch.run(&store, "host", &cases, &mut second, 1, |_| true, |_| (".".to_string(), None), |_| Ok(vec![TestRun {
+    launch.run(&store, "host", &cases, &mut second, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| Ok(vec![TestRun {
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
         leftovers: vec![], rows: vec![Row::new(WT, "x", "after")], group: None,
         untracked: Vec::new(),
@@ -158,7 +158,7 @@ fn each_launch_saves_caller_env_without_reporting_values_or_digests() {
     assert_eq!(unset, UNSET);
     for set in [&value, &changed] {
         let mut report = Report::default();
-        Launch::default().run(&store, "host", &cases, &mut report, 1, |_| true, |_| (".".to_string(), None), |_| Ok(vec![TestRun {
+        Launch::default().run(&store, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| Ok(vec![TestRun {
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
             leftovers: vec![], group: None, untracked: Vec::new(),
             rows: vec![Row::new(ENV, "SET", set), Row::new(ENV, "UNSET", &unset), Row::new(ENV, "EMPTY", &empty)],
@@ -192,7 +192,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
     let mut report = Report::default();
     let calls = std::sync::Mutex::new(0);
     let case = TestCase { id: "new".into(), runner: "p".into(), kind: TestKind::Pytest { node: "new".into() } };
-    Launch::default().run(&db, "host", &[(case, vec!["new test".into()])], &mut report, 1, |_| true, |_| (".".to_string(), None), |_| {
+    Launch::default().run(&db, "host", &[(case, vec!["new test".into()])], &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| {
         let mut calls = calls.lock().unwrap();
         *calls += 1;
         if *calls == 1 {
@@ -239,7 +239,7 @@ fn unreported_single_test_is_an_error() {
             let cases: Vec<_> = ["first", "new", "last"].into_iter().map(|id| {
                 (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".into()])
             }).collect();
-            let result = launch.run(&store, "host", &cases, &mut report, 1, |_| true, |_| (".".to_string(), None), |unit| {
+            let result = launch.run(&store, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
                 let id = &unit[0].id;
                 calls.lock().unwrap().push(id.clone());
                 if id == "new" {
@@ -289,7 +289,7 @@ fn a_gone_test_is_dropped_without_storing_a_result() {
     let cases = ["first", "new", "last"].map(|id| {
         (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".into()])
     });
-    launch.run(&store, "host", &cases, &mut report, 1, |_| true, |_| (".".to_string(), None), |unit| {
+    launch.run(&store, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let id = &unit[0].id;
         calls.lock().unwrap().push(id.clone());
         if id == "new" {
@@ -321,7 +321,7 @@ fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished(
     let cases: Vec<_> = ["fatal", "slow", "never"].map(|id| {
         (TestCase { id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() } }, vec!["new test".to_string()])
     }).into();
-    let result = launch.run(&store, "host", &cases, &mut report, 2, |_| true, |_| (".".to_string(), None), |unit| {
+    let result = launch.run(&store, "host", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let id = unit[0].id.clone();
         launched.lock().unwrap().push(id.clone());
         if id == "fatal" {
@@ -335,7 +335,7 @@ fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished(
             untracked: Vec::new(),
         }])
     });
-    assert_eq!(result, Err("4:startup failed".to_string()));
+    assert_eq!(result, Err(RunFault::Failed("4:startup failed".into())));
     let mut launched = launched.into_inner().unwrap();
     launched.sort();
     assert_eq!(launched, ["fatal", "slow"], "a test was started after the failure");

@@ -7,8 +7,8 @@ fn tool_fault_prefixes_only_unshaped_errors() {
         ("cargo: boom", "4:cargo: boom"),
         ("1:the build failed: error[E0308]", "1:the build failed: error[E0308]"),
         (shaped, shaped),
-        (bound.as_str(), bound.as_str()),
-        (stop.as_str(), stop.as_str()),
+        (bound.as_str(), format!("4:{bound}").as_str()),
+        (stop.as_str(), format!("4:{stop}").as_str()),
     ] {
         assert_eq!(crate::tool_fault(input.into()), expected, "{input}");
     }

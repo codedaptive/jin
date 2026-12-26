@@ -20,7 +20,7 @@ macro_rules! read_window_rows {
                 assert_eq!(ran(&report), [id("a/test_one.py")]);
                 assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);
             } else {
-                assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+                assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{}", report.text());
                 assert!(report.ran.is_empty(), "{}", report.text());
                 assert_eq!(repo.reads_window.prunes.load(Relaxed), 1);
                 assert!(!report.findings.iter().any(|line| line.starts_with("prune not done: ")), "{}", report.text());
@@ -56,13 +56,13 @@ fn prune_feedback_case(launch: bool, latch_after_launch: bool) {
         if launch {
             assert!(!report.ran.is_empty(), "{}", report.text());
         } else {
-            assert_eq!(result.as_ref().err().map(String::as_str), Some("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+            assert_eq!(result, Err(cjin_runner::RunFault::Failed("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first".into())));
             assert_eq!(report.exit, 4, "{}", report.text());
             assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
         }
         if latch_after_launch {
             assert!(repo.reads_window.failure_seen.load(Relaxed), "{}", report.text());
-            assert!(result.as_ref().err().is_some_and(|error| error.contains("store not ready, results not kept: save failed")), "{result:?}; {}", report.text());
+            assert!(matches!(&result, Err(cjin_runner::RunFault::Failed(error)) if error.contains("store not ready, results not kept: save failed")), "{result:?}; {}", report.text());
         }
         (report, result)
     };
@@ -99,7 +99,7 @@ fn prune_feedback_plan_does_not_prune() {
     repo.reads_window.recovers = Some(false);
     repo.reads_window.prune_fails = Some("disk full".into());
     let (report, result) = repo.prove("zut", Some("a"), true, false);
-    assert_eq!(result.as_ref().err().map(String::as_str), Some("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+    assert_eq!(result, Err(cjin_runner::RunFault::Failed("4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first".into())));
     assert_eq!(repo.reads_window.totals.lock().unwrap().len(), 1, "{}", report.text());
     assert!(!report.findings.iter().any(|line| line.starts_with("prune not done: ")), "{}", report.text());
     assert_eq!(repo.reads_window.prunes.load(Relaxed), 0);

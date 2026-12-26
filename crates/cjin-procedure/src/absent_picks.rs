@@ -3,7 +3,7 @@ use crate::scope::Scope;
 use crate::select::Selection;
 use crate::World;
 
-pub(crate) fn absent_picks(world: &World, scope: &Scope, picked: &mut Selection) -> Result<(), String> {
+pub(crate) fn absent_picks(world: &World, scope: &Scope, picked: &mut Selection) -> Result<(), cjin_runner::RunFault> {
     let mut absent = Vec::new();
     for test in picked.ids.keys() {
         if let Some(file) = crate::write::file_of(world, test)? {

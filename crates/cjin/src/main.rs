@@ -17,7 +17,14 @@ mod error_exit;
 #[cfg(test)]
 mod error_exit_tests;
 mod exe_digest;
+mod failed_first;
+mod failed_first_runner;
+#[cfg(test)]
+mod failed_first_tests;
 mod fault_ending;
+mod fault_line;
+#[cfg(test)]
+mod fault_line_tests;
 mod internal_path;
 mod missing_reads;
 mod named_fault;
@@ -60,6 +67,9 @@ mod ting_refusal_tests;
 mod told_finding;
 #[cfg(test)]
 mod told_finding_tests;
+mod told_repeat;
+#[cfg(test)]
+mod told_repeat_tests;
 mod told_stop;
 #[cfg(test)]
 mod told_stop_tests;
@@ -67,6 +77,9 @@ mod tool_fault;
 mod tool_fault_log;
 #[cfg(test)]
 mod tool_fault_tests;
+mod unbuilt_roots;
+#[cfg(test)]
+mod unbuilt_roots_tests;
 mod unusable_reason;
 mod unwritten;
 mod verbs;

@@ -40,9 +40,8 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
                 assert!(tracer.calls.lock().unwrap()[0].limit <= Duration::from_secs(300));
             }
             match error {
-                ListingError::Pending { message, .. } if bounded => {
+                ListingError::Pending { message, stop: Some(cjin_runner::StopKind::Bound), .. } if bounded => {
                     assert!(!message.starts_with("4:"), "{message}");
-                    assert!(cjin_runner::at_bound(&message), "{message}");
                 }
                 ListingError::Fatal(message) if !bounded => {
                     assert!(message.starts_with("4:"), "{message}");

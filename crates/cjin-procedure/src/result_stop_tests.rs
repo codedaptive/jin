@@ -1,6 +1,7 @@
 // codechi:test zut
 use crate::result_stop::result_stop;
 use cjin_report::{Report, StopKind};
+use std::collections::BTreeSet;
 
 #[test]
 fn a_listing_result_ends_on_its_last_line_and_names_the_earlier_ones() {
@@ -14,12 +15,12 @@ fn a_listing_result_ends_on_its_last_line_and_names_the_earlier_ones() {
         let mut report = Report {
             exit: 1,
             stop_line: prior.map(|(line, _)| line.to_owned()),
-            stop_kind: prior.map(|(_, kind)| kind),
+            stop_kind: prior.map(|(_, kind)| kind).into_iter().collect(),
             ..Report::default()
         };
         result_stop(&mut report, text);
         assert_eq!(report.stop_line.as_deref(), Some(stop), "{label}");
-        assert_eq!(report.stop_kind, Some(kind), "{label}");
+        assert_eq!(report.stop_kind, BTreeSet::from([kind]), "{label}");
         assert_eq!(report.findings, findings, "{label}");
         let shown = report.text();
         assert_eq!(shown.lines().last(), Some(stop), "{label}: {shown}");

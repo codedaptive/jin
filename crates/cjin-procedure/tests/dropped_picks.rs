@@ -1,13 +1,14 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_rows::{Row, WT};
+use cjin_runner::{RunFault, StopKind};
 use cjin_store::{Inventories, Receipts};
-use stand_ins::{id, ran, Repo};
+use stand_ins::{failed, id, ran, Repo};
 
 fn check(repo: &Repo, old: &str, replacement: Option<&str>) -> cjin_report::Report {
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     let text = report.text();
-    proved.unwrap_or_else(|e| panic!("{old}: {e} {text}"));
+    proved.unwrap_or_else(|e| panic!("{old}: {e:?} {text}"));
     assert_eq!(report.exit, 0, "{old}: {text}");
     assert!(report.refusal.is_none() && !text.contains("--full"), "{old}: {text}");
     let finding = report.findings.iter().find(|line| line.starts_with(old) && line.contains("dropped"))
@@ -237,15 +238,14 @@ fn r8_stored_listing_file_of_error_is_a_fault() {
     let bound = cjin_runner::stopped_text("cargo metadata", std::time::Duration::from_secs(360), true, "listing-timeout");
     let test_bound = cjin_runner::stopped_at_bound("py:a/test_one.py::test_one", std::time::Duration::from_secs(1));
     for (given, expected) in [
-        ("file_of fault for r8".to_string(), format!("4:{internal}")),
-        (deadline.clone(), deadline),
-        (bound.clone(), bound),
-        (test_bound.clone(), test_bound),
+        (RunFault::Failed("file_of fault for r8".into()), RunFault::Failed(format!("4:{internal}"))),
+        (RunFault::Failed(deadline.clone()), RunFault::Failed(deadline)),
+        (RunFault::Stopped(StopKind::Bound, bound.clone()), RunFault::Stopped(StopKind::Bound, bound)),
+        (RunFault::Stopped(StopKind::Bound, test_bound.clone()), RunFault::Stopped(StopKind::Bound, test_bound)),
     ] {
         repo.file_of_error = Some(given.clone());
         let (report, proved) = repo.prove("zut", Some("a"), false, false);
-        let error = proved.err().unwrap_or_else(|| panic!("{given}: {}", report.text()));
-        assert_eq!(error, expected, "{given}");
+        assert_eq!(proved, Err(expected), "{given:?}: {}", report.text());
     }
 }
 
@@ -321,7 +321,7 @@ fn ids_only_in_another_folders_results_are_dropped() {
     here.edit("a/data.json", "3");
     let (report, proved) = here.prove("zut", Some("a"), false, false);
     let text = report.text();
-    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    proved.unwrap_or_else(|e| panic!("{e:?} {text}"));
     assert_eq!(report.exit, 0, "{text}");
     assert!(report.refusal.is_none() && !text.contains("--full"), "{text}");
     assert_eq!(ran(&report), vec![kept.to_string()], "{text}");
@@ -373,7 +373,7 @@ fn only_another_folder_holds(outcome: &str) {
     here.edit("top/data.json", "3");
     let (report, proved) = here.prove("rit", None, false, false);
     let text = report.text();
-    proved.unwrap_or_else(|e| panic!("{outcome}: {e} {text}"));
+    proved.unwrap_or_else(|e| panic!("{outcome}: {e:?} {text}"));
     let listed = here.listed.lock().unwrap().clone();
     assert!(!listed.iter().any(|root| gone.iter().any(|(_, file)| root.ends_with(file))), "{outcome}: {listed:?} {text}");
     assert_eq!(report.exit, 0, "{outcome}: {text}");
@@ -404,7 +404,7 @@ fn deleted_source_still_names_the_stranded_test() {
     repo.states.remove("a/src/value.rs");
     repo.broken.push("1:rs:a".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.err().unwrap_or_else(|| panic!("{}", report.text()));
+    let error = failed(proved);
     assert!(error.starts_with(&format!("1:{test} tests a/src/value.rs, which no longer exists.")), "{error} {}", report.text());
 }
 
@@ -430,7 +430,7 @@ fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
         repo.edit(&data, "2");
         let (report, proved) = repo.prove(level, zone, false, false);
         let text = report.text();
-        proved.unwrap_or_else(|e| panic!("{node}: {e} {text}"));
+        proved.unwrap_or_else(|e| panic!("{node}: {e:?} {text}"));
         let listed = repo.listed.lock().unwrap().clone();
         assert!(!listed.contains(&format!("py:{file}")), "{node}: {listed:?} {text}");
         assert_eq!(report.exit, 0, "{node}: {text}");
@@ -466,7 +466,7 @@ fn an_undeclared_absent_file_in_a_zone_is_named_once_at_each_level() {
     for level in ["zut", "rit"] {
         let (report, proved) = here.prove(level, None, false, false);
         let text = report.text();
-        proved.unwrap_or_else(|e| panic!("{level}: {e} {text}"));
+        proved.unwrap_or_else(|e| panic!("{level}: {e:?} {text}"));
         assert_eq!(report.exit, 0, "{level}: {text}");
         let lines = report.findings.iter().filter(|line| line.starts_with(gone)).count();
         assert_eq!(lines, 1, "{level}: {text}");
@@ -489,7 +489,7 @@ fn an_ignored_test_file_on_disk_is_not_dropped() {
     repo.edit("a/data.json", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
     let text = report.text();
-    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    proved.unwrap_or_else(|e| panic!("{e:?} {text}"));
     assert!(!report.findings.iter().any(|line| line.starts_with(test) && line.contains("dropped")), "{text}");
     assert_eq!(ran(&report), vec![test.to_string()], "{text}");
 }
@@ -549,7 +549,7 @@ fn a_target_folder_holding_only_ignored_leftovers_is_dropped() {
     here.edit("a/data.json", "2");
     let (report, proved) = here.prove("zut", Some("a"), false, false);
     let text = report.text();
-    proved.unwrap_or_else(|e| panic!("{e} {text}"));
+    proved.unwrap_or_else(|e| panic!("{e:?} {text}"));
     let named: Vec<&String> = report.findings.iter().filter(|line| line.starts_with(test)).collect();
     assert_eq!(named.len(), 1, "{text}");
     assert!(named[0].contains(&format!("its file {target} is not in this tree")) && named[0].ends_with("nothing runs in its place."), "{text}");
@@ -563,9 +563,9 @@ fn a_file_of_error_at_the_absent_check_is_the_call_error() {
     repo.outcomes.insert(test.clone(), "fail".into());
     repo.prove("zut", Some("a"), false, true).1.unwrap();
     repo.edit("a/other.txt", "1");
-    repo.file_of_error = Some("4:file_of failed here".into());
+    repo.file_of_error = Some(RunFault::Failed("4:file_of failed here".into()));
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    assert_eq!(proved.err().as_deref(), Some("4:file_of failed here"), "{}", report.text());
+    assert_eq!(failed(proved), "4:file_of failed here", "{}", report.text());
 }
 
 #[test]
@@ -585,7 +585,7 @@ fn picked_gone_reader_stops_without_hiding_an_unpicked_reader() {
         }).unwrap();
     }
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.unwrap_err();
+    let error = failed(proved);
     assert!(error.starts_with("1:py:a/test_one.py::test_one tests a/gone.py"), "{error}");
     assert!(!error.contains(&tests[1]), "{error}");
     assert_eq!(report.findings.iter().filter(|line| line.contains(&tests[1])).count(), 1, "{}", report.text());
@@ -616,7 +616,7 @@ fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
         let (report, proved) = repo.prove("zut", Some("a"), false, false);
         assert_eq!(report.refusal, None, "picked={picked}: {}", report.text());
         if picked {
-            assert_eq!(proved.err().as_deref(), Some("1:py:a/test_one.py::test_one tests a/gone.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed"), "{}", report.text());
+            assert_eq!(failed(proved), "1:py:a/test_one.py::test_one tests a/gone.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed", "{}", report.text());
         } else {
             proved.unwrap();
             assert_eq!(report.findings.iter().filter(|f| f.as_str() == "py:a: py:a/test_old.py::test_old tests a/test_old.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed").count(), 1, "{}", report.text());

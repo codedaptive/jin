@@ -53,6 +53,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         let ctx = Context {
             repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
             config: cjin_cases::JinConfig::default(),
+            failed: Default::default(),
             evaluator: crate::context::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
                 top, cjin_tree::CommitTree::from_paths(visible.iter()), &tracked,
             )),

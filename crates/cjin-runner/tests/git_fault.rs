@@ -28,6 +28,7 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
         assert!(out.status.success());
     }
     let missing = cjin_runner::commit_of(&repo, "no-such-rev").unwrap_err();
+    let cjin_runner::RunFault::Failed(missing) = missing else { panic!("unexpected {missing:?}") };
     assert!(missing.starts_with("4:git rev-parse") && missing.ends_with("; tool fault: git; slower path: the same command once git answers"), "{missing}");
     let head = Command::new("git").arg("-C").arg(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
     assert!(head.status.success());
@@ -40,8 +41,10 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
     assert!(Command::new("git").arg("-C").arg(&broken).arg("init").status().unwrap().success());
     fs::write(broken.join(".git/HEAD"), "garbage\n").unwrap();
     let fault = cjin_runner::commit_exists(&broken, head.trim()).unwrap_err();
+    let cjin_runner::RunFault::Failed(fault) = fault else { panic!("unexpected {fault:?}") };
     assert!(fault.starts_with("4:git cat-file -e") && fault.contains("tool fault: git"), "{fault}");
     let invalid = cjin_runner::is_ancestor(&broken, head.trim(), "HEAD").unwrap_err();
+    let cjin_runner::RunFault::Failed(invalid) = invalid else { panic!("unexpected {invalid:?}") };
     assert!(invalid.starts_with("4:git merge-base") && invalid.contains("tool fault: git"), "{invalid}");
     let hashed = cjin_runner::git_call(&repo, &["hash-object", "--stdin"], Some(b"hello\n".to_vec())).unwrap();
     assert_eq!((hashed.status.code(), hashed.stdout), (Some(0), b"ce013625030ba8dba906f756967f9e9ca394464a\n".to_vec()));
@@ -54,6 +57,7 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
     env::set_var("PATH", env::join_paths(std::iter::once(dir.path().to_owned()).chain(env::split_paths(&path))).unwrap());
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(1));
     let bound = cjin_runner::commit_of(&repo, "HEAD").unwrap_err();
+    let cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, bound) = bound else { panic!("unexpected {bound:?}") };
     assert!(bound.starts_with("git rev-parse --verify --end-of-options HEAD^{commit} was stopped at the bound --within gave this invocation"), "{bound}");
     assert!(!bound.contains("tool fault"), "{bound}");
 }

@@ -1,0 +1,45 @@
+// codechi:test zit
+use cjin_cases::{TestCase, TestKind};
+use cjin_evaluator::Evaluator;
+use cjin_execution::{begin, execute, Command, Execution};
+use cjin_runner::{RunError, StopKind};
+use cjin_tracer::{Traced, Tracer};
+use std::ffi::OsStr;
+use std::path::Path;
+use std::time::{Duration, Instant};
+use tracer_fake::Fake;
+
+struct RefusedAfterBound(Fake);
+
+impl Tracer for RefusedAfterBound {
+    fn trace(
+        &self, program: &OsStr, args: &[String], cwd: &Path, keep: &[String], env: &[(String, String)],
+        limit: Duration, tools: Option<&Path>,
+    ) -> Traced {
+        cjin_runner::bound_invocation(Instant::now());
+        cjin_runner::request_stop();
+        self.0.trace(program, args, cwd, keep, env, limit, tools)
+    }
+}
+
+#[test]
+fn a_launch_the_tracer_refused_after_the_bound_passed_is_stopped_by_the_bound() {
+    let top = Path::new(".");
+    let evaluator = Evaluator::new(top).set_up().unwrap();
+    let tracer = RefusedAfterBound(Fake::new([Traced { code: None, told: true, refused: true, ..Default::default() }]));
+    let ctx = Execution {
+        config: &Default::default(), tracer: &tracer, evaluator: &evaluator,
+        state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
+    };
+    let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
+    let command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(),
+        env: vec![], rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+        untracked: vec![], rewrites: None };
+    let error = execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
+        .map_err(|refused| refused.error).unwrap_err();
+    let RunError::Bounded { message, stop, kept, fault: None } = error else { panic!("{error:?}") };
+    assert_eq!(stop, StopKind::Bound, "{message}");
+    assert!(message.starts_with("p:test ") && message.contains(cjin_runner::BOUND_STOP), "{message}");
+    assert_eq!(kept, [None]);
+    assert_eq!(tracer.0.calls.lock().unwrap().len(), 1);
+}

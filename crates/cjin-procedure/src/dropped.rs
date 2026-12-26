@@ -52,7 +52,7 @@ impl Dropped {
 
 impl Run<'_> {
     pub(crate) fn dropped(&self, id: &str, level: &str, picked: &Selection, changed: &Changed, have: &BTreeSet<String>)
-        -> Result<Dropped, String> {
+        -> Result<Dropped, cjin_runner::RunFault> {
         let mut dropped = Dropped::default();
         let mut chosen = BTreeMap::new();
         let mut absent: BTreeMap<String, Missing<'_>> = BTreeMap::new();
@@ -72,7 +72,7 @@ impl Run<'_> {
     }
 
     fn missing_by_file<'a>(&self, picked: &'a Selection, changed: &Changed, have: &BTreeSet<String>)
-        -> Result<BTreeMap<String, Missing<'a>>, String> {
+        -> Result<BTreeMap<String, Missing<'a>>, cjin_runner::RunFault> {
         let mut listed: BTreeSet<_> = have.iter().collect();
         listed.extend(self.listed.values().flatten().map(|l| &l.case.id));
         listed.extend(self.listing_cut.unclassified.iter().map(|case| &case.id));

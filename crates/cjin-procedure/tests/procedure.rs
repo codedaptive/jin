@@ -14,7 +14,7 @@ fn scope_errors_are_tool_faults() {
         let repo = Repo::new();
         let error = repo.with_world(|world| {
             let ask = cjin_procedure::Ask { level: level.into(), zone: zone.map(str::to_owned), base: base.into(), ..Default::default() };
-            cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).1.err().unwrap()
+            stand_ins::failed(cjin_procedure::prove(world, &ask, &mut cjin_report::Report::default()).1)
         });
         assert!(error.starts_with("4:"), "{name}: {error}");
         if name == "unknown base" {
@@ -78,7 +78,7 @@ fn block() {
     proved.unwrap();
     assert_eq!(ran(&report), [id("a/test_one.py")]);
     assert_eq!(report.exit, 1);
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Failed));
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Failed]));
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
     assert_eq!(report.not_run, [
         "zone:a zit: not run; zut did not hold in zone:a (1 did not pass).",
@@ -176,6 +176,86 @@ fn plan_runs_and_writes_nothing() {
     assert!(report.planned[1].contains("not yet known") && report.planned[1].contains("a/src.py"));
     assert!(report.planned[2].contains("zone:a zit: the tests in a/test_two.py"));
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), None);
+}
+
+#[test]
+fn plan_names_failed_cargo_root_and_keeps_other_root() {
+    let mut repo = Repo::new();
+    for test in ["a/x/tests/one.rs", "a/y/tests/two.rs"] {
+        repo.declared.push((test.into(), "zut".into()));
+        repo.states.insert(test.into(), "1".into());
+        repo.base.insert(test.into(), "1".into());
+        repo.reaches.get_mut("a/src.py").unwrap().push(test.into());
+    }
+    let unlevelled = "a/x/tests/three.rs";
+    repo.states.insert(unlevelled.into(), "1".into());
+    repo.base.insert(unlevelled.into(), "1".into());
+    repo.reaches.get_mut("a/src.py").unwrap().push(unlevelled.into());
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, unlevelled, "1")];
+    cjin_store::Inventories::save_inventory_needing(
+        &repo.store, "rs:a/x", "old", &rows, &["rs:a/x/test/three::works".into()], &[], None,
+    ).unwrap();
+    repo.edit("a/src.py", "2");
+    let report = repo.with_world(|world| {
+        let mut config = world.config.clone();
+        config.runners = vec![cjin_cases::RunnerConfig {
+            name: "rs".into(), kind: "cargo".into(), program: None,
+            roots: vec![cjin_cases::TestRoot { path: "a/x".into(), failed: Some("1:error: failed to parse manifest at `a/x/Cargo.toml`\nmore detail".into()) }, "a/y".into()],
+        }];
+        let world = cjin_procedure::World { config: &config, ..*world };
+        let ask = cjin_procedure::Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), plan: true, jobs: 1, ..Default::default() };
+        let mut report = cjin_report::Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        assert!(result.is_ok(), "{result:?} {}", report.text());
+        report
+    });
+    assert_eq!(report.planned.iter().filter(|line| line.as_str() == "zone:a zut: not yet known: Cargo could not list the tests of rs:a/x (error: failed to parse manifest at `a/x/Cargo.toml`). cjin prove meets it as a failed listing: run cjin prove.").count(), 1, "{}", report.text());
+    assert!(report.planned.iter().any(|line| line.contains("a/y/tests/two.rs")), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains("a/x/tests/one.rs")), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| line.contains(unlevelled)), "{}", report.text());
+    assert!(!report.planned.iter().any(|line| line.contains(unlevelled)), "{}", report.text());
+    let size = report.size.clone().unwrap_or_default();
+    assert!(size.contains("is not yet known") && size.contains("rs:a/x") && !size.contains("the listings name"), "{size}");
+}
+
+#[test]
+fn plan_size_of_a_full_run_never_counts_a_failed_root() {
+    let mut repo = Repo::new();
+    let files = ["a/tests/top.rs", "a/x/tests/one.rs"];
+    for test in files {
+        repo.declared.push((test.into(), "zut".into()));
+        repo.states.insert(test.into(), "1".into());
+        repo.base.insert(test.into(), "1".into());
+        repo.reaches.get_mut("a/src.py").unwrap().push(test.into());
+    }
+    let rows = files.map(|file| cjin_rows::Row::new(cjin_rows::WT, file, "1"));
+    cjin_store::Inventories::save_inventory_needing(
+        &repo.store, "rs:a", "kept", &rows,
+        &["rs:a/test/top::works".into(), "rs:a/x/test/one::works".into()], &[], None,
+    ).unwrap();
+    repo.edit("a/src.py", "2");
+    let report = repo.with_world(|world| {
+        let mut config = world.config.clone();
+        config.runners = vec![cjin_cases::RunnerConfig {
+            name: "rs".into(), kind: "cargo".into(), program: None,
+            roots: vec!["a".into(), cjin_cases::TestRoot {
+                path: "a/x".into(), failed: Some("1:error: failed to parse manifest at `a/x/Cargo.toml`".into()),
+            }],
+        }];
+        let world = cjin_procedure::World { config: &config, ..*world };
+        let ask = cjin_procedure::Ask {
+            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), plan: true, full: true,
+            because: "check the full set".into(), jobs: 1, ..Default::default()
+        };
+        let mut report = cjin_report::Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        assert!(result.is_ok(), "{result:?} {}", report.text());
+        report
+    });
+    let size = report.size.clone().unwrap_or_default();
+    assert!(size.contains("is not yet known") && size.contains("rs:a/x"), "{size}");
+    assert!(size.contains("the listings name 1 test more"), "{size}");
+    assert!(!size.contains("zone:a zut"), "{size}");
 }
 
 #[test]
@@ -286,8 +366,8 @@ fn a_pending_listing_is_one_finding_and_the_call_exits_1() {
 fn unreadable_blobs_fail_the_call() {
     let mut repo = Repo::new();
     repo.edit("a/test_one.py", "2");
-    repo.git_fails.insert("blobs", "git cat-file --batch: its answer ended early".into());
+    repo.git_fails.insert("blobs", cjin_runner::RunFault::Failed("git cat-file --batch: its answer ended early".into()));
     let (report, proved) = repo.prove("zut", None, false, false);
-    assert_eq!(proved.unwrap_err(), "4:git cat-file --batch: its answer ended early");
+    assert_eq!(stand_ins::failed(proved), "4:git cat-file --batch: its answer ended early");
     assert!(report.ran.is_empty(), "{}", report.text());
 }

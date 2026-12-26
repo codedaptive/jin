@@ -3,13 +3,15 @@ use cjin_ting::{NotReady, TingError};
 use std::time::Instant;
 
 impl CliTing {
-    pub(crate) fn may_catch_up(&self, end: Instant) -> Result<(), CatchUpError> {
+    pub(crate) fn may_catch_up(&self, end: Instant) -> Result<Option<NotReady>, CatchUpError> {
         let (answer, gap, _) = self.status_read(Some(end));
         match answer {
-            Ok(()) | Err(NotReady::Stale(_) | NotReady::Silent(_)) => Ok(()),
+            Ok(()) | Err(NotReady::Silent(_)) => Ok(None),
+            Err(state @ NotReady::Stale(_)) => Ok(Some(state)),
             Err(NotReady::NoIndex) => Err(CatchUpError::Unchanged(TingError::NoIndex(self.top.clone()))),
-            Err(state) if self.asks_again(&state, gap, end) => Ok(()),
-            Err(state) => Err(CatchUpError::Unchanged(TingError::NotReady(state))),
+            Err(stop @ NotReady::Stopped(..)) => Err(CatchUpError::Unchanged(TingError::from(stop))),
+            Err(state) if self.asks_again(&state, gap, end) => Ok(Some(state)),
+            Err(state) => Err(CatchUpError::Unchanged(TingError::from(state))),
         }
     }
 }

@@ -59,12 +59,6 @@ pub(crate) fn remaining(config: &JinConfig, file: &str, top: &std::path::Path) -
     steps
 }
 
-/// The Swift steps for `file` (in `folder`, named `stem`): SwiftPM builds a test file only as a source of a test target
-/// (inside its folder, not excluded, among the sources it lists when it lists them), as the manifest of the package at
-/// the swift runner's root that holds the file declares it (`swift package dump-package`, ruling 82); and Jin asks
-/// Ting where each listed test is declared (rulings 58 and 81), so each test function is declared once. SwiftPM reads
-/// the manifest with a scratch folder of its own, outside the checkout and Jin's state, removed before this returns:
-/// a preview (`--print`) writes nothing.
 fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &std::path::Path) -> Vec<String> {
     let runner = config.runners.iter().filter(|r| r.kind == "swift")
         .filter(|r| r.roots.iter().any(|root| cjin_cases::path_within(&root.path, file))).max_by_key(|r| r.roots.len());
@@ -101,8 +95,8 @@ fn swift_steps(config: &JinConfig, file: &str, folder: &str, stem: &str, top: &s
                     }
                 }
                 Err(why) => steps.push(format!(
-                    "Put it in a test target's folder; Jin could not read {}/Package.swift to say which ({why}).",
-                    if root.is_empty() { "." } else { &root }
+                    "Put it in a test target's folder; Jin could not read {}/Package.swift to say which ({}).",
+                    if root.is_empty() { "." } else { &root }, why.message()
                 )),
             }
         }

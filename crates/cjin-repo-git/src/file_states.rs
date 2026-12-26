@@ -1,30 +1,32 @@
+use crate::missing::missing;
 use crate::{dirty_files::dirty_files, place::Place, state_of_mode, tracked::Tracked, tracked_files, untracked_files};
 use cjin_repo::FileStates;
+use cjin_runner::RunFault;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
+pub(super) fn file_states(top: &Path) -> Result<FileStates, RunFault> {
     let tracked = tracked_files(top)?;
     let dirty = dirty_files(top)?;
     let mut states = BTreeMap::new();
     for Tracked { path, mode, id, place } in tracked {
         let state = match place {
             Place::Missing => cjin_rows::ABSENT.to_string(),
-            Place::CheckedOut if dirty.contains(&path) || mode == "120000" => worktree(top, &path, &mode, &id)?,
+            Place::CheckedOut if dirty.contains(&path) || mode == "120000" => worktree(top, &path, &mode, &id),
             Place::CheckedOut | Place::LeftOut => state_of_mode(&mode, &id),
         };
         states.insert(path, state);
     }
     for path in untracked_files(top)? {
         if !path.ends_with('/') {
-            let state = worktree(top, &path, "100644", "")?;
+            let state = worktree(top, &path, "100644", "");
             states.insert(path, state);
         }
     }
     Ok(FileStates(states))
 }
 
-pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, String> {
+pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, RunFault> {
     let lines = super::git_records(top, &["ls-tree", "-r", "-z", "--full-tree", &format!("{rev}^{{tree}}")])
         .map_err(|e| crate::file_states_error::file_states_error(rev, e))?;
     let mut states = BTreeMap::new();
@@ -37,26 +39,50 @@ pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, String
     Ok(FileStates(states))
 }
 
-fn worktree(top: &Path, path: &str, mode: &str, id: &str) -> Result<String, String> {
+fn worktree(top: &Path, path: &str, mode: &str, id: &str) -> String {
     let full = top.join(path);
     let meta = match std::fs::symlink_metadata(&full) {
         Ok(meta) => meta,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(cjin_rows::ABSENT.to_string()),
-        Err(e) => return Err(format!("{path} cannot be read: {e}")),
+        Err(e) => return failed(&e),
     };
-    if meta.file_type().is_symlink() {
-        let target = std::fs::read_link(&full).map_err(|e| format!("{path} is a link whose target cannot be read: {e}"))?;
-        if let Err(e) = std::fs::metadata(&full) {
-            return Err(format!("{path} is a link to {}, which cannot be reached: {e}", target.display()));
-        }
-        return Ok(format!("{}@", cjin_rows::blob_id(target.to_string_lossy().as_bytes())));
+    if meta.is_symlink() {
+        return link(&full);
     }
     if meta.is_dir() {
-        return Ok(state_of_mode(mode, id));
+        return state_of_mode(mode, id);
     }
-    let bytes = std::fs::read(&full).map_err(|e| format!("{path} cannot be read: {e}"))?;
-    let blob = cjin_rows::blob_id(&bytes);
-    Ok(if executable(&meta, mode) { format!("{blob}+x") } else { blob })
+    if never_read(&meta.file_type()) {
+        return cjin_rows::UNREADABLE.to_string();
+    }
+    match std::fs::read(&full) {
+        Ok(bytes) if executable(&meta, mode) => format!("{}+x", cjin_rows::blob_id(&bytes)),
+        Ok(bytes) => cjin_rows::blob_id(&bytes),
+        Err(e) => failed(&e),
+    }
+}
+
+fn link(full: &Path) -> String {
+    let Ok(target) = std::fs::read_link(full) else { return cjin_rows::UNREADABLE.to_string() };
+    match std::fs::metadata(full) {
+        Ok(meta) if never_read(&meta.file_type()) => cjin_rows::UNREADABLE.to_string(),
+        Err(e) if !missing(&e) => cjin_rows::UNREADABLE.to_string(),
+        _ => format!("{}@", cjin_rows::blob_id(target.to_string_lossy().as_bytes())),
+    }
+}
+
+fn failed(error: &std::io::Error) -> String {
+    if missing(error) { cjin_rows::ABSENT } else { cjin_rows::UNREADABLE }.to_string()
+}
+
+#[cfg(unix)]
+fn never_read(ft: &std::fs::FileType) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    ft.is_fifo() || ft.is_socket() || ft.is_char_device() || ft.is_block_device()
+}
+
+#[cfg(not(unix))]
+fn never_read(_: &std::fs::FileType) -> bool {
+    false
 }
 
 #[cfg(unix)]

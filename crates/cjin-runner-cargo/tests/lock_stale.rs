@@ -266,7 +266,8 @@ mod listed_root_manifest {
 case " $* " in *' --locked '*) ;; *) printf 'generated' > '{}/a/Cargo.lock' ;; esac
 echo '{{"workspace_root":"{}","packages":[]}}'"#, top.display(), top.display(), top.join("a").display()));
         tracer_fake::settle(&dir, None);
-        let error = cjin_runner_cargo::package_roots(&top, &["a/sub".into()]).unwrap_err();
+        let result = cjin_runner_cargo::package_roots(&top, &["a/sub".into()]);
+        let Err(cjin_runner::RunFault::Failed(error)) = result else { panic!("{result:?}") };
         assert_eq!(cjin_cases::ToolFault::from_text(&error).map(|fault| fault.reason), Some("no-package".into()), "{error}");
         let calls = fs::read_to_string(top.join("calls")).unwrap_or_default();
         assert!(calls.starts_with(&format!("{}|metadata ", top.join("a/sub").display())), "{calls}");

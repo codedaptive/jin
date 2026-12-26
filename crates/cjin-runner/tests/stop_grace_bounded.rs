@@ -22,7 +22,7 @@ fn a_told_stop_gives_an_untraced_command_term_and_grace() {
     let ended = cjin_runner::run_bounded(&command).unwrap();
     stopper.join().unwrap();
     let message = ended.output("x", "build-timeout").unwrap_err();
-    assert!(cjin_runner::ended_by_stop(&message), "{message}");
+    assert_eq!(message, cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Ended, cjin_runner::told_to_stop("x")));
     assert!(fs::metadata(dir.path().join("term")).is_ok(), "the stop sent no TERM");
     assert!(fs::metadata(dir.path().join("graced")).is_ok(), "the stop gave no grace");
 }

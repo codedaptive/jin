@@ -2,6 +2,7 @@
 use super::{execute, Command, Execution, RunError, TestCase};
 use cjin_cases::TestKind;
 use cjin_rows::{ReadRows, Row, RowSource, ABSENT, LIST, OUT, WT};
+use cjin_runner::StopKind;
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -66,14 +67,18 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
-    let why = match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
-        Ok(run) => run.why,
-        Err(refused) => match refused.error {
-            RunError::Bounded { message, .. } => message,
-            error => panic!("unexpected refusal: {error:?}"),
-        },
-    };
-    assert!(cjin_runner::ended_by_stop(&why), "{why}");
+    let mut stop = None;
+    let mut ended = None;
+    let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |trace| {
+        stop = trace.stop;
+        ended = trace.ended;
+        Ok(())
+    }, &|_| {}, &|_| {}, &|_| {});
+    assert_eq!(stop, Some(crate::Stop::Cut(StopKind::Ended)));
+    assert_eq!(ended, Some(StopKind::Ended));
+    if let Err(refused) = result {
+        assert!(matches!(refused.error, RunError::Bounded { stop: StopKind::Ended, .. }));
+    }
 }
 
 #[test]
@@ -351,6 +356,17 @@ fn classify_run(
 }
 
 #[test]
+fn a_held_batch_keeps_the_stop_kind_and_reports_untraced_reads() {
+    let (result, _, faults) = classify_run(2, None, "", vec![], Traced::default(), |trace| {
+        *trace.refusal = Some("refused".into());
+        Err("lost trace".into())
+    });
+    let refused = result.unwrap_err();
+    assert!(matches!(refused.error, RunError::Bounded { stop: StopKind::Ended, ref kept, .. } if kept == &[None, None]));
+    assert_eq!(faults.len(), 1);
+}
+
+#[test]
 fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
     let note = "/repo/prog (inputs not known): p:test";
     for (cases, code, output, unknown, expected, notes) in [
@@ -446,7 +462,7 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         assert!(match (expected, &refused.error) {
             ("file", RunError::FileNotFound { file, .. }) => file == "test.py",
             ("gone", RunError::Gone { .. }) => true,
-            ("told", RunError::Bounded { message, .. }) => cjin_runner::ended_by_stop(message),
+            ("told", RunError::Bounded { stop: StopKind::Ended, .. }) => true,
             _ => false,
         }, "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");

@@ -1,23 +1,29 @@
 // codechi:test zut
 use crate::prepare_error::prepare_error;
 use cjin_report::Report;
-use cjin_runner::{MetFault, RunError};
+use cjin_runner::{MetFault, RunError, RunFault, StopKind};
 use std::time::Instant;
 
 fn check_prepare_error(case: u8) {
     let fault = MetFault::new("cargo", "build", "wait failed", "wait-error", Instant::now());
-    let (error, message, expected) = match case {
-        0 => (RunError::Bounded { message: "bounded with fault".into(), kept: vec![], fault: Some(fault.clone()) },
-            "bounded with fault".to_string(), vec![fault.fault]),
-        1 => (RunError::Bounded { message: "bounded without fault".into(), kept: vec![], fault: None },
-            "bounded without fault".to_string(), vec![]),
-        2 => (RunError::Fatal("x".into()), "x".to_string(), vec![]),
-        3 => (RunError::Learned(vec!["x".into()]), cjin_cases::ToolFault::internal().line(), vec![]),
-        4 => (RunError::Partial(vec![]), cjin_cases::ToolFault::internal().line(), vec![]),
+    let failed = |text: &str| RunFault::Failed(text.to_owned());
+    let stopped = |kind: StopKind, text: &str| RunFault::Stopped(kind, text.to_owned());
+    let (error, returned, expected) = match case {
+        0 => (RunError::Bounded { message: "bounded with fault".into(), stop: StopKind::Bound, kept: vec![], fault: Some(fault.clone()) },
+            stopped(StopKind::Bound, "bounded with fault"), vec![fault.fault]),
+        1 => (RunError::Bounded { message: "bounded without fault".into(), stop: StopKind::Bound, kept: vec![], fault: None },
+            stopped(StopKind::Bound, "bounded without fault"), vec![]),
+        2 => (RunError::Fatal("x".into()), failed("x"), vec![]),
+        3 => (RunError::Learned(vec!["x".into()]), failed(&cjin_cases::ToolFault::internal().line()), vec![]),
+        4 => (RunError::Partial(vec![]), failed(&cjin_cases::ToolFault::internal().line()), vec![]),
+        5 => (RunError::Bounded { message: "told".into(), stop: StopKind::Ended, kept: vec![], fault: None },
+            stopped(StopKind::Ended, "told"), vec![]),
+        6 => (RunError::Bounded { message: "not started".into(), stop: StopKind::Refused, kept: vec![], fault: None },
+            stopped(StopKind::Refused, "not started"), vec![]),
         _ => unreachable!(),
     };
     let mut report = Report::default();
-    assert_eq!(prepare_error(error, &mut report), message);
+    assert_eq!(prepare_error(error, &mut report), returned);
     assert_eq!(report.faults, expected);
     assert!(report.late_faults.is_empty());
 }
@@ -34,4 +40,6 @@ cases! {
     fatal: 2,
     learned: 3,
     partial: 4,
+    told_while_running: 5,
+    told_before_starting: 6,
 }

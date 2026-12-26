@@ -140,7 +140,13 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
         ),
     ];
     let mut failures = Vec::new();
-    for (name, runners, visited, failed, faulted, whole, messages, tracer_faulted, expected) in rows {
+    let rows = rows.into_iter().map(|(name, runners, visited, failed, faulted, whole, messages, tracer_faulted, expected)|
+        (name, runners, visited, failed, faulted, whole, messages, tracer_faulted, None, expected)
+    ).chain([(
+        "stopped pytest is not kept", vec![("py", "pytest", "tests")], vec!["py:tests"], vec!["py:tests"],
+        vec![], vec![], vec![], vec![], Some(("py:tests", "listing stopped", cjin_runner::StopKind::Ended)), vec![],
+    )]);
+    for (name, runners, visited, failed, faulted, whole, messages, tracer_faulted, stopped, expected) in rows {
         let mut configs: Vec<RunnerConfig> = Vec::new();
         for (name, kind, root) in runners {
             if let Some(runner) = configs.iter_mut().find(|runner| runner.name == name && runner.kind == kind) {
@@ -162,6 +168,7 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             whole: whole.into_iter().map(String::from).collect(),
             messages: messages.into_iter().map(String::from).collect(),
             tracer_faulted: tracer_faulted.into_iter().map(String::from).collect(),
+            stopped: stopped.map(|(source, text, kind)| (source.into(), text.into(), kind)),
             ..Refused::default()
         };
         let expected: Vec<_> = expected.into_iter().map(|(source, why)| (source.to_string(), why.map(String::from))).collect();

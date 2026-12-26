@@ -1,7 +1,7 @@
 use super::{home::Home, package_of::package_of, Cargo};
 
 impl Cargo<'_> {
-    pub(super) fn rebuild_once(&self, root: &str, what: &str, reason: &str) -> Result<(), String> {
+    pub(super) fn rebuild_once(&self, root: &str, what: &str, reason: &str) -> Result<(), cjin_runner::RunFault> {
         if !self.rebuilt.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_owned()) {
             return Ok(());
         }

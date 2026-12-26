@@ -1,14 +1,28 @@
 #![cfg(unix)]
-use std::{fs, path::{Path, PathBuf}};
+use std::{fs, io, path::{Path, PathBuf}};
+use tempfile::TempDir;
 
-pub fn outside_any_index(scratch: &Path) -> PathBuf {
-    let canonical = fs::canonicalize(scratch).unwrap_or_else(|_| scratch.to_path_buf());
-    if let Some(holder) = canonical.ancestors().skip(1).find(|folder| fs::symlink_metadata(folder.join(".ccting")).is_ok()) {
-        panic!(
-            "setup fault: the scratch folder {} sits under {}, which holds a .ccting index; set TMPDIR to a folder with no index above it",
-            scratch.display(),
-            holder.display(),
-        );
+pub fn outside_any_index() -> (TempDir, PathBuf) {
+    let mut failures = Vec::new();
+    for root in [std::env::temp_dir(), env!("CARGO_TARGET_TMPDIR").into(), "/tmp".into(), "/var/tmp".into()] {
+        match scratch_in(&root) {
+            Ok(scratch) => return scratch,
+            Err(error) => failures.push(format!("{}: {error}", root.display())),
+        }
     }
-    canonical
+    panic!("setup fault: no scratch folder outside a .ccting index:\n{}", failures.join("\n"));
+}
+
+fn scratch_in(root: &Path) -> io::Result<(TempDir, PathBuf)> {
+    for folder in root.canonicalize()?.ancestors() {
+        let index = folder.join(".ccting");
+        match fs::symlink_metadata(&index) {
+            Ok(_) => return Err(io::Error::other(format!("found {}", index.display()))),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(io::Error::other(format!("{}: {error}", index.display()))),
+        }
+    }
+    let temp = tempfile::tempdir_in(root)?;
+    let canonical = temp.path().canonicalize()?;
+    Ok((temp, canonical))
 }

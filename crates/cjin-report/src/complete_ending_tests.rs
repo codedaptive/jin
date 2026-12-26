@@ -1,5 +1,6 @@
 // codechi:test zut
 use crate::{Report, StopKind};
+use std::collections::BTreeSet;
 
 const TOLD: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
 const BOUND: &str = "the bound passed. cut";
@@ -27,7 +28,7 @@ fn complete_ending_says_once_whether_what_finished_is_kept() {
                 "Jin was told to stop; 1 run ended. Run the same command again to do the work. told. What finished is not kept."]),
     ] {
         let mut report = Report {
-            stop_kind: kind, stop_line: Some(line.into()), findings: findings.into_iter().map(String::from).collect(), ..Report::default()
+            stop_kind: kind.into_iter().collect(), stop_line: Some(line.into()), findings: findings.into_iter().map(String::from).collect(), ..Report::default()
         };
         for kept in calls {
             report.complete_ending(kept, 2);
@@ -35,7 +36,7 @@ fn complete_ending_says_once_whether_what_finished_is_kept() {
         assert_eq!(report.stop_line.as_deref(), Some(expected_line), "{label}");
         assert_eq!(report.stop_kept, expected_kept, "{label}");
         assert_eq!(report.findings, expected_findings, "{label}");
-        assert_eq!(report.stop_kind, kind, "{label}");
+        assert_eq!(report.stop_kind, BTreeSet::from_iter(kind), "{label}");
     }
 }
 
@@ -56,8 +57,8 @@ fn complete_ending_says_on_the_refusal_whether_what_finished_is_kept() {
     }
 }
 
-fn whole(report: &Report) -> (String, String, Option<String>, Option<StopKind>, Option<bool>, Vec<String>) {
-    (report.text(), report.json(), report.stop_line.clone(), report.stop_kind, report.stop_kept, report.findings.clone())
+fn whole(report: &Report) -> (String, String, Option<String>, BTreeSet<StopKind>, Option<bool>, Vec<String>) {
+    (report.text(), report.json(), report.stop_line.clone(), report.stop_kind.clone(),report.stop_kept, report.findings.clone())
 }
 
 #[test]
@@ -70,7 +71,7 @@ fn complete_ending_leaves_a_report_without_a_launched_ending_untouched() {
     ] {
         let findings = if launched == 0 { vec![RUNNER_TOLD, BOUND] } else { vec![SAVE, "Ting not ready: gone"] };
         let mut report = Report {
-            exit: 5, stop_kind: kind, stop_line: (!line.is_empty()).then(|| line.into()),
+            exit: 5, stop_kind: kind.into_iter().collect(), stop_line: (!line.is_empty()).then(|| line.into()),
             findings: findings.into_iter().map(String::from).collect(), ..Report::default()
         };
         let before = whole(&report);

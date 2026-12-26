@@ -6,6 +6,9 @@ mod base_commit;
 mod base_commit_tests;
 mod bound;
 mod bound_cut;
+mod bound_lines;
+#[cfg(test)]
+mod bound_lines_tests;
 #[cfg(test)]
 mod bound_tests;
 mod bound_told;
@@ -26,6 +29,9 @@ mod prove_args_tests;
 mod prove_call_kind;
 #[cfg(test)]
 mod prove_call_kind_tests;
+mod prune_bound;
+#[cfg(test)]
+mod prune_bound_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;

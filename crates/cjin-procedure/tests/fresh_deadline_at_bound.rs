@@ -4,7 +4,7 @@ mod stand_ins;
 #[path = "stand_ins/fresh_not_ready_bound.rs"]
 mod fresh_not_ready_bound;
 
-use cjin_ting::{TingError, NOT_ASKED_PAST_DEADLINE};
+use cjin_ting::{NotReady, TingError};
 
 fresh_not_ready_bound_case!(deadline_answer_at_bound_is_ting_not_ready,
-    TingError::Other(NOT_ASKED_PAST_DEADLINE.into()), NOT_ASKED_PAST_DEADLINE, false);
+    TingError::NotReady(NotReady::NotAsked), "the Ting wait ended before Jin could ask again", false);

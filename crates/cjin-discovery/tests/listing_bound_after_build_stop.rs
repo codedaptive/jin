@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
@@ -37,5 +37,6 @@ fn listing_build_stop_outranks_a_later_bound() {
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
     assert!(refused.fatal.as_deref().is_some_and(|fatal| fatal.starts_with("1:")));
-    assert_eq!(refused.stopped.unwrap().0, "s:b");
+    let (source, _, kind) = refused.stopped.unwrap();
+    assert_eq!((source.as_str(), kind), ("s:b", StopKind::Bound));
 }

@@ -7,7 +7,7 @@ fn learned_versions() {
     for (name, root, cargo, expected) in [
         ("both", "./a/b/", Some(Ok("cargo 1.83".into())), both),
         ("host only", "a/b", None, None),
-        ("failed", "a/b", Some(Err("unavailable".into())), None),
+        ("failed", "a/b", Some(Err(cjin_runner::RunFault::Failed("unavailable".into()))), None),
         ("unreadable", "a/b", Some(Ok("unknown".into())), None),
         ("other root", "a", Some(Ok("cargo 1.83".into())), None),
     ] {

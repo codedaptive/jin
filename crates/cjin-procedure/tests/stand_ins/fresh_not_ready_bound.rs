@@ -12,7 +12,7 @@ macro_rules! fresh_not_ready_bound_case {
             repo.bound_at_fresh_until = $tie;
             let clock = AtomicU64::new(301);
             let (report, result) = repo.prove_picked_on_clock(&clock);
-            let error = result.unwrap_err();
+            let error = crate::stand_ins::failed(result);
             assert!(error.starts_with("4:Ting not ready, nothing run:"), "{error}");
             assert!(error.contains($reason), "{error}");
             assert!(error.contains("tool fault: ting-not-ready"), "{error}");

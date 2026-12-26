@@ -5,6 +5,7 @@ mod common;
 use common::{alive, Holder};
 use cjin_repo::Repository;
 use cjin_repo_git::{git_lines, Git};
+use cjin_runner::{RunFault, StopKind};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -42,13 +43,8 @@ fn ignored_file_read_passes_a_stop_through_unchanged() {
     let _holder = Holder(pid_file.clone());
     cjin_runner::request_stop();
 
-    let error = match receive.recv_timeout(Duration::from_secs(20)).unwrap() {
-        Ok(_) => panic!("the ignored file read succeeded after the stop"),
-        Err(error) => error,
-    };
-    assert!(error.contains("because Jin was told to stop"));
-    assert!(cjin_runner::ended_by_stop(&error));
-    assert!(!error.starts_with("ignored files"));
+    let result = receive.recv_timeout(Duration::from_secs(20)).unwrap();
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Ended, _))), "{result:?}");
 
     let deadline = Instant::now() + Duration::from_secs(20);
     while alive(&pid) {

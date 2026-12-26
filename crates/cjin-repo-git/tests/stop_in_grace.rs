@@ -3,6 +3,7 @@
 mod common;
 use common::{alive, Holder};
 use cjin_repo_git::git_lines;
+use cjin_runner::{RunFault, StopKind};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -28,7 +29,7 @@ fn a_git_answer_read_after_the_stop_is_not_used() {
     stopper.join().unwrap();
     let pid = std::fs::read_to_string(&holder.0).unwrap().trim().to_string();
     let error = answer.expect_err("a stopped call must discard its answer");
-    assert!(cjin_runner::ended_by_stop(&error), "{error}");
+    assert!(matches!(error, RunFault::Stopped(StopKind::Ended, _)), "{error:?}");
     drop(holder);
     assert!(!alive(&pid), "the holder outlived the test");
 }

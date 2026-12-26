@@ -5,6 +5,7 @@ use cjin_nodes::Tree;
 use cjin_procedure::Declared;
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
+use cjin_runner::RunFault;
 use cjin_ting_cli::CliTing;
 use cjin_zonemap::{add_paths, draft, placements, proposed_level, report, zone_tables, zones_used, Survey};
 use super::init_ceiling::ceiling;
@@ -21,11 +22,11 @@ pub(crate) fn init(args: &[String]) -> i32 {
     }
 }
 
-fn run(args: &[String], progress: &Progress) -> Result<String, String> {
+fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let undeclared = match args {
         [] => false,
         [flag] if flag == "--undeclared" => true,
-        [arg, ..] => return Err(tool_fault("usage", "cjin init --help", &format!("init takes only --undeclared, not {arg}; run cjin init in the repository."))),
+        [arg, ..] => return Err(tool_fault("usage", "cjin init --help", &format!("init takes only --undeclared, not {arg}; run cjin init in the repository.")).into()),
     };
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = cjin_repo_git::open_repo(&cwd)?;
@@ -39,7 +40,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             if tables.is_empty() {
                 return Err(tool_fault("internal", INTERNAL_PATH, &format!("{}: {e}, and no Cargo.toml, Python project file or Package.swift lies at the top of the \
                     repository for cjin init to start it from. Write it with the level words, lowest first, and a [[runner]] per \
-                    test runner, then run cjin init again:\n{}", path.display(), template_for(&repo.top))));
+                    test runner, then run cjin init again:\n{}", path.display(), template_for(&repo.top))).into());
             }
             let text = format!("{LEVELS_LINE}\n\n{}\n", tables.join("\n\n"));
             pending = Some(text.clone());
@@ -50,7 +51,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
         Err(e) => return Err(tool_fault("internal", INTERNAL_PATH, &format!(
             "{}: {e}. Write it first with the level words, lowest first, and a [[runner]] per test runner, or run cjin init, \
              which writes it from the runners it finds:\n{}", path.display(), template_for(&repo.top)
-        ))),
+        )).into()),
     };
     let mut config = config_from_text(&text, &path).map_err(crate::context::config_fault)?;
     if undeclared {
@@ -67,7 +68,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     for line in lines {
         eprintln!("cjin init: {line}");
     }
-    let mut config = crate::context::package_roots(&Git, &repo.top, config)?;
+    let (mut config, failed_roots) = crate::context::package_roots(&Git, &repo.top, config)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
     let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();
     let builds: Vec<&str> = kinds.iter().filter_map(|kind| match *kind {
@@ -78,7 +79,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     }).collect();
     progress.stage(&format!("reading the build units and listing the tests of {roots} runner roots ({}; nothing else is \
         built).", builds.join("; ")));
-    let tagged = |e: String| if e.starts_with("1:") || e.starts_with("4:") { e } else { format!("4:{e}") };
+    let tagged = |error: RunFault| match error {
+        RunFault::Failed(text) if !text.starts_with("1:") && !text.starts_with("4:") => RunFault::Failed(format!("4:{text}")),
+        other => other,
+    };
     let states = Git.file_states(&repo.top).map_err(cjin_procedure::git_fault)?;
     let files: Vec<String> = states.0.iter().filter(|(_, s)| s.as_str() != "-").map(|(f, _)| f.clone()).collect();
     let mut survey = Survey { files, done, ..Survey::default() };
@@ -152,7 +156,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
-    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, &config);
+    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots));
     super::init_feedback::init_feedback(&feedback);
     let (mut tests, failed, unplaced) = listed?;
     if !failed.is_empty() {
@@ -160,7 +164,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, String> {
             "cjin init once the runner lists its tests whole, or the declarations written by hand", &format!(
             "{}\nSo the test files of that listing are not known, and cjin init never guesses them from file names (ruling \
              64). Fix what stopped the listing (the lines above say what it was), then run cjin init again.", failed.join("\n")
-        )));
+        )).into());
     }
     known.extend(tests.iter().cloned());
     let mut declared = BTreeMap::new();

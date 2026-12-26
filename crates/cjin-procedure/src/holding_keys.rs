@@ -27,7 +27,7 @@ use std::path::Path;
 pub fn holding_keys(
     config: &JinConfig, top: &Path, repo: &dyn cjin_repo::Repository, states: &FileStates,
     rows: &dyn RowSource, runners: &dyn crate::Runners, store: &dyn cjin_store::Store, test: &str,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<String>, cjin_runner::RunFault> {
     let registrations = store.registrations_of(&[test.to_owned()]).map_err(|e| format!("4:{e}"))?;
     let Some(keys) = registrations.by_test.get(test) else { return Ok(Vec::new()) };
     let newest = match registrations.latest_key.get(test) {
@@ -71,7 +71,8 @@ pub fn holding_keys(
         let seen = observations.get(&(test.to_owned(), key.clone()));
         let passed = || passed(seen, |id| store.output_for(id), |id| store.observation_of(id));
         let older = Older { chain: &chain, passed: &passed, reaches: &reaches };
-        holds_everywhere(&judges, stored, &groups, &claims, &older).map(|holds| holds.then(|| key.clone())).transpose()
+        holds_everywhere(&judges, stored, &groups, &claims, &older).map_err(cjin_runner::RunFault::Failed)
+            .map(|holds| holds.then(|| key.clone())).transpose()
     }).collect()
 }
 
@@ -103,7 +104,7 @@ fn holds_everywhere(
 fn test_places(
     config: &JinConfig, top: &Path, repo: &dyn cjin_repo::Repository, states: &FileStates,
     runners: &dyn crate::Runners, case: &TestCase, tree: &Tree,
-) -> Result<Vec<(String, String)>, String> {
+) -> Result<Vec<(String, String)>, cjin_runner::RunFault> {
     let Some(owner) = owner_of(config, runners, &case.id, None)? else { return Ok(Vec::new()) };
     Ok(if owner.ends_with('/') {
         let folder = owner.trim_end_matches('/');

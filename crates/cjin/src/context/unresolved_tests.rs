@@ -9,6 +9,7 @@ pub(crate) fn unresolved(state: &Path) -> Context {
     Context {
         repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
         config: Default::default(),
+        failed: Default::default(),
         evaluator: super::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
             top, cjin_tree::CommitTree::from_paths(tracked.iter()), &tracked,
         )),

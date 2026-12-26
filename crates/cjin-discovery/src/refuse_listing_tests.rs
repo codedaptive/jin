@@ -20,14 +20,16 @@ fn refuse_listing_rows() {
         l41\nl42\nl43\nl44\nl45\nl46\nl47\nl48\nl49\nl50\n\
         l51\nl52\nl53\nl54\nl55\nl56\nl57\nl58\nl59\nl60";
     let rows = [
-        ("pending finding", ListingError::Pending { fault: None,
+        ("pending finding", ListingError::Pending { fault: None, stop: None,
             message: format!("1:{diagnosis}"), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
         }),
-        ("pending message", ListingError::Pending { fault: Some(fault.clone()),
+        ("pending message", ListingError::Pending { fault: Some(fault.clone()), stop: None,
             message: diagnosis.clone(), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
         }),
-        ("tracer fault", ListingError::Pending { fault: Some(fault.clone()), message: diagnosis.clone(), tracer_fault: true, tests: vec![] }),
-        ("picked gone", ListingError::Pending { fault: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![] }),
+        ("tracer fault", ListingError::Pending {
+            fault: Some(fault.clone()), stop: None, message: diagnosis.clone(), tracer_fault: true, tests: vec![],
+        }),
+        ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![] }),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {

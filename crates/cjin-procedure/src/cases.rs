@@ -7,6 +7,7 @@ use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::Row;
+use cjin_runner::RunFault;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone)]
@@ -38,7 +39,7 @@ impl Listed {
 }
 
 impl Run<'_> {
-    pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<Option<String>, String> {
+    pub(crate) fn list(&mut self, selections: &[(String, String, &Selection)], report: &mut Report) -> Result<Option<String>, RunFault> {
         let world = self.world;
         let (without_level, mut feedback) = self.feedback_wanted()?;
         let mut wanted = BTreeMap::<String, BTreeSet<String>>::new();
@@ -92,10 +93,10 @@ impl Run<'_> {
         self.remember_listings(&configs, &refused)?;
         crate::record_whole_listings::record_whole_listings(&mut self.listed, &refused);
         self.refused_roots.extend(crate::refused_roots::refused_roots(&refused));
-        let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _)| source)).cloned().collect();
+        let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _, _)| source)).cloned().collect();
         let gone = refused.fatal;
         name_messages(refused.messages, &named_by_stop, &mut report.findings);
-        self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _)| root != *source)).cloned());
+        self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
         name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
@@ -122,7 +123,7 @@ impl Run<'_> {
         Ok(gone)
     }
 
-    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, String> {
+    pub(crate) fn needed(&self, id: &str, picked: &Selection) -> Result<Vec<(String, String, String)>, RunFault> {
         let touched = self.scope.touched_undeclared();
         let mut out = Vec::new();
         for runner in &self.world.config.runners {
@@ -191,15 +192,17 @@ impl Run<'_> {
         self.wants.get(&(id.to_string(), level.to_string()))?.iter().find(|source| self.failed.contains(*source))
     }
 
-    pub(crate) fn unlisted_in(&self, id: &str) -> usize {
-        self.unlisted.iter().filter(|case| {
-            let Some(runner) = self.world.config.runner(&case.runner) else { return false };
-            if !self.scope.near(id, case) {
-                return false;
+    pub(crate) fn unlisted_in(&self, id: &str) -> Result<usize, RunFault> {
+        let mut count = 0;
+        for case in self.unlisted.iter().filter(|case| self.scope.near(id, case)) {
+            let Some(runner) = self.world.config.runner(&case.runner) else { continue };
+            match self.world.runners.runner(&runner.kind).file_of(case) {
+                Err(stop @ RunFault::Stopped(..)) => return Err(stop),
+                Ok(file) if id != ROOT && !within(&self.scope.node(id).paths, &file) => continue,
+                _ => count += 1,
             }
-            let file = self.world.runners.runner(&runner.kind).file_of(case).ok();
-            id == ROOT || file.is_none_or(|f| within(&self.scope.node(id).paths, &f))
-        }).count()
+        }
+        Ok(count)
     }
 
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {

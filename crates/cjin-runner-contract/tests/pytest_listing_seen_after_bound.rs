@@ -59,10 +59,10 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
                         assert!(message.starts_with("4:"), "{name}: {message}");
                         assert!(message.contains(expected), "{name}: {message}");
                     }
-                    ListingError::Pending { message, fault, .. } if !fatal => {
+                    ListingError::Pending { message, stop, fault, .. } if !fatal => {
                         assert_eq!(message, expected, "{name}");
                         if wake > bound && seen.is_none() {
-                            assert!(cjin_runner::at_bound(&message), "{name}: {message}");
+                            assert_eq!(stop, Some(cjin_runner::StopKind::Bound), "{name}: {message}");
                             assert!(!message.contains("tool fault"), "{name}: {message}");
                         }
                         assert_eq!(fault.as_ref().map(|f| f.fault.reason.as_str()), reason, "{name}");

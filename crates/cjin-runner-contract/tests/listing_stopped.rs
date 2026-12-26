@@ -3,10 +3,9 @@
 #[path = "swift/fake.rs"]
 mod fake;
 
-use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
-use cjin_runner::Runner;
+use cjin_runner::{ListingError, Runner, StopKind};
 use cjin_runner_swift::Swift;
 use cjin_tracer_procio::Procio;
 use fake::{config, driver, tree, Answer};
@@ -47,7 +46,7 @@ fn a_requested_stop_interrupts_swift() {
     let result = runner.list(&config, "app");
     let elapsed = start.elapsed();
     stop.join().unwrap();
-    let Err(cjin_runner::ListingError::Fatal(message) | cjin_runner::ListingError::Pending { message, .. }) = result else { panic!("the listing was not stopped") };
-    assert!(cjin_runner::ended_by_stop(&message), "{message}");
+    let error = result.err().expect("the stop did not interrupt the Swift listing");
+    assert!(matches!(error, ListingError::Pending { stop: Some(StopKind::Ended), .. }), "{error:?}");
     assert!(elapsed < Duration::from_secs(5), "{elapsed:?}");
 }

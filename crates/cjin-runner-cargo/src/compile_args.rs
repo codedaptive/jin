@@ -6,24 +6,24 @@ use std::time::SystemTime;
 
 impl Cargo<'_> {
     pub(crate) fn compile_args(&self, workspace: &Path, manifest: &str, meta: &Value, mut args: Vec<String>, reason: &str)
-        -> Result<(String, BTreeSet<String>, crate::units_untracked::UnitsUntracked), String> {
+        -> Result<(String, BTreeSet<String>, crate::units_untracked::UnitsUntracked), cjin_runner::RunFault> {
         let locked = self.locked(workspace);
         if locked {
             args.push("--locked".into());
         }
         let top = self.ctx.evaluator.top();
-        let classify = |error: &str| crate::workspace_fault::workspace_fault(top, locked, error);
         if self.reads.is_none() {
             let args: Vec<_> = args.iter().map(String::as_str).collect();
             let env = self.workspace_env(workspace)?;
             let output = crate::run_cargo::run_cargo(&args, top, &env, reason, &self.bound_faults, &crate::fault_key::fault_key(workspace))
-                .map_err(|e| classify(&e).unwrap_or(e))?;
+                .map_err(|e| crate::workspace_run_fault::workspace_run_fault(top, locked, e))?;
             return Ok((crate::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
         }
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, &args, reason, classify)?;
+            let (mut trace, unseen) = self.trace_build(workspace, &args, reason,
+                |error| crate::workspace_fault::workspace_fault(top, locked, error))?;
             let ended = SystemTime::now();
             let written = cjin_execution::record_written(
                 trace.processes.values().flat_map(|process| &process.writes).map(|path| cjin_runner::resolved(path)),
@@ -40,7 +40,7 @@ impl Cargo<'_> {
             let missing: Vec<_> = missing.into_iter().collect();
             for package in &missing {
                 if !cleaned.insert(package.clone()) {
-                    return Err(format!("no matching traced build reads after rebuilding {package}"));
+                    return Err(format!("no matching traced build reads after rebuilding {package}").into());
                 }
             }
             self.clean_packages(workspace, manifest, &missing, reason)?;

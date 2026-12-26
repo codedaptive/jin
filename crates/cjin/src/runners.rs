@@ -1,5 +1,7 @@
 use crate::context::Context;
+use crate::failed_first::FailedFirst;
 use crate::missing_reads::MissingReads;
+use crate::unbuilt_roots::unbuilt_roots;
 use cjin_cases::TestCase;
 use cjin_runner::{RunError, Runner};
 use cjin_runner_cargo::Cargo;
@@ -8,9 +10,10 @@ use cjin_runner_swift::Swift;
 use std::collections::BTreeSet;
 
 pub(crate) struct Runners<'a> {
-    pub cargo: Cargo<'a>,
+    cargo: FailedFirst<Cargo<'a>>,
     python: Pytest<'a>,
     swift: Swift<'a>,
+    unbuilt: BTreeSet<String>,
 }
 
 impl<'a> Runners<'a> {
@@ -32,14 +35,24 @@ impl<'a> Runners<'a> {
         };
         let cargo = cargo.with_left_out(&ctx.left_out);
         let cargo = if plan { cargo.read_only() } else { cargo };
-        Self { cargo, python: Pytest(execution), swift }
+        Self {
+            cargo: FailedFirst::new(cargo, ctx.failed.clone()),
+            python: Pytest(execution),
+            swift,
+            unbuilt: unbuilt_roots(&ctx.config, &ctx.failed),
+        }
     }
 
     pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         let execution = execution(ctx, &ctx.evaluator, events);
         let cargo = Cargo::new(execution).listing_only().with_ting(ting).with_left_out(&ctx.left_out);
-        Self { cargo, python: Pytest(execution), swift: Swift::new(execution, Some(ting)).with_left_out(&ctx.left_out) }
+        Self {
+            cargo: FailedFirst::new(cargo, ctx.failed.clone()),
+            python: Pytest(execution),
+            swift: Swift::new(execution, Some(ting)).with_left_out(&ctx.left_out),
+            unbuilt: unbuilt_roots(&ctx.config, &ctx.failed),
+        }
     }
 }
 
@@ -69,22 +82,23 @@ impl cjin_procedure::Runners for Runners<'_> {
     }
 
     fn prebuild(&self, roots: &[String]) {
-        self.cargo.prebuild_cargo(roots);
+        let whole: Vec<String> = roots.iter().filter(|root| !self.unbuilt.contains(*root)).cloned().collect();
+        self.cargo.inner().prebuild_cargo(&whole);
     }
 
     fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
         self.swift.prepare(cases)?;
-        self.cargo.prebuild_selected(cases, jobs).map_err(RunError::from)
+        self.cargo.inner().prebuild_selected(cases, jobs).map_err(RunError::from)
     }
 
     fn finish(&self) {
-        self.cargo.finish_builds();
+        self.cargo.inner().finish_builds();
     }
 
     fn notes(&self) -> Vec<String> {
-        let mut notes = self.cargo.notes();
+        let mut notes = self.cargo.inner().notes();
         notes.extend(self.swift.notes());
-        notes.extend(crate::protected_note::protected_note(self.cargo.protected(), self.python.protected()));
+        notes.extend(crate::protected_note::protected_note(self.cargo.inner().protected(), self.python.protected()));
         notes
     }
 }

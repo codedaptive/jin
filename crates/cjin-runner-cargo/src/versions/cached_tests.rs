@@ -5,7 +5,7 @@ use super::*;
 fn cached() {
     let mut memo = HashMap::new();
     for (root, answer) in [("a", Ok("rustc 1")), ("b", Ok("rustc 2")), ("c", Err("unavailable"))] {
-        let expected = answer.map(String::from).map_err(String::from);
+        let expected = answer.map(String::from).map_err(|error| RunFault::Failed(error.into()));
         let mut asks = 0;
         let first = super::cached(&mut memo, root, |a| &mut a.rustc, || {
             asks += 1;

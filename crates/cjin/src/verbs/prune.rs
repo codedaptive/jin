@@ -6,6 +6,7 @@ use crate::tool_fault::tool_fault;
 use crate::with_prune_context::with_prune_context;
 use ccsrv_db::OpenMode;
 use cjin_report::Report;
+use cjin_runner::RunFault;
 use cjin_store::{History, Prune, Unusable};
 
 pub(super) fn prune(args: &[String]) -> i32 {
@@ -14,7 +15,7 @@ pub(super) fn prune(args: &[String]) -> i32 {
         [flag] if flag == "--json" => true,
         _ => return super::command_error(&tool_fault(
             "usage", "cjin prune --help", &format!("prune takes only --json.\n{USAGE}"),
-        )),
+        ).into()),
     };
     let call = if json { StoreCall::reporting() } else { StoreCall::new() };
     let mut findings = Vec::new();
@@ -26,13 +27,13 @@ pub(super) fn prune(args: &[String]) -> i32 {
     }
 }
 
-fn prune_store(json: bool, call: &StoreCall, findings: &mut Vec<String>) -> Result<String, String> {
+fn prune_store(json: bool, call: &StoreCall, findings: &mut Vec<String>) -> Result<String, RunFault> {
     prune_in(crate::context::open_context(true)?, json, call, findings)
 }
 
 fn prune_in(
     ctx: crate::context::Context, json: bool, call: &StoreCall, findings: &mut Vec<String>,
-) -> Result<String, String> {
+) -> Result<String, RunFault> {
     ctx.evaluator.set_up()?;
     let db = store_opened(&ctx, OpenMode::Write, call).map_err(|e| not_ready(&e.to_string()))?;
     let request = with_prune_context(&ctx, None, cjin_procedure::prune_request);

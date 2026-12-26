@@ -1,5 +1,5 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stop {
-    Bound,
+    Cut(cjin_runner::StopKind),
     Quiet,
 }

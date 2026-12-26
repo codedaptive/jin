@@ -23,7 +23,7 @@ fn item_1_a_plan_names_an_undeclared_python_test_file() {
     repo.undeclared.push("a/test_loose.py".into());
     repo.outcomes.insert(id("a/test_loose.py"), "pass".into());
     let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    proved.unwrap_or_else(|e| panic!("{e} {}", first.text()));
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
     repo.reaches.get_mut("a/src.py").unwrap().push("a/test_loose.py".into());
     repo.edit("a/src.py", "2");
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
@@ -44,7 +44,7 @@ fn item_1_a_plan_names_an_undeclared_integration_test_file() {
     repo.inline.insert(test.clone(), "a/tests/loose.rs".into());
     repo.outcomes.insert(test, "pass".into());
     let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    proved.unwrap_or_else(|e| panic!("{e} {}", first.text()));
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
     repo.reaches.get_mut("a/src.py").unwrap().push("a/tests/loose.rs".into());
     repo.edit("a/src.py", "2");
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
@@ -67,7 +67,7 @@ fn item_1_a_file_without_listed_tests_is_not_planned_to_run() {
     assert!(!would_run(&text, "a/src.py"), "{text}");
     assert!(text.lines().any(|l| l.starts_with("plan zone:a zut: not yet known") && l.contains("a/src.py")), "{text}");
     let (proof, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap_or_else(|e| panic!("{e} {}", proof.text()));
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", proof.text()));
     repo.edit("a/src.py", "3");
     let (plan, proved) = repo.prove("zut", Some("a"), true, false);
     proved.unwrap();
@@ -95,7 +95,7 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     repo.broken = vec!["py:a".into()];
     repo.edit("a/src.py", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = proved.err().unwrap_or_default();
+    let error = stand_ins::failed(proved);
     assert!(error.contains("a does not compile"), "{error} {}", report.text());
     let (plan, _) = repo.prove("zut", Some("a"), true, false);
     assert!(plan.refusal.is_none(), "{}", plan.text());
@@ -109,9 +109,6 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
 }
 
-/// A Swift package in zone `a` (runner `sw`, root `a`) whose test target `a/Tests/ShopTests/` holds the declared test
-/// file `CartTests.swift` (zut) and one test Ting could not place in a file, which belongs to the target as a whole
-/// (ruling 81) and is built from `a/Sources/Cart.swift`. Proved once in full.
 fn package() -> (Repo, String) {
     let mut repo = Repo::new();
     repo.swift_roots = vec!["a".into()];
@@ -124,23 +121,20 @@ fn package() -> (Repo, String) {
     repo.inline.insert(test.clone(), "a/Tests/ShopTests/".into());
     repo.compiled.insert(test.clone(), vec!["a/Sources/Cart.swift".into()]);
     let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    proved.unwrap_or_else(|e| panic!("{e} {}", first.text()));
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
     assert!(ran(&first).contains(&test), "{}", first.text());
     (repo, test)
 }
 
-/// Item 5: a test Ting could not place, picked by its own id (its stored result was built from a file that changed),
-/// keeps its target through the Swift listing: its target is listed and the test runs.
 #[test]
 fn item_5_a_target_test_picked_by_its_id_is_listed_and_runs() {
     let (mut repo, test) = package();
     repo.edit("a/Sources/Cart.swift", "2");
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap_or_else(|e| panic!("{e} {}", report.text()));
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", report.text()));
     assert!(ran(&report).contains(&test), "{}", report.text());
 }
 
-/// Item 5: a new declared test file of a target whose tests Ting could not place is not refused as holding no test.
 #[test]
 fn item_5_a_new_test_file_of_a_target_with_unplaced_tests_is_not_empty() {
     let (mut repo, test) = package();
@@ -148,17 +142,16 @@ fn item_5_a_new_test_file_of_a_target_with_unplaced_tests_is_not_empty() {
     repo.declared.push(("a/Tests/ShopTests/NewTests.swift".into(), "zut".into()));
     repo.compiled.get_mut(&test).unwrap().push("a/Tests/ShopTests/NewTests.swift".into());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    proved.unwrap_or_else(|e| panic!("{e} {}", report.text()));
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", report.text()));
     let answered = report.answered.iter().any(|(case, _)| case.id == test);
     assert!(answered || ran(&report).contains(&test), "{}", report.text());
 }
 
-/// Part B (note, proven.rs): `proven` counts the tests each receipt that holds stands for, as `prove` does (ruling 85).
 #[test]
 fn proven_counts_the_tests_its_held_receipts_stand_for() {
     let repo = Repo::new();
     let (first, proved) = repo.prove("zut", Some("a"), false, true);
-    proved.unwrap_or_else(|e| panic!("{e} {}", first.text()));
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
     let (report, result) = repo.proven("zut", Some("a"));
     result.unwrap();
     let text = report.text();

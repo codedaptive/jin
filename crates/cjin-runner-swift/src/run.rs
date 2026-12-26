@@ -5,6 +5,13 @@ use cjin_rows::{DECL, ENV};
 use cjin_runner::{wait_watched, Reason, Waited};
 use std::time::Instant;
 
+fn tool_fault(fault: RunFault) -> RunFault {
+    match fault {
+        RunFault::Failed(message) => RunFault::Failed(cjin_runner::tool_fault(message)),
+        stop => stop,
+    }
+}
+
 impl Swift<'_> {
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
@@ -18,7 +25,7 @@ impl Swift<'_> {
         let package = self.package_at(&swift, &key, &key).map_err(attach)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(cjin_runner::tool_fault).map_err(attach)?;
+        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(tool_fault).map_err(attach)?;
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
         static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -39,10 +46,11 @@ impl Swift<'_> {
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
         rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
         let started = Instant::now();
+        let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let (mut child, mut family) = spawn_test::spawn_test(&cmd, &case.id, cases.len(), cjin_runner::deadline())?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended::test_ended);
-        let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let quiet = (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline()));
+        let limited_at = Instant::now() + limit;
         let waited = wait_watched(&mut child, &mut family, limit, quiet, &cmd)?;
         let status = match &waited {
             Waited::Exited(status) => Some(*status),
@@ -90,7 +98,9 @@ impl Swift<'_> {
                 fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None, reads: Vec::new(),
             })),
         };
-        if let Some(error) = interrupted::interrupted(waited, by_bound, &case.id, limit, input_error, || finished(&ids, &ended, &base)) {
+        if let Some(error) = interrupted::interrupted(waited, by_bound, &case.id, limit, limited_at, input_error, || {
+            finished(&ids, &ended, &base)
+        }) {
             return Err(error);
         }
         let Some(status) = status else {
@@ -106,7 +116,7 @@ impl Swift<'_> {
         exited::exited(cases, &ids, &ended, base, output, status, |name| {
             self.listed_now(&swift, &scratch, &package.root)
                 .map(|listed| listed.lines().any(|line| line.trim() == name))
-                .map_err(cjin_runner::tool_fault).map_err(attach)
+                .map_err(tool_fault).map_err(attach)
         })
     }
 }

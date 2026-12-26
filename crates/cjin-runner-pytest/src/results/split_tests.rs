@@ -19,7 +19,11 @@ fn split_reasons() {
         (1, vec![], None, Reason::Limit, "error", None, vec![Some(Reason::Limit)]),
         (1, vec!["fail"], None, Reason::Limit, "error", None, vec![Some(Reported)]),
         (1, vec!["pass"], Some(1), Reported, "fail", None, vec![Some(Unclear)]),
-        (2, vec!["pass"], Some(1), Exit(1), "error", Some("quiet"), vec![Some(Reported), None]),
+        (2, vec!["pass"], Some(1), Exit(1), "error", Some(None), vec![Some(Reported), None]),
+        (2, vec!["pass"], Some(1), Exit(1), "error", Some(Some(StopKind::Bound)), vec![Some(Reported), None]),
+        (2, vec!["pass"], Some(1), Exit(1), "error", Some(Some(StopKind::Ended)), vec![Some(Reported), None]),
+        (2, vec!["pass"], None, Unclear, "error", Some(Some(StopKind::Ended)), vec![Some(Reported), None]),
+        (2, vec!["pass", "pass"], Some(2), Exit(2), "error", Some(None), vec![Some(Reported), Some(Reported)]),
         (1, vec!["fail"], Some(1), Reported, "fail", None, vec![Some(Reported)]),
         (1, vec!["pass"], Some(3), Exit(3), "error", None, vec![Some(Unclear)]),
     ] {
@@ -32,7 +36,12 @@ fn split_reasons() {
         let entries = ["one", "two"].into_iter().zip(&reports).map(|(node, said)| {
             (node.into(), ((*said).into(), String::new(), 1, BTreeSet::new()))
         }).collect();
-        let result = split(&cases.each_ref()[..count], entries, code, run, stop);
+        let result = split(&cases.each_ref()[..count], entries, code, run, stop.flatten(), stop.is_some());
+        let cut = match &result {
+            Err(RunError::Bounded { stop, .. }) => Some(*stop),
+            _ => None,
+        };
+        assert_eq!(cut, stop.flatten(), "{stop:?}");
         assert_eq!(matches!(&result, Err(RunError::Unknown { .. })), reports.is_empty() && !limit, "{code:?} {outcome}");
         if limit && reports.is_empty() {
             assert!(matches!(&result, Ok(runs) if runs[0].outcome == "error" && runs[0].why == "slow"), "{result:?}");
@@ -50,7 +59,7 @@ fn split_reasons() {
                 }
                 runs.into_iter().map(|test| test.reason).collect()
             }
-            Err(RunError::Partial(kept)) => kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect(),
+            Err(RunError::Partial(kept) | RunError::Bounded { kept, .. }) => kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect(),
             Err(RunError::Unknown { reason, .. }) => vec![Some(reason)],
             Err(error) => panic!("{error:?}"),
         };
@@ -63,8 +72,27 @@ fn split_reasons() {
     };
     let entries = [("one", "skipped"), ("two", "pass")].into_iter()
         .map(|(node, said)| (node.into(), (said.into(), String::new(), 1, BTreeSet::new()))).collect();
-    let error = split(&cases.each_ref(), entries, Some(1), run, None).unwrap_err();
+    let error = split(&cases.each_ref(), entries, Some(1), run, None, false).unwrap_err();
     assert!(format!("{error:?}").contains("unknown test"), "{error:?}");
+}
+
+#[test]
+fn split_words_a_cut_run_by_its_kind() {
+    let cases = ["one", "two"].map(|node| TestCase {
+        id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
+    });
+    for (stop, message) in [
+        (StopKind::Refused, cjin_runner::refused_by_stop("pytest:one")),
+        (StopKind::Ended, cjin_runner::told_to_stop("pytest:one")),
+        (StopKind::Bound, cjin_runner::stopped_at_bound("pytest:one", std::time::Duration::from_secs(7))),
+    ] {
+        let run = TestRun {
+            reason: Some(Unclear), outcome: "error".into(), output: String::new(), why: String::new(),
+            duration_ms: 7_000, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![],
+        };
+        let cut = split(&cases.each_ref(), Reports::new(), None, run, Some(stop), false);
+        assert_eq!(cut, Err(RunError::Bounded { stop, message, kept: vec![None, None], fault: None }));
+    }
 }
 
 #[test]
@@ -91,7 +119,7 @@ fn split_error_rows_give_the_error_line_and_keep_the_output() {
         if count == 2 {
             reports.insert("two".into(), ("pass".into(), String::new(), 1, BTreeSet::new()));
         }
-        let runs = split(&cases.each_ref()[..count], reports, Some(1), run, None).unwrap();
+        let runs = split(&cases.each_ref()[..count], reports, Some(1), run, None, false).unwrap();
         assert_eq!(runs[0].why, expected);
         assert!(!runs[0].why.contains('\n') && runs[0].why.len() < 100);
         assert_eq!(runs[0].output, output);
@@ -113,8 +141,25 @@ fn split_stores_a_reported_skip_as_skipped() {
         };
         let mut reports = Reports::new();
         reports.insert("test".into(), ("skipped".into(), String::new(), 1, BTreeSet::new()));
-        let runs = split(&[&case], reports, Some(code), run, None).unwrap();
+        let runs = split(&[&case], reports, Some(code), run, None, false).unwrap();
         let actual: Vec<_> = runs.iter().map(|r| (r.outcome.as_str(), r.reason.clone(), r.why.as_str())).collect();
         assert_eq!(actual, [("skipped", Some(Reported), "")], "{ran}");
+    }
+}
+
+#[test]
+fn split_keeps_a_complete_run_that_ended_as_the_bound_passed() {
+    let cases = ["one", "two"].map(|node| TestCase {
+        id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
+    });
+    for ended_early in [false, true] {
+        let run = TestRun {
+            reason: Some(Reported), outcome: "pass".into(), output: String::new(), why: String::new(),
+            duration_ms: 2, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![],
+        };
+        let reports = ["one", "two"].into_iter()
+            .map(|node| (node.into(), ("pass".into(), String::new(), 1, BTreeSet::new()))).collect();
+        let runs = split(&cases.each_ref(), reports, Some(0), run, Some(StopKind::Bound), ended_early).unwrap();
+        assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["pass", "pass"], "{ended_early}");
     }
 }

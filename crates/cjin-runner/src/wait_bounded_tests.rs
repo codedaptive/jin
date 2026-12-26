@@ -3,7 +3,7 @@
 #[test]
 fn an_own_exit_seen_after_the_bound_is_the_bounds_stop() {
     use crate::wait_bounded::wait_bounded;
-    use crate::{ScriptedWait, WaitEnd};
+    use crate::{RunFault, ScriptedWait, StopKind, WaitEnd};
     use std::os::unix::process::ExitStatusExt;
     use std::process::ExitStatus;
     use std::time::{Duration, Instant};
@@ -31,19 +31,15 @@ fn an_own_exit_seen_after_the_bound_is_the_bounds_stop() {
             stdout: b"out".to_vec(), stderr: stderr.as_bytes().to_vec(), held: false, holders: vec![],
         };
         let ended = crate::Ended::from_drained("x", end, drained, Duration::from_secs(5), cut, cut, fault);
-        let result = if listing {
-            ended.listing_output("x", "listing-timeout")
-        } else {
-            ended.build_output("x", "build-timeout")
-        };
+        let result = ended.build_output("x", if listing { "listing-timeout" } else { "build-timeout" });
         match expected {
-            Ok(text) => assert_eq!(result.as_deref(), Ok(text), "{name}"),
-            Err(kind) => {
-                let error = result.unwrap_err();
-                assert_eq!(error.starts_with("1:"), kind == "failed", "{name}: {error}");
-                assert_eq!(crate::at_bound(&error), kind == "bound", "{name}: {error}");
-                assert_eq!(error.contains("signal SIGKILL"), raw == 9 && !cut, "{name}: {error}");
-                if !stderr.is_empty() { assert!(!error.contains(stderr), "{name}: {error}"); }
+            Ok(text) => assert_eq!(result, Ok(text.to_owned()), "{name}"),
+            Err("bound") => assert_eq!(result, Err(RunFault::Stopped(StopKind::Bound,
+                "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into())), "{name}"),
+            Err(_) => {
+                let Err(RunFault::Failed(error)) = result else { panic!("{name}: {result:?}") };
+                assert!(error.starts_with("1:"), "{name}: {error}");
+                assert_eq!(error.contains("signal SIGKILL"), raw == 9, "{name}: {error}");
             }
         }
     }

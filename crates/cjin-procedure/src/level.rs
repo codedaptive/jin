@@ -5,6 +5,7 @@ use crate::select::Selection;
 use crate::outside_reads::outside_reads;
 use crate::judged::Judged;
 use crate::write::{write, Held};
+use cjin_runner::RunFault;
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
@@ -21,7 +22,7 @@ fn not_kept(level: &str, id: &str, reason: &str) -> Step {
 }
 
 impl Run<'_> {
-    pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, String> {
+    pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, RunFault> {
         let key = (id.to_string(), level.to_string());
         let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
         let listing_block = |source: &str| Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)"));
@@ -75,7 +76,7 @@ impl Run<'_> {
         let left = report.pending.len() - pending;
         let unknown = |refusal: &Option<String>| refusal.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("unknown test ")).count();
         let silent = unknown(&report.refusal).saturating_sub(unknown(&refusal));
-        let unlisted = self.unlisted_in(id);
+        let unlisted = self.unlisted_in(id)?;
         if failed > 0 || left > 0 || unlisted > 0 || report.refusal != refusal {
             let mut why = Vec::new();
             if unlisted > 0 { why.push(format!("{unlisted} could not be listed")); }
@@ -149,7 +150,7 @@ impl Run<'_> {
         (tests.len(), files.len())
     }
 
-    pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Judged, String> {
+    pub(crate) fn prepare(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report) -> Result<Judged, RunFault> {
         let mut chosen = self.chosen_tests(id, level, picked, report)?;
         let stored = self.judge_chosen(id, level, picked, &mut chosen, report)?;
         stored.retire_pending(self.world)?;

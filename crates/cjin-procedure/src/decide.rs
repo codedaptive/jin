@@ -11,7 +11,7 @@ impl Run<'_> {
         }
     }
 
-    pub(crate) fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, String> {
+    pub(crate) fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, cjin_runner::RunFault> {
         let world = self.world;
         let (code, now) = self.scope.code(id);
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();

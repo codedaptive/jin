@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dev-dependencies]
+cjin-runner = { path = "../cjin-runner" }
 cjin-ting = { path = "../cjin-ting" }
 cjin-ting-cli = { path = "../cjin-ting-cli" }
 ting-fake = { path = "../ting-fake" }

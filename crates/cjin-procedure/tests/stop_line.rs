@@ -46,7 +46,7 @@ fn proven_partial_ends_on_one_not_proven_line() {
         test: "py:b/test_b.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None,
     }]).unwrap();
-    repo.file_of_error = Some(cjin_cases::ToolFault::new("placement", "list tests").error("cannot locate test file"));
+    repo.file_of_error = Some(cjin_runner::RunFault::Failed(cjin_cases::ToolFault::new("placement", "list tests").error("cannot locate test file")));
     let (report, result) = repo.proven("zut", None);
     result.unwrap();
     let text = report.text();
@@ -59,7 +59,7 @@ fn proven_partial_ends_on_one_not_proven_line() {
     assert_eq!(text.lines().filter(|line| line.contains("not proven: zone:a")).count(), 1, "{text}");
     assert!(!text.contains("finding: not proven:"), "{text}");
     assert_eq!(report.stop_line.as_deref(), Some(stop.as_str()), "{text}");
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::NotProven));
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::NotProven]));
     assert!(report.json().contains(&format!("\"stop_line\":\"{stop}\"")), "{}", report.json());
 }
 
@@ -84,7 +84,7 @@ fn proven_unlistable_root_ends_on_the_listing_failure() {
     assert_eq!(text.lines().last(), Some(stop), "{text}");
     assert!(text.lines().rev().nth(1).is_some_and(|line| line.ends_with("exit 1")), "{text}");
     assert_eq!(report.stop_line.as_deref(), Some(stop), "{text}");
-    assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Listing));
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Listing]));
     assert!(report.json().contains(&format!("\"stop_line\":\"{stop}\"")), "{}", report.json());
     assert!(!text.contains(&format!("finding: {stop}")), "{text}");
     let (plan, result) = repo.prove("zut", Some("a"), true, true);

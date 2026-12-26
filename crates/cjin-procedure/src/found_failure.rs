@@ -1,3 +1,6 @@
-pub(crate) fn found_failure(result: &Result<(), String>) -> Option<&str> {
-    result.as_ref().err()?.strip_prefix("1:")
+use cjin_runner::RunFault;
+
+pub(crate) fn found_failure(result: &Result<(), RunFault>) -> Option<&str> {
+    let Err(RunFault::Failed(text)) = result else { return None };
+    text.strip_prefix("1:")
 }

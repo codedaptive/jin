@@ -2,7 +2,7 @@ use super::{cargo, run_cargo::run_cargo, Cargo, CargoBuild};
 use std::path::Path;
 
 impl CargoBuild {
-    pub(super) fn doc_names(&self, runner: &Cargo, root: &str) -> Result<Vec<String>, String> {
+    pub(super) fn doc_names(&self, runner: &Cargo, root: &str) -> Result<Vec<String>, cjin_runner::RunFault> {
         if let Some(names) = &self.doctests {
             return Ok(names.clone());
         }
@@ -16,7 +16,7 @@ impl CargoBuild {
         }
         args.extend(["--", "--list", "--format", "terse"]);
         let out = run_cargo(&args, top, &environment(runner, self)?, "listing-timeout", &runner.bound_faults, root)
-            .map_err(|e| super::workspace_fault::workspace_fault(top, locked, &e).unwrap_or(e))?;
+            .map_err(|e| super::workspace_run_fault::workspace_run_fault(top, locked, e))?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }
 }
@@ -44,7 +44,7 @@ pub(super) fn selector(names: &[String], name: &str) -> Result<Vec<String>, Stri
     Err(format!("rustdoc cannot select {name} alone"))
 }
 
-pub(super) fn environment(runner: &Cargo, build: &CargoBuild) -> Result<Vec<(String, String)>, String> {
+pub(super) fn environment(runner: &Cargo, build: &CargoBuild) -> Result<Vec<(String, String)>, cjin_runner::RunFault> {
     let mut env = super::rebuild::build_env(runner)?;
     env.push(("CARGO_TARGET_DIR".into(), build.target_dir.display().to_string()));
     Ok(env)

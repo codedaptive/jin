@@ -4,7 +4,7 @@ use std::path::Path;
 
 pub(super) fn run_command_in(
     program: &OsStr, args: &[&str], cwd: &Path, env: &[(String, String)], reason: &str, faults: &BoundFaults, key: &str,
-) -> Result<String, String> {
+) -> Result<String, cjin_runner::RunFault> {
     let command = cjin_runner::cmd(program, args, cwd, env);
     if args.starts_with(&["build", "--profile"]) {
         return cjin_runner::run_build(&command, reason, faults, key);

@@ -1,9 +1,10 @@
 use super::Cargo;
+use cjin_runner::RunFault;
 use serde_json::Value;
 use std::sync::Arc;
 
 impl Cargo<'_> {
-    pub fn workspace_meta(&self, root: &str) -> Result<Arc<Value>, String> {
+    pub fn workspace_meta(&self, root: &str) -> Result<Arc<Value>, RunFault> {
         let workspace = self.workspace_of(root)?;
         if let Some(meta) = self.metadata.lock().unwrap_or_else(|e| e.into_inner()).get(&workspace) {
             return Ok(meta.clone());
@@ -34,12 +35,14 @@ impl Cargo<'_> {
                     .insert(path, cjin_execution::OwnWrite { hash, mode: written.mode, ended });
             }
         }
-        if let Some(why) = result.as_ref().err().and_then(|e| super::lock_absent::lock_absent(self.store.read_only, locked, e)) {
-            return Err(why);
+        if let Err(RunFault::Failed(error)) = &result {
+            if let Some(why) = super::lock_absent::lock_absent(self.store.read_only, locked, error) {
+                return Err(RunFault::Failed(why));
+            }
         }
         let meta = Arc::new(super::metadata_fault::metadata_fault(
             &format!("cargo {}", args.join(" ")),
-            result.map_err(|e| super::workspace_fault::workspace_fault(top, locked, &e).unwrap_or(e)),
+            result.map_err(|e| super::workspace_run_fault::workspace_run_fault(top, locked, e)),
         )?);
         self.metadata.lock().unwrap_or_else(|e| e.into_inner()).insert(workspace, meta.clone());
         Ok(meta)

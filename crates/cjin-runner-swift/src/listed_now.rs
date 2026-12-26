@@ -2,7 +2,7 @@ use crate::Swift;
 use std::path::Path;
 
 impl Swift<'_> {
-    pub(crate) fn listed_now(&self, swift: &str, scratch: &Path, root: &str) -> Result<String, String> {
+    pub(crate) fn listed_now(&self, swift: &str, scratch: &Path, root: &str) -> Result<String, cjin_runner::RunFault> {
         cjin_runner::run_listing(&cjin_runner::cmd(
             swift,
             &["test", "list", "--skip-build", "--scratch-path", &scratch.to_string_lossy(), "--cache-path", &self.package_cache()],

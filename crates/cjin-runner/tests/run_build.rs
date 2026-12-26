@@ -16,7 +16,7 @@ fn build_returns_output_or_classified_error() {
         assert_eq!(faults.take("root"), None, "{program} {args:?}");
         match (result, expected) {
             (Ok(output), Ok(expected)) => assert_eq!(output, expected, "{program} {args:?}"),
-            (Err(error), Err(prefix)) => {
+            (Err(cjin_runner::RunFault::Failed(error)), Err(prefix)) => {
                 assert!(error.starts_with(prefix), "{program} {args:?}: {error}");
                 if let Some(detail) = detail { assert!(error.contains(detail), "{error}"); }
             }

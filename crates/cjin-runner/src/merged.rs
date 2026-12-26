@@ -3,7 +3,7 @@ use std::process::Stdio;
 
 pub fn run_bounded_merged(cmd: &procio::Cmd) -> Result<Ended, String> {
     let (limit, bounded) = crate::build_limit();
-    if let Some(ended) = Ended::too_late(limit, bounded, crate::stop_requested()) {
+    if let Some(ended) = Ended::too_late(limit, bounded, crate::launch_refused()) {
         return Ok(ended);
     }
     let program = cmd.program.to_string_lossy();

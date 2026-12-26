@@ -2,6 +2,7 @@
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_rows::blob_id;
+use cjin_runner::RunFault;
 use std::path::Path;
 use std::process::Command;
 mod common;
@@ -119,7 +120,8 @@ fn check_revision(repo: &dyn Repository, top: &Path) {
     changed.sort();
     changed.dedup();
     assert_eq!(changed, ["zone/edited", "zone/gone", "zone/new"]);
-    assert!(repo.file_states_at(top, "no-such-revision").unwrap_err().contains("no-such-revision is not a revision here"));
+    assert!(matches!(repo.file_states_at(top, "no-such-revision"),
+        Err(RunFault::Failed(text)) if text.contains("no-such-revision is not a revision here")));
 }
 
 #[test]
@@ -133,35 +135,102 @@ fn a_revisions_file_states_are_written_as_the_worktrees_are() {
 
 #[cfg(unix)]
 #[test]
-fn an_unreadable_file_is_an_error_never_absent() {
+fn file_states_reports_unreadable_file() {
     use std::os::unix::fs::PermissionsExt;
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     states_fixture(top);
     let edited = top.join("zone/edited");
     std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o000)).unwrap();
-    let unreadable = std::fs::read(&edited).is_err();
     let answer = Git.file_states(top);
     std::fs::set_permissions(&edited, std::fs::Permissions::from_mode(0o644)).unwrap();
-    if unreadable {
-        let error = answer.unwrap_err();
-        assert!(error.contains("zone/edited cannot be read"), "{error}");
+    assert!(answer.is_ok(), "unreadable file must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/edited"), cjin_rows::UNREADABLE, "unreadable file");
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_reports_link_loop_as_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    std::os::unix::fs::symlink("b", top.join("zone/a")).unwrap();
+    std::os::unix::fs::symlink("a", top.join("zone/b")).unwrap();
+    let answer = Git.file_states(top);
+    assert!(answer.is_ok(), "link loop must produce states: {answer:?}");
+    let states = answer.unwrap();
+    for path in ["zone/a", "zone/b"] {
+        assert_eq!(states.file(path), cjin_rows::UNREADABLE, "{path}");
     }
 }
 
 #[cfg(unix)]
 #[test]
-fn a_link_whose_target_is_missing_is_an_error_never_a_state() {
+fn file_states_keeps_the_link_state_of_a_link_through_a_non_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    std::os::unix::fs::symlink("../other/file/x", top.join("zone/through")).unwrap();
+    let answer = Git.file_states(top);
+    assert!(answer.is_ok(), "link through a non-folder must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/through"), format!("{}@", blob_id(b"../other/file/x")), "parent is not a folder");
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_reports_fifo_as_unreadable_without_waiting() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    states_fixture(top);
+    let fifo = top.join("zone/edited");
+    std::fs::remove_file(&fifo).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    let (send, recv) = std::sync::mpsc::channel();
+    let top = top.to_owned();
+    std::thread::spawn(move || { send.send(Git.file_states(&top)).unwrap(); });
+    let answer = recv.recv_timeout(std::time::Duration::from_secs(10));
+    assert!(answer.is_ok(), "tracked fifo must not block file_states");
+    let answer = answer.unwrap();
+    assert!(answer.is_ok(), "tracked fifo must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/edited"), cjin_rows::UNREADABLE, "tracked fifo");
+}
+
+#[cfg(unix)]
+#[test]
+fn file_states_reports_link_to_fifo_as_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path().join("repo");
+    std::fs::create_dir(&top).unwrap();
+    states_fixture(&top);
+    let fifo = dir.path().join("fifo");
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    std::os::unix::fs::symlink(&fifo, top.join("zone/pipe-link")).unwrap();
+    let (send, recv) = std::sync::mpsc::channel();
+    std::thread::spawn(move || { send.send(Git.file_states(&top)).unwrap(); });
+    let answer = recv.recv_timeout(std::time::Duration::from_secs(10));
+    assert!(answer.is_ok(), "fifo link must not block file_states");
+    let answer = answer.unwrap();
+    assert!(answer.is_ok(), "fifo link must produce a state: {answer:?}");
+    assert_eq!(answer.unwrap().file("zone/pipe-link"), cjin_rows::UNREADABLE, "fifo link");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_whose_target_is_missing_keeps_its_link_state() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     states_fixture(top);
     std::os::unix::fs::symlink("nowhere", top.join("zone/dangling")).unwrap();
-    let error = Git.file_states(top).unwrap_err();
-    assert!(error.contains("zone/dangling is a link to nowhere, which cannot be reached"), "{error}");
-    git(top, &["add", "zone/dangling"]);
-    git(top, &["commit", "-q", "-m", "a committed dangling link"]);
-    let clean = Git.file_states(top).unwrap_err();
-    assert!(clean.contains("zone/dangling is a link to nowhere, which cannot be reached"), "a clean link escaped: {clean}");
+    let link = format!("{}@", blob_id(b"nowhere"));
+    for stage in ["untracked", "tracked"] {
+        if stage == "tracked" {
+            git(top, &["add", "zone/dangling"]);
+            git(top, &["commit", "-q", "-m", "a committed dangling link"]);
+        }
+        let states = Git.file_states(top);
+        assert!(states.is_ok(), "{stage}: {states:?}");
+        assert_eq!(states.unwrap().file("zone/dangling"), link, "{stage}");
+    }
 }
 
 #[test]

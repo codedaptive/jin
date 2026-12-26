@@ -57,7 +57,7 @@ pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) ->
 pub(crate) const STORED: &str = "a stored ";
 
 pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, unsettled: &BTreeSet<String>)
-    -> Result<(Vec<(String, Failure)>, Vec<Unread>), String> {
+    -> Result<(Vec<(String, Failure)>, Vec<Unread>), cjin_runner::RunFault> {
     let mut picked = Vec::new();
     let mut files = BTreeMap::new();
     for test in unsettled {

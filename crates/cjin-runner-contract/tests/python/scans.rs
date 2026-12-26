@@ -14,14 +14,41 @@ fn interrupted(body: &str, cause: &str) {
 }
 
 #[test]
+fn python_started_by_a_wrapper_reports_the_test_result() {
+    fixture("pytest", &["sample/test_a.py"], |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join("sample/test_a.py"), "def test_one(): pass\n").unwrap();
+        #[cfg(unix)]
+        let wrapper = top.join("python-wrapper");
+        #[cfg(windows)]
+        let wrapper = top.join("python-wrapper.cmd");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&wrapper, format!("#!/bin/sh\n\"{PYTHON}\" \"$@\"\n")).unwrap();
+            std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        #[cfg(windows)]
+        std::fs::write(&wrapper, format!("@\"{PYTHON}\" %*\r\n")).unwrap();
+        let mut config = config("pytest");
+        config.runners[0].program = Some(wrapper.to_string_lossy().into_owned());
+        tracer_fake::settle(top, Some(ctx.state));
+        let case = TestCase::parse(ID, &config.runners[0]).unwrap();
+        let runner = Pytest::new(Execution { config: &config, ..ctx });
+        let result = runner.run(&case);
+        assert!(matches!(&result, Ok(run) if run.outcome == "pass"), "{result:?}");
+    });
+}
+
+#[test]
 fn missing_scans_leave_the_test_unknown_and_name_the_fault() {
     interrupted("pass", "cannot read pytest scans");
 }
 
 #[test]
 fn truncated_scans_leave_the_test_unknown_and_name_the_fault() {
-    let body = r#"from __main__ import write_scans
-    path = sys.orig_argv[3]
+    let body = r#"from __main__ import destination, write_scans
+    path = destination
     write_scans(path, probes=['/missing.py'])
     os.truncate(path, os.path.getsize(path) - 1)"#;
     interrupted(body, "incomplete pytest scans");
@@ -37,9 +64,9 @@ fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
             assert_unknown(runner.run(&case), ID);
         }
         let calls = tracer.calls.lock().unwrap();
-        assert_ne!(calls[0].args[2], calls[1].args[2]);
+        assert_ne!(calls[0].args[1], calls[1].args[1]);
         for call in calls.iter() {
-            let path = &call.args[2];
+            let path = &call.args[1];
             assert_eq!(std::path::Path::new(path).parent(), Some(ctx.state));
             assert!(call.keep.is_empty());
             assert!(call.env.iter().all(|(_, value)| !value.contains(path)));
@@ -109,7 +136,8 @@ from __main__ import destination
 
 def test_one():
     if 'REPLAY' not in os.environ:
-        subprocess.run(sys.orig_argv, env=dict(os.environ, REPLAY='1'), check=True)
+        child = subprocess.run([sys.executable, *sys.orig_argv[1:]], env=dict(os.environ, REPLAY='1'), capture_output=True, text=True)
+        assert child.returncode == 0, f"stdout:\n{child.stdout}\nstderr:\n{child.stderr}"
         assert not os.path.exists(destination)
 "#;
         std::fs::write(ctx.evaluator.top().join("sample/test_a.py"), test).unwrap();

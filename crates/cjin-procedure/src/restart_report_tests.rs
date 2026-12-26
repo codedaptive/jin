@@ -2,6 +2,7 @@
 use crate::restart_report::restart_report;
 use cjin_cases::ToolFault;
 use cjin_report::{LateFault, Report, SlowerPath, SlowerReason, StopKind};
+use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 fn meet(report: &mut Report, base: Instant, met: &[(&str, Option<u64>)]) {
@@ -49,13 +50,13 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
         exit: 4,
         receipts: vec!["discard".into()],
         stop_line: Some("Jin was told to stop".into()),
-        stop_kind: Some(StopKind::Told),
+        stop_kind: BTreeSet::from([StopKind::Told]),
         ..Report::default()
     };
     let result = restart_report(&mut report, |retry| {
         assert_eq!(retry.exit, 0);
         assert_eq!(retry.stop_line, None);
-        assert_eq!(retry.stop_kind, None);
+        assert_eq!(retry.stop_kind, BTreeSet::new());
         assert!(retry.receipts.is_empty());
         assert!(retry.faults.is_empty());
         assert!(retry.findings.is_empty());
@@ -73,5 +74,5 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
     assert_eq!(report.slower_paths, [before, after]);
     assert_eq!(report.exit, 1);
     assert_eq!(report.receipts, ["keep"]);
-    assert_eq!(report.stop_kind, None);
+    assert_eq!(report.stop_kind, BTreeSet::new());
 }

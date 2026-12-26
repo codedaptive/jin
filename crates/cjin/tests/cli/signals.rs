@@ -146,11 +146,14 @@ fn a_stop_signal_ends_the_run_and_exits_5() {
             assert_eq!(out.status.code(), Some(5), "{name}: {out:?}");
             assert!(!running, "{name}: pytest was still alive after cjin exited: {out:?}");
             let message = format!("{}\n{}", String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
-            let told: Vec<&str> = message.lines().filter(|line| {
-                line.contains("Jin was told to stop; it ended") || line.strip_prefix("finding: ").unwrap_or(*line).starts_with("Jin was told to stop; ")
-            }).collect();
-            assert_eq!(told.len(), 1, "{name}: {out:?}");
-            assert!(told[0].chars().any(|ch| ch.is_ascii_digit()), "{name}: {}", told[0]);
+            let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{name}: {e}: {out:?}"));
+            let stderr = String::from_utf8_lossy(&out.stderr);
+            let told: Vec<&str> = report["findings"].as_array().unwrap().iter()
+                .chain([&report["refusal"], &report["stop_line"], &report["work_stopped"]])
+                .filter_map(serde_json::Value::as_str).chain([&*stderr]).flat_map(str::lines)
+                .map(|line| line.strip_prefix("finding: ").or_else(|| line.strip_prefix("cjin: ")).unwrap_or(line))
+                .filter(|line| line.starts_with("Jin was told to stop; ")).collect();
+            assert_eq!(told, ["Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command."], "{name}: {out:?}");
             assert!(!message.contains("cannot be used"), "{name}: {out:?}");
             let plan = fixture.command().arg("--plan").output().unwrap();
             assert!(plan.status.success() && plan_selects_slow_test(&plan), "{name}: {plan:?}");

@@ -8,7 +8,7 @@ use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -30,6 +30,18 @@ pub fn id(file: &str) -> String {
 pub fn in_order(text: &str, parts: &[&str]) -> bool {
     let mut rest = text;
     parts.iter().all(|part| rest.split_once(part).map(|(_, after)| rest = after).is_some())
+}
+
+#[allow(dead_code)]
+pub fn failed(result: Result<(), RunFault>) -> String {
+    match result {
+        Err(RunFault::Failed(text)) => text,
+        other => panic!("not a failure: {other:?}"),
+    }
+}
+
+pub fn ting_cut() -> cjin_ting::TingError {
+    cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into()))
 }
 
 #[derive(Default)]
@@ -108,8 +120,8 @@ pub struct Repo {
     pub untraced_once: Vec<String>,
     pub stopping: Vec<String>,
     pub bounded_listings: Vec<String>,
-    pub file_of_error: Option<String>,
-    pub file_of_error_after_listing: Option<(String, String, String)>,
+    pub file_of_error: Option<RunFault>,
+    pub file_of_error_after_listing: Option<(String, String, RunFault)>,
     pub file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
     pub outside: BTreeMap<String, String>,
     pub caller_env: Vec<String>,
@@ -151,7 +163,7 @@ pub struct Repo {
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
     pub holder_calls: AtomicUsize,
-    pub git_fails: BTreeMap<&'static str, String>,
+    pub git_fails: BTreeMap<&'static str, RunFault>,
     pub git_reads: Mutex<Vec<&'static str>>,
     pub git_reads_at_wait: Mutex<Vec<Vec<&'static str>>>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
@@ -275,13 +287,13 @@ impl Repo {
     }
 
     #[allow(dead_code)]
-    pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<(), String>) {
+    pub fn prove(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Result<(), RunFault>) {
         let (report, _, result) = self.prove_carried(level, zone, plan, full);
         (report, result)
     }
 
     #[allow(dead_code)]
-    pub fn prove_carried(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Proved, Result<(), String>) {
+    pub fn prove_carried(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> (Report, Proved, Result<(), RunFault>) {
         let mut proved = Proved::default();
         let (report, result) = self.prove_with(&self.refusing(), &self.ask(level, zone, plan, full), &mut proved);
         (report, proved, result)
@@ -295,7 +307,7 @@ impl Repo {
         }
     }
 
-    fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask, proved: &mut Proved) -> (Report, Result<(), String>) {
+    fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask, proved: &mut Proved) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
         let (carried, result) = self.with_store(store, |world| prove(world, ask, &mut report));
         *proved = carried;
@@ -303,16 +315,16 @@ impl Repo {
     }
 
     #[allow(dead_code)]
-    pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<(), String>) {
+    pub fn prove_on_clock(&self, clock: &AtomicU64) -> (Report, Result<(), RunFault>) {
         self.clocked_prove(clock, true)
     }
 
     #[allow(dead_code)]
-    pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<(), String>) {
+    pub fn prove_picked_on_clock(&self, clock: &AtomicU64) -> (Report, Result<(), RunFault>) {
         self.clocked_prove(clock, false)
     }
 
-    fn clocked_prove(&self, clock: &AtomicU64, full: bool) -> (Report, Result<(), String>) {
+    fn clocked_prove(&self, clock: &AtomicU64, full: bool) -> (Report, Result<(), RunFault>) {
         self.with_world(|world| {
             let ask = self.ask("zut", Some("a"), false, full);
             let mut report = Report::default();
@@ -322,18 +334,18 @@ impl Repo {
     }
 
     #[allow(dead_code)]
-    pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
+    pub fn proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>) {
         self.proven_with(&self.refusing(), level, zone)
     }
 
-    fn proven_with(&self, store: &(dyn cjin_store::Store + Sync), level: &str, zone: Option<&str>) -> (Report, Result<(), String>) {
+    fn proven_with(&self, store: &(dyn cjin_store::Store + Sync), level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
         let result = self.with_store(store, |world| cjin_procedure::proven(world, level, zone, &mut report));
         (report, result)
     }
 
     #[allow(dead_code)]
-    pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), String>) {
+    pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), RunFault>) {
         self.with_world(|world| {
             let mut report = Report::default();
             let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, std::time::Instant::now(), &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
@@ -342,21 +354,21 @@ impl Repo {
     }
 
     #[allow(dead_code)]
-    pub fn counted_proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>, Vec<String>) {
+    pub fn counted_proven(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>, Vec<String>) {
         let store = counting::Counting::new(&self.store);
         let (report, result) = self.proven_with(&store, level, zone);
         (report, result, store.into_writes())
     }
 
     #[allow(dead_code)]
-    pub fn counted_prove(&self, level: &str, zone: Option<&str>, plan: bool) -> (Report, Result<(), String>, Vec<String>) {
+    pub fn counted_prove(&self, level: &str, zone: Option<&str>, plan: bool) -> (Report, Result<(), RunFault>, Vec<String>) {
         let store = counting::Counting::new(&self.store);
         let (report, result) = self.prove_with(&store, &self.ask(level, zone, plan, false), &mut Proved::default());
         (report, result, store.into_writes())
     }
 
     #[allow(dead_code)]
-    pub fn prove_holds(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), String>, Vec<(Vec<String>, Vec<String>, Vec<(String, String)>)>) {
+    pub fn prove_holds(&self, level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>, Vec<(Vec<String>, Vec<String>, Vec<(String, String)>)>) {
         let store = counting::Counting::new(&self.store);
         let (report, result) = self.prove_with(&store, &self.ask(level, zone, false, false), &mut Proved::default());
         (report, result, store.into_holds())
@@ -600,7 +612,7 @@ impl cjin_ting::Ting for TestTing<'_> {
         self.awaited.lock().unwrap().push(until);
         self.awaited_left_out.lock().unwrap().push(left_out.clone());
         if cjin_runner::deadline().is_some_and(|end| end < until) {
-            return Err(cjin_ting::NotReady::StoppedAtBound);
+            return Err(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into()));
         }
         if self.syncs.is_some() {
             assert!(!self.forbidden, "Ting was asked");
@@ -624,7 +636,7 @@ impl cjin_ting::Ting for TestTing<'_> {
             cjin_runner::bound_invocation(until + std::time::Duration::from_millis(500));
         }
         if cjin_runner::deadline().is_some_and(|end| end < until) {
-            return Err(cjin_ting::TingError::NotReady(cjin_ting::NotReady::StoppedAtBound));
+            return Err(ting_cut());
         }
         if self.fresh_again {
             self.fresh_reaches.store(0, Relaxed);
@@ -684,11 +696,6 @@ impl cjin_ting::Ting for TestTing<'_> {
         self.inner.dependents(files, among)
     }
 
-    fn declared(&self, name: &str) -> Result<Result<Vec<cjin_ting::Declaration>, cjin_ting::NotReady>, cjin_ting::TingError> {
-        self.later()?;
-        self.inner.declared(name)
-    }
-
     fn declared_all(&self, names: &[String], under: &str, end: std::time::Instant)
         -> Result<BTreeMap<String, Result<Vec<cjin_ting::Declaration>, cjin_ting::NotReady>>, cjin_ting::TingError> {
         self.later()?;
@@ -709,32 +716,32 @@ struct SparseRepo<'a> {
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
     blobs: BTreeMap<String, String>,
-    fails: BTreeMap<&'static str, String>,
+    fails: BTreeMap<&'static str, RunFault>,
 }
 
 impl SparseRepo<'_> {
-    fn fail(&self, read: &'static str) -> Result<(), String> {
+    fn fail(&self, read: &'static str) -> Result<(), RunFault> {
         self.git_reads.lock().unwrap().push(read);
         self.fails.get(read).map_or(Ok(()), |error| Err(error.clone()))
     }
 }
 
 impl Repository for SparseRepo<'_> {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> {
         Ok(None)
     }
 
-    fn files(&self, top: &Path) -> Result<Files, String> {
+    fn files(&self, top: &Path) -> Result<Files, RunFault> {
         self.fail("files")?;
         self.inner.files(top)
     }
 
-    fn file_states(&self, top: &Path) -> Result<FileStates, String> {
+    fn file_states(&self, top: &Path) -> Result<FileStates, RunFault> {
         self.fail("file_states")?;
         self.inner.file_states(top)
     }
 
-    fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, String> {
+    fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, RunFault> {
         self.fail("file_states_at")?;
         self.inner.file_states_at(top, rev)
     }
@@ -743,7 +750,7 @@ impl Repository for SparseRepo<'_> {
         self.inner.commit_of(top, rev)
     }
 
-    fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    fn blobs(&self, top: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, RunFault> {
         self.fail("blobs")?;
         self.requested_blobs.lock().unwrap().extend_from_slice(ids);
         let missing: Vec<String> = ids.iter().filter(|id| !self.blobs.contains_key(*id)).cloned().collect();
@@ -752,7 +759,7 @@ impl Repository for SparseRepo<'_> {
         Ok(blobs)
     }
 
-    fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
+    fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, RunFault> {
         self.fail("left_out_files")?;
         if let Some(end) = self.bound_on_left_out {
             cjin_runner::bound_invocation(end);
@@ -812,7 +819,7 @@ impl Runner for PlacementRunner<'_> {
         self.inner.stored_file_of(case)
     }
 
-    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+    fn file_of(&self, case: &TestCase) -> Result<String, RunFault> {
         self.inner.file_of(case)
     }
 
@@ -843,8 +850,8 @@ struct Fakes<'a> {
     untraced_once: Vec<String>,
     stopping: Vec<String>,
     bounded_listings: Vec<String>,
-    file_of_error: Option<String>,
-    file_of_error_after_listing: Option<(String, String, String)>,
+    file_of_error: Option<RunFault>,
+    file_of_error_after_listing: Option<(String, String, RunFault)>,
     file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
     listed: &'a Mutex<Vec<String>>,
     kill: Option<String>,
@@ -905,7 +912,7 @@ impl Runner for Fakes<'_> {
             listed.iter().filter(|entry| *entry == &key).count() == 1
         };
         if listing_matches(&self.failing, &key) {
-            return Err(ListingError::Pending { fault: None, message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new() });
+            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new(), stop: None, fault: None });
         }
         if self.broken.contains(&format!("4:{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
@@ -925,11 +932,11 @@ impl Runner for Fakes<'_> {
             return Err(ListingError::Fatal(format!("{root} tool is missing\ntool fault: tool-missing; slower path: install it")));
         }
         if self.bounded_listings.contains(&key) {
-            return Err(cjin_runner::stopped_text(&format!("{root} listing"), Duration::ZERO, true, "").into());
+            return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::stopped_text(&format!("{root} listing"), Duration::ZERO, true, "")).into());
         }
         if self.stopping.contains(&format!("{}:{root}", runner.name)) {
-            return Err(ListingError::Pending { fault: None,
-                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(),
+            return Err(ListingError::Pending {
+                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None,
             });
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
@@ -941,7 +948,7 @@ impl Runner for Fakes<'_> {
             })
         }).cloned().collect();
         if first && self.untraced_once.contains(&key) {
-            return Err(ListingError::Pending { fault: None, message: "listing pending".into(), tracer_fault: true, tests });
+            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests, stop: None, fault: None });
         }
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();
@@ -972,7 +979,7 @@ impl Runner for Fakes<'_> {
             let kept = cases.iter().map(|case| {
                 if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
             }).collect();
-            return Err(RunError::Bounded { fault: None, message: cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1)), kept });
+            return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1)), stop: StopKind::Bound, kept, fault: None });
         }
         let results = cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect();
         if self.bound_at_run_end {
@@ -985,7 +992,7 @@ impl Runner for Fakes<'_> {
         Ok(None)
     }
 
-    fn file_of(&self, case: &TestCase) -> Result<String, String> {
+    fn file_of(&self, case: &TestCase) -> Result<String, RunFault> {
         if let Some(error) = &self.file_of_error {
             return Err(error.clone());
         }

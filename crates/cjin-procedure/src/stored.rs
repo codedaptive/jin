@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 type Histories = HashMap<(String, String), Observed>;
 
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
-    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, String> {
+    picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, cjin_runner::RunFault> {
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();
     let regs = store.registrations_of(&ids)?;

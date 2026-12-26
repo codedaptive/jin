@@ -3,10 +3,9 @@
 #[path = "swift/fake.rs"]
 mod fake;
 
-use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::{ListingError, Runner, StopKind};
 use cjin_runner_swift::Swift;
 use cjin_tracer_procio::Procio;
 use fake::{config, driver, tree, Answer};
@@ -41,7 +40,8 @@ fn a_swift_build_stopped_at_the_bound_leaves_the_listing_pending() {
     let runner = Swift::new(ctx, Some(&ting));
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(10));
     match runner.list(&config, "app") {
-        Err(ListingError::Pending { message, .. }) => {
+        Err(ListingError::Pending { message, stop, .. }) => {
+            assert_eq!(stop, Some(StopKind::Bound), "{message}");
             assert!(!message.starts_with("4:"), "{message}");
             assert!(message.contains("was stopped at the bound"), "{message}");
             assert!(!message.contains("the Swift build of the tests"), "{message}");

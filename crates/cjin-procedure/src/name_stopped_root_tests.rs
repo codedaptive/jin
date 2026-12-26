@@ -1,5 +1,6 @@
 // codechi:test zut
 use crate::name_stopped_root::name_stopped_root;
+use cjin_runner::StopKind;
 
 #[test]
 fn name_stopped_root_rows() {
@@ -23,7 +24,7 @@ fn name_stopped_root_rows() {
         ),
     ];
     for (name, gone, stopped, before, expected) in rows {
-        let stopped = stopped.map(|(root, stop)| (root.to_string(), stop.to_string()));
+        let stopped = stopped.map(|(root, stop)| (root.to_string(), stop.to_string(), StopKind::Ended));
         let mut findings: Vec<String> = before.iter().map(|line| line.to_string()).collect();
         name_stopped_root(gone, stopped.as_ref(), &mut findings);
         assert_eq!(findings, expected, "{name}");

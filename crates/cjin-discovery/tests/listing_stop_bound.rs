@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use store_memory::Memory;
 
@@ -22,7 +22,7 @@ fn told_stop_overrides_listing_timeout_fault() {
     let (_, _, _, refused) = cjin_discovery::discover_picked(
         &configs, &|_| &Stop, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false,
     ).unwrap();
-    assert_eq!(refused.stopped, Some(("py:a".into(), "py:a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into())));
+    assert_eq!(refused.stopped, Some(("py:a".into(), "py:a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into(), StopKind::Ended)));
     assert!(refused.faulted.is_empty());
     assert_eq!(refused.fatal, None);
 }

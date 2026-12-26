@@ -1,5 +1,6 @@
 // codechi:test zut
 use crate::read_cut::read_cut;
+use cjin_runner::{RunFault, StopKind};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -10,8 +11,8 @@ fn read_cut_stops_only_at_or_after_the_bound() {
     for (label, now, within, expected) in [
         ("no bound", later, None, Ok(())),
         ("bound ahead", start, Some(later), Ok(())),
-        ("bound now", later, Some(later), Err(cut.to_string())),
-        ("bound passed", later, Some(start), Err(cut.to_string())),
+        ("bound now", later, Some(later), Err(RunFault::Stopped(StopKind::Bound, cut.to_string()))),
+        ("bound passed", later, Some(start), Err(RunFault::Stopped(StopKind::Bound, cut.to_string()))),
     ] {
         assert_eq!(read_cut("the left-out read", now, within), expected, "{label}");
     }

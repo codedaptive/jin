@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use store_memory::Memory;
 
@@ -33,5 +33,5 @@ fn told_stop_preserves_earlier_bounded_fault() {
         l41\nl42\nl43\nl44\nl45\nl46\nl47\nl48\nl49\nl50\n\
         l51\nl52\nl53\nl54\nl55\nl56\nl57\nl58\nl59\nl60\n\
         tool fault: tool-missing; slower path: install it".to_string())]);
-    assert_eq!(refused.stopped, Some(("py:b".into(), "py:b listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into())));
+    assert_eq!(refused.stopped, Some(("py:b".into(), "py:b listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into(), StopKind::Ended)));
 }

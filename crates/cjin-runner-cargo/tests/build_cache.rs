@@ -60,7 +60,8 @@ fn inspect_build<T>(top: &Path, state: &Path, sha: Option<&str>, store: Option<&
     let target = Path::new(meta["target_directory"].as_str().unwrap());
     assert_eq!(target.parent().unwrap(), state.join("cargo-work"));
     assert_eq!(meta["target_directory"], runner.workspace_meta("two").unwrap()["target_directory"]);
-    assert!(target.join(".cjin-lock").is_file());
+    assert!(target.parent().unwrap().join(format!("{}.cjin-lock", target.file_name().unwrap().to_string_lossy())).is_file());
+    assert!(!target.join(".cjin-lock").exists());
     (runner.notes(), rows, inspect(target))
 }
 
@@ -98,7 +99,7 @@ fn build_cache_reuses_and_verifies_ancestor_builds() {
         git(&b, &["commit", "-qm", "change two"]);
         let c2 = git(&b, &["rev-parse", "HEAD"]);
         if old_input {
-            fs::File::open(&input).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000)).unwrap();
+            fs::File::options().write(true).open(&input).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000)).unwrap();
         }
         let cached = workspace_cache(&state).join(&c1);
         let (notes, rows, _) = inspect_build(&b, &state, Some(&c2), Some(&store), |built| {
@@ -160,7 +161,8 @@ fn listing_without_cache_configuration_never_writes_checkout_target() {
     assert!(!a.join("target").exists());
     assert!(!target.exists());
     fs::create_dir(&target).unwrap();
-    for name in [".cjin-lock", cjin_runner::FILLING, "stray"] {
+    fs::write(target.parent().unwrap().join(format!("{}.cjin-lock", target.file_name().unwrap().to_string_lossy())), []).unwrap();
+    for name in [cjin_runner::FILLING, "stray"] {
         fs::write(target.join(name), []).unwrap();
     }
     build(&a, &state, None, None);
@@ -176,8 +178,9 @@ fn build_sweeps_dead_runs_but_keeps_live_ones_after_checkout_removal() {
     let (notes, _, folder) = inspect_build(&b, &state, Some(&sha), Some(&store), Path::to_owned);
     build_note(&notes, &format!("cargo: this build started from no Cargo build cache (base {sha})."));
     assert!(!b.join("target").exists());
+    let lock_path = folder.parent().unwrap().join(format!("{}.cjin-lock", folder.file_name().unwrap().to_string_lossy()));
+    let lock = cjin_runner::HeldLock::try_hold(fs::File::create_new(&lock_path).unwrap()).unwrap();
     fs::create_dir(&folder).unwrap();
-    let lock = cjin_runner::HeldLock::try_hold(fs::File::create_new(folder.join(".cjin-lock")).unwrap()).unwrap();
     git(&a, &["worktree", "remove", "--force", b.to_str().unwrap()]);
     let (notes, _) = build(&a, &state, Some(&sha), Some(&store));
     build_note(&notes, &format!("cargo: this build started from the Cargo build cache of commit {sha} (base {sha})."));
@@ -213,6 +216,7 @@ fn build_cache_new_keeps_three_newest_commits() {
     let entries: BTreeSet<_> = fs::read_dir(&cache).unwrap()
         .map(|entry| entry.unwrap().file_name().into_string().unwrap()).collect();
     assert_eq!(entries, expected);
+    for commit in &expected { assert!(!cache.join(commit).join(".cjin-lock").exists()); }
     assert!(!cache.join(c1).exists());
 }
 
@@ -225,7 +229,8 @@ fn build_cache_new_removes_unlocked_abandoned_copy() {
     build(&a, &state, Some(&c1), Some(&store));
     let abandoned = workspace_cache(&state).join(".tmp-999999-1");
     fs::create_dir(&abandoned).unwrap();
-    fs::write(abandoned.join(".cjin-lock"), "").unwrap();
+    let abandoned_lock = workspace_cache(&state).join(".tmp-999999-1.cjin-lock");
+    fs::write(&abandoned_lock, "").unwrap();
     fs::write(abandoned.join("junk"), "incomplete").unwrap();
     fs::write(a.join("two/src/lib.rs"), "pub fn value() -> u32 { 2 }\n#[test] fn works() { assert_eq!(value(), 2); }\n").unwrap();
     git(&a, &["add", "two/src/lib.rs"]);
@@ -234,6 +239,7 @@ fn build_cache_new_removes_unlocked_abandoned_copy() {
     build(&a, &state, Some(&c2), Some(&store));
     assert!(workspace_cache(&state).join(&c2).is_dir());
     assert!(!abandoned.exists());
+    assert!(!abandoned_lock.exists());
 }
 
 #[test]

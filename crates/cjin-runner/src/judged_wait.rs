@@ -22,3 +22,7 @@ pub fn judged_wait(
         Ok(end) => Ok((end, false, None)),
     }
 }
+
+#[cfg(test)]
+#[path = "judged_wait_tests.rs"]
+mod tests;

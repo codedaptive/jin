@@ -1,17 +1,18 @@
 use crate::store_call::StoreCall;
 use cjin_procedure::Proved;
 use cjin_report::Report;
+use cjin_runner::RunFault;
 use cjin_store::History;
 
 pub(super) fn carry(
     proved: &mut Proved,
     attempted: Proved,
-    ended: Result<(), String>,
+    ended: Result<(), RunFault>,
     skip_repeats: bool,
     db: &dyn History,
     call: &StoreCall,
     report: &mut Report,
-) -> Result<Proved, String> {
+) -> Result<Proved, RunFault> {
     proved.launched += attempted.launched;
     proved.stopped += attempted.stopped;
     proved.listings_saved += attempted.listings_saved;

@@ -276,7 +276,7 @@ fn holding_keys_places_lacking_chain_rows() {
                 test, key: &key, rows: &rows, duration_ms: 1, platform: "",
                 outcome: "fail", output: "", caller: "", group: None,
             }]).unwrap();
-            repo.file_of_error = file_of_error.map(str::to_owned);
+            repo.file_of_error = file_of_error.map(|text| cjin_runner::RunFault::Failed(text.to_owned()));
             let keys = repo.with_world(|world| {
                 let states = world.repo.file_states(world.top).unwrap();
                 if folder_file_of {
@@ -308,7 +308,7 @@ fn holding_keys_places_lacking_chain_rows() {
                 keys
             });
             if let Some(error) = file_of_error {
-                assert!(matches!(&keys, Err(message) if message.contains(error)), "{label}: {keys:?}");
+                assert!(matches!(&keys, Err(cjin_runner::RunFault::Failed(message)) if message.contains(error)), "{label}: {keys:?}");
             } else {
                 assert_eq!(keys.unwrap(), if expected { vec![key] } else { Vec::new() }, "{label}");
             }

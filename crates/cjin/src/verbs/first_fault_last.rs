@@ -1,7 +1,9 @@
+use crate::fault_line::fault_line;
+
 pub(super) fn first_fault_last(earlier: Option<String>, stop: Option<String>, message: String) -> String {
     let split = earlier.as_deref().and_then(|text| {
         let lines: Vec<&str> = text.lines().collect();
-        let end = lines.iter().position(|line| line.starts_with("tool fault:"))?;
+        let end = lines.iter().position(|line| fault_line(line))?;
         Some((lines[..=end].join("\n"), lines[end + 1..].join("\n")))
     });
     let parts = match split {

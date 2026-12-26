@@ -1,12 +1,12 @@
 use crate::kept_lines::kept_lines;
-use crate::{Report, StopKind};
+use crate::Report;
 
 impl Report {
     pub fn complete_ending(&mut self, kept: bool, launched: usize) {
         if launched == 0 {
             return;
         }
-        if self.stop_kind.is_some_and(StopKind::is_ending) {
+        if self.ending_held() {
             self.stop_line = self.stop_line.as_deref().map(|line| kept_lines(line, kept));
             self.stop_kept = Some(kept);
         }

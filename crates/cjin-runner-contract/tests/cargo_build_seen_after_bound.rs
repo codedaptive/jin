@@ -63,7 +63,6 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         match error {
             ListingError::Fatal(message) => {
                 assert!(message.starts_with("1:"), "{message}");
-                assert!(!cjin_runner::at_bound(&message), "{message}");
             }
             other => panic!("seen before the bound: {other:?}"),
         }
@@ -72,9 +71,11 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         let error = missing_before.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracers[4].reply.lock().unwrap().is_none(), "missing before the bound: the build never ran");
         match error {
-            ListingError::Fatal(message) => assert!(!cjin_runner::at_bound(&message), "{message}"),
-            ListingError::Pending { message, fault, .. } => {
-                assert!(!cjin_runner::at_bound(&message), "{message}");
+            ListingError::Fatal(message) => {
+                assert!(!message.contains(&cjin_runner::cut_text("the Cargo build")), "{message}");
+            }
+            ListingError::Pending { message, stop, fault, .. } => {
+                assert_ne!(stop, Some(cjin_runner::StopKind::Bound), "{message}");
                 assert!(fault.is_none(), "{fault:?}");
             }
         }
@@ -92,9 +93,9 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
                     let returned = Instant::now();
                     assert!(tracer.reply.lock().unwrap().is_none(), "{name}: the build never ran");
                     match error {
-                        ListingError::Pending { message, fault, .. } => {
+                        ListingError::Pending { message, stop, fault, .. } => {
                             assert!(!message.starts_with("1:"), "{name}: {message}");
-                            assert!(cjin_runner::at_bound(&message), "{name}: {message}");
+                            assert_eq!(stop, Some(cjin_runner::StopKind::Bound), "{name}: {message}");
                             assert!(message.contains("the Cargo build was stopped at the bound --within gave this invocation. Give a larger --within, or none."), "{name}: {message}");
                             for classified in ["tool fault", left_out.as_str(), stale] {
                                 assert!(!message.contains(classified), "{name}: {message}");
@@ -114,7 +115,6 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         match delayed_error {
             ListingError::Fatal(message) => {
                 assert!(message.starts_with("1:"), "{message}");
-                assert!(!cjin_runner::at_bound(&message), "{message}");
             }
             other => panic!("seen before, returned after: {other:?}"),
         }

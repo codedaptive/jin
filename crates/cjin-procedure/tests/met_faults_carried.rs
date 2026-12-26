@@ -4,7 +4,7 @@ mod stand_ins;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::{LateFault, Report};
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, RunFault, Runner, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -39,7 +39,7 @@ impl Runners for Faulting<'_> {
                 cjin_runner::bound_invocation(Instant::now());
                 *self.fault.lock().unwrap() = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now());
             }
-            return Err(RunError::Bounded { message: "prepare bounded".into(), kept: vec![], fault: Some(self.fault.lock().unwrap().clone()) });
+            return Err(RunError::Bounded { message: "prepare bounded".into(), stop: StopKind::Bound, kept: vec![], fault: Some(self.fault.lock().unwrap().clone()) });
         }
         self.inner.prepare(cases, jobs)
     }
@@ -64,7 +64,7 @@ impl Runner for Faulting<'_> {
             }
             return Err(ListingError::Pending {
                 message: format!("py:{root} listing was stopped at the bound --within gave this invocation"),
-                tracer_fault: false, tests: vec![], fault: Some(self.fault.lock().unwrap().clone()),
+                tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound), fault: Some(self.fault.lock().unwrap().clone()),
             });
         }
         self.inner.runner(&config.kind).list(config, root)
@@ -139,7 +139,7 @@ fn check_carried(source: Source) {
             assert_eq!(report.exit, 4, "{}", report.text());
         }
         if matches!(source, Source::Prepare | Source::PrepareAfterBound) {
-            assert_eq!(result.unwrap_err(), "prepare bounded");
+            assert_eq!(result, Err(RunFault::Stopped(StopKind::Bound, "prepare bounded".into())), "{}", report.text());
         }
     });
 }

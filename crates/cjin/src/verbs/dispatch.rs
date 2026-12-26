@@ -23,7 +23,7 @@ fn run_verb(args: &[String]) -> i32 {
     match verb {
         "prove" => match ProveArgs::parse(rest) {
             Ok(parsed) => prove(&parsed),
-            Err(e) if rest.iter().any(|arg| arg == "--json") => super::problem(Default::default(), &tool_fault("usage", "cjin prove --help", &e), true, true),
+            Err(e) if rest.iter().any(|arg| arg == "--json") => super::problem(Default::default(), &tool_fault("usage", "cjin prove --help", &e).into(), true, true),
             Err(e) => usage(&e, "cjin prove --help"),
         },
         "proven" => super::proven::proven(rest),
@@ -47,5 +47,5 @@ fn version(with_usage: bool) -> i32 {
 }
 
 fn usage(why: &str, help: &str) -> i32 {
-    super::command_error(&tool_fault("usage", help, &format!("{why}\n{USAGE}")))
+    super::command_error(&tool_fault("usage", help, &format!("{why}\n{USAGE}")).into())
 }

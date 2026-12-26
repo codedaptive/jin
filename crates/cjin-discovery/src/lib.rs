@@ -32,7 +32,7 @@ pub use missing_store::MissingStore;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_diff::diff_rows;
 use cjin_rows::{registration_key, Row};
-use cjin_runner::Runner;
+use cjin_runner::{Runner, StopKind};
 use cjin_store::Store;
 
 #[derive(Default, Debug)]
@@ -46,7 +46,7 @@ pub struct Refused {
     pub fatal: Option<String>,
     pub fatal_source: Option<String>,
     pub visited: Vec<String>,
-    pub stopped: Option<(String, String)>,
+    pub stopped: Option<(String, String, StopKind)>,
     pub tracer_faulted: Vec<String>,
     pub met_faults: Vec<cjin_runner::MetFault>,
 }
@@ -64,19 +64,23 @@ pub fn discover_picked<'a>(
     let mut found_stored = std::collections::HashMap::new();
     let mut to_build = Vec::new();
     for runner in configs {
-        for root in runner.roots.iter().map(|r| &r.path) {
-            let source = format!("{}:{root}", runner.name);
+        for root in &runner.roots {
+            let source = format!("{}:{}", runner.name, root.path);
+            if root.failed.is_some() {
+                found_stored.insert(source, None);
+                continue;
+            }
             let matching = matching_inventory(db, &source, current)?;
             if matching.is_none() && runner.kind == "cargo" {
-                to_build.push(root.clone());
+                to_build.push(root.path.clone());
             }
             found_stored.insert(source, matching);
         }
     }
     prebuild(&to_build);
     'walk: for runner in configs {
-        for root in runner.roots.iter().map(|r| &r.path) {
-            let source = format!("{}:{root}", runner.name);
+        for root in &runner.roots {
+            let source = format!("{}:{}", runner.name, root.path);
             refused.visited.push(source.clone());
             let (ids, excluded) = match found_stored.remove(&source).flatten() {
                 Some(inventory) => {
@@ -84,12 +88,15 @@ pub fn discover_picked<'a>(
                     (inventory.tests, inventory.ignored)
                 }
                 None => {
-                    let list = || select(&runner.kind).list(runner, root);
+                    let list = || match &root.failed {
+                        Some(text) => Err(cjin_runner::ListingError::Fatal(text.clone())),
+                        None => select(&runner.kind).list(runner, &root.path),
+                    };
                     let found = match fresh_listing::fresh_listing(&mut refused, &source, list) {
                         None => break 'walk,
                         Some(Ok(found)) => found,
                         Some(Err(error)) => {
-                            tests.extend(refused.refuse_listing(error, runner, root, select(&runner.kind),
+                            tests.extend(refused.refuse_listing(error, runner, &root.path, select(&runner.kind),
                                 db, current, picked)?);
                             continue;
                         }

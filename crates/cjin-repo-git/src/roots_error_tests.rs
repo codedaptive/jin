@@ -1,22 +1,20 @@
 // codechi:test zut
+use cjin_runner::{RunFault::{Failed, Stopped}, StopKind::{Bound, Ended, Refused}};
+
 #[test]
 fn roots_error() {
-    let stop = "git rev-list --max-parents=0 HEAD was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
-    let bound = "git rev-list --max-parents=0 HEAD was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.";
-    for (row, error, expected) in [
-        ("stop", stop, stop),
-        ("bound cut", bound, bound),
+    for (error, expected) in [
+        (Failed("missing HEAD".into()), Failed("missing HEAD. Commit once before proving.".into())),
+        (Failed("4:git missing".into()), Failed("4:git missing".into())),
+        (Failed("1:failed".into()), Failed("1:failed".into())),
         (
-            "git fault",
-            "4:git rev-list HEAD: no answer within 60 s; it was stopped with every process it started; tool fault: git; slower path: the same command once git answers",
-            "4:git rev-list HEAD: no answer within 60 s; it was stopped with every process it started; tool fault: git; slower path: the same command once git answers",
+            Failed("git ended because Jin was told to stop".into()),
+            Failed("git ended because Jin was told to stop. Commit once before proving.".into()),
         ),
-        (
-            "missing HEAD",
-            "git rev-list --max-parents=0 HEAD: fatal: ambiguous argument 'HEAD'",
-            "git rev-list --max-parents=0 HEAD: fatal: ambiguous argument 'HEAD'. Commit once before proving.",
-        ),
+        (Stopped(Refused, "x".into()), Stopped(Refused, "x".into())),
+        (Stopped(Ended, "x".into()), Stopped(Ended, "x".into())),
+        (Stopped(Bound, "x".into()), Stopped(Bound, "x".into())),
     ] {
-        assert_eq!(crate::roots_error::roots_error(error.into()), expected, "{row}");
+        assert_eq!(crate::roots_error::roots_error(error), expected);
     }
 }

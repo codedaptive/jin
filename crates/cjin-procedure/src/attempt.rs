@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) fn attempt(
     world: &World, missing: &MissingStore, bound: &BoundedRows, ask: &Ask,
     no_ting: bool, report: &mut Report, state: &mut crate::attempt_state::AttemptState,
-) -> Result<(), String> {
+) -> Result<(), cjin_runner::RunFault> {
     state.unlisted.clear();
     state.refused.clear();
     let mut touched = None;

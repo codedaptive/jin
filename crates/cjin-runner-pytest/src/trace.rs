@@ -14,20 +14,19 @@ impl Pytest<'_> {
         if scans.exists() {
             std::fs::remove_file(&scans).map_err(|e| format!("4:cannot clear old pytest trace: {e}"))?;
         }
-        let parent = format!("scan_parent = {pid}");
         let script = [
             &bootstrap(ctx), SCAN_WRITER, include_str!("stop.py"),
-            include_str!("reports.py"), &parent, include_str!("inputs.py"),
+            include_str!("reports.py"), include_str!("inputs.py"),
         ].join("\n");
         let (file, text) = node_selection::node_selection(&nodes);
         let selected = scans.with_extension("nodes");
-        std::fs::write(&selected, text).map_err(|e| {
+        let script_path = std::path::PathBuf::from(format!("{}.script", scans.display()));
+        std::fs::write(&selected, text).and_then(|_| script_file::script_file(&script_path, &script)).map_err(|e| {
             let _ = std::fs::remove_file(&selected);
             format!("4:cannot prepare pytest trace: {e}")
         })?;
         let args = vec![
-            "-c".into(),
-            script,
+            script_path.to_string_lossy().into_owned(),
             scans.to_string_lossy().into_owned(),
             limits(cases.len()),
             selected.to_string_lossy().into_owned(),
@@ -39,11 +38,14 @@ impl Pytest<'_> {
         ];
         let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
         let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
+        let owner = scans.with_extension("owner");
         let _ = std::fs::remove_file(&failed);
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&owner);
         let mut reports = results::Reports::new();
         let mut versions = None;
         let mut code = None;
+        let (mut cut, mut ended) = (None, None);
         let mut unscanned = None;
         let record_note = |note: &str| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
@@ -59,6 +61,10 @@ impl Pytest<'_> {
             },
             |trace| {
                 code = trace.code;
+                ended = trace.ended;
+                if let Some(cjin_execution::Stop::Cut(kind)) = trace.stop {
+                    cut = Some(kind);
+                }
                 scans::read(&scans, trace, &mut reports, ctx, &mut versions).or_else(|error| {
                     if results::early(cases, &results::read_failed(&failed)).is_none() {
                         return Err(error);
@@ -75,18 +81,21 @@ impl Pytest<'_> {
             &record_note,
         );
         let _ = std::fs::remove_file(&selected);
+        let _ = std::fs::remove_file(script_path);
         self.learn_versions(runner, self.runner_root(runner, &case.file()), versions);
         let early = results::read_failed(&failed);
         let _ = std::fs::remove_file(&failed);
-        let stopped = std::fs::read_to_string(&stop).ok();
+        let ended_by = std::fs::read_to_string(&stop).ok();
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&owner);
         match (result, unscanned) {
             (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),
             (Ok(run), None) => {
                 for (node, report) in early {
                     reports.entry(node).or_insert(report);
                 }
-                results::split(cases, reports, code, run, stopped.as_deref())
+                let kind = run_kind::run_kind(cut, ended, ended_by.as_deref());
+                results::split(cases, reports, code, run, kind, ended_by.is_some())
             }
             (Err(refused), _) => Err(results::refused(cases, &early, *refused)),
         }

@@ -95,7 +95,8 @@ fn the_ending_says_whether_what_finished_is_kept_once_something_launched() {
         let bound = Bound::new(None, Instant::now()).with_stop(signal);
         let db = Memory::default();
         let mut report = Report {
-            stop_line: stop_line.map(str::to_owned), stop_kind: stop_line.map(|_| StopKind::Told), stop_kept, ..Report::default()
+            stop_line: stop_line.map(str::to_owned), stop_kind: stop_line.into_iter().map(|_| StopKind::Told).collect(),
+            stop_kept, ..Report::default()
         };
         let proof = (Proved { launched, stopped: launched, ..Proved::default() }, cause.map(str::to_owned), None, false);
         let result = super::finish_proof(&args, &bound, &mut report, &ctx, &db, &StoreCall::new(), proof);

@@ -1,14 +1,20 @@
 // codechi:test zut
+use cjin_runner::{RunFault::{Failed, Stopped}, StopKind::{Bound, Ended, Refused}};
+
 #[test]
 fn read_fault() {
     for (error, expected) in [
-        ("bad path", "ignored files: bad path"),
-        ("4:git missing", "4:git missing"),
-        ("1:failed", "1:failed"),
-        ("git ended because Jin was told to stop", "git ended because Jin was told to stop"),
-        ("git was stopped at the bound --within gave this invocation",
-         "git was stopped at the bound --within gave this invocation"),
+        (Failed("bad path".into()), Failed("ignored files: bad path".into())),
+        (Failed("4:git missing".into()), Failed("4:git missing".into())),
+        (Failed("1:failed".into()), Failed("1:failed".into())),
+        (
+            Failed("git ended because Jin was told to stop".into()),
+            Failed("ignored files: git ended because Jin was told to stop".into()),
+        ),
+        (Stopped(Refused, "x".into()), Stopped(Refused, "x".into())),
+        (Stopped(Ended, "x".into()), Stopped(Ended, "x".into())),
+        (Stopped(Bound, "x".into()), Stopped(Bound, "x".into())),
     ] {
-        assert_eq!(crate::read_fault("ignored files", error.into()), expected, "{error}");
+        assert_eq!(crate::read_fault("ignored files", error), expected);
     }
 }

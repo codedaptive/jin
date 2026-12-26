@@ -2,14 +2,16 @@
 use crate::store_call::StoreCall;
 use cjin_procedure::Proved;
 use cjin_report::Report;
+use cjin_runner::{RunFault::{Failed, Stopped}, StopKind::Bound};
 use cjin_store::{Faults, History};
 use store_memory::Memory;
 
 #[test]
 fn carry() {
     for (ended, skip, expected, findings) in [
-        (Err("4:x".into()), false, Err("4:x".into()), vec!["t gave the same fault on two consecutive attempts. m"]),
-        (Err("4:x".into()), true, Err("4:x".into()), vec![]),
+        (Err(Failed("4:x".into())), false, Err(Failed("4:x".into())), vec!["t gave the same fault on two consecutive attempts. m"]),
+        (Err(Failed("4:x".into())), true, Err(Failed("4:x".into())), vec![]),
+        (Err(Stopped(Bound, "cut".into())), false, Err(Stopped(Bound, "cut".into())), vec!["t gave the same fault on two consecutive attempts. m"]),
         (Ok(()), false, Ok((3, 1)), vec![]),
     ] {
         let db = Memory::default();

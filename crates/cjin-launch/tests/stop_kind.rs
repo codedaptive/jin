@@ -1,0 +1,118 @@
+// codechi:test zit
+use cjin_cases::{TestCase, TestKind};
+use cjin_launch::{Launch, Ready};
+use cjin_report::Report;
+use cjin_runner::{RunError, RunFault, StopKind, TestRun};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Barrier;
+use store_memory::Memory;
+
+struct Row {
+    count: usize,
+    jobs: usize,
+    ready: Ready,
+    errors: Vec<(&'static str, RunError)>,
+    expected: Expected,
+    ran: &'static [&'static str],
+    pending: &'static [&'static str],
+    stopped: Option<usize>,
+    absent_finding: Option<&'static str>,
+}
+
+enum Expected {
+    Exact(RunFault),
+    Stopped(StopKind),
+}
+
+fn launch_run(row: Row) {
+    let cases: Vec<_> = ["first", "second"].into_iter().take(row.count).map(|name| {
+        let node = format!("tests/test_{name}.py::test_one");
+        (TestCase { id: name.into(), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+    }).collect();
+    let mut launch = Launch::default();
+    let mut report = Report::default();
+    let asked = AtomicBool::new(false);
+    let barrier = (row.jobs == 2).then(|| Barrier::new(2));
+    let ready = |_| if asked.swap(true, Ordering::Relaxed) { row.ready } else { Ready::Yes };
+    let result = launch.run(&Memory::default(), "test", &cases, &mut report, row.jobs, ready, |_| (".".to_string(), None), |group| {
+        if let Some(barrier) = &barrier { barrier.wait(); }
+        if let Some((_, error)) = row.errors.iter().find(|(id, _)| *id == group[0].id) {
+            return Err(error.clone());
+        }
+        Ok(group.iter().map(|_| TestRun {
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
+        }).collect())
+    });
+    match row.expected {
+        Expected::Exact(fault) => assert_eq!(result, Err(fault)),
+        Expected::Stopped(kind) => match result {
+            Err(RunFault::Stopped(actual, _)) => assert_eq!(actual, kind),
+            other => panic!("expected stopped {kind:?}, got {other:?}"),
+        },
+    }
+    assert_eq!(report.ran.iter().map(|ran| ran.case.id.as_str()).collect::<Vec<_>>(), row.ran);
+    let mut pending = report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>();
+    pending.sort_unstable();
+    let mut expected_pending = row.pending.to_vec();
+    expected_pending.sort_unstable();
+    assert_eq!(pending, expected_pending);
+    if let Some(stopped) = row.stopped {
+        assert_eq!(launch.stopped, stopped);
+        assert!(report.faults.is_empty());
+    }
+    if let Some(message) = row.absent_finding {
+        assert!(!report.findings.iter().any(|finding| finding.contains(message)));
+    }
+}
+
+macro_rules! rows {
+    ($($name:ident => $row:expr),+ $(,)?) => {
+        $(#[test] fn $name() { launch_run($row); })+
+    };
+}
+
+rows! {
+    build_ended_after_signal => Row {
+        count: 1, jobs: 1, ready: Ready::Yes,
+        errors: vec![("first", RunFault::Stopped(StopKind::Ended, "told to stop".into()).into())],
+        expected: Expected::Stopped(StopKind::Ended),
+        ran: &[], pending: &["first"], stopped: Some(1), absent_finding: None,
+    },
+    bounded_runner => Row {
+        count: 1, jobs: 1, ready: Ready::Yes,
+        errors: vec![("first", RunError::Bounded { message: "bound message".into(), stop: StopKind::Bound, kept: vec![None], fault: None })],
+        expected: Expected::Exact(RunFault::Stopped(StopKind::Bound, "bound message".into())),
+        ran: &[], pending: &["first"], stopped: Some(1), absent_finding: Some("bound message"),
+    },
+    readiness_bound => Row {
+        count: 2, jobs: 1, ready: Ready::No, errors: vec![],
+        expected: Expected::Stopped(StopKind::Bound),
+        ran: &["first"], pending: &["second"], stopped: None, absent_finding: None,
+    },
+    readiness_no_is_bound => Row {
+        count: 2, jobs: 1, ready: Ready::No,
+        errors: vec![("first", RunError::Learned(vec!["app/bin/tool".into()]))],
+        expected: Expected::Stopped(StopKind::Bound),
+        ran: &[], pending: &["first", "second"], stopped: Some(0), absent_finding: None,
+    },
+    told_outranks_bound => Row {
+        count: 2, jobs: 1, ready: Ready::No,
+        errors: vec![("first", RunError::Bounded { message: "told to stop".into(), stop: StopKind::Ended, kept: vec![None], fault: None }),
+                     ("second", RunError::Bounded { message: "told to stop".into(), stop: StopKind::Ended, kept: vec![None], fault: None })],
+        expected: Expected::Stopped(StopKind::Ended),
+        ran: &[], pending: &["first", "second"], stopped: None, absent_finding: None,
+    },
+    fatal_runner => Row {
+        count: 1, jobs: 1, ready: Ready::Yes, errors: vec![("first", RunError::Fatal("boom".into()))],
+        expected: Expected::Exact(RunFault::Failed("boom".into())),
+        ran: &[], pending: &["first"], stopped: None, absent_finding: None,
+    },
+    fault_outranks_bound => Row {
+        count: 2, jobs: 2, ready: Ready::Yes,
+        errors: vec![("first", RunError::Bounded { message: "bound message".into(), stop: StopKind::Bound, kept: vec![None], fault: None }),
+                     ("second", RunError::Fatal("boom".into()))],
+        expected: Expected::Exact(RunFault::Failed("boom".into())),
+        ran: &[], pending: &["first", "second"], stopped: Some(1), absent_finding: None,
+    },
+}

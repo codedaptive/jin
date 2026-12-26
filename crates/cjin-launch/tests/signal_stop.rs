@@ -1,10 +1,10 @@
 // codechi:test zit
 #![cfg(unix)]
 use cjin_cases::{TestCase, TestKind};
-use cjin_launch::Launch;
+use cjin_launch::{Launch, Ready};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{run_bounded, told_to_stop, RunError, TestRun};
+use cjin_runner::{run_bounded, told_to_stop, RunError, RunFault, StopKind, TestRun};
 use cjin_store::{Observations, RegistrationIndex};
 use std::{fs, process::Command, sync::Mutex, thread, time::{Duration, Instant}};
 use store_memory::Memory;
@@ -34,7 +34,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     let mut report = Report::default();
     let mut launch = Launch::default();
     let launched = Mutex::new(Vec::new());
-    let result = launch.run(&db, "host", &cases, &mut report, 1, |_| true, |_| (".".to_string(), None), |unit| {
+    let result = launch.run(&db, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let id = &unit[0].id;
         launched.lock().unwrap().push(id.clone());
         if id == "second" {
@@ -43,8 +43,9 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
                 args: vec!["-c".into(), "sleep 60 & echo $$ > child; echo $! > grandchild; wait".into()],
                 ..procio::Cmd::new("/bin/sh")
             }).unwrap();
-            if ended.stop.is_some() {
-                return Err(RunError::Bounded { message: told_to_stop(id), kept: vec![None], fault: None });
+            if let Some(stop) = ended.stop {
+                assert_eq!(stop, StopKind::Ended);
+                return Err(RunError::Bounded { message: told_to_stop(id), stop, kept: vec![None], fault: None });
             }
         }
         Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
@@ -53,7 +54,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     });
     let requested = stopper.join().unwrap();
     assert!(requested.elapsed() < Duration::from_secs(10));
-    assert!(result.is_ok(), "{result:?}");
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Ended, _))), "{result:?}");
     assert_eq!(*launched.lock().unwrap(), ["first", "second"]);
     assert_eq!(launch.stopped, 1);
     assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["second", "third"]);

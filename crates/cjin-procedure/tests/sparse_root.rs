@@ -1,5 +1,6 @@
 // codechi:test zit
 mod stand_ins;
+use cjin_runner::RunFault;
 use cjin_store::Receipts;
 use stand_ins::{id, ran, Repo};
 
@@ -89,9 +90,20 @@ fn left_out_root_beside_a_listing_told_to_stop_exits_4() {
 }
 
 #[test]
+fn an_unnamed_listing_failure_then_a_stop_after_it_keeps_exit_1() {
+    let mut repo = repo(&[], &["py:a/v2"]);
+    repo.bounded = vec![id("a/test_one.py")];
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    let text = report.text();
+    assert!(text.contains("a/v2 cannot be listed"), "{text}");
+    assert!(text.contains("the bound passed"), "{text}");
+    assert_eq!(report.exit, 1, "{proved:?} {text}");
+}
+
+#[test]
 fn a_prove_that_ends_in_an_error_after_leaving_out_a_root_exits_4() {
     let mut repo = repo(&[V, W], &["py:a/v2"]);
-    repo.file_of_error = Some("4:file_of failed".into());
+    repo.file_of_error = Some(RunFault::Failed("4:file_of failed".into()));
     let (report, proved) = repo.prove("zut", Some("a"), false, true);
     assert!(proved.is_err(), "{}", report.text());
     assert_eq!(report.exit, 4, "{proved:?} {}", report.text());

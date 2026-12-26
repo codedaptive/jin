@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::schedule;
+use super::{schedule, Ready, StopKind, StopMet};
 use cjin_cases::{TestCase, TestKind};
 use cjin_runner::{RunError, TestRun};
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,8 +32,8 @@ fn schedule_passes_over_units_that_do_not_fit() {
         let started = schedule(
             &units, jobs, &exclusive,
             |unit| needs[&unit[0].id].1,
-            |need| need <= left,
-            || false,
+            |need| if need <= left { Ready::Yes } else { Ready::No },
+            None, || None, || false, &StopMet::default(),
             |unit| {
                 launched.lock().unwrap().push(needs[&unit[0].id].0);
                 Ok(vec![TestRun {
@@ -56,7 +56,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
         }
         assert_eq!(published, expected, "published for {seconds:?}, jobs={jobs}");
         assert_eq!(launched, expected, "launched for {seconds:?}, jobs={jobs}");
-        assert_eq!(started, expected.len(), "started for {seconds:?}, jobs={jobs}");
+        assert_eq!(started, (expected.len(), Some(StopKind::Bound)), "started for {seconds:?}, jobs={jobs}");
     }
 }
 
@@ -85,8 +85,8 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
             let mut published = Vec::new();
             let started = schedule(&units, 1, &BTreeSet::new(),
                 |unit| Duration::from_secs(if unit[0].id.starts_with('a') { 10 } else { 1 }),
-                |need| need.as_secs() <= limit.load(SeqCst),
-                || false,
+                |need| if need.as_secs() <= limit.load(SeqCst) { Ready::Yes } else { Ready::No },
+                None, || None, || false, &StopMet::default(),
                 |unit| {
                     if calls.fetch_add(1, SeqCst) == 0 {
                         limit.store(3, SeqCst);
@@ -101,7 +101,7 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
                     }).collect::<Vec<_>>()));
                     true
                 });
-            assert_eq!(started, 2, "{label}: started");
+            assert_eq!(started, (2, Some(StopKind::Bound)), "{label}: started");
             assert_eq!(published, expected, "{label}: published");
         });
         if result.is_err() { failed.push(label); }
@@ -115,11 +115,12 @@ fn schedule_stops_launching_and_publishes_the_finished_unit() {
         id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
     }).collect();
     let units: Vec<_> = cases.iter().map(|case| vec![case]).collect();
+    let told = Instant::now();
     let stopped = AtomicBool::new(false);
     let launched = Mutex::new(Vec::new());
     let mut published = Vec::new();
-    let started = schedule(&units, 1, &BTreeSet::new(), |_| Duration::ZERO, |_| true,
-        || stopped.load(SeqCst), |unit| {
+    let started = schedule(&units, 1, &BTreeSet::new(), |_| Duration::ZERO, |_| Ready::Yes,
+        None, || stopped.load(SeqCst).then_some(told), || false, &StopMet::default(), |unit| {
             launched.lock().unwrap().push(unit[0].id.clone());
             stopped.store(true, SeqCst);
             Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
@@ -128,9 +129,38 @@ fn schedule_stops_launching_and_publishes_the_finished_unit() {
             published.push((index, attempts.into_iter().map(|(_, a)| a.map(|r| r.unwrap().outcome)).collect::<Vec<_>>()));
             true
         });
-    assert_eq!(started, 1);
+    assert_eq!(started, (1, Some(StopKind::Refused)));
     assert_eq!(*launched.lock().unwrap(), ["first"]);
     assert_eq!(published, [(0, vec![Some("pass".to_string())])]);
+}
+
+#[test]
+fn schedule_names_the_stop_that_kept_a_unit_from_launching() {
+    let case = TestCase { id: "a".into(), runner: "p".into(), kind: TestKind::Pytest { node: "a".into() } };
+    let units = [vec![&case]];
+    let base = Instant::now();
+    let hour = |count: u64| base + Duration::from_secs(3600 * count);
+    let mut failed = Vec::new();
+    for (label, deadline, told, told_by_ready, answer, expected) in [
+        ("bound passed before a later told stop", Some(base), Some(hour(1)), false, Ready::Yes, StopKind::Bound),
+        ("told stop before the bound", Some(hour(1)), Some(base), false, Ready::Yes, StopKind::Refused),
+        ("told before the bound while ready answers no", Some(hour(1)), Some(base), true, Ready::No, StopKind::Refused),
+        ("told before the bound while ready answers yes", Some(hour(1)), Some(base), true, Ready::Yes, StopKind::Refused),
+        ("told after the bound while ready answers no", Some(hour(1)), Some(hour(2)), true, Ready::No, StopKind::Bound),
+        ("bound passed, no stop", Some(base), None, false, Ready::Yes, StopKind::Bound),
+        ("ready no, no stop", None, None, false, Ready::No, StopKind::Bound),
+    ] {
+        let stopped = AtomicBool::new(!told_by_ready);
+        let started = schedule(&units, 1, &BTreeSet::new(), |_| Duration::ZERO,
+            |_| {
+                stopped.store(true, SeqCst);
+                answer
+            },
+            deadline, || told.filter(|_| stopped.load(SeqCst)), || false, &StopMet::default(),
+            |_| Err(RunError::Fatal("launched".into())), |_, _| {}, 0, |_, _| true);
+        if started != (0, Some(expected)) { failed.push((label, started)); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 #[test]
@@ -156,9 +186,9 @@ fn schedule_launches_no_picked_unit_after_the_gate_shut() {
             if need == Duration::from_millis(2) && !b_entered.swap(true, SeqCst) {
                 wait_for(&shut);
             }
-            true
+            Ready::Yes
         },
-        || shut.load(SeqCst),
+        None, || None, || shut.load(SeqCst), &StopMet::default(),
         |unit| {
             launched.lock().unwrap().push(unit[0].id.clone());
             if unit[0].id == "a" {
@@ -171,7 +201,7 @@ fn schedule_launches_no_picked_unit_after_the_gate_shut() {
             published.push((index, attempts.into_iter().map(|(_, a)| a.map(|r| r.unwrap().outcome)).collect::<Vec<_>>()));
             true
         });
-    assert_eq!(started, 1);
+    assert_eq!(started, (1, None));
     assert_eq!(*launched.lock().unwrap(), ["a"]);
     published.sort_unstable_by_key(|(index, _)| *index);
     assert_eq!(published, [(0, vec![Some("pass".to_string())]), (1, vec![None])]);

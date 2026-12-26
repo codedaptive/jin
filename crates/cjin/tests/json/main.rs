@@ -13,6 +13,8 @@ mod fixture_run;
 mod fixture_store;
 use fixture::Fixture;
 mod forget;
+#[cfg(unix)]
+mod prepare_stop;
 mod read_only;
 mod stored_build;
 mod tests_for;

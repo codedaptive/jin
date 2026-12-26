@@ -1,5 +1,5 @@
 use crate::ting_wait_line::ting_wait_line;
-use cjin_ting::{NotReady, NotYetWhy, TingError};
+use cjin_ting::{NotReady, NotYetWhy, StopKind, TingError};
 use std::path::Path;
 
 pub(crate) const TING: &str = "ting:";
@@ -15,7 +15,8 @@ pub(crate) fn wide_reason(error: &TingError, top: &Path) -> String {
             NotYetWhy::Queued(n) => format!("Ting has the index of {} queued at place {n}", folder.display()),
             NotYetWhy::Silent(seconds) => format!("Ting did not answer within {seconds} s about {}", folder.display()),
         },
-        TingError::NotReady(NotReady::StoppedAtBound) => ting_wait_line(top),
+        TingError::NotReady(NotReady::Stopped(StopKind::Bound, _)) => ting_wait_line(top),
+        TingError::NotReady(NotReady::Stopped(StopKind::Told, text)) | TingError::Stopped(_, text) => text.clone(),
         TingError::NotReady(reason) => reason.to_string(),
         TingError::Other(message) => message.clone(),
     }

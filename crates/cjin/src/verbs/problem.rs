@@ -3,11 +3,13 @@ use crate::call_elapsed::call_elapsed;
 use crate::stop_said::stop_said;
 use crate::tool_fault_log::{meet_report, meet_said, FAULTS_MET};
 use cjin_report::Report;
+use cjin_runner::RunFault;
 
-pub(crate) fn problem(report: Report, error: &str, json: bool, allow_finding: bool) -> i32 {
+pub(crate) fn problem(report: Report, error: &RunFault, json: bool, allow_finding: bool) -> i32 {
     let started = *crate::STARTED.get_or_init(std::time::Instant::now);
     meet_report(&FAULTS_MET, &report, call_elapsed(), started);
-    match problem_report(report, error, json, allow_finding, &stop_said, &cjin_runner::take_held_open_line) {
+    let ended = usize::try_from(cjin_runner::runs_ended()).unwrap_or(usize::MAX);
+    match problem_report(report, error, json, allow_finding, ended, &stop_said, &cjin_runner::take_held_open_line) {
         Err(message) => {
             meet_said(&FAULTS_MET, &message, call_elapsed());
             eprintln!("{message}");

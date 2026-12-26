@@ -1,13 +1,14 @@
 use crate::prove::Run;
 use cjin_cases::TestCase;
-use cjin_launch::Launch;
+use cjin_launch::{Launch, Ready};
+use cjin_runner::RunFault;
 use cjin_report::Report;
 use cjin_rows::{skip, Row};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Run<'_> {
     pub(crate) fn run_files(&mut self, to_run: &[(TestCase, Vec<String>)], durations: &[Option<i64>], candidates: BTreeSet<String>,
-        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, String> {
+        claims: &BTreeMap<String, Vec<Row>>, report: &mut Report) -> Result<Vec<(TestCase, String)>, RunFault> {
         use std::sync::{Mutex, PoisonError};
         use std::time::Duration;
 
@@ -26,17 +27,25 @@ impl Run<'_> {
             report.remaining = report.pending.len();
             return Ok(Vec::new());
         }
-        launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))
-            .map_err(|error| crate::prepare_error::prepare_error(error, report))?;
+        let prepared = world.runners.prepare(to_run, self.ask.jobs.max(1))
+            .map_err(|error| crate::prepare_error::prepare_error(error, report));
+        let mut prepare_stop = |fault: &RunFault| {
+            if matches!(fault, RunFault::Stopped(..)) {
+                report.pending.extend_from_slice(to_run);
+                report.remaining = report.pending.len();
+            }
+        };
+        launch.exclusive = prepared.inspect_err(&mut prepare_stop)?;
         for (case, _) in to_run {
             let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
-            launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case)?);
+            launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case).inspect_err(&mut prepare_stop)?);
         }
         let (runners, config, ready) = (world.runners, world.config, world.ready);
         let ignored = self.ignored.clone();
         let bound = self.bound;
         let untraced = Mutex::new(None::<Duration>);
-        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1), ready,
+        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1),
+            |need| if ready(need) { Ready::Yes } else { Ready::No },
             |case: &TestCase| crate::case_versions::case_versions(runners, config, case), |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;

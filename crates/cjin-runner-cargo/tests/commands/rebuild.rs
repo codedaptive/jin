@@ -64,10 +64,12 @@ esac"#));
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
         if let Some(kind) = stop {
-            let Err(cjin_runner::RunError::Bounded { message, .. }) = result else { panic!("{result:?}") };
+            let Err(cjin_runner::RunError::Bounded { stop: got, message, .. }) = result else { panic!("{result:?}") };
+            assert_eq!(got, kind);
             let expected = match kind {
                 StopKind::Ended => "the Cargo build was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
                 StopKind::Refused => "the Cargo build was not started, because Jin was told to stop; it runs again on the next call.",
+                StopKind::Bound => unreachable!("no bound row"),
             };
             assert_eq!(message, expected);
             assert!(runner.notes().is_empty(), "{:?}", runner.notes());

@@ -238,9 +238,6 @@ mod restart_report_tests;
 mod root_listings_saved;
 #[cfg(test)]
 mod root_listings_saved_tests;
-mod stop_of;
-#[cfg(test)]
-mod stop_of_tests;
 mod stopped_at;
 mod nothing_run;
 #[cfg(test)]
@@ -291,6 +288,8 @@ mod bound_line;
 #[cfg(test)]
 mod bound_line_tests;
 mod bound_call_line;
+mod check_one;
+mod launch_stop;
 #[cfg(test)]
 mod bound_call_line_tests;
 mod stop_ending;
@@ -308,9 +307,6 @@ mod no_progress_met_tests;
 mod stop_kept;
 #[cfg(test)]
 mod stop_kept_tests;
-mod stopped;
-#[cfg(test)]
-mod stopped_tests;
 mod stored;
 mod unbuilt;
 mod target_answer;
@@ -343,6 +339,14 @@ mod listing_cut;
 mod listing_cut_tests;
 mod cut_listing;
 mod cut_ending;
+mod failed_root;
+mod failed_root_line;
+#[cfg(test)]
+mod failed_root_line_tests;
+mod failed_roots;
+mod stood_in;
+#[cfg(test)]
+mod stood_in_tests;
 mod listed_in;
 #[cfg(test)]
 mod listed_in_tests;

@@ -15,7 +15,6 @@ impl Ting for NoTing {
     fn reach(&self, _: &[String]) -> Result<Reach, TingError> { panic!("Ting must not be called") }
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> { panic!("Ting must not be called") }
     fn dependents(&self, _: &[String], _: &[String]) -> Result<Reach, TingError> { panic!("Ting must not be called") }
-    fn declared(&self, _: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> { panic!("Ting must not be called") }
     fn declared_all(&self, _: &[String], _: &str, _: Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
         panic!("Ting must not be called")
     }
@@ -29,6 +28,6 @@ fn listed_in_stops_before_listing_an_unresolved_worktree() {
     let temp = tempfile::tempdir().unwrap();
     for case in ["unresolved worktree"] {
         let result = super::listed_in(unresolved(temp.path()), &NoTing, &BTreeSet::new(), &mut Vec::new());
-        assert_eq!(result, Err(unresolved_fault()), "{case}");
+        assert_eq!(result, Err(unresolved_fault().into()), "{case}");
     }
 }

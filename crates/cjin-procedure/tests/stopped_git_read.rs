@@ -44,7 +44,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, proved) = repo.prove("zut", None, false, false);
-    assert_eq!(proved.unwrap_err(), "1:a does not compile");
+    assert_eq!(stand_ins::failed(proved), "1:a does not compile");
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:b"]);
     assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a does not compile").count(), 0);
 
@@ -61,7 +61,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, proved) = repo.prove("zut", None, false, false);
-    let error = proved.err().unwrap_or_default();
+    let error = stand_ins::failed(proved);
     assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "gone test before stop: {error}");
     assert!(error.contains("a does not compile"), "gone test before stop: {error}");
     assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: 1:a does not compile").count(), 0, "gone test before stop: {:?}", report.findings);

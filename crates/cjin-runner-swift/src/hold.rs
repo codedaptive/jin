@@ -3,7 +3,7 @@ use crate::{shown, started_line::started_line, working_place::working_place};
 use std::path::PathBuf;
 
 impl TestBuilds {
-    pub fn hold(&self, root: &str) -> Result<PathBuf, String> {
+    pub fn hold(&self, root: &str) -> Result<PathBuf, cjin_runner::RunFault> {
         let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(slot) = slots.get(root) { return Ok(slot.path.clone()); }
         let folder = working_place(&self.top, &self.state, &self.fallback)?;

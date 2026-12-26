@@ -3,7 +3,7 @@ mod stand_ins;
 
 use cjin_rows::{Row, WT};
 use cjin_store::{Inventories, Observations, Observed, Receipts, SavedRun};
-use cjin_ting::{NotReady, TingError};
+use cjin_ting::TingError;
 use stand_ins::{id, Repo};
 
 #[test]
@@ -121,7 +121,7 @@ fn placement_cut_holds_stored_answers() {
                 outcome: "pass", output: "", caller: "prove", group: None,
             }).unwrap()).collect();
             expected.sort();
-            repo.placement_error = Some(TingError::NotReady(NotReady::StoppedAtBound));
+            repo.placement_error = Some(stand_ins::ting_cut());
             let (report, result, holds) = repo.prove_holds("zut", Some("a"));
             result.unwrap();
             assert!(report.ran.is_empty(), "{name}: {}", report.text());
@@ -178,10 +178,10 @@ fn failed_hold_ends_store_not_ready() {
                 repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], std::slice::from_ref(&placed), &[], None).unwrap();
             }
             if bound.is_some() {
-                repo.placement_errors.insert("pytest".into(), TingError::NotReady(NotReady::StoppedAtBound));
+                repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
             }
             if told {
-                repo.placement_errors.insert("cargo".into(), TingError::Other("ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
+                repo.placement_errors.insert("cargo".into(), TingError::Stopped(cjin_ting::StopKind::Told, "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
             }
             let (report, result) = repo.prove("zut", (!later_node).then_some("a"), false, false);
             let text = report.text();
@@ -214,7 +214,7 @@ fn failed_hold_ends_store_not_ready() {
             }
             assert_eq!(text.matches(&wait).count(), usize::from(bound.is_some()), "{name}: {text}");
             assert_eq!(report.findings.iter().any(|line| line == told_line), told, "{name}: {text}");
-            assert_eq!(result, Err(format!("4:store not ready, nothing run: disk I/O error\n{fault}")), "{name}: {text}");
+            assert_eq!(result, Err(cjin_runner::RunFault::Failed(format!("4:store not ready, nothing run: disk I/O error\n{fault}"))), "{name}: {text}");
         });
         match outcome {
             Ok(()) => eprintln!("{name}: passed"),

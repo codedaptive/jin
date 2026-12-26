@@ -3,7 +3,7 @@
 #[path = "swift/fake.rs"]
 mod fake;
 
-use cjin_cases::{JinConfig, RunnerConfig, TestCase};
+use cjin_cases::TestCase;
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_runner::{RunError, Runner};

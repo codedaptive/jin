@@ -23,21 +23,21 @@ pub struct Files {
 }
 
 pub trait Repository {
-    fn head(&self, top: &std::path::Path) -> Result<Option<String>, String>;
+    fn head(&self, top: &std::path::Path) -> Result<Option<String>, procio::RunFault>;
     fn commit_of(&self, top: &std::path::Path, rev: &str) -> CommitAnswer;
-    fn is_ancestor(&self, _top: &std::path::Path, _commit: &str) -> Result<bool, String> {
+    fn is_ancestor(&self, _top: &std::path::Path, _commit: &str) -> Result<bool, procio::RunFault> {
         Ok(false)
     }
-    fn live_set(&self, _top: &std::path::Path) -> Result<Option<LiveSet>, String> {
+    fn live_set(&self, _top: &std::path::Path) -> Result<Option<LiveSet>, procio::RunFault> {
         Ok(None)
     }
-    fn files(&self, top: &std::path::Path) -> Result<Files, String>;
-    fn left_out_files(&self, _top: &std::path::Path) -> Result<std::collections::BTreeSet<String>, String> {
+    fn files(&self, top: &std::path::Path) -> Result<Files, procio::RunFault>;
+    fn left_out_files(&self, _top: &std::path::Path) -> Result<std::collections::BTreeSet<String>, procio::RunFault> {
         Ok(std::collections::BTreeSet::new())
     }
-    fn file_states(&self, top: &std::path::Path) -> Result<FileStates, String>;
-    fn file_states_at(&self, top: &std::path::Path, rev: &str) -> Result<FileStates, String>;
-    fn blobs(&self, _top: &std::path::Path, _ids: &[String]) -> Result<std::collections::BTreeMap<String, Vec<u8>>, String> {
+    fn file_states(&self, top: &std::path::Path) -> Result<FileStates, procio::RunFault>;
+    fn file_states_at(&self, top: &std::path::Path, rev: &str) -> Result<FileStates, procio::RunFault>;
+    fn blobs(&self, _top: &std::path::Path, _ids: &[String]) -> Result<std::collections::BTreeMap<String, Vec<u8>>, procio::RunFault> {
         Ok(std::collections::BTreeMap::new())
     }
 }

@@ -19,10 +19,6 @@ impl Ting for Unready {
         Err(TingError::NotReady(self.reason.clone()))
     }
 
-    fn declared(&self, _: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
-        Err(TingError::NotReady(self.reason.clone()))
-    }
-
     fn declared_all(&self, _: &[String], _: &str, _: std::time::Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
         Err(TingError::NotReady(self.reason.clone()))
     }

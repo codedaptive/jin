@@ -1,4 +1,4 @@
-use crate::{git_answer::git_answer, git_fault::git_fault, git_until::git_until, GitRun, Pipes, WaitEnd};
+use crate::{git_answer::git_answer, git_fault::git_fault, git_until::git_until, GitRun, Pipes, RunFault, StopKind, WaitEnd};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -35,15 +35,11 @@ fn clear_git_overrides(command: &mut Command) {
     }
 }
 
-pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<GitRun, String> {
+pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<GitRun, RunFault> {
     let what = || format!("git {}", crate::git_args::git_args(args));
-    if crate::stop_requested() {
-        return Err(crate::refused_by_stop(&what()));
-    }
     let (until, by_bound) = git_until(Instant::now(), GIT_DEADLINE, crate::deadline());
-    if by_bound && until <= Instant::now() {
-        return git_answer(args, Ok(WaitEnd::Deadline), GIT_DEADLINE, true, false)
-            .map(|status| GitRun { status, stdout: Vec::new(), stderr: Vec::new() });
+    if let Some(kind) = crate::launch_refused() {
+        return Err(crate::stopped_fault(kind, &what()));
     }
     let mut git = procio::Cmd::new("git");
     git.args = ["-C".into(), top.into()].into_iter().chain(args.iter().map(Into::into)).collect();
@@ -58,16 +54,18 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
         std::thread::spawn(move || stdin.write_all(&bytes))
     });
     let end = family.wait(&mut child, Some(until));
-    let status = git_answer(args, end, GIT_DEADLINE, by_bound, crate::stop_requested())?;
+    let stop_kind = || crate::run_ended_by(by_bound).unwrap_or(StopKind::Ended);
+    let stopped = crate::stop_requested() && end != Ok(WaitEnd::Deadline);
+    let status = git_answer(args, end, GIT_DEADLINE, by_bound, stopped, stop_kind())?;
     let fed = crate::drain_fed(pipes, writer, status.success());
     if fed.drained.held {
         crate::held_open_by("git", &fed.drained.holders);
     }
     if crate::stop_requested() {
-        return Err(crate::told_to_stop(&what()));
+        return Err(crate::stopped_fault(stop_kind(), &what()));
     }
     if !fed.all_read {
-        return Err(git_fault(args, "ended without reading all the input it was given"));
+        return Err(git_fault(args, "ended without reading all the input it was given").into());
     }
     Ok(GitRun { status, stdout: fed.drained.stdout, stderr: fed.drained.stderr })
 }

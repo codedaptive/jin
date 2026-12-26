@@ -3,7 +3,7 @@ use crate::{scope::Scope, World};
 use cjin_report::Report;
 use std::collections::BTreeSet;
 
-pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, report: &mut Report) -> Result<BTreeSet<String>, String> {
+pub(crate) fn refuse_uncovered(world: &World, scope: &Scope, report: &mut Report) -> Result<BTreeSet<String>, cjin_runner::RunFault> {
     let found = uncovered(world, scope, true)?;
     if found.is_empty() {
         return Ok(BTreeSet::new());

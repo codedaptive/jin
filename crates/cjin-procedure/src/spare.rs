@@ -8,7 +8,7 @@ use cjin_cases::TestCase;
 use cjin_report::Answer;
 use std::collections::BTreeSet;
 
-pub(crate) fn spare(world: &World, stored: &mut Judged, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<(), String> {
+pub(crate) fn spare(world: &World, stored: &mut Judged, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<(), cjin_runner::RunFault> {
     let ids: Vec<String> = stored.to_run.iter().map(|(case, _)| case.id.clone()).filter(|id| doubtful.contains(id)).collect();
     let mut spared = world.spareable(&ids, changed)?;
     let runs: Vec<_> = stored.to_run.drain(..).zip(stored.estimates.drain(..)).collect();
@@ -25,7 +25,7 @@ pub(crate) fn spare(world: &World, stored: &mut Judged, doubtful: &BTreeSet<Stri
 }
 
 pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mut Selection, unsettled: &BTreeSet<String>, ignored: bool,
-    changed: &[String], findings: &mut Vec<String>) -> Result<Vec<(TestCase, Answer)>, String> {
+    changed: &[String], findings: &mut Vec<String>) -> Result<Vec<(TestCase, Answer)>, cjin_runner::RunFault> {
     let mut left = Vec::new();
     let files: Vec<String> = picked.uncertain.keys().cloned().collect();
     let asked = picked.clone();
@@ -53,7 +53,7 @@ pub(crate) fn spare_unlisted(world: &World, scope: &Scope, id: &str, picked: &mu
     Ok(left)
 }
 
-pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, picked: &Selection, ignored: bool) -> Result<Option<BTreeSet<String>>, String> {
+pub(crate) fn listed_tests(world: &World, scope: &Scope, id: &str, file: &str, picked: &Selection, ignored: bool) -> Result<Option<BTreeSet<String>>, cjin_runner::RunFault> {
     let mut known = BTreeSet::new();
     let mut runners = 0;
     for runner in &world.config.runners {

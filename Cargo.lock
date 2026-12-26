@@ -372,6 +372,7 @@ dependencies = [
 name = "cjin-repo"
 version = "2.0.15"
 dependencies = [
+ "procio",
  "sha2 0.10.9",
 ]
 
@@ -560,6 +561,7 @@ dependencies = [
 name = "cjin-ting-contract"
 version = "2.0.15"
 dependencies = [
+ "cjin-runner",
  "cjin-ting",
  "cjin-ting-cli",
  "tempfile",

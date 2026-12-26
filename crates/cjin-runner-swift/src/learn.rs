@@ -2,6 +2,6 @@ use std::path::Path;
 
 pub(crate) fn learn(
     program: &str, args: &[&str], cwd: &Path, faults: &cjin_runner::BoundFaults, key: &str,
-) -> Result<String, String> {
+) -> Result<String, cjin_runner::RunFault> {
     cjin_runner::run_build(&cjin_runner::cmd(program, args, cwd, &[]), "listing-timeout", faults, key)
 }

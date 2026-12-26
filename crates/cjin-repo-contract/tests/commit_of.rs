@@ -1,7 +1,7 @@
 // codechi:test rit
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_repo_git::Git;
-use cjin_runner::{ended_by_stop, request_stop};
+use cjin_runner::{request_stop, RunFault, StopKind};
 use std::collections::BTreeSet;
 mod common;
 use common::git;
@@ -50,31 +50,24 @@ fn commit_of_answers_a_commit_no_commit_a_fault_or_the_stop() {
     }
     assert_eq!(Git.commit_of(&top, "--all"), CommitAnswer::NoCommit, "Git: option-looking revision");
     match Git.commit_of(&plain, "HEAD") {
-        CommitAnswer::Fault(text) => {
+        CommitAnswer::Fault(RunFault::Failed(text)) => {
             assert!(text.contains("not a git repository"), "Git: plain folder: {text}");
-            assert!(!ended_by_stop(&text), "Git: plain folder: {text}");
         }
         answer => panic!("Git: plain folder: {answer:?}"),
     }
     const FAULT: &str = "git rev-parse --verify --quiet --end-of-options HEAD^{commit}: fatal: not a git repository (or any of the parent directories): .git";
-    let failed = repo_fake::Fake::failed_read(FAULT.to_owned());
-    let failed_ancestors = repo_fake::Ancestors(repo_fake::Fake::failed_read(FAULT.to_owned()), BTreeSet::new());
+    let fault = RunFault::Failed(FAULT.to_owned());
+    let failed = repo_fake::Fake::failed_read(fault.clone());
+    let failed_ancestors = repo_fake::Ancestors(repo_fake::Fake::failed_read(fault.clone()), BTreeSet::new());
     for (name, repo) in [
         ("Fake failed read", &failed as &dyn Repository),
         ("Ancestors failed read", &failed_ancestors as &dyn Repository),
     ] {
-        assert_eq!(repo.commit_of(&top, "HEAD"), CommitAnswer::Fault(FAULT.to_owned()), "{name}");
+        assert_eq!(repo.commit_of(&top, "HEAD"), CommitAnswer::Fault(fault.clone()), "{name}");
     }
     request_stop();
     for (name, repo) in repos {
-        match repo.commit_of(&top, "HEAD") {
-            CommitAnswer::Fault(text) => {
-                assert!(ended_by_stop(&text), "{name}: stop: {text}");
-                if name != "Git" {
-                    assert_eq!(text, "a git read was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", "{name}: stop");
-                }
-            }
-            answer => panic!("{name}: stop: {answer:?}"),
-        }
+        let answer = repo.commit_of(&top, "HEAD");
+        assert!(matches!(answer, CommitAnswer::Fault(RunFault::Stopped(StopKind::Refused, _))), "{name}: stop: {answer:?}");
     }
 }

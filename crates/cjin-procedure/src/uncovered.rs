@@ -4,7 +4,7 @@ use cjin_nodes::ROOT;
 use cjin_rows::{ABSENT, WT};
 use std::collections::BTreeSet;
 
-pub(crate) fn uncovered(world: &World, scope: &Scope, reach: bool) -> Result<Vec<(String, String, String)>, String> {
+pub(crate) fn uncovered(world: &World, scope: &Scope, reach: bool) -> Result<Vec<(String, String, String)>, cjin_runner::RunFault> {
     let files: BTreeSet<_> = scope.changed.values().flat_map(|change| &change.files)
         .chain(&scope.moved)
         .filter(|file| matches!(file.rsplit_once('.'), Some((_, "rs" | "py" | "swift"))))
@@ -29,7 +29,7 @@ pub(crate) fn uncovered(world: &World, scope: &Scope, reach: bool) -> Result<Vec
     Ok(found)
 }
 
-fn covered(world: &World, scope: &Scope, file: &str, reach: bool) -> Result<bool, String> {
+fn covered(world: &World, scope: &Scope, file: &str, reach: bool) -> Result<bool, cjin_runner::RunFault> {
     let runners = &world.config.runners;
     let rooted = |path: &str| runners.iter().flat_map(|r| &r.roots).any(|root| path_within(&root.path, path));
     if rooted(file) || file.ends_with(".py") && runners.iter().any(|r| r.kind == "pytest") {

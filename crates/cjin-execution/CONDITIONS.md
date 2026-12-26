@@ -4,7 +4,8 @@ Logic. Runs prepared commands through the tracer and decides whether an observat
 
 | Public operation | Condition | Test |
 |---|---|---|
-| `execute`, `verdict` | When Jin ends a traced run because it was told to stop (`Traced.told`), the bounded error carries `told_to_stop(<case id>)`. The test is left to run, never counted as a fault (SPEC-jin 10.10, 10.3). | `execute_preserves_worktree_reads_for_refused_and_untracked_runs`, `verdict_reasons` |
+| `execute`, `verdict` | When Jin ends a traced run, the bounded error names whichever end came first on one clock: the told stop (`told_to_stop(<case id>)`) or the bound (`stopped_at_bound(<case id>)`). The test is left to run, never counted as a fault (SPEC-jin 10.5, 10.10, 10.3). | `execute_preserves_worktree_reads_for_refused_and_untracked_runs`, `verdict_reasons`, `a_run_is_ended_by_whichever_end_came_first`, `a_stop_told_during_a_single_case_ends_it`, `a_stop_told_after_the_bound_passed_leaves_the_run_ended_by_the_bound` |
+| `execute` | No program starts once a told stop or the bound has come. The bounded error is `Refused` or `Bound`, whichever came first (SPEC-jin 15.3, 15.4). | `stopped_trace_is_returned_only_for_multiple_cases`, `cjin-runner-contract: pytest_run_bound_then_stop`, `pytest_run_stop_bound_ahead`, `pytest_run_stop_then_bound_passed` |
 | `begin, execute` | A build input edited after the start invalidates the result. | `edit_after_begin_refuses_the_result` |
 | `execute` | Losing events or changing a member of a listed directory refuses the run. | `lost_event_or_changed_directory_member_refuses_recording` |
 | `execute` | Opening an untracked worktree file refuses the run. | `untracked_open_refuses_recording` |

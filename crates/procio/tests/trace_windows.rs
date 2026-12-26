@@ -6,9 +6,10 @@ mod common;
 mod stop_trace;
 
 use common::TempDir;
-use procio::{run_traced, CleanRun, Cmd, Outcome, RunSpec, UnseenWhy};
-use std::collections::BTreeSet;
+use procio::{run_traced, CleanRun, Cmd, Outcome, ReadKind, RunSpec, UnseenWhy};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
@@ -53,6 +54,12 @@ fn trace_helper() {
         Ok("denied") => {
             assert!(fs::read("denied.txt").is_err());
         }
+        Ok("kinds") => {
+            assert_eq!(fs::read_dir("listed").unwrap().count(), 1);
+            assert!(fs::metadata("statted.txt").unwrap().is_file());
+            fs::OpenOptions::new().access_mode(0x1).custom_flags(0x0200_0000).open("opened").unwrap();
+            assert!(fs::create_dir("existing").is_err());
+        }
         other => panic!("unexpected helper mode: {other:?}"),
     }
 }
@@ -76,6 +83,31 @@ fn traces_parent_and_child_reads() {
         .into_iter().map(|name| normalized(&dir.path(name))).collect();
     assert_eq!(reads, expected);
     assert!(traced.unseen.is_empty(), "unexpected unseen processes: {:?}", traced.unseen);
+}
+
+#[test]
+fn tells_a_listed_folder_and_a_statted_path_from_an_opened_file() {
+    let dir = TempDir::new();
+    fs::create_dir(dir.path("listed")).unwrap();
+    fs::write(dir.path("listed").join("member.txt"), "content").unwrap();
+    fs::write(dir.path("statted.txt"), "content").unwrap();
+    fs::create_dir(dir.path("opened")).unwrap();
+    fs::write(dir.path("opened").join("member.txt"), "content").unwrap();
+    fs::create_dir(dir.path("existing")).unwrap();
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "trace_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("JIN_TRACE_HELPER".into(), "kinds".into()));
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    let kinds: BTreeMap<_, _> = traced.kinds.iter().map(|(path, kind)| (normalized(path), *kind)).collect();
+    for (name, expected) in [
+        ("listed", ReadKind::List),
+        ("statted.txt", ReadKind::Probe),
+        ("opened", ReadKind::List),
+        ("existing", ReadKind::Probe),
+    ] {
+        assert_eq!(kinds.get(&normalized(&dir.path(name))), Some(&expected), "{name}");
+    }
 }
 
 #[test]

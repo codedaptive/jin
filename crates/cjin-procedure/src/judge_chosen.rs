@@ -2,20 +2,21 @@ use crate::chosen_tests_struct::ChosenTests;
 use crate::judged::Judged;
 use crate::prove::Run;
 use crate::select::Selection;
-use crate::stop_of::stop_of;
 use crate::store_ready::store_ready;
 use crate::stored::stored;
 use cjin_nodes::ROOT;
-use cjin_report::{Report, StopKind};
+use cjin_report::Report;
+use cjin_runner::{RunFault, StopKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Run<'_> {
     pub(crate) fn judge_chosen(
         &mut self, id: &str, level: &str, picked: &Selection, chosen: &mut ChosenTests, report: &mut Report,
-    ) -> Result<Judged, String> {
+    ) -> Result<Judged, RunFault> {
         let judged = self.judge_held(id, level, picked, chosen, report);
         if judged.as_ref().is_err_and(|error| {
-            stop_of(error) == Some(StopKind::Bound) || store_ready(self.missing).err().as_ref() == Some(error)
+            matches!(error, RunFault::Stopped(StopKind::Bound, _))
+                || matches!(error, RunFault::Failed(text) if store_ready(self.missing).err().as_ref() == Some(text))
         }) {
             report.pending.extend(chosen.cases.drain(..).chain(chosen.doubtful.drain(..)));
         }
@@ -24,7 +25,7 @@ impl Run<'_> {
 
     fn judge_held(
         &mut self, id: &str, level: &str, picked: &Selection, chosen: &mut ChosenTests, report: &mut Report,
-    ) -> Result<Judged, String> {
+    ) -> Result<Judged, RunFault> {
         let key = (id.to_string(), level.to_string());
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
         let dropped = self.dropped(id, level, picked, &changed, &chosen.listed)?;

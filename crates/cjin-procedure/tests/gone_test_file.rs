@@ -30,7 +30,7 @@ fn a_test_whose_file_is_gone_is_neither_held_nor_answered_nor_refused() {
         let text = report.text();
         match after {
             "broken" => {
-                let error = proved.err().unwrap_or_default();
+                let error = stand_ins::failed(proved);
                 assert!(error.starts_with("1:a does not compile"), "{name}: {error} {text}");
                 assert!(!error.contains("no longer exists"), "{name}: {error}");
             }

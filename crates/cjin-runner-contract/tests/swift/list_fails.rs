@@ -5,10 +5,10 @@ use super::*;
 #[test]
 fn failed_listing_stops_its_root_and_preserves_other_roots() {
     let mut failures = Vec::new();
-    for (name, hook, expected, bounded) in [
-        ("exit", "echo only_list_broke >&2; exit 1", "only_list_broke", false),
-        ("signal", "kill -9 $$", "with signal SIGKILL", false),
-        ("bound", "echo 'was stopped at the bound --within gave this invocation' >&2; exit 1", "", true),
+    for (name, hook, expected) in [
+        ("exit", "echo only_list_broke >&2; exit 1", "only_list_broke"),
+        ("signal", "kill -9 $$", "with signal SIGKILL"),
+        ("bound", "echo 'was stopped at the bound --within gave this invocation' >&2; exit 1", "was stopped at the bound"),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
@@ -39,8 +39,7 @@ fn failed_listing_stops_its_root_and_preserves_other_roots() {
         tracer_fake::settle(&top, Some(&state));
         let runner = Swift::new(ctx, Some(&ting));
         match runner.list(&config, "app") {
-            Err(ListingError::Fatal(message)) if !bounded && message.starts_with("1:") && message.contains(expected) => {}
-            Err(ListingError::Pending { message, .. }) if bounded && cjin_runner::at_bound(&message) && !message.starts_with("1:") => {}
+            Err(ListingError::Fatal(message)) if message.starts_with("1:") && message.contains(expected) => {}
             other => failures.push(format!("{name}: unexpected app listing {:?}", other.map(|found| found.tests))),
         }
         if let Err(error) = runner.list(&config, "good") {

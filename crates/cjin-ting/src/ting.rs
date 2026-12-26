@@ -26,17 +26,12 @@ pub trait Ting {
     fn dependents(&self, _files: &[String], _among: &[String]) -> Result<Reach, TingError> {
         Err(TingError::Other("this Ting cannot list the files that use a file".into()))
     }
-    fn declared(&self, _name: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
-        Err(TingError::Other("this Ting cannot say where a function is declared".into()))
-    }
-    fn declared_all(&self, names: &[String], under: &str, _end: std::time::Instant)
+    fn declared_all(&self, names: &[String], _under: &str, _end: std::time::Instant)
         -> Result<std::collections::BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
-        let mut out = std::collections::BTreeMap::new();
-        for name in names {
-            out.insert(name.clone(), self.declared(name)?.map(|found| found.into_iter()
-                .filter(|d| under.is_empty() || d.path == under || d.path.starts_with(&format!("{under}/"))).collect::<Vec<_>>()));
+        if names.is_empty() {
+            return Ok(std::collections::BTreeMap::new());
         }
-        Ok(out)
+        Err(TingError::Other("this Ting cannot say where a function is declared".into()))
     }
     fn mentioned_all(&self, names: &[String], under: &str, end: std::time::Instant)
         -> Result<std::collections::BTreeMap<String, Result<Vec<String>, NotReady>>, TingError> {

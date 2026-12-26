@@ -1,6 +1,7 @@
 // codechi:test zut
 use crate::refused_receipt::refused_receipt;
 use cjin_report::{Report, StopKind};
+use std::collections::BTreeSet;
 
 const DISPUTED: &str = "py:t is disputed: a run of the same code did not pass.";
 const DISPUTE_LINE: &str = "zone:a zut: the store refused its receipt: py:t is disputed: a run of the same code did not pass.";
@@ -20,11 +21,11 @@ fn a_refused_receipt_is_a_stop_a_finding_or_a_fault_by_its_reason() {
             vec![INTERNAL]),
     ] {
         let mut report = Report {
-            stop_line: prior.map(|(line, _)| line.to_string()), stop_kind: prior.map(|(_, kind)| kind), ..Report::default()
+            stop_line: prior.map(|(line, _)| line.to_string()), stop_kind: prior.map(|(_, kind)| kind).into_iter().collect(), ..Report::default()
         };
         refused_receipt(&mut report, "zone:a", "zut", why);
         assert_eq!(report.stop_line.as_deref(), line, "{label}");
-        assert_eq!(report.stop_kind, kind, "{label}");
+        assert_eq!(report.stop_kind, BTreeSet::from_iter(kind), "{label}");
         assert_eq!(report.findings, findings, "{label}");
         assert_eq!(report.disputed_receipt, disputed, "{label}");
         assert_eq!(report.unkept_receipt, unkept, "{label}");

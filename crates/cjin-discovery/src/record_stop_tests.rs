@@ -1,5 +1,6 @@
 // codechi:test zut
 use crate::Refused;
+use cjin_runner::StopKind;
 
 #[test]
 fn record_stop_keeps_root_diagnosis_and_bounded_stop() {
@@ -14,8 +15,8 @@ fn record_stop_keeps_root_diagnosis_and_bounded_stop() {
     let combined = format!("{diagnosis}\n{told}");
     let shown = format!("{tail}\n{told}");
     let mut refused = Refused::default();
-    refused.record_stop("py:a".into(), combined.clone(), None);
-    assert_eq!(refused.stopped, Some(("py:a".into(), shown.clone())));
+    refused.record_stop("py:a".into(), combined.clone(), StopKind::Ended, None);
+    assert_eq!(refused.stopped, Some(("py:a".into(), shown.clone(), StopKind::Ended)));
     assert_eq!(refused.messages, [format!("py:a: {shown}")]);
     assert_eq!(refused.whole, [format!("py:a: {combined}")]);
     assert_eq!(refused.failed, ["py:a"]);

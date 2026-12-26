@@ -4,17 +4,18 @@ use cjin_cases::prune_not_done;
 use cjin_procedure::{PruneContext, Runners};
 use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use cjin_report::Report;
+use cjin_runner::{RunFault, StopKind};
 use cjin_store::{CallStart, Faults, Finding, History, Holder, Invocation, Live, OpenCall, PendingTests, Prune, Pruned};
 use std::{cell::RefCell, path::Path};
 
-struct Repo(Result<Option<LiveSet>, String>);
+struct Repo(Result<Option<LiveSet>, RunFault>);
 
 impl Repository for Repo {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> { Ok(None) }
-    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> { self.0.clone() }
-    fn files(&self, _: &Path) -> Result<Files, String> { unreachable!() }
-    fn file_states(&self, _: &Path) -> Result<FileStates, String> { unreachable!() }
-    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, String> { unreachable!() }
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> { Ok(None) }
+    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, RunFault> { self.0.clone() }
+    fn files(&self, _: &Path) -> Result<Files, RunFault> { unreachable!() }
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> { unreachable!() }
+    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, RunFault> { unreachable!() }
     fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
 }
 
@@ -57,7 +58,8 @@ fn prune_saved_prunes_only_with_a_live_set_and_a_usable_store() {
     let top = Path::new("");
     let live = Ok(Some(LiveSet { folders: [top.into()].into(), commits: ["tip".into()].into() }));
     let once = vec![Some(Live { folders: vec![top.into()], commits: vec!["tip".into()] })];
-    let stop = cjin_runner::told_to_stop("git worktree list");
+    let stop = RunFault::Stopped(StopKind::Ended, "git worktree list was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into());
+    let bound = RunFault::Stopped(StopKind::Bound, "git worktree list was stopped at the bound --within gave this invocation after 20.0 s".into());
     let marked = prune_not_done("REASON");
     let opening = marked.split("REASON").next().unwrap();
     for (name, answer, missing, result, said, expected, findings, ended) in [
@@ -67,8 +69,9 @@ fn prune_saved_prunes_only_with_a_live_set_and_a_usable_store() {
             vec![prune_not_done("slow store")], Ok(())),
         ("unusable", live, true, Ok(()), vec![], vec![], vec![], Ok(())),
         ("no answer", Ok(None), false, Ok(()), vec![], vec![], vec![], Ok(())),
-        ("git error", Err("git: unavailable".into()), false, Ok(()), vec![], vec![], vec![], Ok(())),
+        ("git error", Err(RunFault::Failed("git: unavailable".into())), false, Ok(()), vec![], vec![], vec![], Ok(())),
         ("stop", Err(stop.clone()), false, Ok(()), vec![], vec![], vec![], Err(stop)),
+        ("bound", Err(bound.clone()), false, Ok(()), vec![], vec![], vec![], Err(bound)),
     ] {
         let call = StoreCall::saying(|_| {});
         if missing {

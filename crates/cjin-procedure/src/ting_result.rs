@@ -1,40 +1,38 @@
 use crate::attempt::attempt;
 use crate::restart_report::restart_report;
-use crate::stop_of::stop_of;
 use crate::ting_not_ready::ting_not_ready;
 use crate::ting_not_ready_nothing_run::TING_NOT_READY_NOTHING_RUN;
 use crate::wide_reason::TING;
 use crate::{Ask, BoundedRows, World};
 use cjin_discovery::MissingStore;
 use cjin_report::{Report, StopKind};
+use cjin_runner::{RunFault, StopKind as RunStop};
 
 pub(crate) fn ting_result(
-    first: Result<(), String>, world: &World, missing: &MissingStore, bound: &BoundedRows,
+    first: Result<(), RunFault>, world: &World, missing: &MissingStore, bound: &BoundedRows,
     ask: &Ask, report: &mut Report, state: &mut crate::attempt_state::AttemptState,
-) -> Result<(), String> {
-    let error = match first {
-        Err(error) if error.starts_with(TING) => error,
-        other => return other,
-    };
-    let reason = &error[TING.len()..];
+) -> Result<(), RunFault> {
+    let Err(error) = first else { return Ok(()) };
+    let Some(reason) = error.message().strip_prefix(TING) else { return Err(error) };
     let launched = state.proved.launched != 0 || !report.ran.is_empty();
     let saved = state.proved.listings_saved > 0 || !report.ran.is_empty();
-    match stop_of(reason) {
-        Some(StopKind::Bound) => {
+    match &error {
+        RunFault::Stopped(RunStop::Bound, _) => {
             bound_ending(world, state, reason, saved, report);
             Ok(())
         }
-        Some(StopKind::Told) => {
-            crate::stop_ending::stop_ending(StopKind::Told, reason, &[], state.proved.launched, state.proved.stopped + 1, saved, report);
+        RunFault::Stopped(kind, _) => {
+            let ended = state.proved.stopped + usize::from(*kind == RunStop::Ended);
+            crate::stop_ending::stop_ending(StopKind::Told, reason, &[], state.proved.launched, ended, saved, report);
             Ok(())
         }
-        _ if launched => ting_stop(report, "Ting not ready", reason, *state.unlistable),
+        _ if launched => ting_stop(report, "Ting not ready", reason, *state.unlistable).map_err(RunFault::Failed),
         _ if ask.full && !ask.because.is_empty() => {
             report.add_slower_path(cjin_report::SlowerReason::TingNotReady, bound.now());
             report.findings.push("Ting not ready".into());
             restart_report(report, |report| attempt(world, missing, bound, ask, true, report, state))
         }
-        _ => ting_stop(report, TING_NOT_READY_NOTHING_RUN, reason, *state.unlistable),
+        _ => ting_stop(report, TING_NOT_READY_NOTHING_RUN, reason, *state.unlistable).map_err(RunFault::Failed),
     }
 }
 

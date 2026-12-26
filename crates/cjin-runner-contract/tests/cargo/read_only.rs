@@ -2,7 +2,7 @@
 use super::review_k12::isolated;
 use super::*;
 use cjin_rows::Row;
-use cjin_runner::{ListingError, Runner};
+use cjin_runner::{ListingError, RunFault, Runner};
 use cjin_store::{BuildReads, ReadOnlyRefusal};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -212,12 +212,13 @@ fn metadata_leaves_lock_absent() {
         std::fs::rename(top.join("sample"), top.join("locked")).unwrap();
         prepare(top);
         tracer_fake::settle(top, Some(ctx.state));
-        let lock = top.join("sample/Cargo.lock");
+        let lock = top.join("sample").join("Cargo.lock");
         let mut jin = ctx.config.clone();
         jin.runners[0].roots.push("locked".into());
         let config = jin.runners[0].clone();
         let cargo = Cargo::new(Execution { config: &jin, ..ctx }).read_only();
-        let err = cargo.workspace_meta("sample").unwrap_err();
+        let result = cargo.workspace_meta("sample");
+        let Err(RunFault::Failed(err)) = result else { panic!("{result:?}") };
         assert!(err.contains(&lock.to_string_lossy().to_string()), "{err}");
         assert!(cjin_cases::ToolFault::from_text(&err).is_none(), "{err}");
         assert!(!lock.exists());

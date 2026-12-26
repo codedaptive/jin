@@ -4,15 +4,17 @@ use crate::listing_cut::ListingCut;
 use crate::told_line::told_line;
 use crate::World;
 use cjin_report::{LateFault, Report, StopKind};
+use cjin_runner::{RunFault, StopKind as RunStop};
 
 pub(crate) fn cut_ending(
-    world: &World, state: &mut AttemptState, end: &str, cut: ListingCut, wait: Option<&str>, report: &mut Report,
-) -> Result<(), String> {
-    let ended = if cjin_runner::ended_by_stop(end) {
-        told_ending(world, state, end, &cut, wait, report)
-    } else {
-        bound_ending(world, state, end, &cut, wait, report);
-        Ok(())
+    world: &World, state: &mut AttemptState, end: &(RunStop, String), cut: ListingCut, wait: Option<&str>, report: &mut Report,
+) -> Result<(), RunFault> {
+    let ended = match end.0 {
+        RunStop::Bound => {
+            bound_ending(world, state, &end.1, &cut, wait, report);
+            Ok(())
+        }
+        RunStop::Ended | RunStop::Refused => told_ending(world, state, end, &cut, wait, report).map_err(RunFault::Failed),
     };
     name_late(cut.late, cut.causes, report);
     ended
@@ -37,32 +39,40 @@ fn bound_ending(world: &World, state: &mut AttemptState, end: &str, cut: &Listin
     if let Some(wait) = wait.filter(|_| !crate::is_ting_wait_line::is_ting_wait_line(end)) {
         crate::name_wait_line::name_wait_line(wait, report);
     }
-    if let Some(told) = &cut.later_end {
-        later_stop(report, StopKind::Told, told_line(told, state.proved.stopped + 1));
+    if let Some((kind, told)) = &cut.later_end {
+        later_stop(report, StopKind::Told, told_line(told, state.proved.stopped + usize::from(*kind == RunStop::Ended)));
     }
 }
 
 fn told_ending(
-    world: &World, state: &AttemptState, end: &str, cut: &ListingCut, wait: Option<&str>, report: &mut Report,
+    world: &World, state: &AttemptState, end: &(RunStop, String), cut: &ListingCut, wait: Option<&str>, report: &mut Report,
 ) -> Result<(), String> {
-    if !report.findings.iter().any(|line| line.ends_with(end)) {
-        report.findings.push(end.to_owned());
+    let (kind, text) = end;
+    if !report.findings.iter().any(|line| line.ends_with(text)) {
+        report.findings.push(text.clone());
     }
-    if let Some(bound) = cut.later_end.as_deref().or(wait) {
+    let mut named_bound = false;
+    if let Some(bound) = cut.later_end.as_ref().map(|(_, line)| line.as_str()).or(wait) {
         let roots = crate::unlisted_roots::unlisted_roots(
             &world.config.runners, state.paths, &state.listed, &state.refused, state.call_scope.as_deref(),
         );
         if !report.pending.is_empty() || !roots.is_empty() {
             let line = crate::bound_line::bound_line(bound, &roots, state.proved.launched, true, report);
             report.add_finding(line);
+            named_bound = true;
         }
     }
-    let line = told_line(end, state.proved.stopped + 1);
-    let Some((first, later)) = cut.stops.split_first() else {
+    let line = told_line(text, state.proved.stopped + usize::from(*kind == RunStop::Ended));
+    if cut.stops.is_empty() {
         later_stop(report, StopKind::Told, line);
-        return Ok(());
-    };
-    report.add_finding(line);
+    } else {
+        report.stop_kind.insert(StopKind::Told);
+        report.add_finding(line);
+    }
+    if named_bound {
+        report.stop_kind.insert(StopKind::Bound);
+    }
+    let Some((first, later)) = cut.stops.split_first() else { return Ok(()) };
     for stop in later {
         report.add_finding(stop.strip_prefix("1:").unwrap_or(stop).to_owned());
     }

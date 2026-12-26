@@ -16,6 +16,6 @@ fn a_requested_stop_interrupts_the_command() {
     let elapsed = start.elapsed();
     stop.join().unwrap();
     let message = ended.output("x", "build-timeout").unwrap_err();
-    assert_eq!(message, cjin_runner::told_to_stop("x"));
+    assert_eq!(message, cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Ended, cjin_runner::told_to_stop("x")));
     assert!(elapsed < Duration::from_secs(3), "{elapsed:?}");
 }

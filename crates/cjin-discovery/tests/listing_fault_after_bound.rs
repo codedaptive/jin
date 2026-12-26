@@ -1,7 +1,7 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_discovery::discover_picked;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
@@ -39,7 +39,8 @@ fn listing_fault_after_bound_stays_a_fault() {
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
     assert_eq!(refused.faulted, [("s:a".to_string(), ERROR[2..].to_string())]);
-    let (source, text) = refused.stopped.unwrap();
+    let (source, text, kind) = refused.stopped.unwrap();
+    assert_eq!(kind, StopKind::Bound);
     assert_eq!(source, "s:b");
     assert_eq!(text, "a listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.");
 }

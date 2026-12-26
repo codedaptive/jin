@@ -4,7 +4,7 @@ use std::path::Path;
 #[path = "roots_tests.rs"]
 mod tests;
 
-pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String> {
+pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, cjin_runner::RunFault> {
     let mut out = Vec::new();
     for root in roots {
         let manifest = top.join(root).join("Cargo.toml");
@@ -12,7 +12,10 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
             out.push(root.clone());
             continue;
         }
-        let packages = super::packages(top, std::slice::from_ref(root)).map_err(cjin_runner::tool_fault)?;
+        let packages = super::packages(top, std::slice::from_ref(root)).map_err(|error| match error {
+            cjin_runner::RunFault::Failed(message) => cjin_runner::RunFault::Failed(cjin_runner::tool_fault(message)),
+            stop => stop,
+        })?;
         let inside: Vec<String> = packages.into_iter().map(|(_, folder, _)| folder)
             .filter(|folder| root.is_empty() || root == "." || cjin_cases::path_within(root, folder)).collect();
         if inside.is_empty() {
@@ -22,12 +25,12 @@ pub fn package_roots(top: &Path, roots: &[String]) -> Result<Vec<String>, String
                 folders => format!("this repository's packages are in {}", folders.iter().map(|f| format!("{f:?}"))
                     .collect::<Vec<_>>().join(", ")),
             };
-            return Err(cjin_cases::ToolFault::new(
+            return Err(cjin_runner::RunFault::Failed(cjin_cases::ToolFault::new(
                 "no-package",
                 "add the package's Cargo.toml at the root or remove the root from the runner's roots in jin.toml",
             ).error(&format!(
                 "the cargo root {root:?} has no Cargo.toml with a [package] table at the root or in a listed workspace member below it; {example}."
-            )));
+            ))));
         }
         out.extend(inside);
     }

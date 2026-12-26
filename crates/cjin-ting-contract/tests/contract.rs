@@ -34,6 +34,8 @@ if ($command -ceq "status --json $top") {
     [Console]::Out.Write("1.0.1 (x)`n")
 } elseif ($command -ceq "tests --json -p $top") {
     [Console]::Out.Write('{"tests":[{"path":"a.rs","level":"zut","source":"declared"},{"path":"tests/b.rs","level":null,"source":"by-path"}],"indexState":{}}' + "`n")
+} elseif ($command -ceq ('grep --json \b(fn|func)\s+(testMore)\b -p ' + $top)) {
+    [Console]::Out.Write('{"groups":[{"path":"T/More.swift","symbol":{"name":"PriceTests.testMore"},"hits":[{"text":"fn testMore()"},{"text":"fn testMoreThings()"}]}]}' + "`n")
 } elseif ($command -ceq "affected --json --depth 2147483647 -p $top --stdin") {
     $files = @([Console]::In.ReadToEnd() -split '\r?\n' | Where-Object { $_ -ne '' })
     if ($files.Count -eq 1 -and $files[0] -ceq 'unknown') {
@@ -42,8 +44,6 @@ if ($command -ceq "status --json $top") {
     }
     if ($files.Count -ne 2 -or $files[0] -cne 'src/x.rs' -or $files[1] -cne 'src/y.rs') { exit 1 }
     [Console]::Out.Write('{"changedFiles":["src/x.rs","src/y.rs"],"affectedTests":["a.rs","tests/b.rs"],"testLevels":{"a.rs":"zut"},"uncertainTests":["tests/b.rs"],"totalDependentsTraversed":2,"basis":"graph-reachability","completeness":{"complete":false,"reasons":[{"kind":"name-only"},{"kind":"stale","detail":"1 file changed"}]},"indexState":{},"staleFiles":["src/x.rs"]}' + "`n")
-} elseif ($command -ceq "query testMore --json --limit 500 -p $top") {
-    [Console]::Out.Write('{"results":[{"node":{"kind":"method","name":"testMore","qualifiedName":"PriceTests::testMore","filePath":"T/More.swift"},"score":9},{"node":{"kind":"method","name":"testMoreThings","qualifiedName":"A::testMoreThings","filePath":"T/A.swift"},"score":3},{"node":{"kind":"variable","name":"testMore","qualifiedName":"testMore","filePath":"T/B.swift"},"score":1}],"indexState":[]}' + "`n")
 } else { exit 2 }
 "#;
 
@@ -55,6 +55,8 @@ case "$*" in
     --version) echo '1.0.1 (x)' ;;
     "tests --json -p $top")
         echo '{"tests":[{"path":"a.rs","level":"zut","source":"declared"},{"path":"tests/b.rs","level":null,"source":"by-path"}],"indexState":{}}' ;;
+    'grep --json \b(fn|func)\s+(testMore)\b -p '"$top")
+        echo '{"groups":[{"path":"T/More.swift","symbol":{"name":"PriceTests.testMore"},"hits":[{"text":"fn testMore()"},{"text":"fn testMoreThings()"}]}]}' ;;
     "affected --json --depth 2147483647 -p $top --stdin")
         files=$(cat)
         if [ "$files" = unknown ]; then
@@ -64,8 +66,6 @@ case "$*" in
         [ "$files" = "src/x.rs
 src/y.rs" ]
         echo '{"changedFiles":["src/x.rs","src/y.rs"],"affectedTests":["a.rs","tests/b.rs"],"testLevels":{"a.rs":"zut"},"uncertainTests":["tests/b.rs"],"totalDependentsTraversed":2,"basis":"graph-reachability","completeness":{"complete":false,"reasons":[{"kind":"name-only"},{"kind":"stale","detail":"1 file changed"}]},"indexState":{},"staleFiles":["src/x.rs"]}' ;;
-    "query testMore --json --limit 500 -p $top")
-        echo '{"results":[{"node":{"kind":"method","name":"testMore","qualifiedName":"PriceTests::testMore","filePath":"T/More.swift"},"score":9},{"node":{"kind":"method","name":"testMoreThings","qualifiedName":"A::testMoreThings","filePath":"T/A.swift"},"score":3},{"node":{"kind":"variable","name":"testMore","qualifiedName":"testMore","filePath":"T/B.swift"},"score":1}],"indexState":[]}' ;;
     *) exit 2 ;;
 esac
 "#;
@@ -98,7 +98,10 @@ fn check(ting: &dyn Ting) {
         assert_eq!(ting.reach(&changes).unwrap(), Reach::default());
     }
     assert_eq!(ting.passage("a.rs", &["src".into()]).unwrap(), Passage::CannotSay);
-    assert_eq!(ting.declared("testMore"), Ok(Ok(vec![Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }])));
+    let end = Instant::now() + Duration::from_secs(3600);
+    assert_eq!(ting.declared_all(&["testMore".into()], "", end), Ok([
+        ("testMore".into(), Ok(vec![Declaration { path: "T/More.swift".into(), qualified: "PriceTests::testMore".into() }])),
+    ].into()));
 }
 
 macro_rules! answer {
@@ -216,7 +219,7 @@ exit 9
 "#;
     let cli = script(dir.path(), body);
     let answer = cli.check_fresh(Instant::now() - Duration::from_secs(1), &std::collections::BTreeSet::new());
-    assert_eq!(answer, Err(TingError::Other("stale: not asked: the call's deadline had passed".into())));
+    assert_eq!(answer, Err(TingError::NotReady(NotReady::NotAsked)));
     assert!(!dir.path().join("checkpoint-asked").exists());
     assert!(!dir.path().join("synced").exists());
     let fake = Fake::default();
@@ -332,9 +335,10 @@ exit 75"#;
                 }
             }
             "declared" => {
-                let error = cli.declared("x").unwrap_err();
+                let end = Instant::now() + Duration::from_secs(3600);
+                let error = cli.declared_all(&["x".into()], "", end).unwrap_err();
                 assert_eq!(error, TingError::NotReady(reason.clone()), "{name}");
-                assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason.clone())), "{name}");
+                assert_eq!(fake.declared_all(&["x".into()], "", end), Err(TingError::NotReady(reason.clone())), "{name}");
                 assert!(!error.to_string().contains("was stopped at the bound"));
             }
             _ => unreachable!(),
@@ -350,26 +354,24 @@ fn later_failures_and_cut_short_are_not_ready() {
     let body = r#"[Console]::Error.Write("boom`n"); exit 1"#;
     let dir = tempfile::tempdir().unwrap();
     let cli = script(dir.path(), body);
-    let reason = match cli.declared("x").unwrap_err() {
+    let end = Instant::now() + Duration::from_secs(3600);
+    let reason = match cli.declared_all(&["x".into()], "", end).unwrap_err() {
         TingError::NotReady(NotReady::Failed(s)) if s.contains("boom") => NotReady::Failed(s),
         other => panic!("unexpected error: {other:?}"),
     };
     let fake = Unready { reason: reason.clone() };
     assert_eq!(fake.ready(), Err(reason.clone()));
-    assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason.clone())));
-    let end = Instant::now() + Duration::from_secs(3600);
     assert_eq!(fake.declared_all(&["x".into()], "", end), Err(TingError::NotReady(reason.clone())));
     assert_eq!(fake.mentioned_all(&["x".into()], "", end), Err(TingError::NotReady(reason)));
     let reason = NotReady::CutShort("cut".into());
     let fake = Unready { reason: reason.clone() };
-    assert_eq!(fake.declared("x"), Err(TingError::NotReady(reason.clone())));
     assert_eq!(fake.declared_all(&["x".into()], "", end), Err(TingError::NotReady(reason.clone())));
     assert_eq!(fake.mentioned_all(&["x".into()], "", end), Err(TingError::NotReady(reason)));
 }
 
 #[test]
 fn a_cut_placement_is_unplaced_and_the_rest_placed() {
-    fn check_placement(ting: &dyn Ting, declaration_cut: &str, mention_cut: &str, query_cut: &str) {
+    fn check_placement(ting: &dyn Ting, declaration_cut: &str, mention_cut: &str) {
         let names = ["cut".into(), "kept".into()];
         let end = Instant::now() + Duration::from_secs(3600);
         assert_eq!(ting.declared_all(&names, "", end), Ok([
@@ -380,7 +382,6 @@ fn a_cut_placement_is_unplaced_and_the_rest_placed() {
             ("cut".into(), Err(NotReady::CutShort(mention_cut.into()))),
             ("kept".into(), Ok(vec!["src/k.rs".into()])),
         ].into()));
-        assert_eq!(ting.declared("cut"), Ok(Err(NotReady::CutShort(query_cut.into()))));
     }
     fn fixture() -> Fake {
         Fake {
@@ -389,23 +390,13 @@ fn a_cut_placement_is_unplaced_and_the_rest_placed() {
             ..Fake::default()
         }
     }
-    check_placement(&fixture(), "fake cut", "fake cut", "fake cut");
-    check_placement(&WithStale { fake: fixture(), stale: vec!["gone.rs".into()] }, "fake cut", "fake cut", "fake cut");
+    check_placement(&fixture(), "fake cut", "fake cut");
+    check_placement(&WithStale { fake: fixture(), stale: vec!["gone.rs".into()] }, "fake cut", "fake cut");
     #[cfg(unix)]
     {
         let dir = tempfile::tempdir().unwrap();
         let cli = script(dir.path(), r#"
 case "$1" in
-query)
-    [ "$*" = "query cut --json --limit 500 -p ${0%/*}" ] || exit 2
-    printf '{"results":['
-    i=0
-    while [ "$i" -lt 500 ]; do
-        if [ "$i" -gt 0 ]; then printf ','; fi
-        printf '%s' '{"node":{"kind":"function","name":"cut","qualifiedName":"cut","filePath":"src/c.rs"}}'
-        i=$((i + 1))
-    done
-    printf ']}\n' ;;
 grep)
     case "$3" in
         *cut*) echo '{"groups":[],"truncated":{"hits":1}}' ;;
@@ -417,8 +408,7 @@ esac
 "#);
         check_placement(&cli,
             "ccting grep cut its answer short at ccting for the declarations of cut",
-            "ccting grep cut its answer short at ccting for the mentions of cut",
-            "ccting query cut its answer short at 500 results for the declarations of cut");
+            "ccting grep cut its answer short at ccting for the mentions of cut");
     }
 }
 

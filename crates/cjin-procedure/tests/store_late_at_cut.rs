@@ -5,9 +5,9 @@ use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::Report;
 use cjin_rows::{Row, GROUP, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, TestRun};
 use cjin_store::{Inventories, Observations, SavedRun};
-use cjin_ting::{NotReady, TingError};
+use cjin_ting::TingError;
 use stand_ins::{id, Repo};
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -43,7 +43,7 @@ impl Runner for BoundAtPlacement<'_> {
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
         self.inner.runner("pytest").stored_file_of(case)
     }
-    fn file_of(&self, case: &TestCase) -> Result<String, String> { self.inner.runner("pytest").file_of(case) }
+    fn file_of(&self, case: &TestCase) -> Result<String, RunFault> { self.inner.runner("pytest").file_of(case) }
     fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
     fn tool_versions(&self, config: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> {
         self.inner.runner("pytest").tool_versions(config, root)
@@ -76,7 +76,7 @@ fn repo_at_cut(slow: bool, cached: bool) -> Repo {
         test: &test, key: "stored", rows: &[Row::new(GROUP, "inputs", "hash")], duration_ms: 1,
         platform: "test", outcome: "pass", output: "", caller: "prove", group: Some(("inputs", "hash", &members)),
     }).unwrap();
-    repo.placement_errors.insert("pytest".into(), TingError::NotReady(NotReady::StoppedAtBound));
+    repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
     repo.unusable_at = Some(("groups_of", "disk I/O error".into()));
     if slow {
         repo.reads_window.recovers = Some(false);
@@ -85,7 +85,7 @@ fn repo_at_cut(slow: bool, cached: bool) -> Repo {
     repo
 }
 
-fn prove_at_cut(repo: &Repo) -> (Report, cjin_procedure::Proved, Result<(), String>) {
+fn prove_at_cut(repo: &Repo) -> (Report, cjin_procedure::Proved, Result<(), RunFault>) {
     repo.with_world(|world| {
         let clock = AtomicU64::new(0);
         let runners = BoundAtPlacement { inner: world.runners, clock: &clock };

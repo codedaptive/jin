@@ -1,6 +1,6 @@
 // codechi:test zut
 use crate::no_answer::no_answer;
-use cjin_ting::{NotReady, NotYetWhy, TingError, NOT_ASKED_PAST_DEADLINE};
+use cjin_ting::{NotReady, NotYetWhy, TingError};
 
 #[test]
 fn holds_only_for_a_silent_or_unasked_question() {
@@ -8,7 +8,8 @@ fn holds_only_for_a_silent_or_unasked_question() {
     let mut failures = Vec::new();
     for (name, error, expected) in [
         ("silent", not_yet(NotYetWhy::Silent(3)), true),
-        ("not asked", TingError::Other(NOT_ASKED_PAST_DEADLINE.into()), true),
+        ("not asked", TingError::NotReady(NotReady::NotAsked), true),
+        ("old text is not special", TingError::Other("stale: not asked: the call's deadline had passed".into()), false),
         ("another failure", TingError::Other("exit status: 1: broken".into()), false),
         ("building", not_yet(NotYetWhy::Building), false),
         ("not ready, silent", TingError::NotReady(NotReady::Silent(3)), false),

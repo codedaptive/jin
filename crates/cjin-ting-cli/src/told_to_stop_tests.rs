@@ -1,6 +1,6 @@
 // codechi:test zut
 use crate::told_to_stop::told_to_stop;
-use cjin_ting::TingError;
+use cjin_ting::{StopKind, TingError};
 
 #[test]
 fn told_to_stop_describes_the_command_and_reason() {
@@ -10,7 +10,7 @@ fn told_to_stop_describes_the_command_and_reason() {
     ] {
         let error = told_to_stop(args);
         let text = error.to_string();
-        assert!(matches!(error, TingError::Other(_)), "{command}: {text}");
+        assert!(matches!(error, TingError::Stopped(StopKind::Told, _)), "{command}: {text}");
         assert!(text.contains(command), "{command}: {text}");
         assert!(text.contains("because Jin was told to stop"), "{command}: {text}");
         assert!(!text.contains("was stopped at the bound"), "{command}: {text}");

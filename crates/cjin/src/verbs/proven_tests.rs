@@ -13,7 +13,7 @@ fn proven_in_stops_for_an_unresolved_worktree() {
         let mut ctx = unresolved(temp.path());
         ctx.config.levels = vec![level.into()];
         let mut report = Report::default();
-        assert_eq!(super::proven_in(ctx, level.into(), None, &mut report), Err(unresolved_fault()), "{case}");
+        assert_eq!(super::proven_in(ctx, level.into(), None, &mut report), Err(unresolved_fault().into()), "{case}");
         assert!(report.ran.is_empty(), "{case}");
     }
 }
@@ -23,7 +23,7 @@ fn proven_told_to_stop_says_the_told_line_once() {
     for (name, report, expected_exit, told, told_last) in [
         (
             "core told ending",
-            Report { exit: 5, stop_line: Some(TOLD_REPEAT.into()), stop_kind: Some(StopKind::Told), ..Report::default() },
+            Report { exit: 5, stop_line: Some(TOLD_REPEAT.into()), stop_kind: [StopKind::Told].into(), ..Report::default() },
             5, TOLD_REPEAT, true,
         ),
         (

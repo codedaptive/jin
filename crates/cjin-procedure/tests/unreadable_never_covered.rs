@@ -63,7 +63,7 @@ fn unusable_store_stops(mid_call: bool) {
         repo.unusable = Some(reason.into());
     }
     let (report, proved) = repo.prove("zit", Some("a"), false, false);
-    assert_eq!(proved.err(), Some(format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first")));
+    assert_eq!(stand_ins::failed(proved), format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zit").unwrap().is_none());
 }
@@ -187,7 +187,7 @@ fn prove_names_no_unreadable_result_when_grouping_fails() {
         let mut repo = repo_whose_store_fails_grouping_a_damaged_record(outcome);
         repo.edit("a/src.py", "2");
         let (report, result) = repo.prove("zut", Some("a"), false, false);
-        assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{read_in}: {}", report.text());
+        assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{read_in}: {}", report.text());
         assert_eq!(report.exit, 4, "{read_in}: {}", report.text());
         assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{read_in}: {}", report.text());
         assert!(report.ran.is_empty(), "{read_in}: {}", report.text());
@@ -199,7 +199,7 @@ fn prove_names_no_unreadable_result_when_grouping_fails() {
 fn proven_names_no_missing_record_when_grouping_fails() {
     let repo = repo_whose_store_fails_grouping_a_damaged_record("error");
     let (report, result) = repo.proven("zut", Some("a"));
-    assert_eq!(result.err().as_deref(), Some("4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{}", report.text());
+    assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{}", report.text());
     assert_eq!(report.exit, 4, "{}", report.text());
     assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
     assert!(report.stop_line.is_none() && report.findings.is_empty(), "{}", report.text());
@@ -388,9 +388,9 @@ fn receipt_read_latch_stops_before_placement() {
     repo.edit("a/src.py", "1");
     repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
     let fault = cjin_cases::ToolFault::new("placement", "list tests with the runner");
-    repo.file_of_error = Some(fault.error("cannot locate test file"));
+    repo.file_of_error = Some(cjin_runner::RunFault::Failed(fault.error("cannot locate test file")));
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    assert_eq!(proved.err().as_deref(), Some("4:store not ready, nothing run: store read deadline passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+    assert_eq!(stand_ins::failed(proved), "4:store not ready, nothing run: store read deadline passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first");
     assert!(report.ran.is_empty(), "{}", report.text());
 }
 
@@ -399,9 +399,9 @@ fn bound_after_unusable_receipt_does_not_restart_wide() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.unusable_at = Some(("receipt_for", "store read deadline passed".into()));
-    repo.placement_error = Some(cjin_ting::TingError::NotReady(cjin_ting::NotReady::StoppedAtBound));
+    repo.placement_error = Some(stand_ins::ting_cut());
     let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    assert_eq!(proved.err().as_deref(), Some("4:store not ready, nothing run: store read deadline passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+    assert_eq!(stand_ins::failed(proved), "4:store not ready, nothing run: store read deadline passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first");
     assert!(report.ran.is_empty(), "{}", report.text());
 }
 
@@ -411,7 +411,7 @@ fn ting_not_ready_and_whole_store_unusable_stop_without_running() {
     repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(cjin_ting::NotReady::Silent(10))));
     repo.unusable = Some("the database was written by a newer Jin".into());
     let (report, proved) = repo.prove("zit", Some("a"), false, false);
-    let error = proved.unwrap_err();
+    let error = stand_ins::failed(proved);
     assert_eq!(error, "4:Ting not ready, nothing run: Ting did not answer within 10 s\ntool fault: ting-not-ready; slower path: The same command once Ting is ready");
     assert!(report.ran.is_empty(), "{}", report.text());
 }

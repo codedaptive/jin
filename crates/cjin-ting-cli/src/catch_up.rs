@@ -1,4 +1,5 @@
-use crate::{catch_up_error::CatchUpError, round_up_secs::round_up_secs, CliTing};
+use crate::{catch_up_error::CatchUpError, kept_on_no_answer::kept_on_no_answer, round_up_secs::round_up_secs, CliTing};
+use cjin_ting::TingError;
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
@@ -10,21 +11,23 @@ impl CliTing {
         let window = until.unwrap_or(began + self.question_bound);
         let end = self.within(window);
         let lasts = round_up_secs(end.saturating_duration_since(began));
-        if reindex {
+        let kept = if reindex {
             self.ask_until(window, until)?;
-            self.may_catch_up(end)?;
-        }
+            self.may_catch_up(end)?.map(|state| CatchUpError::Unchanged(TingError::from(state)))
+        } else {
+            None
+        };
         let mut sync = None;
         let answer = self.poll_checkpoint(window, until, lasts, &mut sync, left_out);
         release(self, sync, end);
-        answer?;
+        answer.map_err(|error| kept_on_no_answer(kept.clone(), error))?;
         let Some(until) = until.filter(|_| reindex) else {
             return Ok(());
         };
         let mut slot = None;
         let answer = self.reindex_when_fresh(until, &mut slot, left_out);
         release(self, slot, self.within(until));
-        answer
+        answer.map_err(|error| kept_on_no_answer(kept, error))
     }
 }
 

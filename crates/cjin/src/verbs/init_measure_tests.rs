@@ -5,6 +5,7 @@ use super::init_measure::measure;
 use super::init_progress::Progress;
 use super::init_questions::questions;
 use cjin_cases::{path_within, ZoneConfig};
+use cjin_runner::RunFault;
 use cjin_ting::{Note, Passage, Reach, TestFile, Ting, TingError};
 use cjin_zonemap::{placements, Survey};
 use std::cell::Cell;
@@ -61,8 +62,8 @@ fn incomplete_index_is_a_tool_fault() {
         measure(&stub, &fault, &mut survey, &Default::default(),
             &[("pkg".into(), vec!["tests".into()])], progress)
     }).unwrap_err();
-    assert_eq!(error, "4:Ting is not ready for /r: Ting's index is incomplete: missing src. Nothing was written.\n\
-        tool fault: ting-not-ready; slower path: cjin init --undeclared once Ting is ready, or a jin.toml written by hand");
+    assert_eq!(error, RunFault::Failed("4:Ting is not ready for /r: Ting's index is incomplete: missing src. Nothing was written.\n\
+        tool fault: ting-not-ready; slower path: cjin init --undeclared once Ting is ready, or a jin.toml written by hand".into()));
 }
 
 #[test]
@@ -85,7 +86,7 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
     let questions = questions(&survey, &tests);
     assert_eq!(ceiling(&questions), 12);
     let fault = TingFault { top: Path::new("."), command: "cjin init", left_out: &Default::default() };
-    let result = Progress::around(|progress| -> Result<_, String> {
+    let result = Progress::around(|progress| -> Result<_, RunFault> {
         measure(&stub, &fault, &mut survey, &tests, &questions, progress)?;
         assert_eq!(progress.calls(), 12);
         let (placed, _) = placements(&survey, &tests);
@@ -107,7 +108,7 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
 }
 
 #[test]
-fn swift_target_dependencies_place_tests_but_name_only_uses_do_not() -> Result<(), String> {
+fn swift_target_dependencies_place_tests_but_name_only_uses_do_not() -> Result<(), RunFault> {
     let price = "Tests/CoreTests/PriceTests.swift";
     let cart = "Tests/ShopTests/CartTests.swift";
     let checkout = "Tests/StoreTests/CheckoutTests.swift";

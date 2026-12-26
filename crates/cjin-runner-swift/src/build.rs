@@ -6,9 +6,9 @@ pub(super) type Untracked = BTreeMap<String, BTreeSet<String>>;
 pub(super) type Build = (BTreeMap<String, String>, Untracked);
 
 impl Swift<'_> {
-    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<Build, String> {
+    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<Build, cjin_runner::RunFault> {
         if self.planning {
-            return Err(format!("{}: its tests need a build, and a call that writes nothing builds nothing. Next: cjin prove.", shown(&package.root)));
+            return Err(format!("{}: its tests need a build, and a call that writes nothing builds nothing. Next: cjin prove.", shown(&package.root)).into());
         }
         if let Some(done) = self.built.lock().unwrap_or_else(|e| e.into_inner()).get(&package.root) {
             return done.clone();
@@ -31,13 +31,17 @@ impl Swift<'_> {
         let command = cjin_runner::cmd(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache()], &cwd, &[]);
         let done = cjin_runner::run_build(&command, reason, &self.bound_faults, &package.root)
             .map(|_| (before, untracked))
-            .map_err(|e| match e.strip_prefix("1:") {
-                Some(failed) => format!("1:the Swift build of the tests of {} failed: {failed}", shown(&package.root)),
-                None => e,
+            .map_err(|fault| {
+                let cjin_runner::RunFault::Failed(message) = &fault else { return fault };
+                let Some(failed) = message.strip_prefix("1:") else { return fault };
+                cjin_runner::RunFault::Failed(format!("1:the Swift build of the tests of {} failed: {failed}", shown(&package.root)))
             });
-        if done.as_ref().is_ok_and(|(_, extra)| extra.is_empty())
-            && self.record_of(&swift, package).is_ok_and(|(after, extra)| extra.is_empty() && after == now) {
-            self.builds.pend(&package.root, &now);
+        if done.as_ref().is_ok_and(|(_, extra)| extra.is_empty()) {
+            match self.record_of(&swift, package) {
+                Ok((after, extra)) if extra.is_empty() && after == now => self.builds.pend(&package.root, &now),
+                Err(stop @ cjin_runner::RunFault::Stopped(..)) => return Err(stop),
+                _ => {}
+            }
         }
         let tests = package.targets.iter().filter(|t| t.test).count();
         if done.is_ok() && tests > 1 {

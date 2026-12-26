@@ -1,6 +1,6 @@
 // codechi:test zit
 use super::spawn_test;
-use cjin_runner::{cmd, RunError};
+use cjin_runner::{cmd, RunError, StopKind};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -16,7 +16,7 @@ fn a_missing_test_program_carries_a_fault_only_at_the_bound() {
     let bound = Instant::now();
     let error = spawn_test(&command, "case-a", 2, Some(bound)).err();
     let returned = Instant::now();
-    let Some(RunError::Bounded { message, kept, fault: Some(fault) }) = error else { panic!("{error:?}") };
+    let Some(RunError::Bounded { message, stop: StopKind::Bound, kept, fault: Some(fault) }) = error else { panic!("{error:?}") };
     assert_eq!(kept, vec![None, None]);
     assert!(message.starts_with("case-a was stopped at the bound --within gave this invocation"));
     assert_eq!(fault.fault.reason, "tool-missing");

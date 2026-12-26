@@ -23,10 +23,10 @@ macro_rules! bound_after_last_run_case {
             assert_eq!(report.exit, $exit, "{}", report.text());
             if $outcome == "pass" {
                 assert!(report.stop_line.is_none(), "{}", report.text());
-                assert_eq!(report.stop_kind, None);
+                assert!(report.stop_kind.is_empty(), "{:?}", report.stop_kind);
             } else {
                 assert!(report.stop_line.is_some(), "{}", report.text());
-                assert_eq!(report.stop_kind, Some(cjin_report::StopKind::Failed));
+                assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Failed]));
             }
             assert!(report.refusal.is_none(), "{}", report.text());
             assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());

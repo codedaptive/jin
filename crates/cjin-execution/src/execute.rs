@@ -23,21 +23,22 @@ pub fn execute(
         env.push(("JIN_SYSTEM_TOOLS".into(), [IN_PLACE, &["*"]].concat().join(":")));
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
+    super::refuse_launch::refuse_launch(&case.id, cases, &rows)?;
     let quiet = quiet.filter(|_| cases > 1);
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
-    let (told, refused) = (run.told, run.refused);
-    let stopped = (run.over_limit || told) && run.code.is_none();
-    let by_bound = by_bound || told;
-    let bounded = || RunError::Bounded {
-        message: super::verdict::bound_message(&case.id, limit, told, refused), kept: vec![None; cases.max(1)], fault: None,
+    let ended = super::ended_kind::ended_kind(&run, by_bound);
+    let stopped = (run.over_limit || run.told) && run.code.is_none();
+    let cut = ended.filter(|_| stopped && (by_bound || run.told));
+    let bounded = |stop| RunError::Bounded {
+        message: super::stop_message(&case.id, limit, stop), stop, kept: vec![None; cases.max(1)], fault: None,
     };
-    if stopped && by_bound && cases < 2 {
-        return Err(Box::new(Refused { error: bounded(), inputs: ctx.read_rows(&run).rows }));
+    if let Some(kind) = cut.filter(|_| cases < 2) {
+        return Err(Box::new(Refused { error: bounded(kind), inputs: ctx.read_rows(&run).rows }));
     }
-    let stop = match () {
-        _ if stopped && by_bound => Some(Stop::Bound),
-        _ if run.quiet && run.code.is_none() => Some(Stop::Quiet),
-        _ => None,
+    let stop = match cut {
+        Some(kind) => Some(Stop::Cut(kind)),
+        None if run.quiet && run.code.is_none() => Some(Stop::Quiet),
+        None => None,
     };
     ctx.register_utilities(&mut run, &mut rows);
     let mut causes = Vec::new();
@@ -60,7 +61,7 @@ pub fn execute(
     let mut built = Vec::new();
     let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());
     let scans = classify(super::TraceInputs {
-        code: run.code, stop, named: &run.named, processes: &run.processes, created: &run.created,
+        code: run.code, stop, ended, named: &run.named, processes: &run.processes, created: &run.created,
         writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
@@ -82,16 +83,13 @@ pub fn execute(
         }
     });
     if !stopped || stop.is_some() {
-        let launched = program.to_string_lossy();
         let (untraced, held) =
-            super::check::observations(&case.id, &launched, &causes, scan_error, edited.as_deref(), refusal);
+            super::check::observations(&case.id, &program.to_string_lossy(), &causes, scan_error, edited.as_deref(), refusal);
         if let Some(untraced) = untraced {
             faulted(&untraced);
         }
-        match held {
-            Some(_) if stop == Some(Stop::Bound) => return Err(Box::new(Refused { error: bounded(), inputs })),
-            Some(error) => return Err(Box::new(Refused { error, inputs })),
-            None => {}
+        if let Some(error) = held {
+            return Err(Box::new(Refused { error: cut.map_or(error, bounded), inputs }));
         }
         for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()) {
             protected(&program);

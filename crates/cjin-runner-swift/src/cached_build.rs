@@ -4,7 +4,7 @@ use cjin_runner::{cache_choice, commit_exists, is_ancestor};
 use std::{fs, path::PathBuf};
 
 impl TestBuilds {
-    pub(super) fn cached_build(&self, root: &str) -> Result<Option<(PathBuf, Record)>, String> {
+    pub(super) fn cached_build(&self, root: &str) -> Result<Option<(PathBuf, Record)>, cjin_runner::RunFault> {
         let Some(base) = self.base.as_deref() else { return Ok(None) };
         let dir = self.cache(root);
         let cached: Vec<_> = caches(&dir).into_iter().map(|(name, _)| name).collect();

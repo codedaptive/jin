@@ -133,8 +133,7 @@ fn watch(wrapper: &Path, second: &Path, scratch: &[&Path], start: Instant) -> (S
 
 #[test]
 fn a_worktree_without_an_index_gets_tings_own_answer_and_jin_widens_nothing() {
-    let temp = tempfile::tempdir().unwrap();
-    let canonical = outside_any_index(temp.path());
+    let (temp, canonical) = outside_any_index();
     let scratch = [canonical.as_path(), temp.path()];
     let repo = temp.path().join("repo");
     let home = temp.path().join("home");

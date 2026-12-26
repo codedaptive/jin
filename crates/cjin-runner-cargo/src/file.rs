@@ -51,11 +51,16 @@ impl Cargo<'_> {
             let mut env = vec![("CARGO_MANIFEST_DIR".to_string(), dir.to_string_lossy().into_owned())];
             env.extend(toolchain_env(cfg!(windows), |key| std::env::var(key).ok()));
             if cases.len() > 1 { env.push(("JIN_NAMED_READS".into(), "1".into())); }
-            let listed = (names.len() > cjin_runner::NAMES_PER_LIST)
-                .then(|| super::cargo_list::cargo_list(&copy, &dir, &self.bound_faults, root).ok().and_then(Result::ok))
-                .flatten();
+            let mut listed = None;
+            if names.len() > cjin_runner::NAMES_PER_LIST {
+                match super::cargo_list::cargo_list(&copy, &dir, &self.bound_faults, root) {
+                    Ok(names) => listed = names.ok(),
+                    Err(cjin_runner::RunFault::Failed(_)) => {}
+                    Err(stop) => return Err(stop.into()),
+                }
+            }
             let program = copy.into_os_string();
-            let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env);
+            let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env)?;
             (program, runs, dir, env)
         };
         self.mark_outside(&case.id, &known);

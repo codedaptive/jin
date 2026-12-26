@@ -1,7 +1,7 @@
 // codechi:test rit
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
-use cjin_runner::{ended_by_stop, request_stop};
+use cjin_runner::{request_stop, RunFault, StopKind};
 use std::process::Command;
 
 #[test]
@@ -23,8 +23,7 @@ fn repository_reads_distinguish_a_bad_revision_from_a_stop() {
     let repos: [(&str, &dyn Repository); 3] = [("Git", &Git), ("Fake", &fake), ("Headed", &headed)];
     for (name, repo) in repos {
         let error = repo.file_states_at(top, "no-such-revision").unwrap_err();
-        assert!(!ended_by_stop(&error), "{name}: {error}");
-        assert!(error.contains("no-such-revision is not a revision here"), "{name}: {error}");
+        assert!(matches!(&error, RunFault::Failed(text) if text.contains("no-such-revision is not a revision here")), "{name}: {error:?}");
     }
     request_stop();
     for (name, repo) in repos {
@@ -37,10 +36,7 @@ fn repository_reads_distinguish_a_bad_revision_from_a_stop() {
             ("live_set", repo.live_set(top).map(|_| ()).unwrap_err()),
             ("head", repo.head(top).map(|_| ()).unwrap_err()),
         ] {
-            assert!(ended_by_stop(&error), "{name}.{read}: {error}");
-            if name == "Fake" || name == "Headed" {
-                assert_eq!(error, "a git read was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", "{name}.{read}");
-            }
+            assert!(matches!(error, RunFault::Stopped(StopKind::Refused, _)), "{name}.{read}: {error:?}");
         }
     }
 }

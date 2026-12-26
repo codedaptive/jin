@@ -15,7 +15,7 @@ fn only_a_told_or_bound_stop_says_whether_it_was_kept() {
         (None, true, None),
         (None, false, None),
     ] {
-        let mut report = Report { stop_kind: kind, stop_kept: Some(!kept), ..Report::default() };
+        let mut report = Report { stop_kind: kind.into_iter().collect(), stop_kept: Some(!kept), ..Report::default() };
         stop_kept(&mut report, kept);
         assert_eq!(report.stop_kept, expected, "{kind:?} {kept}");
     }

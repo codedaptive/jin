@@ -1,16 +1,15 @@
 use cjin_discovery::MissingStore;
 use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
-use crate::failing::failing;
-use crate::holds::broken;
+use crate::check_one::check_one;
 use crate::late_ending::late_ending;
 use crate::scope::Scope;
-use crate::stop_of::stop_of;
 use crate::{Ask, World};
 use cjin_nodes::ROOT;
 use cjin_report::{Report, StopKind};
+use cjin_runner::{RunFault, StopKind as RunStop};
 use std::collections::BTreeSet;
 
-pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
+pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), RunFault> {
     let started = std::time::Instant::now();
     proven_on_clock(world, level, zone, report, started, &move || started.elapsed())
 }
@@ -18,15 +17,15 @@ pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Repor
 pub fn proven_on_clock(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report,
     base: std::time::Instant, clock: &(dyn Fn() -> std::time::Duration + Sync),
-) -> Result<(), String> {
+) -> Result<(), RunFault> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::on_clock(world.store, clock);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
     let result = check_receipts(world, level, zone, report, base, &bounded, &missing);
     let unproven = report.exit == 1;
-    let cut = !unproven && result.as_ref().is_err_and(|error| stop_of(error) == Some(StopKind::Told));
-    report.told = cut || cjin_runner::stop_requested();
+    let cut = !unproven && matches!(result, Err(RunFault::Stopped(RunStop::Ended | RunStop::Refused, _)));
+    report.told |= cut || cjin_runner::stop_requested();
     let result = if cut { Ok(()) } else { result };
     if let Some(met) = missing.unusable_at() {
         report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
@@ -42,7 +41,7 @@ pub fn proven_on_clock(
             report.add_fault(crate::store_not_ready::store_not_ready());
             report.findings.push(crate::nothing_run::nothing_run(&reason));
         }
-        Some(_) => return crate::store_ready_fault::store_ready_fault(&missing, report),
+        Some(_) => return crate::store_ready_fault::store_ready_fault(&missing, report).map_err(RunFault::Failed),
         None => {}
     }
     if result.is_ok() { late_ending(report, unproven); }
@@ -52,7 +51,7 @@ pub fn proven_on_clock(
 fn check_receipts(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report, base: std::time::Instant,
     bounded: &BoundedRows<'_>, store: &MissingStore,
-) -> Result<(), String> {
+) -> Result<(), RunFault> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let scope = Scope::for_receipts(world, &ask)?;
     let mut uncovered = BTreeSet::new();
@@ -84,7 +83,10 @@ fn check_receipts(
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
             let (why, unread) = match check_one(world, &scope, id, word, receipt.as_ref(), &now, &unsettled) {
                 Ok(checked) => checked,
-                Err(error) if !unlistable.is_empty() && stop_of(&error) == Some(StopKind::Told) => break 'walk,
+                Err(RunFault::Stopped(RunStop::Ended | RunStop::Refused, _)) => {
+                    report.told = true;
+                    break 'walk;
+                }
                 Err(error) => {
                     crate::proven_fault::proven_fault(report, error, base + bounded.now(), cjin_runner::stop_requested_at())?;
                     continue;
@@ -125,26 +127,4 @@ fn check_receipts(
         crate::listing_stop::listing_stop(report, line);
     }
     Ok(())
-}
-
-fn check_one(
-    world: &World, scope: &Scope, id: &str, word: &str, receipt: Option<&cjin_store::Receipt>,
-    now: &std::collections::BTreeMap<String, String>, unsettled: &std::collections::BTreeSet<String>,
-) -> Result<(Option<String>, Vec<String>), String> {
-    let Some(receipt) = receipt else {
-        return Ok((Some(" has no receipt for its code".into()), Vec::new()));
-    };
-    if let Some(why) = broken(world, receipt)?.or_else(|| {
-        let left = crate::left_by::left_by(receipt, now);
-        (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))
-    }) {
-        return Ok((Some(format!(": its receipt no longer holds ({why})")), Vec::new()));
-    }
-    let changed = scope.changed.get(&(id.to_owned(), word.to_owned())).cloned().unwrap_or_default();
-    let (failed, unread) = failing(world, scope, id, word, &changed, unsettled)?;
-    let why = failed.first().map(|(test, outcome)| {
-        let more = cjin_cases::and_more(&failed, 1).map_or_else(String::new, |m| format!(" {m}"));
-        format!(": {test}{more} has a stored {outcome} for the code now")
-    });
-    Ok((why, crate::missing_record_lines::missing_record_lines(id, &failed, &unread)))
 }
