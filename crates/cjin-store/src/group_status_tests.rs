@@ -11,7 +11,7 @@ fn classifies_results_for_retention() {
         (vec![SKIPPED], Ok(None), (false, false, false, false)),
     ] {
         let results: Vec<_> = outcomes.iter().zip(1..).map(|(&outcome, time)| StoredResult {
-            id: outcome.into(), key: "a".into(), outcome: outcome.into(), forgotten: false, made: None, time,
+            id: outcome.into(), key: "a".into(), outcome: outcome.into(), forgotten: false, made: None, time: crate::RecordTime::At(time), unread: None,
         }).collect();
         let rows: Vec<_> = results.iter().map(|r| (r, false)).collect();
         let status = GroupStatus::of(&rows, &|_| Ok::<_, std::convert::Infallible>(output.clone())).unwrap();

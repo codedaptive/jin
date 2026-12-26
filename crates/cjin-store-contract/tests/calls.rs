@@ -5,7 +5,7 @@ use ccsrv_db::OpenMode::Write;
 use cjin_store::{History, Observations, Prune, StoredOutcome};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both_handles, prune, run, start};
+use support::{both_handles_inspected, prune, run, start};
 
 #[test]
 fn writing_open_upgrades_version_sixteen_without_reclassifying_old_results() {
@@ -16,7 +16,7 @@ fn writing_open_upgrades_version_sixteen_without_reclassifying_old_results() {
     let old = db.save_runs_made_with(&[run("old", "pass", &[])], "cargo", "crates/a", &v1).unwrap()[0].clone();
     drop(db);
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root;").unwrap();
+    sql.execute_batch("UPDATE _storagekit_migrations SET version=16 WHERE kit_id='ccjin'; ALTER TABLE version_sets DROP COLUMN root; ALTER TABLE observations DROP COLUMN build;").unwrap();
     drop(sql);
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -32,7 +32,7 @@ fn writing_open_upgrades_version_sixteen_without_reclassifying_old_results() {
 
 #[test]
 fn only_the_newest_twenty_unclosed_calls_remain() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let tagged = open();
         tagged.start_call(&start(30, 30, "/work")).unwrap();
         assert!(tagged.unclosed_calls().unwrap().is_empty());

@@ -4,7 +4,7 @@ use cjin_store::{cut_count, History, Observations, SavedRun, StoredOutcome, SKIP
 use cjin_store_db::{open_store, store_path};
 use rusqlite::{params, Connection};
 mod support;
-use support::{both, prune, run};
+use support::{both, prune, read, run};
 
 #[test]
 fn saved_output_is_cut_on_character_boundaries_after_classifying_the_whole() {
@@ -33,7 +33,7 @@ fn saved_output_is_cut_on_character_boundaries_after_classifying_the_whole() {
             }
             if *name == "skip in middle" {
                 let seen = db.observations_of(&["a".into()]).unwrap();
-                if seen[&("a".into(), (*name).into())][0].outcome != SKIPPED {
+                if read(&seen[&("a".into(), (*name).into())])[0].outcome != SKIPPED {
                     failures.borrow_mut().push((name, store_name, "stored outcome"));
                 }
                 if db.observation_of(&id).unwrap().unwrap().outcome != StoredOutcome::Skip {
@@ -85,7 +85,7 @@ fn cut_error_with_skip_head_remains_a_result() {
         ] {
             db.save_run(&SavedRun { test, output, ..run("key", "error", &[]) }).unwrap();
             let seen = db.observations_of(&[test.into()]).unwrap();
-            assert_eq!(seen[&(test.into(), "key".into())][0].outcome, expected, "{store_name} {test}");
+            assert_eq!(read(&seen[&(test.into(), "key".into())])[0].outcome, expected, "{store_name} {test}");
         }
         let text = format!(
             "test result: ok. 0 passed; 0 failed; 2 ignored\n{}\ntest result: ok. 3 passed; 0 failed; 0 ignored\n{}",
@@ -95,7 +95,7 @@ fn cut_error_with_skip_head_remains_a_result() {
         saved.output = &text;
         let id = db.save_run(&saved).unwrap();
         let seen = db.observations_of(&["a".into()]).unwrap();
-        if seen[&("a".into(), "cut error".into())][0].outcome != "error" {
+        if read(&seen[&("a".into(), "cut error".into())])[0].outcome != "error" {
             failures.borrow_mut().push((store_name, "stored outcome"));
         }
         if db.observation_of(&id).unwrap().unwrap().outcome != StoredOutcome::Result("error".into()) {
@@ -123,7 +123,7 @@ fn database_old_style_skip_survives_prune_whole_memory_has_no_old_rows() {
     assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(text.as_str()));
     assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Skip);
     let seen = db.observations_of(&["a".into()]).unwrap();
-    assert_eq!(seen[&("a".into(), "old".into())][0].outcome, "error");
+    assert_eq!(read(&seen[&("a".into(), "old".into())])[0].outcome, "error");
 }
 
 #[test]
@@ -156,10 +156,10 @@ fn pruning_does_not_reclassify_a_cut_real_error_from_its_head() {
         both(|store| {
             let id = store.save_run(&SavedRun { output: &text, ..run("key", "error", &[]) }).unwrap();
             let key = ("a".into(), "key".into());
-            assert_eq!(store.observations_of(&["a".into()]).unwrap()[&key][0].outcome, "error");
+            assert_eq!(read(&store.observations_of(&["a".into()]).unwrap()[&key])[0].outcome, "error");
             assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
             if all { store.prune_all(&prune()).unwrap(); } else { store.prune(&prune()).unwrap(); }
-            assert_eq!(store.observations_of(&["a".into()]).unwrap()[&key][0].outcome, "error");
+            assert_eq!(read(&store.observations_of(&["a".into()]).unwrap()[&key])[0].outcome, "error");
             assert_eq!(store.output_for(&id).unwrap().as_deref(), Some(expected.as_str()));
         });
     }

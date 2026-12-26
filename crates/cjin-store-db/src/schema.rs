@@ -5,6 +5,13 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         TableDeclaration::new(name, columns, key.iter().map(|k| k.to_string()).collect())
     };
     let row_cols = || vec![C::text("kind"), C::text("name"), C::text("hash")];
+    let mut observations = vec![
+        C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"),
+        C::text("caller"), C::int("versions").with_default(TypedValue::Int(0)),
+    ];
+    if version >= super::BUILD {
+        observations.push(C::text("build").nullable());
+    }
     let mut tables = vec![
         t("inventory", vec![C::text("source"), C::text("key"), C::text("tests"), C::int("time")], &["source", "key"]),
         t("inventory_rows", [vec![C::text("source"), C::text("key")], row_cols()].concat(), &["source", "key", "kind", "name"]),
@@ -15,14 +22,7 @@ pub(super) fn schema(mode: ccsrv_db::OpenMode, version: i32) -> SchemaDeclaratio
         ),
         t("registration_rows", [vec![C::text("test"), C::text("key")], row_cols()].concat(), &["test", "key", "kind", "name"]),
         t("paths", [row_cols(), vec![C::text("test"), C::text("key")]].concat(), &["kind", "name", "hash", "test", "key"]),
-        t(
-            "observations",
-            vec![
-                C::text("id"), C::text("test"), C::text("key"), C::text("outcome"), C::int("forgotten"), C::int("time"),
-                C::text("caller"), C::int("versions").with_default(TypedValue::Int(0)),
-            ],
-            &["id"],
-        ),
+        t("observations", observations, &["id"]),
         t("outputs", vec![C::text("id"), C::text("text")], &["id"]),
         t(
             "invocations",

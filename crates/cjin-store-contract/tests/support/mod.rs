@@ -1,5 +1,4 @@
 // codechi:test zit
-//! The same operations on a fresh database and a shared memory store.
 use ccsrv_db::OpenMode;
 use cjin_rows::Row;
 use cjin_store::*;
@@ -8,8 +7,15 @@ use rusqlite::{params, Connection};
 use store_memory::{Damage, Memory};
 
 #[allow(dead_code)]
-pub(super) const VERSION: i64 = 17;
+pub(super) const VERSION: i64 = 19;
 
+#[allow(dead_code)]
+pub(super) fn read(observed: &Observed) -> &[Observation] {
+    match observed {
+        Observed::Read(rows) => rows,
+        Observed::Missing(pairs) => panic!("missing observations: {pairs:?}"),
+    }
+}
 #[allow(dead_code)]
 pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&Memory::default());
@@ -22,15 +28,23 @@ pub(super) fn start(pid: u32, started_ms: i64, folder: &str) -> CallStart {
 }
 
 #[allow(dead_code)]
-pub(super) fn both_handles(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dyn Fn())) {
+pub(super) fn both_handles_inspected(check: impl Fn(&dyn Fn() -> Box<dyn Store>, &dyn Fn(), Option<&Connection>)) {
     let memory = Memory::default();
-    check(&|| Box::new(memory.reopen()), &|| memory.pass_time(std::time::Duration::from_secs(3601)));
+    check(&|| Box::new(memory.reopen()), &|| memory.pass_time(std::time::Duration::from_secs(3601)), None);
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     check(&|| Box::new(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap()), &|| {
-        Connection::open(store_path(dir.path(), "proof")).unwrap()
-            .execute("UPDATE holds SET id='2000-01-01T00:00:00Z' WHERE holder='call' AND what='written'", []).unwrap();
-    });
+        sql.execute("UPDATE holds SET id='2000-01-01T00:00:00Z' WHERE holder='call' AND what='written'", []).unwrap();
+    }, Some(&sql));
+}
+
+#[allow(dead_code)]
+pub(super) fn assert_observation_rows(sql: Option<&Connection>, id: &str, expected: i64) {
+    if let Some(sql) = sql {
+        let count = sql.query_row::<i64, _, _>("SELECT count(*) FROM observations WHERE id=?1", [id], |row| row.get(0)).unwrap();
+        assert_eq!(count, expected, "observation {id}");
+    }
 }
 
 #[allow(dead_code)]
@@ -60,7 +74,7 @@ pub(super) fn both_latched_handles(limit: std::time::Duration, check: impl Fn(&d
 }
 
 #[allow(dead_code)]
-pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], check: impl Fn(&dyn Store)) {
+pub(super) fn damaged(case: &str, mode: OpenMode, seed: impl Fn(&dyn Store), damage: &[Damage], check: impl Fn(&dyn Store)) {
     let memory = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let store = Memory::default();
         seed(&store);
@@ -83,14 +97,21 @@ pub(super) fn damaged(case: &str, seed: impl Fn(&dyn Store), damage: &[Damage], 
             assert!(sql.execute(statement, params![test, key]).unwrap() > 0, "{case}: database {item:?}");
         }
         drop(sql);
-        check(&open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap());
+        check(&open_store(dir.path(), "proof", "proof", mode).unwrap());
     }));
     assert!(memory.is_ok() && database.is_ok(), "{case}: memory {}, database {}", if memory.is_ok() { "pass" } else { "FAIL" }, if database.is_ok() { "pass" } else { "FAIL" });
+}
+#[allow(dead_code)]
+pub(super) fn both_built(build: Option<&str>, check: impl Fn(&dyn Store)) {
+    check(&Memory::default().with_build(build.map(str::to_string)));
+    let dir = tempfile::tempdir().unwrap();
+    check(&open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_build(build.map(str::to_string)));
 }
 #[allow(dead_code)]
 pub(super) fn prune() -> Prune {
     Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }
 }
+#[allow(dead_code)]
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
     SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, output: "log", caller: "test", group: None }
 }

@@ -1,5 +1,6 @@
 use super::feedback_id::feedback_id;
-use super::predicates::{keys, new_id, now_ms, values};
+use super::later_time::later_time;
+use super::predicates::{keys, new_id_since, values};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{Db, DbError};
 use cjin_store::Finding;
@@ -12,11 +13,11 @@ pub(super) fn upsert_findings(store: &dyn RowStore, findings: &[Finding]) -> Res
                 let joined = tests.join("\n");
                 (feedback_id(kind, &joined), *kind, "", joined, message)
             }
-            Finding::Event { kind, test, files, message } => (new_id(), *kind, *test, files.join("\n"), message),
+            Finding::Event { kind, test, files, message } => (new_id_since(None), *kind, *test, files.join("\n"), message),
         };
         let row = values(
             &[("id", &id), ("kind", kind), ("test", test), ("files", &files), ("message", message)],
-            &[("time", now_ms())],
+            &[("time", later_time(store, "findings", None)?)],
         );
         store.upsert("findings", row, &key).map_err(Db::kit)?;
     }

@@ -1,14 +1,14 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Newest {
     Usable(String),
-    Unusable,
+    Unusable(String),
 }
 
 impl Newest {
     pub fn usable(&self) -> Option<&str> {
         match self {
             Newest::Usable(key) => Some(key),
-            Newest::Unusable => None,
+            Newest::Unusable(_) => None,
         }
     }
 }

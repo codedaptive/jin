@@ -19,7 +19,8 @@ impl Database {
         guard(self)?;
         let Some(live) = &request.live else { return Ok(()) };
         let start = Instant::now();
-        let mut walk = Walk::new(live);
+        let started = self.call_state().start().map(|s| s.started_ms);
+        let mut walk = Walk::new(live, started);
         bounded_walk(BUDGET.min(self.deadline().limit()), BATCH_TIME, BATCH, || start.elapsed(), |run| {
             self.write_guarded("prune", guard, |store| {
                 walk.prepare(store, request)?;

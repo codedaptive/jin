@@ -3,8 +3,10 @@ mod settle_call;
 
 use super::*;
 
-fn prune_live(store: &Memory, state: &mut State, request: &Prune, live: &Live) -> Result<(), String> {
-    prune_all::prune_all(state, request, live, store.now());
+fn prune_live(
+    store: &Memory, state: &mut State, request: &Prune, live: &Live, started: Option<i64>,
+) -> Result<(), String> {
+    prune_all::prune_all(state, request, live, store.now(), started);
     Ok(())
 }
 
@@ -48,13 +50,15 @@ impl History for Memory {
     }
     fn prune(&self, request: &Prune) -> Result<(), String> {
         let Some(live) = &request.live else { return Ok(()) };
-        execute::execute(self, "prune", false, || self.2.held(), |state| prune_live(self, state, request, live))
+        let started = self.5.lock().map_err(|e| e.to_string())?.start().map(|s| s.started_ms);
+        execute::execute(self, "prune", false, || self.2.held(), |state| prune_live(self, state, request, live, started))
     }
     fn prune_all(&self, request: &Prune) -> Result<Pruned, String> {
         let Some(live) = &request.live else {
             return Err("prune_all: git did not name the live folders and branches; nothing removed".into());
         };
-        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live, self.now())))
+        let started = self.5.lock().map_err(|e| e.to_string())?.start().map(|s| s.started_ms);
+        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live, self.now(), started)))
     }
     fn read_budget_passed(&self) -> bool {
         self.2.budget_only()
@@ -67,8 +71,9 @@ impl History for Memory {
         true
     }
     fn prune_after_stop(&self, request: &Prune) -> Result<(), String> {
+        let started = self.5.lock().map_err(|e| e.to_string())?.start().map(|s| s.started_ms);
         self.access_after_stop("prune", |state| match &request.live {
-            Some(live) => prune_live(self, state, request, live),
+            Some(live) => prune_live(self, state, request, live, started),
             None => Ok(()),
         })
     }
@@ -78,11 +83,15 @@ impl History for Memory {
         })
     }
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
-        self.access("pending_of", true, |state| Ok(state.pending.iter().filter(|(test, _)| tests.contains(test)).map(|(t, p)| (t.clone(), p.clone())).collect()))
+        self.access("pending_of", true, |state| {
+            Ok(state.pending.iter().filter(|(test, _)| tests.contains(test))
+                .map(|(test, (reason, rows, _))| (test.clone(), (reason.clone(), rows.clone()))).collect())
+        })
     }
     fn save_pending(&self, test: &str, reason: &str, inputs: &[Row]) -> Result<(), String> {
         self.access("save_pending", false, |state| {
-            state.pending.insert(test.into(), (reason.into(), inputs.to_vec()));
+            state.seq += 1;
+            state.pending.insert(test.into(), (reason.into(), inputs.to_vec(), (now_ms(), state.seq)));
             Ok(())
         })
     }
@@ -117,24 +126,16 @@ impl History for Memory {
     }
     fn findings(&self) -> Result<Vec<(String, String)>, String> {
         self.access("findings", true, |state| {
-            Ok(state.findings.iter().map(|(k, m, ..)| (k.clone(), m.clone()))
-                .chain(state.pending.values().map(|(m, _)| ("pending".into(), m.clone()))).collect())
+            let mut found: Vec<_> = state.findings.iter().map(|(kind, message, _, key)| (*key, kind.as_str(), message))
+                .chain(state.pending.values().map(|(reason, _, key)| (*key, "pending", reason))).collect();
+            found.sort_by_key(|(key, ..)| *key);
+            Ok(found.into_iter().map(|(_, kind, message)| (kind.into(), message.clone())).collect())
         })
     }
     fn save_invocation(&self, c: &Invocation) -> Result<(), String> {
+        let start = self.5.lock().map_err(|e| e.to_string())?.start().map(|s| (s.started_ms, s.pid));
         self.access("save_invocation", false, |state| {
-            state.seq += 1;
-            state.invocations.push((
-                state.seq,
-                c.caller.into(),
-                c.kind.into(),
-                c.reason.into(),
-                c.picked,
-                c.answered,
-                c.ran,
-                c.refused,
-                c.seconds,
-            ));
+            save_invocation::save_invocation(state, c, start);
             Ok(())
         })
     }

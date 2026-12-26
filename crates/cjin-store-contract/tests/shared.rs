@@ -7,7 +7,7 @@ use cjin_rows::{Row, WT};
 use cjin_store::*;
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both, run};
+use support::{both, read, run};
 
 #[test]
 fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
@@ -130,9 +130,9 @@ fn a_large_repeated_set_is_stored_once_across_batches_and_discovery() {
 
 #[test]
 fn damaged_output_is_missing_without_marking_the_store() {
-    for damage in [
-        "DELETE FROM outputs WHERE id=?1",
-        "UPDATE outputs SET text=X'00ff' WHERE id=?1",
+    for (damage, reason) in [
+        ("DELETE FROM outputs WHERE id=?1", "output_for: the observation has no output row"),
+        ("UPDATE outputs SET text=X'00ff' WHERE id=?1", "output_for: the stored output is not text"),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
@@ -154,8 +154,8 @@ fn damaged_output_is_missing_without_marking_the_store() {
         assert!(Unusable::of(&result.unwrap_err()).is_none(), "{damage}");
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(
-            counted(observations[&("a".into(), "k".into())].iter(), |id| db.output_for(id)),
-            Ok(Counted::Missing(damaged_id)),
+            counted(read(&observations[&("a".into(), "k".into())]).iter(), |id| db.output_for(id)),
+            Ok(Counted::Missing(vec![(damaged_id, reason.into())])),
             "{damage}",
         );
         assert_eq!(db.output_for(&unrelated_id), Ok(Some("unrelated failure".into())), "{damage}");
@@ -214,7 +214,7 @@ fn oversized_store_is_pruned_only_on_request_and_remains_usable() {
     let sql = Connection::open(&path).unwrap();
     for (id, key, time) in [("o1", "old1", 1), ("o2", "old2", 2)] {
         sql.execute("INSERT INTO registrations VALUES ('a', ?1, 42, 'p', ?2)", (key, time)).unwrap();
-        sql.execute("INSERT INTO observations VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0)", (id, key, time)).unwrap();
+        sql.execute("INSERT INTO observations (id, test, key, outcome, forgotten, time, caller, versions) VALUES (?1, 'a', ?2, 'pass', 0, ?3, 'c', 0)", (id, key, time)).unwrap();
         sql.execute("INSERT INTO outputs VALUES (?1, 'old output')", [id]).unwrap();
     }
     for sequence in 1..=6 {

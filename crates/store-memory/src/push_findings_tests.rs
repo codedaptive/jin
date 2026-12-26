@@ -15,6 +15,19 @@ fn push_findings() {
     let b = ["b".to_string()];
     for (name, calls, expected) in [
         (
+            "identical feedback is pushed again",
+            vec![vec![feedback("slow", &a, "first")], vec![feedback("slow", &a, "first")]],
+            vec![("slow", "first", Some(vec!["a"]), 2)],
+        ),
+        (
+            "identical feedback moves to the end",
+            vec![
+                vec![feedback("slow", &a, "first"), feedback("slow", &b, "other tests")],
+                vec![feedback("slow", &a, "first")],
+            ],
+            vec![("slow", "other tests", Some(vec!["b"]), 2), ("slow", "first", Some(vec!["a"]), 3)],
+        ),
+        (
             "a newer feedback replaces the one for its kind and tests",
             vec![vec![feedback("slow", &a, "first")], vec![feedback("slow", &a, "second")]],
             vec![("slow", "second", Some(vec!["a"]), 2)],
@@ -44,13 +57,15 @@ fn push_findings() {
     ] {
         let mut state = State::default();
         for findings in &calls {
+            let before = state.clone();
             super::push_findings(&mut state, findings);
+            assert!(state != before, "{name}");
         }
         assert_eq!(
             state.findings.iter()
-                .map(|(kind, message, tests, seq)| {
+                .map(|(kind, message, tests, key)| {
                     let tests = tests.as_ref().map(|t| t.iter().map(String::as_str).collect::<Vec<_>>());
-                    (kind.as_str(), message.as_str(), tests, *seq)
+                    (kind.as_str(), message.as_str(), tests, key.1)
                 })
                 .collect::<Vec<_>>(),
             expected,

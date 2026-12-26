@@ -146,7 +146,7 @@ fn answers(state: &Path, id: &str, folders: &[PathBuf; 2], schedule: Schedule) -
     let mut out = Vec::new();
     for (name, (first, latest)) in names.into_iter().zip(sequences) {
         let observations = db.observations_of(&[name.into()])?.into_iter().map(|((_, key), values)| {
-            let mut outcomes: Vec<_> = values.into_iter().map(|value| value.outcome).collect();
+            let mut outcomes: Vec<_> = crate::support::read(&values).iter().map(|value| value.outcome.clone()).collect();
             outcomes.sort();
             (key, outcomes)
         }).collect();

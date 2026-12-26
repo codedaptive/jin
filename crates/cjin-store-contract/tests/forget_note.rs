@@ -43,7 +43,7 @@ fn forget_test_note_insert_failure_rolls_back() {
     drop(db);
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let observations = db.observations_of(&["a".into()]).unwrap();
-    assert_eq!(observations.get(&("a".into(), "k".into())).unwrap().iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), vec!["error"]);
+    assert_eq!(support::read(observations.get(&("a".into(), "k".into())).unwrap()).iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), vec!["error"]);
     assert!(!db.findings().unwrap().iter().any(|(kind, _)| kind == "forgotten"));
 }
 
@@ -58,7 +58,7 @@ fn forget_test_note_read_only_refusal_keeps_observation() {
     drop(db);
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let observations = db.observations_of(&["a".into()]).unwrap();
-    assert_eq!(observations.get(&("a".into(), "k".into())).unwrap().iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), vec!["error"]);
+    assert_eq!(support::read(observations.get(&("a".into(), "k".into())).unwrap()).iter().map(|o| o.outcome.as_str()).collect::<Vec<_>>(), vec!["error"]);
     assert!(!db.findings().unwrap().iter().any(|(kind, _)| kind == "forgotten"));
 }
 

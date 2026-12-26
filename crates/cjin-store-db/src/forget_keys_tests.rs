@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::{forget_keys, values, Forgetting, RowStore};
+use super::{mark_rows, values, Forgetting, RowStore};
 use crate::predicates::Values;
 use ccsrv_db::persistence_kit::{OrderClause, RowHandle, StoragePredicate, StorageResult, StorageRow, TypedValue};
 use cjin_store::SavedRun;
@@ -48,11 +48,13 @@ fn marks_only_eligible_observations() {
     }];
     let kept = ["kept".into()];
     for (policy, count, ids) in [
+        (Forgetting::all(), 3, vec!["old", "failed", "kept"]),
         (Forgetting::passes(), 1, vec!["old"]),
         (Forgetting::replacing(&runs, "t", "k", &kept), 2, vec!["old", "failed"]),
     ] {
         let rows = Rows(Mutex::default());
-        assert_eq!(forget_keys(&rows, "t", &["k".into()], &policy).unwrap(), count, "{policy:?}");
+        let observations = rows.query("observations", None, &[], None, None).unwrap();
+        assert_eq!(mark_rows(&rows, observations, &policy).unwrap(), count, "{policy:?}");
         assert_eq!(rows.0.into_inner().unwrap(), ids, "{policy:?}");
     }
 }

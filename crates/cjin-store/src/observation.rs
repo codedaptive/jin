@@ -1,5 +1,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Observation {
+    pub time: crate::RecordTime,
     pub id: String,
     pub outcome: String,
+    pub cjin: Option<String>,
 }

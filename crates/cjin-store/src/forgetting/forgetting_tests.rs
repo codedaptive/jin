@@ -18,6 +18,9 @@ fn forgets() {
     let pass_k2 = Forgetting::replacing(&[run("a", "k1", SKIPPED), run("a", "k2", "pass")], "a", "k2", &[]);
     let pass_k1 = Forgetting::replacing(&[run("a", "k1", "pass"), run("a", "k2", SKIPPED)], "a", "k1", &[]);
     let missing_k1 = Forgetting::replacing(&[run("a", "k2", SKIPPED)], "a", "k1", &[]);
+    for (policy, expected) in [(all, true), (passes, false), (skipped, false), (other, false)] {
+        assert_eq!(policy.leaves_unread(), expected, "{policy:?}");
+    }
     for (policy, id, outcome, expected) in [
         (all, "old", "pass", true),
         (all, "old", "fail", true),

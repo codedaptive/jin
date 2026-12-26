@@ -1,5 +1,4 @@
-use super::forget_keys::forget_keys;
-use super::predicates::{keys, new_id};
+use super::predicates::{keys, new_id_since};
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
@@ -20,7 +19,9 @@ impl Database {
         let forget = |store: &dyn RowStore| -> Result<(), DbError> {
             for (test, keys) in forgets {
                 for key in keys {
-                    forget_keys(store, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept))?;
+                    self.forget_keys(
+                        store, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept),
+                    )?;
                 }
             }
             Ok(())
@@ -31,7 +32,7 @@ impl Database {
             }
             return Ok(vec![]);
         }
-        let ids: Vec<_> = runs.iter().map(|_| new_id()).collect();
+        let ids: Vec<_> = runs.iter().map(|_| new_id_since(None)).collect();
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
         let failed = failed_tests(runs);
@@ -46,7 +47,7 @@ impl Database {
             forget(store)?;
             let versions = super::version_set::version_set(store, runner, root, tools)?;
             for record in records {
-                record.write(store, &identity, versions)?;
+                record.write(store, &identity, versions, self.7.as_deref())?;
             }
             super::remove_standing_on::remove_standing_on(store, &failed, own)?;
             super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())?;

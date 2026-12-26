@@ -17,14 +17,14 @@ mod call_kind;
 mod call_kind_name;
 mod call_start;
 mod call_state;
+mod call_state_start;
 mod held;
+mod history_cutoff;
 mod hold_times;
+mod now_ms;
 mod utc;
-pub use call_kind::CallKind;
-pub use call_start::CallStart;
-pub use call_state::CallState;
-pub use held::Held;
-pub use hold_times::hold_times;
+pub use {call_kind::CallKind, call_start::CallStart, call_state::CallState, held::Held};
+pub use {history_cutoff::history_cutoff, hold_times::hold_times, now_ms::now_ms};
 mod known_commit;
 pub use known_commit::known_commit;
 mod holder;
@@ -32,16 +32,23 @@ mod live;
 mod prune;
 mod pruned;
 mod stored_result;
-pub use holder::Holder;
-pub use live::Live;
-pub use prune::Prune;
-pub use pruned::Pruned;
-pub use stored_result::StoredResult;
+pub use {holder::Holder, live::Live, prune::Prune, pruned::Pruned, stored_result::StoredResult};
 mod newest;
+mod newest_key;
 pub use newest::Newest;
+mod made_missing;
+pub use made_missing::made_missing;
+mod missing_keys;
+pub use missing_keys::missing_keys;
+mod standing_time;
+pub use standing_time::standing_time;
 mod forgetting;
 pub use forgetting::Forgetting;
 mod open_call;
+mod record_time;
+pub use record_time::RecordTime;
+mod timed_unread;
+pub use timed_unread::timed_unread;
 mod receipts;
 mod shared_rows;
 #[cfg(test)] mod shared_rows_tests;
@@ -55,21 +62,43 @@ mod group_kept;
 pub use named_by::NamedBy;
 pub use group_kept::group_kept;
 mod to_remove;
+mod code_times;
+mod newest_failures;
+mod kept_failures;
+mod flag_unknown;
+mod joins_dispute;
+mod unread_disputes;
+mod unread_to_remove;
+mod settled_removals;
 mod emptied;
 pub use open_call::OpenCall;
 pub use groups_for::groups_for;
 pub use cjin_receipt::{HeldTest, Receipt};
 pub use receipts::{Receipts, States, REFUSED_RECEIPT};
-pub use listings_to_remove::listings_to_remove;
-pub use receipts_to_remove::receipts_to_remove;
-pub use to_remove::to_remove;
+pub use {listings_to_remove::listings_to_remove, receipts_to_remove::receipts_to_remove, to_remove::to_remove};
+mod readable;
+#[cfg(test)] mod readable_tests;
+pub use readable::readable;
+mod clearing;
+#[cfg(test)] mod clearing_tests;
+pub use clearing::clearing;
+mod missing_history;
+#[cfg(test)] mod missing_history_tests;
+pub use missing_history::MissingHistory;
+mod observed_history;
+#[cfg(test)] mod observed_history_tests;
+pub use observed_history::observed_history;
 mod counted;
 pub use counted::{counted, Counted};
 pub const KEPT_CODES: usize = 2;
 pub const SKIPPED: &str = "skipped";
+pub const UNREADABLE_INPUTS: &str = "unreadable inputs";
+pub const UNREADABLE_FORGOTTEN: &str = "unreadable forgotten flag";
+pub const UNREADABLE_KEY: &str = "unreadable key";
+pub const UNREADABLE_TIME: &str = "unreadable time";
 use cjin_rows::Row;
 pub const CARGO_EVIDENCE: &str = "cargo-v3:";
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::BTreeMap;
 mod classify_outcome;
 mod failed_tests;
 mod cut_count;
@@ -80,45 +109,28 @@ mod saved_outcome;
 pub use {classify_outcome::classify_outcome, failed_tests::failed_tests, output_cut::output_cut, saved_outcome::saved_outcome};
 mod observation;
 mod observations;
+mod observed;
+mod known_outcome;
+mod read_record;
+pub use read_record::read_record;
 mod stored_observation;
 mod stored_outcome;
+mod build_time_after;
 mod build_times;
-pub use {build_times::build_times, observation::Observation, observations::Observations};
-pub use {stored_observation::StoredObservation, stored_outcome::StoredOutcome};
-#[derive(Default)]
-pub struct Registrations {
-    pub by_test: HashMap<String, BTreeMap<String, SharedRows>>,
-    pub latest_key: HashMap<String, Newest>,
-    pub duration_ms: HashMap<String, i64>,
-}
+pub use {build_time_after::build_time_after, build_times::build_times, observed::Observed};
+pub use {observation::Observation, observations::Observations, stored_observation::StoredObservation, stored_outcome::StoredOutcome};
+mod registrations;
+pub use registrations::Registrations;
 mod stored_inventory;
 pub use stored_inventory::StoredInventory;
 mod invocation;
 pub use invocation::Invocation;
-pub struct SavedRun<'a> {
-    pub test: &'a str,
-    pub key: &'a str,
-    pub rows: &'a [Row],
-    pub duration_ms: i64,
-    pub platform: &'a str,
-    pub outcome: &'a str,
-    pub output: &'a str,
-    pub caller: &'a str,
-    pub group: Option<(&'a str, &'a str, &'a [Row])>,
-}
-pub trait RegistrationIndex {
-    fn registrations_of(&self, tests: &[String]) -> Result<Registrations, String>;
-    fn latest_keys(&self, tests: &[String]) -> Result<HashMap<String, Newest>, String> {
-        Ok(self.registrations_of(tests)?.latest_key)
-    }
-    fn rows_of(&self, test: &str, key: &str) -> Result<Vec<Row>, String>;
-}
-pub trait Paths {
-    fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String>;
-    fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
-    fn readers(&self, kind: &str, name: &str) -> Result<BTreeSet<(String, String)>, String>;
-    fn built_from(&self, kind: &str, name: &str, hash: Option<&str>) -> Result<BTreeSet<(String, String)>, String>;
-}
+mod saved_run;
+pub use saved_run::SavedRun;
+mod registration_index;
+pub use registration_index::RegistrationIndex;
+mod paths;
+pub use paths::Paths;
 mod inventories;
 pub use inventories::Inventories;
 pub const REPEATED_FAULT: &str = "repeated fault";
@@ -130,17 +142,8 @@ mod history;
 pub use {finding::Finding, history::History};
 mod calls;
 pub use calls::{call_order, next_call, proving, CallWrite};
-pub trait BuildReads {
-    fn programs(&self, test: &str) -> Result<BTreeSet<String>, String>;
-    fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;
-    fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String>;
-    fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>;
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String>;
-    fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String>;
-}
+mod build_reads;
 mod set_aside;
-pub use set_aside::SetAside;
-pub trait Store: Receipts + BuildReads + Observations + RegistrationIndex + Paths + Inventories + History {
-    fn set_aside(&self) -> Option<SetAside>;
-    fn first_commit(&self) -> Result<Option<String>, String>;
-}
+mod set_build;
+mod store;
+pub use {build_reads::BuildReads, set_aside::SetAside, set_build::set_build, store::Store};

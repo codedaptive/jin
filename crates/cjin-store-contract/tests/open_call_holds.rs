@@ -7,7 +7,7 @@ use cjin_store::{CallKind, History, Holder, Live, Observations, Prune, Receipts,
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::{Duration, Instant, SystemTime};
-use support::{both_handles, both_handles_timed, both_latched_handles, prune, run, start};
+use support::{both_handles_inspected, both_handles_timed, both_latched_handles, prune, run, start};
 
 fn holder(folder: &str, results: Vec<String>, listings: Vec<(String, String)>) -> Holder {
     Holder { folder: folder.into(), commit: None, results, receipts: vec![], listings }
@@ -86,7 +86,7 @@ fn start_call_rejects_a_second_call_until_closed() {
         ("open", true, false, Err("start_call: this handle already carries a call")),
         ("closed", true, true, Ok(())),
     ] {
-        both_handles(|open, _| {
+        both_handles_inspected(|open, _, _| {
             let store = open();
             store.start_call(&start(7, 70, "/work/first")).unwrap();
             if write_first {
@@ -236,7 +236,7 @@ fn hold_answered_refuses_an_unusable_latch() {
 
 #[test]
 fn a_close_on_a_handle_that_never_wrote_leaves_holds_unchanged() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         a.start_call(&start(1, 1, "/work/one")).unwrap();
         let held = a.save_run(&run("held", "pass", &[])).unwrap();
@@ -255,7 +255,7 @@ fn a_close_on_a_handle_that_never_wrote_leaves_holds_unchanged() {
 
 #[test]
 fn a_trimmed_calls_close_records_its_holds() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let other = open();
         a.start_call(&start(1, 1, "/work/one")).unwrap();
@@ -277,7 +277,7 @@ fn a_trimmed_calls_close_records_its_holds() {
 
 #[test]
 fn open_call_saves_survive_another_calls_prune() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
@@ -305,7 +305,7 @@ fn open_call_saves_survive_another_calls_prune() {
 
 #[test]
 fn replacing_save_keeps_another_calls_held_result_until_close() {
-    both_handles(|open, _| {
+    support::both_handles_inspected(|open, _, sql| {
         let a = open();
         let b = open();
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
@@ -313,20 +313,25 @@ fn replacing_save_keeps_another_calls_held_result_until_close() {
         a.hold_answered(&[result.clone()], &[], &[]).unwrap();
         let replacement = b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
         let observations = b.observations_of(&["a".into()]).unwrap();
-        let ids: Vec<_> = observations.get(&("a".into(), "k".into())).unwrap().iter().map(|item| &item.id).collect();
+        let ids: Vec<_> = support::read(observations.get(&("a".into(), "k".into())).unwrap()).iter().map(|item| &item.id).collect();
         assert_eq!(ids, vec![&replacement[0]]);
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_some());
+        assert_eq!(b.output_for(&result), Ok(None));
+        assert_eq!(b.observation_of(&result), Ok(None));
+        support::assert_observation_rows(sql, &result, 1);
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 1);
         a.close_call(None).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_none());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 0);
     });
 }
 
 #[test]
 fn deferred_receipt_answers_nothing_to_either_call() {
     for (case, with_older) in [("no older receipt", false), ("older receipt", true)] {
-        both_handles(|open, _| {
+        both_handles_inspected(|open, _, _| {
             let a = open();
             let b = open();
             let older = Receipt::new("node".into(), "zut".into(), "old-code".into(),
@@ -386,7 +391,7 @@ fn deferred_receipt_answers_nothing_to_either_call() {
 #[test]
 fn deferred_receipt_row_goes_when_the_hold_ends() {
     for (case, close) in [("close", true), ("age out", false)] {
-        both_handles(|open, age| {
+        both_handles_inspected(|open, age, _| {
             let a = open();
             let b = open();
             let result = b.save_run(&run("k", "pass", &[])).unwrap();
@@ -408,7 +413,7 @@ fn deferred_receipt_row_goes_when_the_hold_ends() {
 
 #[test]
 fn deferred_root_holds_no_results_or_children() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         let standing = b.save_run(&run("k", "pass", &[])).unwrap();
@@ -438,7 +443,7 @@ fn deferred_root_holds_no_results_or_children() {
 
 #[test]
 fn a_failure_after_the_hold_ends_starts_no_chain_from_a_deferred_receipt() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
@@ -459,7 +464,7 @@ fn a_failure_after_the_hold_ends_starts_no_chain_from_a_deferred_receipt() {
 
 #[test]
 fn a_deferred_parent_is_no_link_in_a_later_chain() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         let parent_result = b.save_run(&run("parent", "pass", &[])).unwrap();
@@ -494,24 +499,29 @@ fn a_deferred_parent_is_no_link_in_a_later_chain() {
 
 #[test]
 fn replacing_save_releases_another_calls_held_result_after_age_out() {
-    both_handles(|open, age| {
+    support::both_handles_inspected(|open, age, sql| {
         let a = open();
         let b = open();
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         a.hold_answered(&[result.clone()], &[], &[]).unwrap();
-        b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_some());
+        let replacement = b.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        assert_eq!(b.output_for(&result), Ok(None));
+        assert_eq!(b.observation_of(&result), Ok(None));
+        support::assert_observation_rows(sql, &result, 1);
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 1);
         age();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_none());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 0);
     });
 }
 
 #[test]
 fn failing_save_does_not_defer_for_an_aged_out_call() {
-    both_handles(|open, age| {
+    both_handles_inspected(|open, age, _| {
         let a = open();
         let b = open();
         let result = b.save_run(&run("k", "pass", &[])).unwrap();
@@ -528,23 +538,28 @@ fn failing_save_does_not_defer_for_an_aged_out_call() {
 
 #[test]
 fn own_replacing_save_keeps_its_held_result_until_close() {
-    both_handles(|open, _| {
+    support::both_handles_inspected(|open, _, sql| {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         let result = a.save_run(&run("k", "pass", &[])).unwrap();
-        a.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_some());
+        let replacement = a.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).unwrap();
+        assert_eq!(b.output_for(&result), Ok(None));
+        assert_eq!(b.observation_of(&result), Ok(None));
+        support::assert_observation_rows(sql, &result, 1);
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 0);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 1);
         a.close_call(None).unwrap();
-        b.prune_all(&prune()).unwrap();
-        assert!(b.observation_of(&result).unwrap().is_none());
+        assert_eq!(b.prune_all(&prune()).unwrap().results, 1);
+        assert_eq!(b.output_for(&replacement[0]).unwrap().as_deref(), Some("log"));
+        support::assert_observation_rows(sql, &result, 0);
     });
 }
 
 #[test]
 fn failing_save_removes_the_same_calls_held_receipt() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
         let result = a.save_run(&run("k", "pass", &[])).unwrap();
@@ -558,7 +573,7 @@ fn failing_save_removes_the_same_calls_held_receipt() {
 
 #[test]
 fn closing_releases_open_call_saves() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
@@ -578,7 +593,7 @@ fn closing_releases_open_call_saves() {
 
 #[test]
 fn stale_open_call_saves_are_released() {
-    both_handles(|open, age| {
+    both_handles_inspected(|open, age, _| {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
@@ -592,7 +607,7 @@ fn stale_open_call_saves_are_released() {
 
 #[test]
 fn aged_out_call_cannot_hold_later_saves_or_settle() {
-    both_handles(|open, age| {
+    both_handles_inspected(|open, age, _| {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
@@ -614,7 +629,7 @@ fn aged_out_call_cannot_hold_later_saves_or_settle() {
 #[test]
 fn answered_items_are_held_only_by_tagged_calls() {
     for tagged in [false, true] {
-        both_handles(|open, _| {
+        both_handles_inspected(|open, _, _| {
             let a = open();
             let b = open();
             let result = b.save_run(&run("old", "pass", &[])).unwrap();
@@ -639,7 +654,7 @@ fn prove_close_settles_its_own_holds() {
         ("live folder", vec!["/work/p".into()], vec![]),
         ("live commit", vec![], vec!["c1".into()]),
     ] {
-        both_handles(|open, _| {
+        both_handles_inspected(|open, _, _| {
             let a = open();
             let b = open();
             let mut call = start(1, 1, "/work/p");
@@ -671,7 +686,7 @@ fn prove_close_without_commit_is_held_only_by_its_folder() {
             ("live folder", vec!["/work/x".into()], vec![], true),
             ("empty live commit", vec![], vec!["".into()], false),
         ] {
-            both_handles(|open, _| {
+            both_handles_inspected(|open, _, _| {
                 let a = open();
                 let b = open();
                 let other = open();
@@ -698,7 +713,7 @@ fn prove_close_without_commit_is_held_only_by_its_folder() {
 
 #[test]
 fn prove_close_with_none_respects_start_order() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let earlier = open();
         let later = open();
         let other = open();
@@ -718,7 +733,7 @@ fn prove_close_with_none_respects_start_order() {
 #[test]
 fn init_and_forget_close_settle_nothing() {
     for kind in [CallKind::Init, CallKind::Forget] {
-        both_handles(|open, _| {
+        both_handles_inspected(|open, _, _| {
             let a = open();
             let b = open();
             let mut call = start(1, 1, "/work/p");
@@ -741,7 +756,7 @@ fn init_and_forget_close_settle_nothing() {
 
 #[test]
 fn later_start_wins_even_when_it_closes_first() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         let other = open();
@@ -760,7 +775,7 @@ fn later_start_wins_even_when_it_closes_first() {
 
 #[test]
 fn trimmed_open_call_still_holds_its_result() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let other = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
@@ -784,7 +799,7 @@ fn trimmed_open_call_still_holds_its_result() {
 
 #[test]
 fn settling_same_folder_does_not_remove_an_open_calls_holds() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         let other = open();
@@ -804,7 +819,7 @@ fn settling_same_folder_does_not_remove_an_open_calls_holds() {
 
 #[test]
 fn closed_holder_keeps_its_old_listing() {
-    both_handles(|open, _| {
+    both_handles_inspected(|open, _, _| {
         let a = open();
         let b = open();
         for key in ["held", "unheld", "new1", "new2"] { listing(&*b, key); }

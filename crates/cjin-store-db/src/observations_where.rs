@@ -1,0 +1,17 @@
+use super::observed::observed_in;
+use super::predicates::eq;
+use super::{set_cache::SetCache, Database};
+use ccsrv_db::Db;
+use cjin_store::Observed;
+use std::collections::HashMap;
+
+impl Database {
+    pub(super) fn observations_where(&self, test: &str) -> Result<HashMap<(String, String), Observed>, String> {
+        self.read("observations_of", |store| {
+            let which = eq("observations", "test", test);
+            let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
+            let registrations = self.registrations_where(store, test, &mut SetCache::default())?;
+            observed_in(store, &rows, &registrations.unreadable_inputs)
+        }).map_err(|e| self.failure("observations_of", e))
+    }
+}

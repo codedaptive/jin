@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::super::predicates::{keys, values};
+use super::super::predicates::{eq, values};
 use crate::open_store;
 use ccsrv_db::OpenMode;
 use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
@@ -14,10 +14,8 @@ fn a_tie_between_registrations_from_before_the_upgrade_answers_nothing() {
         db.save_run(&run).unwrap();
     }
     db.0.write(|store| {
-        for key in ["first", "second"] {
-            let row = values(&[("test", test), ("key", key), ("platform", "p")], &[("duration_ms", 1), ("time", 1_700_000_000_000)]);
-            store.upsert("registrations", row, &keys(&["test", "key"])).map_err(ccsrv_db::Db::kit)?;
-        }
+        store.update("observations", values(&[], &[("time", 1_700_000_000_000)]), &eq("observations", "test", test))
+            .map_err(ccsrv_db::Db::kit)?;
         Ok(())
     }).unwrap();
     assert_eq!(db.latest_keys(&[test.to_string()]).unwrap().get(test), None);

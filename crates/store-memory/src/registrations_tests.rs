@@ -23,7 +23,11 @@ fn latest_key_is_the_newest_saved_time() {
             for &(key, time, ms) in &entries {
                 let id: Key = ("a".into(), key.into());
                 state.index.insert(id.clone(), (ms, time));
-                state.rows.insert(id, Vec::<cjin_rows::Row>::new().into());
+                state.rows.insert(id.clone(), Vec::<cjin_rows::Row>::new().into());
+                let obs = cjin_store::Observation {
+                    time: cjin_store::RecordTime::At(time), id: key.into(), outcome: "pass".into(), cjin: None,
+                };
+                state.runs.entry(id).or_default().push((obs, false, String::new(), None, time));
             }
         }
         let tests: Vec<String> = tests.into_iter().map(String::from).collect();

@@ -6,8 +6,8 @@ use cjin_store::{Deadline, History, Inventories, Invocation, Observations, Paths
 use store_memory::Memory;
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use std::time::Duration;
-use support::{both, prune, run};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use support::{both, prune, run, start};
 
 type GroupCase<'a> = (Vec<(&'a str, Vec<Row>)>, Vec<Row>, bool, Vec<&'a str>);
 
@@ -166,13 +166,11 @@ fn pruning_removes_programs_only_for_tests_without_registrations() {
 
 #[test]
 fn pruning_preserves_pending_and_feedback_but_discards_old_events() {
-    let check = |store: &dyn Store, sql: Option<&Connection>| {
+    let check = |store: &dyn Store, age: &dyn Fn()| {
         store.save_finding("error", "a", &[], "old event").unwrap();
         store.save_pending("a", "waiting", &[]).unwrap();
         store.save_feedback("per_case", &["a".into()], "feedback").unwrap();
-        if let Some(sql) = sql {
-            sql.execute("UPDATE findings SET time=1 WHERE kind='error'", []).unwrap();
-        }
+        age();
         for _ in 0..25 {
             store.save_invocation(&Invocation { caller: "caller", kind: "prove", reason: "", picked: 0,
                 answered: 0, ran: 0, refused: 0, seconds: 0 }).unwrap();
@@ -183,11 +181,73 @@ fn pruning_preserves_pending_and_feedback_but_discards_old_events() {
         assert!(findings.contains(&("per_case".into(), "feedback".into())));
         assert!(!findings.contains(&("error".into(), "old event".into())));
     };
-    check(&Memory::default(), None);
+    let memory = Memory::default();
+    check(&memory, &|| memory.age_findings("error", 1));
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    check(&db, Some(&sql));
+    check(&db, &|| {
+        sql.execute("UPDATE findings SET time=1 WHERE kind='error'", []).unwrap();
+    });
+}
+
+#[test]
+fn a_first_call_keeps_its_own_reason_through_its_own_prune() {
+    both(|store| {
+        let now_ms = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
+        store.start_call(&start(std::process::id(), now_ms, "/work")).unwrap();
+        store.save_finding("full run", "", &[], "because reason").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        store.save_invocation(&Invocation { caller: "caller", kind: "prove", reason: "", picked: 0,
+            answered: 0, ran: 0, refused: 0, seconds: 0 }).unwrap();
+        store.prune(&prune()).unwrap();
+        let findings = store.findings().unwrap();
+        assert!(findings.contains(&("full run".into(), "because reason".into())), "{findings:?}");
+        store.close_call(None).unwrap();
+    });
+}
+
+#[test]
+fn a_running_call_keeps_findings_it_saved_before_a_later_call_saved_its_row() {
+    support::both_handles_inspected(|open, _, _| {
+        let a = open();
+        let now_a = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
+        a.start_call(&start(std::process::id(), now_a, "/a")).unwrap();
+        a.save_finding("full run", "", &[], "running reason").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        let b = open();
+        let now_b = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
+        b.start_call(&start(std::process::id(), now_b, "/b")).unwrap();
+        b.save_invocation(&Invocation { caller: "caller", kind: "prove", reason: "", picked: 0,
+            answered: 0, ran: 0, refused: 0, seconds: 0 }).unwrap();
+        b.close_call(None).unwrap();
+        a.prune(&prune()).unwrap();
+        let findings = a.findings().unwrap();
+        assert!(findings.contains(&("full run".into(), "running reason".into())), "{findings:?}");
+        a.close_call(None).unwrap();
+    });
+}
+
+#[test]
+fn the_oldest_kept_call_keeps_findings_it_saved_before_its_row() {
+    both(|store| {
+        let invocation = Invocation { caller: "caller", kind: "prove", reason: "", picked: 0,
+            answered: 0, ran: 0, refused: 0, seconds: 0 };
+        store.save_invocation(&invocation).unwrap();
+        std::thread::sleep(Duration::from_millis(2));
+        let now_ms = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
+        store.start_call(&start(std::process::id(), now_ms, "/work")).unwrap();
+        store.save_finding("error", "a", &[], "oldest kept").unwrap();
+        std::thread::sleep(Duration::from_millis(5));
+        store.save_invocation(&invocation).unwrap();
+        store.close_call(None).unwrap();
+        for _ in 0..19 {
+            store.save_invocation(&invocation).unwrap();
+        }
+        store.prune(&prune()).unwrap();
+        let findings = store.findings().unwrap();
+        assert!(findings.contains(&("error".into(), "oldest kept".into())), "{findings:?}");
+    });
 }
 
 #[test]

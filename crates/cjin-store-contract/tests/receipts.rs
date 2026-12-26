@@ -5,7 +5,7 @@ use cjin_receipt::{HeldTest, Receipt};
 use cjin_store::{BuildReads, History, Newest, Observations, Receipts, SavedRun};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{both, run};
+use support::{both, read, run};
 
 fn proof(result: &str, code: &str) -> Receipt {
     receipt("repo", "zut", "a", result, code, &[])
@@ -136,8 +136,8 @@ fn history_is_scoped_to_named_tests() {
         let tests = ["a".into(), "b".into(), "missing".into()];
         let observed = db.observations_of(&tests).unwrap();
         assert_eq!(observed.len(), 2);
-        assert_eq!(observed[&("a".into(), "key".into())][0].outcome, "pass");
-        assert_eq!(observed[&("b".into(), "other".into())][0].outcome, "fail");
+        assert_eq!(read(&observed[&("a".into(), "key".into())])[0].outcome, "pass");
+        assert_eq!(read(&observed[&("b".into(), "other".into())])[0].outcome, "fail");
         let regs = db.registrations_of(&tests).unwrap();
         assert_eq!(regs.by_test.len(), 2);
         assert_eq!(*regs.by_test["a"]["key"], rows);

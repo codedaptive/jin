@@ -7,7 +7,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, run};
+use support::{both, read, run};
 
 #[test]
 fn forget_passes_keeps_failures() {
@@ -19,12 +19,12 @@ fn forget_passes_keeps_failures() {
         assert_eq!(db.forget_passes(&[("a".into(), vec!["k".into()])]), Ok(0), "repeating the forget changes nothing");
         let observations = db.observations_of(&["a".into()]).unwrap();
         assert_eq!(observations.len(), 2, "both keys retain observations");
-        let mut kept: Vec<_> = observations.get(&("a".into(), "k".into())).into_iter().flatten().map(|o| o.id.clone()).collect();
+        let mut kept: Vec<_> = observations.get(&("a".into(), "k".into())).map(read).into_iter().flatten().map(|o| o.id.clone()).collect();
         let mut expected = vec![ids[1].clone(), ids[2].clone()];
         kept.sort();
         expected.sort();
         assert_eq!(kept, expected, "the failure and error must remain");
-        let other: Vec<_> = observations.get(&("a".into(), "j".into())).into_iter().flatten().map(|o| &o.id).collect();
+        let other: Vec<_> = observations.get(&("a".into(), "j".into())).map(read).into_iter().flatten().map(|o| &o.id).collect();
         assert_eq!(other, vec![&ids[3]], "the pass for another key must remain");
     });
 }
@@ -36,7 +36,7 @@ fn forget_passes_other_tests_untouched() {
         assert_eq!(db.forget_passes(&[("a".into(), vec!["k".into()])]), Ok(1), "forget only the selected test's pass");
         let observations = db.observations_of(&["a".into(), "b".into()]).unwrap();
         assert!(!observations.contains_key(&("a".into(), "k".into())), "the selected pass must be forgotten");
-        let other: Vec<_> = observations.get(&("b".into(), "k".into())).into_iter().flatten().map(|o| &o.id).collect();
+        let other: Vec<_> = observations.get(&("b".into(), "k".into())).map(read).into_iter().flatten().map(|o| &o.id).collect();
         assert_eq!(other, vec![&ids[1]], "the other test's pass must remain");
     });
 }
@@ -55,7 +55,7 @@ fn failed_forget_keeps_all() {
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let observations = db.observations_of(&["a".into(), "b".into()]).unwrap();
     for (test, id) in [("a", &ids[0]), ("b", &ids[1])] {
-        let actual: Vec<_> = observations.get(&(test.into(), "k".into())).into_iter().flatten().map(|o| &o.id).collect();
+        let actual: Vec<_> = observations.get(&(test.into(), "k".into())).map(read).into_iter().flatten().map(|o| &o.id).collect();
         assert_eq!(actual, vec![id], "failed forget must preserve the pass for {test}");
     }
 

@@ -48,6 +48,25 @@ fn only_an_unfinished_proof_announces_a_continuation() {
 }
 
 #[test]
+fn continuing_proof_orders_same_start_by_pid_not_save_order() {
+    use cjin_store::{CallKind, CallStart, History, Invocation};
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let dir = tempfile::tempdir().unwrap();
+    let y = open_store(dir.path(), "batch", "batch", OpenMode::Write).unwrap();
+    let x = open_store(dir.path(), "batch", "batch", OpenMode::Write).unwrap();
+    let started_ms = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_millis()).unwrap();
+    for (db, pid, picked) in [(&y, 7, 2), (&x, 5, 0)] {
+        db.start_call(&CallStart { pid, started_ms, folder: dir.path().into(), commit: None, kind: CallKind::Prove }).unwrap();
+        db.save_invocation(&Invocation {
+            caller: "cjin", kind: "prove", reason: "", picked, answered: 0, ran: 0, refused: 0, seconds: 0,
+        }).unwrap();
+        db.close_call(None).unwrap();
+    }
+    assert!(x.continuing_proof().unwrap());
+}
+
+#[test]
 fn the_newest_registration_is_the_one_saved_last_even_within_one_millisecond() {
     use cjin_store::{Newest, Observations, RegistrationIndex, SavedRun};
     let dir = tempfile::tempdir().unwrap();

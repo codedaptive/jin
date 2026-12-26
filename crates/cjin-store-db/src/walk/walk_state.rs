@@ -9,4 +9,5 @@ pub(crate) struct Walk {
     pub(super) current: BTreeMap<(String, String), i64>,
     pub(super) holders: LiveHolders,
     pub(crate) tally: Tally,
+    pub(super) started: Option<i64>,
 }
