@@ -8,6 +8,8 @@ use std::path::Path;
 pub(crate) struct Sparse(pub Result<BTreeSet<String>, String>);
 
 impl Repository for Sparse {
+    fn head(&self, _: &Path) -> Result<Option<String>, String> { Ok(None) }
+
     fn files(&self, _: &Path) -> Result<Files, String> {
         Ok(Files {
             tracked: BTreeSet::from(["here/Cargo.toml".into(), "zone/left/Cargo.toml".into(), "other/Cargo.toml".into()]),

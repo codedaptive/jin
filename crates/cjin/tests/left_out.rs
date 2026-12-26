@@ -118,6 +118,78 @@ fn nothing_indexed_under_shared_stops_only_checked_out_placement() {
 
 #[cfg(unix)]
 #[test]
+fn plan_names_a_left_out_test_under_an_unindexed_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    workspace(top);
+    commit_workspace(top);
+    let file = "crates/a/tests/value.rs";
+    fs::write(top.join(file), "// codechi:test zut\n#[test]\nfn one() { assert_eq!(a::one(), 1); }\n").unwrap();
+    git(top, &["add", file]);
+    git(top, &["update-index", "--skip-worktree", file]);
+    fs::remove_file(top.join(file)).unwrap();
+    assert_eq!(git(top, &["ls-files", "-t", file]), "S crates/a/tests/value.rs\n");
+    assert!(git(top, &["diff", "--cached", "--name-only", "HEAD"]).lines().any(|line| line == file));
+    let ting = ScratchTing::new();
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
+        .args(["prove", "--plan", "--level", "zut", "--json"]).output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(4), "{report}");
+    assert_eq!(report["exit"], 4, "{report}");
+    assert_eq!(report["fault"]["reason"], "left-out", "{report}");
+    assert_eq!(report["ran"], 0, "{report}");
+    assert!(report["left_out"].as_array().into_iter().flatten().any(|entry| {
+        entry["test"] == file && entry["path"] == file
+    }), "{report}");
+}
+
+#[cfg(unix)]
+#[test]
+fn proven_asks_ting_nothing_in_an_unindexed_left_out_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    shared_workspace(top, true);
+    fs::remove_file(top.join("shared/helper.rs")).unwrap();
+    assert_eq!(git(top, &["ls-files", "-t", "shared/helper.rs"]), "S shared/helper.rs\n");
+    let ting = ScratchTing::new();
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    ting.mark();
+    let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
+        .args(["proven", "--level", "zut", "--json"]).output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(ting.marker(), None, "{report}");
+    assert_eq!(out.status.code(), Some(1), "{report}");
+    assert_eq!(report["exit"], 1, "{report}");
+    assert!(report["fault"].is_null(), "{report}");
+}
+
+#[cfg(unix)]
+#[test]
+fn prune_asks_ting_nothing_in_an_unindexed_left_out_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    shared_workspace(top, true);
+    fs::remove_file(top.join("shared/helper.rs")).unwrap();
+    assert_eq!(git(top, &["ls-files", "-t", "shared/helper.rs"]), "S shared/helper.rs\n");
+    let ting = ScratchTing::new();
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    ting.mark();
+    let out = ting.cjin().current_dir(top).env("CARGO_TARGET_DIR", top.join("target"))
+        .args(["prune", "--json"]).output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(ting.marker(), None, "{report}");
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    for key in ["results", "receipts", "outputs"] {
+        assert_eq!(report[key], 0, "{key}: {report}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn init_places_the_declared_test_past_an_unindexed_left_out_helper() {
     let dir = tempfile::tempdir().unwrap();
     shared_workspace(dir.path(), true);
@@ -129,18 +201,22 @@ fn init_places_the_declared_test_past_an_unindexed_left_out_helper() {
 }
 
 #[cfg(unix)]
-fn swift_left_out(top: &Path, level: &str) {
+fn swift_workspace(top: &Path, level: &str, assertion: &str) {
     fs::create_dir_all(top.join("one/Tests/CoreTests")).unwrap();
     fs::write(top.join(".gitignore"), ".ccting/\n.build/\n").unwrap();
     fs::write(top.join("jin.toml"), "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'test'\nkind = 'swift'\nroots = ['one']\n\n\
         [[zone]]\nname = 'one'\npaths = ['one']\n").unwrap();
     fs::write(top.join("one/Package.swift"), "// swift-tools-version:5.9\nimport PackageDescription\n\
         let package = Package(name: \"Sample\", targets: [.testTarget(name: \"CoreTests\")])\n").unwrap();
-    let source = "one/Tests/CoreTests/PriceTests.swift";
-    fs::write(top.join(source), format!("// codechi:test {level}\nimport XCTest\n\
-        final class PriceTests: XCTestCase {{ func testCents() {{ XCTFail() }} }}\n")).unwrap();
+    fs::write(top.join("one/Tests/CoreTests/PriceTests.swift"), format!("// codechi:test {level}\nimport XCTest\n\
+        final class PriceTests: XCTestCase {{ func testCents() {{ {assertion} }} }}\n")).unwrap();
+}
+
+#[cfg(unix)]
+fn swift_left_out(top: &Path, level: &str) {
+    swift_workspace(top, level, "XCTFail()");
     commit_workspace(top);
-    git(top, &["update-index", "--skip-worktree", source]);
+    git(top, &["update-index", "--skip-worktree", "one/Tests/CoreTests/PriceTests.swift"]);
 }
 
 #[cfg(unix)]
@@ -180,6 +256,36 @@ fn init_names_unlisted_level_in_unindexed_left_out_swift_test_target() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn tests_for_reads_a_deleted_skip_worktree_swift_test_file_from_git() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    swift_workspace(top, "zit", "XCTAssertEqual(1, 1)");
+    commit_workspace(top);
+    let ting = ScratchTing::new();
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = ting.cjin().current_dir(top)
+        .args(["prove", "--level", "zit", "--full", "--because", "store the result", "--json"])
+        .output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    assert!(report["ran"].as_u64().is_some_and(|ran| ran >= 1), "{report}");
+    let source = "one/Tests/CoreTests/PriceTests.swift";
+    git(top, &["update-index", "--skip-worktree", source]);
+    fs::remove_file(top.join(source)).unwrap();
+    let files = git(top, &["ls-files", "-t", source]);
+    assert!(files.lines().any(|line| line == "S one/Tests/CoreTests/PriceTests.swift"), "{files}");
+    let out = ting.cjin().current_dir(top).args(["tests-for", "one/Package.swift", "--json"]).output().unwrap();
+    let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(out.status.code(), Some(0), "{report}");
+    assert!(report["tests"].as_array().into_iter().flatten().any(|row| {
+        row["test"].as_str().is_some_and(|test| test.starts_with("test:one/Tests/CoreTests/PriceTests.swift::"))
+            && row["file"] == "one/Package.swift" && row["levels"] == serde_json::json!(["zit"])
+    }), "{report}");
 }
 
 #[cfg(unix)]
