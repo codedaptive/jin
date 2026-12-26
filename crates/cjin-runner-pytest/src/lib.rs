@@ -31,6 +31,9 @@ mod pytest_versions;
 mod runner_root;
 mod node_selection;
 mod scans;
+mod script_file;
+#[cfg(test)]
+mod script_file_tests;
 mod stored_file;
 #[cfg(test)]
 mod stored_file_tests;
@@ -73,16 +76,21 @@ impl Runner for Pytest<'_> {
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
         let boundary = serde_json::Value::from(self.runner_root(runner, root));
         let script = format!("{}\nrunner_root = {boundary}\n{}", bootstrap(ctx), include_str!("collect.py"));
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = ctx.state.join(format!("listing-{}-{n}.script", std::process::id()));
+        std::fs::create_dir_all(ctx.state).and_then(|_| script_file::script_file(&path, &script))
+            .map_err(|e| format!("4:cannot prepare pytest listing: {e}"))?;
         let target = if root.is_empty() { "." } else { root };
-        let args: Vec<String> =
-            ["-c", &script, "--collect-only", "--rootdir=.", "-q", "-p", "no:cacheprovider", target]
-                .iter().map(|s| s.to_string()).collect();
+        let args = [path.display().to_string(), "--collect-only".into(), "--rootdir=.".into(),
+            "-q".into(), "-p".into(), "no:cacheprovider".into(), target.into()];
         let env = python_env(ctx);
         let carried: Vec<_> = ctx.config.caller_env.iter()
             .map(|key| ctx.evaluator.now(cjin_rows::ENV, key)).collect();
         let (limit, bounded) = cjin_runner::build_limit();
         let mut run = ctx.tracer.trace(OsStr::new(&python), &args, ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
+        let _ = std::fs::remove_file(path);
         if run.refused {
             return Err(cjin_runner::refused_by_stop(&format!("Listing {root}")).into());
         }

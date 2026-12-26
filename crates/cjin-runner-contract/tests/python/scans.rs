@@ -47,8 +47,8 @@ fn missing_scans_leave_the_test_unknown_and_name_the_fault() {
 
 #[test]
 fn truncated_scans_leave_the_test_unknown_and_name_the_fault() {
-    let body = r#"from __main__ import write_scans
-    path = sys.orig_argv[3]
+    let body = r#"from __main__ import destination, write_scans
+    path = destination
     write_scans(path, probes=['/missing.py'])
     os.truncate(path, os.path.getsize(path) - 1)"#;
     interrupted(body, "incomplete pytest scans");
@@ -64,9 +64,9 @@ fn successive_traces_receive_distinct_scan_arguments_outside_the_environment() {
             assert_unknown(runner.run(&case), ID);
         }
         let calls = tracer.calls.lock().unwrap();
-        assert_ne!(calls[0].args[2], calls[1].args[2]);
+        assert_ne!(calls[0].args[1], calls[1].args[1]);
         for call in calls.iter() {
-            let path = &call.args[2];
+            let path = &call.args[1];
             assert_eq!(std::path::Path::new(path).parent(), Some(ctx.state));
             assert!(call.keep.is_empty());
             assert!(call.env.iter().all(|(_, value)| !value.contains(path)));
