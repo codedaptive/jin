@@ -30,11 +30,9 @@ pub const PLACE: &str = "on its first lines, before any code (an attribute such 
 pub(crate) fn declaration(top: &std::path::Path, file: &str, levels: &[String]) -> String {
     let marker = comment_marker(file).unwrap_or("//");
     let mut line = format!("{file} declares no level. Add this line {PLACE}: {marker} codechi:test <level>, <level> one of {}.", levels.join(", "));
-    let path = top.join(file);
-    let text = if cjin_rows::special_path(&path) {
-        String::new()
-    } else {
-        std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+    let text = match read_regular::read_regular(&top.join(file)) {
+        read_regular::PathRead::Bytes(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+        _ => String::new(),
     };
     if let Some(at) = text.lines().position(|l| l.contains("codechi:test")) {
         line.push_str(&format!(

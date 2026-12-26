@@ -16,9 +16,8 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
     let mut ids: Vec<String> = Vec::new();
     for (file, old_id, new_id) in &edits {
         ids.push(old_id.to_string());
-        let path = world.top.join(file.as_str());
-        match (!cjin_rows::special_path(&path)).then(|| std::fs::read(path)) {
-            Some(Ok(bytes)) => {
+        match read_regular::read_regular(&world.top.join(file.as_str())) {
+            read_regular::PathRead::Bytes(bytes) => {
                 on_disk.insert(file, bytes);
             }
             _ => ids.push(new_id.to_string()),
