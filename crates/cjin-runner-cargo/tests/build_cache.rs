@@ -99,7 +99,7 @@ fn build_cache_reuses_and_verifies_ancestor_builds() {
         git(&b, &["commit", "-qm", "change two"]);
         let c2 = git(&b, &["rev-parse", "HEAD"]);
         if old_input {
-            fs::File::open(&input).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000)).unwrap();
+            fs::File::options().write(true).open(&input).unwrap().set_modified(UNIX_EPOCH + Duration::from_secs(1_000_000_000)).unwrap();
         }
         let cached = workspace_cache(&state).join(&c1);
         let (notes, rows, _) = inspect_build(&b, &state, Some(&c2), Some(&store), |built| {
