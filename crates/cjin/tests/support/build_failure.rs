@@ -30,7 +30,7 @@ impl BuildFailure {
         ]);
         let state = tempfile::tempdir().unwrap();
         let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
-        let db = cjin_store_db::open_store(state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+        let db = cjin_store_db::open_store(state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         let earlier = cjin_store::Invocation { caller: "cjin", kind: "show", reason: "", picked: 0, answered: 0, ran: 0, refused: 0, seconds: 0 };
         cjin_store::History::save_invocation(&db, &earlier).unwrap();
         drop(db);
@@ -38,7 +38,7 @@ impl BuildFailure {
     }
 
     pub fn run(&self, damage: bool, args: &[&str]) -> Output {
-        let store = cjin_store_db::store_path(self.state.path(), &self.id);
+        let store = cjin_store_db::store_path(self.state.path(), cjin_store_db::repo_folder_name(&self.id, cfg!(windows)));
         let drop_table = self.state.path().join("drop_invocations.py");
         fs::write(&drop_table, DROP_INVOCATIONS).unwrap();
         let step = [interpreter(), drop_table.to_str().unwrap().into(), store.to_str().unwrap().into()];
@@ -72,7 +72,7 @@ impl BuildFailure {
 
     #[allow(dead_code)]
     fn invocations(&self) -> rusqlite::Result<String> {
-        let conn = rusqlite::Connection::open(cjin_store_db::store_path(self.state.path(), &self.id))?;
+        let conn = rusqlite::Connection::open(cjin_store_db::store_path(self.state.path(), cjin_store_db::repo_folder_name(&self.id, cfg!(windows))))?;
         let mut query = conn.prepare("SELECT kind, reason, caller FROM invocations ORDER BY id")?;
         let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
             .collect::<rusqlite::Result<Vec<(String, String, String)>>>()?;

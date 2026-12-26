@@ -36,7 +36,7 @@ impl PruneFixture {
 }
 
 fn seed(state: &Path, id: &str) {
-    let db = cjin_store_db::open_store(state, id, id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(state, cjin_store_db::repo_folder_name(id, cfg!(windows)), id, ccsrv_db::OpenMode::Write).unwrap();
     let output = "x".repeat(200_000);
     for i in 1..=7 {
         db.save_run(&SavedRun {
@@ -100,7 +100,7 @@ fn concurrent_prunes_preserve_the_store() {
     }
     assert!(successes > 0);
     assert_eq!(removed, 5);
-    let db = cjin_store_db::open_store(fixture.state.path(), &fixture.id, &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
+    let db = cjin_store_db::open_store(fixture.state.path(), cjin_store_db::repo_folder_name(&fixture.id, cfg!(windows)), &fixture.id, ccsrv_db::OpenMode::ReadOnly).unwrap();
     let observations = db.observations_of(&["p:test".into()]).unwrap();
     assert_eq!(observations.values().map(|observed| match observed {
         cjin_store::Observed::Read(rows) => rows.len(),
@@ -113,7 +113,7 @@ fn prune_on_a_store_it_cannot_open_is_store_not_ready() {
     let bytes = b"not a database";
     let mut path = std::path::PathBuf::new();
     let (_state, out) = prune(false, |state, id| {
-        path = cjin_store_db::store_path(state, id);
+        path = cjin_store_db::store_path(state, cjin_store_db::repo_folder_name(id, cfg!(windows)));
         std::fs::write(&path, bytes).unwrap();
     });
     assert_eq!(out.status.code(), Some(4), "{out:?}");

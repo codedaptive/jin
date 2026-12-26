@@ -73,8 +73,9 @@ esac
             assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
         }
         let id = cjin_repo_git::open_repo(top).unwrap().id;
-        let store = cjin_store_db::store_path(state.path(), &id);
-        drop(cjin_store_db::open_store(state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap());
+        let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
+        let store = cjin_store_db::store_path(state.path(), name);
+        drop(cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap());
         Self { repo, state, store }
     }
 
@@ -139,7 +140,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     f.write_test("a", "def test_a():\n    pass");
     f.commit();
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
-    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:z/test_a.py::test_a";
     let result = db.save_run(&SavedRun {
         test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome: "error", output: "", caller: "test", group: None,
@@ -162,7 +163,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     assert_eq!(out.status.code(), Some(4), "stdout={stdout}\nstderr={stderr}");
     assert!(stderr.lines().any(|line| line == "store not ready, nothing forgotten: forget_test: database error: backend error: refused by the row"), "{stderr}");
     assert_eq!(stderr.lines().last(), Some(STDERR_FAULT), "{stderr}");
-    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&[test.to_string()]).unwrap();
     let cjin_store::Observed::Read(rows) = &observations[&(test.to_string(), "k".to_string())] else { panic!("{observations:?}") };
     assert_eq!(rows.len(), 1);
@@ -294,7 +295,7 @@ fn good_save_after_bound_says_finished_work_is_saved() {
     assert_eq!(said[0], "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved.", "{stdout}");
     assert_eq!(stdout.lines().last(), Some(said[0]), "{stdout}");
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
-    let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let db = cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&["py:z/test_a.py::test_a".to_string()]).unwrap();
     assert!(observations.values().flat_map(|observed| match observed {
         cjin_store::Observed::Read(rows) => rows,

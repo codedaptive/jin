@@ -16,8 +16,9 @@ fn show_by_id_answers_each_kind_of_record() {
     let repo = throwaway_repo::throwaway_repo(&[("jin.toml", "levels=['zut','zit','rit']\n")]);
     let state = tempfile::tempdir().unwrap();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
-    let path = cjin_store_db::store_path(state.path(), &id);
-    let db = cjin_store_db::open_store(state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
+    let path = cjin_store_db::store_path(state.path(), name);
+    let db = cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap();
     let save = |test, outcome, output| db.save_run(&SavedRun {
         test, key: "k", rows: &[], duration_ms: 1, platform: "p", outcome, output, caller: "test", group: None,
     }).unwrap();

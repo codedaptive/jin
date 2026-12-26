@@ -34,9 +34,10 @@ esac
 "##).unwrap();
         fs::set_permissions(&ting, fs::Permissions::from_mode(0o700)).unwrap();
         let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
-        let old = cjin_store_db::store_path(state.path(), &id);
-        let new = state.path().join(format!("{id}.2.db"));
-        drop(cjin_store_db::open_store(state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap());
+        let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
+        let old = cjin_store_db::store_path(state.path(), name);
+        let new = state.path().join(format!("{name}.2.db"));
+        drop(cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap());
         let sql = rusqlite::Connection::open(&old).unwrap();
         sql.execute("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'", []).unwrap();
         sql.execute_batch("DROP TABLE IF EXISTS env_digest_pending;").unwrap();
