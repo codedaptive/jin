@@ -20,6 +20,10 @@ pub(super) fn prune_bound(
         report.findings.push(cause);
         return Ok(());
     }
+    if report.remaining == 0 && !report.total_unknown {
+        report.exit = cjin_report::finish::exit_code(report);
+        return Ok(());
+    }
     if let Some(repeat) = repeat_line(args, report) {
         report.findings.retain(|line| *line != repeat);
     }
