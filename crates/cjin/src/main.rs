@@ -34,6 +34,7 @@ mod refusal_fault_tests;
 mod removal_findings;
 mod repeat_said;
 mod run_with;
+mod running_build;
 mod runners;
 mod save_failed;
 mod stop_exit;

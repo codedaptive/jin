@@ -8,7 +8,8 @@ use ccsrv_db::OpenMode;
 use cjin_repo::{FileStates, Repository};
 use cjin_repo_git::Git;
 use cjin_report::Report;
-use super::judged::{judged, Judged};
+use super::judge::judge;
+use super::judged::Judged;
 use cjin_store::CallKind;
 use std::collections::HashSet;
 use std::time::Instant;
@@ -63,11 +64,7 @@ fn forget_in(
         let head = || Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
         let (result, unclosed) = with_call(db, Some(CallKind::Forget), &ctx.repo.top, head, |db| {
             let named = &owned[..];
-            let mut regs = db.registrations_of(named)?;
-            if regs.latest_key.get(test) == Some(&cjin_store::Newest::Unusable) {
-                call.newest_missing(test, "its inputs cannot be read");
-                regs.by_test.remove(test);
-            }
+            let regs = db.registrations_of(named)?;
             let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), String>| {
                 with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, |runners, _| body(runners))
             };
@@ -82,9 +79,12 @@ fn forget_in(
                 })?;
             }
             let observations = db.observations_of(named)?;
-            let Judged { kept, held, missing } = judged(test, &observations, holding, |id| db.output_for(id))?;
-            if !missing.is_empty() {
-                call.results_unreadable(test, &missing);
+            let Judged { kept, held, mut unreadable } = judge(
+                test, &regs, &observations, holding, |id| db.output_for(id), |id| db.observation_of(id),
+            )?;
+            let keyless = unreadable.remove("");
+            for reasons in unreadable.into_values().chain(keyless) {
+                call.record_unreadable(test, &reasons);
             }
             if let Some(held @ ("pass" | "fail")) = cjin_procedure::answer_of(&kept).map(|a| a.outcome).as_deref() {
                 return Err(format!(
@@ -92,7 +92,9 @@ fn forget_in(
                      tool fault: not-forgettable; slower path: prove after the change"
                 ));
             }
-            let mut keys = cjin_procedure::clearable_keys(test, &observations, &|id| db.output_for(id))?;
+            let mut keys = cjin_procedure::clearable_keys(
+                test, &observations, regs.unreadable_inputs.get(test), &|id| db.output_for(id),
+            )?;
             keys.extend(held.into_iter().filter(|key| !keys.contains(key)).collect::<Vec<_>>());
             if keys.is_empty() {
                 return Ok((None, None));

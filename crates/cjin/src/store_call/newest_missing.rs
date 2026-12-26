@@ -2,7 +2,7 @@ use super::StoreCall;
 
 impl StoreCall {
     pub(crate) fn newest_missing(&self, test: &str, why: &str) {
-        (self.say)(&format!(
+        self.say_once(format!(
             "the newest result of {test} is one Jin cannot read or use ({why}): its result is missing, and an older result never stands in for it."
         ));
     }
