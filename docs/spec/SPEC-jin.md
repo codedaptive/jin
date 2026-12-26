@@ -1118,8 +1118,9 @@ line alone: never on a line that says the bound passed or Jin was told to stop w
 another ending, and never on exit 1 or 4. In `--json` it is part of `work_stopped` (rule 9.6). A call that ends in a
 stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
 or listing failed, with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a
-call nothing stopped ends on the first fault met. A root `proven` cannot list is the reason its node does not hold
-(rule 9.7), not a fault met.
+call nothing stopped ends on the first fault met. Faults met at the same moment count as met in the order Jin
+added them, so the same call names them, and ends on one, the same way every time. A root `proven` cannot list is
+the reason its node does not hold (rule 9.7), not a fault met.
 
 A test the call picked that neither ran, answered from a stored result, stayed pending, was left out, nor is gone
 (rule 6.8) is a fault in Jin: the call ends as the tool fault `internal` (exit 4), naming each such test. It never
