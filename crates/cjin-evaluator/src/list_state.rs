@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 fn members(dir: &Path) -> Result<BTreeSet<String>, String> {
-    if read_regular::look(dir) == PathKind::Special {
+    if matches!(read_regular::look(dir), PathKind::Special | PathKind::Regular { .. }) {
         return Err(UNREADABLE.to_owned());
     }
     let entries = std::fs::read_dir(dir).map_err(|e| error_state(&e))?;

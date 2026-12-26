@@ -15,10 +15,10 @@ fn denied_now_is_true_only_where_the_row_kind_cannot_be_observed() {
     std::fs::create_dir(&unlistable).unwrap();
     std::fs::set_permissions(&unlistable, PermissionsExt::from_mode(0o000)).unwrap();
     let rows = [
-        (WT, "locked", true), (STAT, "locked", false), (LIST, "locked", false),
+        (WT, "locked", true), (STAT, "locked", false), (LIST, "locked", true),
         (WT, "socket", true), (LIST, "socket", true), (STAT, "socket", true),
         (WT, "file", false), (WT, "missing", false), (WT, "folder", false),
-        (LIST, "folder", false), (LIST, "file", false), (STAT, "file", false), (STAT, "missing", false),
+        (LIST, "folder", false), (LIST, "file", true), (STAT, "file", false), (STAT, "missing", false),
         (LIST, "unlistable", true), (STAT, "unlistable", false), (WT, "unlistable", false),
     ]
     .map(|(kind, name, expected)| (kind, name, denied_now(kind, &folder.path().join(name)), expected));
