@@ -16,4 +16,5 @@ fn dropped_run_folder_reports_failed_removal() {
     let prefix = format!("could not remove {}: ", path.display());
     let reason = std::io::Error::from_raw_os_error(13).to_string();
     assert!(lines.iter().any(|line| line.starts_with(&prefix) && line.contains(&reason)), "{lines:?}");
+    assert!(parent.join(format!("{}.cjin-lock", path.file_name().unwrap().to_string_lossy())).is_file());
 }
