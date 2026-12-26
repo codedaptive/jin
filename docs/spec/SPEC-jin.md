@@ -986,6 +986,11 @@ packages, compilers and other repositories' source never do: their own tests ans
 The same holds while a run runs: a change to an undeclared file outside the repository is never a change to the
 run's inputs (rule 12.2), whether a test read it, the compiler is it, or it is a utility a test started. [answer]
 
+Inside or outside is judged on a path's plain form. On Windows the system may name a path in its verbatim form
+(`\\?\C:\...`, `\\?\UNC\server\share\...`). Jin judges and records it in its plain form (`C:\...`,
+`\\server\share\...`), so no read is lost, or taken as outside the repository, because of the form it was named
+in. A path with no plain form, such as a volume GUID path, is kept as named (rule 15.8). [answer]
+
 8.2 A declared `outside` file is compared by its bytes. A declaration wins over every exclusion, lock and toolchain
 files included: the repository asked for it. [r25]
 
@@ -3251,3 +3256,15 @@ store hands back each call record and each hold it could not read during this ca
 - **Every store alike.** A store that cannot hold such a record, as a stand-in kept in memory cannot, hands back none.
   The store's one contract suite proves both: the database's damaged rows come back, and a stand-in gives none.
   [answer]
+
+15.8 **The plain form of a path (plain-path) to every zone that compares paths.** One crate gives the forms rule 8.1
+judges paths in, and every zone that compares a path with the repository's takes them from it, never from a copy:
+
+- **The plain form.** A verbatim path (`\\?\` or `\??\`) followed by a drive (`X:\`) gives that drive path, and one
+  followed by `UNC\` gives `\\server\share\...`. Any other path, a volume GUID path included, is given back unchanged.
+  It reads nothing and gives the same answer on every system.
+- **The canonical form.** The path as the file system resolves it, given in its plain form. Where the file system
+  cannot resolve the whole path because a part is missing, the named variant resolves the longest part that exists
+  and keeps the missing parts as given.
+- **Every caller alike.** procio's tracer, the runners, the rows source and the program take the same functions, so
+  two zones never disagree on whether a path is inside the repository. [answer]
