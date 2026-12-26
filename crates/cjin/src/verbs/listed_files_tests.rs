@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::listed_files::listed_files;
 use cjin_cases::{TestCase, TestKind};
 use cjin_runner::RunFault;
