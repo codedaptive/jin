@@ -25,9 +25,10 @@ fn cleanup(dir: &Path) {
     fs::remove_dir_all(dir).unwrap();
 }
 
-fn is_root() -> bool {
+fn require_non_root() {
     // SAFETY: geteuid takes no arguments and has no memory safety requirements.
-    (unsafe { libc::geteuid() }) == 0
+    let uid = unsafe { libc::geteuid() };
+    assert_ne!(uid, 0, "the mode-000 rows need a non-root user: root reads a mode-000 file; run as non-root");
 }
 
 fn agree(kind: PathKind, read: &PathRead) -> bool {
@@ -43,13 +44,9 @@ fn agree(kind: PathKind, read: &PathRead) -> bool {
 
 #[test]
 fn read_regular_gives_unreadable_where_bytes_may_not_be_read() {
+    require_non_root();
     let dir = scratch("read_regular_unreadable");
-    let root = is_root();
-    if root {
-        eprintln!("skipping denied: root reads a mode-000 file");
-    }
     let rows: Vec<_> = ["denied", "loop"].into_iter()
-        .filter(|name| *name != "denied" || !root)
         .map(|name| (name, read_regular(&dir.join(name))))
         .collect();
     cleanup(&dir);
@@ -60,6 +57,7 @@ fn read_regular_gives_unreadable_where_bytes_may_not_be_read() {
 
 #[test]
 fn look_and_read_regular_agree() {
+    require_non_root();
     let dir = scratch("look_read_agreement");
     fs::write(dir.join("file"), b"interface bytes").unwrap();
     fs::set_permissions(dir.join("file"), fs::Permissions::from_mode(0o755)).unwrap();
@@ -67,10 +65,6 @@ fn look_and_read_regular_agree() {
     let fifo = CString::new(dir.join("fifo").as_os_str().as_bytes()).unwrap();
     // SAFETY: fifo is a NUL-terminated string that outlives the call.
     let made = unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) };
-    let root = is_root();
-    if root {
-        eprintln!("skipping denied: root reads a mode-000 file");
-    }
     let rows: Vec<_> = [
         ("file", PathKind::Regular { readable: true }),
         ("denied", PathKind::Regular { readable: false }),
@@ -79,7 +73,6 @@ fn look_and_read_regular_agree() {
         ("missing", PathKind::Absent),
         ("loop", PathKind::Unreadable),
     ].into_iter()
-        .filter(|(name, _)| *name != "denied" || !root)
         .map(|(name, expected)| (name, expected, look(&dir.join(name)), read_regular(&dir.join(name))))
         .collect();
     cleanup(&dir);
