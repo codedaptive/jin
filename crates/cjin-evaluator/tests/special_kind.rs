@@ -25,6 +25,11 @@ fn declared_outside_fifo_and_link_are_unreadable() {
         assert!(eval.declared_outside(path), "{case}");
         let state = eval.now(OUT, name).hash;
         assert!(state.starts_with(UNREADABLE), "{case}: {state}");
+        let rows = eval.rows_from_reads(&[path.clone()].into(), &Default::default(), &Default::default(), &Default::default()).rows;
+        assert_eq!(rows.len(), 1, "{case}");
+        assert_eq!(rows[0].kind, OUT, "{case}");
+        assert_eq!(rows[0].name, name, "{case}");
+        assert!(rows[0].hash.starts_with(UNREADABLE), "{case}: {rows:?}");
 
         let started = SystemTime::now() + Duration::from_secs(3600);
         let readable = Row::new(OUT, name, "readable");
