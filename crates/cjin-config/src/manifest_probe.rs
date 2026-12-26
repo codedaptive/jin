@@ -4,11 +4,7 @@ use std::path::Path;
 pub(crate) fn manifest_probe(top: &Path) -> (Vec<String>, String) {
     let mut tables = Vec::new();
     let mut unclaimed = String::new();
-    for (name, kind, manifests) in [
-        ("rs", "cargo", &["Cargo.toml"][..]),
-        ("py", "pytest", &["pyproject.toml", "setup.py", "setup.cfg", "pytest.ini", "tox.ini"][..]),
-        ("swift", "swift", &["Package.swift"][..]),
-    ] {
+    for (name, kind, manifests) in crate::runners::RUNNERS {
         let (present, notes) = manifest_notes(top, manifests);
         if !present {
             unclaimed.push_str(&notes);

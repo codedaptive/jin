@@ -5,8 +5,8 @@ pub fn template_for(top: &Path) -> String {
     let tables = crate::detected_runners(top);
     if tables.is_empty() {
         let (_, unclaimed) = manifest_probe(top);
-        let defaults = [("rs", "cargo"), ("py", "pytest"), ("swift", "swift")]
-            .map(|(name, kind)| format!("[[runner]]\nname = \"{name}\"\nkind = \"{kind}\"\nroots = [\".\"]"))
+        let defaults = crate::runners::RUNNERS
+            .map(|(name, kind, _)| format!("[[runner]]\nname = \"{name}\"\nkind = \"{kind}\"\nroots = [\".\"]"))
             .join("\n\n");
         return format!("{LEVELS_LINE}\n\n{unclaimed}# Keep the runners this repository uses; a root is a folder the runner lists tests in.\n{defaults}");
     }
