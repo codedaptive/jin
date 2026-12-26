@@ -57,6 +57,12 @@ mod init_measure;
 mod init_own;
 mod init_progress;
 mod init_questions;
+mod init_readers;
+#[cfg(test)]
+mod init_readers_tests;
+mod init_stored_readers;
+#[cfg(test)]
+mod init_stored_readers_tests;
 mod init_zoned;
 #[cfg(test)]
 mod init_added_tests;
@@ -86,6 +92,9 @@ mod level_filter;
 mod level_filter_tests;
 mod linked_away;
 mod listed;
+mod listed_files;
+#[cfg(test)]
+mod listed_files_tests;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
@@ -131,6 +140,9 @@ mod shown_id_tests;
 mod sole_holder;
 #[cfg(test)]
 mod sole_holder_tests;
+mod stored_held;
+#[cfg(test)]
+mod stored_held_tests;
 mod stored_output;
 #[cfg(test)]
 mod stored_output_tests;
