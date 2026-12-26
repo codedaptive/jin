@@ -2639,7 +2639,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
 A result `forget` cleared is kept by none of these, a receipt resting on it and a live branch or folder included
 (rule 9.27): `forget` says the next `prove` decides afresh, and a kept result would answer instead. Nor does it rank:
 it is never a test's newest result, and it never makes its code one of the 2 newest codes. The newest result is the
-newest one `forget` did not clear.
+newest one `forget` did not clear. The prune judges it by nothing but that it was cleared: its outcome and output
+decide nothing, for it or for any other record.
 
 A result `forget` cleared, or one a later save replaced (rules 4.23, 6.7 and 12.3), is gone from that write on, not
 from the prune that removes its rows: no read answers from it, its output included, and `show` with its id ends as for
