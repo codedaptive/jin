@@ -122,7 +122,13 @@ mod split_uses;
 #[cfg(test)]
 mod split_uses_tests;
 mod stored_place;
+mod test_answers;
+#[cfg(test)]
+mod test_answers_tests;
 mod tests_for;
+mod tests_for_missing;
+#[cfg(test)]
+mod tests_for_missing_tests;
 mod ting_fault;
 #[cfg(test)]
 mod ting_fault_tests;
