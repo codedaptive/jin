@@ -34,6 +34,7 @@ fn interpreter_starts_cover_every_tracked_file() {
                 ]) {
                     std::fs::write(top.join(file), contents).unwrap();
                 }
+                std::fs::create_dir_all(ctx.state).unwrap();
                 tracer_fake::settle(top, Some(ctx.state));
                 let case = TestCase::parse(ID, &ctx.config.runners[0]).unwrap();
                 let runner = Pytest::new(ctx);
