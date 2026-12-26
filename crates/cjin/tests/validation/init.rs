@@ -25,7 +25,7 @@ fn init_stops_with_exit_1_when_cargo_cannot_list_a_root() {
     write(top, "Cargo.toml", "[package]\nname = \"broken\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[dependencies\n");
     write(top, ".gitignore", ".ccting/\ntarget/\n");
     commit_all(top);
-    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = init(top, &ting);
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
