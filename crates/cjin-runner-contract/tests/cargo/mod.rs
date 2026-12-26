@@ -20,7 +20,10 @@ mod review_k12;
 mod review_k13;
 mod untracked;
 
+#[cfg(not(windows))]
 const DOC: &str = "r:sample/doc/lib::src/lib.rs - answer (line 1)";
+#[cfg(windows)]
+const DOC: &str = r"r:sample/doc/lib::src\lib.rs - answer (line 1)";
 const ID: &str = "r:sample/unit/sample::one";
 const LIB: &str = r#"/// ```
 /// assert_eq!(sample::answer(),42);

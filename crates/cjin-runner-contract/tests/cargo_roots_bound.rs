@@ -12,6 +12,6 @@ fn package_roots_hands_back_the_bounds_stop_unprefixed() {
     cjin_runner::bound_invocation(Instant::now());
     let error = cjin_runner_cargo::package_roots(top.path(), &["crates".to_string()]).unwrap_err();
     assert!(!error.starts_with("4:"), "{error}");
-    assert!(error.contains("cargo metadata"), "{error}");
+    assert!(error.contains(&format!("cargo{} metadata", std::env::consts::EXE_SUFFIX)), "{error}");
     assert!(error.contains("was stopped at the bound"), "{error}");
 }
