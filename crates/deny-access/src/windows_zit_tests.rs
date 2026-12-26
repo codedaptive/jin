@@ -136,10 +136,14 @@ fn folder() {
             assert_eq!(d.restore(), Ok(()));
         }
         (Err(e), true) => {
-            assert_eq!(e.took, Took::StillReads);
-            assert_eq!(e.restore, None);
+            assert_eq!(
+                e.took,
+                Took::StillReads,
+                "SeBackupPrivilege enabled: no folder deny takes on this token; this run proves only that Deny::folder puts the ACL back and reports StillReads"
+            );
+            assert_eq!(e.restore, None, "SeBackupPrivilege enabled: the put-back after StillReads succeeds");
         }
-        (Ok(_), true) => panic!("deny took on a token whose backup privilege lists folders"),
+        (Ok(_), true) => panic!("SeBackupPrivilege enabled, yet Deny::folder reported the deny took"),
         (Err(e), false) => panic!("deny did not take: {e:?}"),
     }
     assert_eq!(acl_text(&inner), before);
@@ -178,6 +182,11 @@ fn folder_during() {
     let (_scratch, inner) = inner_folder("folder-during");
     let saved = platform::deny(&inner, Kind::Folder).expect("deny set");
     let during = new_file(&inner, "during");
+    assert_eq!(
+        open_kind(&during),
+        Err(ErrorKind::PermissionDenied),
+        "precondition, not a contract promise: the deny is one inheritable entry on the folder, so a file made during it inherits it"
+    );
     platform::put_back(&inner, &saved).expect("restore");
     let untouched = new_file(&inner, "untouched");
     assert_eq!(entries(&during), entries(&untouched));
