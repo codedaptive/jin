@@ -23,6 +23,34 @@ use scratch_ting::ScratchTing;
 use write::write;
 use std::process::Command;
 
+#[test]
+fn a_pytest_run_the_bound_cuts_is_work_left_beside_a_saved_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n\n\
+        [[zone]]\nname = \"z\"\npaths = [\"z\"]\n");
+    write(top, "z/__init__.py", "");
+    write(top, ".gitignore", ".ccting/\n__pycache__/\n");
+    for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
+        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+    }
+    write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert True\n");
+    write(top, "z/test_b.py", "# codechi:test zut\nimport time\n\n\ndef test_b():\n    time.sleep(120)\n");
+    let indexed = ting.ting().arg("init").arg(top).output().unwrap();
+    assert!(indexed.status.success(), "{indexed:?}");
+    let (out, bounded) = prove(top, &ting, &["--within", "20s", "--jobs", "2"]);
+    assert_eq!(out.status.code(), Some(5), "{bounded}");
+    assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64(), bounded["remaining"].as_i64()), (Some(5), Some(1), Some(1)), "{bounded}");
+    assert!(bounded["fault"].is_null(), "{bounded}");
+    let tests: Vec<_> = bounded["tests"].as_array().unwrap().iter()
+        .map(|row| (row["test"].as_str().unwrap(), row["outcome"].as_str().unwrap())).collect();
+    assert_eq!(tests, [("py:z/test_a.py::test_a", "pass"), ("py:z/test_b.py::test_b", "unproven")], "{bounded}");
+    assert!(bounded["work_stopped"].as_str().unwrap().starts_with("the bound passed; tests left: py:z/test_b.py::test_b (1)."), "{bounded}");
+    assert!(!bounded.to_string().contains("roots not listed"), "{bounded}");
+    assert!(bounded["findings"].to_string().contains("; repeat: cjin prove "), "{bounded}");
+}
+
 #[cfg(unix)]
 #[test]
 fn the_bound_holds_through_a_ting_call_that_never_ends() {
@@ -46,16 +74,15 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     let took = started.elapsed();
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
+    assert_eq!(out.status.code(), Some(4), "{value}");
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", top.canonicalize().unwrap().display());
     let lines: Vec<&str> = value["findings"].as_array().into_iter().flatten().chain([&value["refusal"]])
         .filter_map(serde_json::Value::as_str).flat_map(|text| text.split('\n')).collect();
-    let waited = lines.iter().position(|line| *line == wait).unwrap_or_else(|| panic!("no line is {wait:?}: {value}"));
-    if let Some(bound) = lines.iter().position(|line| line.starts_with("the bound passed")) {
-        assert!(waited < bound, "the wait line comes after the bound line: {value}");
-    }
-    assert!(value.to_string().contains("0 test runs started"), "{value}");
+    assert_eq!(lines.iter().filter(|line| **line == wait).count(), 1, "{value}");
+    assert!(!lines.iter().any(|line| line.starts_with("the bound passed")), "git had not named the change: {value}");
+    assert!(value.to_string().contains("0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{value}");
 }
 
 #[cfg(unix)]
@@ -85,7 +112,8 @@ fn the_bound_holds_while_the_roots_are_found() {
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
-    assert!(value.to_string().contains("was stopped at the bound --within gave this invocation"), "{value}");
+    assert_eq!(value["ran"], 0, "{value}");
+    assert!(!value.to_string().contains("the bound passed") && !value.to_string().contains("roots not listed"), "{value}");
     assert!(value.to_string().contains("0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{value}");
 }
 
@@ -114,8 +142,19 @@ fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back
     assert!(indexed.status.success() && synced.status.success(), "{indexed:?} {synced:?}");
     assert_eq!(full["ran"].as_i64(), Some(2), "{full}");
     let findings = bounded["findings"].to_string();
+    assert_eq!(out.status.code(), Some(5), "{bounded}\nstderr: {stderr}");
     assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64(), bounded["remaining"].as_i64()), (Some(5), Some(0), Some(2)),
         "the bound stops the first after the root's listing was saved: {bounded}\nstderr: {stderr}");
     assert!(bounded["fault"].is_null() && findings.contains("; 1 test runs started in this invocation"),
         "the first file was not launched or the second was not held back: {bounded}\nstderr: {stderr}");
+    let mut left: Vec<&str> = bounded["work_stopped"].as_str().unwrap()
+        .strip_prefix("the bound passed; tests left: ").and_then(|rest| rest.split_once(" (2)."))
+        .unwrap_or_else(|| panic!("the bound line does not name two tests left: {bounded}")).0.split(", ").collect();
+    left.sort_unstable();
+    assert_eq!(left, ["py:z/test_a.py::test_slow", "py:z/test_b.py::test_slow"], "{bounded}");
+    assert!(!bounded.to_string().contains("roots not listed"), "{bounded}");
+    let (again_out, again) = prove(top, &ting, &["--within", "20s"]);
+    assert_eq!(again_out.status.code(), Some(4), "the first call kept no whole listing of z: {again}");
+    assert_eq!((again["exit"].as_i64(), again["ran"].as_i64()), (Some(4), Some(0)), "{again}");
+    assert_eq!(again["fault"]["reason"], "no-progress", "{again}");
 }

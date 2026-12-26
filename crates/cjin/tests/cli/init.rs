@@ -348,3 +348,42 @@ fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
     assert!(asked <= 14, "init asked Ting {asked} questions about {n} test files: not in batches");
     assert!(String::from_utf8_lossy(&out.stderr).contains(&format!("measuring {n} test files")), "{out:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn init_told_to_stop_while_it_waits_for_ting_exits_5_with_the_told_line() {
+    use std::time::{Duration, Instant};
+
+    let dir = tempfile::tempdir().unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    let config = "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n";
+    write(top, "jin.toml", config);
+    write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert True\n");
+    commit_all(top);
+    let asked = tools.path().join("asked");
+    let silent = crate::scratch_ting::write_program(&tools.path().join("ccting"), &format!(
+        "#!/bin/sh\n: > '{}'\nexec sleep 200\n", asked.to_str().unwrap().replace('\'', "'\\''")
+    ), "");
+    let mut child = init_command(top, &ting).env("CJIN_CCTING", &silent)
+        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+    let started = Instant::now();
+    while !asked.exists() {
+        if child.try_wait().unwrap().is_some() || started.elapsed() > Duration::from_secs(120) {
+            let _ = child.kill();
+            panic!("init did not ask Ting: {:?}", child.wait_with_output().unwrap());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(Command::new("kill").args(["-TERM", &child.id().to_string()]).status().unwrap().success());
+    let out = child.wait_with_output().unwrap();
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(5), "{text}");
+    let told: Vec<&str> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
+    assert_eq!(told.len(), 1, "{text}");
+    assert!(told[0].starts_with("Jin was told to stop; it ended 1 run and launched nothing more."), "{text}");
+    assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(told[0]), "{text}");
+    assert!(!text.contains("tool fault:") && !text.contains("Ting is not ready"), "{text}");
+    assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), config, "{text}");
+}
