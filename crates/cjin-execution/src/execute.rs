@@ -13,7 +13,7 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, tool_run, cases, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
+    let Command { program, tool_run, cases, ids, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
     rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
@@ -62,7 +62,8 @@ pub fn execute(
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
-    notes.extend(interpreters.iter().map(|image| format!("{} (inputs not known): results cover every tracked file for {}", image.display(), case.id)));
+    notes.extend(interpreters.iter().map(|image|
+        format!("{} (inputs not known): results cover every tracked file for {}", image.display(), ids.join(", "))));
     if !notes.is_empty() {
         built.extend(super::widest_cover::widest_cover(ctx));
     }

@@ -6,6 +6,7 @@ pub struct Command {
     pub program: OsString,
     pub tool_run: bool,
     pub cases: usize,
+    pub ids: Vec<String>,
     pub args: Vec<String>,
     pub cwd: PathBuf,
     pub env: Vec<(String, String)>,

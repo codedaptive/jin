@@ -54,7 +54,8 @@ impl Pytest<'_> {
             case,
             started,
             Command {
-                program: python.into(), tool_run: true, cases: cases.len(), args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
+                program: python.into(), tool_run: true, cases: cases.len(), ids: cases.iter().map(|c| c.id.clone()).collect(),
+                args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
                 graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
                 untracked: Vec::new(), rewrites: None,
             },
