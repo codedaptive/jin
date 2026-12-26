@@ -46,8 +46,7 @@ fn tests_for_asks_ting_nothing() {
 #[cfg(unix)]
 #[test]
 fn tests_for_names_unreadable_test_file_and_its_stored_test_once() {
-    #[path = "support/interpreter.rs"]
-    mod interpreter;
+    use crate::interpreter;
     use std::os::unix::fs::PermissionsExt;
 
     let repo = tempfile::tempdir().unwrap();
