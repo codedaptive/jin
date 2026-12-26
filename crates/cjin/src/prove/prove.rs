@@ -150,3 +150,7 @@ mod bound_cut_tests;
 #[cfg(test)]
 #[path = "prove_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "prove_head_tests.rs"]
+mod prove_head_tests;
