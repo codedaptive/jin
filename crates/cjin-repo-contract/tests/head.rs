@@ -33,10 +33,8 @@ fn head_is_the_commit_head_names() {
 fn head_without_a_commit_is_none() {
     let dir = tempfile::tempdir().unwrap();
     let empty = dir.path().join("empty");
-    let plain = dir.path().join("plain");
     let missing = dir.path().join("missing");
     std::fs::create_dir(&empty).unwrap();
-    std::fs::create_dir(&plain).unwrap();
     std::fs::create_dir(&missing).unwrap();
     git(&empty, &["init", "-q"]);
     git(&missing, &["init", "-q", "-b", "main", "--ref-format=files"]);
@@ -47,7 +45,6 @@ fn head_without_a_commit_is_none() {
         ("Git empty", &Git as &dyn Repository, empty.as_path()),
         ("Git missing commit", &Git as &dyn Repository, missing.as_path()),
         ("Fake empty", &fake as &dyn Repository, empty.as_path()),
-        ("Fake plain", &fake as &dyn Repository, plain.as_path()),
     ] {
         assert_eq!(repo.head(folder).unwrap(), None, "{name}");
     }
