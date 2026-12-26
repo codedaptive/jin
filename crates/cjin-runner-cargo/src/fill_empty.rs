@@ -10,7 +10,7 @@ impl Cargo<'_> {
     pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<String>, cjin_runner::RunFault> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let top = self.ctx.evaluator.top();
-        let held = cjin_runner::canonical(target).ok().is_some_and(|path| outputs.locks.get(&path).is_some());
+        let held = target.canonicalize().ok().is_some_and(|path| outputs.locks.get(&path).is_some());
         if !held || !matches!(has_build(target), Ok(false)) {
             return Ok(None);
         }
