@@ -12,6 +12,7 @@ use std::path::Path;
 use crate::clean_run::CleanRun;
 use crate::make_scratch_home::make_scratch_home;
 use crate::measured::Measured;
+use crate::read_kind::ReadKind;
 use crate::remove_entry::remove_entry;
 use crate::run_clean_watched::run_clean_watched;
 use crate::run_spec::RunSpec;
@@ -49,19 +50,19 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     };
     let mut processes = std::collections::BTreeMap::<u32, crate::traced_run::ProcessReads>::new();
     let mut read = read;
-    let mut kinds = std::collections::BTreeMap::new();
+    let mut kinds = std::collections::BTreeMap::<std::path::PathBuf, ReadKind>::new();
     for (pid, owner) in reports {
         for (child, image) in owner.children {
             processes.entry(child).or_default().parent = pid;
+            kinds.entry(image.clone()).and_modify(|k| *k = (*k).max(ReadKind::Open)).or_insert(ReadKind::Open);
             read.insert(image);
+        }
+        for (path, kind) in &owner.read {
+            kinds.entry(path.clone()).and_modify(|k| *k = (*k).max(*kind)).or_insert(*kind);
         }
         let process = processes.entry(pid).or_default();
         process.image = owner.image.unwrap_or_default();
-        process.paths = owner.read.into_iter().map(|path| (path, crate::ReadKind::Open)).collect();
-        for (path, access) in owner.writes {
-            process.paths.insert(path.clone(), access);
-            kinds.entry(path).and_modify(|k: &mut crate::ReadKind| *k = (*k).max(access)).or_insert(access);
-        }
+        process.paths = owner.read;
     }
     unseen.extend(watch_unseen);
     Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }

@@ -27,7 +27,7 @@ pub struct TracedRun {
     /// decides what it tracks).
     pub read: BTreeSet<PathBuf>,
     /// How each path in `read` was used, the strongest use kept (a file opened, a folder listed, or a path only
-    /// looked at); a path with no entry was opened. Only the macOS tracer tells the kinds apart today.
+    /// looked at); a path with no entry was opened.
     pub kinds: BTreeMap<PathBuf, crate::ReadKind>,
     /// Each program whose reads were not seen, and why; empty only when the whole run was seen.
     pub unseen: Vec<Unseen>,

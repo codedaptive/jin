@@ -30,7 +30,7 @@ unsafe extern "system" fn hook(name: *const u16, level: i32, information: *mut c
         |_| {
             // SAFETY: the caller's NUL-terminated name, which the call has just read.
             if let Some(path) = unsafe { wide_cstr(name) } {
-                record_path(path, "path");
+                record_path(path, "probe");
             }
         },
     )
