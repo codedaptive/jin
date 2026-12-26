@@ -6,7 +6,8 @@ impl Run<'_> {
         report.plan = true;
         let unlistable = self.unlistable()?;
         let known = self.known(&self.undeclared_planned(), self.ask.include_ignored)?;
-        self.plan(report, &unlistable, &known);
+        let failed = self.failed_roots()?;
+        self.plan(report, &unlistable, &failed, &known);
         for ((id, level), why) in unlistable {
             let line = format!("{id} {level}: {why}");
             if !report.findings.contains(&line) {
@@ -14,7 +15,7 @@ impl Run<'_> {
             }
         }
         if !self.decided.is_empty() {
-            report.size = Some(self.plan_size(report)?);
+            report.size = Some(self.plan_size(report, &failed)?);
         }
         Ok(())
     }

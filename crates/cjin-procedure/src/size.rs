@@ -40,16 +40,20 @@ impl Run<'_> {
         Ok(self.size_line(size, false, report.wide.as_deref()))
     }
 
-    pub(crate) fn plan_size(&self, report: &cjin_report::Report) -> Result<String, cjin_runner::RunFault> {
+    pub(crate) fn plan_size(&self, report: &cjin_report::Report, failed: &crate::failed_roots::FailedRoots) -> Result<String, cjin_runner::RunFault> {
         let world = self.world;
         let mut size = Size::default();
-        for (id, level) in &self.order {
-            let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+        let none = BTreeMap::new();
+        for node @ (id, level) in &self.order {
+            let Some(Decision::Picked(picked)) = self.decided.get(node) else { continue };
+            let failed = failed.get(node).unwrap_or(&none);
+            let stood_in = |pick: &str| crate::stood_in::stood_in(&world.config.runners, failed, pick);
+            size.unknown.extend(failed.keys().cloned());
             let mut tests: BTreeMap<String, Vec<String>> = BTreeMap::new();
             if let Some(all) = &picked.all {
                 match self.current_tests(id, level, picked)? {
                     Some(known) => {
-                        for test in known {
+                        for test in known.into_iter().filter(|test| !stood_in(test)) {
                             tests.entry(test).or_insert_with(|| vec![all.clone()]);
                         }
                     }
@@ -59,7 +63,7 @@ impl Run<'_> {
                 }
             }
             let mut doubtful = BTreeSet::new();
-            for (file, why) in picked.files.iter().chain(&picked.uncertain) {
+            for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !stood_in(file)) {
                 let Some(known) = listed_tests(world, &self.scope, id, file, picked, self.ask.include_ignored)? else {
                     size.unknown.insert(file.clone());
                     continue;
@@ -71,7 +75,7 @@ impl Run<'_> {
                     tests.entry(test).or_insert_with(|| why.clone());
                 }
             }
-            for (test, why) in &picked.ids {
+            for (test, why) in picked.ids.iter().filter(|(test, _)| !stood_in(test)) {
                 doubtful.remove(test);
                 tests.entry(test.clone()).or_insert_with(|| why.clone());
             }
@@ -120,7 +124,9 @@ impl Run<'_> {
         let current = |row: &cjin_rows::Row| world.rows.current(row);
         let mut known = BTreeSet::new();
         for runner in &world.config.runners {
-            for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path)) {
+            for root in runner.roots.iter().filter(|root| self.scope.overlaps(id, &root.path))
+                .filter(|root| crate::failed_root::failed_root(runner, &root.path).is_none())
+            {
                 let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).0.into_iter().collect();
                 for source in sources {
                     let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {

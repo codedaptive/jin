@@ -225,7 +225,9 @@ impl Run<'_> {
         let mut out = BTreeMap::new();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
-            let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter().map(|(runner, _, target)| format!("{runner}:{target}")).collect();
+            let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter()
+                .filter(|(runner, _, target)| self.world.config.runner(runner).is_none_or(|runner| crate::failed_root::failed_root(runner, target).is_none()))
+                .map(|(runner, _, target)| format!("{runner}:{target}")).collect();
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
@@ -238,13 +240,20 @@ impl Run<'_> {
         Ok(out)
     }
 
-    pub(crate) fn plan(&self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, known: &BTreeMap<String, Known>) {
+    pub(crate) fn plan(
+        &self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, failed: &crate::failed_roots::FailedRoots,
+        known: &BTreeMap<String, Known>,
+    ) {
+        let none = BTreeMap::new();
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
         let touched: BTreeSet<String> = self.scope.touched_undeclared().into_iter().filter(reached)
             .filter(|f| !known.contains_key(f) && !self.undeclared(f, known)).collect();
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
+            let failed = failed.get(&(id.clone(), level.clone())).unwrap_or(&none);
+            let stood_in = |pick: &str| crate::stood_in::stood_in(&self.world.config.runners, failed, pick);
+            report.planned.extend(failed.values().cloned());
             if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
                 report.planned.push(format!("{id} {level}: {why}"));
                 continue;
@@ -257,12 +266,13 @@ impl Run<'_> {
                 }
             }
             let declared = |file: &&String| self.scope.declared.contains_key(*file);
-            for (file, why) in picked.files.iter().filter(|(file, _)| declared(file)) {
+            for (file, why) in picked.files.iter().filter(|(file, _)| declared(file) && !stood_in(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} ({})", cjin_cases::shown_reasons(why).join(", ")));
             }
             let mut unknown = Vec::new();
             for (file, why) in picked.files.iter().chain(&picked.uncertain).filter(|(file, _)| !declared(file)) {
                 match known.get(file) {
+                    _ if stood_in(file) => {}
                     _ if self.undeclared(file, known) => {
                         report.planned.push(format!("{id} {level}: the tests in {file}, which declares no level ({})", cjin_cases::shown_reasons(why).join(", ")));
                         if named.insert(file) {
@@ -279,21 +289,21 @@ impl Run<'_> {
             if !unknown.is_empty() {
                 report.planned.push(not_yet_known(id, level, &unknown));
             }
-            for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file)) {
+            for (file, why) in picked.uncertain.iter().filter(|(file, _)| declared(file) && !stood_in(file)) {
                 report.planned.push(format!("{id} {level}: the tests in {file} no earlier run saw read the change ({})", cjin_cases::shown_reasons(why).join(", ")));
             }
-            for (test, why) in &picked.ids {
+            for (test, why) in picked.ids.iter().filter(|(test, _)| !stood_in(test)) {
                 report.planned.push(format!("{id} {level}: {test}, if it is a test of this level ({})", cjin_cases::shown_reasons(why).join(", ")));
             }
             if report.planned.len() == before {
                 let mine: Vec<&str> = touched.iter().filter(|file| match self.scope.zone_of(file) {
                     Some(zone) => zone == *id,
                     None => id == ROOT,
-                }).map(String::as_str).collect();
-                if mine.is_empty() {
-                    report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
-                } else {
+                }).filter(|file| !stood_in(file)).map(String::as_str).collect();
+                if !mine.is_empty() {
                     report.planned.push(not_yet_known(id, level, &mine));
+                } else if failed.is_empty() {
+                    report.planned.push(format!("{id} {level}: no test; the change reaches none at this level."));
                 }
             }
         }

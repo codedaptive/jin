@@ -339,6 +339,14 @@ mod listing_cut;
 mod listing_cut_tests;
 mod cut_listing;
 mod cut_ending;
+mod failed_root;
+mod failed_root_line;
+#[cfg(test)]
+mod failed_root_line_tests;
+mod failed_roots;
+mod stood_in;
+#[cfg(test)]
+mod stood_in_tests;
 mod listed_in;
 #[cfg(test)]
 mod listed_in_tests;
