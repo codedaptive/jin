@@ -136,7 +136,7 @@ from __main__ import destination
 
 def test_one():
     if 'REPLAY' not in os.environ:
-        child = subprocess.run(sys.orig_argv, env=dict(os.environ, REPLAY='1'), capture_output=True, text=True)
+        child = subprocess.run([sys.executable, *sys.orig_argv[1:]], env=dict(os.environ, REPLAY='1'), capture_output=True, text=True)
         assert child.returncode == 0, f"stdout:\n{child.stdout}\nstderr:\n{child.stderr}"
         assert not os.path.exists(destination)
 "#;
