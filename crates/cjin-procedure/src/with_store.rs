@@ -2,6 +2,7 @@ use crate::bound_call_line::bound_call_line;
 use crate::exit_one::exit_one;
 use crate::found_failure::found_failure;
 use crate::is_ting_wait_line::is_ting_wait_line;
+use crate::late_store::late_store;
 use crate::no_progress_met::no_progress_met;
 use crate::probe_store::probe_store;
 use crate::restart_report::restart_report;
@@ -36,25 +37,25 @@ pub(crate) fn with_store(
             probe_store(missing);
         }
         let Err(error) = store_ready(missing) else { return (proved, result) };
-        if stopped {
-            let leaves_ending = store_leaves_ending(missing, bound.now(), crate::stopped_at::stopped_at(), report);
-            prune_slow_store(world, missing, ask, report);
-            if leaves_ending {
-                report.exit = if failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
-                stop_kept(report, !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY));
-                return (proved, result);
-            }
-            return (proved, named_with_stop(report, result, &error));
+        if !stopped && !retried && missing.read_budget_passed() && open_window(missing, bound) {
+            retried = true;
+            result = restart_report(report, |report| attempt(report, &mut proved, &mut unlisted));
+            continue;
         }
-        if !missing.read_budget_passed() {
-            return (proved, store_ready_fault(missing, report));
+        let (now, end) = (bound.now(), crate::stopped_at::stopped_at());
+        let cut = (!stopped && store_only(&result)).then_some((proved.listings_saved > 0, unlisted.as_slice()));
+        let leaves_ending = if stopped && !retried {
+            store_leaves_ending(missing, now, end, report)
+        } else {
+            late_store(missing, now, end, cut, report)
+        };
+        prune_slow_store(world, missing, ask, report);
+        if !leaves_ending {
+            return (proved, if stopped { named_with_stop(report, result, &error) } else { store_ready_fault(missing, report) });
         }
-        if retried || !open_window(missing, bound) {
-            prune_slow_store(world, missing, ask, report);
-            return (proved, store_ready_fault(missing, report));
-        }
-        retried = true;
-        result = restart_report(report, |report| attempt(report, &mut proved, &mut unlisted));
+        report.exit = if failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
+        stop_kept(report, !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY));
+        return (proved, if cut.is_some() { Ok(()) } else { result });
     }
 }
 
@@ -112,14 +113,10 @@ fn launch_stop(report: &mut Report, result: &Result<(), String>, launched: usize
 fn named_with_stop(report: &mut Report, result: Result<(), String>, error: &str) -> Result<(), String> {
     report.add_fault(crate::store_not_ready::store_not_ready());
     let failed = failed(report, &result);
-    let store_only = result.as_ref().err().is_none_or(|ended| {
-        ToolFault::from_text(ended).is_some_and(|fault| fault.reason == STORE_NOT_READY)
-    });
+    let store_only = store_only(&result);
     if !store_only {
-        for cause in ToolFault::cause(error) {
-            if !report.findings.contains(&cause) {
-                report.findings.push(cause);
-            }
+        if let Some(cause) = ToolFault::cause(error) {
+            report.add_finding(cause);
         }
     }
     if let Some(stop) = found_failure(&result)
@@ -139,6 +136,10 @@ fn named_with_stop(report: &mut Report, result: Result<(), String>, error: &str)
         }
     }
     Err(error.to_owned())
+}
+
+fn store_only(result: &Result<(), String>) -> bool {
+    result.as_ref().err().is_none_or(|ended| ToolFault::from_text(ended).is_some_and(|fault| fault.reason == STORE_NOT_READY))
 }
 
 fn failed(report: &Report, result: &Result<(), String>) -> bool {
