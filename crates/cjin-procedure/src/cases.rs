@@ -78,7 +78,7 @@ impl Run<'_> {
                 &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
             )?
         };
-        crate::add_met_faults::add_met_faults(report, refused.met_faults.iter().cloned(), crate::work_stopped_at::work_stopped_at(true));
+        crate::add_met_faults::add_met_faults(report, refused.met_faults.iter().cloned(), cjin_discovery::work_stopped_at(true));
         if !refused.tracer_faulted.is_empty() {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
         }

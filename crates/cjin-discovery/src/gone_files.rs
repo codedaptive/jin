@@ -1,4 +1,4 @@
-use cjin_rows::{Row, ABSENT, WT};
+use cjin_rows::{Row, ABSENT, STAT, WT};
 use cjin_store::Store;
 
 pub(crate) fn gone_files(
@@ -6,7 +6,7 @@ pub(crate) fn gone_files(
 ) -> Vec<(String, String)> {
     let mut lines = Vec::new();
     for row in stored.iter().flat_map(|i| &i.rows).filter(|r| r.kind == WT && r.hash != ABSENT) {
-        if current(row) != ABSENT {
+        if current(&Row::new(STAT, &row.name, "")) != ABSENT {
             continue;
         }
         for (test, _) in db.tests_for_paths(&row.name, None).unwrap_or_default() {

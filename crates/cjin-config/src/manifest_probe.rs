@@ -1,4 +1,4 @@
-use read_regular::{PathKind, look};
+use read_regular::{PathKind, PathShape, look};
 use std::path::Path;
 
 pub(crate) fn manifest_probe(top: &Path) -> (Vec<String>, String) {
@@ -11,7 +11,7 @@ pub(crate) fn manifest_probe(top: &Path) -> (Vec<String>, String) {
             continue;
         }
         let root = if kind == "pytest" {
-            ["tests", "test"].into_iter().find(|d| look(&top.join(d)) == PathKind::Directory).unwrap_or(".")
+            ["tests", "test"].into_iter().find(|d| read_regular::shape(&top.join(d)) == PathShape::Directory).unwrap_or(".")
         } else {
             "."
         };
