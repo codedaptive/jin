@@ -407,25 +407,26 @@ fn interpreter_starts_cover_every_tracked_file() {
     let same = "/usr/bin/python (NotInjected)";
     let windows = "C:/Python/python.exe (NotInjected)";
     let other = "/opt/x/python (NotInjected)";
-    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>); 16] = [
-        ("same-named child of an untraced tool", false, None, &[same, same], Some("/usr/bin/python"), Some(same)),
-        ("same-named child elsewhere", false, None, &[same, other], Some("/opt/x/python"), Some(other)),
-        ("untraced tool with its .exe", false, None, &[windows], None, Some(windows)),
-        ("versioned python", true, Some("/usr/bin/python3.12"), &[], Some("/usr/bin/python3.12"), None),
-        ("framework python", true, Some(framework), &[], Some(framework), None),
-        ("node", true, Some("/usr/local/bin/node"), &[], Some("/usr/local/bin/node"), None),
-        ("protected shell", true, None, &["/bin/sh (Protected)"], Some("/bin/sh"), None),
-        ("traced copy of a protected shell", true, Some("/state/tools/.hardened/k/sh"), &[], Some("/state/tools/.hardened/k/sh"), None),
-        ("lost child reads", true, None, &[lost], Some("/usr/bin/python3"), Some(lost)),
-        ("tool root", true, None, &[], None, None),
-        ("protected tool", false, None, &["/usr/bin/python (Protected)"], None, None),
-        ("untraced tool", false, None, &[startup], None, Some(startup)),
-        ("child of an untraced tool", false, None, &[startup, node], Some("/usr/local/bin/node"), Some(node)),
-        ("copy", true, Some("/bin/cp"), &[], None, None),
-        ("target build", true, Some("/repo/target/debug/bash"), &[], None, None),
-        ("state build", true, Some("/state/cargo-work/x/ruby"), &[], None, None),
+    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 17] = [
+        ("same-named child before the tool's own entry", false, None, &[same, "python (TracerCannotStart)"], Some("/usr/bin/python"), Some("python (TracerCannotStart)"), &[same]),
+        ("same-named child of an untraced tool", false, None, &[same, same], Some("/usr/bin/python"), Some(same), &[]),
+        ("same-named child elsewhere", false, None, &[same, other], Some("/opt/x/python"), Some(same), &[other]),
+        ("untraced tool with its .exe", false, None, &[windows], None, Some(windows), &[]),
+        ("versioned python", true, Some("/usr/bin/python3.12"), &[], Some("/usr/bin/python3.12"), None, &[]),
+        ("framework python", true, Some(framework), &[], Some(framework), None, &[]),
+        ("node", true, Some("/usr/local/bin/node"), &[], Some("/usr/local/bin/node"), None, &[]),
+        ("protected shell", true, None, &["/bin/sh (Protected)"], Some("/bin/sh"), None, &[]),
+        ("traced copy of a protected shell", true, Some("/state/tools/.hardened/k/sh"), &[], Some("/state/tools/.hardened/k/sh"), None, &[]),
+        ("lost child reads", true, None, &[lost], Some("/usr/bin/python3"), None, &[lost]),
+        ("tool root", true, None, &[], None, None, &[]),
+        ("protected tool", false, None, &["/usr/bin/python (Protected)"], None, None, &[]),
+        ("untraced tool", false, None, &[startup], None, Some(startup), &[]),
+        ("child of an untraced tool", false, None, &[startup, node], Some("/usr/local/bin/node"), Some(startup), &[node]),
+        ("copy", true, Some("/bin/cp"), &[], None, None, &[]),
+        ("target build", true, Some("/repo/target/debug/bash"), &[], None, None, &[]),
+        ("state build", true, Some("/state/cargo-work/x/ruby"), &[], None, None, &[]),
     ];
-    for (label, rooted, child, unseen, image, fault) in rows {
+    for (label, rooted, child, unseen, image, fault, quiet) in rows {
         let row = std::panic::catch_unwind(|| {
             let mut trace = Traced::default();
             if rooted {
@@ -440,6 +441,9 @@ fn interpreter_starts_cover_every_tracked_file() {
             }
             trace.unseen.extend(unseen.iter().map(|entry| entry.to_string()));
             let (result, notes, faults) = classify_run(1, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+            for entry in quiet {
+                assert!(faults.iter().all(|msg| !msg.contains(entry)), "{label}: {faults:?}");
+            }
             match fault {
                 Some(entry) => assert!(matches!(faults.as_slice(), [msg] if msg.contains(entry)), "{label}: {faults:?}"),
                 None => assert!(faults.is_empty(), "{label}: {faults:?}"),
