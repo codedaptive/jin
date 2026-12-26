@@ -23,9 +23,7 @@ pub struct Files {
 }
 
 pub trait Repository {
-    fn head(&self, _top: &std::path::Path) -> Result<Option<String>, String> {
-        Ok(None)
-    }
+    fn head(&self, top: &std::path::Path) -> Result<Option<String>, String>;
     fn commit_of(&self, top: &std::path::Path, rev: &str) -> CommitAnswer;
     fn is_ancestor(&self, _top: &std::path::Path, _commit: &str) -> Result<bool, String> {
         Ok(false)
