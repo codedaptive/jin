@@ -34,7 +34,7 @@ fn run(
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let mut command = Command {
-        program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()],
+        program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
         args: vec![], cwd: top.into(), env: vec![], rows: vec![], graph: None, quiet: None,
         grace: std::time::Duration::ZERO, untracked: Vec::new(), rewrites: None,
     };
