@@ -33,7 +33,7 @@ unsafe extern "system" fn hook(folder: Handle, event: Handle, apc: *mut c_void, 
         |_| unsafe { original(folder, event, apc, apc_context, io, information, length, class, flags, mask) },
         |_| {
             if let Some(path) = handle_path(folder) {
-                record_path(path, "path");
+                record_path(path, "list");
             }
         },
     )
