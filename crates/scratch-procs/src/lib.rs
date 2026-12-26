@@ -25,9 +25,9 @@ pub use running_under::running_under;
 pub use state_temp::StateTemp;
 pub use stop_daemon::stop_daemon;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod isolated_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod owned_pids_tests;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod plain_tests;
