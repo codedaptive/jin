@@ -26,7 +26,7 @@ pub(crate) fn deny(path: &Path, kind: Kind) -> Result<Saved, String> {
         return Err(e);
     }
     let saved = Saved { acl };
-    if let Err(e) = run(Command::new("icacls").arg(path).arg("/deny").arg(entry).args(tree)) {
+    if let Err(e) = run(Command::new("icacls").arg(path).arg("/deny").arg(entry)) {
         return Err(match put_back(path, &saved) {
             Ok(()) => e,
             Err(restore) => format!("{e}; restore after the failed deny also failed: {restore}"),
