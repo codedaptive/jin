@@ -8,6 +8,7 @@ use crate::restart_report::restart_report;
 use crate::result_stop::result_stop;
 use crate::stop_kept::stop_kept;
 use crate::stop_of::stop_of;
+use crate::store_leaves_ending::store_leaves_ending;
 use crate::store_ready::store_ready;
 use crate::store_ready_fault::store_ready_fault;
 use crate::unkept_ending::unkept_ending;
@@ -36,7 +37,12 @@ pub(crate) fn with_store(
         }
         let Err(error) = store_ready(missing) else { return (proved, result) };
         if stopped {
+            let leaves_ending = store_leaves_ending(missing, bound.now(), crate::stopped_at::stopped_at(), report);
             prune_slow_store(world, missing, ask, report);
+            if leaves_ending {
+                report.exit = if failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
+                return (proved, result);
+            }
             return (proved, named_with_stop(report, result, &error));
         }
         if !missing.read_budget_passed() {

@@ -1,5 +1,6 @@
 use super::latch_kind::LatchKind;
 use cjin_store::{Store, Unusable};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -8,6 +9,7 @@ pub struct MissingStore<'a> {
     pub(super) clock: Option<&'a (dyn Fn() -> Duration + Sync)>,
     pub(super) unusable: Mutex<Option<(String, LatchKind, Option<Duration>)>>,
     pub(super) saved: Mutex<Vec<String>>,
+    pub(super) save_failed: AtomicBool,
     first_call: OnceLock<Duration>,
 }
 
@@ -15,7 +17,7 @@ impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
         Self {
             inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
-            first_call: OnceLock::new(),
+            save_failed: AtomicBool::new(false), first_call: OnceLock::new(),
         }
     }
 
@@ -50,6 +52,7 @@ impl<'a> MissingStore<'a> {
         match self.call(write) {
             Err(error) if cjin_store::ReadOnlyRefusal::of(&error).is_some() => Err(error),
             Err(error) if !error.starts_with(cjin_store::REFUSED_RECEIPT) => {
+                self.save_failed.store(true, Relaxed);
                 match Unusable::of(&error) {
                     Some(problem) => self.mark_unusable(problem, false),
                     None => self.mark_unusable(plain_failure(&error), true),
