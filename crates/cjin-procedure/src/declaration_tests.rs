@@ -3,7 +3,7 @@ use super::{declaration, PLACE};
 use std::os::unix::net::UnixListener;
 
 #[test]
-fn declaration_names_the_misplaced_line_of_a_regular_file_and_reads_nothing_from_a_socket() {
+fn declaration_names_the_misplaced_line_of_a_regular_file_and_gives_a_socket_no_text() {
     let top = std::env::temp_dir().join(format!("declaration-{}", std::process::id()));
     std::fs::create_dir(&top).unwrap();
     let socket = UnixListener::bind(top.join("a.rs"));

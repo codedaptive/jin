@@ -1,9 +1,12 @@
 use cjin_rows::{header_declaration, without_declaration};
 use crate::split::split;
-use crate::World;
 use std::collections::BTreeMap;
 
-pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)]) -> Result<BTreeMap<String, bool>, String> {
+pub(crate) fn declaration_edits(
+    repo: &dyn cjin_repo::Repository,
+    top: &std::path::Path,
+    edits: &[(String, String, String)],
+) -> Result<BTreeMap<String, bool>, String> {
     let edits: Vec<(&String, &str, &str)> = edits.iter().filter_map(|(file, before, now)| {
         let (old_id, old_mark) = split(before);
         let (new_id, new_mark) = split(now);
@@ -16,14 +19,14 @@ pub(crate) fn declaration_edits(world: &World, edits: &[(String, String, String)
     let mut ids: Vec<String> = Vec::new();
     for (file, old_id, new_id) in &edits {
         ids.push(old_id.to_string());
-        match read_regular::read_regular(&world.top.join(file.as_str())) {
+        match read_regular::read_regular(&top.join(file.as_str())) {
             read_regular::PathRead::Bytes(bytes) => {
                 on_disk.insert(file, bytes);
             }
             _ => ids.push(new_id.to_string()),
         }
     }
-    let blobs = world.repo.blobs(world.top, &ids).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
+    let blobs = repo.blobs(top, &ids).map_err(|e| crate::git_read_error::git_read_error("4", e))?;
     Ok(edits.into_iter().filter_map(|(file, old_id, new_id)| {
         let new = on_disk.get(file).or_else(|| blobs.get(new_id))?;
         let old = blobs.get(old_id)?;
@@ -47,3 +50,7 @@ fn only_declaration(old: &[u8], new: &[u8], relevel: bool) -> bool {
         (relevel || same) && without_declaration(old, was) == stripped
     })
 }
+
+#[cfg(all(test, unix))]
+#[path = "declaration_edits_tests.rs"]
+mod declaration_edits_tests;
