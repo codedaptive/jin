@@ -1711,7 +1711,9 @@ or a store that cannot take a result (rule 7.8) ends every launch. [r61, r72, r8
 
 10.5 A call under `--within` either makes progress or says truthfully why not. A call makes progress when it saves a
 finished test or the whole listing of a root. Reading a kept listing is no progress, since an earlier call did that
-work. What a call saves, it saves before it ends. When the bound ends a call that saved neither, `prove` says so,
+work. What a call saves, it saves before it ends. The bound ends a call only when its cut left work: tests left or
+roots not listed, as the bound line below names them; a cut that left none ends nothing, and the call ends as its
+finished work decides. When the bound ends a call that saved neither, `prove` says so,
 names how many runs started, and ends as the tool fault `no-progress` instead of asking to be repeated. Its slower
 path is a longer `--within`, or none. It never says nothing was launched when something was. [r49, r88, Bob]
 
@@ -3339,6 +3341,9 @@ from a copy:
   reading its bytes and without waiting, even when the path turns into a special kind while it looks, and, for a
   regular file, whether Jin may read its bytes. A caller that asks only whether a path is there takes the kind; a
   caller that asks whether a read would be denied takes the second answer.
+- **The kind alone.** For a caller that needs only what a path is, a second look gives the kind (a regular file, a
+  folder, a special kind, absent or unreadable) without ever opening the path, and says nothing of whether its bytes
+  may be read. A caller that needs readability takes the look above.
 - **The read.** It gives a regular file's bytes, and otherwise what the path is, the same way. A caller that needs the
   bytes asks for the read, never the look and then a read of its own.
 - **One mapping.** Absent only where rule 4.25 says absent; every other error is unreadable. [answer]
