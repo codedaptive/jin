@@ -9,11 +9,11 @@ fn listed_files_collects_kept_cases() {
     let mut failed = Vec::new();
     for (label, cases, known, files, unplaced, held, error) in [
         ("two in one file", vec![("a", "test", "tests/a.rs", false), ("b", "test", "tests/a.rs", false)], vec![], vec!["tests/a.rs"], vec![], vec![("tests/a.rs", vec!["a", "b"])], None),
-        ("doc skipped", vec![("a", "doc", "tests/a.rs", false)], vec![], vec![], vec![], vec![], None),
-        ("unknown unit skipped", vec![("a", "unit", "src/lib.rs", false)], vec![], vec![], vec![], vec![], None),
+        ("doc held only", vec![("a", "doc", "tests/a.rs", false)], vec![], vec![], vec![], vec![("tests/a.rs", vec!["a"])], None),
+        ("unknown unit held only", vec![("a", "unit", "src/lib.rs", false)], vec![], vec![], vec![], vec![("src/lib.rs", vec!["a"])], None),
         ("known unit kept", vec![("a", "unit", "src/lib.rs", false)], vec!["src/lib.rs"], vec!["src/lib.rs"], vec![], vec![("src/lib.rs", vec!["a"])], None),
         ("module unit kept", vec![("a", "unit", "src/lib.rs", true)], vec![], vec!["src/lib.rs"], vec![], vec![("src/lib.rs", vec!["a"])], None),
-        ("unknown bin skipped", vec![("a", "bin", "src/main.rs", false)], vec![], vec![], vec![], vec![], None),
+        ("unknown bin held only", vec![("a", "bin", "src/main.rs", false)], vec![], vec![], vec![], vec![("src/main.rs", vec!["a"])], None),
         ("folder retained", vec![("a", "test", "tests/", false)], vec![], vec!["tests/"], vec![("tests/", vec![("a", Some("tests/a.rs"))])], vec![("tests/", vec!["a"])], None),
         ("unconfigured skipped", vec![("a", "test", "unconfigured", false)], vec![], vec![], vec![], vec![], None),
         ("file error", vec![("a", "test", "error", false)], vec![], vec![], vec![], vec![], Some("file error")),
