@@ -404,7 +404,13 @@ fn interpreter_starts_cover_every_tracked_file() {
     let lost = "/usr/bin/python3 (ReadLost)";
     let startup = "/usr/bin/python (TracerCannotStart)";
     let node = "/usr/local/bin/node (NotInjected)";
-    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>); 13] = [
+    let same = "/usr/bin/python (NotInjected)";
+    let windows = "C:/Python/python.exe (NotInjected)";
+    let other = "/opt/x/python (NotInjected)";
+    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>); 16] = [
+        ("same-named child of an untraced tool", false, None, &[same, same], Some("/usr/bin/python"), Some(same)),
+        ("same-named child elsewhere", false, None, &[same, other], Some("/opt/x/python"), Some(other)),
+        ("untraced tool with its .exe", false, None, &[windows], None, Some(windows)),
         ("versioned python", true, Some("/usr/bin/python3.12"), &[], Some("/usr/bin/python3.12"), None),
         ("framework python", true, Some(framework), &[], Some(framework), None),
         ("node", true, Some("/usr/local/bin/node"), &[], Some("/usr/local/bin/node"), None),
