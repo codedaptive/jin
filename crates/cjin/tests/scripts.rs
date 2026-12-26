@@ -1,6 +1,6 @@
 // codechi:test rit
-//! Keep the workspace's shell check discoverable by the Cargo runner.
 
+#[cfg(unix)]
 #[test]
 fn test_one_handles_module_and_target_paths() {
     let status = std::process::Command::new("sh")

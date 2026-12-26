@@ -1,7 +1,16 @@
-use crate::{scratch_ting::ScratchTing, throwaway_repo::throwaway_repo};
-#[cfg(unix)]
-use std::os::unix::fs::PermissionsExt;
+use crate::{
+    interpreter::interpreter,
+    scratch_ting::{batch_safe, write_program, ScratchTing},
+    throwaway_repo::throwaway_repo,
+};
 use std::{fs, process::Output};
+
+const DROP_INVOCATIONS: &str = "import sqlite3, sys
+con = sqlite3.connect(sys.argv[1])
+con.execute('DROP TABLE invocations')
+con.commit()
+con.close()
+";
 
 pub struct BuildFailure {
     pub repo: tempfile::TempDir,
@@ -29,18 +38,29 @@ impl BuildFailure {
     }
 
     pub fn run(&self, damage: bool, args: &[&str]) -> Output {
-        let script = self.state.path().join("cargo");
         let store = cjin_store_db::store_path(self.state.path(), &self.id);
-        let drop_table = if damage {
-            format!("python3 -c 'import sqlite3, sys; con = sqlite3.connect(sys.argv[1]); con.execute(\"DROP TABLE invocations\"); con.commit(); con.close()' '{}' || exit 90\n", store.display())
+        let drop_table = self.state.path().join("drop_invocations.py");
+        fs::write(&drop_table, DROP_INVOCATIONS).unwrap();
+        let step = [interpreter(), drop_table.to_str().unwrap().into(), store.to_str().unwrap().into()];
+        let (unix_step, windows_step) = if damage {
+            (
+                format!("{} || exit 90\n", step.each_ref().map(|part| sh_quoted(part)).join(" ")),
+                format!("{} || exit /b 90\r\n", step.each_ref().map(|part| format!("\"{}\"", batch_safe(part))).join(" ")),
+            )
         } else {
-            String::new()
+            Default::default()
         };
-        fs::write(&script, format!("#!/bin/sh\nif [ \"$1\" = build ]; then\n{drop_table}echo 'fixture build failed' >&2\nexit 1\nfi\nexec '{}' \"$@\"\n", env!("CARGO"))).unwrap();
-        #[cfg(unix)]
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        let script = write_program(
+            &self.state.path().join("cargo"),
+            &format!("#!/bin/sh\nif [ \"$1\" = build ]; then\n{unix_step}echo 'fixture build failed' >&2\nexit 1\nfi\nexec {} \"$@\"\n", sh_quoted(env!("CARGO"))),
+            &format!("@echo off\r\nif \"%~1\"==\"build\" goto build\r\n\"{}\" %*\r\nexit /b %ERRORLEVEL%\r\n:build\r\n{windows_step}echo fixture build failed 1>&2\r\nexit /b 1\r\n", batch_safe(env!("CARGO"))),
+        );
         self.ting.cjin().current_dir(self.repo.path()).env("CJIN_STATE_DIR", self.state.path())
             .env("CJIN_CCTING", self.state.path().join("not-installed"))
             .env("CARGO", script).args(["prove", "--level", "zut", "--zone", "pkg"]).args(args).output().unwrap()
     }
+}
+
+fn sh_quoted(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
 }

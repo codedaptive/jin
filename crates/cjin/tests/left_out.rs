@@ -49,7 +49,6 @@ fn sparse_repo(top: &Path) {
     git(top, &["add", "-A"]);
 }
 
-#[cfg(unix)]
 fn shared_workspace(top: &Path, skipped: bool) {
     workspace(top);
     fs::create_dir(top.join("shared")).unwrap();
@@ -64,7 +63,6 @@ fn shared_workspace(top: &Path, skipped: bool) {
     }
 }
 
-#[cfg(unix)]
 fn nothing_indexed(top: &Path, folder: &str, args: &[&str]) -> std::process::Output {
     let ting = ScratchTing::new();
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
@@ -94,7 +92,6 @@ exec "${{0%/*}}/ccting" "$@"
     out
 }
 
-#[cfg(unix)]
 #[test]
 fn nothing_indexed_under_shared_stops_only_checked_out_placement() {
     let mut failures = Vec::new();

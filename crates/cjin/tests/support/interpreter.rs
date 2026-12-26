@@ -6,5 +6,5 @@ pub fn interpreter() -> String {
         .and_then(|pytest| fs::read_to_string(pytest).ok())
         .and_then(|script| script.lines().next().and_then(|line| line.strip_prefix("#!")).map(|line| line.trim().to_string()))
         .filter(|program| Path::new(program).is_file())
-        .unwrap_or_else(|| "python3".to_string())
+        .unwrap_or_else(|| if cfg!(windows) { "python" } else { "python3" }.to_string())
 }

@@ -500,7 +500,7 @@ fn forget_clears_a_stored_doc_test_error_prove_still_answers() {
 fn forget_clears_the_older_error_under_an_unreadable_newest_record() {
     for (damage, reason) in [
         (Some("UPDATE observations SET outcome='unknown' WHERE id=?1"), "unknown outcome"),
-        (Some("DELETE FROM outputs WHERE id=?1"), "output_for: the observation has no output row"),
+        (Some("DELETE FROM outputs WHERE id=?1"), "its output cannot be read"),
         (None, "unreadable inputs"),
     ] {
         check_older_error(damage, reason);
@@ -684,7 +684,7 @@ fn forget_says_once_which_results_it_cannot_read() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("has no result on this tree; nothing to forget."), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = format!("cjin: {test}: a stored record cannot be read (output_for: the observation has no output row); nothing forgotten for it, and the next prove runs it.");
+    let said = format!("cjin: {test}: a stored record cannot be read (its output cannot be read); nothing forgotten for it, and the next prove runs it.");
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said.as_str()], "{stderr}");
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
@@ -710,7 +710,7 @@ fn forget_clears_the_read_error_and_names_the_older_unreadable_record() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "forgot 1 observation of p:older-unreadable.\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = "cjin: p:older-unreadable: a stored record cannot be read (output_for: the observation has no output row); \
+    let said = "cjin: p:older-unreadable: a stored record cannot be read (its output cannot be read); \
                 nothing forgotten for it, and the next prove runs it.";
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     let left = fixture.store(&id).observations_of(&[test.into()]).unwrap();
@@ -742,8 +742,8 @@ fn forget_names_each_unreadable_output_reason_on_one_key_once_newest_first() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "p:outputs has no result on this tree; nothing to forget.\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = "cjin: p:outputs: a stored record cannot be read (output_for: the stored output is not text; \
-                output_for: the observation has no output row); nothing forgotten for it, and the next prove runs it.";
+    let said = "cjin: p:outputs: a stored record cannot be read (its output cannot be decoded; \
+                its output cannot be read); nothing forgotten for it, and the next prove runs it.";
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     let db = fixture.store(&id);
     let left = db.observations_of(&[test.into()]).unwrap();
@@ -809,7 +809,7 @@ fn forget_names_a_missing_reason_once_and_clears_a_readable_error() {
 fn forget_names_damaged_and_older_records_in_time_order() {
     for (lost, expected) in [
         (true, "unknown outcome; unreadable inputs"),
-        (false, "unknown outcome; output_for: the observation has no output row"),
+        (false, "unknown outcome; its output cannot be read"),
     ] {
         let (fixture, repo, id) = forget_repo();
         let test = "p:history";
@@ -909,7 +909,7 @@ fn forget_names_an_unreadable_result_stored_on_other_code() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("has no result on this tree; nothing to forget."), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = format!("cjin: {test}: a stored record cannot be read (output_for: the observation has no output row); nothing forgotten for it, and the next prove runs it.");
+    let said = format!("cjin: {test}: a stored record cannot be read (its output cannot be read); nothing forgotten for it, and the next prove runs it.");
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said.as_str()], "{stderr}");
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
