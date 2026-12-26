@@ -11,7 +11,10 @@ fn make_gives_each_run_a_distinct_locked_folder() {
         assert_eq!(path.parent(), Some(parent.as_path()));
         assert!(path.file_name().unwrap().to_str().unwrap().starts_with("run-"));
         assert!(path.is_dir());
-        assert!(path.join(".cjin-lock").is_file());
+        let lock = parent.join(format!("{}.cjin-lock", path.file_name().unwrap().to_string_lossy()));
+        assert!(lock.is_file());
+        assert!(matches!(std::fs::File::open(lock).unwrap().try_lock(), Err(std::fs::TryLockError::WouldBlock)));
+        assert!(!path.join(".cjin-lock").exists());
     }
 }
 

@@ -5,30 +5,23 @@ use std::process::{Command, Stdio};
 
 #[test]
 fn sweep_unplaced_removes_only_free_placing_folders() {
-    for (name, kept) in [
-        (".tmp-a", false),
-        (".tmp-c", true),
-        (".tmp-d", true),
-        ("keep", true),
-        (".tmp-f", true),
+    for (name, folder, lock, held, folder_stays, lock_stays) in [
+        (".tmp-free", true, true, false, false, false),
+        (".tmp-held", true, true, true, true, true),
+        (".tmp-orphan", false, true, false, false, false),
+        (".tmp-unmarked", true, false, false, true, false),
+        ("keep", true, true, false, true, true),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);
-        let mut held = None;
-        if name == ".tmp-f" {
-            File::create(&path).unwrap();
-        } else {
-            fs::create_dir(&path).unwrap();
-            if name != ".tmp-d" {
-                let lock = File::create(path.join(".cjin-lock")).unwrap();
-                if name == ".tmp-c" {
-                    held = Some(HeldLock::try_hold(lock).unwrap());
-                }
-            }
-        }
+        let lock_path = dir.path().join(format!("{name}.cjin-lock"));
+        if folder { fs::create_dir(&path).unwrap(); }
+        let file = lock.then(|| File::create(&lock_path).unwrap());
+        let guard = if held { Some(HeldLock::try_hold(file.unwrap()).unwrap()) } else { drop(file); None };
         sweep_unplaced(dir.path());
-        assert_eq!(path.try_exists().unwrap(), kept, "{name}");
-        drop(held);
+        assert_eq!(path.exists(), folder_stays, "{name}");
+        assert_eq!(lock_path.exists(), lock_stays, "{name}");
+        drop(guard);
     }
 }
 
