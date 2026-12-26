@@ -23,8 +23,9 @@ fn append(slot: &mut Option<String>, reason: String) {
 }
 
 impl Artifacts {
+    /// Snapshot only the local files that this build reported.
     pub(super) fn add(&mut self, path: &Path, producer: Producer) {
-        if let Ok(file) = cjin_runner::canonical(path) {
+        if let Ok(file) = path.canonicalize() {
             if let Some(before) = stamp(&file) {
                 self.files.insert(file, (before, producer));
             }

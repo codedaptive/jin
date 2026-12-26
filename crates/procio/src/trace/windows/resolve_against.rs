@@ -19,8 +19,14 @@ pub(crate) fn resolve_against(cwd: Option<&str>, named: &str) -> PathBuf {
     PathBuf::from(normalized(&absolute(cwd.as_deref(), &named)))
 }
 
+/// Step 1: `\` separators, no `\??\` or `\\?\` prefix, `\\` for `UNC\`.
 fn plain(path: &str) -> String {
-    crate::unverbatim(&path.replace('/', "\\"))
+    let path = path.replace('/', "\\");
+    let bare = path.strip_prefix(r"\??\").or_else(|| path.strip_prefix(r"\\?\")).unwrap_or(&path);
+    match bare.strip_prefix(r"UNC\") {
+        Some(rest) => format!(r"\\{rest}"),
+        None => bare.to_string(),
+    }
 }
 
 /// Steps 2 to 5.
