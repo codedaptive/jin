@@ -81,6 +81,9 @@ mod complete_ending_tests;
 mod ending_faults;
 #[cfg(test)]
 mod ending_faults_tests;
+mod ending_held;
+#[cfg(test)]
+mod ending_held_tests;
 mod ending_line;
 #[cfg(test)]
 mod ending_line_tests;
@@ -148,7 +151,7 @@ pub struct Report {
     pub late_faults: Vec<LateFault>,
     pub told: bool,
     pub stop_line: Option<String>,
-    pub stop_kind: Option<StopKind>,
+    pub stop_kind: std::collections::BTreeSet<StopKind>,
     pub stop_kept: Option<bool>,
     pub slower_paths: Vec<SlowerPath>,
     pub wide: Option<String>,
