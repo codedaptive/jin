@@ -40,7 +40,7 @@ fn refuse_listing_rows() {
             db.save_inventory_needing("py:a", "k", &rows, &["py:t".into()], &[], None).unwrap();
             db.save_run(&SavedRun {
                 test: "py:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
-                output: "", caller: "test", group: None,
+                output: "", caller: "test", group: None, reason: None,
             }).unwrap();
         }
         let runner = Fake { listing_error: None, ..Default::default() };

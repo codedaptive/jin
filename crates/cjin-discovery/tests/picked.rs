@@ -13,7 +13,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
     let rows = [Row::new(WT, "p/a.py", "old")];
     db.save_inventory_needing("r:p", "k", &rows, &["r:t".into()], &[], None).unwrap();
     db.save_run(&SavedRun {
-        test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+        test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass", reason: None,
         output: "", caller: "test", group: None,
     }).unwrap();
     let runner = Fake {
@@ -27,7 +27,7 @@ fn pending_listing_of_a_gone_file_stops_only_when_picked() {
             db.save_inventory_needing("r:p", "k", &[rows[0].clone(), other_rows[0].clone()], &["r:t".into(), "r:u".into()], &[], None).unwrap();
             db.save_run(&SavedRun {
                 test: "r:u", key: "k", rows: &other_rows, duration_ms: 1, platform: "p", outcome: "pass",
-                output: "", caller: "test", group: None,
+                output: "", caller: "test", group: None, reason: None,
             }).unwrap();
         }
         let (_, _, _, refused) = cjin_discovery::discover_picked(

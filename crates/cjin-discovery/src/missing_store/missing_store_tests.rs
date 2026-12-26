@@ -91,7 +91,7 @@ impl BuildReads for FirstCommitFailure {
 
 impl Observations for FirstCommitFailure {
     unused_methods! {
-        fn observations_of(&self, _tests: &[String]) -> Result<HashMap<(String, String), Observed>, String>;
+        fn observations_of(&self, _tests: &[String]) -> Result<HashMap<(String, String), Vec<Recorded>>, String>;
         fn unsettled_among(&self, _prefixes: &[String]) -> Result<BTreeSet<String>, String>;
         fn output_for(&self, _id: &str) -> Result<Option<String>, String>;
         fn observation_of(&self, _id: &str) -> Result<Option<StoredObservation>, String>;

@@ -6,7 +6,7 @@ use std::time::Duration;
 use store_memory::Memory;
 
 fn run(key: &str) -> SavedRun<'_> {
-    SavedRun { test: "t", key, rows: &[], duration_ms: 1, platform: "local", outcome: "pass", output: "log", caller: "", group: None }
+    SavedRun { test: "t", key, rows: &[], duration_ms: 1, platform: "local", outcome: "pass", output: "log", caller: "", group: None, reason: None }
 }
 
 #[test]
@@ -17,7 +17,7 @@ fn observation_of() {
         let store = MissingStore::new(&memory);
         if latched { store.read::<()>(|_| Err(Unusable::new("offline").to_string())); }
         let expected = if latched { None } else { Some(StoredObservation {
-            id: "1".into(), test: "t".into(), key: "k".into(), time: RecordTime::At(1), outcome: StoredOutcome::Result("pass".into()),
+            id: "1".into(), test: "t".into(), key: "k".into(), time: RecordTime::At(1), outcome: StoredOutcome::Result("pass".into()), reason: None,
         }) };
         assert_eq!(store.observation_of(&id), Ok(expected), "{case}");
     }

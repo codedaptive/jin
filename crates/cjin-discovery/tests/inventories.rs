@@ -103,6 +103,7 @@ fn failed_listing_keeps_its_error_after_the_test_of_a_deleted_file() {
         duration_ms: 1,
         platform: "p",
         outcome: "pass",
+        reason: None,
         output: "",
         caller: "test",
         group: None,

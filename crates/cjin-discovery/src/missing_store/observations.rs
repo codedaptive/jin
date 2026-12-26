@@ -1,9 +1,9 @@
 use super::MissingStore;
-use cjin_store::{Observations, Observed, SavedRun, Store, StoredObservation, Unusable};
+use cjin_store::{Observations, Recorded, SavedRun, Store, StoredObservation, Unusable};
 use std::collections::{BTreeSet, HashMap};
 
 impl Observations for MissingStore<'_> {
-    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Observed>, String> {
+    fn observations_of(&self, tests: &[String]) -> Result<HashMap<(String, String), Vec<Recorded>>, String> {
         Ok(self.read(|s| s.observations_of(tests)))
     }
 
