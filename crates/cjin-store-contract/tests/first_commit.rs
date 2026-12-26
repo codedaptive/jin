@@ -101,7 +101,7 @@ fn newer_schema_refuses_another_repository_without_writing() {
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let path = store_path(dir.path(), SHORT);
     let sql = Connection::open(&path).unwrap();
-    assert_eq!(sql.execute("UPDATE _storagekit_migrations SET version=18 WHERE kit_id='ccjin'", []).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE _storagekit_migrations SET version=20 WHERE kit_id='ccjin'", []).unwrap(), 1);
     drop(sql);
     let mut failed = Vec::new();
     for (label, mode) in [("write", Write), ("read-only", ReadOnly)] {
@@ -122,7 +122,7 @@ fn newer_schema_refuses_another_repository_without_writing() {
         Err(error) => error,
         Ok(_) => panic!("read-only accepted a newer schema"),
     };
-    assert_eq!(error, OpenError::Newer { path, found: 18, ours: 17 });
+    assert_eq!(error, OpenError::Newer { path, found: 20, ours: 19 });
     assert!(failed.is_empty(), "mismatched repository cases failed: {failed:?}");
 }
 
