@@ -15,9 +15,6 @@ mod error_exit;
 mod error_exit_tests;
 mod exe_digest;
 mod fault_ending;
-mod head_commit;
-#[cfg(test)]
-mod head_commit_tests;
 mod internal_path;
 mod missing_reads;
 mod named_fault;

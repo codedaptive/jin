@@ -60,7 +60,7 @@ fn forget_in(
     let call = StoreCall::new();
     let owned = [test.to_string()];
     with_store(&ctx, OpenMode::Write, &call, &mut |db| {
-        let head = || crate::head_commit::head_commit(&ctx.repo.top);
+        let head = || Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
         let (result, unclosed) = with_call(db, Some(CallKind::Forget), &ctx.repo.top, head, |db| {
             let named = &owned[..];
             let mut regs = db.registrations_of(named)?;
