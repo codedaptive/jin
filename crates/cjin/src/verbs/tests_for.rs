@@ -95,9 +95,8 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         let mut declared = BTreeMap::new();
         let (declarations, unreadable) = super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)?;
         for path in &unreadable {
-            let tests = super::dependent_tests::dependent_tests(path, &known, db.tests_for_paths(path, None)?,
-                super::stored_held::stored_held(db, &config.runners,
-                    &|test| Ok(stored_place(&config.runners, &runners, test)?.map(|(file, _)| file)), path)?);
+            let tests = super::unreadable_tests::unreadable_tests(db, &config.runners,
+                &|test| Ok(stored_place(&config.runners, &runners, test)?.map(|(file, _)| file)), &known, path)?;
             eprintln!("{}", super::unreadable_line::unreadable_line(path, &tests));
         }
         for (path, declaration) in declarations {
