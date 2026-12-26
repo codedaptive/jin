@@ -32,33 +32,33 @@ pub(super) fn test_answers<'k>(
     let keys: Vec<_> = keys.into_iter().chain(keyless).collect();
     let (mut newest, mut unread) = (Vec::new(), Vec::new());
     for key in &keys {
-        let mut latest = None;
-        let mut found = match observations.get(&(test.to_owned(), key.to_string())) {
-            Some(Observed::Read(rows)) => match counted(rows, &output)? {
-                Counted::Kept { kept, unread } => {
-                    latest = kept.last().zip(answer_of(&kept))
-                        .map(|(row, answer)| (row.time, answer.result_id, answer.outcome));
-                    tests_for_missing(&regs, test, key, unread, rows, &output, &observation_of)?
-                }
-                Counted::Skipped(skip) => {
-                    latest = Some((skip.time, skip.id.clone(), "skipped".to_string()));
-                    tests_for_missing(&regs, test, key, Vec::new(), rows, &output, &observation_of)?
-                }
-                Counted::Missing(pairs) => {
-                    latest = missing_answer(&pairs, &observation_of)?;
-                    tests_for_missing(&regs, test, key, pairs, rows, &output, &observation_of)?
-                }
-            },
-            Some(Observed::Missing(history)) => {
-                let found = missing_newest(test, key, history, &regs, &output, &observation_of)?;
-                latest = missing_answer(&found.0, &observation_of)?;
-                found
+        let joined = if key.is_empty() { keyless_pairs } else { &[] };
+        let (latest, found) = match observations.get(&(test.to_owned(), key.to_string())) {
+            Some(Observed::Read(rows)) => {
+                let (latest, mut pairs) = match counted(rows, &output)? {
+                    Counted::Kept { kept, unread } => {
+                        let latest = kept.last().zip(answer_of(&kept))
+                            .map(|(row, answer)| (row.time, answer.result_id, answer.outcome));
+                        (latest, unread)
+                    }
+                    Counted::Skipped(skip) => (Some((skip.time, skip.id.clone(), "skipped".to_string())), Vec::new()),
+                    Counted::Missing(pairs) => (missing_answer(&pairs, &observation_of)?, pairs),
+                };
+                pairs.extend_from_slice(joined);
+                (latest, tests_for_missing(&regs, test, key, pairs, rows, &output, &observation_of)?)
             }
-            None => tests_for_missing(&regs, test, key, Vec::new(), &[], &output, &observation_of)?,
+            Some(Observed::Missing(history)) => {
+                let mut found = missing_newest(test, key, history, &regs, &output, &observation_of)?;
+                let latest = missing_answer(&found.0, &observation_of)?;
+                found.0.extend_from_slice(joined);
+                (latest, found)
+            }
+            None => {
+                let mut found = tests_for_missing(&regs, test, key, Vec::new(), &[], &output, &observation_of)?;
+                found.0.extend_from_slice(joined);
+                (None, found)
+            }
         };
-        if key.is_empty() {
-            found.0.extend_from_slice(keyless_pairs);
-        }
         unread.push(found);
         newest.push(latest);
     }
