@@ -1,6 +1,7 @@
 // codechi:test rit
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
+use std::collections::BTreeSet;
 mod common;
 use common::git;
 
@@ -52,10 +53,20 @@ fn head_without_a_commit_is_none() {
 
 #[test]
 fn head_read_that_git_fails_is_an_error_naming_git() {
+    const FAULT: &str = "git rev-parse --verify --quiet --end-of-options HEAD^{commit}: fatal: not a git repository (or any of the parent directories): .git";
     let dir = tempfile::tempdir().unwrap();
-    for (name, repo, folder) in [("Git plain", &Git as &dyn Repository, dir.path())] {
+    let failed = repo_fake::Fake::failed_read(FAULT.to_owned());
+    let ancestors = repo_fake::Ancestors(repo_fake::Fake::failed_read(FAULT.to_owned()), BTreeSet::new());
+    for (name, repo, folder) in [
+        ("Git plain", &Git as &dyn Repository, dir.path()),
+        ("Fake failed read", &failed, dir.path()),
+        ("Ancestors failed read", &ancestors, dir.path()),
+    ] {
         let error = repo.head(folder).expect_err(name);
         assert!(error.starts_with("git rev-parse"), "{name}: {error}");
         assert!(!cjin_runner::ended_by_stop(&error), "{name}: {error}");
+        if name != "Git plain" {
+            assert_eq!(error, FAULT, "{name}");
+        }
     }
 }
