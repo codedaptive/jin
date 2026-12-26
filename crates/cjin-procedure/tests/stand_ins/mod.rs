@@ -331,7 +331,7 @@ impl Repo {
     pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), String>) {
         self.with_world(|world| {
             let mut report = Report::default();
-            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, std::time::Instant::now(), &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }

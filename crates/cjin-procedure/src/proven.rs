@@ -10,18 +10,18 @@ use std::collections::BTreeSet;
 
 pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), String> {
     let started = std::time::Instant::now();
-    proven_on_clock(world, level, zone, report, &move || started.elapsed())
+    proven_on_clock(world, level, zone, report, started, &move || started.elapsed())
 }
 
 pub fn proven_on_clock(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report,
-    clock: &(dyn Fn() -> std::time::Duration + Sync),
+    base: std::time::Instant, clock: &(dyn Fn() -> std::time::Duration + Sync),
 ) -> Result<(), String> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let missing = MissingStore::on_clock(world.store, clock);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
-    let result = check_receipts(world, level, zone, report, &bounded, &missing);
+    let result = check_receipts(world, level, zone, report, base, &bounded, &missing);
     if let Some(met) = missing.unusable_at() {
         report.add_slower_path(cjin_report::SlowerReason::StoreUnusable, met);
     }
@@ -40,8 +40,8 @@ pub fn proven_on_clock(
 }
 
 fn check_receipts(
-    world: &World, level: &str, zone: Option<&str>, report: &mut Report, bounded: &BoundedRows<'_>,
-    store: &MissingStore,
+    world: &World, level: &str, zone: Option<&str>, report: &mut Report, base: std::time::Instant,
+    bounded: &BoundedRows<'_>, store: &MissingStore,
 ) -> Result<(), String> {
     let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
     let scope = Scope::for_receipts(world, &ask)?;
@@ -73,11 +73,11 @@ fn check_receipts(
             let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
             let (why, unread) = match check_one(world, &scope, id, word, receipt.as_ref(), &now, &unsettled) {
                 Ok(checked) => checked,
-                Err(error) if report.stop_line.is_some() => {
-                    crate::record_fault::record_fault(report, &error);
+                Err(error) => {
+                    let end = cjin_runner::deadline().into_iter().chain(cjin_runner::stop_requested_at()).min();
+                    crate::proven_fault::proven_fault(report, error, base + bounded.now(), end)?;
                     continue;
                 }
-                Err(error) => return Err(error),
             };
             if store.unusable() {
                 break 'walk;
@@ -113,7 +113,12 @@ fn check_receipts(
             }
         }
     }
-    report.exit = i32::from(missing > 0 || !unlistable.is_empty());
+    report.exit = if missing > 0 || !unlistable.is_empty() {
+        1
+    } else {
+        crate::late_ending::late_ending(report, cjin_runner::stop_requested_at()
+            .is_some_and(|told| cjin_runner::deadline().is_none_or(|end| told <= end)))
+    };
     for line in unlistable {
         crate::listing_stop::listing_stop(report, line);
     }

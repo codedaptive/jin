@@ -111,6 +111,7 @@ mod is_ting_wait_line;
 mod is_ting_wait_line_tests;
 mod keys_judged;
 mod known;
+mod late_ending;
 mod live_unread;
 mod left_by;
 #[cfg(test)]
@@ -174,6 +175,7 @@ mod proved;
 mod ting_text;
 mod prove;
 mod proven;
+mod proven_fault;
 mod ran_left_out;
 #[cfg(test)]
 mod ran_left_out_tests;
