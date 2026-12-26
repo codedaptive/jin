@@ -1,4 +1,5 @@
-use cjin_store::{timed_unread, Newest, Observation, Registrations, StoredObservation, UNREADABLE_KEY};
+use cjin_procedure::newest_own;
+use cjin_store::{Newest, Observation, Registrations, StoredObservation, UNREADABLE_KEY};
 
 pub(super) fn lost_reason(
     regs: &Registrations,
@@ -15,15 +16,6 @@ pub(super) fn lost_reason(
     let Some(reason) = regs.missing.get(test).and_then(|keys| keys.get(key)).filter(|reason| *reason != UNREADABLE_KEY) else {
         return Ok(None);
     };
-    let mut records: Vec<_> = readable.iter().filter(|row| !matches!(output(&row.id), Ok(None)))
-        .map(|row| (row.time, row.id.clone())).collect();
-    for pair in own.iter().filter(|(_, reason)| reason != UNREADABLE_KEY) {
-        let read = observation_of(&pair.0);
-        if !matches!(read, Ok(None)) {
-            let timed = timed_unread(std::slice::from_ref(pair), |_| read.clone())?;
-            records.extend(timed.into_iter().map(|(time, id, _)| (time, id)));
-        }
-    }
-    let newest = records.into_iter().max_by_key(|(time, _)| *time).map(|(_, id)| id);
+    let newest = newest_own(readable, own, output, observation_of)?;
     Ok(Some((newest, reason.clone())))
 }
