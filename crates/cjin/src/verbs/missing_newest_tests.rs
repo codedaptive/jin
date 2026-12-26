@@ -1,12 +1,12 @@
 // codechi:test zut
 use super::missing_newest::missing_newest;
-use cjin_store::{MissingHistory, RecordTime, Registrations, StoredObservation, StoredOutcome};
+use cjin_store::{MissingHistory, Newest, RecordTime, Registrations, StoredObservation, StoredOutcome};
 
 #[test]
 fn a_shared_record_is_named_only_on_the_first_key_beside_its_own_reasons() {
     let mut named = Default::default();
     for (key, expected) in [
-        ("a", "unreadable key; unknown outcome"),
+        ("a", "unreadable key; unknown outcome; unreadable inputs"),
         ("b", "unknown outcome"),
     ] {
         let history = MissingHistory {
@@ -19,7 +19,7 @@ fn a_shared_record_is_named_only_on_the_first_key_beside_its_own_reasons() {
         }));
         let reasons = missing_newest("t", key, &history, &mut named, |_| Ok(None), record, || {
             let mut regs = Registrations::default();
-            regs.unreadable_inputs.insert("t".into(), ["a".into()].into());
+            regs.latest_key.insert("t".into(), Newest::Unusable("a".into()));
             regs.missing.insert("t".into(), [("a".into(), "unreadable inputs".into())].into());
             Ok(regs)
         });

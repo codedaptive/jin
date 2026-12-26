@@ -67,7 +67,7 @@ fn tests_for_missing_history_names_its_records_reasons() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(stderr.lines().count(), 1, "{stderr}");
-    assert!(stderr.contains("(unknown outcome):"), "{stderr}");
+    assert!(stderr.contains("(unknown outcome; unreadable inputs):"), "{stderr}");
 }
 
 #[test]

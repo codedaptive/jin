@@ -105,14 +105,20 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
                 continue;
             }
             let observations = db.observations_of(std::slice::from_ref(&test))?;
+            let registrations = || db.registrations_of(std::slice::from_ref(&test));
+            let output = |id: &str| db.output_for(id);
+            let record = |id: &str| db.observation_of(id);
             let (newest, why) = match observations.get(&(test.clone(), key.clone())) {
-                Some(Observed::Read(rows)) => match super::live_counted::live_counted(rows, |id| db.output_for(id))? {
+                Some(Observed::Read(rows)) => match super::live_counted::live_counted(rows, output)? {
                     Counted::Kept { kept, .. } => (kept.last().copied(), String::new()),
-                    Counted::Missing(pairs) => (None, super::unread_reasons::unread_reasons(&pairs, None, &mut named, |id| db.observation_of(id))?),
+                    Counted::Missing(pairs) => {
+                        let regs = registrations()?;
+                        let registration = super::lost_reason::lost_reason(&regs, &test, &key, &[], rows, output, record)?;
+                        (None, super::unread_reasons::unread_reasons(&pairs, registration, &mut named, record)?)
+                    }
                 },
                 Some(Observed::Missing(history)) => (None, super::missing_newest::missing_newest(
-                    &test, &key, history, &mut named, |id| db.output_for(id), |id| db.observation_of(id),
-                    || db.registrations_of(std::slice::from_ref(&test)),
+                    &test, &key, history, &mut named, output, record, registrations,
                 )?),
                 None => (None, String::new()),
             };
