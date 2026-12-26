@@ -15,7 +15,7 @@ impl Run<'_> {
             Ok((tests, _, _, refused)) => (tests, refused),
             Err(reason) => (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() }),
         };
-        crate::add_met_faults::add_met_faults(report, refused.met_faults, crate::work_stopped_at::work_stopped_at(true));
+        crate::add_met_faults::add_met_faults(report, refused.met_faults, cjin_discovery::work_stopped_at(true));
         let mut missing = Vec::new();
         for runner in configs {
             for root in &runner.roots {

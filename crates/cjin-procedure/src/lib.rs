@@ -78,9 +78,6 @@ mod unread_line;
 mod unread_of;
 mod drain_faults_left;
 mod dropped;
-mod earlier_of;
-#[cfg(test)]
-mod earlier_of_tests;
 mod empty;
 mod failing;
 mod failure;
@@ -450,7 +447,6 @@ mod without_level_tests;
 mod work_left;
 #[cfg(test)]
 mod work_left_tests;
-mod work_stopped_at;
 mod write;
 #[cfg(test)]
 #[path = "bounded_rows_tests.rs"]

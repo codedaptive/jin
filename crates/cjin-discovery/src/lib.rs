@@ -2,6 +2,9 @@ mod bounded_listing;
 #[cfg(test)]
 mod bounded_listing_tests;
 mod diagnosis;
+mod earlier_of;
+#[cfg(test)]
+mod earlier_of_tests;
 mod fresh_listing;
 mod gone_files;
 #[cfg(test)]
@@ -27,7 +30,9 @@ mod refuse_fatal_tests;
 mod refuse_listing;
 #[cfg(test)]
 mod refuse_listing_tests;
+mod work_stopped_at;
 pub use missing_store::MissingStore;
+pub use work_stopped_at::work_stopped_at;
 
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_diff::diff_rows;
