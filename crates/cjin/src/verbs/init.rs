@@ -192,11 +192,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
     let (holder_levels, unreadable_holders) = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
     let readers = super::init_stored_readers::init_stored_readers(
-        &|| crate::context::open_context_with(true, Some(config.clone())), &unreadable.union(&unreadable_holders).cloned().collect());
+        &|| crate::context::open_context_with(false, Some(config.clone())), &unreadable.union(&unreadable_holders).cloned().collect());
     for file in unreadable.iter().chain(&unreadable_holders) {
-        let mut tests = super::held_tests::held_tests(file, &held, &unplaced);
-        tests.extend(readers.get(file).into_iter().flatten().cloned());
-        eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(file, &tests));
+        eprintln!("cjin init: {}", super::unreadable_line::unreadable_line(file,
+            &super::held_tests::held_tests(file, &held, &unplaced, &readers)));
     }
     for (holder, declaration) in &holder_levels {
         if let Declared::Unlisted(word) = declaration {
