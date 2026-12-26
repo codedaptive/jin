@@ -13,7 +13,7 @@ impl Run<'_> {
             None => match crate::uncovered::uncovered(self.world, &self.scope, false) {
                 Ok(found) => found.into_iter().map(|(node, _, _)| node).collect(),
                 Err(error) => {
-                    crate::record_fault::record_fault(report, &error);
+                    crate::record_fault::record_fault(report, &error, None);
                     return Err(error);
                 }
             },
