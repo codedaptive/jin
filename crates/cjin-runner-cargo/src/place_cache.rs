@@ -24,6 +24,7 @@ impl Cargo<'_> {
         let nanos = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos();
         let suffix = format!("{}-{nanos}", std::process::id());
         let temp = dir.join(format!(".tmp-{suffix}"));
+        let Ok(lock) = cjin_runner::SiblingLock::take(&temp) else { return Ok(()) };
         if fs::create_dir(&temp).is_err() {
             return Ok(());
         }
@@ -32,6 +33,7 @@ impl Cargo<'_> {
             procio::remove_entry(&temp, true);
             return Ok(());
         }
+        drop(lock);
         for name in evicted(&caches(&dir), 3) {
             procio::note_removal(&dir.join(&name), procio::remove_folder(&dir, &name));
         }
@@ -40,7 +42,6 @@ impl Cargo<'_> {
 }
 
 fn publish(origin: &Origin, temp: &Path, dest: &Path) -> io::Result<()> {
-    let _lock = cjin_runner::hold_copy(temp)?;
     cjin_runner::clone_folder(&origin.target, temp, SKIP)?;
     if !rebase_dep_info(temp, &origin.top, &origin.target, &origin.top, &origin.target)? {
         return Err(io::ErrorKind::InvalidData.into());
