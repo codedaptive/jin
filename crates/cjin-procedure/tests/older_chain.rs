@@ -274,7 +274,7 @@ fn holding_keys_places_lacking_chain_rows() {
             let key = format!("{}seeded-failure", cjin_store::CARGO_EVIDENCE);
             cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
                 test, key: &key, rows: &rows, duration_ms: 1, platform: "",
-                outcome: "fail", output: "", caller: "", group: None,
+                outcome: "fail", output: "", caller: "", group: None, reason: None,
             }]).unwrap();
             repo.file_of_error = file_of_error.map(|text| cjin_runner::RunFault::Failed(text.to_owned()));
             let keys = repo.with_world(|world| {
@@ -338,7 +338,7 @@ fn holding_keys_rejects_a_changed_root_manifest_recorded_as_a_read() {
     let rows = [Row::new(WT, file, "1"), Row::new(WT, manifest, "1")];
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
         test: TEST, key: &key, rows: &rows, duration_ms: 1, platform: "",
-        outcome: "pass", output: "", caller: "", group: None,
+        outcome: "pass", output: "", caller: "", group: None, reason: None,
     }]).unwrap();
     let files = repo.states.iter().filter(|(path, _)| path.starts_with("a/"))
         .map(|(path, state)| (path.clone(), state.clone())).collect();
@@ -366,7 +366,7 @@ fn unlisted_level_holds_unchanged_plain_failure() {
     let rows = [Row::new(WT, file, "1")];
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
         test: TEST, key: &key, rows: &rows, duration_ms: 1, platform: "",
-        outcome: "fail", output: "", caller: "", group: None,
+        outcome: "fail", output: "", caller: "", group: None, reason: None,
     }]).unwrap();
     repo.with_world(|world| {
         let states = world.repo.file_states(world.top).unwrap();
@@ -410,7 +410,7 @@ fn placeless_holding_and_clearable_keys() {
             for outcome in outcomes {
                 cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
                     test, key, rows: &rows, duration_ms: 1, platform: "",
-                    outcome, output: "", caller: "", group: None,
+                    outcome, output: "", caller: "", group: None, reason: None,
                 }]).unwrap();
             }
             repo.with_world(|world| {
@@ -458,7 +458,7 @@ fn older_chain_without_receipt() {
             let key = format!("{}seeded-failure", cjin_store::CARGO_EVIDENCE);
             cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
                 test: TEST, key: &key, rows: &rows, duration_ms: 1, platform: "",
-                outcome: "fail", output: "", caller: "", group: None,
+                outcome: "fail", output: "", caller: "", group: None, reason: None,
             }]).unwrap();
             let keys = repo.with_world(|world| {
                 assert!(world.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{label}");

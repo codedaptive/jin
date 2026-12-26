@@ -178,7 +178,7 @@ fn proven_ends_store_not_ready_on_a_bulk_read_error() {
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "{}", first.text());
     repo.store.save_run(&SavedRun {
         test: &id("a/test_one.py"), key: "held", rows: &[], duration_ms: 1, platform: "test", outcome: "error",
-        output: "newest error", caller: "prove", group: None,
+        output: "newest error", caller: "prove", reason: None, group: None,
     }).unwrap();
     repo.unreadable = Some("record 7 cannot be read".into());
     let (report, result) = repo.proven("zut", Some("a"));

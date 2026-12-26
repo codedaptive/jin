@@ -18,7 +18,7 @@ fn pend_picks_names_a_test_the_report_does_not_name_yet_once() {
     ] {
         let mut report = Report {
             pending: vec![(case("left"), vec!["earlier".into()])],
-            answered: vec![(case("answered"), Answer { outcome: "pass".into(), result_id: String::new(), message: String::new() })],
+            answered: vec![(case("answered"), Answer { outcome: "pass".into(), result_id: String::new(), message: String::new(), reason: None })],
             left_out: vec![("out".into(), "a/x.py".into())],
             ..Report::default()
         };

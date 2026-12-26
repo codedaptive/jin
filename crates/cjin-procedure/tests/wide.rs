@@ -54,7 +54,7 @@ fn proven_does_not_add_zone_claims_to_a_root_failure() {
     let test = "py:top/test_all.py::test_other";
     cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
         test, key: "other", rows: &[], duration_ms: 1, platform: "",
-        outcome: "fail", output: "failure", caller: "", group: None,
+        outcome: "fail", output: "failure", caller: "", group: None, reason: None,
     }]).unwrap();
     repo.ting_forbidden = true;
     let (report, result) = repo.proven("rit", None);
@@ -240,7 +240,7 @@ fn placement_bound_with_no_work_left_then_told_names_the_stop() {
     for test in [placed, widened] {
         cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
             test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
-            outcome: "pass", output: "", caller: "prove", group: None,
+            outcome: "pass", output: "", caller: "prove", reason: None, group: None,
         }).unwrap();
     }
     repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
@@ -283,7 +283,7 @@ macro_rules! placement_bound_cached_then_told {
             cjin_store::Inventories::save_inventory_needing(&repo.store, "rs:a", "cached", &rows, &[], &[], None).unwrap();
             cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
                 test: placed, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
-                outcome: $outcome, output: "", caller: "prove", group: None,
+                outcome: $outcome, output: "", caller: "prove", reason: None, group: None,
             }).unwrap();
             repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
             repo.placement_errors.insert("cargo".into(), Stopped(cjin_ting::StopKind::Told, raw_told.into()));

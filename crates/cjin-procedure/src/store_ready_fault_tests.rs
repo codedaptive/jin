@@ -17,7 +17,7 @@ macro_rules! store_ready_fault_rows {
             if $failed_answer {
                 report.answered.push((
                     TestCase { id: "py:test::one".into(), runner: "py".into(), kind: TestKind::Pytest { node: "test::one".into() } },
-                    Answer { outcome: "fail".into(), result_id: "real".into(), message: "failure details".into() },
+                    Answer { outcome: "fail".into(), result_id: "real".into(), message: "failure details".into(), reason: None },
                 ));
             }
             assert_eq!(store_ready_fault(&missing, &mut report).as_ref().map_err(String::as_str), $error);

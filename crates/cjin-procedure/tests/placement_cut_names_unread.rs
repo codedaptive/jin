@@ -30,11 +30,11 @@ fn placement_cut_names_each_unreadable_result_once() {
     let rows = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
     let older = repo.store.save_run(&SavedRun {
         test: &test, key: "older", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
-        caller: "prove", group: None,
+        caller: "prove", reason: None, group: None,
     }).unwrap();
     repo.store.save_run(&SavedRun {
         test: &test, key: "held", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", output: "",
-        caller: "prove", group: None,
+        caller: "prove", reason: None, group: None,
     }).unwrap();
     repo.damaged = vec![(older, "unknown outcome".into())];
     repo.cargo_roots.clear();

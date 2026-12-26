@@ -68,7 +68,7 @@ fn proven_fault_met_after_signal_is_late() {
     assert_eq!(first.exit, 0, "{}", first.text());
     repo.store.save_run(&SavedRun {
         test: &test, key: "held", rows: &[Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])],
-        duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", group: None,
+        duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", reason: None, group: None,
     }).unwrap();
     let (report, result) = repo.with_world(|world| {
         let runners = SignalOnFault { inner: world.runners };
@@ -101,7 +101,7 @@ fn proven_missing_before_later_signal_remains_not_proven() {
     assert_eq!(first.exit, 0, "{}", first.text());
     repo.store.save_run(&SavedRun {
         test: &test, key: "held", rows: &[Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"])],
-        duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", group: None,
+        duration_ms: 1, platform: "test", outcome: "error", output: "error", caller: "prove", reason: None, group: None,
     }).unwrap();
     let (report, result) = repo.with_world(|world| {
         let runners = SignalOnFault { inner: world.runners };

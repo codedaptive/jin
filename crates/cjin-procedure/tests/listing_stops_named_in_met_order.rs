@@ -19,7 +19,7 @@ fn listing_stops_are_named_in_met_order() {
     for (test, rows) in [(&picked, &picked_rows), (&unpicked, &unpicked_rows)] {
         cjin_store::Observations::save_run(&repo.store, &cjin_store::SavedRun {
             test, key: "old", rows, duration_ms: 1, platform: "test", outcome: "pass",
-            output: "", caller: "prove", group: None,
+            output: "", caller: "prove", group: None, reason: None,
         }).unwrap();
     }
 

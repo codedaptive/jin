@@ -18,7 +18,7 @@ fn a_large_store_is_checked_within_the_deadline() {
         vec![Row::new(WT, file, "1")]
     }).collect();
     let runs: Vec<SavedRun<'_>> = tests.iter().zip(&rows).map(|(test, rows)| SavedRun {
-        test, key: "stored", rows, duration_ms: 1, platform: "test", outcome: "pass",
+        test, key: "stored", rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
         output: "", caller: "prove", group: None,
     }).collect();
     repo.store.save_runs(&runs).unwrap();

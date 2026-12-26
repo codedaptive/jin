@@ -10,7 +10,7 @@ fn orders_by_time_preserving_ties() {
         (At(4), At(4), ["z", "a"]),
     ] {
         let records = [("z", first), ("a", second)].map(|(id, time)| Observation {
-            time, id: id.into(), outcome: "pass".into(), cjin: None,
+            time, id: id.into(), outcome: "pass".into(), cjin: None, reason: None,
         });
         let ordered = time_ordered(records.iter().collect());
         assert_eq!(ordered.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), expected, "{first:?} {second:?}");

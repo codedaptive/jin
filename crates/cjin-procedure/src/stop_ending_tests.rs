@@ -52,7 +52,7 @@ fn left_test() -> cjin_cases::TestCase {
 
 #[test]
 fn bound_before_launch_keeps_answers_and_an_unknown_total() {
-    let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "stored".into(), message: String::new() };
+    let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "stored".into(), message: String::new(), reason: None };
     let mut report = Report {
         answered: vec![(left_test(), answer)], held: 2, inventory: 3, total_unknown: true, ..Report::default()
     };

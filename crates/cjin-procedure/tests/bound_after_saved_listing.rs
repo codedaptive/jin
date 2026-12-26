@@ -69,7 +69,7 @@ macro_rules! placement_bound_rows {
             for test in [placed].into_iter().chain($saved_widened.then_some(widened)) {
                 repo.store.save_run(&SavedRun {
                     test, key: "stored", rows: &rows, duration_ms: 1, platform: "test",
-                    outcome: if test == placed { $placed_outcome } else { "pass" }, output: "", caller: "prove", group: None,
+                    outcome: if test == placed { $placed_outcome } else { "pass" }, output: "", caller: "prove", reason: None, group: None,
                 }).unwrap();
             }
             repo.bound_at_placement = true;

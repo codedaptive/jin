@@ -66,7 +66,7 @@ fn stored_legacy_skip_is_not_a_reason_to_run() {
         let repo = Repo::new();
         let test = id("a/test_two.py");
         repo.store.save_run(&SavedRun {
-            test: &test, key: "current", rows: &[], duration_ms: 1, platform: "test", outcome: "error",
+            test: &test, key: "current", rows: &[], duration_ms: 1, platform: "test", outcome: "error", reason: None,
             output, caller: "prove", group: None,
         }).unwrap();
         let (report, proved) = repo.prove("zit", Some("a"), false, false);

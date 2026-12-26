@@ -29,7 +29,7 @@ fn each_record_is_one_group_newest_first_with_its_reasons_ascending() {
             }
             Ok(times.iter().find(|(name, _)| *name == id).map(|(_, time)| StoredObservation {
                 id: id.into(), test: "t".into(), key: "k".into(), time: RecordTime::At(*time),
-                outcome: StoredOutcome::Damaged("bad".into()),
+                outcome: StoredOutcome::Damaged("bad".into()), reason: None,
             }))
         });
         let expected = expected.map(|groups: Vec<Vec<&str>>| groups.into_iter()
