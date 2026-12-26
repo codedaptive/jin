@@ -28,6 +28,9 @@ pub(crate) fn package_roots(
             seen.insert(root.path);
         }
         runner.roots.retain(|root| !packages.contains(&root.path) && seen.insert(root.path.clone()));
+        for root in &mut runner.roots {
+            root.failed = failed.get(&(runner.name.clone(), root.path.clone())).cloned();
+        }
         runner.roots.splice(..0, packages.iter().map(|path| TestRoot::from(path.as_str())));
     }
     Ok((config, failed))
