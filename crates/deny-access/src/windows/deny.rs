@@ -52,7 +52,11 @@ fn list_contents_first(folder: &Path, targets: &mut Vec<(PathBuf, &'static str)>
     for child in std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))? {
         let child = child.map_err(|e| format!("{}: {e}", folder.display()))?;
         let path = child.path();
-        if child.file_type().map_err(|e| format!("{}: {e}", path.display()))?.is_dir() {
+        let kind = child.file_type().map_err(|e| format!("{}: {e}", path.display()))?;
+        if kind.is_symlink() {
+            continue;
+        }
+        if kind.is_dir() {
             list_contents_first(&path, targets)?;
         } else {
             targets.push((path, "(R)"));
