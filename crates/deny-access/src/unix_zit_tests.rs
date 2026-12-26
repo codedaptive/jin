@@ -137,6 +137,43 @@ fn restore() {
 }
 
 #[test]
+fn dropped_failed_restore() {
+    let scratch = Scratch::new("dropped-failed");
+    let root = is_root(scratch.path());
+    for (name, panicking) in [("alone", false), ("while-panicking", true)] {
+        let path = new_file(scratch.path(), name, 0o640);
+        let d = match (Deny::file(&path), root) {
+            (Ok(d), false) => d,
+            (Err(e), true) => {
+                assert_eq!(e.took, Took::StillReads, "{name}: took as root");
+                continue;
+            }
+            (Ok(_), true) => panic!("{name}: deny took as root"),
+            (Err(e), false) => panic!("{name}: deny did not take: {e:?}"),
+        };
+        fs::remove_file(&path).expect("remove denied file");
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            let _held = d;
+            if panicking {
+                panic!("first panic");
+            }
+        }));
+        let payload = caught.expect_err(name);
+        let message = payload
+            .downcast_ref::<String>()
+            .cloned()
+            .or_else(|| payload.downcast_ref::<&str>().map(|s| s.to_string()))
+            .unwrap_or_default();
+        let expected = if panicking {
+            "first panic".to_string()
+        } else {
+            format!("deny-access: could not restore {}: ", path.display())
+        };
+        assert!(message.starts_with(&expected), "{name}: panic message {message:?}");
+    }
+}
+
+#[test]
 fn did_not_take() {
     let scratch = Scratch::new("did-not-take");
     let path = new_file(scratch.path(), "still-reads", 0o640);
