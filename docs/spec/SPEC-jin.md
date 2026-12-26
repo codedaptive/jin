@@ -191,7 +191,8 @@ file is in no zone; each zone's receipt stands as its own tests make it. The out
 
 Each run that selects such a file names it once, with the exact line to add. When the file holds `codechi:test` text
 that was not read as a declaration, it says on which line that text is and that it must come before any code (rule
-3.1). Undeclared test files the change does not reach are counted in one line. All of this is feedback and never
+3.1). A test file Jin cannot read, its bytes or its name (rules 4.25 and 8.4), runs as an undeclared one, but is
+named as unreadable, never given the line to add: Jin cannot tell whether it declares a level. Undeclared test files the change does not reach are counted in one line. All of this is feedback and never
 changes the exit code (rule 13.2). Only files inside the scope (rule 6.1) are checked. [design, r18, r30, r84, Bob]
 
 3.6 A declared level that is not in `levels` is read as no declaration: the file runs at every level, as rule 3.5
@@ -990,7 +991,9 @@ call whose size grows with the repository (rule 10.9). [r70, r86]
 ## 8. Outside the repository
 
 8.1 A file outside the repository makes a result stale only when `jin.toml` declares it under `outside`. Tools,
-packages, compilers and other repositories' source never do: their own tests answer for them. [r10]
+packages, compilers and other repositories' source never do: their own tests answer for them. A stored outside path
+whose name Jin cannot read (rule 8.4) cannot be told declared or not, so it counts as declared and unreadable: no
+result or receipt that rests on it answers, and the test runs again. [r10]
 
 The same holds while a run runs: a change to an undeclared file outside the repository is never a change to the
 run's inputs (rule 12.2), whether a test read it, the compiler is it, or it is a utility a test started. [answer]
