@@ -40,6 +40,7 @@ pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, RunFau
 }
 
 fn worktree(top: &Path, path: &str, mode: &str, id: &str) -> String {
+    use read_regular::{read_regular, PathRead};
     let full = top.join(path);
     let meta = match std::fs::symlink_metadata(&full) {
         Ok(meta) => meta,
@@ -48,16 +49,12 @@ fn worktree(top: &Path, path: &str, mode: &str, id: &str) -> String {
     if meta.is_symlink() {
         return link(&full);
     }
-    if meta.is_dir() {
-        return state_of_mode(mode, id);
-    }
-    if never_read(&meta.file_type()) {
-        return cjin_rows::UNREADABLE.to_string();
-    }
-    match std::fs::read(&full) {
-        Ok(bytes) if executable(&meta, mode) => format!("{}+x", cjin_rows::blob_id(&bytes)),
-        Ok(bytes) => cjin_rows::blob_id(&bytes),
-        Err(e) => failed(&e),
+    match read_regular(&full) {
+        PathRead::Bytes { bytes, .. } if executable(&meta, mode) => format!("{}+x", cjin_rows::blob_id(&bytes)),
+        PathRead::Bytes { bytes, .. } => cjin_rows::blob_id(&bytes),
+        PathRead::Directory => state_of_mode(mode, id),
+        PathRead::Special | PathRead::Unreadable => cjin_rows::UNREADABLE.to_string(),
+        PathRead::Absent => cjin_rows::ABSENT.to_string(),
     }
 }
 

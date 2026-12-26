@@ -398,6 +398,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-tree",
+ "read-regular",
  "tempfile",
 ]
 
