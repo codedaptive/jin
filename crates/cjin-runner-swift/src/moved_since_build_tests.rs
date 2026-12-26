@@ -3,9 +3,12 @@ use super::moved_since_build;
 use cjin_rows::{Row, WT};
 use std::collections::BTreeMap;
 
+type Case = (&'static str, &'static [(&'static str, &'static str)], &'static [(&'static str, &'static str)],
+    Option<&'static str>, &'static [&'static str]);
+
 #[test]
 fn moved_since_build_names_a_changed_or_never_equal_member() {
-    let cases: [(&str, &[(&str, &str)], &[(&str, &str)], Option<&str>, &[&str]); 5] = [
+    let cases: [Case; 5] = [
         ("same", &[("a", "1"), ("b", "2")], &[("a", "1"), ("b", "2")], None, &["1", "2"]),
         ("differing", &[("a", "1"), ("b", "3")], &[("a", "1"), ("b", "2")], Some("b"), &["1", "2"]),
         ("unreadable", &[("a", "unreadable:")], &[("a", "unreadable:")], Some("a"), &["unreadable:"]),

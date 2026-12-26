@@ -7,7 +7,7 @@ use cjin_runner_cargo::Cargo;
 use std::{env, fs, path::{Path, PathBuf}, process::Command};
 
 fn matching_files(dir: &Path, excluded: &[&Path]) -> Vec<PathBuf> {
-    if !dir.is_dir() || excluded.iter().any(|path| dir == *path) {
+    if !dir.is_dir() || excluded.contains(&dir) {
         return Vec::new();
     }
     let mut files = Vec::new();

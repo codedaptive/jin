@@ -1,6 +1,8 @@
 // codechi:test zut
 use cjin_outcome::cargo_file;
 
+type Row = (&'static str, &'static str, &'static [&'static str], Option<&'static [&'static str]>, Option<&'static str>);
+
 #[test]
 fn cargo_file_answers_only_for_the_asked_tests_and_reads_asked_skips() {
     let output = "test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;";
@@ -26,7 +28,7 @@ fn cargo_file_answers_only_for_the_asked_tests_and_reads_asked_skips() {
     assert_eq!(cargo_file(None, ends, &["a"]), None, "a helper summary ending a run with no exit");
     assert_eq!(cargo_file(Some(101), ends, &["a"]).map(|entries| entries[0].0.clone()), Some("fail".into()), "the same run exiting 101");
 
-    let rows: [(&str, &str, &[&str], Option<&[&str]>, Option<&str>); 4] = [
+    let rows: [Row; 4] = [
         ("picked ignored", "test a ... ok\ntest b ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], Some(&["pass", "skipped"]), Some("b")),
         ("unpicked ignored", "test a ... ok\ntest c ... ignored\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a"], Some(&["pass"]), None),
         ("picked ignored with reason", "test a ... ok\ntest b ... ignored, slow\ntest result: ok. 1 passed; 0 failed; 1 ignored;", &["a", "b"], Some(&["pass", "skipped"]), Some("b")),
