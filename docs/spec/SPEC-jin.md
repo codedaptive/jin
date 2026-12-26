@@ -1018,7 +1018,9 @@ folder once per call, and again after a build it runs in the call, and every res
 latest walk, never one of its own. Whether a name changed while a run ran (rule 12.2) is seen by looking at the
 folder again when the run ends and comparing it with that walk. A path under it that Jin may not read
 is unreadable (rule 4.25), a declared folder included. So is a path whose name is not valid UTF-8: such names are
-rare, and no result that rests on one answers at a later call. Jin writes every path's name one to one with its
+rare, and no result that rests on one answers at a later call. So is a stored name holding U+FFFD, the mark an
+earlier Jin wrote in place of bytes it could not read: Jin cannot tell what the name was (rule 12.3), so no result
+that rests on it answers. A name that truly holds U+FFFD is treated the same; such names are rarer still. Jin writes every path's name one to one with its
 bytes: each byte that is not part of a valid UTF-8 sequence as `\x` and two lowercase hex digits (`\xff`), each
 backslash in the name as two backslashes, and everything else as it is. That one form is what the output shows and
 what a result carries, so two names are never shown or kept alike, and it reads back to the exact bytes, which are
