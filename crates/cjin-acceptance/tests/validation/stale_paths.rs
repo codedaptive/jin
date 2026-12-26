@@ -252,7 +252,12 @@ fn m18_t3_c_a_path_outside_the_sparse_cone() {
     let m = measure(&repo, path);
     let left_out = m.tracked == format!("S {path}");
     let apart_from_store = !m.store_schema();
-    let went_on = m.exit == Some(0) && m.report.as_ref().is_some_and(|r| r["fault"].is_null());
+    let went_on = m.exit == Some(0) && m.report.as_ref().is_some_and(|r| {
+        let late_fault = r["findings"].as_array().is_some_and(|findings| {
+            findings.iter().filter_map(|f| f.as_str()).flat_map(str::lines).any(|line| line.starts_with("tool fault: "))
+        });
+        r["fault"].is_null() && !late_fault
+    });
     let passed_over = went_on && !m.said.contains("Ting not ready") && !m.said.contains("Ting's index is stale");
     let no_catch_up = m.count("sync") == 0 && m.count("index") == 0;
     let not_widened = !m.widened();

@@ -175,3 +175,46 @@ fn tests_for_reports_each_missing_newest_result() {
         "cjin: the newest result of py:z/test_a.py::test_b is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
     ]);
 }
+
+fn older_pass_then_newer_error(change_newer: &str) -> (String, serde_json::Value, Vec<String>) {
+    let (fixture, repo) = python_repo();
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
+    let db = open_store(&fixture.0, &id, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let [older, newer] = ["pass", "error"].map(|outcome| db.save_run(&SavedRun {
+        test: "py:z/test_a.py::test_a", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, output: "ran", caller: "test", group: None,
+    }).unwrap());
+    drop(db);
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, &id)).unwrap();
+    for (time, result) in [(10, &older), (20, &newer)] {
+        assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, result]).unwrap(), 1);
+    }
+    assert_eq!(sql.execute(change_newer, [&newer]).unwrap(), 1);
+    drop(sql);
+    let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
+    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(value["tests"].as_array().unwrap().len(), 1, "{value}");
+    let lines = String::from_utf8_lossy(&out.stderr).lines()
+        .filter(|line| line.contains("the newest result of")).map(str::to_string).collect();
+    (older, value["tests"][0].clone(), lines)
+}
+
+#[test]
+fn tests_for_shows_the_older_result_when_the_newest_is_cleared() {
+    let (older, row, lines) = older_pass_then_newer_error("UPDATE observations SET forgotten=1 WHERE id=?1");
+    assert_eq!(row["result_id"], older, "{row}");
+    assert_eq!(row["outcome"], "pass", "{row}");
+    assert!(lines.is_empty(), "{lines:?}");
+}
+
+#[test]
+fn tests_for_shows_none_when_the_newest_output_is_damaged() {
+    let (_, row, lines) = older_pass_then_newer_error("UPDATE outputs SET text=X'00ff' WHERE id=?1");
+    assert_eq!(row["result_id"], "", "{row}");
+    assert_eq!(row["outcome"], "none", "{row}");
+    assert_eq!(lines, [
+        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (output_for: the stored output is not text): its result is missing, and an older result never stands in for it.",
+    ]);
+}

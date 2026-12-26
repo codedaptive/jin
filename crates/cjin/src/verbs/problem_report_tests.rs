@@ -1,7 +1,53 @@
 // codechi:test zut
 use super::problem_report::problem_report;
-use cjin_cases::{TestCase, TestKind};
-use cjin_report::{Ran, Report};
+use cjin_cases::{TestCase, TestKind, ToolFault};
+use cjin_report::{LateFault, Ran, Report};
+use std::time::Instant;
+
+#[test]
+fn reports_faults_met_before_and_after_the_stop() {
+    let stopped = cjin_runner::told_to_stop("pytest");
+    for (row, error, late, expected, reason) in [
+        (
+            "told stop with saved work and an early git fault", stopped.as_str(), false,
+            vec!["pytest was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", "cjin: tool fault: git; slower path: g"], "git",
+        ),
+        (
+            "internal error with an early fault met before", "4:boom\ntool fault: internal; slower path: the tests run by their own tool, without Jin", false,
+            vec!["boom", "tool fault: internal; slower path: the tests run by their own tool, without Jin", "cjin: tool fault: git; slower path: g"], "git",
+        ),
+        (
+            "no-progress with a late fault", "4:1 test run was started, but no test result was saved before the bound passed.\ntool fault: no-progress; slower path: a longer --within, or none", true,
+            vec!["1 test run was started, but no test result was saved before the bound passed.", "tool fault: git; slower path: g", "cjin: tool fault: no-progress; slower path: a longer --within, or none"], "no-progress",
+        ),
+        (
+            "a fault already in the error is not named twice", "4:x\ntool fault: git; slower path: g", false,
+            vec!["x", "cjin: tool fault: git; slower path: g"], "git",
+        ),
+    ] {
+        for json in [false, true] {
+            let mut report = Report::default();
+            if late {
+                report.add_late_fault(LateFault { fault: ToolFault::new("git", "g"), met: Instant::now() });
+            } else {
+                report.add_fault(ToolFault::new("git", "g"));
+            }
+            let result = problem_report(report, error, json, false, &|_| None, &|| None);
+            if json {
+                let report = result.unwrap_or_else(|message| panic!("{row}: {message}"));
+                assert_eq!(report.exit, 4, "{row}");
+                let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+                assert_eq!(value["fault"]["reason"], reason, "{row}");
+                if late {
+                    assert!(report.findings.iter().any(|line| line == "tool fault: git; slower path: g"), "{row}");
+                }
+            } else {
+                let text = result.err().unwrap_or_else(|| panic!("{row}: expected text error"));
+                assert_eq!(text.lines().collect::<Vec<_>>(), expected, "{row}");
+            }
+        }
+    }
+}
 
 #[test]
 fn errors_respect_findings_stops_and_failed_runs() {
@@ -532,4 +578,52 @@ fn a_told_line_made_after_the_ending_says_whether_what_finished_is_kept() {
         let Err(text) = problem_report(report, error, false, true, &told, &|| None) else { panic!("{row}: text gave a report") };
         assert_eq!(text.lines().collect::<Vec<_>>(), expected, "{row}");
     }
+}
+
+#[test]
+fn a_told_stop_outranked_only_by_a_fault_met_before_the_signal() {
+    let stopped = cjin_runner::told_to_stop("pytest");
+    let fault_line = "tool fault: git; slower path: g";
+    for (row, late, remaining, expected_exit) in [
+        ("told stop with a fault met after the signal", true, 1, 5),
+        ("told stop with a fault met after the signal, nothing left", true, 0, 5),
+        ("told stop with a fault met before the signal", false, 1, 4),
+    ] {
+        for json in [false, true] {
+            let mut report = Report { remaining, ..Report::default() };
+            if late {
+                report.add_late_fault(LateFault { fault: ToolFault::new("git", "g"), met: Instant::now() });
+            } else {
+                report.add_fault(ToolFault::new("git", "g"));
+            }
+            match problem_report(report, &stopped, json, false, &|_| None, &|| None) {
+                Ok(report) => {
+                    assert_eq!(report.exit, expected_exit, "{row}, json={json}");
+                    if expected_exit == 5 && json {
+                        assert!(report.findings.iter().any(|line| line == fault_line), "{row}: {:?}", report.findings);
+                    }
+                    if expected_exit == 5 && !json {
+                        let text = report.text();
+                        let lines: Vec<&str> = text.lines().collect();
+                        assert!(lines[..lines.len() - 1].iter().any(|line| line.ends_with(fault_line)), "{row}: {text}");
+                        assert!(!lines[lines.len() - 1].contains("tool fault:"), "{row}: {text}");
+                    }
+                }
+                Err(text) => {
+                    assert_eq!(expected_exit, 4, "{row}, json={json}: {text}");
+                    assert!(!json, "{row}: json gave text {text}");
+                    assert_eq!(text.lines().last(), Some("cjin: tool fault: git; slower path: g"), "{row}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_json_stop_names_a_late_fault_before_the_stop() {
+    let mut report = Report::default();
+    report.add_late_fault(LateFault { fault: ToolFault::new("git", "g"), met: Instant::now() });
+    let report = problem_report(report, "1:finding", true, true, &|_| None, &|| None).unwrap();
+    assert_eq!(report.exit, 1);
+    assert_eq!(report.findings, ["tool fault: git; slower path: g", "finding"]);
 }

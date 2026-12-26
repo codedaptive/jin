@@ -1,7 +1,6 @@
 use crate::internal_path::INTERNAL_PATH;
-use cjin_cases::ToolFault;
 
-pub(crate) fn error_exit(error: &str, allow_finding: bool, faults: &[ToolFault]) -> (i32, String) {
+pub(crate) fn error_exit(error: &str, allow_finding: bool, outranked: bool) -> (i32, String) {
     let (tag, detail) = error.split_once(':')
         .filter(|(tag, _)| !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_digit()))
         .unwrap_or(("", error));
@@ -9,7 +8,7 @@ pub(crate) fn error_exit(error: &str, allow_finding: bool, faults: &[ToolFault])
     let unsaved = crate::save_failed::save_failed(error);
     let told = cjin_runner::ended_by_stop(error);
     if told && !faulted && !unsaved {
-        return (if faults.is_empty() { 5 } else { 4 }, detail.to_owned());
+        return (if outranked { 4 } else { 5 }, detail.to_owned());
     }
     if tag == "1" && allow_finding {
         return (1, detail.to_owned());

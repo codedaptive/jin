@@ -141,6 +141,9 @@ mod unplaced_gap_tests;
 mod unread_reasons;
 #[cfg(test)]
 mod unread_reasons_tests;
+mod unsaid_faults;
+#[cfg(test)]
+mod unsaid_faults_tests;
 mod version_text;
 #[cfg(test)]
 mod version_text_tests;

@@ -38,7 +38,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             let Some(e) = stop else {
                 return crate::answer::answer(&text, 0);
             };
-            let (exit, message) = crate::error_exit::error_exit(&e, false, &[]);
+            let (exit, message) = crate::error_exit::error_exit(&e, false, false);
             if exit != 5 {
                 return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false);
             }
