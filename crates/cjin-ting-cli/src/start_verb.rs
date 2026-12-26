@@ -5,7 +5,7 @@ use std::process::{Child, Stdio};
 
 impl CliTing {
     pub(crate) fn start_verb(&self, verb: &str) -> Result<(Child, cjin_runner::Family), TingError> {
-        crate::refuse_after_stop::refuse_after_stop(&[verb])?;
+        self.refuse_after_stop(&[verb], None)?;
         let cmd = procio::Cmd {
             args: vec![verb.into(), self.top.as_os_str().to_owned()],
             ..procio::Cmd::new(&self.program)

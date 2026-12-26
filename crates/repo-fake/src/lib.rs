@@ -9,13 +9,14 @@ pub use repo_data::RepoData;
 
 use before_read::before_read;
 use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
+use cjin_runner::RunFault;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub struct Fake(pub Files, pub FileStates, pub RepoData);
 
 impl Repository for Fake {
-    fn head(&self, _: &Path) -> Result<Option<String>, String> {
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> {
         before_read()?;
         match &self.2.read_fault {
             Some(fault) => Err(fault.clone()),
@@ -31,32 +32,32 @@ impl Repository for Fake {
         }
     }
 
-    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, String> {
+    fn live_set(&self, _: &Path) -> Result<Option<LiveSet>, RunFault> {
         before_read()?;
         Ok(None)
     }
 
-    fn files(&self, _: &Path) -> Result<Files, String> {
+    fn files(&self, _: &Path) -> Result<Files, RunFault> {
         before_read()?;
         Ok(self.0.clone())
     }
 
-    fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, String> {
+    fn left_out_files(&self, _: &Path) -> Result<BTreeSet<String>, RunFault> {
         before_read()?;
         Ok(BTreeSet::new())
     }
 
-    fn file_states(&self, _: &Path) -> Result<FileStates, String> {
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> {
         before_read()?;
         Ok(self.1.clone())
     }
 
-    fn file_states_at(&self, _: &Path, rev: &str) -> Result<FileStates, String> {
+    fn file_states_at(&self, _: &Path, rev: &str) -> Result<FileStates, RunFault> {
         before_read()?;
-        self.2.revisions.get(rev).cloned().ok_or_else(|| format!("{rev} is not a revision here."))
+        self.2.revisions.get(rev).cloned().ok_or_else(|| RunFault::Failed(format!("{rev} is not a revision here.")))
     }
 
-    fn blobs(&self, _: &Path, _: &[String]) -> Result<BTreeMap<String, Vec<u8>>, String> {
+    fn blobs(&self, _: &Path, _: &[String]) -> Result<BTreeMap<String, Vec<u8>>, RunFault> {
         before_read()?;
         Ok(BTreeMap::new())
     }

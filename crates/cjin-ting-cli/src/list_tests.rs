@@ -1,5 +1,5 @@
-use crate::{idle_pause::idle_pause, incomplete_index::incomplete_index, no_answer::no_answer, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
-use cjin_ting::{NotReady, NotYetWhy, TestListing, TingError};
+use crate::{first_stop::first_stop, idle_pause::idle_pause, incomplete_index::incomplete_index, no_answer::no_answer, parse_tests, pause_before_ask::pause_before_ask, status_work::StatusWork, CliTing};
+use cjin_ting::{NotReady, NotYetWhy, StopKind, TestListing, TingError};
 use std::collections::BTreeSet;
 use std::process::Child;
 use std::sync::PoisonError;
@@ -58,9 +58,14 @@ impl CliTing {
             Some(_) => (kept.map_err(|error| self.cut_or(until, error)), false),
             None => (kept, false),
         };
-        Ok(match self.in_flight(until.map(|u| u + crate::PAUSE)) {
-            StatusWork::Stale(by) => {
-                if self.catch_up_by_slot(by, until, slot, left_out)? {
+        let work = match self.in_flight(until.map(|u| u + crate::PAUSE)) {
+            Err(stop) if first_stop(cjin_runner::stop_requested_at(), self.deadline, until) == Some(StopKind::Told) => return Err(stop),
+            Err(_) => StatusWork::Unread,
+            Ok(work) => work,
+        };
+        Ok(match work {
+            StatusWork::Stale(by, why) => {
+                if self.catch_up_by_slot(by, why, until, slot, left_out)? {
                     (not_yet(NotYetWhy::Building), true)
                 } else {
                     after_pause(not_yet(NotYetWhy::Building))

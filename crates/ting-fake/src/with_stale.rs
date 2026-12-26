@@ -41,10 +41,6 @@ impl Ting for WithStale {
         self.fake.dependents(files, among)
     }
 
-    fn declared(&self, name: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
-        self.fake.declared(name)
-    }
-
     fn declared_all(&self, names: &[String], under: &str, end: Instant) -> Result<BTreeMap<String, Result<Vec<Declaration>, NotReady>>, TingError> {
         self.fake.declared_all(names, under, end)
     }

@@ -11,6 +11,7 @@ impl NotReady {
             TingError::NotYet { why: NotYetWhy::Silent(_), .. } => NotReady::Silent(bound.as_secs()),
             TingError::NotYet { why, .. } => NotReady::NotYet(why),
             TingError::NotReady(reason) => reason,
+            TingError::Stopped(kind, text) => NotReady::Stopped(kind, text),
             TingError::Other(message) => NotReady::Failed(message),
         }
     }

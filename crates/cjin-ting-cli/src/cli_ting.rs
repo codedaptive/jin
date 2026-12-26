@@ -1,10 +1,8 @@
-use crate::{parse_query::parse_query, parse_reach, path_globs, too_old::too_old};
+use crate::{parse_reach, path_globs, too_old::too_old};
 use cjin_ting::{Declaration, NotReady, Passage, Reach, TestFile, TestListing, Ting, TingError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-
-const QUERY_LIMIT: usize = 500;
 
 pub struct CliTing {
     pub(crate) program: PathBuf,
@@ -37,7 +35,7 @@ impl Ting for CliTing {
 
     fn test_files(&self, left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, TingError> {
         let (listing, held) = self.test_listing_and_reason(left_out)?;
-        held.map_or(Ok(listing.files), |reason| Err(TingError::NotReady(reason)))
+        held.map_or(Ok(listing.files), |reason| Err(TingError::from(reason)))
     }
 
     fn test_listing(&self, left_out: &BTreeSet<String>) -> Result<TestListing, TingError> {
@@ -55,12 +53,6 @@ impl Ting for CliTing {
 
     fn passage(&self, _: &str, _: &[String]) -> Result<Passage, TingError> {
         Ok(Passage::CannotSay)
-    }
-
-    fn declared(&self, name: &str) -> Result<Result<Vec<Declaration>, NotReady>, TingError> {
-        self.later(None, |until| {
-            parse_query(&self.run(&["query", name, "--json", "--limit", &QUERY_LIMIT.to_string(), "-p"], None, until)?, name, QUERY_LIMIT)
-        })
     }
 
     fn declared_all(&self, names: &[String], under: &str, end: Instant)

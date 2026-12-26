@@ -20,7 +20,7 @@ pub(crate) fn status_in_flight(success: bool, stdout: &str, top: &Path) -> Statu
             CatchUpBy::Index
         } else {
             CatchUpBy::Sync
-        }),
+        }, why),
         (Err(NotReady::Failed(_)), StatusGap::Settled) => StatusWork::Idle,
         (_, StatusGap::Unread) | (Err(NotReady::Failed(_) | NotReady::NoIndex), _) => StatusWork::Failed,
         _ => StatusWork::Idle,

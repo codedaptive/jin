@@ -1,14 +1,16 @@
 // codechi:test zut
-use crate::{NotReady, TingError};
+use crate::{NotReady, StopKind, TingError};
 
 #[test]
 fn fmt() {
     for (error, expected) in [
         (TingError::NothingIndexedUnder("src/x y".into()), "Ting has nothing indexed under src/x y."),
         (
-            TingError::NotReady(NotReady::StoppedAtBound),
-            "Ting is not ready: Ting was stopped at the call's --within bound; the same command asks again",
+            TingError::NotReady(NotReady::Stopped(StopKind::Bound, "x".into())),
+            "Ting is not ready: Ting was stopped: x",
         ),
+        (TingError::Stopped(StopKind::Told, "x".into()), "Ting was stopped: x"),
+        (TingError::Stopped(StopKind::Bound, "x".into()), "Ting was stopped: x"),
     ] {
         assert_eq!(error.to_string(), expected);
     }

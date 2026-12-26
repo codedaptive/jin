@@ -2,6 +2,7 @@
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_rows::blob_id;
+use cjin_runner::RunFault;
 use std::path::Path;
 use std::process::Command;
 mod common;
@@ -119,7 +120,8 @@ fn check_revision(repo: &dyn Repository, top: &Path) {
     changed.sort();
     changed.dedup();
     assert_eq!(changed, ["zone/edited", "zone/gone", "zone/new"]);
-    assert!(repo.file_states_at(top, "no-such-revision").unwrap_err().contains("no-such-revision is not a revision here"));
+    assert!(matches!(repo.file_states_at(top, "no-such-revision"),
+        Err(RunFault::Failed(text)) if text.contains("no-such-revision is not a revision here")));
 }
 
 #[test]

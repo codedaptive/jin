@@ -2,5 +2,5 @@
 pub enum CommitAnswer {
     Commit(String),
     NoCommit,
-    Fault(String),
+    Fault(procio::RunFault),
 }

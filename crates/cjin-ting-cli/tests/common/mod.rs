@@ -11,6 +11,9 @@ use std::process::Stdio;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+pub const BOUND: &str = "the call's --within bound passed; the same command asks again";
+pub const WAIT_TOLD: &str = "the wait for Ting was ended because Jin was told to stop; the same command asks again";
+
 #[cfg(unix)]
 pub fn scripted_ting(dir: &Path, body: &str) -> cjin_ting_cli::CliTing {
     let script = dir.join("ccting");

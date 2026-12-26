@@ -3,6 +3,7 @@
 
 use cjin_repo::Repository;
 use cjin_repo_git::{git_lines, worktree_top, Git};
+use cjin_runner::{RunFault, StopKind};
 use std::io::Write;
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -127,9 +128,9 @@ fn tracked_tree_row(kind: &str) {
     call.join().unwrap();
     let error = answer.expect_err("tracked read succeeded");
     if kind == "stop" {
-        assert!(cjin_runner::ended_by_stop(&error), "{error}");
+        assert!(matches!(error, RunFault::Stopped(StopKind::Ended, _)), "{error:?}");
     } else {
-        assert!(cjin_runner::at_bound(&error) && !cjin_runner::ended_by_stop(&error), "{error}");
+        assert!(matches!(error, RunFault::Stopped(StopKind::Bound, _)), "{error:?}");
     }
     assert!(survivors.is_empty(), "tracked process tree survived {kind}: {survivors:?}");
 }

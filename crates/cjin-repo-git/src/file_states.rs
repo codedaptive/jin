@@ -1,10 +1,11 @@
 use crate::missing::missing;
 use crate::{dirty_files::dirty_files, place::Place, state_of_mode, tracked::Tracked, tracked_files, untracked_files};
 use cjin_repo::FileStates;
+use cjin_runner::RunFault;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
+pub(super) fn file_states(top: &Path) -> Result<FileStates, RunFault> {
     let tracked = tracked_files(top)?;
     let dirty = dirty_files(top)?;
     let mut states = BTreeMap::new();
@@ -25,7 +26,7 @@ pub(super) fn file_states(top: &Path) -> Result<FileStates, String> {
     Ok(FileStates(states))
 }
 
-pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, String> {
+pub(super) fn file_states_at(top: &Path, rev: &str) -> Result<FileStates, RunFault> {
     let lines = super::git_records(top, &["ls-tree", "-r", "-z", "--full-tree", &format!("{rev}^{{tree}}")])
         .map_err(|e| crate::file_states_error::file_states_error(rev, e))?;
     let mut states = BTreeMap::new();

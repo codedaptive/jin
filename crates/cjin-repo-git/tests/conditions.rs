@@ -1,5 +1,6 @@
 // codechi:test zit
 use cjin_repo_git::{git_lines, open_repo, read_tree, worktree_top};
+use cjin_runner::RunFault;
 #[test]
 fn rejects_non_worktree_and_unknown_tree() {
     let tmp = tempfile::tempdir().unwrap();
@@ -26,8 +27,9 @@ fn a_shallow_clone_gives_its_worktree_top_but_faults_on_the_id() {
     let shallow = base.join("shallow");
     std::fs::create_dir(shallow.join("sub")).unwrap();
     assert_eq!(worktree_top(&shallow.join("sub")).unwrap(), shallow);
+    let RunFault::Failed(text) = open_repo(&shallow).unwrap_err() else { panic!("unexpected stop") };
     assert_eq!(
-        open_repo(&shallow).unwrap_err(),
+        text,
         "4:This is a shallow clone: it hides the repository's first commit, which is the repository's id.\n\
          tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
     );

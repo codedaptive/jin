@@ -1,4 +1,4 @@
-use crate::{NotReady, NotYetWhy};
+use crate::{NotReady, NotYetWhy, StopKind};
 use std::fmt;
 use std::path::PathBuf;
 
@@ -10,6 +10,7 @@ pub enum TingError {
     TooOld(String),
     NotYet { folder: PathBuf, why: NotYetWhy },
     NotReady(NotReady),
+    Stopped(StopKind, String),
     Other(String),
 }
 
@@ -26,6 +27,7 @@ impl fmt::Display for TingError {
                 NotYetWhy::Silent(seconds) => write!(f, "Ting did not answer within {seconds} s about {}: cannot run yet. Run the same command again once Ting answers.", folder.display()),
             },
             Self::NotReady(r) => write!(f, "Ting is not ready: {r}"),
+            Self::Stopped(_, text) => write!(f, "Ting was stopped: {text}"),
             Self::Other(message) => write!(f, "Ting failed: {message}"),
         }
     }

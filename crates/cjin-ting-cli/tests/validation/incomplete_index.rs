@@ -305,10 +305,9 @@ fn observe(wrapper: &Path, top: &Path, acting: bool, log: &mut String, failures:
 
 #[test]
 fn incomplete_idle_index_after_new_folder_and_base_move() {
-    let temp = tempfile::tempdir().unwrap();
-    outside_any_index(temp.path());
-    let (repo, home, state) = fixture(temp.path());
-    let (wrapper, init) = private_ccting(temp.path(), &home, &state, &repo);
+    let (_temp, scratch) = outside_any_index();
+    let (repo, home, state) = fixture(&scratch);
+    let (wrapper, init) = private_ccting(&scratch, &home, &state, &repo);
     let _daemon = ScratchDaemon(wrapper.clone());
     let (status, stderr) = init.run().unwrap_or_else(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
@@ -330,7 +329,7 @@ fn incomplete_idle_index_after_new_folder_and_base_move() {
     ] {
         let top = match event {
             Event::NewFolder(name) => {
-                let folder = temp.path().join(name);
+                let folder = scratch.join(name);
                 git(&repo, &["worktree", "add", "--detach", folder.to_str().unwrap(), "main"]);
                 folder
             }

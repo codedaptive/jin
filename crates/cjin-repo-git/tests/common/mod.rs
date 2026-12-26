@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 #[allow(dead_code)]
-pub type Read = (&'static str, fn(&Path) -> Result<(), String>);
+pub type Read = (&'static str, fn(&Path) -> Result<(), cjin_runner::RunFault>);
 
 pub fn alive(pid: &str) -> bool {
     std::process::Command::new("kill").args(["-0", pid]).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).status().is_ok_and(|s| s.success())

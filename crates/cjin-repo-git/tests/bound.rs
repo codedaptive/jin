@@ -4,6 +4,7 @@ mod common;
 use common::{alive, Holder};
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
+use cjin_runner::{RunFault, StopKind};
 use std::time::{Duration, Instant};
 
 #[test]
@@ -57,8 +58,7 @@ fn tracked_reads_end_at_the_invocation_bound() {
     for result in results {
         let (name, result) = result.expect("tracked read did not finish at the invocation bound");
         let error = result.expect_err("tracked read succeeded past the invocation bound");
-        assert!(cjin_runner::at_bound(&error), "{name}: {error}");
-        assert!(!cjin_runner::ended_by_stop(&error), "{name}: {error}");
+        assert!(matches!(error, RunFault::Stopped(StopKind::Bound, _)), "{name}: {error:?}");
     }
     assert!(still_alive.is_empty(), "tracked git processes outlived the bound: {still_alive:?}");
 }

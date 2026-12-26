@@ -3,6 +3,7 @@
 
 use cjin_repo::Repository;
 use cjin_repo_git::Git;
+use cjin_runner::RunFault;
 use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt;
 use std::process::Command;
@@ -15,5 +16,5 @@ fn ignored_non_utf8_name_is_an_ignored_files_error() {
     std::fs::write(top.join(".gitignore"), "*.log\n").unwrap();
     std::fs::write(top.join(OsStr::from_bytes(b"bad\xff.log")), "data").unwrap();
     let error = Git.files(top).unwrap_err();
-    assert!(error.starts_with("ignored files: "), "{error}");
+    assert!(matches!(&error, RunFault::Failed(text) if text.starts_with("ignored files: ")), "{error:?}");
 }

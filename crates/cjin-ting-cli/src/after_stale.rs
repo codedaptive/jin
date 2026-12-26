@@ -16,7 +16,9 @@ impl CliTing {
         let end = self.within(until);
         let reindex = why == REINDEX_RECOMMENDED;
         let stale = NotReady::Stale(why);
-        if Instant::now() < end && !reindex && !left_out.is_empty() && self.stale_left_out(count, until, left_out) {
+        if Instant::now() < end && !reindex && !left_out.is_empty()
+            && self.stale_left_out(count, until, left_out).map_err(|stop| NotReady::from_error(stop, Duration::ZERO))?
+        {
             return Ok(None);
         }
         if Instant::now() >= end {

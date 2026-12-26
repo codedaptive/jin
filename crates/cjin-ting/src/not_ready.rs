@@ -1,4 +1,4 @@
-use crate::NotYetWhy;
+use crate::{NotYetWhy, StopKind};
 use std::fmt;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -10,7 +10,8 @@ pub enum NotReady {
     Stale(String),
     NotYet(NotYetWhy),
     Silent(u64),
-    StoppedAtBound,
+    NotAsked,
+    Stopped(StopKind, String),
     Failed(String),
     CutShort(String),
     PlainText(String),
@@ -28,7 +29,8 @@ impl fmt::Display for NotReady {
             Self::NotYet(NotYetWhy::Queued(n)) => write!(f, "Ting has the index queued at place {n}"),
             Self::NotYet(NotYetWhy::Silent(n)) => write!(f, "Ting did not answer within {n} s"),
             Self::Silent(n) => write!(f, "Ting did not answer within {n} s"),
-            Self::StoppedAtBound => f.write_str("Ting was stopped at the call's --within bound; the same command asks again"),
+            Self::NotAsked => f.write_str("the Ting wait ended before Jin could ask again"),
+            Self::Stopped(_, text) => write!(f, "Ting was stopped: {text}"),
             Self::Failed(s) => write!(f, "Ting failed: {s}"),
             Self::CutShort(s) => write!(f, "Ting cut its answer short: {s}"),
             Self::PlainText(s) => write!(f, "Ting answered plain text where JSON was asked: {s}"),

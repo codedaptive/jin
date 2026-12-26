@@ -1,10 +1,11 @@
 use cjin_repo::FileStates;
+use cjin_runner::RunFault;
 use std::collections::BTreeMap;
 
 #[derive(Default, Clone, Debug)]
 pub struct RepoData {
     pub(crate) revisions: BTreeMap<String, FileStates>,
-    pub(crate) read_fault: Option<String>,
+    pub(crate) read_fault: Option<RunFault>,
 }
 
 impl<const N: usize> From<[(String, FileStates); N]> for RepoData {

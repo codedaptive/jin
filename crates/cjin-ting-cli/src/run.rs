@@ -32,7 +32,7 @@ impl CliTing {
         changed: Option<&[String]>,
         until: Option<Instant>,
     ) -> Result<(ExitStatus, String, String), TingError> {
-        crate::refuse_after_stop::refuse_after_stop(args)?;
+        self.refuse_after_stop(args, until)?;
         if self.past_deadline() {
             return Err(self.timed_out(until, Duration::ZERO));
         }

@@ -172,20 +172,6 @@ switch -CaseSensitive ($args[0]) {
 }
 
 #[test]
-fn a_folder_ting_has_not_indexed_is_named_as_such() {
-    let dir = tempfile::tempdir().unwrap();
-    #[cfg(unix)]
-    let body = r#"echo 'nothing indexed under "crates/a"' >&2; exit 1"#;
-    #[cfg(windows)]
-    let body = r#"
-[Console]::Error.Write('nothing indexed under "crates/a"' + "`n")
-exit 1
-"#;
-    let ting = common::scripted_ting(dir.path(), body);
-    assert_eq!(ting.declared("x"), Err(TingError::NothingIndexedUnder("crates/a".into())));
-}
-
-#[test]
 fn a_folder_with_nothing_indexed_gives_nothing_indexed_under_for_declared_all_and_mentioned_all() {
     let dir = tempfile::tempdir().unwrap();
     #[cfg(unix)]
@@ -289,7 +275,7 @@ fn unreadable_index_build_note_is_a_ting_fault() {
     for (command, status) in [
         ("checkpoint --json", 0),
         ("checkpoint --json", 75),
-        ("query x --json --limit 500 -p", 75),
+        ("grep --json", 75),
     ] {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("ready.json"), common::ready_status(dir.path())).unwrap();
@@ -303,7 +289,7 @@ exit {status}
         let error = if command == "checkpoint --json" {
             ting.check_fresh(std::time::Instant::now() + Duration::from_secs(300), &BTreeSet::new()).unwrap_err()
         } else {
-            ting.declared("x").unwrap_err()
+            ting.declared_all(&["x".into()], "", std::time::Instant::now() + Duration::from_secs(3600)).unwrap_err()
         };
         if command == "checkpoint --json" {
             assert!(matches!(&error, TingError::Other(why) if why.contains("indexBuild")), "{command} exit {status}: {error:?}");
@@ -415,19 +401,19 @@ echo ask >> "$DIR/asks"
 
 #[cfg(unix)]
 #[test]
-fn later_query_building_or_queued_returns_not_ready_after_one_ask() {
+fn later_grep_building_or_queued_returns_not_ready_after_one_ask() {
     for (answer, why) in [
         (r#"{"indexBuild":"building","root":"%s","message":"working"}"#, NotYetWhy::Building),
         (r#"{"indexBuild":"queued","root":"%s","queuePlace":3}"#, NotYetWhy::Queued(3)),
     ] {
         let dir = tempfile::tempdir().unwrap();
         let ting = common::scripted_ting(dir.path(), &format!(r#"
-[ "$1 $2 $3 $4 $5 $6 $7" = "query x --json --limit 500 -p $DIR" ] || exit 9
+[ "$1 $2" = "grep --json" ] && [ "$3" = '\b(fn|func)\s+(x)\b' ] && [ "$4 $5" = "-p $DIR" ] || exit 9
 echo ask >> "$DIR/queries"
 printf '{answer}\n' "$DIR"
 exit 75
 "#));
-        assert_eq!(ting.declared("x"), Err(TingError::NotReady(NotReady::NotYet(why))));
+        assert_eq!(ting.declared_all(&["x".into()], "", std::time::Instant::now() + Duration::from_secs(3600)), Err(TingError::NotReady(NotReady::NotYet(why))));
         assert_eq!(std::fs::read_to_string(dir.path().join("queries")).unwrap().lines().count(), 1);
     }
 }
