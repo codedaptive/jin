@@ -8,6 +8,8 @@ mod bound;
 mod bound_cut;
 mod bound_lines;
 #[cfg(test)]
+mod bound_lines_tests;
+#[cfg(test)]
 mod bound_tests;
 mod bound_told;
 #[cfg(test)]
