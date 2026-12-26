@@ -1,14 +1,14 @@
 use crate::cases::id_path;
 use crate::scope::{within, Scope};
 use crate::select::Selection;
-use crate::stored::Stored;
+use crate::judged::Judged;
 use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_report::Answer;
 use std::collections::BTreeSet;
 
-pub(crate) fn spare(world: &World, stored: &mut Stored, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<(), String> {
+pub(crate) fn spare(world: &World, stored: &mut Judged, doubtful: &BTreeSet<String>, changed: &[String]) -> Result<(), String> {
     let ids: Vec<String> = stored.to_run.iter().map(|(case, _)| case.id.clone()).filter(|id| doubtful.contains(id)).collect();
     let mut spared = world.spareable(&ids, changed)?;
     let runs: Vec<_> = stored.to_run.drain(..).zip(stored.estimates.drain(..)).collect();

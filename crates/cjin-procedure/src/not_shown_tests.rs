@@ -14,7 +14,7 @@ fn newest_outcome_not_shown_to_hold() {
         (false, answer("fail"), Some("fail")),
         (false, answer("error"), Some("error")),
         (false, answer("disputed"), Some("disputed")),
-        (false, StoredResult::Missing("newest".into()), Some("unreadable")),
+        (false, StoredResult::Missing, Some("unreadable")),
         (false, StoredResult::Nothing, None),
     ] {
         assert_eq!(not_shown(holds, || Ok(newest.clone())).unwrap().as_deref(), expected, "{holds} {newest:?}");

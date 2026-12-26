@@ -2,7 +2,7 @@
 mod stand_ins;
 
 use cjin_rows::{Row, WT};
-use cjin_store::{Inventories, Observations, Receipts, SavedRun};
+use cjin_store::{Inventories, Observations, Observed, Receipts, SavedRun};
 use cjin_ting::{NotReady, TingError};
 use stand_ins::{id, Repo};
 
@@ -35,7 +35,10 @@ fn prove_holds_answers_from_stored_records() {
                 assert_eq!(first.exit, 5, "{name}: {}", first.text());
                 let test_ids = [id(tests[0]), id(tests[1])];
                 let observations = repo.store.observations_of(&test_ids).unwrap();
-                let mut expected: Vec<String> = observations.values().flatten().map(|observation| observation.id.clone()).collect();
+                let mut expected: Vec<String> = observations.values().flat_map(|observed| {
+                    let Observed::Read(runs) = observed else { panic!("{name}: missing observations") };
+                    runs
+                }).map(|observation| observation.id.clone()).collect();
                 expected.sort();
                 assert_eq!(expected.len(), 2, "{name}");
                 let (report, result, holds) = repo.prove_holds("zut", Some("c"));

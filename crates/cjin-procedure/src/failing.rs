@@ -1,6 +1,7 @@
 use crate::failure::Failure;
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
+use crate::unread::Unread;
 use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
@@ -56,7 +57,7 @@ pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) ->
 pub(crate) const STORED: &str = "a stored ";
 
 pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, unsettled: &BTreeSet<String>)
-    -> Result<Vec<(String, Failure)>, String> {
+    -> Result<(Vec<(String, Failure)>, Vec<Unread>), String> {
     let mut picked = Vec::new();
     let mut files = BTreeMap::new();
     for test in unsettled {
@@ -71,11 +72,11 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         }
     }
     if picked.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Vec::new()));
     }
     let judged = stored(world, scope, id, level, changed, picked, &files)?;
     let mut failed: Vec<_> = judged.answered.into_iter().filter(|(_, answer)| answer.outcome != "pass")
         .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
     failed.extend(judged.not_shown.into_iter().map(|(test, outcome)| (test, Failure { outcome, holds: false })));
-    Ok(failed)
+    Ok((failed, judged.unread))
 }

@@ -111,7 +111,9 @@ pub struct Repo {
     pub env: BTreeMap<String, String>,
     pub refuse: Option<String>,
     pub unreadable: Option<String>,
+    pub damaged: Vec<(String, String)>,
     pub newest_unusable: Vec<String>,
+    pub newest_unusable_with_rows: Vec<String>,
     pub unreadable_output: Option<String>,
     pub unusable: Option<String>,
     pub unusable_at: Option<(&'static str, String)>,
@@ -195,8 +197,10 @@ impl Repo {
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
+            damaged: Vec::new(),
             newest_unusable: Vec::new(),
             reads_window: ReadWindow::default(),
+            newest_unusable_with_rows: Vec::new(),
             store: Memory::default(),
             set_aside: None,
             requested_blobs: Mutex::default(),
@@ -354,7 +358,7 @@ impl Repo {
     }
 
     fn refusing(&self) -> refusing::Refusing<'_> {
-        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window, &self.set_aside)
+        refusing::Refusing(&self.store, &self.refuse, &self.asked, &self.unreadable, &self.unusable, &self.unusable_at, &self.save_fails, Mutex::new(None), Mutex::new(false), &self.newest_unusable, &self.unreadable_output, &self.reads_window, &self.set_aside, &self.newest_unusable_with_rows, &self.damaged)
     }
 
     #[allow(dead_code)]

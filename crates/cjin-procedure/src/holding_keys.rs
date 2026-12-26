@@ -31,7 +31,7 @@ pub fn holding_keys(
     let registrations = store.registrations_of(&[test.to_owned()]).map_err(|e| format!("4:{e}"))?;
     let Some(keys) = registrations.by_test.get(test) else { return Ok(Vec::new()) };
     let newest = match registrations.latest_key.get(test) {
-        Some(Newest::Unusable) => return Ok(Vec::new()),
+        Some(Newest::Unusable(_)) => return Ok(Vec::new()),
         Some(Newest::Usable(key)) => keys.get(key),
         None => None,
     };
@@ -69,7 +69,8 @@ pub fn holding_keys(
     let cargo = matches!(case.kind, TestKind::Cargo { .. });
     keys.iter().filter(|(key, _)| !cargo || key.starts_with(CARGO_EVIDENCE)).filter_map(|(key, stored)| {
         let seen = observations.get(&(test.to_owned(), key.clone()));
-        let older = Older { chain: &chain, passed: &|| passed(seen, &|id| store.output_for(id)), reaches: &reaches };
+        let passed = || passed(seen, |id| store.output_for(id), |id| store.observation_of(id));
+        let older = Older { chain: &chain, passed: &passed, reaches: &reaches };
         holds_everywhere(&judges, stored, &groups, &claims, &older).map(|holds| holds.then(|| key.clone())).transpose()
     }).collect()
 }

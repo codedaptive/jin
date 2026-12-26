@@ -418,7 +418,9 @@ fn placeless_holding_and_clearable_keys() {
                 let observations = world.store.observations_of(&[test.into()]).unwrap();
                 let holding = cjin_procedure::holding_keys(world.config, world.top, world.repo, &states,
                     world.rows, world.runners, world.store, test).unwrap();
-                let keys = cjin_procedure::clearable_keys(test, &observations, &|id| world.store.output_for(id)).unwrap();
+                let registrations = world.store.registrations_of(&[test.into()]).unwrap();
+                let keys = cjin_procedure::clearable_keys(test, &observations, registrations.unreadable_inputs.get(test),
+                    &|id| world.store.output_for(id)).unwrap();
                 assert!(holding.is_empty(), "{label}: {holding:?}");
                 assert_eq!(keys, if clearable { vec![key.to_string()] } else { Vec::new() }, "{label}");
             });
