@@ -8,7 +8,7 @@ use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
+use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -1115,7 +1115,7 @@ impl Runner for Fakes<'_> {
         self.started.fetch_add(1, SeqCst);
         self.started_cases.lock().unwrap().extend(cases.iter().map(|case| case.id.clone()));
         if cases.iter().any(|case| self.ting_once.contains(&case.id) && self.ting_failed.lock().unwrap().insert(case.id.clone())) {
-            return Err(RunError::Fatal("ting:Ting failed during the run".into()));
+            return Err(RunError::from(Ending::Fatal("ting:Ting failed during the run".into())));
         }
         let now = self.active.fetch_add(1, SeqCst) + 1;
         self.peak.fetch_max(now, SeqCst);
@@ -1126,15 +1126,15 @@ impl Runner for Fakes<'_> {
         if cases.iter().any(|case| self.bounded.contains(&case.id)) {
             let message = cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1));
             if cases.iter().all(|case| self.bounded.contains(&case.id)) {
-                return Err(RunError::NeverStarted { message, stop: StopKind::Bound, fault: None });
+                return Err(RunError::from(Ending::NeverStarted { message, stop: StopKind::Bound }));
             }
             let kept = cases.iter().map(|case| {
                 if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
             }).collect();
-            return Err(RunError::Bounded { message, stop: StopKind::Bound, kept, fault: None });
+            return Err(RunError::from(Ending::Bounded { message, stop: StopKind::Bound }).with_kept(kept));
         }
         let results = cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect::<Result<Vec<_>, _>>();
-        if matches!(&results, Err(RunError::Bounded { stop: StopKind::Ended, .. })) {
+        if matches!(&results, Err(RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, .. })) {
             cjin_runner::note_run_end();
         }
         if self.bound_at_run_end {

@@ -1,7 +1,7 @@
 // codechi:test zut
 use crate::prepare_error::prepare_error;
 use cjin_report::Report;
-use cjin_runner::{MetFault, RunError, RunFault, StopKind};
+use cjin_runner::{Ending, MetFault, RunError, RunFault, StopKind};
 use std::time::Instant;
 
 fn check_prepare_error(case: u8) {
@@ -10,22 +10,22 @@ fn check_prepare_error(case: u8) {
     let failed = |text: &str| RunFault::Failed(text.to_owned());
     let stopped = |kind: StopKind, text: &str| RunFault::Stopped(kind, text.to_owned());
     let (error, returned, expected) = match case {
-        0 => (RunError::Bounded { message: "bounded with fault".into(), stop: StopKind::Bound, kept: vec![], fault: Some(fault.clone()) },
+        0 => (RunError::from(Ending::Bounded { message: "bounded with fault".into(), stop: StopKind::Bound }).with_kept(vec![]).with_fault(Some(fault.clone())),
             stopped(StopKind::Bound, "bounded with fault"), vec![fault.fault]),
-        1 => (RunError::Bounded { message: "bounded without fault".into(), stop: StopKind::Bound, kept: vec![], fault: None },
+        1 => (RunError::from(Ending::Bounded { message: "bounded without fault".into(), stop: StopKind::Bound }).with_kept(vec![]).with_fault(None),
             stopped(StopKind::Bound, "bounded without fault"), vec![]),
-        2 => (RunError::Fatal("x".into()), failed("x"), vec![]),
-        3 => (RunError::Learned(vec!["x".into()]), failed(&cjin_cases::ToolFault::internal().line()), vec![]),
-        4 => (RunError::Partial(vec![]), failed(&cjin_cases::ToolFault::internal().line()), vec![]),
-        5 => (RunError::Bounded { message: "told".into(), stop: StopKind::Ended, kept: vec![], fault: None },
+        2 => (RunError::from(Ending::Fatal("x".into())), failed("x"), vec![]),
+        3 => (RunError::from(Ending::Learned(vec!["x".into()])), failed(&cjin_cases::ToolFault::internal().line()), vec![]),
+        4 => (RunError::from(Ending::Partial).with_kept(vec![]), failed(&cjin_cases::ToolFault::internal().line()), vec![]),
+        5 => (RunError::from(Ending::Bounded { message: "told".into(), stop: StopKind::Ended }).with_kept(vec![]).with_fault(None),
             stopped(StopKind::Ended, "told"), vec![]),
-        6 => (RunError::NeverStarted { message: "not started".into(), stop: StopKind::Refused, fault: None },
+        6 => (RunError::from(Ending::NeverStarted { message: "not started".into(), stop: StopKind::Refused }).with_fault(None),
             stopped(StopKind::Refused, "not started"), vec![]),
-        7 => (RunError::NeverStarted { message: "bound before start".into(), stop: StopKind::Bound, fault: Some(spawn.clone()) },
+        7 => (RunError::from(Ending::NeverStarted { message: "bound before start".into(), stop: StopKind::Bound }).with_fault(Some(spawn.clone())),
             stopped(StopKind::Bound, "bound before start"), vec![spawn.fault]),
-        8 => (RunError::Unfinished { message: "prepare unfinished".into(), kept: vec![], fault: Some(fault.clone()) },
+        8 => (RunError::from(Ending::Unfinished { message: "prepare unfinished".into() }).with_kept(vec![]).with_fault(Some(fault.clone())),
             failed("prepare unfinished"), vec![fault.fault]),
-        9 => (RunError::Unfinished { message: "prepare unfinished without fault".into(), kept: vec![], fault: None },
+        9 => (RunError::from(Ending::Unfinished { message: "prepare unfinished without fault".into() }).with_kept(vec![]).with_fault(None),
             failed("prepare unfinished without fault"), vec![]),
         _ => unreachable!(),
     };

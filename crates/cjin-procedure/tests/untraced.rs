@@ -4,7 +4,7 @@ mod stand_ins;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, Runners, World};
 use cjin_report::{Report, SlowerPath, SlowerReason};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, Runner, TestRun};
 use stand_ins::{id, Repo};
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
@@ -12,10 +12,10 @@ use std::time::Duration;
 fn slower_path_run_case(files: &[&str], tracer_fault: bool) {
     let mut repo = Repo::new();
     for file in files {
-        repo.errors.insert(id(file), RunError::Pending {
+        repo.errors.insert(id(file), RunError::from(Ending::Pending {
             message: "run pending".into(), fault: None, tracer_fault, tree_changed: false,
             retry_on_change: None, reads: vec![],
-        });
+        }));
     }
     let clock = AtomicU64::new(23);
     let (report, result) = repo.prove_on_clock(&clock);

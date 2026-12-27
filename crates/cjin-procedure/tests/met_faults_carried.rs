@@ -4,7 +4,7 @@ mod stand_ins;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::{LateFault, Report};
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, RunFault, Runner, StopKind, TestRun};
+use cjin_runner::{Chain, Discovery, Ending, ListingError, MetFault, RunError, RunFault, Runner, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -35,14 +35,14 @@ impl Runners for Faulting<'_> {
     }
     fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
         if self.source == Source::PrepareUnfinished {
-            return Err(RunError::Unfinished { message: "prepare unfinished".into(), kept: vec![], fault: Some(self.fault.lock().unwrap().clone()) });
+            return Err(RunError::from(Ending::Unfinished { message: "prepare unfinished".into() }).with_kept(vec![]).with_fault(Some(self.fault.lock().unwrap().clone())));
         }
         if matches!(self.source, Source::Prepare | Source::PrepareAfterBound) {
             if self.source == Source::PrepareAfterBound {
                 cjin_runner::bound_invocation(Instant::now());
                 *self.fault.lock().unwrap() = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now());
             }
-            return Err(RunError::Bounded { message: "prepare bounded".into(), stop: StopKind::Bound, kept: vec![], fault: Some(self.fault.lock().unwrap().clone()) });
+            return Err(RunError::from(Ending::Bounded { message: "prepare bounded".into(), stop: StopKind::Bound }).with_kept(vec![]).with_fault(Some(self.fault.lock().unwrap().clone())));
         }
         self.inner.prepare(cases, jobs)
     }
@@ -79,8 +79,8 @@ impl Runner for Faulting<'_> {
                 run.outcome = "error".into();
                 run.why = "the runner did not run exactly one test: 1 skipped".into();
             }
-            return Err(RunError::Unfinished { message: "run unfinished".into(),
-                kept: runs.into_iter().map(Some).collect(), fault: Some(self.fault.lock().unwrap().clone()) });
+            return Err(RunError::from(Ending::Unfinished { message: "run unfinished".into() })
+                .with_kept(runs.into_iter().map(Some).collect()).with_fault(Some(self.fault.lock().unwrap().clone())));
         }
         Ok(runs)
     }
