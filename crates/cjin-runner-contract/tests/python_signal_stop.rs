@@ -2,7 +2,7 @@
 #[path = "python/fixture.rs"]
 mod fixture;
 use cjin_cases::TestCase;
-use cjin_runner::{RunError, Runner};
+use cjin_runner::{Ending, RunError, Runner};
 use cjin_runner_pytest::Pytest;
 use std::{fs, thread, time::{Duration, Instant}};
 
@@ -38,7 +38,7 @@ def test_two():
         });
         let result = Pytest::new(ctx).run_file(&[&one, &two]);
         assert!(stopper.join().unwrap().elapsed() < Duration::from_secs(10));
-        let Err(RunError::Bounded { stop: cjin_runner::StopKind::Ended, kept, .. }) = result else {
+        let Err(RunError { ending: Ending::Bounded { stop: cjin_runner::StopKind::Ended, .. }, kept, .. }) = result else {
             panic!("{result:?}")
         };
         assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("pass"), "{kept:?}");

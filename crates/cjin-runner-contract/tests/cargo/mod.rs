@@ -177,9 +177,9 @@ fn an_exited_group_keeps_nothing_and_a_stopped_one_keeps_its_failures(ctx: Execu
     let one = TestCase::parse(ID, config).unwrap();
     let two = TestCase::parse("r:sample/unit/sample::two", config).unwrap();
     let exited = runner.run_file(&[&one, &two]);
-    assert!(matches!(exited, Err(RunError::Unknown { reason: cjin_rows::Reason::Unclear, .. })), "exited: {exited:?}");
+    assert!(matches!(exited, Err(RunError { ending: Ending::Unknown { reason: cjin_rows::Reason::Unclear, .. }, .. })), "exited: {exited:?}");
     match runner.run_file(&[&one, &two]) {
-        Err(RunError::Partial(kept)) => {
+        Err(RunError { ending: Ending::Partial, kept, .. }) => {
             assert!(kept[0].is_none(), "stopped: {kept:?}");
             assert_eq!(kept[1].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "stopped: {kept:?}");
         }

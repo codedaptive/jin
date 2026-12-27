@@ -4,7 +4,7 @@
 mod fake_python;
 
 use cjin_execution::Execution;
-use cjin_runner::{RunError, Runner, StopKind};
+use cjin_runner::{Ending, RunError, Runner, StopKind};
 use cjin_runner_pytest::Pytest;
 use cjin_tracer::Traced;
 use std::time::{Duration, Instant};
@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 fn a_pytest_run_stopped_before_it_starts_is_refused_while_the_bound_is_ahead() {
     fake_python::fake_python(|ctx, cases, launches| {
         cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(40));
-        let expected = Err(RunError::NeverStarted {
-            message: cjin_runner::refused_by_stop(&cases[0].id), stop: StopKind::Refused, fault: None,
-        });
+        let expected = Err(RunError::from(Ending::NeverStarted {
+            message: cjin_runner::refused_by_stop(&cases[0].id), stop: StopKind::Refused,
+        }));
         let tracer = tracer_fake::Fake::new([Traced { told: true, refused: true, ..Default::default() }]);
         let at_spawn = Pytest::new(Execution { tracer: &tracer, ..ctx }).run_file(&cases);
         assert_eq!(at_spawn, expected, "the tracer refused the start");

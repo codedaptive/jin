@@ -6,7 +6,7 @@ mod fake;
 use cjin_cases::TestCase;
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
-use cjin_runner::{RunError, Runner};
+use cjin_runner::{Ending, RunError, Runner};
 use cjin_runner_swift::Swift;
 use cjin_tracer_procio::Procio;
 use fake::{config, driver, tree, Answer};
@@ -36,8 +36,8 @@ fn swift_missing_after_build_names_the_test_command_and_slower_path() {
     let scratch = fs::read_to_string(top.join("app/scratch")).unwrap();
     assert_eq!(runner.notes().iter().filter(|note| note.contains("state folder")).count(), 1);
     let xml = state.join(format!("swift-{}-0.xml", std::process::id()));
-    assert_eq!(runner.run(&case).unwrap_err(), RunError::Fatal(format!(
+    assert_eq!(runner.run(&case).unwrap_err(), RunError::from(Ending::Fatal(format!(
         "4:{program}: {program} test --skip-build --scratch-path {scratch} --cache-path {} --filter ^ATests\\.ATests/testT$ --xunit-output {}: not installed\ntool fault: tool-missing; slower path: {program} installed, then the same command",
         state.join("swift/package-cache").display(), xml.display()
-    )));
+    ))));
 }

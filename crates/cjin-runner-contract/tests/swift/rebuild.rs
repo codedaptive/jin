@@ -6,7 +6,7 @@ fn swift_reports_an_edit_after_the_build_as_pending_and_a_rebuild_fails() {
     listed(|Listed { ctx, runner, case, ting, top, log, .. }| {
         fs::write(top.join(FILES[4].0), FILES[4].1.replace("n * 100)", "(n == 2 ? 0 : n * 100))")).unwrap();
         let edited = runner.run(&case(SCALES)).unwrap_err();
-        assert!(matches!(&edited, RunError::Pending { message, tree_changed: true, .. } if message.contains("changed after the Swift build")), "{edited:?}");
+        assert!(matches!(&edited, RunError { ending: Ending::Pending { message, tree_changed: true, .. }, .. } if message.contains("changed after the Swift build")), "{edited:?}");
         tracer_fake::settle(top, Some(ctx.state));
         let rebuilt = Swift::new(ctx, Some(ting));
         let failing = rebuilt.run(&case(SCALES)).unwrap();

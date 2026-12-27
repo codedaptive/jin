@@ -4,7 +4,7 @@ mod fixture;
 
 use cjin_cases::TestCase;
 use cjin_execution::Execution;
-use cjin_runner::{RunError, Runner, StopKind};
+use cjin_runner::{Ending, RunError, Runner, StopKind};
 use cjin_runner_cargo::Cargo;
 use cjin_tracer::{Traced, Tracer};
 use std::{ffi::OsStr, fs, path::Path, sync::Mutex, time::{Duration, Instant}};
@@ -42,10 +42,10 @@ fn a_stopped_build_before_a_test_run_is_not_started_but_is_counted_as_ended() {
         let before = cjin_runner::runs_ended();
         let result = cargo.run_file(&[&case]);
         assert!(tracer.reply.lock().unwrap().is_none(), "the build never ran");
-        assert_eq!(result, Err(RunError::NeverStarted {
+        assert_eq!(result, Err(RunError::from(Ending::NeverStarted {
             message: "the Cargo build was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into(),
-            stop: StopKind::Ended, fault: None,
-        }));
+            stop: StopKind::Ended,
+        })));
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     });
 }

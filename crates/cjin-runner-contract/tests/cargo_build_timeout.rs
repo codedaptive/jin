@@ -3,7 +3,7 @@
 mod fixture;
 use cjin_execution::Execution;
 use cjin_cases::TestCase;
-use cjin_runner::{ListingError, RunError, Runner};
+use cjin_runner::{Ending, ListingError, RunError, Runner};
 use cjin_runner_cargo::Cargo;
 use std::{fs, time::{Duration, Instant}};
 
@@ -20,7 +20,7 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
         cargo.workspace_meta("sample").unwrap();
         let case = TestCase::parse("r:sample/unit/sample::one", &ctx.config.runners[0]).unwrap();
         match cargo.run(&case) {
-            Err(RunError::Fatal(message)) => {
+            Err(RunError { ending: Ending::Fatal(message), .. }) => {
                 assert!(message.starts_with("4:"), "{message}");
                 assert!(message.contains("tool fault: build-timeout"), "{message}");
             }

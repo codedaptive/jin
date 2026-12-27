@@ -45,7 +45,7 @@ fn swift_runs_xctest_and_swift_testing_untraced_by_exact_id() {
         assert_eq!(tests, want, "the extension's test is placed in the extension's file");
         assert!(found.rows.contains(&platform), "{:?}", found.rows);
         match runner.run(&case(&format!("{ID}_missing"))) {
-            Err(RunError::Gone { message }) => assert!(message.contains("testCents_missing"), "{message}"),
+            Err(RunError { ending: Ending::Gone { message }, .. }) => assert!(message.contains("testCents_missing"), "{message}"),
             other => panic!("expected a gone test: {other:?}"),
         }
     });
