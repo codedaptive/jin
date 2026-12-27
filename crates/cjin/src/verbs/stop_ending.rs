@@ -1,7 +1,6 @@
-use cjin_report::{repeat_said, Report};
+use cjin_report::Report;
 
 pub(super) fn stop_ending(line: String) -> Option<String> {
-    let said = repeat_said("");
-    let line = if line.ends_with(said.trim_start()) { line } else { repeat_said(&line) };
+    let line = crate::repeat_once::repeat_once(&line).unwrap_or(line);
     Report { exit: 5, stop_line: Some(line), ..Report::default() }.work_stopped()
 }

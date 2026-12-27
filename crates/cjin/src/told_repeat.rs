@@ -1,4 +1,4 @@
-use cjin_report::{repeat_said, Report, ENDING_STARTS};
+use cjin_report::{Report, ENDING_STARTS};
 
 pub(crate) fn told_repeat(report: &mut Report) {
     if report.exit != 5 || (report.stop_line.is_none() && report.work_stopped().is_some()) {
@@ -8,8 +8,8 @@ pub(crate) fn told_repeat(report: &mut Report) {
         let mut end = text.len();
         for line in text.rsplit('\n') {
             if ENDING_STARTS.iter().any(|start| line.starts_with(start)) {
-                if !line.ends_with(repeat_said("").trim_start()) {
-                    text.replace_range(end - line.len()..end, &repeat_said(line));
+                if let Some(said) = crate::repeat_once::repeat_once(line) {
+                    text.replace_range(end - line.len()..end, &said);
                 }
                 return;
             }

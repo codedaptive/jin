@@ -67,6 +67,9 @@ mod ting_refusal_tests;
 mod told_finding;
 #[cfg(test)]
 mod told_finding_tests;
+mod repeat_once;
+#[cfg(test)]
+mod repeat_once_tests;
 mod told_repeat;
 #[cfg(test)]
 mod told_repeat_tests;

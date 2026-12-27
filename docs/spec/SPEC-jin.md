@@ -855,7 +855,9 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
 - **One wait.** All of this is the one Ting wait of rule 7.8: at most 300 seconds, never past `--within`. A wait the
   bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
   the wait end at the same moment, it is Ting not ready. The bound cutting the wait says so in one line before the
-  bound line, `the --within bound passed while Jin waited for Ting to be ready for <folder>; the wait was stopped.`,
+  bound line, `the --within bound passed while Jin waited for Ting to be ready for <folder>; the wait was stopped;
+  Ting last said <state>.`, where `<state>` is the last state Ting gave for that folder, in Ting's own words, or `no
+  state` when it gave none,
   and the call ends as rule 10.5 says for any bound: with nothing saved, which is the usual case since every
   question the run needs from Ting comes before the first launch (rule 7.8), as the tool fault `no-progress` (exit
   4), never exit 5; only a call that saved something first, such as a root's whole listing, exits 5.
@@ -1083,7 +1085,8 @@ rare, and no result that rests on one answers at a later call. So is a stored na
 earlier Jin wrote in place of bytes it could not read: Jin cannot tell what the name was (rule 12.3), so no result
 that rests on it answers. A name that truly holds U+FFFD is treated the same; such names are rarer still. Jin writes every path's name one to one with its
 bytes: each byte that is not part of a valid UTF-8 sequence as `\x` and two lowercase hex digits (`\xff`), each
-backslash in the name as two backslashes, and everything else as it is. That one form is what the output shows and
+backslash in the name as two backslashes, and everything else as it is; the repository's top folder is written `.`.
+That one form is what the output shows and
 what a result carries, so two names are never shown or kept alike, and it reads back to the exact bytes, which are
 what Jin uses to tell two paths apart. Only that exact form reads back: a stored name with any other escape (`\x41`,
 `\xFF`, a lone backslash) is unreadable, as is one holding U+FFFD. So an escape never reads back as a separator or a dot,
@@ -1184,7 +1187,8 @@ is exit 5, so a tool fault outranks
 it only when met strictly before the work stopped: before the signal or the bound, whichever came first. One met at
 that moment or after does not. A bound whose cut left no work (rule 10.5) stopped nothing, so it is no such moment: a
 fault met after it is an ordinary fault, ranked as this rule says. Nor is a run or a listing not kept (rules 11.1 and
-12.2): with neither a signal nor a bound, every fault the call met outranks exit 5, and the line that says what was
+12.2): with neither a signal nor a bound, every fault the call met outranks exit 5, except how that listing itself
+ended, which is never a listing fault (rule 11.1), and the line that says what was
 not kept is named before it. A save of what finished that fails after the signal
 or the bound still outranks exit
 5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Bookkeeping
@@ -2255,7 +2259,7 @@ never absent.
   (above) gets the same look for the tests of those files, since a source that is gone is one reason a file cannot
   be collected (rule 6.8): each such test is named as below, beside its file's own line, and the exit is what that
   file decides. It names each test those listings list that is
-  recorded, at its newest code, as reading one (with the listings of enclosing folders on the gone path), ignored
+  recorded, at its newest code, as reading one or as listing a folder on its path, ignored
   tests included, saying to delete the test or point it at the new file. When the newest code's reads cannot be
   answered, every reader those listings list is named. A reader in another root is named by its own root's look.
   That look asks only whether each such file is there. It is not part
@@ -2922,7 +2926,9 @@ every record of inputs that no kept result still uses.
 
 - **When.** Each call that saves to the store prunes it, within one store write's deadline (rule 10.13). What it does
   not reach in that time waits for the next call. Pruning never makes a call wait, and never changes a result it
-  keeps. A prune the bound or a stop cuts is never work left and names nothing. A bound that cut only a prune ended
+  keeps. A prune the bound or a stop cuts is never work left and names nothing, its question to git for the live
+  folders and branches included, unlike any other git call a call's end cuts (rule 10.5); `prune` itself is rule
+  9.29. A bound that cut only a prune ended
   nothing, so the call ends as its finished work decides, with no bound line for it (rule 10.5); a call told to stop
   still ends as one told to stop, on its one told line (rules 10.5 and 10.10).
 
