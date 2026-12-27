@@ -80,7 +80,7 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     };
     assert!(message.contains("app") && message.contains("Next: cjin prove"), "{message}");
     assert_eq!(planning.prepare(&[(case.clone(), Vec::new())]), Err(RunError::from(Ending::Fatal(PLANNING.into()))));
-    assert_eq!(planning.run(&case).unwrap_err(), RunError::from(Ending::Fatal(PLANNING.into())));
+    assert_eq!(planning.run(&case).unwrap_err(), RunError::from(Ending::Fatal(format!("4:{PLANNING}"))));
     assert_eq!(planning.tool_versions(&runner_config, Path::new("app")), None);
     assert_eq!(fs::read_to_string(&log).unwrap(), calls);
 }
