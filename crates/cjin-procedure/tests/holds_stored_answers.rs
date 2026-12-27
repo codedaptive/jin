@@ -158,8 +158,11 @@ fn failed_hold_ends_store_not_ready() {
         ("at the cut, then told", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one, py:a/test_three.py::test_three (2); 0 test runs started."), true, false, false, "pass"),
         ("at the cut, nothing saved", Some("the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."), false, false, true, "pass"),
     ] {
+        if told && !stand_ins::told_row_in_child("failed_hold_ends_store_not_ready", name) { continue; }
+        if !told && std::env::var_os("CJIN_TOLD_ROW_CHILD").is_some() { continue; }
         let outcome = std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
+            repo.stop_at_placement_told = told;
             repo.cargo_roots.clear();
             repo.outcomes.retain(|test, _| [&placed, &widened, &other].contains(&test));
             repo.inline.insert(widened.clone(), "a/".into());

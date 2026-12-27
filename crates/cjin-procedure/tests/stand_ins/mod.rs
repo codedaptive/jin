@@ -44,6 +44,19 @@ pub fn ting_cut() -> cjin_ting::TingError {
     cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into()))
 }
 
+#[allow(dead_code)]
+pub fn told_row_in_child(test: &str, row: &str) -> bool {
+    if let Ok(selected) = std::env::var("CJIN_TOLD_ROW_CHILD") {
+        return selected == row;
+    }
+    let output = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture"])
+        .env("CJIN_TOLD_ROW_CHILD", row)
+        .output().unwrap();
+    assert!(output.status.success(), "{row}: {}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    false
+}
+
 #[derive(Default)]
 pub struct ReadWindow {
     pub recovers: Option<bool>,
@@ -57,6 +70,7 @@ pub struct ReadWindow {
     pub failure_seen: std::sync::atomic::AtomicBool,
     pub calls_before_failure: AtomicUsize,
     pub stop_on_failure: bool,
+    pub ends_on_failure: Vec<&'static str>,
     pub bound_on_failure: Option<Arc<AtomicU64>>,
     pub stop_on_window: bool,
     pub unreadable_outputs: BTreeMap<String, String>,
@@ -76,6 +90,7 @@ pub struct Repo {
     pub ting_forbidden: bool,
     pub placement_error: Option<cjin_ting::TingError>,
     pub placement_errors: BTreeMap<String, cjin_ting::TingError>,
+    pub stop_at_placement_told: bool,
     pub bound_at_placement: bool,
     pub bound_at_fresh: bool,
     pub bound_at_fresh_until: bool,
@@ -120,6 +135,8 @@ pub struct Repo {
     pub faulting_once: Vec<String>,
     pub untraced_once: Vec<String>,
     pub stopping: Vec<String>,
+    pub stop_on_listing: bool,
+    pub other_ends_at_listing: Vec<&'static str>,
     pub bounded_listings: Vec<String>,
     pub file_of_error: Option<RunFault>,
     pub file_of_error_after_listing: Option<(String, String, RunFault)>,
@@ -165,6 +182,10 @@ pub struct Repo {
     pub holders: BTreeMap<String, String>,
     pub holder_calls: AtomicUsize,
     pub git_fails: BTreeMap<&'static str, RunFault>,
+    pub stop_at_git: Option<&'static str>,
+    pub other_ends_at_git: Vec<&'static str>,
+    pub stop_at_await: bool,
+    pub other_ends_at_await: Vec<&'static str>,
     pub git_reads: Mutex<Vec<&'static str>>,
     pub git_reads_at_wait: Mutex<Vec<Vec<&'static str>>>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
@@ -197,6 +218,7 @@ impl Repo {
             ting_forbidden: false,
             placement_error: None,
             placement_errors: BTreeMap::new(),
+            stop_at_placement_told: false,
             bound_at_placement: false,
             bound_at_fresh: false,
             bound_at_fresh_until: false,
@@ -210,7 +232,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             fresh_reach_limit: None, fresh_reaches: AtomicUsize::new(0), fresh_again: false, fresh_checks: Mutex::default(), fresh_until: Mutex::default(), fresh_error: None,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), bounded_listings: Vec::new(),
+            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
             file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
@@ -227,6 +249,10 @@ impl Repo {
             holders: BTreeMap::new(),
             holder_calls: AtomicUsize::new(0),
             git_fails: BTreeMap::new(),
+            stop_at_git: None,
+            other_ends_at_git: Vec::new(),
+            stop_at_await: false,
+            other_ends_at_await: Vec::new(),
             git_reads: Mutex::default(),
             git_reads_at_wait: Mutex::default(),
             clock_jump: None,
@@ -416,6 +442,8 @@ impl Repo {
             later_calls: &self.later_calls,
             fails: self.ting_fails.as_ref(),
             syncs: self.syncs.as_ref(),
+            stop_at_await: self.stop_at_await,
+            other_ends_at_await: &self.other_ends_at_await,
             awaited: &self.awaited,
             awaited_left_out: &self.awaited_left_out,
             git_reads: &self.git_reads,
@@ -446,6 +474,8 @@ impl Repo {
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
             fails: self.git_fails.clone(),
+            stop_at_git: self.stop_at_git,
+            other_ends_at_git: &self.other_ends_at_git,
         };
         let files: BTreeMap<String, Row> = if self.listing_rows {
             self.outcomes.keys().map(|test| {
@@ -457,11 +487,13 @@ impl Repo {
         };
         let runners = Fakes {
             placement_error: self.placement_error.clone(),
+            stop_at_placement_told: self.stop_at_placement_told,
             bound_at_placement: self.bound_at_placement,
             bound_at_run_end: self.bound_at_run_end,
             ignored: &self.ignored, bounded: &self.bounded,
             uncollected: self.uncollected.clone(),
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
+            stop_on_listing: self.stop_on_listing, other_ends_at_listing: &self.other_ends_at_listing,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(), answers: self.answers.clone(), chains: self.chains.clone(),
@@ -560,6 +592,8 @@ struct TestTing<'a> {
     inner: ting_fake::Fake,
     fails: Option<&'a (Question, cjin_ting::TingError)>,
     syncs: Option<&'a cjin_ting::NotReady>,
+    stop_at_await: bool,
+    other_ends_at_await: &'a [&'static str],
     awaited: &'a Mutex<Vec<std::time::Instant>>,
     awaited_left_out: &'a Mutex<Vec<BTreeSet<String>>>,
     git_reads: &'a Mutex<Vec<&'static str>>,
@@ -579,6 +613,13 @@ struct TestTing<'a> {
     bound_after_fresh_until: bool,
 }
 
+fn note_ting_end(error: &cjin_ting::TingError) {
+    if matches!(error, cjin_ting::TingError::Stopped(cjin_ting::StopKind::Told, _)
+        | cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _))) {
+        cjin_runner::note_run_end();
+    }
+}
+
 impl TestTing<'_> {
     fn later(&self) -> Result<(), cjin_ting::TingError> {
         assert!(!self.forbidden, "Ting was asked");
@@ -590,7 +631,10 @@ impl TestTing<'_> {
             }
         }
         match self.fails {
-            Some((Question::Every, error)) => Err(error.clone()),
+            Some((Question::Every, error)) => {
+                note_ting_end(error);
+                Err(error.clone())
+            },
             _ => Ok(()),
         }
     }
@@ -601,11 +645,20 @@ impl cjin_ting::Ting for TestTing<'_> {
         assert!(!self.forbidden, "Ting was asked");
         self.ready_calls.fetch_add(1, Relaxed);
         if let Some(stale) = self.syncs {
+            if matches!(stale, cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _)) {
+                cjin_runner::note_run_end();
+            }
             return Err(stale.clone());
         }
         match self.fails {
-            Some((Question::Fresh | Question::Every, cjin_ting::TingError::NotReady(reason))) => Err(reason.clone()),
-            Some((Question::Fresh | Question::Every, error)) => Err(cjin_ting::NotReady::Failed(error.to_string())),
+            Some((Question::Fresh | Question::Every, error @ cjin_ting::TingError::NotReady(reason))) => {
+                note_ting_end(error);
+                Err(reason.clone())
+            },
+            Some((Question::Fresh | Question::Every, error)) => {
+                note_ting_end(error);
+                Err(cjin_ting::NotReady::Failed(error.to_string()))
+            },
             _ => self.inner.ready(),
         }
     }
@@ -614,6 +667,12 @@ impl cjin_ting::Ting for TestTing<'_> {
         self.git_reads_at_wait.lock().unwrap().push(self.git_reads.lock().unwrap().clone());
         self.awaited.lock().unwrap().push(until);
         self.awaited_left_out.lock().unwrap().push(left_out.clone());
+        if self.stop_at_await {
+            cjin_runner::request_stop();
+            for _ in self.other_ends_at_await {
+                cjin_runner::note_run_end();
+            }
+        }
         if cjin_runner::deadline().is_some_and(|end| end < until) {
             return Err(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into()));
         }
@@ -645,6 +704,7 @@ impl cjin_ting::Ting for TestTing<'_> {
             self.fresh_reaches.store(0, Relaxed);
         }
         if let Some(error) = self.fresh_error {
+            note_ting_end(error);
             return Err(error.clone());
         }
         self.inner.check_fresh(until, left_out)
@@ -653,6 +713,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     fn test_files(&self, left_out: &BTreeSet<String>) -> Result<Vec<TestFile>, cjin_ting::TingError> {
         self.later()?;
         if let Some((Question::Files, error)) = self.fails {
+            note_ting_end(error);
             return Err(error.clone());
         }
         self.inner.test_files(left_out)
@@ -672,6 +733,7 @@ impl cjin_ting::Ting for TestTing<'_> {
         self.later()?;
         if let Some((Question::Reach(file), error)) = self.fails {
             if files.iter().any(|f| f == file) {
+                note_ting_end(error);
                 return Err(error.clone());
             }
         }
@@ -689,6 +751,7 @@ impl cjin_ting::Ting for TestTing<'_> {
     fn passage(&self, test: &str, paths: &[String]) -> Result<cjin_ting::Passage, cjin_ting::TingError> {
         self.later()?;
         if let Some((Question::Passage, error)) = self.fails {
+            note_ting_end(error);
             return Err(error.clone());
         }
         self.inner.passage(test, paths)
@@ -720,12 +783,27 @@ struct SparseRepo<'a> {
     sparse: BTreeSet<String>,
     blobs: BTreeMap<String, String>,
     fails: BTreeMap<&'static str, RunFault>,
+    stop_at_git: Option<&'static str>,
+    other_ends_at_git: &'a [&'static str],
 }
 
 impl SparseRepo<'_> {
     fn fail(&self, read: &'static str) -> Result<(), RunFault> {
         self.git_reads.lock().unwrap().push(read);
-        self.fails.get(read).map_or(Ok(()), |error| Err(error.clone()))
+        if self.stop_at_git == Some(read) {
+            if !cjin_runner::stop_requested() {
+                cjin_runner::request_stop();
+            }
+            for _ in self.other_ends_at_git {
+                cjin_runner::note_run_end();
+            }
+        }
+        self.fails.get(read).map_or(Ok(()), |error| {
+            if matches!(error, RunFault::Stopped(StopKind::Ended, _)) {
+                cjin_runner::note_run_end();
+            }
+            Err(error.clone())
+        })
     }
 }
 
@@ -806,7 +884,8 @@ impl Runner for PlacementRunner<'_> {
     }
 
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
-        self.inner.ting_not_ready();
+        self.inner.check_placement();
+        self.inner.note_placement_end(&self.error);
         Some(self.error.clone())
     }
 
@@ -841,6 +920,7 @@ impl Runner for PlacementRunner<'_> {
 
 struct Fakes<'a> {
     placement_error: Option<cjin_ting::TingError>,
+    stop_at_placement_told: bool,
     bound_at_placement: bool,
     bound_at_run_end: bool,
     ignored: &'a [String],
@@ -857,6 +937,8 @@ struct Fakes<'a> {
     faulting_once: Vec<String>,
     untraced_once: Vec<String>,
     stopping: Vec<String>,
+    stop_on_listing: bool,
+    other_ends_at_listing: &'a [&'static str],
     bounded_listings: Vec<String>,
     file_of_error: Option<RunFault>,
     file_of_error_after_listing: Option<(String, String, RunFault)>,
@@ -889,6 +971,24 @@ impl Runners for Fakes<'_> {
     }
 }
 
+impl Fakes<'_> {
+    fn note_placement_end(&self, error: &cjin_ting::TingError) {
+        if self.stop_at_placement_told && !cjin_runner::stop_requested()
+            && matches!(error, cjin_ting::TingError::Stopped(cjin_ting::StopKind::Told, _)
+                | cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _))) {
+            cjin_runner::request_stop();
+        }
+        note_ting_end(error);
+    }
+
+    fn check_placement(&self) {
+        assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
+        if self.bound_at_placement {
+            cjin_runner::bound_invocation(std::time::Instant::now());
+        }
+    }
+}
+
 fn listing_matches(entries: &[String], key: &str) -> bool {
     entries.iter().any(|entry| {
         entry == key || entry.strip_suffix('/').is_some_and(|base| key == base || key.starts_with(entry.as_str()))
@@ -905,9 +1005,9 @@ impl Runner for Fakes<'_> {
     }
 
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> {
-        assert_eq!(self.started.load(std::sync::atomic::Ordering::SeqCst), 0);
-        if self.bound_at_placement {
-            cjin_runner::bound_invocation(std::time::Instant::now());
+        self.check_placement();
+        if let Some(error) = &self.placement_error {
+            self.note_placement_end(error);
         }
         self.placement_error.clone()
     }
@@ -943,6 +1043,13 @@ impl Runner for Fakes<'_> {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::stopped_text(&format!("{root} listing"), Duration::ZERO, true, "")).into());
         }
         if self.stopping.contains(&format!("{}:{root}", runner.name)) {
+            if self.stop_on_listing && !cjin_runner::stop_requested() {
+                cjin_runner::request_stop();
+            }
+            for _ in self.other_ends_at_listing {
+                cjin_runner::note_run_end();
+            }
+            cjin_runner::note_run_end();
             return Err(ListingError::Pending {
                 message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None,
             });
@@ -1001,7 +1108,10 @@ impl Runner for Fakes<'_> {
             }).collect();
             return Err(RunError::Bounded { message, stop: StopKind::Bound, kept, fault: None });
         }
-        let results = cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect();
+        let results = cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect::<Result<Vec<_>, _>>();
+        if matches!(&results, Err(RunError::Bounded { stop: StopKind::Ended, .. })) {
+            cjin_runner::note_run_end();
+        }
         if self.bound_at_run_end {
             cjin_runner::bound_invocation(std::time::Instant::now());
         }
@@ -1014,6 +1124,9 @@ impl Runner for Fakes<'_> {
 
     fn file_of(&self, case: &TestCase) -> Result<String, RunFault> {
         if let Some(error) = &self.file_of_error {
+            if matches!(error, RunFault::Stopped(StopKind::Ended, _)) {
+                cjin_runner::note_run_end();
+            }
             return Err(error.clone());
         }
         if let Some((_, _, error)) = self.file_of_error_after_listing.as_ref().filter(|(root, id, _)| {
@@ -1021,6 +1134,9 @@ impl Runner for Fakes<'_> {
         }) {
             if let Some((clock, value)) = &self.file_of_error_clock {
                 clock.store(*value, Ordering::SeqCst);
+            }
+            if matches!(error, RunFault::Stopped(StopKind::Ended, _)) {
+                cjin_runner::note_run_end();
             }
             return Err(error.clone());
         }

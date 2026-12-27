@@ -69,6 +69,7 @@ pub fn prove_on_clock(
 }
 
 pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &BoundedRows) -> (Proved, Result<(), RunFault>) {
+    let runs_from = cjin_runner::runs_ended();
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
     let now = || bound.now();
     let missing = MissingStore::on_clock(world.store, &now);
@@ -86,14 +87,16 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let asked = Instant::now();
     let until = cjin_runner::ting_wait_end(Some(asked.checked_sub(bound.elapsed()).unwrap_or(asked)));
     let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
-    let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, report, |report, proved, unlisted| {
+    let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, runs_from, report, |report, proved, unlisted| {
         let mut state = crate::attempt_state::AttemptState {
-            proved, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
+            proved, runs_from, unlistable: &mut unlistable, left_out_names: &mut names, paths: &paths, until,
             listed: BTreeSet::new(), refused: BTreeSet::new(), told: None, placement_causes: Vec::new(), unlisted, call_scope: crate::call_scope::call_scope(&world.config.zones, ask, None),
         };
         let first = crate::first_attempt::first_attempt(&waited, world, &missing, bound, ask, report, &mut state);
         let ended = crate::ting_result::ting_result(first, world, &missing, bound, ask, report, &mut state);
-        crate::name_told::name_told(state.told.take(), state.proved.stopped, ended.is_ok(), report);
+        crate::name_told::name_told(
+            state.told.take().map(|(_, told)| told), crate::runs_ended_since::runs_ended_since(state.runs_from), ended.is_ok(), report,
+        );
         ended
     });
     crate::finish_left_out::finish_left_out(report, names);

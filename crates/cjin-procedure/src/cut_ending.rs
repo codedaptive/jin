@@ -39,15 +39,15 @@ fn bound_ending(world: &World, state: &mut AttemptState, end: &str, cut: &Listin
     if let Some(wait) = wait.filter(|_| !crate::is_ting_wait_line::is_ting_wait_line(end)) {
         crate::name_wait_line::name_wait_line(wait, report);
     }
-    if let Some((kind, told)) = &cut.later_end {
-        later_stop(report, StopKind::Told, told_line(told, state.proved.stopped + usize::from(*kind == RunStop::Ended)));
+    if let Some((_, told)) = &cut.later_end {
+        later_stop(report, StopKind::Told, told_line(told, crate::runs_ended_since::runs_ended_since(state.runs_from)));
     }
 }
 
 fn told_ending(
     world: &World, state: &AttemptState, end: &(RunStop, String), cut: &ListingCut, wait: Option<&str>, report: &mut Report,
 ) -> Result<(), String> {
-    let (kind, text) = end;
+    let (_, text) = end;
     if !report.findings.iter().any(|line| line.ends_with(text)) {
         report.findings.push(text.clone());
     }
@@ -63,7 +63,7 @@ fn told_ending(
             report.add_finding(line);
         }
     }
-    let line = told_line(text, state.proved.stopped + usize::from(*kind == RunStop::Ended));
+    let line = told_line(text, crate::runs_ended_since::runs_ended_since(state.runs_from));
     if cut.stops.is_empty() {
         later_stop(report, StopKind::Told, line);
     } else {

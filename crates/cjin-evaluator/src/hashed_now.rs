@@ -15,9 +15,12 @@ impl Evaluator {
                 "d" => "d".into(),
                 _ => "f".into(),
             },
-            (LIST, Some(tree)) => tree.list(&row.name),
-            (LIST, None) if self.visible.is_some() && super::denied_now::denied_now(LIST, &self.top.join(&row.name)) => UNREADABLE.to_owned(),
-            (LIST, None) if self.visible.is_some() => self.visible.as_ref().map_or_else(String::new, |v| v.list(&row.name)),
+            (LIST, Some(tree)) => tree.list(&row.name, |rel, folder| self.passes_over(rel, folder)),
+            (LIST, None) => match &self.visible {
+                Some(_) if super::denied_now::denied_now(LIST, &self.top.join(&row.name)) => UNREADABLE.to_owned(),
+                Some(tree) => tree.list(&row.name, |rel, folder| self.passes_over(rel, folder)),
+                None => self.machine(row),
+            },
             _ => self.machine(row),
         }
     }

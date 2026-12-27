@@ -4,6 +4,10 @@ Implementation of the `RowSource` interface. Worktree inputs, file events and ma
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `changed_since` | A listing and a declared outside folder are judged by their names, never by a time: a tool cache written in one leaves it unchanged, a real file added changes it. A folder probe is judged by its kind (still a folder), never by a time. | `a_tool_cache_written_in_a_folder_leaves_its_folder_rows_unchanged` |
+| `Changes::handle_event` | An event on an existing folder that is not a create, remove or rename is not a change; the watcher passes over what the walk passes over, taking no file as tracked when it is given none. | `a_folder_event_with_no_name_change_is_not_a_change` |
+| `with_outside, rows_from_reads` | A declared outside folder is walked once when the evaluator is built; a read under it carries the folder's names row, and a name added during the run is a change. | `a_real_file_added_in_a_declared_outside_folder_is_a_change` |
+| `list_rows, now` | The walk and a listing pass over Jin's state folder, untracked build output, Python caches and untracked dot folders. | `names_the_walk_passes_over_leave_a_listing_unchanged` |
 | `Evaluator::rows_from_reads` | A tracked file under `target/` is a worktree row; an untracked file there is neither a row nor refused as untracked. | `tracked_build_output_is_a_worktree_row_but_untracked_build_output_is_ignored` |
 | `Evaluator::new, current, now, forget` | File hashes are cached until reset. Probes and declarations use their own kinds. | `worktree_cache_refreshes_and_preserves_kinds` |
 | `platform` | Uses OS and architecture. | `worktree_cache_refreshes_and_preserves_kinds` |

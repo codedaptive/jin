@@ -22,7 +22,12 @@ impl Refusing<'_> {
                 return Ok(());
             }
             self.11.failure_seen.store(true, std::sync::atomic::Ordering::SeqCst);
-            if self.11.stop_on_failure { cjin_runner::request_stop(); }
+            if self.11.stop_on_failure {
+                cjin_runner::request_stop();
+                for _ in &self.11.ends_on_failure {
+                    cjin_runner::note_run_end();
+                }
+            }
             if let Some(clock) = &self.11.bound_on_failure {
                 cjin_runner::bound_invocation(std::time::Instant::now());
                 clock.store(1, std::sync::atomic::Ordering::SeqCst);

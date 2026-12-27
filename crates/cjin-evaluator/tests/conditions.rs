@@ -22,7 +22,7 @@ fn visible_listings_and_commit_states_override_disk() {
     let tmp = tempfile::tempdir().unwrap();
     let paths = ["dir/file".into()];
     let mut tree = CommitTree::from_paths(paths.iter());
-    let expected = tree.list("dir");
+    let expected = tree.list("dir", |_, _| false);
     tree.states.insert("dir/file".into(), "abc".into());
     let at = Evaluator::at_commit(tmp.path(), tree);
     assert_eq!(at.now(WT, "dir/file").hash, "abc");
@@ -125,9 +125,11 @@ fn a_rescan_inside_build_output_loses_nothing_but_one_in_sources_voids_the_proof
     let rescan = |path: std::path::PathBuf| Event::new(EventKind::Other).add_path(path).set_flag(Flag::Rescan);
     let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(rescan(top.join("target/debug/deps"))));
-    changes.handle_event(Ok(rescan(top.join("target-x/release"))));
     changes.handle_event(Ok(rescan(top.join(".git/objects"))));
     assert!(!changes.take().1);
+    changes.handle_event(Ok(rescan(top.join("target-x/release"))));
+    assert!(changes.take().1);
+    let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(rescan(top.join("src"))));
     assert!(changes.take().1);
     let mut whole = Changes::new(&top).unwrap();

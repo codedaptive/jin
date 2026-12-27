@@ -30,6 +30,7 @@ impl Runner for Interrupted<'_> {
         self.stopped.store(true, Ordering::SeqCst);
         Err(if self.told {
             cjin_runner::request_stop();
+            cjin_runner::note_run_end();
             RunFault::Stopped(StopKind::Ended, cjin_runner::told_to_stop("py:b listing"))
         } else {
             cjin_runner::bound_invocation(std::time::Instant::now());

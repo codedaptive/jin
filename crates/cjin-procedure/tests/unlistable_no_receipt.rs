@@ -83,7 +83,9 @@ fn a_plan_does_not_report_a_hold_over_a_standing_failed_listing() {
 
 #[test]
 fn a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
+    if !stand_ins::told_row_in_child("a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing", "only") { return; }
     let mut repo = Repo::new();
+    repo.stop_on_listing = true;
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into(), "b".into()];
     repo.edit("a/src.py", "2");

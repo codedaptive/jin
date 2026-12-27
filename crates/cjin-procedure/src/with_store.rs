@@ -20,7 +20,7 @@ use cjin_runner::RunFault;
 use cjin_store::History;
 
 pub(crate) fn with_store(
-    world: &World, missing: &MissingStore, ask: &Ask, bound: &BoundedRows, report: &mut Report,
+    world: &World, missing: &MissingStore, ask: &Ask, bound: &BoundedRows, runs_from: u64, report: &mut Report,
     mut attempt: impl FnMut(&mut Report, &mut Proved, &mut Vec<String>) -> Result<(), RunFault>,
 ) -> (Proved, Result<(), RunFault>) {
     let mut retried = false;
@@ -43,7 +43,9 @@ pub(crate) fn with_store(
             continue;
         }
         let (now, end) = (bound.now(), cjin_discovery::work_stopped_at(true));
-        let cut = (!stopped && store_only(&result)).then_some((proved.listings_saved > 0, unlisted.as_slice()));
+        let cut = (!stopped && store_only(&result)).then(|| {
+            (proved.listings_saved > 0, unlisted.as_slice(), crate::runs_ended_since::runs_ended_since(runs_from))
+        });
         let leaves_ending = if stopped && !retried {
             store_leaves_ending(missing, now, end, report)
         } else {

@@ -16,8 +16,8 @@ pub(crate) fn first_attempt(
             crate::bound_stop::bound_stop(world, state, text, 0, false, report);
             Ok(())
         }
-        Err(RunFault::Stopped(kind, text)) => {
-            let ended = state.proved.stopped + usize::from(*kind == RunStop::Ended);
+        Err(RunFault::Stopped(_, text)) => {
+            let ended = crate::runs_ended_since::runs_ended_since(state.runs_from);
             crate::stop_ending::stop_ending(StopKind::Told, text, &[], 0, ended, false, report);
             Ok(())
         }

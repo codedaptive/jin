@@ -47,7 +47,7 @@ fn watch_reports_only_tracked_changes_in_build_output() {
 }
 
 #[test]
-fn watch_without_tracking_reports_swift_build_output() {
+fn watch_without_tracking_passes_over_untracked_swift_build_output() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let path = "Pkg/.build/keep.txt";
@@ -56,7 +56,7 @@ fn watch_without_tracking_reports_swift_build_output() {
     std::fs::write(&file, "data").unwrap();
     let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(Event::new(EventKind::Any).add_path(file)));
-    assert_eq!(changes.take(), ([path.to_string()].into(), false), "{path}");
+    assert_eq!(changes.take(), (BTreeSet::new(), false), "{path}");
 }
 
 #[test]

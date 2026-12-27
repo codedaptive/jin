@@ -341,7 +341,10 @@ fn a_file_declared_outside_makes_a_result_stale() {
     let reads = [file.clone(), other].into_iter().collect();
     let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
     let names: Vec<_> = read.rows.iter().filter(|r| r.kind == OUT).map(|r| r.name.clone()).collect();
-    assert_eq!(names, [file.canonicalize().unwrap().to_string_lossy().into_owned()]);
+    assert_eq!(names, [
+        data.canonicalize().unwrap().to_string_lossy().into_owned(),
+        file.canonicalize().unwrap().to_string_lossy().into_owned(),
+    ]);
     let row = eval.now(OUT, &file.to_string_lossy());
     std::fs::write(&file, "a longer two").unwrap();
     eval.forget();

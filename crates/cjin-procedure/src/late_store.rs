@@ -11,14 +11,14 @@ use std::time::{Duration, Instant};
 const AFTER_STOP: &str = "The store was first found not ready after the stop.";
 
 pub(crate) fn late_store(
-    missing: &MissingStore, now: Duration, end: Option<Instant>, cut: Option<(bool, &[String])>, report: &mut Report,
+    missing: &MissingStore, now: Duration, end: Option<Instant>, cut: Option<(bool, &[String], usize)>, report: &mut Report,
 ) -> bool {
     if missing.save_failed() {
         return false;
     }
     let Some(met) = missing.unusable_at().and_then(|latched| store_met_late(latched, now, Instant::now(), end)) else { return false };
-    if let Some((saved, roots)) = cut {
-        end_on_first_stop(saved, roots, report);
+    if let Some((saved, roots, ended)) = cut {
+        end_on_first_stop(saved, roots, ended, report);
     }
     report.add_late_fault(LateFault { fault: store_not_ready(), met });
     if let Some(reason) = missing.unusable_reason() {
@@ -27,10 +27,10 @@ pub(crate) fn late_store(
     true
 }
 
-fn end_on_first_stop(saved: bool, roots: &[String], report: &mut Report) {
+fn end_on_first_stop(saved: bool, roots: &[String], ended: usize, report: &mut Report) {
     let bound_first = cjin_runner::deadline() == cjin_discovery::work_stopped_at(true);
     let kind = if bound_first { StopKind::Bound } else { StopKind::Told };
-    stop_ending(kind, AFTER_STOP, roots, 0, 0, saved, report);
+    stop_ending(kind, AFTER_STOP, roots, 0, ended, saved, report);
     if bound_first && saved {
         let line = bound_line(AFTER_STOP, 0, true, report);
         later_stop(report, StopKind::Bound, line);

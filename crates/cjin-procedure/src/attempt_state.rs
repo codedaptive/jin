@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 
 pub(crate) struct AttemptState<'a> {
     pub proved: &'a mut crate::Proved,
+    pub runs_from: u64,
     pub unlistable: &'a mut bool,
     pub left_out_names: &'a mut BTreeSet<String>,
     pub paths: &'a crate::left_out_paths::LeftOutPaths,

@@ -22,8 +22,8 @@ pub(crate) fn ting_result(
             bound_ending(world, state, reason, saved, report);
             Ok(())
         }
-        RunFault::Stopped(kind, _) => {
-            let ended = state.proved.stopped + usize::from(*kind == RunStop::Ended);
+        RunFault::Stopped(_, _) => {
+            let ended = crate::runs_ended_since::runs_ended_since(state.runs_from);
             crate::stop_ending::stop_ending(StopKind::Told, reason, &[], state.proved.launched, ended, saved, report);
             Ok(())
         }

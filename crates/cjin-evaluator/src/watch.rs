@@ -1,6 +1,7 @@
 use super::kept_since::kept_since;
 use super::set_aside::set_aside;
-use notify::{Event, EventHandler};
+use notify::{event::ModifyKind, Event, EventHandler, EventKind};
+use read_regular::PathShape;
 use std::collections::{BTreeSet, BTreeMap};
 use std::time::SystemTime;
 use std::path::{Path, PathBuf};
@@ -64,9 +65,12 @@ impl EventHandler for Changes {
                 }
             }
             Ok(event) if !event.kind.is_access() => {
+                let name_event = matches!(event.kind,
+                    EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)));
                 let timed: Vec<(String, Option<SystemTime>)> = event
                     .paths
                     .iter()
+                    .filter(|path| name_event || read_regular::shape(path) != PathShape::Directory)
                     .filter_map(|path| relevant(&self.root, path, self.tracked.as_deref(), true).map(|rel| (rel, (self.change_time)(path))))
                     .collect();
                 self.changed.lock().unwrap_or_else(|e| e.into_inner()).extend(timed);
@@ -79,18 +83,28 @@ impl EventHandler for Changes {
 
 fn relevant(top: &Path, path: &Path, tracked: Option<&BTreeSet<String>>, include_cache_dir: bool) -> Option<String> {
     let rel = path.strip_prefix(top).ok()?.to_string_lossy().replace('\\', "/");
-    let ignored_output = match tracked {
-        Some(files) => set_aside(&rel, files),
-        None => {
-            let first = rel.split('/').next().unwrap_or("");
-            [".git", ".jj", ".jin", "target"].contains(&first)
-                || first.starts_with("target-")
-                || rel.contains("/target/")
+    if rel.is_empty() {
+        return None;
+    }
+    let empty = BTreeSet::new();
+    let files = tracked.unwrap_or(&empty);
+    let mut start = 0;
+    for part in rel.split('/') {
+        let end = start + part.len();
+        let last = end == rel.len();
+        if last && include_cache_dir && part == cjin_tree::BYTECODE_CACHE {
+            break;
         }
-    };
-    let noise = ignored_output
-        || (rel.split('/').any(cjin_tree::python_cache) && !(include_cache_dir && path.ends_with(cjin_tree::BYTECODE_CACHE)));
-    (!noise && !rel.is_empty()).then_some(rel)
+        let folder = !last || read_regular::shape(path) == PathShape::Directory;
+        if cjin_tree::passed_over(
+            &rel[..end], folder, |_| false, |r| set_aside(r, files),
+            |r| crate::has_tracked::has_tracked(r, files),
+        ) {
+            return None;
+        }
+        start = end + 1;
+    }
+    Some(rel)
 }
 
 #[cfg(test)]

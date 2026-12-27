@@ -1,12 +1,4 @@
-//! Evaluate the files observed before and during a command.
-use super::{
-    canonical::canonical,
-    has_tracked::has_tracked,
-    is_noise::is_noise,
-    resolved::resolved,
-    set_aside::set_aside,
-    Evaluator,
-};
+use super::{canonical::canonical, child_rel::child_rel, is_noise::is_noise, resolved::resolved, Evaluator};
 use cjin_rows::{is_build_output, ReadRows, Row, RowSource, ABSENT, LIST, OUT, UNREADABLE, WT};
 use read_regular::PathShape;
 use std::collections::{BTreeMap, BTreeSet};
@@ -60,17 +52,12 @@ impl RowSource for Evaluator {
             rows.push(self.now(LIST, &rel));
             let Ok(entries) = std::fs::read_dir(self.top.join(&rel)) else { continue };
             for entry in entries.filter_map(|e| e.ok()) {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                if cjin_tree::python_cache(&name) || read_regular::shape(&entry.path()) != PathShape::Directory {
+                if read_regular::shape(&entry.path()) != PathShape::Directory {
                     continue;
                 }
-                let hidden = name.starts_with('.');
-                let child_rel = if rel.is_empty() || rel == "." { name } else { format!("{rel}/{name}") };
-                if hidden && !has_tracked(&child_rel, &self.tracked) {
-                    continue;
-                }
-                if !set_aside(&child_rel, &self.tracked) {
-                    pending.push(child_rel);
+                let child = child_rel(&rel, &entry.file_name().to_string_lossy());
+                if !self.passes_over(&child, true) {
+                    pending.push(child);
                 }
             }
         }
@@ -93,6 +80,9 @@ impl RowSource for Evaluator {
             let kind = kinds.get(raw).copied().unwrap_or(WT);
             let read = canonical(raw);
             let declared = self.declared_outside(&read);
+            if declared {
+                out.rows.extend(self.folder_rows(&read));
+            }
             if !declared && (self.private(&read) || is_noise(&read, &temp, || resolved(&self.real_top, &self.top))) {
                 continue;
             }

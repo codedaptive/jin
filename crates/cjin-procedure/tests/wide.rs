@@ -118,7 +118,9 @@ fn placement_stop_keeps_the_walk_report() {
     let stop = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
     let mut failures = Vec::new();
     for (name, fault, exit) in [("listing fault before signal", true, 4), ("no fault", false, 5)] {
+        if !stand_ins::told_row_in_child("placement_stop_keeps_the_walk_report", name) { continue; }
         let mut repo = Repo::new();
+        repo.stop_at_placement_told = true;
         repo.edit("a/src.py", "2");
         if fault {
             repo.edit("b/src.py", "2");
@@ -228,7 +230,9 @@ placement_cut_case!(bound_then_told_keeps_the_bound_first, Stopped(cjin_ting::St
 
 #[test]
 fn placement_bound_with_no_work_left_then_told_names_the_stop() {
+    if !stand_ins::told_row_in_child("placement_bound_with_no_work_left_then_told_names_the_stop", "only") { return; }
     let mut repo = Repo::new();
+    repo.stop_at_placement_told = true;
     let placed = "py:a/test_one.py::test_one";
     let widened = "py:a/test_three.py::test_three";
     let raw_told = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
@@ -270,7 +274,9 @@ macro_rules! placement_bound_cached_then_told {
     ($($name:ident: $outcome:expr, $fault:expr, $exit:expr),+ $(,)?) => {
         $(#[test]
         fn $name() {
+            if !stand_ins::told_row_in_child(stringify!($name), "only") { return; }
             let mut repo = Repo::new();
+            repo.stop_at_placement_told = true;
             let placed = "py:a/test_one.py::test_one";
             let raw_told = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
             repo.edit("a/src.py", "2");
