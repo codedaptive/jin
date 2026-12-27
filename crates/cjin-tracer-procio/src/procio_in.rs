@@ -66,7 +66,7 @@ impl Tracer for ProcioIn {
             }, Duration::ZERO),
         };
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
-        let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
+        let log = self.scratch.join(format!("cjin-run-{}-{n}.log", std::process::id()));
         let spec = RunSpec {
             cmd,
             log: log.clone(),
