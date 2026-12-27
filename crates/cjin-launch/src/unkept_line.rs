@@ -7,12 +7,12 @@ pub(crate) fn unkept_line<'a>(
     let mut ids = Vec::new();
     for (id, attempt) in entries {
         if let Some(Err(RunError { ending: Ending::Pending { changed: Some(file), .. }, .. })) = attempt {
-            changed.get_or_insert(file);
-            ids.push(id);
+            changed.get_or_insert((file, id));
+            ids.push(id.to_owned());
         }
     }
-    let file = changed?;
-    Some(format!("{file} changed while a run ran, so it is not kept; tests left: {} ({}).", ids.join(", "), ids.len()))
+    let (file, id) = changed?;
+    Some(cjin_rows::changed_while(file, cjin_rows::Ran::Test { id, tests_left: &ids }))
 }
 
 #[cfg(test)]

@@ -82,7 +82,7 @@ impl Left {
                 self.result = Err(RunFault::Failed(error.fatal_line().ok_or(())?));
                 Err(())
             }
-            Err(RunError { ending: Ending::Pending { message, fault, tracer_fault, retry_on_change, .. }, .. }) => {
+            Err(RunError { ending: Ending::Pending { message, fault, tracer_fault, changed, retry_on_change, .. }, .. }) => {
                 if let Some(inputs) = retry_on_change {
                     pending(report, vec![message.clone()]);
                     if latch.can_write() {
@@ -94,7 +94,7 @@ impl Left {
                     pending(report, why.to_vec());
                 }
                 self.tracer_fault |= tracer_fault;
-                Self::finding(report, message);
+                if changed.is_none() { Self::finding(report, message); }
                 if let Some(fault) = fault {
                     if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) { report.add_fault(tool_fault); }
                     self.faults.insert(case.id.clone(), fault);
