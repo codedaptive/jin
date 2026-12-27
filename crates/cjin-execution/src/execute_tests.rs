@@ -666,40 +666,55 @@ fn interpreter_notes_are_limited_to_each_launch() {
 #[test]
 fn execute_keeps_results_without_a_trace() {
     use std::cell::RefCell;
-    for (untracked, unseen, expected, named, programs) in [
-        (vec![], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
-        (vec![], "echo (TraceForbidden)", Ok("fail"), false, vec!["echo"]),
-        (vec!["other".into()], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
+    let mut failed = Vec::new();
+    for (label, untracked, unseen, ids, code, over_limit, expected, named, programs, names_results) in [
+        ("startup", vec![], "test (TracerCannotStart)", &["p:test"][..], Some(1), false, Some("fail"), true, vec![], false),
+        ("protected", vec![], "echo (TraceForbidden)", &["p:test"][..], Some(1), false, Some("fail"), false, vec!["echo"], false),
+        ("untracked", vec!["other".into()], "test (TracerCannotStart)", &["p:test"][..], Some(1), false, Some("fail"), true, vec![], false),
+        ("shared trace", vec![], "python (TracerCannotStart: could not make the scratch TMPDIR: x)", &["p:a", "p:b"][..], Some(1), false, Some("fail"), true, vec![], true),
+        ("own limit", vec![], "child (ReadLost)", &["p:test"][..], None, true, None, true, vec![], false),
     ] {
-        let tracer = Fake::new([Traced {
-            code: Some(1), output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
-        }]);
-        let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
-            state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
-        };
-        let case = TestCase {
-            id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
-        };
-        let command = Command {
-            program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
-        };
-        let protected = RefCell::new(Vec::new());
-        let faulted = RefCell::new(Vec::new());
-        let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
-            &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
-            &|fault| faulted.borrow_mut().push(fault.to_owned()));
-        let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
-            RunError { ending: Ending::Pending { .. }, .. } => "Pending",
-            other => panic!("{other:?}"),
+        let row = std::panic::catch_unwind(|| {
+            let tracer = Fake::new([Traced {
+                code, over_limit, output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
+            }]);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+            };
+            let case = TestCase {
+                id: ids[0].into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+            };
+            let command = Command {
+                program: "python".into(), tool_run: true, cases: ids.len(), ids: ids.iter().map(|id| (*id).into()).collect(), file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
+                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+            };
+            let protected = RefCell::new(Vec::new());
+            let faulted = RefCell::new(Vec::new());
+            let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
+                &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
+                &|fault| faulted.borrow_mut().push(fault.to_owned()));
+            let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
+                RunError { ending: Ending::Pending { .. }, .. } => "Pending",
+                other => panic!("{other:?}"),
+            });
+            let faulted = faulted.into_inner();
+            assert_eq!(faulted.len(), usize::from(named), "{label}: {faulted:?}");
+            assert!(faulted.iter().all(|fault| fault.contains(unseen)), "{label}: {faulted:?}");
+            if names_results {
+                for id in ids {
+                    assert!(faulted[0].contains(id), "{label}: {:?}", faulted[0]);
+                }
+                assert!(!faulted[0].contains("Its reads are unknown."), "{label}: {:?}", faulted[0]);
+            }
+            if let Some(expected) = expected {
+                assert_eq!(actual, Ok(expected), "{label}");
+            }
+            assert_eq!(protected.into_inner(), programs, "{label}");
         });
-        assert_eq!(actual, expected, "{unseen}");
-        let faulted = faulted.into_inner();
-        assert_eq!(faulted.len(), usize::from(named), "{unseen}: {faulted:?}");
-        assert!(faulted.iter().all(|fault| fault.contains(unseen)), "{unseen}: {faulted:?}");
-        assert_eq!(protected.into_inner(), programs, "{unseen}");
+        if row.is_err() { failed.push(label); }
     }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 #[test]

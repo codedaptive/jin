@@ -239,7 +239,7 @@ fn a_tracer_that_cannot_start_runs_untraced_names_the_fault_and_keeps_the_verdic
         let (result, faults) = result.unwrap();
         assert_eq!(result.outcome, outcome, "{label}");
         assert_eq!(result.fault, None, "{label}");
-        assert_eq!(faults, ["p:test: the tracer could not see python (TracerCannotStart: could not make the scratch TMPDIR: x). Its reads are unknown."], "{label}");
+        assert_eq!(faults, ["p:test: the tracer could not see python (TracerCannotStart: could not make the scratch TMPDIR: x). The results of p:test stand without those reads."], "{label}");
     }
 }
 
