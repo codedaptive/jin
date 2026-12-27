@@ -88,14 +88,7 @@ fn a_record_whose_key_cannot_be_read_makes_older_keys_missing() {
         assert_eq!(sql.execute("UPDATE observations SET time=COALESCE(?1, X'00ff'), key=X'00ff' WHERE id=?2", rusqlite::params![bad_time, bad]).unwrap(), 1, "{case}");
         let observations = db.observations_of(&["a".into()]).unwrap();
         let split = |records: &[Recorded]| {
-            let mut unread = Vec::new();
-            let mut readable = Vec::new();
-            for record in records {
-                match record {
-                    Recorded::Read(row) => readable.push(row.clone()),
-                    Recorded::Damaged(damaged) => unread.push((damaged.id.clone(), damaged.reason.clone())),
-                }
-            }
+            let (readable, unread) = recorded_parts(records);
             (unread, readable)
         };
         let missing = |readable: Vec<Observation>| (vec![(bad.clone(), "unreadable key".to_string())], readable);

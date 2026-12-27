@@ -1,7 +1,7 @@
 use super::{inputs::Inputs, next_serial::next_serial, predicates::*};
 use ccsrv_db::persistence_kit::{RowStore, TypedValue};
 use ccsrv_db::{int_of, Db, DbError};
-use cjin_store::{now_ms, output_cut, saved_outcome, saved_reason, SavedRun};
+use cjin_store::{now_ms, output_cut, reason_kept, saved_outcome, SavedRun};
 
 pub(super) struct Record {
     test: String,
@@ -25,7 +25,7 @@ impl Record {
             &[("id", id), identity[0], identity[1], ("outcome", saved_outcome(run.outcome, run.output)), ("caller", run.caller)],
             &[("forgotten", 0), ("time", time)],
         );
-        if let Some(reason) = saved_reason(run) {
+        if let Some(reason) = reason_kept(run.outcome, run.output, run.reason.as_ref()) {
             observation.insert("reason".into(), TypedValue::Text(reason.to_string()));
         }
         let output = values(&[("id", id), ("text", &output_cut(run.output))], &[]);

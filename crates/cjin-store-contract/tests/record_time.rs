@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
-use cjin_store::{counted, Counted, History, Observation, Observations, RecordTime, Recorded, Store};
+use cjin_store::{counted, recorded_parts, Counted, History, Observation, Observations, RecordTime, Recorded, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::{params, Connection};
 mod support;
@@ -47,10 +47,8 @@ fn damaged_database_observations_name_each_record() {
         assert_eq!(sql.execute("UPDATE observations SET time=1, outcome='bad' WHERE id=?1", [&first]).unwrap(), 1);
         assert_eq!(sql.execute(statement, [&id]).unwrap(), 1, "{case}");
         let seen = db.observations_of(&["a".into()]).unwrap();
-        let unread: Vec<_> = seen[&("a".into(), "key".into())].iter().map(|record| match record {
-            Recorded::Damaged(damaged) => (damaged.id.clone(), damaged.reason.clone()),
-            Recorded::Read(row) => panic!("{case}: readable {row:?}"),
-        }).collect();
+        let (readable, unread) = recorded_parts(&seen[&("a".into(), "key".into())]);
+        assert!(readable.is_empty(), "{case}: readable {readable:?}");
         assert_eq!(unread, [(first, "unknown outcome".into()), (id.clone(), expected.into())], "{case}");
         if case == "unreadable time" {
             assert_eq!(db.observation_of(&id).unwrap().unwrap().time, RecordTime::Unreadable, "{case}");

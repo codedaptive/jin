@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode;
-use cjin_store::{clearing, Newest, Observations, Recorded, RegistrationIndex, UNREADABLE_INPUTS, UNREADABLE_KEY};
+use cjin_store::{clearing, recorded_parts, Newest, Observations, Recorded, RegistrationIndex, UNREADABLE_INPUTS, UNREADABLE_KEY};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 mod support;
@@ -64,10 +64,7 @@ fn a_key_made_missing_by_a_newer_keyless_record_is_cleared() {
         assert_eq!(flag, expected, "{id}");
     }
     let after = db.observations_of(&tests).unwrap();
-    let unread: Vec<_> = after[&("a".into(), String::new())].iter().filter_map(|record| match record {
-        Recorded::Damaged(damaged) => Some((damaged.id.clone(), damaged.reason.clone())),
-        Recorded::Read(_) => None,
-    }).collect();
+    let unread = recorded_parts(&after[&("a".into(), String::new())]).1;
     assert_eq!(unread, [(second, UNREADABLE_KEY.into())]);
 }
 
@@ -91,10 +88,7 @@ fn keyless_records_are_named_even_below_every_cutoff() {
     assert_eq!(sql.execute("UPDATE observations SET time=50 WHERE id=?1", [&intact]).unwrap(), 1);
     let seen = db.observations_of(&["a".into()]).unwrap();
     assert_eq!(read(&seen[&("a".into(), "intact".into())])[0].id, intact);
-    let unread: Vec<_> = seen[&("a".into(), "k".into())].iter().filter_map(|record| match record {
-        Recorded::Damaged(damaged) => Some((damaged.id.clone(), damaged.reason.clone())),
-        Recorded::Read(_) => None,
-    }).collect();
+    let unread = recorded_parts(&seen[&("a".into(), "k".into())]).1;
     assert_eq!(unread, [
         (own, "unknown outcome".into()), (middle, "unreadable key".into()), (newest, "unreadable key".into()),
     ]);
