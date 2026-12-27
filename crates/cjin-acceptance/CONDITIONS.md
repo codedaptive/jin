@@ -16,7 +16,7 @@ declare their level; `record` is the first proof, a full run, after which each p
 | Removing a test drops its ID | `selection::removed_test_leaves_the_inventory` |
 | A runtime data edit selects the reader | `runtime::changed_data_reruns_only_its_reader` |
 | 61 new tests all run in one proof (no cap, ruling 47) | `no_cap::sixty_one_new_tests_run_in_one_proof` |
-| Tracer startup failure refuses before execution | `runtime::tracer_start_failure_refuses_before_test_execution` |
+| A temporary folder Jin cannot write is no-temp-folder before any run | `runtime::a_temporary_folder_jin_cannot_write_is_no_temp_folder_before_any_run` |
 | An edit during a run keeps no result, exits 5 and leaves the test to run | `runtime::editing_an_input_during_the_run_keeps_no_result` |
 | File lookup returns the reader and its result ID | `selection::tests_for_returns_only_the_matching_reader` |
 | Two processes produce conflicting outcomes on the same input; `prove` answers the dispute, `proven` holds nothing, `forget` clears it | `concurrency::conflicting_writers_leave_a_dispute` |
