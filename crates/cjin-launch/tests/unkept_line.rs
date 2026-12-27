@@ -15,7 +15,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             true, None, None,
             vec!["a,b,c"],
             Some("x.py changed while a ran; tests left: a, b, c (3)."),
-            vec![],
+            vec!["x.py changed while a ran; tests left: a, b, c (3)."],
         ),
         (
             "first of two batches",
@@ -23,7 +23,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             true, None, None,
             vec!["a,b", "c"],
             Some("x.py changed while a ran; tests left: a, b (2)."),
-            vec!["y.py changed while c ran; tests left: c (1)."],
+            vec!["x.py changed while a ran; tests left: a, b (2).", "y.py changed while c ran; tests left: c (1)."],
         ),
         (
             "kept batch",
@@ -39,7 +39,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             true, Some("fault"), None,
             vec!["a,b"],
             Some("x.py changed while a ran; tests left: a, b (2)."),
-            vec![],
+            vec!["x.py changed while a ran; tests left: a, b (2)."],
         ),
         (
             "changed with retry inputs",
@@ -47,7 +47,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             true, None, Some(vec![]),
             vec!["a,b"],
             Some("x.py changed while a ran; tests left: a, b (2)."),
-            vec![],
+            vec!["x.py changed while a ran; tests left: a, b (2)."],
         ),
         (
             "unchanged with fault",

@@ -98,6 +98,9 @@ fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     assert_eq!(report.unkept_line.as_deref(), Some(
         "x changed while p:pair.py::test_1 ran; tests left: p:pair.py::test_1, p:pair.py::test_2 (2)."
     ));
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() ==
+        "x changed while p:pair.py::test_1 ran; tests left: p:pair.py::test_1, p:pair.py::test_2 (2)."
+    ).count(), 1);
 }
 
 #[test]
