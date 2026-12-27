@@ -2,13 +2,14 @@
 //! Trial 4 (TRIAL-4.md): each refusal or wrong behaviour the tester met, done again on a small repository of the same
 //! kind, with what rulings 86 to 90 say must happen instead.
 
+use super::bounded::bounded;
 use super::fixture::{checked, Repo};
 #[cfg(unix)]
 use super::left_running::left_running;
 use super::on_path::on_path;
 use super::report::test;
 use std::fs;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
 fn raw(repo: &Repo, file: &str, text: &str) {
@@ -81,15 +82,6 @@ fn add_slow_tests(repo: &Repo) {
 
 const SLOW_A: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowA()";
 const SLOW_B: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowB()";
-
-fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
-    let started = Instant::now();
-    let out = repo.cjin(&["prove", "--level", "zut", "--within", within, "--json"]).output().unwrap();
-    let took = started.elapsed();
-    let text = String::from_utf8_lossy(&out.stdout).to_string();
-    let report = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}{}", String::from_utf8_lossy(&out.stderr)));
-    (report, out.status.code().unwrap_or(-1), took)
-}
 
 #[test]
 fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_running() {

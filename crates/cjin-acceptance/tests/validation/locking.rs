@@ -66,8 +66,9 @@ fn a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own() {
     fs::write(&pause, "").unwrap();
     let mut holder = start(&first, &scratch.path().join("holder"));
     wait_for(&mut holder, || scratch.path().join("ready-lockfirst").exists());
+    let mut cmd = second.cjin(&["prove", "--json"]);
     let started = std::time::Instant::now();
-    let out = second.cjin(&["prove", "--json"]).output().unwrap();
+    let out = cmd.output().unwrap();
     let waited = started.elapsed();
     fs::remove_file(&pause).unwrap();
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));

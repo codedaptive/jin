@@ -2,11 +2,12 @@
 //! Dan trial 1 (TRIAL-DAN-1.md), ruling 91: the selected tests of one test file run in one process for every runner,
 //! under `--within` too, and a stopped run still makes progress and leaves nothing running (rulings 87 and 88).
 
+use super::bounded::bounded;
 #[cfg(unix)]
 use super::left_running::left_running;
 use super::report::test;
 use super::*;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 fn tests(lang: Language, repo: &Repo, name: &str, bodies: &[(&str, &str)]) {
     match lang {
@@ -34,15 +35,6 @@ fn case(lang: Language, name: &str, n: usize) -> String {
         Rust => format!("rs:suite/test/{name}::{}", id(n)),
         Python => format!("py:suite/test_{name}.py::{}", id(n)),
     }
-}
-
-fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
-    let started = Instant::now();
-    let out = repo.cjin(&["prove", "--level", "zut", "--within", within, "--json"]).output().unwrap();
-    let took = started.elapsed();
-    let text = String::from_utf8_lossy(&out.stdout).to_string();
-    let report = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}{}", String::from_utf8_lossy(&out.stderr)));
-    (report, out.status.code().unwrap_or(-1), took)
 }
 
 fn runs(report: &serde_json::Value) -> usize {

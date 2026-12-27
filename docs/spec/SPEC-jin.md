@@ -279,7 +279,9 @@ that hash matches, nothing inside the zone is looked at, except a test a sparse 
 `--include-ignored`, an ignored test with no stored pass that answers (rule 6.9).
 
 - **A partial receipt.** When the hash matches and the receipt is partial, a test or test file the receipt does not
-  hold is picked and runs where rule 6.4 picks it; the tests it holds answer from their stored results. A test left
+  hold is picked and runs where rule 6.4 would pick it were there no receipt for its node, its changed files taken
+  against `--base` (rule 6.3): a partial receipt never hides what a call without it would pick. The tests it holds
+  answer from their stored results. A test left
   out for a cause that still holds is left out again and named: a test a sparse folder leaves out as rule 4.9 says
   (no receipt for its node, the tool fault `left-out`), and an undeclared test with no level to run at as rule 3.5
   says (no receipt holds it, counted as left out).
@@ -856,8 +858,18 @@ Ting too old for Jin is Ting not ready at once, whatever state it reports.
   bound cuts strictly before its own end is a stop at the bound (rule 10.3), not Ting not ready; when the bound and
   the wait end at the same moment, it is Ting not ready. The bound cutting the wait says so in one line before the
   bound line, `the --within bound passed while Jin waited for Ting to be ready for <folder>; the wait was stopped;
-  Ting last said <state>.`, where `<state>` is the last state Ting gave for that folder, in Ting's own words, or `no
-  state` when it gave none,
+  Ting last said <state>.`, where `<state>` is what kept Jin waiting in the last answer it judged not ready for that
+  folder, as Ting gave it: each field that held the wait with its value, by its dotted path, such as `index.state
+  indexing` or `pendingChanges.modified 12` (one for each count above zero), and a part with no field Jin judges by
+  named whole as Ting gave it, such as `completeness {}`; in the order the Not yet bullet above names them (the
+  index's and layers' states, its completeness and build included, then changes pending, then files needing
+  reindexing and a recommended reindex, then parts not read in time). Within the states the order is: jobs in flight,
+  `indexJob`, `rebuildInProgress`, `index.state indexing`, the `layerBuild` and `indexSync` states, then the index's
+  state and completeness; a list Ting gives in order, such as its layers, keeps that order. A partial layer in an
+  answer that names a part in `notReadInTime` held the wait as much as that part did, and both are named. Each part
+  is written on one line: a line break in a value as `\n`, a carriage return as `\r`, a tab as `\t` and a backslash
+  as two backslashes, never cut or left out. Never a part Jin does not judge readiness by, such as a queue place; or
+  `no state` when Ting gave no answer,
   and the call ends as rule 10.5 says for any bound: with nothing saved, which is the usual case since every
   question the run needs from Ting comes before the first launch (rule 7.8), as the tool fault `no-progress` (exit
   4), never exit 5; only a call that saved something first, such as a root's whole listing, exits 5.
@@ -1079,7 +1091,8 @@ bytes are one input, under the name reached through the fewest links, then the o
 shortest in bytes, then the one whose written form sorts first by its bytes. Jin walks each declared
 folder once per call, and again after a build it runs in the call, and every result that carries the folder uses the
 latest walk, never one of its own. Whether a name changed while a run ran (rule 12.2) is seen by looking at the
-folder again when the run ends and comparing it with that walk. A path under it that Jin may not read
+folder again when the run ends and comparing it with that walk, and by each report of a name added to or removed
+from it during the run, even when the names at the end match the walk. A path under it that Jin may not read
 is unreadable (rule 4.25), a declared folder included. So is a path whose name is not valid UTF-8: such names are
 rare, and no result that rests on one answers at a later call. So is a stored name holding U+FFFD, the mark an
 earlier Jin wrote in place of bytes it could not read: Jin cannot tell what the name was (rule 12.3), so no result
@@ -1142,7 +1155,10 @@ without them"). Undeclared variables never count, as with undeclared outside fil
   name Jin sets itself for every test run, such as `TMPDIR`, is refused as `bad-config` (rule 2.8), since the caller's
   value is not what the test sees. A name Jin sets or clears only for its builds (rule 11.10), such as
   `CARGO_TARGET_DIR` or `RUSTC_WRAPPER`, is not refused: the test runs with the caller's value.
-- **Where the tools are.** A test runs with a scratch home folder of its own, and the caller's other variables are
+- **Where the tools are.** A test runs with a scratch home folder of its own, made in the temporary folder (`TMPDIR`,
+  or the system's when that is unset). When Jin cannot make it there, no test can start: the call ends as the tool
+  fault `no-temp-folder`, met once, when the first test would start, with no run started (rule 15.3), and it outranks
+  the fault in the tracer that the same folder causes. The caller's other variables are
   not passed to it unless `caller_env` names them. But the test still finds the same tools the caller's own build
   finds. `PATH` is kept, and so is where a runner's toolchain lives: under Cargo, `CARGO_HOME` and `RUSTUP_HOME`, with
   the caller's values, or where they lie under the caller's own home folder when the caller sets none. On Windows the
@@ -1187,8 +1203,9 @@ is exit 5, so a tool fault outranks
 it only when met strictly before the work stopped: before the signal or the bound, whichever came first. One met at
 that moment or after does not. A bound whose cut left no work (rule 10.5) stopped nothing, so it is no such moment: a
 fault met after it is an ordinary fault, ranked as this rule says. Nor is a run or a listing not kept (rules 11.1 and
-12.2): with neither a signal nor a bound, every fault the call met outranks exit 5, except how that listing itself
-ended, which is never a listing fault (rule 11.1), and the line that says what was
+12.2): with neither a signal nor a bound, every fault the call met outranks exit 5, except how that listing, or the
+build it needs, itself ended, a failed build included, which is never a listing fault (rule 11.1), and the line that
+says what was
 not kept is named before it. A save of what finished that fails after the signal
 or the bound still outranks exit
 5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Bookkeeping
@@ -1773,7 +1790,8 @@ finished test or the whole listing of a root. Reading a kept listing is no progr
 work. What a call saves, it saves before it ends. The bound ends a call only when its cut left work: tests left,
 roots not listed or work not yet known, as the bound line below names them; a cut that left none ends nothing, and
 the call ends as its
-finished work decides. When the bound ends a call that saved neither, `prove` says so,
+finished work decides. When the bound, or a launch passed over (rule 10.4), ends a call that saved neither, `prove`
+says so,
 names how many runs started, and ends as the tool fault `no-progress` instead of asking to be repeated. Its slower
 path is a longer `--within`, or none. It never says nothing was launched when something was. [r49, r88, Bob]
 
@@ -2289,7 +2307,11 @@ never absent.
   names in each folder under the root, so a file or folder added anywhere there lists the root afresh. That walk
   passes over Jin's own state folder, a path git does not track that rule 11.8 sets aside, Python's caches
   (`__pycache__` and `.pytest_cache`), and a folder whose name starts with a dot and that holds no file git tracks,
-  such as `.venv` or `.mypy_cache`. The walk only adds to what the tool was seen to read: a folder the tool read is
+  such as `.venv` or `.mypy_cache`; a file whose name starts with a dot never is. Whether a name is such a folder goes
+  by the latest kind Jin saw for it in the call, from the walk, a report or a look (rule 12.2): a report that gives no
+  kind changes nothing, and a name made and gone during a run before Jin saw its kind is no such folder. The other
+  names here are passed over by their name or path, whatever they are. The walk only adds to what the tool was seen
+  to read: a folder the tool read is
   among its reads whatever its name.
 
 [creator, answer]
@@ -2400,6 +2422,10 @@ failure does.
   on it. It holds for the unit that read the file and for every unit built from that unit. The next call runs it
   again until git tracks the file.
 - **The file is named once.**
+- **A file the run made.** A file that was not there when the run started, and that the run itself wrote before it
+  read it, is no input of that run and no read of a file git does not track: the run made it from inputs already
+  counted, and its being made is no change to them (rule 12.2). Only a traced run shows that order (rule 11.5); an
+  untraced run, or a file that was there at the start and written again, reads it as any untracked file.
 - **A check of whether such a path is there,** without reading it (a `stat`, such as a program looked up on the
   `PATH`), is an input like any other. It never makes the run one that read an untracked file.
 - **A lock or toolchain file** (`Cargo.lock`, `Package.resolved`, `rust-toolchain`) is passed over as a pinned tool
@@ -2606,7 +2632,13 @@ run; when more than one run is not kept, that line is the first one's. A failure
 (rule 4.21). A change to a file's
 mode or attributes during the run is a change too, and a folder the run listed has changed when its names did (rule
 4.25), less the names a root's walk passes over (rule 11.6): a write under such a name is no change, and any other
-name added to or removed from that folder is one. A report of a write that reaches Jin after the run started, but
+name added to or removed from that folder is one, even one gone again or back again when the run ends, since the run
+may have listed the folder while it was there. Jin learns of writes, and of names added or removed, from the
+system's reports for the repository's top folder and for each declared `outside` folder (rule 8.4), and for each
+folder a link the walk followed leads to. A call that runs tests and cannot get those reports for one of them, though
+it can read and list it, ends as the tool fault `cannot-watch`, naming the folder and the error the system gave:
+without them a name that came and went would go unseen, and a run not kept would promise a repeat that cannot help. A
+report of a write that reaches Jin after the run started, but
 that the file's change time dates before the start, is a write made before the run, not a change during it. Jin
 dates it by the change time, which no tool sets back, and allows a margin for a system that stamps times coarsely:
 a change dated at most 100 ms before the start, or at most 2 seconds for a time stamped in whole seconds, counts
@@ -3149,6 +3181,8 @@ The tool faults, by their reason word:
 | `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet --end-of-options <rev>^{commit}` exits 1, printing nothing; so a revision that starts with `-` is asked as a revision, never read as an option), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
 | `no-home` | A declared `outside` path starting `~/` when Jin was started with no home folder (`HOME` unset, empty, or not an absolute path), on a verb that needs the declared `outside` paths; the output names the entry | `HOME` set to your home folder, or the path written as an absolute path, then the same command | 8.4 |
 | `worktree-unresolved` | A worktree whose top folder Jin could not resolve to its real path, on a verb that matches reads against it; the output names the folder and the error the system gave | The same command from the worktree opened by its real path | 4.25 |
+| `cannot-watch` | A call that runs tests where the system will not report changes in the repository's top folder, or in a declared `outside` folder Jin can read and list; the output names the folder and the error the system gave | The same command once the system lets Jin watch that folder, such as with a raised watch limit | 12.2 |
+| `no-temp-folder` | A test's scratch home Jin could not make in the temporary folder (`TMPDIR`, or the system's when that is unset), so no test could start; the output names the folder and the error the system gave | The same command once the temporary folder is one Jin can write | 8.6 |
 | `internal` | Anything else Jin could not go around | The tests run by their own tool, without Jin | 13.1 |
 
 The feedback, by the rule that makes it:
@@ -3336,13 +3370,19 @@ folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
   reads as not checked, never as a whole listing and never as unchanged. The instant is the check's deadline (rule
   10.13), and it never cuts the two readings that rule keeps out of the check: the shared walk of the declared
   `outside` files as they are now (rule 8.2), and a failed listing's look for gone files (rule 11.6).
+- **What changed while a run ran.** The reports of writes and of names added or removed during a run (rule 12.2)
+  name each path as the row that would hold it does: relative to the repository's top folder inside it, and in the
+  form a declared `outside` row carries outside it, made by the one function that writes those rows, never a second
+  one. Each gives the kind of what it names when the system gave one, and none otherwise.
 - **What the walk passes over.** It gives the one answer to whether a path, or any folder above it, is one the walk
   of a root's listing passes over (rule 11.6), so every zone that compares a folder's names (rule 4.25) passes over
   the same names.
-- **A declaration it cannot resolve.** Setting up the source fails, naming the entry, when a declared `outside` entry
-  cannot be resolved, such as a `~/` path with no home folder (rule 8.4). The caller ends the call as the tool fault
-  that rule names. A verb sets the source up when it first needs the declared `outside` paths, so a verb that ends
-  before it needs them, such as `forget` with nothing stored, never meets this fault. [answer]
+- **A declaration it cannot resolve.** Its answer for the declared `outside` paths fails, naming the entry, when a
+  declared `outside` entry cannot be resolved, such as a `~/` path with no home folder (rule 8.4). The caller ends the
+  call as the tool fault that rule names. A verb asks for those paths when it first judges whether a stored result
+  or receipt holds on this code, since their bytes are part of that (rule 8.3): `prove`, `proven`, and `forget` when
+  something is stored for it to judge, whatever its keys turn out to be. A verb that judges nothing, or ends before it
+  does, such as `forget` with nothing stored, never meets this fault. [answer]
 
 15.3 **The launch permit (runners, with its guard joined by cli) to every launcher and the procedure.** One permit
 per call answers whether a test process may start now, as rules 7.8, 10.3 and 10.4 say:
@@ -3493,4 +3533,5 @@ rule 11.6 says:
 
 15.12 **Feedback lines (runners) to the call's findings.** Each feedback line a runner notes, such as a folder Jin
 could not remove or a cache it did not place (rule 11.10), is given to the call once, in the order it was noted, for
-the call's findings (rule 13.2): never twice, never dropped, and never a fault. [answer]
+the call's findings (rule 13.2): never twice, never dropped, and never a fault. A line that names a path names it in
+its key form (rule 15.8), so two names for one folder are one line. [answer]
