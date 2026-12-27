@@ -64,6 +64,27 @@ fn live_set_keeps_worktree_beneath_unsearchable_parent() {
     assert!(answer.unwrap().unwrap().folders.contains(std::path::Path::new(expected)), "listed worktree {expected}");
 }
 
+#[cfg(unix)]
+#[test]
+fn live_set_drops_worktree_whose_link_reaches_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path().join("repo");
+    let dangling = dir.path().join("dangling-worktree");
+    std::fs::create_dir(&top).unwrap();
+    git(&top, &["init", "-q", "-b", "main"]);
+    git(&top, &["commit", "--allow-empty", "-qm", "initial"]);
+    git(&top, &["worktree", "add", "-q", "--detach", dangling.to_str().unwrap()]);
+    std::fs::remove_dir_all(&dangling).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("nowhere"), &dangling).unwrap();
+
+    let listing = git(&top, &["worktree", "list", "--porcelain"]);
+    assert!(listing.lines().filter_map(|line| line.strip_prefix("worktree "))
+        .any(|path| path.ends_with("/dangling-worktree")));
+    let answer = Git.live_set(&top).unwrap().unwrap();
+    assert!(answer.folders.contains(&worktree_top(&top).unwrap()));
+    assert!(!answer.folders.iter().any(|path| path.ends_with("dangling-worktree")));
+}
+
 #[test]
 fn live_set_outside_a_repository_is_none() {
     let dir = tempfile::tempdir().unwrap();

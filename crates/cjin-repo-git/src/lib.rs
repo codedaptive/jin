@@ -50,7 +50,6 @@ mod head;
 mod is_ancestor;
 mod live_folders;
 mod live_set;
-mod missing;
 use cjin_tree::CommitTree;
 use cjin_runner::RunFault;
 use std::collections::{BTreeMap, BTreeSet};
