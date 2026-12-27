@@ -86,8 +86,7 @@ fn carry_uncollected(
     let carried_readable = named.iter().any(|file| !file.unreadable);
     let mut stranded = std::collections::HashMap::<String, Vec<String>>::new();
     if carried_readable {
-        let mut known = db.inventories_of(look.source)?;
-        known.extend(crate::enclosing_inventories::enclosing_inventories(db, &runner.name, root)?);
+        let known = db.inventories_of(look.source)?;
         for (test, line) in gone_files(look.current, db, &known) {
             if let Some(case) = TestCase::parse(&test, runner) {
                 stranded.entry(case.file()).or_default().push(line);

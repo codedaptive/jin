@@ -24,9 +24,7 @@ impl Refused {
                 self.met_faults.extend(fault);
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
-                let mut known = stored.clone();
-                known.extend(crate::enclosing_inventories::enclosing_inventories(db, &runner.name, root)?);
-                let reason = self.pending_reason(&source, message, gone_files(current, db, &known), picked);
+                let reason = self.pending_reason(&source, message, gone_files(current, db, &stored), picked);
                 let gone = gone_tests(tool, runner, &stored, current)?;
                 tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
                 self.pending.extend(unique_cases(&tests, runner).map(|case| (case, vec![reason.clone()])));

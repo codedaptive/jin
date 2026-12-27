@@ -393,3 +393,69 @@ cut_walk_keeps_kept_failed_listing! {
     told_cut_before_kept_failed_listing_keeps_it: true, "Jin was told to stop",
     bound_cut_before_kept_failed_listing_keeps_it: false, "roots not listed: py:0, py:a",
 }
+
+#[test]
+fn an_uncut_walk_names_each_stop_and_ends_on_the_first_met() {
+    let mut failed_rows = Vec::new();
+    for (name, fatal_root, file, fatal_first) in [
+        ("fatal first", "a", "b/test_broken.py", true),
+        ("uncollected first", "b", "a/test_broken.py", false),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.roots = vec!["a".into(), "b".into()];
+            repo.base.insert(file.into(), "1".into());
+            repo.edit(file, "1");
+            repo.declared.push((file.into(), "zut".into()));
+            let test = stand_ins::id(file);
+            repo.outcomes.insert(test.clone(), "pass".into());
+            let before = if fatal_first {
+                let (report, result) = repo.prove("zut", Some("b"), false, true);
+                assert!(result.is_ok(), "{name}: {result:?}; {}", report.text());
+                assert_eq!(report.exit, 0, "{name}: {}", report.text());
+                let receipt = repo.store.latest_receipt("zone:b", "zut").unwrap().unwrap();
+                assert!(receipt.tests.iter().any(|held| held.test == test && held.outcome == "pass"),
+                    "{name}: {receipt:?}");
+                Some(receipt)
+            } else {
+                None
+            };
+            repo.listed.lock().unwrap().clear();
+            repo.edit(file, "2");
+            repo.edit(&format!("{fatal_root}/src.py"), "2");
+            let source = format!("py:{fatal_root}");
+            cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), &source, Some("cannot be listed")).unwrap();
+            repo.broken.push(format!("1:{source}"));
+            let uncollected_root = if fatal_first { "b" } else { "a" };
+            repo.uncollected = vec![(format!("py:{uncollected_root}"), file.into(), false)];
+
+            let (report, result) = repo.prove("rit", None, false, false);
+            let error = stand_ins::failed(result);
+            let listed = repo.listed.lock().unwrap();
+            let at = |root: &str| listed.iter().position(|source| source == root);
+            assert!(at("py:a").is_some_and(|a| at("py:b").is_some_and(|b| a < b)),
+                "{name}: {listed:?}; {}", report.text());
+            if fatal_first {
+                assert!(error.starts_with("1:a does not compile"), "{name}: {error}; {}", report.text());
+                assert!(!error.contains(file), "{name}: {error}; {}", report.text());
+                assert!(report.findings.iter().any(|line| line.contains(file)), "{name}: {}", report.text());
+                let after = repo.store.latest_receipt("zone:b", "zut").unwrap();
+                assert!(after.is_some(), "{name}: missing receipt");
+                assert_ne!(after, before, "{name}: receipt was not updated");
+                let receipt = after.as_ref().unwrap();
+                assert!(!receipt.complete, "{name}: {receipt:?}");
+                assert!(!receipt.tests.iter().any(|held| held.test == test), "{name}: {receipt:?}");
+            } else {
+                assert!(error.starts_with("1:") && error.contains(file), "{name}: {error}; {}", report.text());
+                assert!(!error.contains("b does not compile"), "{name}: {error}; {}", report.text());
+                assert!(report.findings.iter().any(|line| line.contains("b does not compile")),
+                    "{name}: {}", report.text());
+            }
+        });
+        if row.is_err() {
+            failed_rows.push(name);
+        }
+    }
+    assert!(failed_rows.is_empty(), "failed rows: {failed_rows:?}");
+}

@@ -19,8 +19,7 @@ impl Refused {
         let whole = format!("{source}: {}", listing_text(error.strip_prefix("1:").unwrap_or(&error)));
         let cause = match error.strip_prefix("1:") {
             Some(build) => {
-                let mut known = db.inventories_of(&source)?;
-                known.extend(crate::enclosing_inventories::enclosing_inventories(db, runner, root)?);
+                let known = db.inventories_of(&source)?;
                 bounded_listing(&match diagnosis(gone_files(current, db, &known), build.to_owned()) {
                     cause if cause.starts_with("1:") => cause,
                     cause => format!("1:{cause}"),
