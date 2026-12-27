@@ -22,7 +22,8 @@ fn scratch_failure_runs_the_command_untraced() {
     assert_eq!(run.code, Some(0));
     assert!(run.output.contains("1 passed"), "{}", run.output);
     assert_eq!(run.unseen.len(), 1, "{:?}", run.unseen);
-    let reason = cjin_tracer::tracer_cannot_start(&run.unseen[0]).unwrap();
+    let (program, reason) = cjin_tracer::cannot_start_parts(&run.unseen[0]).unwrap();
+    assert_eq!(program, "sh");
     assert!(reason.starts_with("could not make the scratch TMPDIR"), "{reason}");
     cwd.close().unwrap();
 }

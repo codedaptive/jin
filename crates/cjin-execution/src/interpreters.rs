@@ -29,10 +29,11 @@ pub(crate) fn interpreters(
     let counts = |image: &Path| cjin_tracer::interpreter(image, ctx.evaluator.top(), if copied(image) { &[] } else { &built });
     let mut images: BTreeSet<PathBuf> = started.filter(|image| counts(image)).collect();
     for (image, entry) in unseen.into_iter().filter(|(image, _)| counts(image)) {
+        images.insert(image.to_owned());
+        if cjin_tracer::cannot_start_program(entry).is_some() { continue; }
         if let Some(index) = causes.iter().position(|cause| *cause == entry) {
             causes.remove(index);
         }
-        images.insert(image.to_owned());
     }
     images
 }
