@@ -1,9 +1,10 @@
 // codechi:test zut
 use super::base_commit::base_commit;
+use crate::tool_fault_log::{fault_line, meet_report, meet_said, FaultsMet};
 use cjin_cases::ToolFault;
 use cjin_report::{LateFault, Report};
 use cjin_runner::{MetFault, RunFault::{Failed, Stopped}, StepFault, StopKind::{Bound, Ended}};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 #[test]
 fn base_commit_is_none_under_plan_else_the_resolved_commit_or_the_git_fault_kept_with_its_moment() {
@@ -46,4 +47,20 @@ fn base_commit_is_none_under_plan_else_the_resolved_commit_or_the_git_fault_kept
         let faults: Vec<_> = late.iter().map(|late: &LateFault| late.fault.clone()).collect();
         assert_eq!((report.faults, report.late_faults), (faults, late), "{case}");
     }
+}
+
+#[test]
+fn a_base_commit_git_fault_is_logged_at_the_moment_it_was_met() {
+    let started = Instant::now();
+    let fault = ToolFault::new("git", "the same command once git answers");
+    let met = MetFault { fault, cause: "git rev-parse: exit 128".into(), met: started + Duration::from_secs(90) };
+    let mut report = Report::default();
+    let Err(ended) = base_commit(false, &mut report, || Err(StepFault::Tool(met))) else { panic!("the git fault was lost") };
+    let faults = FaultsMet::new();
+    meet_report(&faults, &report, Duration::from_secs(300), started);
+    meet_said(&faults, ended.message(), Duration::from_secs(300));
+    let lines: Vec<_> = faults.take().iter().map(|met| fault_line(met, UNIX_EPOCH + Duration::from_secs(1000), "v", "/r")).collect();
+    assert_eq!(lines, [
+        "{\"time\": \"1970-01-01T00:18:10Z\", \"tool\": \"ccjin\", \"version\": \"v\", \"reason\": \"git\", \"folder\": \"/r\", \"minutes_lost\": 1.5}\n",
+    ]);
 }
