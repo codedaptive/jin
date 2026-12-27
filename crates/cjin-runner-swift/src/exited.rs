@@ -27,7 +27,9 @@ pub(crate) fn exited(
             match listed_now(&ids[missing]) {
                 Err(e) => e,
                 Ok(false) => RunError::gone(id),
-                Ok(true) => RunError::no_result(id, run_reason(false, status.code(), cjin_runner::exit_signal(&status), false)),
+                Ok(true) => RunError::no_result(
+                    id, run_reason(false, status.code(), cjin_runner::exit_signal(&status), false), &output,
+                ),
             }
         }));
     }

@@ -76,7 +76,7 @@ fn single(
             Some(reason @ (Reason::Signal(_) | Reason::Exit(_))) => reason,
             _ => run_reason(false, code, None, false),
         };
-        return Err(RunError::no_result(&case.id, reason));
+        return Err(RunError::no_result(&case.id, reason, &run.output));
     };
     Ok(match (outcome.as_str(), run.outcome.as_str()) {
         (said, ran) if said == ran => TestRun { reason: Some(Reason::Reported), ..run },

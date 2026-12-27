@@ -7,7 +7,10 @@ pub(crate) fn interpreters(
 ) -> BTreeSet<PathBuf> {
     let is_root = |process: &cjin_tracer::Process| !run.processes.contains_key(&process.parent);
     let started = run.processes.values()
-        .filter(|process| !tool_run || !is_root(process))
+        .filter(|process| match run.processes.get(&process.parent) {
+            None => !tool_run,
+            Some(parent) => !launcher_continuation(&parent.image, &process.image),
+        })
         .map(|process| process.image.to_owned());
     let mut unseen: Vec<(&Path, &str)> = run.unseen.iter().map(|entry| {
         let program = cjin_tracer::protected_program(entry)
@@ -31,6 +34,17 @@ pub(crate) fn interpreters(
         images.insert(image.to_owned());
     }
     images
+}
+
+fn launcher_continuation(parent: &Path, child: &Path) -> bool {
+    let Some(scripts) = parent.parent() else { return false };
+    let python = |image: &Path| image.file_name().is_some_and(|name| {
+        name.to_string_lossy().to_ascii_lowercase().starts_with("python")
+            && cjin_tracer::interpreter(Path::new(name), Path::new(""), &[])
+    });
+    scripts.file_name().is_some_and(|name| name.eq_ignore_ascii_case("Scripts"))
+        && scripts.parent().is_some_and(|venv| !child.starts_with(venv))
+        && python(parent) && python(child)
 }
 
 fn own(program: &Path, launched: &Path) -> bool {

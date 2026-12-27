@@ -60,8 +60,8 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     });
     let gone = "dropped p:t: the run of its file collected no test by that id, so it is gone and nothing is stored for it";
     for (error, expected, findings) in [
-        (RunError::no_result("p:t", Reason::Exit(3)), unknown(Reason::Exit(3)), vec!["unknown test p:t"]),
-        (RunError::no_result("p:t", Reason::Signal("SIGKILL".into())), unknown(Reason::Signal("SIGKILL".into())), vec!["unknown test p:t"]),
+        (RunError::no_result("p:t", Reason::Exit(3), ""), unknown(Reason::Exit(3)), vec!["unknown test p:t"]),
+        (RunError::no_result("p:t", Reason::Signal("SIGKILL".into()), ""), unknown(Reason::Signal("SIGKILL".into())), vec!["unknown test p:t"]),
         (RunError::Partial(vec![]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
         (RunError::Partial(vec![kept("boom"), kept("bang")]), kept("boom"), vec![]),
         (RunError::Partial(vec![pass(), None, kept("bang")]), unknown(Reason::Unclear), vec!["unknown test p:t"]),

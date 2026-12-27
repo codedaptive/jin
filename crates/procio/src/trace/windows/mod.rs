@@ -22,6 +22,8 @@ mod write_tracelib;
 #[cfg(test)]
 mod collect_trace_tests;
 #[cfg(test)]
+mod device_name_tests;
+#[cfg(test)]
 #[path = "../../../tracelib/windows/open_kind.rs"]
 mod open_kind;
 #[cfg(test)]

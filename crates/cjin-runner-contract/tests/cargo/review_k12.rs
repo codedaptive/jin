@@ -40,7 +40,8 @@ pub(super) fn sample_files(top: &Path) -> BTreeSet<String> {
             if path.is_dir() {
                 pending.push(path);
             } else {
-                out.insert(path.strip_prefix(top).unwrap().to_string_lossy().into_owned());
+                let parts: Vec<_> = path.strip_prefix(top).unwrap().iter().map(|part| part.to_string_lossy()).collect();
+                out.insert(parts.join("/"));
             }
         }
     }
