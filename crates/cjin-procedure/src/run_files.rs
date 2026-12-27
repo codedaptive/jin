@@ -25,14 +25,17 @@ impl Run<'_> {
         if !(world.fits)(launch.least_need(to_run)) {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
+            report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
             return Ok(Vec::new());
         }
         let prepared = world.runners.prepare(to_run, self.ask.jobs.max(1))
             .map_err(|error| crate::prepare_error::prepare_error(error, report));
         let mut prepare_stop = |fault: &RunFault| {
-            if matches!(fault, RunFault::Stopped(..)) {
-                report.pending.extend_from_slice(to_run);
-                report.remaining = report.pending.len();
+            let RunFault::Stopped(kind, _) = fault else { return };
+            report.pending.extend_from_slice(to_run);
+            report.remaining = report.pending.len();
+            if *kind == cjin_runner::StopKind::Bound {
+                report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
             }
         };
         launch.exclusive = prepared.inspect_err(&mut prepare_stop)?;

@@ -5,9 +5,8 @@ use crate::name_wait_line::name_wait_line;
 use crate::no_progress_met::no_progress_met;
 use crate::nothing_saved::NOTHING_SAVED;
 use crate::told_line::told_line;
-use crate::work_left::work_left;
 use cjin_cases::{ToolFault, NO_PROGRESS};
-use cjin_report::{Report, StopKind};
+use cjin_report::{BoundLeft, Report, StopKind};
 
 pub(crate) fn stop_ending(
     stop: StopKind, reason: &str, roots: &[String], launched: usize, ended: usize, saved: bool, report: &mut Report,
@@ -20,13 +19,17 @@ pub(crate) fn stop_ending(
         report.findings.clear();
         report.refusal = None;
     }
-    let left = work_left(roots, report);
+    if stop == StopKind::Bound {
+        let tests: Vec<String> = report.pending.iter().map(|(case, _)| case.id.clone()).collect();
+        report.add_bound_left(roots, tests);
+    }
+    let left = report.bound_left != BoundLeft::default();
     match stop {
         StopKind::Told => kept_stop(StopKind::Told, told_line(reason, ended), report),
         _ if !saved && !report.ending_held() => {
-            no_progress(left.then(|| bound_line(reason, roots, launched, false, report)), reason, launched, report);
+            no_progress(left.then(|| bound_line(reason, launched, false, report)), reason, launched, report);
         }
-        _ if left => kept_stop(StopKind::Bound, bound_line(reason, roots, launched, true, report), report),
+        _ if left => kept_stop(StopKind::Bound, bound_line(reason, launched, true, report), report),
         _ if report.stop_kind.is_empty() => report.exit = cjin_report::finish::exit_code(report),
         _ => {}
     }

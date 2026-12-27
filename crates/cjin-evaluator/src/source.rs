@@ -1,17 +1,14 @@
 //! Evaluate the files observed before and during a command.
 use super::{
     canonical::canonical,
-    change_time::change_time,
-    changed_without_change_time::changed_without_change_time,
     has_tracked::has_tracked,
     is_noise::is_noise,
-    kept_since::kept_since,
     resolved::resolved,
     set_aside::set_aside,
     Evaluator,
 };
-use cjin_rows::{is_build_output, left_out_read, ReadRows, Row, RowSource, ABSENT, LIST, OUT, STAT, UNREADABLE, WT};
-use read_regular::{PathKind, PathShape};
+use cjin_rows::{is_build_output, ReadRows, Row, RowSource, ABSENT, LIST, OUT, UNREADABLE, WT};
+use read_regular::PathShape;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -50,29 +47,7 @@ impl RowSource for Evaluator {
         self.fresh(row)
     }
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
-        rows.iter()
-            .filter(|r| match r.kind.as_str() {
-                WT | LIST | STAT => true,
-                OUT => self.declared_outside(Path::new(&r.name)),
-                _ => false,
-            })
-            .find(|r| {
-                let path = self.top.join(&r.name);
-                let meta = std::fs::metadata(&path);
-                match meta.as_ref().map_or_else(|e| PathShape::from(PathKind::from(e)), PathShape::from) {
-                    PathShape::Absent => r.hash != ABSENT && !left_out_read(r, &self.left_out, &self.tracked),
-                    PathShape::Unreadable => {
-                        !r.hash.starts_with(UNREADABLE) && !left_out_read(r, &self.left_out, &self.tracked)
-                    }
-                    _ if r.kind == OUT && r.hash == ABSENT => true,
-                    _ => match change_time(&path) {
-                        Some(time) => kept_since(Some(time), started)
-                            || r.hash.starts_with(UNREADABLE) != super::denied_now::denied_now(&r.kind, &path),
-                        None => changed_without_change_time(&r.hash, &self.hashed_now(r), meta.as_ref().ok().and_then(|m| m.modified().ok()), started),
-                    },
-                }
-            })
-            .map(|r| r.name.clone())
+        super::changed_since::changed_since(self, rows, started)
     }
 
     fn list_rows(&self, root: &str) -> Vec<Row> {

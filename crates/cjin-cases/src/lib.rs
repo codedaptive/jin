@@ -8,6 +8,10 @@ mod bound_message;
 #[cfg(test)]
 mod bound_message_tests;
 pub use self::{and_more::and_more, bound_message::bound_message};
+mod fault_and_cause;
+#[cfg(test)]
+mod fault_and_cause_tests;
+pub use fault_and_cause::fault_and_cause;
 mod folders_between;
 #[cfg(test)]
 mod folders_between_tests;

@@ -18,7 +18,8 @@ fn call_scope_is_the_paths_of_the_zones_the_call_visits() {
     for (label, ask, visited, expected) in [
         ("--zone before git names the change", asked(Some("a"), false), None, Some(vec!["a", "lib/a"])),
         ("--zone keeps its zone whatever was visited", asked(Some("b"), true), Some((a_c.as_slice(), true)), Some(vec!["b"])),
-        ("a full call without --zone walks every root", asked(None, true), None, None),
+        ("a full call without --zone before git names the change holds no root", asked(None, true), None, Some(vec![])),
+        ("a full call after git names the change walks every root", asked(None, true), Some((a_c.as_slice(), false)), None),
         ("the repository node in scope walks every root", asked(None, false), Some((b.as_slice(), true)), None),
         ("a change-driven call keeps the zones it touches", asked(None, false), Some((a_c.as_slice(), false)), Some(vec!["a", "lib/a", "c"])),
         ("a change that touches no zone holds no root", asked(None, false), Some((none.as_slice(), false)), Some(vec![])),

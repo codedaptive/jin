@@ -160,6 +160,10 @@ fn late_read_after_saved_listing_ends_on_bound() {
     assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
     assert_eq!(proved.listings_saved, 1, "{text}");
     assert_eq!(report.exit, 5, "{result:?}: {text}");
+    assert_eq!(report.bound_left, cjin_report::BoundLeft {
+        roots: vec![], tests: vec!["py:a/test_one.py::test_one".into()],
+    }, "{text}");
+    assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{text}");
     assert!(report.late_faults.iter().any(|late| late.fault.reason == "store-not-ready"), "{text}");
     let last = text.lines().last().unwrap_or("");
     assert!(last.starts_with("the bound passed"), "{text}");

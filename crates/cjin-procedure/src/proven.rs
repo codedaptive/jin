@@ -35,7 +35,7 @@ pub fn proven_on_clock(
     }
     report.check_deadline = bounded.deadline();
     let leaves_ending = report.told
-        && crate::store_leaves_ending::store_leaves_ending(&missing, clock(), crate::stopped_at::stopped_at(), report);
+        && crate::store_leaves_ending::store_leaves_ending(&missing, clock(), cjin_discovery::work_stopped_at(true), report);
     match missing.unusable_reason().filter(|_| !leaves_ending) {
         Some(reason) if unproven && result.is_ok() => {
             report.add_fault(crate::store_not_ready::store_not_ready());

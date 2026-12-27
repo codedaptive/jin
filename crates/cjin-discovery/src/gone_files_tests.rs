@@ -23,7 +23,7 @@ fn gone_files_rows() {
     ];
     let mut failures = Vec::new();
     for (name, hash, expected) in cases {
-        let actual = gone_files(&|row| if row.kind == STAT { hash.into() } else { "blob".into() }, &db, &stored);
+        let actual = gone_files(&|row| if row.kind == STAT && row.name == "p/a.py" { hash.into() } else { "blob".into() }, &db, &stored);
         if actual != expected {
             failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }

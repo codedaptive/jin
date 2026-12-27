@@ -11,9 +11,10 @@ fn kind_maps_to_shape() {
         ("absent", PathKind::Absent, PathShape::Absent),
         ("unreadable", PathKind::Unreadable, PathShape::Unreadable),
     ];
-    let failures: Vec<_> = rows.into_iter().filter_map(|(name, kind, expected)| {
-        let actual = PathShape::from(kind);
-        (actual != expected).then(|| format!("{name}: expected {expected:?}, got {actual:?}"))
-    }).collect();
+    let failures: Vec<_> = rows.into_iter()
+        .map(|(name, kind, expected)| (name, PathShape::from(kind), expected))
+        .filter(|(_, actual, expected)| actual != expected)
+        .map(|(name, actual, expected)| format!("{name}: expected {expected:?}, got {actual:?}"))
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

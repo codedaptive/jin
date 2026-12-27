@@ -37,3 +37,20 @@ fn bound_call_line_names_the_work_left_unless_already_said() {
         assert_eq!(report.findings.last().map(String::as_str), last_finding, "{label}");
     }
 }
+
+#[test]
+fn bound_call_line_records_roots_and_distinct_pending_tests() {
+    let case = |node: &str| cjin_cases::TestCase {
+        id: format!("py:{node}"), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node: node.into() },
+    };
+    let mut report = Report { pending: vec![
+        (case("a/test_one.py::test_one"), vec![]),
+        (case("a/test_one.py::test_one"), vec![]),
+        (case("a/test_two.py::test_two"), vec![]),
+    ], ..Report::default() };
+    bound_call_line(&mut report, 1, &["py:a".into(), "rs:a".into()]);
+    assert_eq!(report.bound_left, cjin_report::BoundLeft {
+        roots: vec!["py:a".into(), "rs:a".into()],
+        tests: vec!["py:a/test_one.py::test_one".into(), "py:a/test_two.py::test_two".into()],
+    });
+}

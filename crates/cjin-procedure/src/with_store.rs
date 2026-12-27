@@ -42,7 +42,7 @@ pub(crate) fn with_store(
             result = restart_report(report, |report| attempt(report, &mut proved, &mut unlisted));
             continue;
         }
-        let (now, end) = (bound.now(), crate::stopped_at::stopped_at());
+        let (now, end) = (bound.now(), cjin_discovery::work_stopped_at(true));
         let cut = (!stopped && store_only(&result)).then_some((proved.listings_saved > 0, unlisted.as_slice()));
         let leaves_ending = if stopped && !retried {
             store_leaves_ending(missing, now, end, report)

@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::shape;
-use crate::{look, PathKind, PathShape};
+use crate::PathShape;
 use std::{
     ffi::CString,
     fs,
@@ -47,28 +47,9 @@ fn shape_says_what_is_at_the_path() {
         ("denied", PathShape::Regular),
     ].map(|(name, expected)| (name, shape(&dir.join(name)), expected));
     cleanup(&dir);
-    let failures: Vec<_> = rows.into_iter().filter_map(|(name, actual, expected)| {
-        (actual != expected).then(|| format!("{name}: expected {expected:?}, got {actual:?}"))
-    }).collect();
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-}
-
-#[test]
-fn shape_and_look_agree_on_kind() {
-    let (dir, _socket) = scratch("shape_look");
-    let rows = [
-        ("file", PathKind::Regular { readable: true }, PathShape::Regular),
-        ("denied", PathKind::Regular { readable: false }, PathShape::Regular),
-        ("folder", PathKind::Directory, PathShape::Directory),
-        ("fifo", PathKind::Special, PathShape::Special),
-        ("missing", PathKind::Absent, PathShape::Absent),
-        ("loop", PathKind::Unreadable, PathShape::Unreadable),
-    ].map(|(name, kind, expected)| (name, kind, expected, look(&dir.join(name)), shape(&dir.join(name))));
-    cleanup(&dir);
-    let failures: Vec<_> = rows.into_iter().filter_map(|(name, kind, expected, actual_kind, actual)| {
-        (actual_kind != kind || actual != expected).then(|| {
-            format!("{name}: expected {kind:?}, {expected:?}; got {actual_kind:?}, {actual:?}")
-        })
-    }).collect();
+    let failures: Vec<_> = rows.into_iter()
+        .filter(|(_, actual, expected)| actual != expected)
+        .map(|(name, actual, expected)| format!("{name}: expected {expected:?}, got {actual:?}"))
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

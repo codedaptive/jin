@@ -238,7 +238,6 @@ mod restart_report_tests;
 mod root_listings_saved;
 #[cfg(test)]
 mod root_listings_saved_tests;
-mod stopped_at;
 mod nothing_run;
 #[cfg(test)]
 mod nothing_run_tests;
@@ -447,9 +446,6 @@ mod world;
 mod without_level;
 #[cfg(test)]
 mod without_level_tests;
-mod work_left;
-#[cfg(test)]
-mod work_left_tests;
 mod write;
 #[cfg(test)]
 #[path = "bounded_rows_tests.rs"]

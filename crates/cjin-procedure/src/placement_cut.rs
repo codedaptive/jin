@@ -29,7 +29,7 @@ impl Run<'_> {
                     self.prepared.insert((id.clone(), level.clone()), stored);
                 }
                 Err(RunFault::Failed(error)) if store_ready(self.missing).err().as_ref() == Some(&error) => {
-                    if !store_leaves_ending(self.missing, self.bound.now(), crate::stopped_at::stopped_at(), report) {
+                    if !store_leaves_ending(self.missing, self.bound.now(), cjin_discovery::work_stopped_at(true), report) {
                         report.add_fault(store_not_ready());
                     }
                 }
@@ -39,7 +39,7 @@ impl Run<'_> {
         }
         if report.pending.len() == pending && self.prepared.values().all(|stored| stored.to_run.is_empty()) {
             if let Err(error) = store_ready(self.missing) {
-                return Err(if store_leaves_ending(self.missing, self.bound.now(), crate::stopped_at::stopped_at(), report) {
+                return Err(if store_leaves_ending(self.missing, self.bound.now(), cjin_discovery::work_stopped_at(true), report) {
                     stop
                 } else {
                     RunFault::Failed(error)

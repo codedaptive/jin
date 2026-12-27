@@ -54,10 +54,13 @@ fn shape_look_and_read_regular_agree() {
     });
     cleanup(&dir);
     assert_eq!(made, 0, "mkfifo");
-    let failures: Vec<_> = rows.into_iter().filter_map(|(name, expected_shape, expected_kind, expected_read, actual_shape, actual_kind, actual_read)| {
-        (actual_shape != expected_shape || actual_kind != expected_kind || actual_read != expected_read).then(|| {
+    let failures: Vec<_> = rows.into_iter()
+        .filter(|(_, expected_shape, expected_kind, expected_read, actual_shape, actual_kind, actual_read)| {
+            actual_shape != expected_shape || actual_kind != expected_kind || actual_read != expected_read
+        })
+        .map(|(name, expected_shape, expected_kind, expected_read, actual_shape, actual_kind, actual_read)| {
             format!("{name}: expected {expected_shape:?}, {expected_kind:?}, {expected_read:?}; got {actual_shape:?}, {actual_kind:?}, {actual_read:?}")
         })
-    }).collect();
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

@@ -25,8 +25,9 @@ fn metadata_maps_to_shape() {
         ("socket", PathShape::Special),
     ].map(|(name, expected)| (name, PathShape::from(&fs::metadata(dir.join(name)).unwrap()), expected));
     fs::remove_dir_all(dir).unwrap();
-    let failures: Vec<_> = rows.into_iter().filter_map(|(name, actual, expected)| {
-        (actual != expected).then(|| format!("{name}: expected {expected:?}, got {actual:?}"))
-    }).collect();
+    let failures: Vec<_> = rows.into_iter()
+        .filter(|(_, actual, expected)| actual != expected)
+        .map(|(name, actual, expected)| format!("{name}: expected {expected:?}, got {actual:?}"))
+        .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

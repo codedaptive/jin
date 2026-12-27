@@ -5,7 +5,7 @@ use crate::select::Selection;
 use crate::ting_not_ready::ting_not_ready;
 use crate::ting_not_ready_nothing_run::TING_NOT_READY_NOTHING_RUN;
 use crate::wide_reason::TING;
-use cjin_cases::ToolFault;
+use cjin_cases::{fault_and_cause, ToolFault};
 use cjin_report::{LateFault, Report};
 use cjin_runner::{RunFault, StopKind};
 use std::time::Instant;
@@ -78,8 +78,8 @@ fn sort(met: Instant, error: RunFault, cut: &mut ListingCut) {
         return;
     }
     let text = error.strip_prefix(TING).unwrap_or(&error);
-    let (fault, cause) = match ToolFault::from_text(text) {
-        Some(fault) => (fault, ToolFault::cause(text)),
+    let (fault, cause) = match fault_and_cause(text) {
+        Some(found) => found,
         None if error.starts_with(TING) => (ting_not_ready(), Some(format!("{TING_NOT_READY_NOTHING_RUN}: {text}"))),
         None => (ToolFault::internal(), Some(text.strip_prefix("4:").unwrap_or(text).to_owned())),
     };

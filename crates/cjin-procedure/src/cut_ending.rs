@@ -3,7 +3,7 @@ use crate::later_stop::later_stop;
 use crate::listing_cut::ListingCut;
 use crate::told_line::told_line;
 use crate::World;
-use cjin_report::{LateFault, Report, StopKind};
+use cjin_report::{BoundLeft, LateFault, Report, StopKind};
 use cjin_runner::{RunFault, StopKind as RunStop};
 
 pub(crate) fn cut_ending(
@@ -56,10 +56,11 @@ fn told_ending(
         let roots = crate::unlisted_roots::unlisted_roots(
             &world.config.runners, state.paths, &state.listed, &state.refused, state.call_scope.as_deref(),
         );
-        if !report.pending.is_empty() || !roots.is_empty() {
-            let line = crate::bound_line::bound_line(bound, &roots, state.proved.launched, true, report);
+        report.add_bound_left(&roots, std::iter::empty());
+        named_bound = report.bound_left != BoundLeft::default();
+        if named_bound {
+            let line = crate::bound_line::bound_line(bound, state.proved.launched, true, report);
             report.add_finding(line);
-            named_bound = true;
         }
     }
     let line = told_line(text, state.proved.stopped + usize::from(*kind == RunStop::Ended));

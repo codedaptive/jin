@@ -1,4 +1,4 @@
-use cjin_cases::{ToolFault, STORE_NOT_READY, STORE_NOT_READY_NOT_KEPT};
+use cjin_cases::{fault_and_cause, STORE_NOT_READY, STORE_NOT_READY_NOT_KEPT};
 use cjin_report::{kept_line, kept_lines, Report};
 use cjin_runner::RunFault;
 
@@ -38,10 +38,10 @@ fn unkept_endings(report: &mut Report) {
 }
 
 fn carry_error(report: &mut Report, error: &str, failed: bool) {
-    match ToolFault::from_text(error) {
-        Some(fault) if failed || fault.reason != STORE_NOT_READY => {
+    match fault_and_cause(error) {
+        Some((fault, cause)) if failed || fault.reason != STORE_NOT_READY => {
             report.add_fault(fault);
-            report.findings.extend(ToolFault::cause(error));
+            report.findings.extend(cause);
         }
         Some(_) => {}
         None => report.findings.push(error.to_owned()),

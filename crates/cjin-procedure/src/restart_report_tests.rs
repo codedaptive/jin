@@ -51,6 +51,7 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
         receipts: vec!["discard".into()],
         stop_line: Some("Jin was told to stop".into()),
         stop_kind: BTreeSet::from([StopKind::Told]),
+        bound_left: cjin_report::BoundLeft { roots: vec!["py:before".into()], tests: vec!["py:before::test".into()] },
         ..Report::default()
     };
     let result = restart_report(&mut report, |retry| {
@@ -66,6 +67,7 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
         retry.slower_paths.push(after.clone());
         retry.exit = 1;
         retry.receipts.push("keep".into());
+        retry.bound_left = cjin_report::BoundLeft { roots: vec!["py:retry".into()], tests: vec!["py:retry::test".into()] };
         "retried"
     });
     assert_eq!(result, "retried");
@@ -75,4 +77,5 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
     assert_eq!(report.exit, 1);
     assert_eq!(report.receipts, ["keep"]);
     assert_eq!(report.stop_kind, BTreeSet::new());
+    assert_eq!(report.bound_left, cjin_report::BoundLeft { roots: vec!["py:retry".into()], tests: vec!["py:retry::test".into()] });
 }

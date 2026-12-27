@@ -28,11 +28,11 @@ pub(crate) fn late_store(
 }
 
 fn end_on_first_stop(saved: bool, roots: &[String], report: &mut Report) {
-    let bound_first = cjin_runner::deadline() == crate::stopped_at::stopped_at();
+    let bound_first = cjin_runner::deadline() == cjin_discovery::work_stopped_at(true);
     let kind = if bound_first { StopKind::Bound } else { StopKind::Told };
     stop_ending(kind, AFTER_STOP, roots, 0, 0, saved, report);
     if bound_first && saved {
-        let line = bound_line(AFTER_STOP, roots, 0, true, report);
+        let line = bound_line(AFTER_STOP, 0, true, report);
         later_stop(report, StopKind::Bound, line);
         report.total_unknown = true;
     }

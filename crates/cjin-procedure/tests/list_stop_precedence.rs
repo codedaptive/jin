@@ -102,6 +102,9 @@ fn told_listing_then_cut_reach_names_bound_work_before_told_line() {
         assert!(last.starts_with("Jin was told to stop"), "{text}");
         assert_eq!(report.stop_line.as_deref(), Some(last), "{text}");
         assert!(text.find(bound[0]).unwrap() < text.rfind(last).unwrap(), "{text}");
+        assert!(!report.pending.is_empty(), "{text}");
+        assert!(report.bound_left.tests.is_empty(), "{text}");
+        assert_eq!(report.bound_left.roots, ["py:b"], "{text}");
     });
 }
 
