@@ -3,31 +3,18 @@ use super::*;
 use cjin_rows::{LIST, STAT, WT};
 
 #[test]
-fn a_listing_the_tracer_could_not_start_for_runs_untraced_and_is_not_kept() {
+fn a_listing_the_tracer_could_not_start_for_is_kept_and_names_the_fault_once() {
     fixture("pytest", &[], |ctx| {
         let tracer = Fake::new([Traced {
-            code: Some(2),
-            output: concat!(
-                "CJIN_NODE sample/test_a.py::test_one\n",
-                "CJIN_UNCOLLECTED {\"path\":\"sample/test_broken.py\",\"output\":\"ImportError: missing module\"}\n",
-                "CJIN_COUNT 1\n",
-            ).into(),
+            code: Some(0),
+            output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
             unseen: vec!["python3 (TracerCannotStart: could not make the scratch TMPDIR: x)".into(), LOST.into()],
             ..Default::default()
         }]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-        let listing = runner.list(&ctx.config.runners[0], "sample");
-        assert!(matches!(&listing, Err(cjin_runner::ListingError::Pending { tracer_fault: true, .. })));
-        if let Err(cjin_runner::ListingError::Pending { tests, message, .. }) = listing {
-            assert_eq!(tests, [ID]);
-            assert!(message.contains("python3"), "{message}");
-            assert!(message.contains("could not make the scratch TMPDIR: x"), "{message}");
-            assert_eq!(message.matches("sample/test_broken.py").count(), 1, "{message}");
-            assert!(message.ends_with("sample/test_broken.py could not be collected: ImportError: missing module"), "{message}");
-        }
-        let notes = runner.notes();
-        assert_fault_note(&notes, "sample", LOST);
-        assert!(!notes.iter().any(|note| note.contains("TracerCannotStart")), "{notes:?}");
+        let listing = runner.list(&ctx.config.runners[0], "sample").unwrap();
+        assert_eq!(listing.tests, [ID]);
+        assert_eq!(runner.notes(), ["the tracer could not see python3 (TracerCannotStart: could not make the scratch TMPDIR: x), child (ReadLost) while listing sample."]);
     });
 }
 
