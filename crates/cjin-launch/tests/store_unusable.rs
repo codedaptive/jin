@@ -416,7 +416,7 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
     let (a, b) = ("py:tests/test_a.py::test_a", "py:tests/test_b.py::test_b");
     let (_, _, learned_launches) = exercise(&Memory::default(), "learn_always");
     for (label, method, ran, pending, findings, expected_launches) in [
-        ("pending after refusal", "save_pending", &[][..], &[a, b][..], Vec::<&str>::new(), 2),
+        ("pending after refusal", "save_pending", &[][..], &[a, b][..], vec!["x changed while py:tests/test_b.py::test_b ran; tests left: py:tests/test_b.py::test_b (1)."], 2),
         ("learned after refusal", "save_runs_made_with", &[a][..], &[b][..], vec![], learned_launches),
     ] {
         let outcome = std::panic::catch_unwind(|| {

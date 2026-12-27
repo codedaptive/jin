@@ -103,7 +103,7 @@ fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
         (vec![("edit", pending("target-t2/debug changed", false, true))], vec![], 5),
         (vec![lost.clone(), unseen.clone()], vec!["a lost", "b unseen"], 5),
         (vec![unseen, lost], vec!["b unseen", "a lost"], 5),
-        (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec![], 5),
+        (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec!["x changed while two ran; tests left: two (1)."], 5),
     ] {
         let ids: Vec<_> = errors.iter().map(|(id, _)| *id).collect();
         let calls = [&["first"][..], &ids, &["last"]].concat();
