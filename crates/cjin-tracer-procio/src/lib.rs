@@ -1,6 +1,3 @@
-mod scratch_base;
-#[cfg(test)]
-mod scratch_base_tests;
 mod kept_names;
 #[cfg(test)]
 mod kept_names_tests;
@@ -61,7 +58,7 @@ impl Tracer for Procio {
         quiet: Option<Duration>,
         tools: Option<&Path>,
     ) -> Traced {
-        ProcioIn { scratch: scratch_base::scratch_base(cfg!(windows), std::env::temp_dir) }
+        ProcioIn { scratch: std::env::temp_dir() }
             .trace_quiet(program, args, cwd, keep, env, limit, quiet, tools)
     }
 }
