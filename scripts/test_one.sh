@@ -1,6 +1,6 @@
 #!/bin/sh
-# test_one.sh DIR GROUP: the tests of one crate, source module or test target in one of the three test
-# groups.
+# test_one.sh DIR GROUP: the tests of one crate, source module, test target or test target module in one of the
+# three test groups.
 #   unit         the library's tests (--lib), minus any `integration` module inside them. The default.
 #   integration  the library's `integration::` modules, then every test target in tests/ except `validation`.
 #   validation   the crate's `validation` test target (tests/validation/main.rs), in release.
@@ -9,6 +9,10 @@
 # GROUP=integration).
 # DIR=crates/<crate>/tests runs the integration targets (GROUP=validation: the validation target);
 # DIR=crates/<crate>/tests/<target> runs that target, and tests/validation runs in release like GROUP=validation.
+# DIR=crates/<crate>/tests/<target>/<a>/<b>.rs (or <a>/<b>/mod.rs) runs only that target's tests whose full name
+# starts with a::b::, listed first and run with --exact; none exits 2. A validation module runs in release, one
+# test at a time. main.rs, a top-level mod.rs or a folder inside a target is refused. LIST=1 prints `--test
+# <target>` and the selected names instead of running them.
 # The crate is selected by its manifest's path, never by package name: a dependency may share the name (Tensile's
 # procio and Temperare's, both `procio`).
 # CARGO (default cargo) and CARGO_TEST_ARGS come from the environment. A bare CARGO_TEST_ARGS name replaces a module's
@@ -27,10 +31,18 @@ case "$dir" in crates/?*) ;; "") echo "test-one: set DIR"; exit 2 ;; *) echo "te
 
 d=$(printf '%s\n' "$dir" | sed 's|//*|/|g'); d=${d%/}; p=${d#crates/}; p=${p%%/*}; rest=${d#crates/$p}; root=crates/$p
 
+case "$rest" in
+    /tests/*/*)
+        path=${rest#/tests/}; target=${path%%/*}; sub=${path#*/}
+        if [ "$sub" = main.rs ] || [ "$sub" = mod.rs ] || [ "${sub%.rs}" = "$sub" ]; then
+            echo "test-one: DIR must name a test target, not a file inside one; use DIR=$root/tests/$target"; exit 2
+        fi
+        sub=${sub%.rs}; module=$(printf '%s\n' "${sub%/mod}" | sed 's|/|::|g') ;;
+esac
 needs_bin=""
 case "$p" in
     cjin-acceptance) needs_bin=1 ;;
-    cjin-store-contract) case "$group$rest" in validation*|*/tests/validation) needs_bin=1 ;; esac ;;
+    cjin-store-contract) case "$group$rest" in validation*|*/tests/validation|*/tests/validation/*) needs_bin=1 ;; esac ;;
 esac
 if [ -n "$needs_bin" ] && [ -z "${CJIN_BIN:-}" ] && [ -z "$list" ]; then
     $cargo build --release --manifest-path crates/cjin/Cargo.toml --bin cjin || exit 1
@@ -105,6 +117,22 @@ run_validation() {
     $cargo test --manifest-path "$root/Cargo.toml" --release --test validation $args $sep --test-threads=1
 }
 
+run_target_module() {
+    rel=; threads=
+    if [ "$target" = validation ]; then rel=--release; threads=--test-threads=1; fi
+    listing=$($cargo test --manifest-path "$root/Cargo.toml" $rel --test "$target" $args $sep --list --format terse) || {
+        echo "test-one: listing --test $target failed"; return 1
+    }
+    while IFS= read -r line; do
+        case "$line" in "$module"::*': test') set -- "$@" "${line%: test}" ;; esac
+    done <<EOF
+$listing
+EOF
+    [ "$#" -gt 0 ] || { echo "test-one: --test $target has no tests in module $module"; return 2; }
+    if [ -n "$list" ]; then printf '%s\n' "--test $target" "$@"; return 0; fi
+    $cargo test --manifest-path "$root/Cargo.toml" $rel --test "$target" $args $sep --exact "$@" $threads
+}
+
 case "$rest" in
     "") "run_$group" ;;
     /src/*)
@@ -125,7 +153,7 @@ case "$rest" in
             run_targets "$targets"
         fi ;;
     /tests/validation) run_validation ;;
-    /tests/*/*) t=${rest#/tests/}; echo "test-one: DIR must name a test target, not a file inside one; use DIR=$root/tests/${t%%/*}"; exit 2 ;;
+    /tests/*/*) run_target_module ;;
     /tests/*) $cargo test --manifest-path "$root/Cargo.toml" --test "${rest##*/}" $args ;;
     *) echo "test-one: DIR must name a crate, source module, or test target"; exit 2 ;;
 esac
