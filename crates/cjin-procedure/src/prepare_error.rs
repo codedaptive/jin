@@ -13,8 +13,11 @@ pub(crate) fn prepare_error(error: RunError, report: &mut Report) -> RunFault {
             add_met_faults(report, faults.into_iter().next(), cjin_discovery::work_stopped_at(true));
             RunFault::Failed(message)
         }
-        Ending::Fatal(message)
-        | Ending::LeftOut(message)
+        Ending::Fatal(message) => {
+            add_met_faults(report, faults.into_iter().next(), cjin_discovery::work_stopped_at(true));
+            RunFault::Failed(message)
+        }
+        Ending::LeftOut(message)
         | Ending::Unknown { message, .. }
         | Ending::Gone { message }
         | Ending::FileNotFound { message, .. }
