@@ -9,7 +9,11 @@ use crate::RunSpec;
 
 pub(crate) fn untraced(spec: &RunSpec, clean: &crate::CleanRun, reason: Option<String>) -> Measured<TracedRun> {
     let Measured { run: report, other_load } = crate::run_clean_measured::run_clean_measured(spec, clean);
-    let unseen = vec![Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart(reason) }];
+    let unseen = if report.no_temp_folder.is_none() {
+        vec![Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart(reason) }]
+    } else {
+        Vec::new()
+    };
     Measured { run: TracedRun {
         #[cfg(target_os = "macos")]
         tool_copies: Default::default(),
