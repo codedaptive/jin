@@ -1,9 +1,10 @@
+use crate::listing_cut::ListingCut;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn walk_stops(
     nodes: &[&str],
     failures: &BTreeMap<String, Vec<(String, String)>>,
-    visited: &[String],
+    cut: &ListingCut,
 ) -> Vec<(String, String, String)> {
     let mut seen = BTreeSet::new();
     let mut stops = Vec::new();
@@ -15,8 +16,6 @@ pub(crate) fn walk_stops(
             }
         }
     }
-    stops.sort_by_cached_key(|(_, source, _)| {
-        visited.iter().position(|root| root == source).unwrap_or(visited.len())
-    });
+    stops.sort_by_cached_key(|(_, source, _)| cut.walk_rank(source));
     stops
 }

@@ -1,4 +1,5 @@
 // codechi:test zut
+use crate::listing_cut::ListingCut;
 use crate::walk_stops::walk_stops;
 use std::collections::BTreeMap;
 
@@ -51,7 +52,8 @@ fn walk_stops_rows() {
             let visited: Vec<String> = visited.into_iter().map(String::from).collect();
             let expected: Vec<(String, String, String)> = expected.into_iter()
                 .map(|(node, source, why)| (node.into(), source.into(), why.into())).collect();
-            assert_eq!(walk_stops(&nodes, &failures, &visited), expected, "{name}");
+            let cut = ListingCut { visited, ..ListingCut::default() };
+            assert_eq!(walk_stops(&nodes, &failures, &cut), expected, "{name}");
         });
         if result.is_err() { failed.push(name); }
     }
