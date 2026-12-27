@@ -1,0 +1,101 @@
+// codechi:test zit
+mod stand_ins;
+
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_procedure::{Ask, Runners, World};
+use cjin_report::Report;
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, TestRun};
+use cjin_store::Receipts;
+use stand_ins::Repo;
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Instant;
+
+struct Changing<'a> {
+    inner: &'a dyn Runners,
+    calls: AtomicUsize,
+    tests: Vec<String>,
+    fault: Option<MetFault>,
+}
+
+impl Runners for Changing<'_> {
+    fn runner(&self, _: &str) -> &dyn Runner { self }
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
+        self.inner.prepare(cases, jobs)
+    }
+}
+
+impl Runner for Changing<'_> {
+    fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        if root == "a" && self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            return Err(ListingError::Pending {
+                message: "a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.".into(),
+                tracer_fault: false, tests: self.tests.clone(), stop: None, fault: self.fault.clone(),
+                changed: Some("a/x.py".into()),
+            });
+        }
+        self.inner.runner(&config.kind).list(config, root)
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.inner.runner("pytest").run_file(cases)
+    }
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.inner.runner("pytest").stored_file_of(case)
+    }
+    fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+    fn tool_versions(&self, config: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> {
+        self.inner.runner(&config.kind).tool_versions(config, root)
+    }
+}
+
+fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool) {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.edit("a/src.py", "2");
+    let fault = faulted.then(|| MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now()));
+    repo.with_world(|world| {
+        let runners = Changing {
+            inner: world.runners, calls: AtomicUsize::new(0),
+            tests: if known { vec!["py:a/test_one.py::test_one".into()] } else { vec![] },
+            fault,
+        };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            full: false, jobs: 1, ..Default::default() };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let text = report.text();
+        assert_eq!(report.exit, if faulted { 4 } else { 5 }, "{name}: {result:?}; {text}");
+        let line = "py:a: a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.";
+        assert_eq!(report.unkept_line.as_deref(), Some(line), "{name}: {text}");
+        assert!(!report.findings.iter().any(|finding| finding.contains("listing") && finding.contains("failed")), "{name}: {text}");
+        assert!(!report.pending.iter().any(|(case, _)| case.id.starts_with("py:a/")), "{name}: {text}");
+        assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{name}: {text}");
+        if faulted {
+            let unkept = report.findings.iter().position(|finding| finding == line).unwrap();
+            let cause = report.findings.iter().position(|finding| finding == "pytest: list: wait failed").unwrap();
+            assert!(unkept < cause, "{name}: {text}");
+        }
+        if retry {
+            assert_eq!(runners.calls.load(Ordering::SeqCst), 1, "{name}: {text}");
+            let mut again = Report::default();
+            let (_, result) = cjin_procedure::prove(&world, &ask, &mut again);
+            assert!(runners.calls.load(Ordering::SeqCst) >= 2, "{name}: {result:?}; {}", again.text());
+        }
+    });
+}
+
+macro_rules! rows {
+    ($($name:ident: ($known:expr, $retry:expr, $faulted:expr)),+ $(,)?) => {
+        $(#[test] fn $name() { check_listing_unkept(stringify!($name), $known, $retry, $faulted); })+
+    };
+}
+
+rows! {
+    known_test: (true, false, false),
+    empty_without_inventory: (false, false, false),
+    relisted_on_next_prove: (true, true, false),
+    earlier_fault_outranks_change: (true, false, true),
+}

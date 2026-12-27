@@ -33,6 +33,12 @@ fn refuse_listing_rows() {
             changed: None,
         }),
         ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
+        ("not kept", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
+            message: "a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.\na second line".into(),
+            tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()] }),
+        ("not kept untraced", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
+            message: "a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.\na second line".into(),
+            tracer_fault: true, tests: vec!["py:a/test_one.py::test_one".into()] }),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {
@@ -52,9 +58,18 @@ fn refuse_listing_rows() {
             error, &config, "a", &runner, &MissingStore::new(&db),
             &|_| if gone { ABSENT.into() } else { "1".into() }, &|test| gone && test == "py:t",
         );
-        if let Err(error) = result {
-            failures.push(format!("{name}: returned error {error}"));
-            continue;
+        match result {
+            Err(error) => {
+                failures.push(format!("{name}: returned error {error}"));
+                continue;
+            }
+            Ok(cases) if name.starts_with("not kept") && !cases.is_empty() => {
+                failures.push(format!("{name}: returned nonempty cases {cases:?}"));
+            }
+            Ok(_) => {}
+        }
+        if !name.starts_with("not kept") && !refused.unkept.is_empty() {
+            failures.push(format!("{name}: unexpected unkept {:?}", refused.unkept));
         }
         let message = format!("py:a: {bounded}");
         let whole = format!("py:a: {diagnosis}");
@@ -76,6 +91,19 @@ fn refuse_listing_rows() {
                 ("messages", refused.messages == [message]),
                 ("whole", refused.whole == [whole]),
                 ("tracer_faulted", refused.tracer_faulted == ["py:a"]),
+                ("met_faults", refused.met_faults == [fault.clone()]),
+            ],
+            "not kept" | "not kept untraced" => vec![
+                ("unkept", refused.unkept == [("py:a".into(),
+                    "py:a: a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.".into(),
+                    vec![cjin_cases::TestCase::parse("py:a/test_one.py::test_one", &config).unwrap()])]),
+                ("failed", refused.failed.is_empty()),
+                ("pending", refused.pending.is_empty()),
+                ("messages", refused.messages.is_empty()),
+                ("whole", refused.whole.is_empty()),
+                ("findings", refused.findings.is_empty()),
+                ("tracer_faulted", refused.tracer_faulted.is_empty()),
+                ("fatal", refused.fatal.is_none()),
                 ("met_faults", refused.met_faults == [fault.clone()]),
             ],
             "picked gone" => vec![("fatal", refused.fatal == Some(format!(

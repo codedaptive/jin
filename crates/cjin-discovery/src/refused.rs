@@ -18,4 +18,5 @@ pub struct Refused {
     pub met_faults: Vec<cjin_runner::MetFault>,
     pub unreadable: Vec<String>,
     pub uncollected: Vec<crate::UncollectedFile>,
+    pub unkept: Vec<(String, String, Vec<TestCase>)>,
 }

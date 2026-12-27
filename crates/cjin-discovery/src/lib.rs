@@ -8,6 +8,8 @@ mod earlier_of;
 mod earlier_of_tests;
 mod enclosing;
 mod fresh_listing;
+#[cfg(test)]
+mod fresh_listing_tests;
 mod gone_files;
 #[cfg(test)]
 mod gone_files_tests;

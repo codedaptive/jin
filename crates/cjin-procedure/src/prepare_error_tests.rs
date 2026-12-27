@@ -27,13 +27,15 @@ fn check_prepare_error(case: u8) {
             failed("prepare unfinished"), vec![fault.fault]),
         9 => (RunError::from(Ending::Unfinished { message: "prepare unfinished without fault".into() }).with_kept(vec![]).with_fault(None),
             failed("prepare unfinished without fault"), vec![]),
+        10 => (RunError::from(Ending::Fatal("tool text".into())).with_fault(Some(fault.clone())),
+            failed("tool text"), vec![fault.fault]),
         _ => unreachable!(),
     };
     let mut report = Report::default();
     assert_eq!(prepare_error(error, &mut report), returned);
     assert_eq!(report.faults, expected);
     assert!(report.late_faults.is_empty());
-    if case == 8 {
+    if case == 8 || case == 10 {
         assert_eq!(report.findings, vec!["cargo: build: wait failed"]);
     } else if case == 9 {
         assert!(report.findings.is_empty());
@@ -57,4 +59,5 @@ cases! {
     bound_before_start_with_fault: 7,
     unfinished_with_fault: 8,
     unfinished_without_fault: 9,
+    fatal_with_fault: 10,
 }
