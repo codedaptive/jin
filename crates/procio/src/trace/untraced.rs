@@ -14,9 +14,10 @@ pub(crate) fn untraced(spec: &RunSpec, clean: &crate::CleanRun) -> Measured<Trac
 
 #[cfg(target_os = "macos")]
 pub(crate) fn failed(spec: &RunSpec, error: std::io::Error) -> Measured<TracedRun> {
+    let start_failed = Some(std::time::Instant::now());
     let reason = format!("could not prepare the trace folder: {error}");
     let run = crate::RunReport {
-        outcome: crate::Outcome::CouldNotStart { reason }, wall: Default::default(), cpu: None, seen: None,
+        outcome: crate::Outcome::CouldNotStart { reason }, wall: Default::default(), cpu: None, seen: None, start_failed,
     };
     unavailable(spec, Measured { run, other_load: None })
 }

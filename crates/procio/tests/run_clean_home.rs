@@ -5,7 +5,10 @@ use common::{batch, shell, TempDir};
 use procio::{run_clean, CleanRun, Cmd, Outcome, RunSpec};
 use std::fs;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use std::sync::Mutex;
+
+static HOME_LOCK: Mutex<()> = Mutex::new(());
 
 fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
     let mut spec = RunSpec::new(cmd, dir.path("output.log"));
@@ -18,7 +21,39 @@ fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
 }
 
 #[test]
+fn run_clean_records_when_a_start_fails() {
+    let _lock = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    #[cfg(unix)]
+    let rows = [
+        ("missing program", "/no/such/dir/procio-start-fault", Outcome::NotInstalled, true),
+        ("successful start", "/usr/bin/true", Outcome::Exited { code: 0 }, false),
+    ];
+    #[cfg(windows)]
+    let rows = [("missing program", r"C:\no\such\dir\procio-start-fault.exe", Outcome::NotInstalled, true)];
+    let prefix = format!("jin-home-{}-{}-", std::process::id(), procio::own_start());
+    let homes = || fs::read_dir(std::env::temp_dir()).unwrap().map(|entry| entry.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().starts_with(&prefix)).collect::<std::collections::BTreeSet<_>>();
+    for (name, program, outcome, failed) in rows {
+        let homes_before = homes();
+        let dir = TempDir::new();
+        let run_spec = spec(Cmd::new(program), &dir);
+        let clean = CleanRun { keep_env: Some(vec!["PATH".into()]), scratch_home: true };
+        let before = Instant::now();
+        let report = run_clean(&run_spec, &clean);
+        let after = Instant::now();
+        assert!(homes().is_subset(&homes_before), "{name}: scratch home left behind");
+        assert_eq!(report.outcome, outcome, "{name}");
+        match (report.start_failed, failed) {
+            (Some(met), true) => assert!((before..=after).contains(&met), "{name}: {met:?}"),
+            (None, false) => {}
+            (actual, _) => panic!("{name}: unexpected start failure {actual:?}"),
+        }
+    }
+}
+
+#[test]
 fn run_clean_removes_scratch_home_after_exit_or_limit() {
+    let _lock = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     for (name, script, windows_lines, limit, expected) in [
         (
             "exit",

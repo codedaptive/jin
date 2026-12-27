@@ -976,10 +976,14 @@ impl Runner for Fakes<'_> {
         }
         self.active.fetch_sub(1, SeqCst);
         if cases.iter().any(|case| self.bounded.contains(&case.id)) {
+            let message = cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1));
+            if cases.iter().all(|case| self.bounded.contains(&case.id)) {
+                return Err(RunError::NeverStarted { message, stop: StopKind::Bound, fault: None });
+            }
             let kept = cases.iter().map(|case| {
                 if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
             }).collect();
-            return Err(RunError::Bounded { message: cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1)), stop: StopKind::Bound, kept, fault: None });
+            return Err(RunError::Bounded { message, stop: StopKind::Bound, kept, fault: None });
         }
         let results = cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect();
         if self.bound_at_run_end {

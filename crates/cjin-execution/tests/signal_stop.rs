@@ -31,23 +31,23 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
         state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    let command = |cases| Command { program: "python".into(), cases, args: vec![], cwd: top.into(),
+    let command = |cases| Command { program: "python".into(), tool_run: true, cases, file: case.file(), args: vec![], cwd: top.into(),
+        ids: ["p:test", "p:other"].into_iter().take(cases).map(String::from).collect(),
         env: vec![], rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         untracked: vec![], rewrites: None };
-    for (cases, _, _, _, expected) in rows {
+    for (cases, _, was_refused, _, expected) in rows {
         let mut cut = None;
-        match execute(&ctx, &case, begin(&ctx), command(cases), |trace| {
+        let result = execute(&ctx, &case, begin(&ctx), command(cases), |trace| {
             cut = trace.stop;
             Ok(())
-        }, &|_| {}, &|_| {}, &|_| {}) {
-            Err(refused) => {
-                assert_eq!(cases, 1);
-                let RunError::Bounded { stop, .. } = refused.error else { panic!("expected bounded stop") };
-                assert_eq!(stop, expected);
-            }
-            Ok(run) => {
-                assert_eq!(cases, 2);
-                assert_eq!(run.outcome, "error");
+        }, &|_| {}, &|_| {}, &|_| {}).map(|run| run.outcome).map_err(|refused| refused.error);
+        match (was_refused, cases) {
+            (true, _) => assert!(matches!(&result, Err(RunError::NeverStarted { stop, fault: None, .. }) if *stop == expected),
+                "{cases} cases, refused: {result:?}"),
+            (false, 1) => assert!(matches!(&result, Err(RunError::Bounded { stop, fault: None, .. }) if *stop == expected),
+                "1 case, cut: {result:?}"),
+            (false, _) => {
+                assert_eq!(result, Ok("error".to_owned()), "{cases} cases, cut by {expected:?}");
                 assert_eq!(cut, Some(Stop::Cut(expected)));
             }
         }
@@ -55,8 +55,8 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
     for cases in [1, 2] {
         let refused = execute(&ctx, &case, begin(&ctx), command(cases), |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
             .map_err(|refused| refused.error);
-        assert_eq!(refused, Err(RunError::Bounded {
-            message: cjin_runner::refused_by_stop("p:test"), stop: StopKind::Refused, kept: vec![None; cases], fault: None,
+        assert_eq!(refused, Err(RunError::NeverStarted {
+            message: cjin_runner::refused_by_stop("p:test"), stop: StopKind::Refused, fault: None,
         }));
     }
     assert_eq!(tracer.reports.calls.lock().unwrap().len(), rows.len(), "a program was launched after the stop");

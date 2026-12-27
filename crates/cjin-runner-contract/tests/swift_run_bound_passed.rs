@@ -53,10 +53,8 @@ fn a_swift_run_after_the_bound_has_passed_launches_nothing() {
         let bounded = runner.run_file(&[&a, &b]);
         assert_eq!(fs::read_to_string(&log).unwrap(), before, "{label}: a program was launched after the bound");
         match bounded {
-            Err(RunError::Bounded { message, stop: StopKind::Bound, kept, .. }) => {
+            Err(RunError::NeverStarted { message, stop: StopKind::Bound, fault: None }) => {
                 assert_eq!(message, cjin_runner::stopped_at_bound(&a.id, Duration::ZERO), "{label}");
-                assert_eq!(kept.len(), 2, "{label}");
-                assert!(kept.iter().all(Option::is_none), "{label}: {kept:?}");
             }
             other => panic!("{label}: expected a stop at the bound, got {other:?}"),
         }

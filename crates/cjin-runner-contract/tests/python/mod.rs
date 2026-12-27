@@ -1,5 +1,6 @@
 // codechi:test rit
 mod imports;
+mod interpreters;
 mod listings;
 mod cache;
 mod scans;
@@ -22,8 +23,10 @@ fn pytest_lists_and_runs_one_node() {
         tracer_fake::settle(top, Some(ctx.state));
         let config = &ctx.config.runners[0];
         let platform = ctx.evaluator.now(cjin_rows::DECL, "platform");
-        let result = check(&Pytest::new(ctx), config, ID, &[], &[], &platform);
+        let runner = Pytest::new(ctx);
+        let result = check(&runner, config, ID, &[], &[], &platform);
         assert!(result.output.contains("1 passed"));
+        assert!(!runner.notes().iter().any(|note| note.contains("(inputs not known)")));
     });
 }
 
@@ -119,6 +122,7 @@ fn listing_keeps_inventory_and_reports_tracer_fault() {
 }
 
 fn passing(ctx: Execution, id: &str) -> TestRun {
+    std::fs::create_dir_all(ctx.state).unwrap();
     tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
     let case = TestCase::parse(id, &ctx.config.runners[0]).unwrap();
     let result = Pytest::new(ctx).run(&case).unwrap();

@@ -4,6 +4,10 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+mod interpreter;
+#[cfg(test)]
+mod interpreter_tests;
+pub use interpreter::interpreter;
 mod protected_program;
 #[cfg(test)]
 mod protected_program_tests;

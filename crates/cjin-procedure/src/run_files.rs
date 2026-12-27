@@ -47,6 +47,7 @@ impl Run<'_> {
         let ignored = self.ignored.clone();
         let bound = self.bound;
         let untraced = Mutex::new(None::<Duration>);
+        let unstarted = std::sync::atomic::AtomicBool::new(false);
         let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1),
             |need| if ready(need) { Ready::Yes } else { Ready::No },
             |case: &TestCase| crate::case_versions::case_versions(runners, config, case), |unit| {
@@ -70,6 +71,9 @@ impl Run<'_> {
                     Ok(runs)
                 }
                 Err(mut error) => {
+                    if matches!(error, cjin_runner::RunError::NeverStarted { stop: cjin_runner::StopKind::Bound, .. }) {
+                        unstarted.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
                     if let cjin_runner::RunError::Pending { tracer_fault: true, .. } = &error {
                         let met = bound.now();
                         let mut first = untraced.lock().unwrap_or_else(PoisonError::into_inner);
@@ -86,6 +90,10 @@ impl Run<'_> {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, met);
         }
         self.proved.launched += launch.launched;
+        if let (true, 0, true, Err(RunFault::Stopped(kind @ cjin_runner::StopKind::Bound, text))) =
+            (unstarted.into_inner(), self.proved.launched, report.ran.is_empty(), &outcome) {
+            self.listing_cut.end.get_or_insert((*kind, text.clone()));
+        }
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
         outcome.map(|()| launch.read_left_out)

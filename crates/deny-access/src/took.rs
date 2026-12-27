@@ -6,4 +6,5 @@ pub enum Took {
     StillReads,
     ProbeFailed(ErrorKind),
     SetFailed(String),
+    Link,
 }

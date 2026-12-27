@@ -4,7 +4,7 @@ use cjin_runner::{RunError, RunFault};
 
 pub(crate) fn prepare_error(error: RunError, report: &mut Report) -> RunFault {
     match error {
-        RunError::Bounded { message, stop, fault, .. } => {
+        RunError::Bounded { message, stop, fault, .. } | RunError::NeverStarted { message, stop, fault } => {
             add_met_faults(report, fault, cjin_discovery::work_stopped_at(true));
             RunFault::Stopped(stop, message)
         }

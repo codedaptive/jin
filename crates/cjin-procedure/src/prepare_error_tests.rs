@@ -6,6 +6,7 @@ use std::time::Instant;
 
 fn check_prepare_error(case: u8) {
     let fault = MetFault::new("cargo", "build", "wait failed", "wait-error", Instant::now());
+    let spawn = MetFault::new("cargo", "test", "spawn failed", "spawn-error", Instant::now());
     let failed = |text: &str| RunFault::Failed(text.to_owned());
     let stopped = |kind: StopKind, text: &str| RunFault::Stopped(kind, text.to_owned());
     let (error, returned, expected) = match case {
@@ -18,8 +19,10 @@ fn check_prepare_error(case: u8) {
         4 => (RunError::Partial(vec![]), failed(&cjin_cases::ToolFault::internal().line()), vec![]),
         5 => (RunError::Bounded { message: "told".into(), stop: StopKind::Ended, kept: vec![], fault: None },
             stopped(StopKind::Ended, "told"), vec![]),
-        6 => (RunError::Bounded { message: "not started".into(), stop: StopKind::Refused, kept: vec![], fault: None },
+        6 => (RunError::NeverStarted { message: "not started".into(), stop: StopKind::Refused, fault: None },
             stopped(StopKind::Refused, "not started"), vec![]),
+        7 => (RunError::NeverStarted { message: "bound before start".into(), stop: StopKind::Bound, fault: Some(spawn.clone()) },
+            stopped(StopKind::Bound, "bound before start"), vec![spawn.fault]),
         _ => unreachable!(),
     };
     let mut report = Report::default();
@@ -42,4 +45,5 @@ cases! {
     partial: 4,
     told_while_running: 5,
     told_before_starting: 6,
+    bound_before_start_with_fault: 7,
 }

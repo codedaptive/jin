@@ -52,6 +52,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     use crate::remove_entry::remove_entry;
     use crate::run_report::RunReport;
     use crate::scratch_env::scratch_env;
+    use crate::start_moment::start_moment;
     use crate::trace::linux::spawn_traced::spawn_traced;
     use crate::trace::linux::traced_start::TracedStart;
     use crate::trace::linux::tracer::Tracer;
@@ -68,9 +69,10 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
         match make_scratch_home() {
             Ok(home) => Some(home),
             Err(error) => {
+                let start_failed = Some(Instant::now());
                 let reason = format!("could not make the scratch home: {error}");
-                let report =
-                    RunReport { outcome: Outcome::CouldNotStart { reason }, wall: start.elapsed(), cpu: None, seen: None };
+                let outcome = Outcome::CouldNotStart { reason };
+                let report = RunReport { outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed };
                 return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unseen }, other_load: None };
             }
         }
@@ -80,8 +82,12 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), false));
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
     let untraced = |why: UnseenWhy| Unseen { program: PathBuf::from(&spec.cmd.program), why };
-    let (outcome, cpu, seen) = match spawn_traced(spec, kept.as_deref(), &extra) {
-        Err(outcome) => (outcome, None, None),
+    let mut start_failed = None;
+    let (outcome, cpu, mut seen) = match spawn_traced(spec, kept.as_deref(), &extra) {
+        Err(outcome) => {
+            start_failed = Some(Instant::now());
+            (outcome, None, None)
+        }
         Ok(TracedStart::Forbidden(mut child)) => {
             unseen.push(untraced(UnseenWhy::TraceForbidden));
             watch_run(spec, &mut child, start, &|| vec![])
@@ -102,11 +108,15 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
             }
         },
     };
+    if start_failed.is_none() {
+        start_failed = start_moment(&outcome, &mut seen);
+    }
     if let Some(home) = home {
         remove_entry(&home, true);
     }
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: TracedRun { report: RunReport { outcome, wall, cpu, seen }, processes, read, kinds, unseen }, other_load }
+    let report = RunReport { outcome, wall, cpu, seen, start_failed };
+    Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
 }

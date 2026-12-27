@@ -322,6 +322,7 @@ name = "cjin-launch"
 version = "2.0.15"
 dependencies = [
  "cjin-cases",
+ "cjin-config",
  "cjin-report",
  "cjin-rows",
  "cjin-runner",

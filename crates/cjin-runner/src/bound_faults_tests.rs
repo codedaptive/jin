@@ -108,9 +108,12 @@ fn attach_listing_adds_the_keys_fault_to_a_bound_cut_without_one() {
 fn attach_run_adds_the_keys_fault_to_a_bound_cut_without_one() {
     let met = Instant::now();
     let bounded = |stop, fault| RunError::Bounded { message: BOUND.into(), stop, kept: vec![None], fault };
+    let never = |stop, fault| RunError::NeverStarted { message: BOUND.into(), stop, fault };
     let recorded = Some(fault("recorded", met));
     let own = Some(fault("own", met));
     for (name, key, error, expected, left) in [
+        ("never started at the bound", "a", never(Bound, None), never(Bound, recorded.clone()), None),
+        ("never started after refusal", "a", never(crate::StopKind::Refused, None), never(crate::StopKind::Refused, None), recorded.clone()),
         ("at the bound", "a", bounded(Bound, None), bounded(Bound, recorded.clone()), None),
         ("at the bound with its own fault", "a", bounded(Bound, own.clone()), bounded(Bound, own), recorded.clone()),
         ("at the bound under another key", "b", bounded(Bound, None), bounded(Bound, None), recorded.clone()),

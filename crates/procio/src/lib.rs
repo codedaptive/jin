@@ -133,6 +133,8 @@ mod stale;
 #[cfg(any(unix, windows))]
 mod start;
 #[cfg(any(unix, windows))]
+mod start_moment;
+#[cfg(any(unix, windows))]
 mod sweep_temp;
 #[cfg(any(unix, windows))]
 mod temp_name;

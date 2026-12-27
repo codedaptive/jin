@@ -63,7 +63,7 @@ impl Cargo<'_> {
                 cjin_runner::MetFault::new("cargo", "cargo build", &start.cause, &start.reason, start.met));
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text("the Cargo build")));
         }
-        if trace.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
+        if trace.fault.is_none() && trace.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text("the Cargo build")));
         }
         let unseen = !trace.unseen.is_empty();

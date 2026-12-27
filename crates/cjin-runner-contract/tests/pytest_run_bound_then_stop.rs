@@ -14,8 +14,8 @@ fn a_pytest_run_after_the_bound_and_then_a_stop_is_ended_by_the_bound() {
         cjin_runner::request_stop();
         let result = Pytest::new(ctx).run_file(&cases);
         assert_eq!(launches(), "", "a program was launched after the bound");
-        assert_eq!(result, Err(RunError::Bounded {
-            message: cjin_runner::stopped_at_bound(&cases[0].id, Duration::ZERO), stop: StopKind::Bound, kept: vec![None, None], fault: None,
+        assert_eq!(result, Err(RunError::NeverStarted {
+            message: cjin_runner::stopped_at_bound(&cases[0].id, Duration::ZERO), stop: StopKind::Bound, fault: None,
         }));
     });
 }

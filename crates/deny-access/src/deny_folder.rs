@@ -6,11 +6,13 @@ use crate::did_not_take::DidNotTake;
 use crate::finish::finish;
 use crate::kind::Kind;
 use crate::platform;
+use crate::refuse_link::refuse_link;
 use crate::refused::refused;
 use crate::took::Took;
 
 impl Deny {
     pub fn folder(path: &Path) -> Result<Deny, DidNotTake> {
+        refuse_link(path)?;
         let failed = |e: std::io::Error| refused(path, Took::ProbeFailed(e.kind()));
         let child = match fs::read_dir(path).map_err(failed)?.next() {
             None => None,

@@ -31,8 +31,9 @@ pub(super) fn schedule(
 ) -> (usize, Option<StopKind>) {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let run = |unit: &[&TestCase]| {
-        started.fetch_add(1, Ordering::Relaxed);
-        run(unit)
+        let outcome = run(unit);
+        if !matches!(outcome, Err(RunError::NeverStarted { .. })) { started.fetch_add(1, Ordering::Relaxed); }
+        outcome
     };
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
     let mut offset = 0;

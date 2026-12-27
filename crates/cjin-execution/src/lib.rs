@@ -6,7 +6,13 @@ mod counts;
 mod ended_kind;
 mod execute;
 mod file_identity;
+mod interpreter_note;
+mod interpreters;
 mod into_error;
+mod late_start;
+#[cfg(test)]
+#[path = "late_start_tests.rs"]
+mod late_start_tests;
 mod missing_file;
 mod missing_test;
 mod own_write;
@@ -22,6 +28,9 @@ mod same_bytes;
 mod settle_wait;
 mod stat;
 mod stop;
+mod stop_error;
+#[cfg(test)]
+mod stop_error_tests;
 mod stop_message;
 mod verdict;
 mod widest_cover;

@@ -32,14 +32,15 @@ fn a_launch_the_tracer_refused_after_the_bound_passed_is_stopped_by_the_bound() 
         state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
-    let command = Command { program: "python".into(), cases: 1, args: vec![], cwd: top.into(),
+    let command = Command { program: "python".into(), tool_run: true, cases: 1, file: case.file(), args: vec![], cwd: top.into(),
+        ids: vec![case.id.clone()],
         env: vec![], rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         untracked: vec![], rewrites: None };
     let error = execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
         .map_err(|refused| refused.error).unwrap_err();
-    let RunError::Bounded { message, stop, kept, fault: None } = error else { panic!("{error:?}") };
+    assert!(matches!(&error, RunError::NeverStarted { stop: StopKind::Bound, fault: None, .. }), "{error:?}");
+    let RunError::NeverStarted { message, stop, fault: None } = error else { unreachable!() };
     assert_eq!(stop, StopKind::Bound, "{message}");
     assert!(message.starts_with("p:test ") && message.contains(cjin_runner::BOUND_STOP), "{message}");
-    assert_eq!(kept, [None]);
     assert_eq!(tracer.0.calls.lock().unwrap().len(), 1);
 }

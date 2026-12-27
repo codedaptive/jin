@@ -18,12 +18,14 @@ impl Tracer for Sleeping {
         _: Option<&Path>) -> Traced {
         std::thread::sleep(self.wake.lock().unwrap().saturating_duration_since(Instant::now()));
         let mut reply = self.reply.lock().unwrap().take().expect("unexpected command");
-        if reply.not_installed {
+        if reply.not_installed && reply.fault.is_none() {
             reply.fault = Some(StartFault {
                 reason: "tool-missing".into(), cause: "not installed".into(), met: Instant::now(),
             });
-        } else {
-            reply.seen = Some(self.seen.lock().unwrap().unwrap_or_else(Instant::now));
+        }
+        let seen = *self.seen.lock().unwrap();
+        if seen.is_some() || !reply.not_installed {
+            reply.seen = Some(seen.unwrap_or_else(Instant::now));
         }
         reply
     }
@@ -44,9 +46,10 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
             Traced { code: Some(1), why: "exit 1".into(), ..Default::default() },
             Traced { not_installed: true, code: None, why: "cargo is not installed".into(), ..Default::default() },
             Traced { not_installed: true, code: None, why: "cargo is not installed".into(), ..Default::default() },
+            Traced { not_installed: true, code: None, why: "cargo is not installed".into(), ..Default::default() },
         ].map(|reply| Sleeping { wake: Mutex::new(Instant::now()), seen: Mutex::new(None), reply: Mutex::new(Some(reply)) });
-        let stores = [(); 5].map(|()| store_memory::Memory::default());
-        let [before, after, delayed, missing_after, missing_before] = [0, 1, 2, 3, 4].map(|i| {
+        let stores = [(); 6].map(|()| store_memory::Memory::default());
+        let [before, after, delayed, missing_after, missing_before, missing_met_before_seen_after] = [0, 1, 2, 3, 4, 5].map(|i| {
             let cargo = Cargo::new(Execution { tracer: &tracers[i], ..ctx }).with_build_reads(&stores[i]);
             cargo.workspace_meta("sample").unwrap();
             cargo
@@ -56,6 +59,11 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         *tracers[2].wake.lock().unwrap() = bound + Duration::from_millis(100);
         *tracers[2].seen.lock().unwrap() = Some(bound - Duration::from_millis(100));
         *tracers[3].wake.lock().unwrap() = bound + Duration::from_millis(100);
+        *tracers[5].wake.lock().unwrap() = bound + Duration::from_millis(100);
+        *tracers[5].seen.lock().unwrap() = Some(bound + Duration::from_millis(100));
+        tracers[5].reply.lock().unwrap().as_mut().unwrap().fault = Some(StartFault {
+            reason: "tool-missing".into(), cause: "not installed".into(), met: bound - Duration::from_millis(100),
+        });
         cjin_runner::bound_invocation(bound);
 
         let error = before.list(&ctx.config.runners[0], "sample").err().unwrap();
@@ -83,6 +91,24 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
 
         let delayed_error = std::thread::scope(|scope| {
             let delayed = scope.spawn(|| delayed.list(&ctx.config.runners[0], "sample").err().unwrap());
+            scope.spawn(|| {
+                let error = missing_met_before_seen_after.list(&ctx.config.runners[0], "sample").err().unwrap();
+                assert!(Instant::now() > bound, "missing met before, seen after: returned before the bound");
+                assert!(tracers[5].reply.lock().unwrap().is_none(), "missing met before, seen after: the build never ran");
+                assert!(missing_met_before_seen_after.faults_left().is_empty());
+                match error {
+                    ListingError::Fatal(message) => {
+                        assert!(message.starts_with("4:"), "{message}");
+                        assert!(!message.contains(&cjin_runner::cut_text("the Cargo build")), "{message}");
+                    }
+                    ListingError::Pending { message, stop, fault, .. } => {
+                        assert!(message.starts_with("4:"), "{message}");
+                        assert_ne!(stop, Some(cjin_runner::StopKind::Bound), "{message}");
+                        assert!(!message.contains(&cjin_runner::cut_text("the Cargo build")), "{message}");
+                        assert!(fault.is_none(), "{fault:?}");
+                    }
+                }
+            });
             for (name, cargo, tracer, reason) in [
                 ("exit 101 seen after", after, &tracers[1], None),
                 ("missing cargo seen after", missing_after, &tracers[3], Some("tool-missing")),

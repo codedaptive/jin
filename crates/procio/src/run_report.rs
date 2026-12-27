@@ -1,5 +1,3 @@
-//! `RunReport`: what a logged run returns.
-
 use std::time::{Duration, Instant};
 
 use crate::outcome::Outcome;
@@ -10,4 +8,5 @@ pub struct RunReport {
     pub wall: Duration,
     pub cpu: Option<Duration>,
     pub seen: Option<Instant>,
+    pub start_failed: Option<Instant>,
 }

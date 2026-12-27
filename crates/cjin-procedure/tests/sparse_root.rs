@@ -98,6 +98,40 @@ fn an_unnamed_listing_failure_then_a_stop_after_it_keeps_exit_1() {
     assert!(text.contains("a/v2 cannot be listed"), "{text}");
     assert!(text.contains("the bound passed"), "{text}");
     assert_eq!(report.exit, 1, "{proved:?} {text}");
+    assert!(report.stop_kind.contains(&cjin_report::StopKind::Bound), "{text}");
+    assert!(report.bound_left.tests.contains(&id("a/test_one.py")), "{text}");
+    assert!(report.bound_left.roots.is_empty(), "{text}");
+}
+
+#[test]
+fn a_bound_that_keeps_a_run_from_starting_names_its_tests() {
+    let mut repo = repo(&[], &[]);
+    repo.bounded = vec![id(V)];
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    let text = report.text();
+    assert!(text.contains("the bound passed"), "{proved:?} {text}");
+    assert!(report.stop_kind.contains(&cjin_report::StopKind::Bound), "{text}");
+    assert!(report.bound_left.tests.contains(&id(V)), "{text}");
+    assert!(!report.ran.iter().any(|run| run.case.id == id(V)), "{text}");
+}
+
+#[test]
+fn a_bound_that_keeps_every_run_from_starting_ends_on_the_bound_line() {
+    let mut repo = repo(&[], &[]);
+    let left = [id("a/test_one.py"), id("a/test_three.py"), id(V), id(W)];
+    repo.bounded = left.to_vec();
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    let text = report.text();
+    assert_eq!(report.exit, 5, "{proved:?} {text}");
+    assert!(report.ran.is_empty(), "{text}");
+    let mut named = report.bound_left.tests.clone();
+    named.sort();
+    let mut expected = left.to_vec();
+    expected.sort();
+    assert_eq!(named, expected, "{text}");
+    assert!(report.bound_left.roots.is_empty(), "{text}");
+    let last = text.lines().last().unwrap_or_default();
+    assert!(last.contains("the bound passed") && last.contains("0 test runs started"), "{text}");
 }
 
 #[test]

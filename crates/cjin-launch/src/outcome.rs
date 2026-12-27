@@ -1,7 +1,7 @@
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_rows::Reason;
-use cjin_runner::{RunError, RunFault, TestRun};
+use cjin_runner::{MetFault, RunError, RunFault, StopKind, TestRun};
 use cjin_store::*;
 use crate::Latch;
 
@@ -63,10 +63,15 @@ impl Left {
             Err(RunError::Partial(kept)) => Ok(Some(kept.into_iter().next().flatten()
                 .filter(|run| run.outcome == "fail")
                 .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, report)))),
-            Err(RunError::Bounded { message, stop, .. }) => {
+            Err(RunError::Bounded { message, stop, fault, .. }) => {
                 pending(report, why.to_vec());
                 self.stopped += 1;
-                self.stop.record(stop, Some(&message));
+                self.met_stop(&message, stop, fault, report);
+                Ok(None)
+            }
+            Err(RunError::NeverStarted { message, stop, fault }) => {
+                pending(report, why.to_vec());
+                self.met_stop(&message, stop, fault, report);
                 Ok(None)
             }
             Err(RunError::Fatal(error)) => {
@@ -96,6 +101,13 @@ impl Left {
                 Ok(None)
             }
         }
+    }
+
+    fn met_stop(&self, message: &str, stop: StopKind, fault: Option<MetFault>, report: &mut Report) {
+        if let Some(late) = fault {
+            report.add_late_fault(cjin_report::LateFault { fault: late.fault, met: late.met });
+        }
+        self.stop.record(stop, Some(message));
     }
 
     fn finding(report: &mut Report, message: String) {

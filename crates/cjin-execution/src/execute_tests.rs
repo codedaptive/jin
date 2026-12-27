@@ -50,6 +50,56 @@ impl RowSource for Source {
 }
 
 #[test]
+fn execute_carries_start_faults_met_at_or_after_the_bound() {
+    cjin_runner::bound_invocation(std::time::Instant::now() + Duration::from_secs(3600));
+    let deadline = cjin_runner::deadline().unwrap();
+    let mut failed = Vec::new();
+    for (label, met, bounded) in [
+        ("after", deadline + Duration::from_secs(1), true),
+        ("tie", deadline, true),
+        ("before", deadline - Duration::from_secs(1), false),
+    ] {
+        let result = std::thread::spawn(move || {
+            let tracer = Fake::new([Traced {
+                code: None, why: "x could not start: permission denied".into(),
+                fault: Some(cjin_tracer::StartFault {
+                    reason: "tool-failed".into(), cause: "permission denied".into(), met,
+                }),
+                ..Default::default()
+            }]);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(),
+                evaluator: &Source { top: "/repo".into(), ..Default::default() },
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+            };
+            let case = TestCase {
+                id: "c:test".into(), runner: "c".into(),
+                kind: TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() },
+            };
+            let command = Command {
+                program: "x".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
+                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+            };
+            let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
+            match result {
+                Err(refused) => match refused.error {
+                    RunError::NeverStarted { stop, fault: Some(fault), .. } => {
+                        assert!(bounded, "{label}: unexpected bounded fault");
+                        assert_eq!(stop, StopKind::Bound, "{label}");
+                        assert_eq!(fault.met, met, "{label}");
+                        assert_eq!(fault.fault.reason, "tool-failed", "{label}");
+                    }
+                    _ => assert!(!bounded, "{label}: expected bounded fault"),
+                },
+                Ok(_) => assert!(!bounded, "{label}: expected bounded refusal"),
+            }
+        }).join();
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn execute_told_quiet_run_is_not_a_startup_fault() {
     let tracer = Fake::new([Traced {
         told: true, code: None, unseen: vec!["suite (TracerCannotStart)".into()], ..Default::default()
@@ -63,7 +113,8 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
         kind: TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() },
     };
     let command = Command {
-        program: "suite".into(), cases: 2, args: vec![], cwd: "/repo".into(), env: vec![],
+        program: "suite".into(), tool_run: false, cases: 2, ids: vec![case.id.clone(), "c:other".into()], file: case.file(),
+        args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
@@ -91,7 +142,7 @@ fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
     };
     let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
     let command = Command {
-        program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+        program: "suite".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
     };
     execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}).map_err(|r| r.error).unwrap();
@@ -126,7 +177,7 @@ fn execute_carries_and_inherits_caller_env() {
             };
             let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
             let command = Command {
-                program: "suite".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+                program: "suite".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
                 rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
@@ -174,7 +225,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
             id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
         };
         let command = Command {
-            program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+            program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
             untracked: Vec::new(), rewrites: None,
         };
@@ -237,7 +288,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
                 id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
             };
             let command = Command {
-                program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+                program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: top.into(), env: vec![], rows: vec![],
                 graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
                 rewrites: Some(crate::Rewrites {
                     before: cjin_rows::BeforeRun::new(&[Row::new(WT, NAME, hash)], at(taken)),
@@ -298,7 +349,7 @@ fn execute_dates_an_own_lock_by_its_record() {
             };
             let current = crate::Written { changed: at(changed), identity: (1, 7), size: 9, mode };
             let command = Command {
-                program: "python".into(), cases: 1, args: vec![], cwd: top.into(), env: vec![], rows: vec![],
+                program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: top.into(), env: vec![], rows: vec![],
                 graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
                 rewrites: Some(crate::Rewrites {
                     before: cjin_rows::BeforeRun::new(&[], at(5)), modes: BTreeMap::new(), made: BTreeMap::new(),
@@ -325,23 +376,33 @@ fn classify_run(
     cases: usize, code: Option<i32>, output: &str, untracked: Vec<String>, trace: Traced,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
 ) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>, Vec<String>) {
+    classify_run_with(&["p:test", "p:other"][..cases], &[], code, output, untracked, trace, classify)
+}
+
+fn classify_run_with(
+    ids: &[&str], per_case: &[&str], code: Option<i32>, output: &str, untracked: Vec<String>, trace: Traced,
+    classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
+) -> (Result<super::TestRun, Box<super::Refused>>, Vec<String>, Vec<String>) {
+    let mut config = cjin_cases::JinConfig::default();
+    config.feedback.per_case = per_case.iter().map(|name| (*name).into()).collect();
     let mut traced = Traced { code, told: code.is_none(), output: output.into(), ..trace };
     if traced.reads.is_empty() {
         traced.reads = ["/repo/bin/codeteam-land".into()].into();
     }
     let tracer = Fake::new([traced]);
     let ctx = Execution {
-        config: &Default::default(), tracked: &["src/a.rs".into(), "docs/b.md".into()].into(), evaluator: &Source {
+        config: &config, tracked: &["src/a.rs".into(), "docs/b.md".into()].into(), evaluator: &Source {
             top: "/repo".into(), untracked, reads: vec![Row::new(WT, "bin/codeteam-land", "absent")],
             ..Default::default()
         },
-        state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+        state: Path::new("/state"), tracer: &tracer, tools: Some(Path::new("/state/tools")), events: None,
     };
     let case = TestCase {
-        id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+        id: ids[0].into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
     };
     let command = Command {
-        program: "python".into(), cases, args: vec![], cwd: "/repo".into(), env: vec![],
+        program: "python".into(), tool_run: true, cases: ids.len(), file: "test.py".into(), args: vec![], cwd: "/repo".into(), env: vec![],
+        ids: ids.iter().map(|id| (*id).into()).collect(),
         rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
@@ -396,6 +457,108 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
 }
 
 #[test]
+fn interpreter_starts_cover_every_tracked_file() {
+    let mut failed = Vec::new();
+    let framework = "/opt/homebrew/Cellar/python@3.15/3.15.3/Frameworks/Python.framework/Versions/3.15/Resources/Python.app/Contents/MacOS/Python";
+    let lost = "/usr/bin/python3 (ReadLost)";
+    let startup = "/usr/bin/python (TracerCannotStart)";
+    let node = "/usr/local/bin/node (NotInjected)";
+    let same = "/usr/bin/python (NotInjected)";
+    let windows = "C:/Python/python.exe (NotInjected)";
+    let other = "/opt/x/python (NotInjected)";
+    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 18] = [
+        ("untraced python child under a traced root", true, None, &["/usr/bin/python3 (NotInjected)"], Some("/usr/bin/python3"), None, &["/usr/bin/python3 (NotInjected)"]),
+        ("same-named child before the tool's own entry", false, None, &[same, "python (TracerCannotStart)"], Some("/usr/bin/python"), Some("python (TracerCannotStart)"), &[same]),
+        ("same-named child of an untraced tool", false, None, &[same, same], Some("/usr/bin/python"), Some(same), &[]),
+        ("same-named child elsewhere", false, None, &[same, other], Some("/opt/x/python"), Some(same), &[other]),
+        ("untraced tool with its .exe", false, None, &[windows], None, Some(windows), &[]),
+        ("versioned python", true, Some("/usr/bin/python3.12"), &[], Some("/usr/bin/python3.12"), None, &[]),
+        ("framework python", true, Some(framework), &[], Some(framework), None, &[]),
+        ("node", true, Some("/usr/local/bin/node"), &[], Some("/usr/local/bin/node"), None, &[]),
+        ("protected shell", true, None, &["/bin/sh (Protected)"], Some("/bin/sh"), None, &[]),
+        ("traced copy of a protected shell", true, Some("/state/tools/.hardened/k/sh"), &[], Some("/state/tools/.hardened/k/sh"), None, &[]),
+        ("lost child reads", true, None, &[lost], Some("/usr/bin/python3"), None, &[lost]),
+        ("tool root", true, None, &[], None, None, &[]),
+        ("protected tool", false, None, &["/usr/bin/python (Protected)"], None, None, &[]),
+        ("untraced tool", false, None, &[startup], None, Some(startup), &[]),
+        ("child of an untraced tool", false, None, &[startup, node], Some("/usr/local/bin/node"), Some(startup), &[node]),
+        ("copy", true, Some("/bin/cp"), &[], None, None, &[]),
+        ("target build", true, Some("/repo/target/debug/bash"), &[], None, None, &[]),
+        ("state build", true, Some("/state/cargo-work/x/ruby"), &[], None, None, &[]),
+    ];
+    for (label, rooted, child, unseen, image, fault, quiet) in rows {
+        let row = std::panic::catch_unwind(|| {
+            let mut trace = Traced::default();
+            if rooted {
+                trace.processes.insert(1, cjin_tracer::Process {
+                    parent: 0, image: "/opt/homebrew/bin/python3".into(), ..Default::default()
+                });
+            }
+            if let Some(child) = child {
+                trace.processes.insert(2, cjin_tracer::Process {
+                    parent: 1, image: child.into(), ..Default::default()
+                });
+            }
+            trace.unseen.extend(unseen.iter().map(|entry| entry.to_string()));
+            let (result, notes, faults) = classify_run(1, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+            for entry in quiet {
+                assert!(faults.iter().all(|msg| !msg.contains(entry)), "{label}: {faults:?}");
+            }
+            match fault {
+                Some(entry) => assert!(matches!(faults.as_slice(), [msg] if msg.contains(entry)), "{label}: {faults:?}"),
+                None => assert!(faults.is_empty(), "{label}: {faults:?}"),
+            }
+            let expected: Vec<_> = image.into_iter().map(|name| {
+                format!("{name} (inputs not known): results cover every tracked file for p:test. To widen only the test that starts it, set [feedback] per_case = [\"test.py\"].")
+            }).collect();
+            assert_eq!(notes, expected, "{label}");
+            let run = result.map_err(|r| r.error).unwrap();
+            assert_eq!(run.outcome, "pass", "{label}");
+            for file in ["src/a.rs", "docs/b.md"] {
+                let row = Row::new(WT, file, "fixed");
+                assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), image.is_some(), "{label}: {file}");
+            }
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn interpreter_note_names_every_case_in_the_shared_trace() {
+    let mut failed = Vec::new();
+    for (per_case, expected) in [
+        (&[][..], "/usr/bin/python3 (inputs not known): results cover every tracked file for p:test, p:other. To widen only the test that starts it, set [feedback] per_case = [\"test.py\"]."),
+        (&["test.py"][..], "/usr/bin/python3 (inputs not known): results cover every tracked file for p:test, p:other"),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let trace = Traced {
+                processes: [(1, cjin_tracer::Process { parent: 0, image: "/usr/bin/python3".into(), ..Default::default() })].into(),
+                unseen: vec!["/usr/bin/python3 (Protected)".into()], ..Default::default()
+            };
+            let (result, notes, faults) = classify_run_with(&["p:test", "p:other"], per_case, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+            assert_eq!(result.map_err(|r| r.error).unwrap().outcome, "pass");
+            assert!(faults.is_empty(), "{faults:?}");
+            assert_eq!(notes, [expected], "per_case: {per_case:?}");
+        });
+        if row.is_err() { failed.push(per_case); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn interpreter_notes_are_limited_to_each_launch() {
+    let trace = Traced {
+        processes: [(1, cjin_tracer::Process { parent: 0, image: "/usr/bin/python3".into(), ..Default::default() })].into(),
+        unseen: vec!["/usr/bin/python3 (Protected)".into()], ..Default::default()
+    };
+    let (_, first, _) = classify_run_with(&["p:test"], &[], Some(0), "1 passed in 0.01s", vec![], trace.clone(), |_| Ok(()));
+    let (_, second, _) = classify_run_with(&["p:other"], &[], Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+    assert_eq!(first, ["/usr/bin/python3 (inputs not known): results cover every tracked file for p:test. To widen only the test that starts it, set [feedback] per_case = [\"test.py\"]."]);
+    assert_eq!(second, ["/usr/bin/python3 (inputs not known): results cover every tracked file for p:other. To widen only the test that starts it, set [feedback] per_case = [\"test.py\"]."]);
+}
+
+#[test]
 fn execute_keeps_results_without_a_trace() {
     use std::cell::RefCell;
     for (untracked, unseen, expected, named, programs) in [
@@ -414,7 +577,7 @@ fn execute_keeps_results_without_a_trace() {
             id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
         };
         let command = Command {
-            program: "python".into(), cases: 1, args: vec![], cwd: "/repo".into(), env: vec![],
+            program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
             rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
         };
         let protected = RefCell::new(Vec::new());

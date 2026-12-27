@@ -18,8 +18,8 @@ fn a_pytest_run_after_a_stop_and_then_the_bound_is_refused_by_the_stop() {
         }
         let result = Pytest::new(ctx).run_file(&cases);
         assert_eq!(launches(), "", "a program was launched after the stop");
-        assert_eq!(result, Err(RunError::Bounded {
-            message: cjin_runner::refused_by_stop(&cases[0].id), stop: StopKind::Refused, kept: vec![None, None], fault: None,
+        assert_eq!(result, Err(RunError::NeverStarted {
+            message: cjin_runner::refused_by_stop(&cases[0].id), stop: StopKind::Refused, fault: None,
         }));
     });
 }

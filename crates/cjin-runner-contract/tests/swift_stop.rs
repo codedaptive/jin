@@ -51,12 +51,7 @@ fn a_stopped_swift_run_launches_no_more_tests() {
     let stopped = runner.run_file(&[&case]);
     let after = fs::read_to_string(&log).unwrap();
     assert_eq!(after, before, "a program was launched after the stop");
-    match stopped {
-        Err(RunError::Bounded { message, stop: cjin_runner::StopKind::Refused, kept, fault: None }) => {
-            assert_eq!(message, cjin_runner::refused_by_stop(&case.id));
-            assert_eq!(kept.len(), 1);
-            assert!(kept.iter().all(Option::is_none), "{kept:?}");
-        }
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+    assert_eq!(stopped, Err(RunError::NeverStarted {
+        message: cjin_runner::refused_by_stop(&case.id), stop: cjin_runner::StopKind::Refused, fault: None,
+    }));
 }

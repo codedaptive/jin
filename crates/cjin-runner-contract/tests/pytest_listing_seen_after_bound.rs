@@ -19,11 +19,12 @@ impl Tracer for Sleeping {
         _: Option<&Path>) -> Traced {
         std::thread::sleep(self.wake.saturating_duration_since(Instant::now()));
         let mut reply = self.reply.lock().unwrap().take().expect("unexpected command");
-        if reply.not_installed {
+        if reply.not_installed && reply.fault.is_none() {
             reply.fault = Some(StartFault {
                 reason: "tool-missing".into(), cause: "not installed".into(), met: Instant::now(),
             });
-        } else {
+        }
+        if self.seen.is_some() || !reply.not_installed {
             reply.seen = Some(self.seen.unwrap_or_else(Instant::now));
         }
         reply
@@ -47,16 +48,31 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
                 ("exit seen before, returned after", Traced { code: Some(1), ..Default::default() }, after,
                     Some(bound - Duration::from_millis(100)), "Listing sample failed (exit 1)", false, None),
                 ("missing python seen after", missing(), after, None, at_bound, false, Some("tool-missing")),
+                ("missing python met before, seen after", Traced {
+                    fault: Some(StartFault { reason: "tool-missing".into(), cause: "not installed".into(),
+                        met: bound - Duration::from_millis(100) }), ..missing()
+                }, after, Some(after), "tool fault: tool-missing", true, None),
             ];
             let handles: Vec<_> = cases.into_iter().map(|(name, reply, wake, seen, expected, fatal, reason)| scope.spawn(move || {
                 let tracer = Sleeping { wake, seen, reply: Mutex::new(Some(reply)) };
-                let error = Pytest::new(Execution { tracer: &tracer, ..ctx })
-                    .list(&ctx.config.runners[0], "sample").err().expect(name);
+                let pytest = Pytest::new(Execution { tracer: &tracer, ..ctx });
+                let error = pytest.list(&ctx.config.runners[0], "sample").err().expect(name);
                 let returned = Instant::now();
+                if name == "missing python met before, seen after" {
+                    assert!(returned > bound, "{name}: returned before the bound");
+                    assert!(pytest.faults_left().is_empty(), "{name}: fault carried as a cut");
+                    let (message, stop) = match &error {
+                        ListingError::Fatal(message) => (message, None),
+                        ListingError::Pending { message, stop, .. } => (message, *stop),
+                    };
+                    assert_ne!(stop, Some(cjin_runner::StopKind::Bound), "{name}: {message}");
+                    assert!(!message.contains(&cjin_runner::cut_text("Listing sample")), "{name}: {message}");
+                }
                 assert!(tracer.reply.lock().unwrap().is_none(), "{name}: listing never ran");
                 match error {
                     ListingError::Fatal(message) if fatal => {
                         assert!(message.starts_with("4:"), "{name}: {message}");
+                        assert!(!message.contains(&cjin_runner::cut_text("Listing sample")), "{name}: {message}");
                         assert!(message.contains(expected), "{name}: {message}");
                     }
                     ListingError::Pending { message, stop, fault, .. } if !fatal => {

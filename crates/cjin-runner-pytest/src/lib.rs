@@ -103,7 +103,7 @@ impl Runner for Pytest<'_> {
             let fault = Some(MetFault::new(&python, &command, &start.cause, &start.reason, start.met));
             return Err(ListingError::Pending { message, stop: Some(StopKind::Bound), tracer_fault: false, tests: Vec::new(), fault });
         }
-        if !run.over_limit && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
+        if !run.over_limit && run.fault.is_none() && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text(&format!("Listing {root}"))).into());
         }
         if run.not_installed {

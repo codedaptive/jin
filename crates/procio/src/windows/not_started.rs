@@ -10,9 +10,10 @@ pub(crate) fn not_started(
     child: &mut Child,
     error: &io::Error,
 ) -> (Outcome, Option<Duration>, Option<Instant>) {
+    let failed = Instant::now();
     let _ = child.kill();
     let _ = child.wait();
     crate::note_run_end();
     let program = spec.cmd.program.to_string_lossy();
-    (Outcome::CouldNotStart { reason: format!("could not start {program} in a job object: {error}") }, None, None)
+    (Outcome::CouldNotStart { reason: format!("could not start {program} in a job object: {error}") }, None, Some(failed))
 }

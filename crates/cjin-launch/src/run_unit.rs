@@ -45,6 +45,12 @@ pub(super) fn run_unit(
                 save(bounded(from, rest.len(), message, kind, kept, fault));
                 break;
             }
+            Part::NeverStarted(message, kind, fault) => {
+                stop();
+                let error = RunError::NeverStarted { message, stop: kind, fault };
+                save((from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect());
+                break;
+            }
             Part::Error(error) => {
                 if stops(&error) { stop(); }
                 let batch = match error {
@@ -79,6 +85,7 @@ fn stops(error: &RunError) -> bool {
 enum Part {
     Results(Vec<Option<TestRun>>),
     Bounded(String, StopKind, Vec<Option<TestRun>>, Option<MetFault>),
+    NeverStarted(String, StopKind, Option<MetFault>),
     Error(RunError),
 }
 
@@ -88,6 +95,7 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
         Ok(runs) if valid.contains(&runs.len()) => Part::Results(runs.into_iter().map(Some).collect()),
         Err(RunError::Partial(kept)) if valid.contains(&kept.len()) => Part::Results(kept),
         Err(RunError::Bounded { message, stop, kept, fault }) => Part::Bounded(message, stop, kept, fault),
+        Err(RunError::NeverStarted { message, stop, fault }) => Part::NeverStarted(message, stop, fault),
         Err(e @ RunError::LeftOut(_)) => Part::Error(e),
         Err(e) if rest.len() == 1 || stops(&e) => Part::Error(e),
         _ if rest.len() == 1 => Part::Error(RunError::unknown(&rest[0].id)),
@@ -107,34 +115,9 @@ fn bounded(
     }).collect()
 }
 
-fn retry_alone(
-    unit: &[&TestCase],
-    retries: Vec<usize>,
-    launch: &mut impl FnMut(&[&TestCase]) -> Option<Outcome>,
-    stop: &impl Fn(),
-    save: &mut impl FnMut(Batch) -> bool,
-) -> bool {
-    for at in retries {
-        let Some(outcome) = launch(&unit[at..=at]) else { return false };
-        let unknown = || RunError::unknown(&unit[at].id);
-        let result = match outcome {
-            Ok(mut runs) if runs.len() == 1 => Ok(runs.remove(0)),
-            Err(RunError::Partial(mut kept)) if kept.len() == 1 => kept.remove(0).ok_or_else(unknown),
-            Err(RunError::Bounded { message, stop: kind, mut kept, fault }) => {
-                stop();
-                let result = kept.pop().flatten().ok_or(RunError::Bounded { message, stop: kind, kept: Vec::new(), fault });
-                save(vec![(at, Some(result))]);
-                return false;
-            }
-            Ok(_) => Err(unknown()),
-            Err(error) => Err(error),
-        };
-        let fatal = result.as_ref().is_err_and(stops);
-        if fatal { stop(); }
-        if !save(vec![(at, Some(result))]) || fatal { return false; }
-    }
-    true
-}
+#[path = "retry_alone.rs"]
+mod retry_alone;
+use retry_alone::retry_alone;
 
 #[cfg(test)]
 #[path = "run_unit_tests.rs"]

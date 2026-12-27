@@ -110,6 +110,30 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
 }
 
 #[test]
+fn schedule_counts_only_processes_that_started() {
+    let cases = ["started", "refused"].map(|id| TestCase {
+        id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
+    });
+    let units = cases.each_ref().map(|case| vec![case]);
+    let mut published = Vec::new();
+    let started = schedule(&units, 1, &BTreeSet::new(), |_| Duration::ZERO, |_| Ready::Yes,
+        None, || None, || false, &StopMet::default(), |unit| {
+            if unit[0].id == "refused" {
+                return Err(RunError::NeverStarted { message: "time".into(), stop: StopKind::Bound, fault: None });
+            }
+            Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
+                output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![] }])
+        }, |_, _| {}, 0, |index, attempts| {
+            published.push((index, attempts));
+            true
+        });
+    assert_eq!(started, (1, None));
+    assert_eq!(published.len(), 2);
+    assert!(matches!(&published[0].1[0].1, Some(Ok(run)) if run.outcome == "pass"));
+    assert!(matches!(&published[1].1[0].1, Some(Err(RunError::NeverStarted { stop: StopKind::Bound, .. }))));
+}
+
+#[test]
 fn schedule_stops_launching_and_publishes_the_finished_unit() {
     let cases: Vec<_> = ["first", "second", "third"].into_iter().map(|id| TestCase {
         id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },

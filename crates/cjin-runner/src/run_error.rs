@@ -19,6 +19,7 @@ pub enum RunError {
     },
     Partial(Vec<Option<TestRun>>),
     Bounded { message: String, stop: StopKind, kept: Vec<Option<TestRun>>, fault: Option<crate::MetFault> },
+    NeverStarted { message: String, stop: StopKind, fault: Option<crate::MetFault> },
 }
 
 mod file_not_found;

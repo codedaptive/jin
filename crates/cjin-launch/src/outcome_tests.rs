@@ -104,12 +104,18 @@ fn take_faults_a_missing_file_and_stores_nothing() {
 fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
     let case = TestCase { id: "p:a.py::t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "a.py::t".into() } };
     let stopped = told_to_stop(&case.id);
-    for (label, error, kind, ended, failed) in [
-        ("a test run the stop ended", RunError::Bounded { message: stopped.clone(), stop: StopKind::Ended, kept: vec![None], fault: None }, Some(StopKind::Ended), 1, false),
-        ("a build the stop ended", RunFault::Stopped(StopKind::Ended, stopped.clone()).into(), Some(StopKind::Ended), 1, false),
-        ("a build that failed", RunError::Fatal("cargo build exited with exit status: 101".into()), None, 0, true),
-        ("a build quoting a stop", RunError::Fatal(format!("Cargo build failed: {stopped}")), None, 0, true),
-        ("a fatal matching a stop exactly", RunError::Fatal(stopped.clone()), None, 0, true),
+    let met = std::time::Instant::now();
+    let late = cjin_runner::MetFault::new("python3", "pytest", "not installed", "tool-missing", met);
+    for (label, error, kind, ended, failed, expected_late) in [
+        ("a test run the stop ended", RunError::Bounded { message: stopped.clone(), stop: StopKind::Ended, kept: vec![None], fault: None }, Some(StopKind::Ended), 1, false, vec![]),
+        ("a start the bound cut counts no run", RunError::NeverStarted { message: stopped.clone(), stop: StopKind::Bound, fault: Some(late.clone()) },
+            Some(StopKind::Bound), 0, false, vec![cjin_report::LateFault { fault: late.fault.clone(), met }]),
+        ("told before start counts no run", RunError::NeverStarted { message: stopped.clone(), stop: StopKind::Refused, fault: None },
+            Some(StopKind::Refused), 0, false, vec![]),
+        ("a build the stop ended", RunFault::Stopped(StopKind::Ended, stopped.clone()).into(), Some(StopKind::Ended), 1, false, vec![]),
+        ("a build that failed", RunError::Fatal("cargo build exited with exit status: 101".into()), None, 0, true, vec![]),
+        ("a build quoting a stop", RunError::Fatal(format!("Cargo build failed: {stopped}")), None, 0, true, vec![]),
+        ("a fatal matching a stop exactly", RunError::Fatal(stopped.clone()), None, 0, true, vec![]),
     ] {
         let mut left = Left::default();
         let mut report = Report::default();
@@ -117,6 +123,7 @@ fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
         assert_eq!(taken.is_err(), failed, "{label}");
         assert!(matches!(taken, Ok(None) | Err(())), "{label}");
         assert_eq!(left.stopped, ended, "{label}");
+        assert_eq!(report.late_faults, expected_late, "{label}");
         assert_eq!(left.result.is_err(), failed, "{label}");
         assert_eq!(report.pending.len(), 1, "{label}");
         assert_eq!(left.stop.kind(), kind, "{label}");

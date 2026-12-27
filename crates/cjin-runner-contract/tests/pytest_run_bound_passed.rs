@@ -17,9 +17,8 @@ fn a_pytest_run_after_the_bound_has_passed_launches_nothing() {
         let bounded = pytest.run_file(&cases);
         assert_eq!(launches(), "launched\n", "a program was launched after the bound");
         match bounded {
-            Err(RunError::Bounded { message, stop: StopKind::Bound, kept, .. }) => {
+            Err(RunError::NeverStarted { message, stop: StopKind::Bound, fault: None }) => {
                 assert_eq!(message, cjin_runner::stopped_at_bound(&cases[0].id, Duration::ZERO));
-                assert_eq!(kept, [None, None]);
             }
             other => panic!("expected a stop at the bound, got {other:?}"),
         }

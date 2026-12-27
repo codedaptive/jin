@@ -20,6 +20,12 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         message: "time".into(), stop: StopKind::Bound, kept: vec![None; count], fault: Some(met.clone()),
     });
     for (label, count, script, expected) in [
+        ("never started on both cases", 2, vec![Err(RunError::NeverStarted {
+            message: "time".into(), stop: StopKind::Bound, fault: Some(met.clone()),
+        })], "run a,b; stop; save a:never:Bound+fault,b:never:Bound+fault"),
+        ("never started on retry", 2, vec![partial(), Err(RunError::NeverStarted {
+            message: "time".into(), stop: StopKind::Refused, fault: None,
+        })], "run a,b; save a:fail; run b; stop; save b:never:Refused"),
         ("bound fault on both cases", 2, vec![faulted(2)], "run a,b; stop; save a:Bound+fault,b:Bound+fault"),
         ("bound fault on retry", 2, vec![partial(), faulted(1)], "run a,b; save a:fail; run b; stop; save b:Bound+fault"),
         ("attempt refused", 2, vec![], "run a,b; final a:none,b:none"),
@@ -34,6 +40,9 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         ("bound", 2, vec![Err(RunError::Bounded {
             message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), None], fault: None,
         })], "run a,b; stop; save a:pass,b:Bound"),
+        ("bound after every case kept", 2, vec![Err(RunError::Bounded {
+            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), Some(run("pass"))], fault: None,
+        })], "run a,b; stop; save a:pass,b:pass"),
         ("refused retry", 2, vec![partial(), Err(RunError::Bounded {
             message: "time".into(), stop: StopKind::Refused, kept: vec![None], fault: None,
         })], "run a,b; save a:fail; run b; stop; save b:Refused"),
@@ -56,6 +65,13 @@ fn run_unit_saves_each_run_before_the_next_launch() {
                             format!("{stop:?}+fault")
                         }
                         None => format!("{stop:?}"),
+                    },
+                    Some(Err(RunError::NeverStarted { stop, fault, .. })) => match fault {
+                        Some(fault) => {
+                            assert_eq!(fault, met, "{label}");
+                            format!("never:{stop:?}+fault")
+                        }
+                        None => format!("never:{stop:?}"),
                     },
                     Some(Err(_)) => panic!("{label}: unexpected error"),
                     None => "none".into(),

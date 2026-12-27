@@ -39,7 +39,7 @@ impl Completed<'_> {
         }
         report.ran.push(Ran {
             case: case.clone(),
-            reason: if cjin_store::saved_outcome(&run.outcome, &run.output) == cjin_store::SKIPPED { None } else { run.reason },
+            reason: cjin_store::reason_kept(&run.outcome, &run.output, run.reason.as_ref()).cloned(),
             outcome: run.outcome, why_error: run.why,
             seconds: run.duration_ms as f64 / 1000.0, result_id, output: run.output,
             rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
