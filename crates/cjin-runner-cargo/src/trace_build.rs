@@ -21,6 +21,14 @@ impl Cargo<'_> {
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = self.workspace_env(workspace)?;
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
+        let unseen = !trace.unseen.is_empty();
+        trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
+        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
+        if !trace.unseen.is_empty() {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
+            ));
+        }
         let seen = trace.seen.unwrap_or_else(std::time::Instant::now);
         if trace.refused {
             return Err(stopped_fault(cjin_runner::launch_refused().unwrap_or(StopKind::Refused), "the Cargo build").into());
@@ -45,14 +53,6 @@ impl Cargo<'_> {
         }
         if trace.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text("the Cargo build")).into());
-        }
-        let unseen = !trace.unseen.is_empty();
-        trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
-        if !trace.unseen.is_empty() {
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
-                "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
-            ));
         }
         if trace.code != Some(0) {
             if let Some(fault) = classify(&format!("{}\n{}", trace.why, trace.output), seen) {
