@@ -459,3 +459,44 @@ fn an_uncut_walk_names_each_stop_and_ends_on_the_first_met() {
     }
     assert!(failed_rows.is_empty(), "failed rows: {failed_rows:?}");
 }
+
+#[test]
+fn a_cut_walk_ends_on_a_picked_file_met_before_a_fatal_root() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into(), "c".into()];
+    repo.default_zones.push("c".into());
+    let file = "a/test_broken.py";
+    repo.base.insert(file.into(), "1".into());
+    repo.edit(file, "1");
+    repo.declared.push((file.into(), "zut".into()));
+    repo.outcomes.insert(stand_ins::id(file), "pass".into());
+    repo.listed.lock().unwrap().clear();
+    repo.edit(file, "2");
+    repo.edit("b/src.py", "2");
+    repo.edit("c/src.py", "2");
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:b", Some("cannot be listed")).unwrap();
+    repo.broken.push("1:py:b".into());
+    repo.uncollected = vec![("py:a".into(), file.into(), false)];
+    repo.bounded_listings.push("py:c".into());
+
+    let (report, result) = repo.prove("rit", None, false, false);
+    let text = report.text();
+    let listed = repo.listed.lock().unwrap();
+    let at = |root: &str| listed.iter().position(|source| source == root);
+    assert!(at("py:a").is_some_and(|a| at("py:b").is_some_and(|b|
+        at("py:c").is_some_and(|c| a < b && b < c))), "{listed:?}; {text}");
+    assert_eq!(report.exit, 1, "{text}");
+    assert_eq!(report.stop_line.as_deref(), Some("ImportError"), "{result:?}; {text}");
+    let collect = format!("Listing a: pytest could not collect {file}:");
+    assert_eq!(report.findings.last(), Some(&collect), "{text}");
+    assert!(report.findings.iter().any(|line| line.contains("b does not compile")), "{text}");
+    assert!(report.findings.iter().any(|line| line.starts_with("the bound passed")), "{text}");
+    let uncollected = text.rfind(&format!("could not collect {file}")).unwrap_or_else(|| panic!("{text}"));
+    let fatal = text.find("b does not compile").unwrap_or_else(|| panic!("{text}"));
+    let bound = text.find("the bound passed").unwrap_or_else(|| panic!("{text}"));
+    assert!(fatal < uncollected && bound < uncollected, "{text}");
+    let tail = &text[uncollected..];
+    assert!(!tail.contains("b does not compile") && !tail.contains("the bound passed"), "{text}");
+    assert_eq!(text.lines().last(), Some("ImportError"), "{text}");
+}

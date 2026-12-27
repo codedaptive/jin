@@ -13,7 +13,7 @@ impl Run<'_> {
             retain_met(&mut self.unlistable_nodes, &mut self.blocked_nodes, &self.listing_cut.visited);
         } else if !self.unlistable_nodes.is_empty() {
             let ids: Vec<_> = nodes.iter().map(|(id, _)| id.as_str()).collect();
-            for (id, source, why) in walk_stops(&ids, &self.unlistable_nodes, &self.listing_cut.visited) {
+            for (id, source, why) in walk_stops(&ids, &self.unlistable_nodes, &self.listing_cut) {
                 listing_stop(report, unlistable_finding(&id, &source, &why));
             }
         }
@@ -51,11 +51,10 @@ fn retain_met(
 fn name_cut_stops(cut: &mut ListingCut, mut lines: Vec<(&str, String)>, report: &mut Report) {
     let mut named = BTreeSet::new();
     lines.retain(|(source, _)| named.insert(*source));
-    let rank = |source: &str| cut.visited.iter().position(|root| root == source).unwrap_or(cut.visited.len());
-    lines.sort_by_cached_key(|(source, _)| rank(source));
-    if let Some(source) = cut.fatal_source.as_ref().or(cut.picked_source.as_ref()) {
-        let fatal = rank(source);
-        let before = lines.partition_point(|(root, _)| rank(root) < fatal);
+    lines.sort_by_cached_key(|(source, _)| cut.walk_rank(source));
+    if let Some(source) = &cut.stop_source {
+        let pivot = cut.walk_rank(source);
+        let before = lines.partition_point(|(root, _)| cut.walk_rank(root) < pivot);
         if before == 0 {
             for (_, line) in lines {
                 report.add_finding(line);
@@ -66,8 +65,8 @@ fn name_cut_stops(cut: &mut ListingCut, mut lines: Vec<(&str, String)>, report: 
             listing_stop(report, line);
         }
         if !cut.stops.is_empty() {
-            let fatal = cut.stops.remove(0);
-            report.add_finding(fatal.strip_prefix("1:").unwrap_or(&fatal).to_owned());
+            let stop = cut.stops.remove(0);
+            report.add_finding(stop.strip_prefix("1:").unwrap_or(&stop).to_owned());
         }
     }
     for (_, line) in lines {

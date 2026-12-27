@@ -370,6 +370,9 @@ mod walk_stops_tests;
 mod listing_cut;
 #[cfg(test)]
 mod listing_cut_tests;
+mod walk_rank;
+#[cfg(test)]
+mod walk_rank_tests;
 mod cut_listing;
 mod cut_stop;
 mod cut_ending;

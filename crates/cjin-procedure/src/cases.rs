@@ -101,8 +101,7 @@ impl Run<'_> {
                 picked.get_or_insert(index);
             }
         }
-        let picked_source = picked.map(|index| refused.uncollected[index].source.clone());
-        let gone = name_listing_stops(&mut refused, picked, &mut report.findings);
+        let (stop_source, gone) = name_listing_stops(&mut refused, picked, &mut report.findings).unzip();
         self.unreadable_files.extend(refused.unreadable);
         self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
@@ -125,7 +124,7 @@ impl Run<'_> {
         }
         let classified = self.classify_listed(tests, &configs, &feedback_configs, &without_level, report);
         self.listing_cut.fatal_source = refused.fatal_source;
-        self.listing_cut.picked_source = picked_source;
+        self.listing_cut.stop_source = stop_source;
         if !cut {
             self.listing_cut.visited = refused.visited;
         }
