@@ -10,14 +10,14 @@ use super::unmet::Unmet;
 use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, StorageRow, TypedValue};
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::StoredResult;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 type Observed = (Vec<StoredResult>, BTreeSet<i64>, HashMap<i64, StorageRow>);
 
 pub(super) fn prune(
-    store: &dyn RowStore, test: &str, current: &BTreeMap<(String, String), i64>,
+    store: &dyn RowStore, test: &str, judge: cjin_store::RemovalJudge<'_>,
     holders: &LiveHolders, limit: usize, tally: &mut super::walk::Tally,
-    unread: &mut Vec<Unmet>, kinds: &cjin_store::RunnerKinds,
+    unread: &mut Vec<Unmet>,
 ) -> Result<bool, DbError> {
     let which = eq("registrations", "test", test);
     let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
@@ -28,7 +28,7 @@ pub(super) fn prune(
     let open = live_held(store, "result", &ids, &holders.calls_only(), unread)?;
     let held = held_results(store, test)?;
     let (mut removed, mut unused, emptied) = cjin_store::to_remove(
-        kinds, test, &codes, &results, current, &held, &live, &open,
+        judge, test, &codes, &results, cjin_store::Standing { held: &held, live: &live, open: &open },
         |serial| Ok::<_, DbError>(output_text(outputs.get(&serial)).map(|text| Some(text.into()))),
     )?;
     let deferred = unused.len() > limit;

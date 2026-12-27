@@ -4,54 +4,51 @@ use crate::group_status::GroupStatus;
 use crate::kept_failures::kept_failures;
 use crate::settled_removals::settled_removals;
 use crate::unread_disputes::unread_disputes;
-use crate::{KEPT_CODES, RecordTime, RunnerKinds, StoredResult};
+use crate::{KEPT_CODES, RecordTime, RemovalJudge, RunnerKinds, Standing, StoredResult};
 use std::collections::{BTreeMap, BTreeSet};
 
 type Classified<'a> = BTreeMap<&'a String, (GroupStatus, Vec<(&'a StoredResult, bool)>)>;
 
 pub fn to_remove<E>(
-    kinds: &RunnerKinds,
+    judge: RemovalJudge<'_>,
     name: &str,
     codes: &[(String, RecordTime)],
     results: &[StoredResult],
-    current: &BTreeMap<(String, String), i64>,
-    held: &BTreeSet<String>,
-    live: &BTreeSet<String>,
-    open: &BTreeSet<String>,
+    standing: Standing<'_>,
     output: impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<(BTreeSet<i64>, BTreeSet<String>, BTreeSet<i64>), E> {
-    let groups = grouped(results, current);
+    let groups = grouped(results, judge.current);
     let unknown: Vec<_> = results.iter().filter(|r| flag_unknown(r)).collect();
     let times = code_times(codes, &groups, &unknown);
     let mut classified = Classified::new();
     for (key, rows) in groups {
-        classified.insert(key, (GroupStatus::of(kinds, name, &rows, &output)?, rows));
+        classified.insert(key, (GroupStatus::of(judge.kinds, name, &rows, &output)?, rows));
     }
-    let mut disputes = unread_disputes(kinds, name, results, &output)?;
+    let mut disputes = unread_disputes(judge.kinds, name, results, &output)?;
     disputes.extend(classified.iter().filter(|(_, (status, _))| status.disputed).map(|(key, _)| *key));
     let recent = retention_boundary(times.values().copied()).and_then(|any_boundary| {
         recent_codes(times, any_boundary, |key| {
             classified.get(key).is_none_or(|(status, _)| status.counts_for_retention)
         })
     });
-    let standing = |r: &StoredResult| {
-        open.contains(&r.id) || (!r.forgotten && (held.contains(&r.id) || live.contains(&r.id)))
+    let stands = |r: &StoredResult| {
+        standing.open.contains(&r.id) || (!r.forgotten && (standing.held.contains(&r.id) || standing.live.contains(&r.id)))
     };
     let (removed, unused): (BTreeSet<*const StoredResult>, _) = match recent {
         None => (
-            results.iter().filter(|r| r.forgotten && !open.contains(&r.id)).map(std::ptr::from_ref).collect(),
+            results.iter().filter(|r| r.forgotten && !standing.open.contains(&r.id)).map(std::ptr::from_ref).collect(),
             BTreeSet::new(),
         ),
         Some(recent) => {
-            let failures = kept_failures(kinds, name, results, &disputes, &output)?;
+            let failures = kept_failures(judge.kinds, name, results, &disputes, &output)?;
             let removed = settled_removals(results, &expired(&classified, &recent), &disputes, |r| {
-                standing(r) || failures.contains(&std::ptr::from_ref(r))
+                stands(r) || failures.contains(&std::ptr::from_ref(r))
             });
             let unused = unused(codes, results, &recent, &removed);
             (removed, unused)
         }
     };
-    let failing = still_failing(kinds, name, &classified, &disputes, &removed, &output)?;
+    let failing = still_failing(judge.kinds, name, &classified, &disputes, &removed, &output)?;
     let (gone, left): (Vec<_>, Vec<_>) = results.iter().partition(|r| removed.contains(&std::ptr::from_ref(*r)));
     let kept: Vec<_> = left.into_iter().filter(|r| r.unread.is_none()).collect();
     let unreadable: BTreeSet<_> = codes.iter().filter(|(_, time)| *time == RecordTime::Unreadable)

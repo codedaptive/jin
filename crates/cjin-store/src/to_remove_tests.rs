@@ -15,10 +15,12 @@ fn removal_distinguishes_the_ignored_test_name() {
         ("rs:pkg/test/target::other", BTreeSet::from([2])),
         ("rs:pkg/test/target::m::t", BTreeSet::new()),
     ] {
-        let actual = to_remove(&RunnerKinds::from([("rs".into(), "cargo".into())]), name, &codes, &results, &current, &BTreeSet::from(["p".into()]),
-            &BTreeSet::new(), &BTreeSet::new(), |serial| {
-                Ok::<_, std::convert::Infallible>(Ok((serial == 2).then(|| "test other ... ignored".into())))
-            }).unwrap();
+        let actual = to_remove(
+            RemovalJudge { kinds: &RunnerKinds::from([("rs".into(), "cargo".into())]), current: &current },
+            name, &codes, &results,
+            Standing { held: &BTreeSet::from(["p".into()]), live: &BTreeSet::new(), open: &BTreeSet::new() },
+            |serial| Ok::<_, std::convert::Infallible>(Ok((serial == 2).then(|| "test other ... ignored".into()))),
+        ).unwrap();
         assert_eq!(actual, (removed, BTreeSet::from(["b".into(), "c".into(), "d".into()]), BTreeSet::new()), "{name}");
     }
 }
@@ -105,14 +107,17 @@ fn removes_only_expired_results_and_unused_codes() {
             serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
             made: made.map(|((runner, root), first)| ((runner.into(), root.into()), first)), time, unread: None,
         }).collect();
-        let answer = to_remove(&RunnerKinds::new(), "a", &codes, &results, &current, &set(held), &set(live), &set(open), |serial| {
-            let id = results.iter().find(|row| row.serial == serial).unwrap().id.as_str();
-            Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
-                Err("unreadable".to_string())
-            } else {
-                Ok((id == "s").then(|| "the runner did not run exactly one test: 1 skipped".into()))
-            })
-        });
+        let answer = to_remove(
+            RemovalJudge { kinds: &RunnerKinds::new(), current: &current }, "a", &codes, &results,
+            Standing { held: &set(held), live: &set(live), open: &set(open) }, |serial| {
+                let id = results.iter().find(|row| row.serial == serial).unwrap().id.as_str();
+                Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
+                    Err("unreadable".to_string())
+                } else {
+                    Ok((id == "s").then(|| "the runner did not run exactly one test: 1 skipped".into()))
+                })
+            },
+        );
         let serials: BTreeSet<i64> = ids.into_iter().map(|id| results.iter().find(|row| row.id == id).unwrap().serial).collect();
         let emptied_serials: BTreeSet<i64> = emptied.into_iter().map(|id| results.iter().find(|row| row.id == id).unwrap().serial).collect();
         assert_eq!(answer.unwrap(), (serials, set(keys), emptied_serials), "{case}");
@@ -217,9 +222,11 @@ fn ranking_and_unreadable_retention() {
         let codes = codes.into_iter().map(|(key, time)| (key.into(), RecordTime::At(time))).collect::<Vec<_>>();
         let live = live.into_iter().map(String::from).collect();
         let current = BTreeMap::from([(("cargo".into(), "root".into()), 2)]);
-        let answer = to_remove(&RunnerKinds::new(), "a", &codes, &rows, &current, &BTreeSet::new(), &live, &BTreeSet::new(), |_| {
-            Ok::<_, std::convert::Infallible>(Ok(None))
-        }).unwrap();
+        let answer = to_remove(
+            RemovalJudge { kinds: &RunnerKinds::new(), current: &current }, "a", &codes, &rows,
+            Standing { held: &BTreeSet::new(), live: &live, open: &BTreeSet::new() },
+            |_| Ok::<_, std::convert::Infallible>(Ok(None)),
+        ).unwrap();
         assert_eq!(answer.0.contains(&target_serial), removed, "{case}");
         if case == "same unreadable id removes only the older serial" { assert_eq!(answer.0, BTreeSet::from([1])); }
     }
@@ -235,9 +242,11 @@ fn a_pass_disputed_by_an_unread_error_keeps_its_output() {
         serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
         unread: unread.map(String::from),
     }).collect();
-    let answer = to_remove(&RunnerKinds::new(), "a", &codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
-        Ok::<_, std::convert::Infallible>(Ok(None))
-    }).unwrap();
+    let answer = to_remove(
+        RemovalJudge { kinds: &RunnerKinds::new(), current: &BTreeMap::new() }, "a", &codes, &results,
+        Standing { held: &BTreeSet::new(), live: &BTreeSet::new(), open: &BTreeSet::new() },
+        |_| Ok::<_, std::convert::Infallible>(Ok(None)),
+    ).unwrap();
     assert_eq!(answer, (BTreeSet::from([2]), BTreeSet::from(["b".into()]), BTreeSet::from([3])));
 }
 
@@ -249,9 +258,11 @@ fn skip_only_codes_keep_the_two_newest() {
         .into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key), time))| StoredResult {
             serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time, unread: None,
         }).collect();
-    let answer = to_remove(&RunnerKinds::new(), "a", &codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
-        Ok::<_, std::convert::Infallible>(Ok(None))
-    }).unwrap();
+    let answer = to_remove(
+        RemovalJudge { kinds: &RunnerKinds::new(), current: &BTreeMap::new() }, "a", &codes, &results,
+        Standing { held: &BTreeSet::new(), live: &BTreeSet::new(), open: &BTreeSet::new() },
+        |_| Ok::<_, std::convert::Infallible>(Ok(None)),
+    ).unwrap();
     assert_eq!(answer, (BTreeSet::from([1]), BTreeSet::from(["a".into()]), BTreeSet::from([2])));
 }
 
@@ -265,8 +276,10 @@ fn skip_retention_keeps_two_results_and_discards_the_oldest_skip() {
     ].into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key, outcome), time))| StoredResult {
         serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time, unread: None,
     }).collect();
-    let answer = to_remove(&RunnerKinds::new(), "a", &codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
-        Ok::<_, std::convert::Infallible>(Ok(None))
-    }).unwrap();
+    let answer = to_remove(
+        RemovalJudge { kinds: &RunnerKinds::new(), current: &BTreeMap::new() }, "a", &codes, &results,
+        Standing { held: &BTreeSet::new(), live: &BTreeSet::new(), open: &BTreeSet::new() },
+        |_| Ok::<_, std::convert::Infallible>(Ok(None)),
+    ).unwrap();
     assert_eq!(answer, (BTreeSet::from([1, 2]), BTreeSet::from(["a".into(), "b".into()]), BTreeSet::from([3])));
 }

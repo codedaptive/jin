@@ -1,6 +1,6 @@
 use super::{group_keys::group_keys, selected, sweep, sweep_history::sweep_history, Key, State};
 use super::sweep_builds::sweep_builds;
-use cjin_store::{build_times, RecordTime, RunnerKinds, StoredResult, to_remove};
+use cjin_store::{build_times, RecordTime, RemovalJudge, RunnerKinds, Standing, StoredResult, to_remove};
 use std::time::SystemTime;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -14,8 +14,10 @@ pub(super) fn prune(
     let mut groups = Vec::new();
     let mut results = 0;
     let mut outputs = 0;
+    let judge = RemovalJudge { kinds, current };
+    let standing = Standing { held: &held, live, open };
     for test in tests {
-        let (removed, emptied) = prune_test(state, &test, current, &held, live, open, &mut groups, kinds);
+        let (removed, emptied) = prune_test(state, &test, judge, standing, &mut groups);
         results += removed;
         outputs += removed + emptied;
     }
@@ -33,8 +35,7 @@ pub(super) fn prune(
 }
 
 fn prune_test(
-    state: &mut State, test: &String, current: &BTreeMap<(String, String), i64>,
-    held: &BTreeSet<String>, live: &BTreeSet<String>, open: &BTreeSet<String>, groups: &mut Vec<Key>, kinds: &RunnerKinds,
+    state: &mut State, test: &String, judge: RemovalJudge<'_>, standing: Standing<'_>, groups: &mut Vec<Key>,
 ) -> (u64, u64) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
@@ -52,7 +53,7 @@ fn prune_test(
     for run in selected(&state.runs, target).flat_map(|(_, runs)| runs) {
         outputs.entry(run.4).or_insert(&run.2);
     }
-    let Ok((removed, unused, emptied)) = to_remove(kinds, test, &codes, &results, current, held, live, open, |serial| {
+    let Ok((removed, unused, emptied)) = to_remove(judge, test, &codes, &results, standing, |serial| {
         Ok::<_, std::convert::Infallible>(Ok(outputs.get(&serial).map(|output| (*output).clone())))
     });
     let mut discarded = 0;

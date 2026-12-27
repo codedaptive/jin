@@ -17,7 +17,8 @@ impl Walk {
         let Some(row) = rows.first() else { return self.advance_listing(store, None) };
         let name = text_of(row, "test");
         let deferred = prune(
-            store, &name, &self.current, &self.holders, CODES_PER_STEP, &mut self.tally, &mut self.unread, &self.kinds,
+            store, &name, cjin_store::RemovalJudge { kinds: &self.kinds, current: &self.current },
+            &self.holders, CODES_PER_STEP, &mut self.tally, &mut self.unread,
         )?;
         let phase = if deferred { "tests-again" } else { "tests" };
         Ok(Some(vec![phase.into(), name]))
