@@ -116,6 +116,15 @@ mod is_told_line;
 #[cfg(test)]
 mod is_told_line_tests;
 pub use is_told_line::is_told_line;
+mod dependents_ending;
+#[cfg(test)]
+mod dependents_ending_tests;
+mod unreadable_kind;
+pub use unreadable_kind::UnreadableKind;
+mod unreadable_line;
+#[cfg(test)]
+mod unreadable_line_tests;
+pub use unreadable_line::unreadable_line;
 pub use ending_starts::ENDING_STARTS;
 pub use kept_clause::kept_clause;
 pub use kept_line::kept_line;

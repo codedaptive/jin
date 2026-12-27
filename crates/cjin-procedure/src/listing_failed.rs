@@ -18,7 +18,7 @@ pub(crate) fn listing_failed(
     let notes: Vec<(&str, &str, &str)> = rows.iter().filter(|(kind, _)| kind == LISTING).filter_map(|(_, m)| {
         let mut parts = m.splitn(3, '\t');
         Some((parts.next()?, parts.next()?, parts.next()?))
-    }).filter(|(at, _, _)| at.split_once(':').is_some_and(|(r, p)| {
+    }).filter(|(at, code, _)| !cjin_rows::never_equal(code) && at.split_once(':').is_some_and(|(r, p)| {
         r == runner && (path_within(p, path) || (path_within(path, p) && !left_out_root(p, left_out, folders)))
     })).collect();
     let mut last: BTreeMap<&str, usize> = BTreeMap::new();
@@ -27,7 +27,8 @@ pub(crate) fn listing_failed(
     }
     for (at, n) in last {
         let (_, code, why) = notes[n];
-        if skipped.contains(at) || why.is_empty() || code != states.code_hash(&[path_of(at).to_string()]) {
+        let now = states.code_hash(&[path_of(at).to_string()]);
+        if skipped.contains(at) || why.is_empty() || cjin_rows::never_equal(&now) || code != now {
             continue;
         }
         let cleared = notes[n + 1..].iter().any(|(other, _, why)| why.is_empty() && path_within(path_of(other), path_of(at)));

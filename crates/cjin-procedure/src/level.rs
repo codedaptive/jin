@@ -101,6 +101,9 @@ impl Run<'_> {
         if let Some(reason) = self.missing.unusable_reason() {
             return Ok(not_kept(level, id, &reason));
         }
+        if let Some(step) = self.unreadable_hold(id, level, report) {
+            return Ok(step);
+        }
         let mut dropped = stored.dropped;
         let skipped = results.iter().filter(|t| t.outcome == "skipped").count();
         dropped.extend(results.iter().filter(|t| t.outcome == "skipped").map(|t| t.test.clone()));

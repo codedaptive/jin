@@ -32,9 +32,12 @@ pub(crate) fn attempt(
         named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(), blocked_nodes: BTreeMap::new(), holds_reported: false,
         no_receipt: BTreeSet::new(),
         spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(), listing_cut: Default::default(), wait_cut: None,
-        told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(),
+        told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(), unreadable_named: BTreeSet::new(),
+        unreadable_holders: Vec::new(),
     };
-    let walked = run.walk(report).and(run.report_holds(report, false));
+    let walked = run.walk(report);
+    run.name_unsaid(report);
+    let walked = walked.and(run.report_holds(report, false));
     *state.proved = std::mem::take(&mut run.proved);
     state.proved.listings_saved = crate::root_listings_saved::root_listings_saved(world.config, &missing.saved_listings());
     state.listed.extend(run.listed.keys().cloned());

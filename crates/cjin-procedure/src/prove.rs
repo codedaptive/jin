@@ -52,6 +52,8 @@ pub(crate) struct Run<'a> {
     pub told: Option<(StopKind, String)>,
     pub placement_causes: Vec<String>,
     pub refused_roots: BTreeSet<String>,
+    pub unreadable_named: BTreeSet<String>,
+    pub unreadable_holders: Vec<(String, String)>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {

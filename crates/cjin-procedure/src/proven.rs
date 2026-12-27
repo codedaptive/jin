@@ -80,7 +80,9 @@ fn check_receipts(
         for word in asked.iter() {
             if cjin_runner::stop_requested() { break 'walk; }
             bounded.at(id, word);
-            let receipt = world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?;
+            let receipt = if cjin_rows::never_equal(&code) { None } else {
+                world.store.receipt_for(id, word, &code).map_err(|e| format!("4:{e}"))?
+            };
             let (why, unread) = match check_one(world, &scope, id, word, receipt.as_ref(), &now, &unsettled) {
                 Ok(checked) => checked,
                 Err(RunFault::Stopped(RunStop::Ended | RunStop::Refused, _)) => {

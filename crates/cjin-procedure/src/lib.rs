@@ -266,6 +266,7 @@ mod name_told;
 #[cfg(test)]
 mod name_told_tests;
 mod name_unread;
+mod name_unsaid;
 mod name_wait_line;
 #[cfg(test)]
 mod name_wait_line_tests;
@@ -434,6 +435,10 @@ mod unplaced_left_out;
 mod unplaced_left_out_tests;
 mod unread_lines;
 mod unread_records;
+mod unreadable_hold;
+mod unreadable_lines;
+#[cfg(test)]
+mod unreadable_lines_tests;
 mod unrun_ignored;
 mod unsettled_among;
 mod unzoned_level;
@@ -455,7 +460,7 @@ pub use answer_of::answer_of;
 pub use ask::Ask;
 pub use default_base::DefaultBase;
 pub use bounded_rows::{BoundedRows, CHECK_BUDGET};
-pub use claimed::{claimed_now, file_now, recorded, row_now};
+pub use claimed::{file_now, recorded, row_now};
 pub use declaration::{comment_marker, declaration_line, PLACE};
 pub use declared::Declared;
 pub use declared_level::declared_level;

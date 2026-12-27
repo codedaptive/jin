@@ -6,6 +6,9 @@ pub const LISTING: &str = "listing";
 
 pub fn remember_listing(store: &(dyn Store + Sync), states: &FileStates, source: &str, why: Option<&str>) -> Result<(), String> {
     let code = states.code_hash(&[path_of(source).to_string()]);
+    if cjin_rows::never_equal(&code) {
+        return Ok(());
+    }
     let message = format!("{source}\t{code}\t{}", why.unwrap_or_default().replace(['\t', '\n'], " "));
     let missing = cjin_discovery::MissingStore::new(store);
     missing.save_feedback(LISTING, &[source.to_string()], &message)?;
