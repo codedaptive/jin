@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{MetFault, RunError, TestRun};
+use crate::{Ending, MetFault, RunError, TestRun};
 
 #[test]
 fn unfinished_keeps_results_without_copying_the_fault() {
@@ -13,9 +13,8 @@ fn unfinished_keeps_results_without_copying_the_fault() {
         (vec![Some(run.clone()), None, Some(run.clone())], vec![Some(TestRun { fault: None, ..run.clone() }), None, Some(TestRun { fault: None, ..run.clone() })]),
         (vec![None], vec![None]),
     ] {
-        assert_eq!(RunError::unfinished(fault.clone(), input), RunError::Unfinished {
+        assert_eq!(RunError::unfinished(fault.clone(), input), RunError::from(Ending::Unfinished {
             message: "cargo: cargo test: wait failed: no result; the next call runs it".into(),
-            kept: expected, fault: Some(fault.clone()),
-        });
+        }).with_kept(expected).with_fault(Some(fault.clone())));
     }
 }

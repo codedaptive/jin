@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{BoundFaults, ListingError, MetFault, RunError, StopKind::{Bound, Ended}};
+use crate::{BoundFaults, Ending, ListingError, MetFault, RunError, StopKind::{Bound, Ended}};
 use std::time::{Duration, Instant};
 
 const BOUND: &str = "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.";
@@ -107,8 +107,9 @@ fn attach_listing_adds_the_keys_fault_to_a_bound_cut_without_one() {
 #[test]
 fn attach_run_adds_the_keys_fault_to_a_bound_cut_without_one() {
     let met = Instant::now();
-    let bounded = |stop, fault| RunError::Bounded { message: BOUND.into(), stop, kept: vec![None], fault };
-    let never = |stop, fault| RunError::NeverStarted { message: BOUND.into(), stop, fault };
+    let bounded = |stop, fault| RunError::from(Ending::Bounded { message: BOUND.into(), stop })
+        .with_kept(vec![None]).with_fault(fault);
+    let never = |stop, fault| RunError::from(Ending::NeverStarted { message: BOUND.into(), stop }).with_fault(fault);
     let recorded = Some(fault("recorded", met));
     let own = Some(fault("own", met));
     for (name, key, error, expected, left) in [
@@ -118,7 +119,8 @@ fn attach_run_adds_the_keys_fault_to_a_bound_cut_without_one() {
         ("at the bound with its own fault", "a", bounded(Bound, own.clone()), bounded(Bound, own), recorded.clone()),
         ("at the bound under another key", "b", bounded(Bound, None), bounded(Bound, None), recorded.clone()),
         ("told to stop", "a", bounded(Ended, None), bounded(Ended, None), recorded.clone()),
-        ("fatal", "a", RunError::Fatal(BOUND.into()), RunError::Fatal(BOUND.into()), recorded.clone()),
+        ("fatal", "a", RunError::from(Ending::Fatal(BOUND.into())),
+            RunError::from(Ending::Fatal(BOUND.into())), recorded.clone()),
     ] {
         let faults = BoundFaults::default();
         faults.record("a", fault("recorded", met));

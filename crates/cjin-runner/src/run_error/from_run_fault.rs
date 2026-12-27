@@ -1,11 +1,10 @@
-use super::RunError;
-use crate::RunFault;
+use crate::{Ending, RunError, RunFault};
 
 impl From<RunFault> for RunError {
     fn from(fault: RunFault) -> Self {
         match fault {
-            RunFault::Stopped(stop, message) => Self::Bounded { message, stop, kept: vec![], fault: None },
-            RunFault::Failed(message) => Self::Fatal(message),
+            RunFault::Stopped(stop, message) => Self::from(Ending::Bounded { message, stop }),
+            RunFault::Failed(message) => Self::from(Ending::Fatal(message)),
         }
     }
 }

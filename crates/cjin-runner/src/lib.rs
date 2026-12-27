@@ -133,6 +133,7 @@ mod protected_untraced;
 #[cfg(test)]
 mod protected_untraced_tests;
 mod test_run;
+mod ending;
 mod run_error;
 mod before_start;
 mod listing_error;
@@ -142,7 +143,7 @@ pub use self::{
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited, Watch}, build_prefix::build_prefix,
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
     clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists, commit_of::commit_of,
-    cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended,
+    cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, ending::Ending,
     evicted::evicted, exit_signal::exit_signal, family::Family, fault_on_first::fault_on_first,
     fault::{passes_through, start_fault, tool_fault, tool_fault_lines}, fed::Fed, fill_marked::fill_marked,
     filling_mark::FILLING, git_call::git_call, git_run::GitRun, held_lock::HeldLock, held_open_by::held_open_by,

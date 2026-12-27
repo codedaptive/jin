@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::RunError;
+use crate::{Ending, RunError};
 
 #[test]
 fn strings_are_always_fatal() {
@@ -13,6 +13,6 @@ fn strings_are_always_fatal() {
         "1:x was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
     ] {
         let error = RunError::from(text.to_owned());
-        assert_eq!(error, RunError::Fatal(text.into()));
+        assert_eq!(error, RunError::from(Ending::Fatal(text.into())));
     }
 }

@@ -1,15 +1,15 @@
-use crate::{MetFault, RunError, TestRun};
+use crate::{Ending, MetFault, RunError, TestRun};
 
 impl RunError {
     pub fn unfinished(fault: MetFault, mut kept: Vec<Option<TestRun>>) -> Self {
         for run in kept.iter_mut().flatten() {
             run.fault = None;
         }
-        Self::Unfinished {
+        Self::from(Ending::Unfinished {
             message: format!("{}: no result; the next call runs it", fault.cause),
-            kept,
-            fault: Some(fault),
-        }
+        })
+        .with_kept(kept)
+        .with_fault(Some(fault))
     }
 }
 
