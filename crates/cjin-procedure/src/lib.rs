@@ -517,6 +517,7 @@ pub use prune_context::PruneContext;
 pub use prune_cut::PruneCut;
 pub use prune_request::prune_request;
 pub use prune_stop::PruneStop;
+pub use result_stop::result_stop;
 pub use saving_prune::saving_prune;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};

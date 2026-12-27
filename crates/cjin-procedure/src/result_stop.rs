@@ -1,7 +1,7 @@
 use crate::listing_stop::listing_stop;
 use cjin_report::Report;
 
-pub(crate) fn result_stop(report: &mut Report, text: &str) {
+pub fn result_stop(report: &mut Report, text: &str) {
     let mut lines: Vec<&str> = text.lines().collect();
     let Some(stop) = lines.pop() else { return };
     for line in lines {
