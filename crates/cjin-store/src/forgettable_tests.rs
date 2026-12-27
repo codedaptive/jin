@@ -4,6 +4,20 @@ use crate::{Observation, RecordTime};
 use std::convert::Infallible;
 
 #[test]
+fn ignored_output_is_forgotten_only_for_the_matching_test() {
+    let record = Observation {
+        time: RecordTime::At(1), id: "o".into(), outcome: "error".into(), cjin: None, reason: None,
+    };
+    for (name, expected) in [
+        ("rs:pkg/test/target::other", vec![]),
+        ("rs:pkg/test/target::m::t", vec!["o"]),
+    ] {
+        let actual = forgettable(name, &[&record], |_| Ok::<_, Infallible>(Some("test other ... ignored".into()))).unwrap();
+        assert_eq!(actual.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), expected, "{name}");
+    }
+}
+
+#[test]
 fn selects_errors_and_disputes() {
     for (case, outcomes, expected) in [
         ("error", vec!["error"], vec!["error"]),

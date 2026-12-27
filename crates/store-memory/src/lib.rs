@@ -31,6 +31,7 @@ use key_time::key_time;
 mod newest;
 mod newest_receipt;
 mod observations;
+#[cfg(test)] mod observations_tests;
 mod observations_where;
 mod open_as;
 mod prune;

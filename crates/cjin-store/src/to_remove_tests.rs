@@ -2,6 +2,28 @@
 use super::*;
 
 #[test]
+fn removal_distinguishes_the_ignored_test_name() {
+    let codes: Vec<_> = ["a", "b", "c", "d", "e", "f"].into_iter().zip(1..=6)
+        .map(|(key, time)| (key.into(), RecordTime::At(time))).collect();
+    let results: Vec<_> = [("p", "pass"), ("s", "error")].into_iter().zip(1..=2)
+        .map(|((id, outcome), serial)| StoredResult {
+            serial, id: id.into(), key: "a".into(), outcome: outcome.into(), forgotten: false,
+            made: None, time: RecordTime::At(serial), unread: None,
+        }).collect();
+    let current = BTreeMap::from([(("cargo".into(), "b".into()), 2)]);
+    for (name, removed) in [
+        ("rs:pkg/test/target::other", BTreeSet::from([2])),
+        ("rs:pkg/test/target::m::t", BTreeSet::new()),
+    ] {
+        let actual = to_remove(name, &codes, &results, &current, &BTreeSet::from(["p".into()]),
+            &BTreeSet::new(), &BTreeSet::new(), |serial| {
+                Ok::<_, std::convert::Infallible>(Ok((serial == 2).then(|| "test other ... ignored".into())))
+            }).unwrap();
+        assert_eq!(actual, (removed, BTreeSet::from(["b".into(), "c".into(), "d".into()]), BTreeSet::new()), "{name}");
+    }
+}
+
+#[test]
 fn removes_only_expired_results_and_unused_codes() {
     let normal = [1, 2, 3, 4, 5, 6];
     let tied = [1, 6, 3, 4, 5, 6];
