@@ -1,9 +1,9 @@
-use crate::{NotReady, TingError};
+use crate::{NotReady, StopKind, TingError};
 
 impl From<NotReady> for TingError {
     fn from(reason: NotReady) -> Self {
         match reason {
-            NotReady::Stopped(kind, text) => TingError::Stopped(kind, text),
+            NotReady::Stopped(StopKind::Told, text) => TingError::Stopped(StopKind::Told, text),
             reason => TingError::NotReady(reason),
         }
     }

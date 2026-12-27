@@ -4,7 +4,7 @@
 
 use crate::common;
 
-use cjin_ting::{StopKind, Ting, TingError};
+use cjin_ting::{NotReady, StopKind, Ting, TingError};
 use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
@@ -30,7 +30,7 @@ fn a_listing_stops_at_within() {
     let holders: Vec<_> = pids.lines().filter(|pid| common::alive(pid)).map(|pid| common::Holder(pid.to_owned())).collect();
     assert!(std::fs::read_to_string(dir.path().join("asked")).unwrap().lines().count() >= 1);
     assert!(std::fs::read_to_string(dir.path().join("status-asked")).unwrap().lines().count() >= 1);
-    assert_eq!(answer, Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())));
+    assert_eq!(answer, Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))));
     assert!(holders.is_empty(), "a stand-in process is still running");
 }
 

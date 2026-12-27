@@ -23,7 +23,7 @@ fn check_fresh_after_a_sync_reads_the_reindex_part() {
         ("queued", queued.as_str(), Ok(()), 3, 3, None),
         ("left_out", pending.as_str(), Ok(()), 2, 3, None),
         ("cut_until", "", Err(TingError::NotReady(NotReady::Silent(1))), 2, 1, None),
-        ("cut_within", "", Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())), 2, 300, Some(1)),
+        ("cut_within", "", Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))), 2, 300, Some(1)),
     ];
     let mut failures = Vec::new();
     for (name, first_status, expected, calls, until_secs, within_secs) in rows {

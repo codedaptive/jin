@@ -70,7 +70,7 @@ esac
             let start = Instant::now();
             let deadline = if row == "past" { start - Duration::from_secs(1) } else { start + Duration::from_secs(2) };
             let answer = ting.with_deadline(Some(deadline)).check_fresh(start + Duration::from_secs(10), &BTreeSet::new());
-            assert_eq!(answer, Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())), "{row}");
+            assert_eq!(answer, Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))), "{row}");
             if row == "past" { assert_eq!(count(top, "checkpoint-calls"), 0, "{row}"); }
             else { assert!(count(top, "checkpoint-calls") >= 1, "{row}"); }
             assert_eq!(count(top, "other-calls"), 0, "{row}");
@@ -92,7 +92,7 @@ esac
 "#).with_deadline(Some(Instant::now() + Duration::from_secs(2)));
     let answer = ting.test_files(&BTreeSet::new());
     common::settled(top);
-    assert_eq!(answer, Err(TingError::Stopped(StopKind::Bound, common::BOUND.into())));
+    assert_eq!(answer, Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into()))));
     assert_eq!(count(top, "question-calls"), 1);
     assert_eq!(count(top, "version-calls"), 1);
     assert_eq!(count(top, "other-calls"), 0);
