@@ -7,7 +7,8 @@ use cjin_report::{Report, SlowerPath, SlowerReason};
 use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, Runner, TestRun};
 use stand_ins::{id, Repo};
 use std::sync::atomic::AtomicU64;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 fn slower_path_run_case(files: &[&str], tracer_fault: bool) {
     let mut repo = Repo::new();
@@ -39,6 +40,67 @@ slower_path_run_rows! {
     slower_path_untraced_one_run: (&["a/test_one.py"], true),
     slower_path_untraced_two_runs: (&["a/test_one.py", "a/test_three.py"], true),
     slower_path_untraced_false: (&["a/test_one.py"], false),
+}
+
+struct Faulting<'a> {
+    inner: &'a dyn Runners,
+    fault: Mutex<Option<cjin_runner::MetFault>>,
+}
+
+impl Runners for Faulting<'_> {
+    fn runner(&self, kind: &str) -> &dyn Runner {
+        if kind == "pytest" { self } else { self.inner.runner(kind) }
+    }
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<std::collections::BTreeSet<String>, RunError> {
+        self.inner.prepare(cases, jobs)
+    }
+}
+
+impl Runner for Faulting<'_> {
+    fn tool_versions(&self, config: &RunnerConfig, root: &std::path::Path) -> Option<Vec<(String, String)>> {
+        self.inner.runner("pytest").tool_versions(config, root)
+    }
+    fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        self.inner.runner("pytest").list(config, root)
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.inner.runner("pytest").run_file(cases)
+    }
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.inner.runner("pytest").stored_file_of(case)
+    }
+    fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+    fn faults_left(&self) -> Vec<cjin_runner::MetFault> {
+        self.fault.lock().unwrap().take().into_iter().collect()
+    }
+}
+
+#[test]
+fn no_temp_folder_outranks_untraced_run() {
+    let mut repo = Repo::new();
+    repo.errors.insert(id("a/test_one.py"), RunError::from(Ending::Pending {
+        message: "run pending".into(), fault: None, tracer_fault: true, changed: None,
+        retry_on_change: None, reads: vec![],
+    }));
+    let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
+        std::path::Path::new("/tmp/x"), &std::io::Error::other("Not a directory"));
+    let fault = cjin_runner::MetFault { fault, cause, met: Instant::now() };
+    repo.with_world(|world| {
+        let runners = Faulting { inner: world.runners, fault: Mutex::new(Some(fault)) };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
+        result.unwrap();
+        assert!(report.pending.iter().any(|(case, _)| case.id == id("a/test_one.py")));
+        assert_eq!(report.exit, 4);
+        assert_eq!(report.faults, vec![cjin_cases::ToolFault::new(
+            "no-temp-folder", "The same command once the temporary folder is one Jin can write")]);
+        assert!(report.late_faults.is_empty());
+        assert_eq!(report.slower_paths, vec![SlowerPath {
+            reason: SlowerReason::Untraced, met: Duration::from_secs(23),
+        }]);
+    });
 }
 
 struct ListingPending;
