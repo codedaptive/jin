@@ -98,8 +98,8 @@ impl cjin_tracer::Tracer for Builds<'_> {
 }
 
 #[test]
-fn a_held_prior_names_its_reader_without_a_rebuild() {
-    if !isolated("cargo::untracked::a_held_prior_names_its_reader_without_a_rebuild") {
+fn an_untracked_lock_file_gone_before_the_call_rebuilds_the_held_build() {
+    if !isolated("cargo::untracked::an_untracked_lock_file_gone_before_the_call_rebuilds_the_held_build") {
         return;
     }
     dependency_workspace(&["sample/dep/build.rs", "sample/other/Cargo.toml", "sample/other/src/lib.rs"], |ctx| {
@@ -149,7 +149,7 @@ fn a_held_prior_names_its_reader_without_a_rebuild() {
         let app = TestCase::parse("r:sample/app/unit/app::t", config).unwrap();
         let run = cargo.run(&app).unwrap();
         assert_passed(&run);
-        assert_eq!(*builds.compiled_dep.lock().unwrap(), [true, false]);
+        assert_eq!(*builds.compiled_dep.lock().unwrap(), [true, true]);
         assert_eq!(run.untracked, ["sample/dep/local"]);
         assert!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/dep/local"), "{:?}", found.rows);
     });
