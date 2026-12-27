@@ -217,6 +217,34 @@ fn broken_traces_keep_the_result_and_name_the_program() {
 }
 
 #[test]
+fn a_tracer_that_cannot_start_runs_untraced_names_the_fault_and_keeps_the_verdict() {
+    for (label, code, output, fault, outcome) in [
+        ("passing", Some(0), "1 passed in 0.01s", None, "pass"),
+        ("failing", Some(1), "1 failed in 0.01s", None, "fail"),
+        ("passing with start fault", Some(0), "1 passed in 0.01s", Some(cjin_tracer::StartFault {
+            reason: "tool-failed".into(),
+            cause: "could not prepare the trace folder".into(),
+            met: std::time::Instant::now(),
+        }), "pass"),
+    ] {
+        let trace = Traced {
+            code,
+            output: output.into(),
+            unseen: vec!["python (TracerCannotStart: could not make the scratch TMPDIR: x)".into()],
+            fault,
+            ..Default::default()
+        };
+        let result = run(Path::new("."), trace, &[], Default::default(), |_, _| {});
+        assert!(result.is_ok(), "{label}: {:?}", result.as_ref().err());
+        let (result, faults) = result.unwrap();
+        assert_eq!(result.outcome, outcome, "{label}");
+        assert_eq!(faults.len(), 1, "{label}: {faults:?}");
+        assert!(faults[0].starts_with("p:test"), "{label}: {:?}", faults[0]);
+        assert_eq!(faults[0].matches("python (TracerCannotStart: could not make the scratch TMPDIR: x)").count(), 1, "{label}: {:?}", faults[0]);
+    }
+}
+
+#[test]
 fn startup_faults_keep_results_and_exclude_system_protection() {
     for (unseen, named) in [("test (TracerCannotStart)", true), ("echo (TraceForbidden)", false)] {
         let mut trace = report();
