@@ -60,7 +60,7 @@ fn refused_outcome_judges_each_listing() {
                 "discovery" => { assert_eq!(message, "read-only store"); assert_eq!(changed, None); }
                 "changed" => {
                     assert_eq!(changed.as_deref(), Some("sample/src/lib.rs"));
-                    assert!(message.starts_with("sample/src/lib.rs changed while Listing sample ran. Prove again when nothing is editing the tree.\n"), "{message}");
+                    assert!(message.starts_with("sample/src/lib.rs changed while Listing sample ran; tests left: r:sample::test (1).\n"), "{message}");
                     assert!(message.contains("read-only store"), "{message}");
                 }
                 "numeric" => {

@@ -23,7 +23,7 @@ fn a_prebuild_belongs_to_its_listing_but_an_earlier_fault_is_carried() {
             let ListingError::Pending { changed, message, fault, stop: None, tracer_fault: false, .. } = error
                 else { panic!("{error:?}") };
             assert_eq!(changed.as_deref(), Some("src/lib.rs"));
-            assert!(message.starts_with("src/lib.rs changed while Listing r ran."));
+            assert!(message.starts_with("src/lib.rs changed while r's listing was built; r is not listed, and how many tests are left is not yet known."));
             assert_eq!(message.ends_with("\ncargo: cargo build: failed"), carried);
             assert_eq!(fault, carried.then_some(met));
         });

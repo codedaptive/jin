@@ -8,7 +8,7 @@ pub(super) fn refused_outcome(
         Ok(discovery) => (met.cause.clone(), discovery.tests, None),
         Err(ListingError::Pending { message, tests, changed, stop: None, fault: None, tracer_fault: false }) => {
                 let first = changed.as_ref().map_or(message, |file| {
-                    cjin_rows::changed_while(file, &format!("Listing {root}"))
+                    cjin_rows::changed_while(file, cjin_rows::Ran::Listing { root, tests_left: &tests })
                 });
                 (format!("{first}\n{}", met.cause), tests, changed)
             }

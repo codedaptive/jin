@@ -12,7 +12,7 @@ impl Cargo<'_> {
         };
         if let Some((_, file)) = changed {
             let unkept = ListingError::Pending {
-                message: cjin_rows::changed_while(&file, &format!("Listing {root}")),
+                message: cjin_rows::changed_while(&file, cjin_rows::Ran::Listing { root, tests_left: &[] }),
                 changed: Some(file), stop: None, fault: None, tracer_fault: false, tests: Vec::new(),
             };
             return cjin_execution::rank_change(since, error, unkept);
@@ -20,3 +20,7 @@ impl Cargo<'_> {
         self.ctx.changed_first(started, since, root, &[], &[], error)
     }
 }
+
+#[cfg(test)]
+#[path = "failed_listing_build_tests.rs"]
+mod tests;
