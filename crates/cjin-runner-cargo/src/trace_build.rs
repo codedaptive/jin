@@ -33,10 +33,19 @@ impl Cargo<'_> {
             ));
         }
         let seen = trace.seen.unwrap_or_else(std::time::Instant::now);
+        self.check_build_stop(&trace, workspace, limit, bounded, reason, seen)?;
+        if trace.code != Some(0) {
+            return Err(failed_build(trace, seen, classify));
+        }
+        Ok((trace, unseen))
+    }
+
+    fn check_build_stop(&self, trace: &Traced, workspace: &Path, limit: std::time::Duration,
+        bounded: bool, reason: &str, seen: std::time::Instant) -> Result<(), StepFault> {
         if trace.refused {
             return Err(stopped_fault(cjin_runner::launch_refused().unwrap_or(StopKind::Refused), "the Cargo build").into());
         }
-        if reached_build_limit(&trace, limit) {
+        if reached_build_limit(trace, limit) {
             if bounded {
                 let message = cjin_runner::stopped_text("the Cargo build", limit, true, reason);
                 return Err(RunFault::Stopped(StopKind::Bound, message).into());
@@ -57,22 +66,24 @@ impl Cargo<'_> {
         if trace.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text("the Cargo build")).into());
         }
-        if trace.code != Some(0) {
-            if let Some(fault) = classify(&format!("{}\n{}", trace.why, trace.output), seen) {
-                return Err(fault);
-            }
-            if trace.code.is_none() && trace.signal.is_none() {
-                return Err(cjin_runner::MetFault {
-                    met: seen, fault: cjin_cases::ToolFault::internal(), cause: format!("cargo: cargo build: {}", trace.why),
-                }.into());
-            }
-            let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
-            let prefix = cjin_runner::build_prefix(trace.code, trace.signal);
-            let cause = trace.signal.map_or(trace.why, |n| format!("signal {}", cjin_runner::signal_name(n)));
-            return Err(format!("{prefix}Cargo build failed {cause}: {}", tail.join("\n")).into());
-        }
-        Ok((trace, unseen))
+        Ok(())
     }
+}
+
+fn failed_build(trace: Traced, seen: std::time::Instant,
+    classify: impl FnOnce(&str, std::time::Instant) -> Option<StepFault>) -> StepFault {
+    if let Some(fault) = classify(&format!("{}\n{}", trace.why, trace.output), seen) {
+        return fault;
+    }
+    if trace.code.is_none() && trace.signal.is_none() {
+        return cjin_runner::MetFault {
+            met: seen, fault: cjin_cases::ToolFault::internal(), cause: format!("cargo: cargo build: {}", trace.why),
+        }.into();
+    }
+    let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
+    let prefix = cjin_runner::build_prefix(trace.code, trace.signal);
+    let cause = trace.signal.map_or(trace.why, |n| format!("signal {}", cjin_runner::signal_name(n)));
+    format!("{prefix}Cargo build failed {cause}: {}", tail.join("\n")).into()
 }
 
 #[cfg(test)]
