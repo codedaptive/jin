@@ -50,7 +50,8 @@ fn tests_for_asks_ting_nothing() {
 #[test]
 fn tests_for_names_unreadable_test_file_and_its_stored_test_once() {
     use crate::interpreter;
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::FileTypeExt;
 
     let repo = tempfile::tempdir().unwrap();
     assert!(Command::new("git").current_dir(repo.path()).args(["init", "-q"]).status().unwrap().success());
@@ -78,15 +79,16 @@ fn tests_for_names_unreadable_test_file_and_its_stored_test_once() {
         assert!(String::from_utf8_lossy(&proof.stdout).contains(id), "{proof:?}");
     }
 
-    fs::set_permissions(&test_file, fs::Permissions::from_mode(0o000)).unwrap();
-    if fs::File::open(&test_file).is_ok() {
-        fs::set_permissions(&test_file, fs::Permissions::from_mode(0o600)).unwrap();
-        eprintln!("skipped: mode 000 does not stop this process reading (root)");
-        return;
-    }
+    let held = tempfile::tempdir().unwrap();
+    let aside = held.path().join("test_a.py");
+    fs::rename(&test_file, &aside).unwrap();
+    let fifo = std::ffi::CString::new(test_file.as_os_str().as_bytes()).unwrap();
+    // SAFETY: fifo is a valid NUL-terminated pathname and the mode is valid.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    assert!(fs::symlink_metadata(&test_file).unwrap().file_type().is_fifo());
     let out = cjin_under_test(&ting.cjin()).current_dir(repo.path())
         .env("CCTING_STATE_DIR", ting.ting_state()).args(["tests-for", "sample/lib.py"]).output();
-    fs::set_permissions(&test_file, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::rename(&aside, &test_file).unwrap();
     let out = out.unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);

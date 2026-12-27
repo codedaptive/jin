@@ -16,21 +16,20 @@ use std::{sync::atomic::Ordering, time::Instant};
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
     let started = *crate::STARTED.get_or_init(Instant::now);
-    if let Some(within) = args.within {
-        cjin_runner::bound_invocation(started + within);
-    }
+    if let Some(within) = args.within { cjin_runner::bound_invocation(started + within); }
     let bound = Bound::new(args.within, started);
     let mut proved = Proved::default();
     let ended = prove_inner(args, &bound, &mut report, &mut proved).or_else(|fault| {
         let cut = super::bound_cut::bound_cut(fault, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0)
-            .map(|cause| super::work_left::work_left(&mut report, cause, args, &bound, proved.stopped));
+            .map(|cause| super::work_left::work_left(&mut report, cause, &bound, proved.stopped));
         report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
         cut
     });
-    crate::told_repeat::told_repeat(&mut report);
     if let Err(fault) = ended {
-        return crate::verbs::problem(report, &fault, args.json, true);
+        return crate::verbs::problem(report, &fault, args.json, true, &|report| super::count_line::count_line(args, report));
     }
+    super::count_line::count_line(args, &mut report);
+    crate::told_repeat::told_repeat(&mut report);
     crate::named_fault::named_fault(&mut report);
     crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
@@ -126,17 +125,17 @@ fn prove_with(
                 let Proved { launched, stopped, listings_saved, ref faults } = *proved;
                 let copy = Proved { launched, stopped, listings_saved, faults: faults.clone() };
                 if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, (copy, None, None, true)) {
-                    prune_bound(prune(report), report, args, bound, proved, true).ok();
+                    prune_bound(prune(report), report, bound, proved, true).ok();
                 }
                 return Err(error);
             }
             (Err(error), None) => {
-                if !args.plan && !report.ran.is_empty() { prune_bound(prune(report), report, args, bound, proved, true).ok(); }
+                if !args.plan && !report.ran.is_empty() { prune_bound(prune(report), report, bound, proved, true).ok(); }
                 return Err(error);
             }
         };
         if !super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) { return Ok(()); }
-        prune_bound(prune(report), report, args, bound, proved, false)
+        prune_bound(prune(report), report, bound, proved, false)
     })
 }
 

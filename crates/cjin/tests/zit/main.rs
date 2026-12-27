@@ -57,6 +57,7 @@ mod metadata_stop;
 mod prove_left_out_root;
 mod prove_prunes;
 mod prune;
+mod pytest_interpreter_note;
 mod read_only_calls;
 mod read_regular_fifo;
 mod rustc_route;

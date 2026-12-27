@@ -30,7 +30,7 @@ fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
     assert!(!bound.ready(need));
 
     let mut report = Report { exit: 5, remaining: 1, ..Report::default() };
-    bound.close(&args, 1, 1, 0, &mut report);
+    bound.close(1, 1, 0, &mut report);
     assert_eq!(report.exit, 4);
     let refusal = report.refusal.unwrap();
     assert!(refusal.contains("1 test runs were started, but the bound stopped 1 tests"), "{refusal}");
@@ -40,7 +40,6 @@ fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
 
 #[test]
 fn the_first_launch_leaves_the_count_to_a_no_progress_fault() {
-    let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
     let counted = "the first test was launched 1.5 s after the start; 2 test runs started in this invocation.";
     for (faults, expected) in [
         (vec![ToolFault::new(NO_PROGRESS, "a longer --within, or none")], "the first test was launched 1.5 s after the start."),
@@ -52,7 +51,7 @@ fn the_first_launch_leaves_the_count_to_a_no_progress_fault() {
         bound.first.set(Duration::from_millis(1500)).unwrap();
         let row = format!("{faults:?}");
         let mut report = Report { exit: 4, faults, ..Report::default() };
-        bound.close(&args, 2, 0, 0, &mut report);
+        bound.close(2, 0, 0, &mut report);
         assert_eq!(report.findings, [expected], "{row}");
     }
 }
@@ -90,7 +89,7 @@ fn close() {
         if stop_text {
             report.findings.push(git_stop.to_owned());
         }
-        bound.with_stop(signal).close(&args, launched, ended, listings, &mut report);
+        bound.with_stop(signal).close(launched, ended, listings, &mut report);
         assert_eq!(report.exit, expected, "{stop_token:?}");
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();
@@ -110,20 +109,15 @@ fn close() {
             let told = report.stop_line.as_deref().unwrap_or_default();
             assert!(told.starts_with("Jin was told to stop; it ended ") && told.contains(token), "{told}");
         }
-        if total_unknown {
-            assert!(lines.contains("how many tests are left to run is not yet known; repeat: cjin prove --level zut --within 1s"), "{lines}");
-            assert!(!lines.contains("0 tests"), "{lines}");
-        }
-        assert_eq!(lines.contains("repeat: cjin prove --level zut --within 1s"), expected == 5, "{lines}");
+        assert!(!lines.contains("repeat: cjin prove --level zut --within 1s"), "{lines}");
     }
     let core = "Jin was told to stop; 1 run ended. Run the same command again to do the work. ccting status was told to stop";
-    let repeat = "how many tests are left to run is not yet known; repeat: cjin prove --level zut --within 1s";
     let told = "Jin was told to stop; it ended 1 run and launched nothing more.";
     for (stop_line, line_after, total_unknown, bound_left, expected) in [
-        (None, told, true, BoundLeft::default(), vec![repeat]),
-        (Some(core), core, true, BoundLeft::default(), vec![repeat]),
-        (None, told, false, BoundLeft { roots: vec!["py:b".into()], tests: vec![] }, vec![repeat]),
-        (Some(core), core, false, BoundLeft { roots: vec!["py:b".into()], tests: vec![] }, vec![repeat]),
+        (None, told, true, BoundLeft::default(), Vec::<&str>::new()),
+        (Some(core), core, true, BoundLeft::default(), vec![]),
+        (None, told, false, BoundLeft { roots: vec!["py:b".into()], tests: vec![] }, vec![]),
+        (Some(core), core, false, BoundLeft { roots: vec!["py:b".into()], tests: vec![] }, vec![]),
     ] {
         let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
         let mut report = Report {
@@ -131,7 +125,7 @@ fn close() {
             stop_kind: stop_line.into_iter().map(|_| StopKind::Told).collect(),
             ..Report::default()
         };
-        bound.close(&args, 1, 1, 0, &mut report);
+        bound.close(1, 1, 0, &mut report);
         let row = format!("{stop_line:?} total_unknown={total_unknown}");
         if report.findings != expected {
             failures.push(format!("{row}: expected {expected:?}, got {:?}", report.findings));
@@ -162,7 +156,7 @@ fn close() {
             exit: initial, faults, stop_line: stop_line.map(str::to_owned),
             stop_kind: stop_line.into_iter().map(|_| StopKind::Told).collect(), ..Report::default()
         };
-        Bound::new(None, Instant::now()).with_stop(STOPPED).close(&args, 1, 1, 0, &mut report);
+        Bound::new(None, Instant::now()).with_stop(STOPPED).close(1, 1, 0, &mut report);
         assert_eq!(report.exit, expected, "{text:?}");
         assert_eq!(report.text().lines().collect::<Vec<_>>(), text);
     }
@@ -177,14 +171,14 @@ fn close() {
             faults: vec![ToolFault::new(STORE_NOT_READY, "The same command once the store is ready; if it stays slow, cjin prune first")],
             ..Report::default()
         };
-        Bound::new(None, Instant::now()).with_stop(STOPPED).close(&args, 1, 1, 0, &mut report);
+        Bound::new(None, Instant::now()).with_stop(STOPPED).close(1, 1, 0, &mut report);
         assert_eq!(report.findings, expected, "{row}");
         assert_eq!((report.exit, report.stop_line.as_deref()), (4, None), "{row}");
     }
     let bound_line = "the bound passed; tests left: py:t (1). cut.";
     let not_proven = "not proven: py:t zut. prove --level zut proves it.";
     for (row, kind, stop_line, finding, initial, expected) in [
-        ("a bound call line, then a signal", StopKind::Bound, bound_line, None, 5, vec![told, repeat]),
+        ("a bound call line, then a signal", StopKind::Bound, bound_line, None, 5, vec![told]),
         ("core's told line displaced by a not-proven stop", StopKind::NotProven, not_proven, Some(core), 1, vec![core]),
         ("core's told line displaced by a failure", StopKind::Failed, "ran fail py:t", Some(core), 1, vec![core]),
     ] {
@@ -192,7 +186,7 @@ fn close() {
             exit: initial, total_unknown: true, stop_kind: BTreeSet::from([kind]), stop_line: Some(stop_line.to_owned()),
             findings: finding.map(str::to_owned).into_iter().collect(), ..Report::default()
         };
-        Bound::new(None, Instant::now()).with_stop(STOPPED).close(&args, 1, 1, 0, &mut report);
+        Bound::new(None, Instant::now()).with_stop(STOPPED).close(1, 1, 0, &mut report);
         if report.findings != expected {
             failures.push(format!("{row}: expected {expected:?}, got {:?}", report.findings));
         }
@@ -204,7 +198,7 @@ fn close() {
     ] {
         let mut report = Report { told: false, stop_kind: BTreeSet::from_iter(stop_kind), ..Report::default() };
         assert_eq!(cjin_report::finish::exit_code(&report), 0, "{row}");
-        Bound::new(None, Instant::now()).with_stop(signal).close(&args, 1, 1, 0, &mut report);
+        Bound::new(None, Instant::now()).with_stop(signal).close(1, 1, 0, &mut report);
         assert_eq!(report.exit, 5, "{row}");
         assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more."), "{row}");
     }

@@ -25,6 +25,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 tool fault: usage; slower path: cjin forget --help".into()),
             false,
             false,
+            &|_| {},
         );
     };
     let mut feedback = Vec::new();
@@ -41,7 +42,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             };
             let (exit, message) = crate::error_exit::error_exit(&e, false, false);
             if exit != 5 {
-                return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false);
+                return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false, &|_| {});
             }
             let lost = crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst);
             let told = super::error_told::error_told(e.message(), lost, cjin_runner::runs_ended(), &crate::stop_said::stop_said)
@@ -49,7 +50,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 .unwrap_or_default();
             crate::answer::answer(&format!("{text}{message}\n{told}"), 5)
         }
-        Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, true),
+        Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, true, &|_| {}),
     }
 }
 

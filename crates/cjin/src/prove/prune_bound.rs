@@ -1,4 +1,4 @@
-use super::{bound::Bound, bound_lines::bound_lines, nothing_left::nothing_left, repeat_line::repeat_line, work_left::work_left, ProveArgs};
+use super::{bound::Bound, bound_lines::bound_lines, nothing_left::nothing_left, work_left::work_left};
 use crate::ending_kept::ending_kept;
 use cjin_cases::ToolFault;
 use cjin_procedure::Proved;
@@ -7,7 +7,7 @@ use cjin_runner::{RunFault, StopKind};
 use std::sync::atomic::Ordering;
 
 pub(super) fn prune_bound(
-    pruned: Result<(), RunFault>, report: &mut Report, args: &ProveArgs, bound: &Bound, proved: &Proved, ending_set: bool,
+    pruned: Result<(), RunFault>, report: &mut Report, bound: &Bound, proved: &Proved, ending_set: bool,
 ) -> Result<(), RunFault> {
     let Err(error) = pruned else { return Ok(()) };
     let RunFault::Stopped(StopKind::Bound, text) = &error else { return Err(error) };
@@ -22,10 +22,7 @@ pub(super) fn prune_bound(
         }
         return Ok(());
     }
-    if let Some(repeat) = repeat_line(args, report) {
-        report.findings.retain(|line| *line != repeat);
-    }
-    work_left(report, cause, args, bound, proved.stopped);
+    work_left(report, cause, bound, proved.stopped);
     report.complete_ending(ending_kept(report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
     Ok(())
 }

@@ -4,7 +4,8 @@
 #[test]
 fn init_never_names_an_unreadable_product_file_it_never_read() {
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::FileTypeExt;
 
     let jin = format!(
         "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'py'\nkind = 'pytest'\nprogram = {}\nroots = ['sample']\n",
@@ -22,14 +23,15 @@ fn init_never_names_an_unreadable_product_file_it_never_read() {
     assert!(indexed.status.success(), "{indexed:?}");
 
     let product_file = top.join("sample/lib.py");
-    fs::set_permissions(&product_file, fs::Permissions::from_mode(0o000)).unwrap();
-    if fs::File::open(&product_file).is_ok() {
-        fs::set_permissions(&product_file, fs::Permissions::from_mode(0o600)).unwrap();
-        eprintln!("skipped: mode 000 does not stop this process reading (root)");
-        return;
-    }
+    let held = tempfile::tempdir().unwrap();
+    let aside = held.path().join("lib.py");
+    fs::rename(&product_file, &aside).unwrap();
+    let fifo = std::ffi::CString::new(product_file.as_os_str().as_bytes()).unwrap();
+    // SAFETY: fifo is a valid NUL-terminated pathname and the mode is valid.
+    assert_eq!(unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) }, 0);
+    assert!(fs::symlink_metadata(&product_file).unwrap().file_type().is_fifo());
     let out = crate::init_command::init_command(top, &ting).output();
-    fs::set_permissions(&product_file, fs::Permissions::from_mode(0o600)).unwrap();
+    fs::rename(&aside, &product_file).unwrap();
     let out = out.unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);

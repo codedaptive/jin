@@ -14,7 +14,7 @@ pub(super) fn finish_proof(
     crate::refusal_fault::refusal_fault(report);
     let mut kept = ending_kept(report, cause.is_some());
     let mut saved = false;
-    let close = |report: &mut Report| bound.close(args, proved.launched, proved.stopped, proved.listings_saved, report);
+    let close = |report: &mut Report| bound.close(proved.launched, proved.stopped, proved.listings_saved, report);
     if kept && !args.plan {
         let save = || save(args, ctx, db, report, &proved.faults, bound.started);
         match save_outcome(call.why_unusable(), save) {

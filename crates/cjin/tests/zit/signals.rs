@@ -154,6 +154,8 @@ fn a_stop_signal_ends_the_run_and_exits_5() {
                 .map(|line| line.strip_prefix("finding: ").or_else(|| line.strip_prefix("cjin: ")).unwrap_or(line))
                 .filter(|line| line.starts_with("Jin was told to stop; ")).collect();
             assert_eq!(told, ["Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command."], "{name}: {out:?}");
+            assert_eq!(report["findings"].as_array().unwrap().iter().filter_map(serde_json::Value::as_str)
+                .filter(|line| *line == "how many tests are left to run is not yet known; repeat: cjin prove --level zut --json").count(), 1, "{name}: {report}");
             assert!(!message.contains("cannot be used"), "{name}: {out:?}");
             let plan = fixture.command().arg("--plan").output().unwrap();
             assert!(plan.status.success() && plan_selects_slow_test(&plan), "{name}: {plan:?}");

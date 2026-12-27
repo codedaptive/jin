@@ -1,4 +1,3 @@
-use super::ProveArgs;
 use cjin_cases::NO_PROGRESS;
 use cjin_report::Report;
 use std::sync::atomic::AtomicBool;
@@ -43,7 +42,7 @@ impl Bound {
         ok
     }
 
-    pub(super) fn close(&self, args: &ProveArgs, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
+    pub(super) fn close(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
         let at = report.findings.len();
         let refused = !self.told(stopped, report)
             && report.exit == 5
@@ -52,7 +51,6 @@ impl Bound {
             let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
             report.findings.insert(at, first_launch(*first, launched, counted));
         }
-        super::count_line::count_line(args, report);
     }
 
     fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) -> bool {

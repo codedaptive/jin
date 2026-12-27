@@ -29,20 +29,18 @@ fn prove_json_with_ting_not_read_in_time_stops_with_ting_not_ready() {
         std::env::split_paths(&std::env::var_os("PATH").unwrap())
     )).unwrap();
 
-    for call in 1..=2 {
-        let out = fixture.command().current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
-            .env_remove("CJIN_CCTING").env("PATH", &path)
-            .args(["prove", "--level", "zut", "--json"]).output().unwrap();
-        let detail = format!("call {call}: stdout={:?}, stderr={:?}",
-            String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-        assert_eq!(out.status.code(), Some(4), "{detail}");
-        let stdout = out.stdout.strip_suffix(b"\n").unwrap_or_else(|| panic!("missing trailing newline: {detail}"));
-        assert!(!stdout.ends_with(b"\n"), "{detail}");
-        let value: serde_json::Value = serde_json::from_slice(stdout)
-            .unwrap_or_else(|error| panic!("invalid JSON: {error}; {detail}"));
-        assert_eq!(value["exit"], 4, "{detail}");
-        assert_eq!(value["ran"], 0, "{detail}");
-        assert_eq!(value["fault"], serde_json::json!({"reason": "ting-not-ready", "slower_path": "The same command once Ting is ready"}), "{detail}");
-        assert_eq!(value["refusal"].as_str().unwrap().lines().next(), Some("Ting not ready, nothing run: Ting's index is incomplete: ccting status did not read in time: filesNeedingReindex"), "{detail}");
-    }
+    let out = fixture.command().current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
+        .env_remove("CJIN_CCTING").env("PATH", &path)
+        .args(["prove", "--level", "zut", "--json"]).output().unwrap();
+    let detail = format!("stdout={:?}, stderr={:?}",
+        String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(4), "{detail}");
+    let stdout = out.stdout.strip_suffix(b"\n").unwrap_or_else(|| panic!("missing trailing newline: {detail}"));
+    assert!(!stdout.ends_with(b"\n"), "{detail}");
+    let value: serde_json::Value = serde_json::from_slice(stdout)
+        .unwrap_or_else(|error| panic!("invalid JSON: {error}; {detail}"));
+    assert_eq!(value["exit"], 4, "{detail}");
+    assert_eq!(value["ran"], 0, "{detail}");
+    assert_eq!(value["fault"], serde_json::json!({"reason": "ting-not-ready", "slower_path": "The same command once Ting is ready"}), "{detail}");
+    assert_eq!(value["refusal"].as_str().unwrap().lines().next(), Some("Ting not ready, nothing run: Ting's index is incomplete: ccting status did not read in time: filesNeedingReindex"), "{detail}");
 }

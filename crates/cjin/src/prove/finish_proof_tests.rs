@@ -108,6 +108,20 @@ fn the_ending_says_whether_what_finished_is_kept_once_something_launched() {
 }
 
 #[test]
+fn a_told_stop_with_work_left_and_a_lost_save_exits_without_repeat() {
+    let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
+    let ctx = unresolved(std::path::Path::new("/no-such-state/jin"));
+    let bound = Bound::new(None, Instant::now()).with_stop(|| true);
+    let mut report = Report { remaining: 2, ..Report::default() };
+    let proof = (Proved { launched: 1, stopped: 1, ..Proved::default() }, Some("store not ready, results not kept: busy".into()), None, false);
+    let saved = super::finish_proof(&args, &bound, &mut report, &ctx, &Memory::default(), &StoreCall::new(), proof);
+    assert!(!saved);
+    assert_eq!(report.exit, 4);
+    assert!(report.findings.iter().all(|line| !line.contains("left to run")), "{:?}", report.findings);
+    assert!(report.findings.iter().chain(report.stop_line.iter()).all(|text| text.lines().all(|line| !line.ends_with("Repeat the same command."))));
+}
+
+#[test]
 fn a_store_met_late_after_the_bound_exits_4_with_the_fault_named() {
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
     let ctx = unresolved(std::path::Path::new("/no-such-state/jin"));

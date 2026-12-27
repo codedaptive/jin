@@ -17,6 +17,7 @@ pub(crate) fn problem_report(
     ended: usize,
     told: &dyn Fn(usize) -> Option<String>,
     held: &dyn Fn() -> Option<String>,
+    ending: &dyn Fn(&mut Report),
 ) -> Result<Report, String> {
     let kept = crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message()));
     let stop = told_kept(told(ended), ended, kept);
@@ -66,6 +67,8 @@ pub(crate) fn problem_report(
         }
     }
     crate::named_fault::named_fault(&mut report);
+    ending(&mut report);
+    crate::told_repeat::told_repeat(&mut report);
     Ok(report)
 }
 

@@ -292,7 +292,7 @@ fn good_save_after_bound_says_finished_work_is_saved() {
     assert_eq!(out.status.code(), Some(5), "stdout={stdout}\nstderr={stderr}");
     let said: Vec<_> = stdout.lines().chain(stderr.lines()).filter(|line| line.contains("What finished is")).collect();
     assert_eq!(said.len(), 1, "stdout={stdout}\nstderr={stderr}");
-    assert_eq!(said[0], "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved.", "{stdout}");
+    assert_eq!(said[0], "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved. Repeat the same command.", "{stdout}");
     assert_eq!(stdout.lines().last(), Some(said[0]), "{stdout}");
     let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
     let db = cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
