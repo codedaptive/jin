@@ -16,7 +16,7 @@ fn only_a_readable_standing_pass_can_dispute_a_failure() {
         }
         for (time, id, outcome, cleared) in [(1, pass, "pass", forgotten), (2, "failure", "fail", false)] {
             let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
-            state.runs.entry(key.clone()).or_default().push((obs, cleared, String::new(), None, time));
+            state.add_run(key.clone(), (obs, cleared, String::new(), None, time));
         }
         assert_eq!(forget_keys(&mut state, "t", &["k".into()], &Forgetting::all()), count, "{pass}");
         assert_eq!(state.runs[&key].iter().map(|r| r.1).collect::<Vec<_>>(), flags, "{pass}");
@@ -45,12 +45,11 @@ fn counts_only_newly_forgotten_records() {
         } else {
             state.unreadable.insert("new".into(), "bad reason".into());
         }
-        let records = state.runs.entry(("t".into(), "k".into())).or_default();
         for (id, outcome, forgotten) in [
             ("gone", "pass", true), ("keep", "pass", false), ("failed", "skipped", false), ("new", "pass", false),
         ] {
             let obs = Observation { time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
-            records.push((obs, forgotten, String::new(), None, 1));
+            state.add_run(("t".into(), "k".into()), (obs, forgotten, String::new(), None, 1));
         }
         assert_eq!(forget_keys(&mut state, "t", &[key.into()], &policy), count, "{key} {policy:?}");
         let records = &state.runs[&("t".into(), "k".into())];

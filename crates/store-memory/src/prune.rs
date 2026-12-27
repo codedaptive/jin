@@ -56,10 +56,11 @@ fn prune_test(
     });
     let mut discarded = 0;
     let mut cleared = 0;
-    for (_, runs) in state.runs.range_mut((test.clone(), String::new())..)
+    let keys: Vec<_> = state.runs.range((test.clone(), String::new())..)
         .take_while(|((name, _), _)| name == test)
-    {
-        runs.retain_mut(|run| {
+        .map(|(key, _)| key.clone()).collect();
+    for key in keys {
+        state.remove_runs(&key, |run| {
             if removed.contains(&run.4) {
                 discarded += 1;
                 return false;
@@ -78,6 +79,7 @@ fn prune_test(
 fn prune_unused(state: &mut State, test: &str, unused: BTreeSet<String>, groups: &mut Vec<Key>) {
     for code in unused {
         let key = (test.to_owned(), code);
+        state.remove_runs(&key, |_| false);
         state.runs.remove(&key);
         state.index.remove(&key);
         state.lost.remove(&key);

@@ -10,11 +10,13 @@ fn active_records_keep_their_own_damage_when_inputs_are_lost() {
     let obs = |id: &str, time| Observation {
         time: RecordTime::At(time), id: id.into(), outcome: "fail".into(), cjin: None, reason: Some(Reason::Exit(3)),
     };
-    state.runs.insert(key.clone(), vec![
+    for run in [
         (obs("bad", 2), false, String::new(), None, 2),
         (obs("gone", 3), true, String::new(), None, 3),
         (obs("first", 1), false, String::new(), None, 1),
-    ]);
+    ] {
+        state.add_run(key.clone(), run);
+    }
     state.unreadable.insert("bad".into(), "bad reason".into());
     state.unreadable.insert("gone".into(), "bad reason".into());
     for (lost, first) in [

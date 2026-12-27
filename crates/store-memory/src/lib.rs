@@ -1,4 +1,5 @@
 mod build_reads;
+mod add_run;
 mod age_findings;
 mod with_build;
 mod access;
@@ -42,6 +43,7 @@ mod read_caller_env;
 mod read_config_digest;
 mod receipt_by_id;
 mod receipts;
+mod remove_runs;
 mod remove_standing_on;
 mod run_by_id;
 mod save_into;

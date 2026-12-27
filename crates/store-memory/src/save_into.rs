@@ -26,7 +26,7 @@ pub(super) fn save_into(
             time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.test, run.output).into(),
             cjin: build.clone(), reason: cjin_store::reason_kept(run.outcome, run.test, run.output, run.reason.as_ref()).cloned(),
         };
-        state.runs.entry(key).or_default().push((obs, false, output_cut(run.output).into_owned(), made.clone(), time));
+        state.add_run(key, (obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);
     }
     remove_standing_on::remove_standing_on(state, &failed_tests(runs), own, now);

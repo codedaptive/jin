@@ -27,7 +27,7 @@ fn latest_key_is_the_newest_saved_time() {
                 let obs = cjin_store::Observation {
                     time: cjin_store::RecordTime::At(time), id: key.into(), outcome: "pass".into(), cjin: None, reason: None,
                 };
-                state.runs.entry(id).or_default().push((obs, false, String::new(), None, time));
+                state.add_run(id, (obs, false, String::new(), None, time));
             }
         }
         let tests: Vec<String> = tests.into_iter().map(String::from).collect();

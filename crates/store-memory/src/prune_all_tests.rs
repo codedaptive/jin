@@ -14,7 +14,7 @@ fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hol
     let key = ("test".into(), "code".into());
     state.index.insert(key.clone(), (1, 1));
     let result = Observation { time: RecordTime::At(1), id: "run".into(), outcome: "pass".into(), cjin: None, reason: None };
-    state.runs.insert(key.clone(), vec![(result, true, String::new(), None, 1)]);
+    state.add_run(key.clone(), (result, true, String::new(), None, 1));
     let held = Held { receipts: vec!["proof".into()], results: vec!["run".into()], listings: vec![] };
     state.call_holds.insert(1, ("1970-01-01T00:00:00Z".into(), held.clone()));
     state.call_holds.insert(2, ("1970-01-01T00:00:01Z".into(), held));
@@ -41,7 +41,7 @@ fn prune_keeps_only_the_damage_that_hides_a_kept_result() {
         let key = ("test".into(), code.into());
         state.index.insert(key.clone(), (1, time));
         let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
-        state.runs.entry(key).or_default().push((obs, false, String::new(), None, time));
+        state.add_run(key, (obs, false, String::new(), None, time));
     }
     for id in ["unused", "superseded", "hides"] {
         state.unreadable.insert(id.into(), "bad reason".into());
@@ -66,7 +66,7 @@ fn shared_unreadable_id_keeps_its_reason_until_the_last_serial_goes() {
         let row = (test.into(), "k".into());
         state.index.insert(row.clone(), (1, time));
         let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
-        state.runs.entry(row).or_default().push((obs, false, String::new(), None, time));
+        state.add_run(row, (obs, false, String::new(), None, time));
         if time == 4 {
             assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None).results, 2);
             assert_eq!(state.runs[&key].iter().map(|r| r.4).collect::<Vec<_>>(), [3, 4]);
@@ -85,7 +85,7 @@ fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
         let key = ("test".into(), code.into());
         state.index.insert(key.clone(), (1, time));
         let result = Observation { time: RecordTime::At(time), id: code.into(), outcome: "pass".into(), cjin: None, reason: None };
-        state.runs.insert(key, vec![(result, false, String::new(), None, time)]);
+        state.add_run(key, (result, false, String::new(), None, time));
         for node in ["child", "root"] {
             let receipt = Receipt::new(node.into(), "zut".into(), code.into(), Default::default(), Default::default(),
                 vec![], vec![]).unwrap();

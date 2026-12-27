@@ -6,10 +6,15 @@ impl Memory {
             let (test, key) = match damage {
                 Damage::SetGone { test, key } | Damage::RowGone { test, key } => (test, key),
                 Damage::IdUnreadable { id } => {
-                    let Some((obs, ..)) = state.runs.values_mut().flatten().find(|(obs, ..)| obs.id == id) else {
+                    let Some(key) = super::run_by_id::run_by_id(state, &id).map(|(key, _)| key.clone()) else {
+                        return Ok(false);
+                    };
+                    let Some((obs, ..)) = state.runs.get_mut(&key)
+                        .and_then(|runs| runs.iter_mut().find(|(obs, ..)| obs.id == id)) else {
                         return Ok(false);
                     };
                     state.unreadable.remove(&id);
+                    state.run_keys.remove(&id);
                     obs.id.clear();
                     state.unreadable.insert(obs.id.clone(), "its id cannot be read".into());
                     return Ok(true);
