@@ -12,7 +12,7 @@ fn reports(output: &str) -> Result<Vec<Uncollected>, Failed> {
         let path = report["path"].as_str().ok_or(Failed::Incomplete)?;
         let output = report["output"].as_str().ok_or(Failed::Incomplete)?;
         if seen.insert(path.to_owned()) {
-            reports.push(Uncollected { path: path.into(), output: output.into() });
+            reports.push(Uncollected { path: path.into(), output: output.into(), unreadable: false });
         }
     }
     Ok(reports)

@@ -294,7 +294,7 @@ impl Runner for Swift<'_> {
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
         let pending = listing_pending::listing_pending;
         if targets.is_empty() {
-            return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new() });
+            return Ok(Discovery { rows, tests: Vec::new(), ignored: Vec::new(), uncollected: Vec::new() });
         }
         if self.planning {
             return Err(pending(format!(
@@ -351,7 +351,7 @@ impl Runner for Swift<'_> {
         rows.push(self.ctx.evaluator.now(cjin_rows::DECL, "platform"));
         rows.sort();
         rows.dedup();
-        Ok(Discovery { rows, tests, ignored: Vec::new() })
+        Ok(Discovery { rows, tests, ignored: Vec::new(), uncollected: Vec::new() })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

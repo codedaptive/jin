@@ -100,6 +100,11 @@ impl Run<'_> {
         report.findings.extend(refused.findings);
         self.unreadable_files.extend(refused.unreadable);
         name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
+        let stop = crate::name_uncollected::name_uncollected(
+            &refused.uncollected, &|path: &str| self.picks_uncollected(selections, path), gone.is_some(), &mut report.findings,
+        );
+        self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
+        let gone = gone.or(stop);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         let cut = stopped.is_some();

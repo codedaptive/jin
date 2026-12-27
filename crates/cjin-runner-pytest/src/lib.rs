@@ -17,12 +17,8 @@ mod collection_tests;
 mod holding_root;
 #[cfg(test)]
 mod holding_root_tests;
-mod uncollected_fault;
-#[cfg(test)]
-mod uncollected_fault_tests;
-use self::{holding_root::holding_root, uncollected_fault::uncollected_fault};
+use self::holding_root::holding_root;
 use cjin_cases::{normal_path, RunnerConfig, TestCase, TestKind};
-use read_regular::{look, PathKind};
 use std::path::Path;
 use cjin_execution::{begin, execute, Command, Execution};
 mod learned_versions;
@@ -46,7 +42,7 @@ mod pytest_bridge;
 pub use self::{packages::packages, pytest::Pytest};
 pub use pytest_bridge::Pytest;
 use cjin_rows::session;
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 pub const SCAN_WRITER: &str = include_str!("writer.py");
 
 impl Runner for Pytest<'_> {
@@ -59,27 +55,9 @@ impl Runner for Pytest<'_> {
     }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let (discovery, uncollected) = self.list_collected(runner, root)?;
-        uncollected_fault(root, discovery, uncollected)
-    }
-
-    fn list_naming_unreadable(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
-        let (discovery, uncollected) = self.list_collected(runner, root)?;
-        let top = self.ctx.evaluator.top();
-        if uncollected.iter().all(|file| {
-            matches!(look(&top.join(&file.path)), PathKind::Regular { readable: false } | PathKind::Unreadable)
-        }) {
-            return Ok((discovery, uncollected));
-        }
-        uncollected_fault(root, discovery, uncollected).map(|found| (found, Vec::new()))
-    }
-
-    fn list_collected(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
-        self.collected_listing(runner, root)
+        let mut discovery = self.collected_listing(runner, root)?;
+        cjin_runner::mark_unreadable(self.ctx.evaluator.top(), &mut discovery.uncollected);
+        Ok(discovery)
     }
 
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {

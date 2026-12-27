@@ -47,7 +47,7 @@ unreadable_lines_cases! {
     test_file_uses_the_declaration_finding: (
         vec![("py:a", vec![Row::new(WT, "test_a.py", "unreadable:3:x")])],
         vec!["test_a.py"], BTreeSet::new(), Vec::<&str>::new(), "",
-        vec![("test_a.py", "test_a.py is unreadable (a FIFO, a socket or a device, a folder, or a file Jin may not read), so Jin cannot tell whether it declares a level, and its tests run as undeclared tests; the tests that depend on it: py:a.")],
+        vec![("test_a.py", "test_a.py is unreadable (a FIFO, a socket or a device, or a file Jin may not read), so Jin cannot tell whether it declares a level, and its tests run as undeclared tests; the tests that depend on it: py:a.")],
         vec!["test_a.py"]
     ),
     uncollected_file_names_its_reader_instead_of_the_declaration_finding: (

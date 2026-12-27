@@ -50,6 +50,7 @@ mod init_listed;
 mod init_listing_fault;
 mod init_stop_fault;
 mod init_ting_fault;
+mod init_uncollected_root;
 mod init_unreadable;
 mod init_unread_product;
 mod json_closed_reader;

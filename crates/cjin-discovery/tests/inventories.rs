@@ -38,7 +38,7 @@ fn failed_root_cannot_use_a_matching_inventory() {
         fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
         fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
             assert_eq!(root, "b");
-            Ok(Discovery { tests: vec!["r:b/unit/lib::two".into()], ignored: vec![], rows: vec![Row::new(WT, "b", "new")] })
+            Ok(Discovery { tests: vec!["r:b/unit/lib::two".into()], ignored: vec![], rows: vec![Row::new(WT, "b", "new")], uncollected: vec![] })
         }
         fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
         fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { unreachable!() }

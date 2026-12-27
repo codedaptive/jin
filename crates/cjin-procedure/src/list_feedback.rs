@@ -17,6 +17,8 @@ impl Run<'_> {
         };
         crate::add_met_faults::add_met_faults(report, refused.met_faults, cjin_discovery::work_stopped_at(true));
         self.unreadable_files.extend(refused.unreadable);
+        let _ = crate::name_uncollected::name_uncollected(&refused.uncollected, &|_| false, false, &mut report.findings);
+        self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
         let mut missing = Vec::new();
         for runner in configs {
             for root in &runner.roots {

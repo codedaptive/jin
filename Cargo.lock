@@ -433,6 +433,7 @@ dependencies = [
  "cjin-ting",
  "libc",
  "procio",
+ "read-regular",
  "tempfile",
 ]
 

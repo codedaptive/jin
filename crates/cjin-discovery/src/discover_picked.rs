@@ -1,4 +1,5 @@
-use crate::{fresh_listing, matching_inventory, MissingStore, Refused};
+use crate::bounded_listing::bounded_listing;
+use crate::{fresh_listing, matching_inventory, MissingStore, Refused, UncollectedFile};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row, UNREADABLE, WT};
 use cjin_runner::{Discovery, Runner, Uncollected};
@@ -44,9 +45,9 @@ pub fn discover_picked<'a>(
                     let mut named = Vec::new();
                     let list = || match &root.failed {
                         Some(text) => Err(Box::new(cjin_runner::ListingError::Fatal(text.clone()))),
-                        None => select(&runner.kind).list_naming_unreadable(runner, &root.path)
-                            .map(|(found, uncollected)| {
-                                named = uncollected;
+                        None => select(&runner.kind).list(runner, &root.path)
+                            .map(|mut found| {
+                                named = std::mem::take(&mut found.uncollected);
                                 found
                             })
                             .map_err(Box::new),
@@ -60,9 +61,11 @@ pub fn discover_picked<'a>(
                             continue;
                         }
                     };
-                    carry_unreadable(&mut found, named, &mut refused);
-                    db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored, None)?;
-                    relisted.push(source);
+                    if !carry_uncollected(&mut found, named, &mut refused, &root.path, &runner.kind) {
+                        db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows,
+                            &found.tests, &found.ignored, None)?;
+                        relisted.push(source);
+                    }
                     (found.tests, found.ignored)
                 }
             };
@@ -73,10 +76,21 @@ pub fn discover_picked<'a>(
     Ok((tests, relisted, ignored.into_iter().collect(), refused))
 }
 
-fn carry_unreadable(found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused) {
-    for file in named {
-        found.rows.retain(|row| row.kind != WT || row.name != file.path);
-        found.rows.push(Row::new(WT, file.path.clone(), UNREADABLE));
-        refused.unreadable.push(file.path);
+fn carry_uncollected(
+    found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused, root: &str, tool: &str,
+) -> bool {
+    let mut carried_readable = false;
+    for Uncollected { path, output, unreadable } in named {
+        if unreadable {
+            found.rows.retain(|row| row.kind != WT || row.name != path);
+            found.rows.push(Row::new(WT, path.clone(), UNREADABLE));
+            refused.unreadable.push(path);
+        } else {
+            refused.uncollected.push(UncollectedFile {
+                root: root.to_owned(), tool: tool.to_owned(), path, output: bounded_listing(&output),
+            });
+            carried_readable = true;
+        }
     }
+    carried_readable
 }

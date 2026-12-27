@@ -33,6 +33,7 @@ mod read_only;
 mod is_read_only;
 mod file;
 mod before_rows;
+mod collected_listing;
 mod made_since;
 #[cfg(test)]
 #[path = "made_since_tests.rs"]

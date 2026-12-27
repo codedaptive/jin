@@ -4,13 +4,13 @@ use crate::{
 };
 use cjin_cases::RunnerConfig;
 use cjin_rows::{session, DECL};
-use cjin_runner::{stopped_fault, Discovery, ListingError, MetFault, RunFault, StopKind, Uncollected};
+use cjin_runner::{stopped_fault, Discovery, ListingError, MetFault, RunFault, StopKind};
 use std::ffi::OsStr;
 
 impl Pytest<'_> {
     pub(crate) fn collected_listing(
         &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+    ) -> Result<Discovery, ListingError> {
         let ctx = &self.ctx;
         let python = runner.program.clone().unwrap_or_else(|| "python3".to_string());
         let boundary = serde_json::Value::from(self.runner_root(runner, root));
@@ -83,6 +83,6 @@ impl Pytest<'_> {
         }
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
-        Ok((Discovery { rows, tests, ignored: vec![] }, uncollected))
+        Ok(Discovery { rows, tests, ignored: vec![], uncollected })
     }
 }

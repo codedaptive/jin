@@ -23,7 +23,7 @@ impl Runner for Swift {
 }
 impl Runner for Cargo {
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
-        Ok(Discovery { rows: vec![Row::new(WT, "b", "1")], tests: vec!["r:b/unit/lib::one".into()], ignored: vec![] })
+        Ok(Discovery { rows: vec![Row::new(WT, "b", "1")], tests: vec!["r:b/unit/lib::one".into()], ignored: vec![], uncollected: vec![] })
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }

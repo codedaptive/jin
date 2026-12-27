@@ -6,7 +6,7 @@ use cjin_runner::Uncollected;
 #[test]
 fn collection_parses_pytest_output() {
     let error = "ImportError while importing test module ...\nE   ModuleNotFoundError: No module named 'no_such_module_xyz'";
-    let broken = || Uncollected { path: "sample/test_broken.py".into(), output: error.into() };
+    let broken = || Uncollected { path: "sample/test_broken.py".into(), output: error.into(), unreadable: false };
     let clean = "pytest noise\nCJIN_NODE sample/test_ok.py::test_ok\nCJIN_COUNT 1\n1 test collected\n";
     let one = concat!(
         "pytest noise\nCJIN_NODE sample/test_ok.py::test_ok\n",

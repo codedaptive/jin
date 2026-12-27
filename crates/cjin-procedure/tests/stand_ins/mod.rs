@@ -128,7 +128,7 @@ pub struct Repo {
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
-    pub uncollected: Vec<(String, String)>,
+    pub uncollected: Vec<(String, String, bool)>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
     pub untagged_faulting: Vec<String>,
@@ -893,10 +893,6 @@ impl Runner for PlacementRunner<'_> {
         self.inner.list(runner, root)
     }
 
-    fn list_naming_unreadable(&self, runner: &RunnerConfig, root: &str) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
-        self.inner.list_naming_unreadable(runner, root)
-    }
-
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         self.inner.run_file(cases)
     }
@@ -930,7 +926,7 @@ struct Fakes<'a> {
     chains: BTreeMap<String, Chain>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
-    uncollected: Vec<(String, String)>,
+    uncollected: Vec<(String, String, bool)>,
     broken: Vec<String>,
     faulting: Vec<String>,
     untagged_faulting: Vec<String>,
@@ -1071,15 +1067,9 @@ impl Runner for Fakes<'_> {
         rows.sort();
         rows.dedup();
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
-        Ok(Discovery { ignored, rows, tests })
-    }
-
-    fn list_naming_unreadable(&self, runner: &RunnerConfig, root: &str) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
-        let discovery = self.list(runner, root)?;
-        let source = format!("{}:{root}", runner.name);
-        let uncollected = self.uncollected.iter().filter(|(key, _)| key == &source)
-            .map(|(_, path)| Uncollected { path: path.clone(), output: "ImportError".into() }).collect();
-        Ok((discovery, uncollected))
+        let uncollected = self.uncollected.iter().filter(|(source, _, _)| source == &key)
+            .map(|(_, path, unreadable)| Uncollected { path: path.clone(), output: "ImportError".into(), unreadable: *unreadable }).collect();
+        Ok(Discovery { ignored, rows, tests, uncollected })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

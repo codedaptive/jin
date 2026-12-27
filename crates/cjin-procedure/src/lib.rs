@@ -132,6 +132,8 @@ mod refused_receipt;
 mod refused_receipt_tests;
 mod listed_as;
 mod list_feedback;
+mod picks_uncollected;
+mod uncollected_in;
 mod unreadable_in;
 mod listing;
 mod listing_failed;
@@ -148,6 +150,9 @@ mod name_messages_tests;
 mod name_stopped_root;
 #[cfg(test)]
 mod name_stopped_root_tests;
+mod name_uncollected;
+#[cfg(test)]
+mod name_uncollected_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;

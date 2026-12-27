@@ -41,6 +41,8 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     runners.finish();
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call, &runners, feedback)?;
+    feedback.extend(refused.uncollected.iter()
+        .map(|file| cjin_report::uncollected_line(&file.root, &file.tool, &file.path, &file.output)));
     let line = |source: &String| {
         let name = source.split(':').next().unwrap_or(source);
         let kind = ctx.config.runner(name).map_or(name, |r| r.kind.as_str());

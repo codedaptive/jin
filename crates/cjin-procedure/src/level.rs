@@ -114,9 +114,10 @@ impl Run<'_> {
         rows.extend(report.ran[ran..].iter().flat_map(|r| r.rows.iter().cloned()));
         let whole = picked.files.keys().cloned().collect();
         let (left_out, left_files) = self.left_out(id);
+        let uncollected = self.uncollected_in(id);
         let held = Held { ignored: self.ignored.clone(), results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
-            full: picked.all.is_some() && left_out + skipped == 0, left_out: left_out + skipped };
+            full: picked.all.is_some() && left_out + skipped + uncollected == 0, left_out: left_out + skipped + uncollected };
         match write(self, id, level, &changed, held, &files)? {
             Ok(rid) if rid.is_empty() => Ok(self.missing.unusable_reason().map_or(Step::Holds(rid), |reason| not_kept(level, id, &reason))),
             Ok(rid) => {

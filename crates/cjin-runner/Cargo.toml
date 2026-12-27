@@ -9,6 +9,7 @@ cjin-cases = { path = "../cjin-cases" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-ting = { path = "../cjin-ting" }
 procio = { path = "../procio" }
+read-regular = { path = "../read-regular" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

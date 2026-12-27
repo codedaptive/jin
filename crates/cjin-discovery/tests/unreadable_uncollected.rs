@@ -16,12 +16,9 @@ impl Runner for Naming {
         self.inner.tool_versions(runner, root)
     }
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        self.inner.list(runner, root)
-    }
-    fn list_naming_unreadable(
-        &self, runner: &RunnerConfig, root: &str,
-    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
-        Ok((self.inner.list(runner, root)?, self.uncollected.clone()))
+        let mut found = self.inner.list(runner, root)?;
+        found.uncollected = self.uncollected.clone();
+        Ok(found)
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         self.inner.run_file(cases)
@@ -39,6 +36,7 @@ struct Call {
     bad_hash: &'static str,
     relisted: &'static [&'static str],
     unreadable: &'static [&'static str],
+    readable: bool,
 }
 
 #[test]
@@ -46,19 +44,23 @@ fn unreadable_uncollected_file_is_carried() {
     const TEST: &str = "r:p/test_a.py::test_a";
     const BAD: &[&str] = &["p/test_bad.py"];
     let configs = [RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["p".into()], program: None }];
-    let table: [(&str, &[Call]); 4] = [
-        ("carried", &[Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD }]),
+    let table: [(&str, &[Call]); 5] = [
+        ("carried", &[Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD, readable: false }]),
         ("still unreadable", &[
-            Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD },
-            Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD },
+            Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD, readable: false },
+            Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD, readable: false },
         ]),
         ("readable again", &[
-            Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD },
-            Call { uncollected: &[], bad_hash: "y", relisted: &["r:p"], unreadable: &[] },
+            Call { uncollected: BAD, bad_hash: "x", relisted: &["r:p"], unreadable: BAD, readable: false },
+            Call { uncollected: &[], bad_hash: "y", relisted: &["r:p"], unreadable: &[], readable: false },
         ]),
         ("no unreadable file keeps answering", &[
-            Call { uncollected: &[], bad_hash: "x", relisted: &["r:p"], unreadable: &[] },
-            Call { uncollected: &[], bad_hash: "x", relisted: &[], unreadable: &[] },
+            Call { uncollected: &[], bad_hash: "x", relisted: &["r:p"], unreadable: &[], readable: false },
+            Call { uncollected: &[], bad_hash: "x", relisted: &[], unreadable: &[], readable: false },
+        ]),
+        ("readable and unreadable", &[
+            Call { uncollected: BAD, bad_hash: "x", relisted: &[], unreadable: BAD, readable: true },
+            Call { uncollected: BAD, bad_hash: "x", relisted: &[], unreadable: BAD, readable: true },
         ]),
     ];
     let mut wrong = Vec::new();
@@ -72,13 +74,24 @@ fn unreadable_uncollected_file_is_carried() {
                     ..Fake::default()
                 },
                 uncollected: call.uncollected.iter()
-                    .map(|path| Uncollected { path: path.to_string(), output: "ImportError".into() }).collect(),
+                    .map(|path| Uncollected { path: path.to_string(), output: "ImportError".into(), unreadable: true })
+                    .chain(call.readable.then(|| Uncollected {
+                        path: "p/test_broken.py".into(), output: "ImportError".into(), unreadable: false,
+                    })).collect(),
             };
             let current = |row: &Row| (if row.name == "p/test_a.py" { "h" } else { call.bad_hash }).to_string();
             let (tests, relisted, _, refused) =
                 cjin_discovery::discover_picked(&configs, &|_| &runner, &|_| {}, &current, &db, &|_| false).unwrap();
             let ids: Vec<_> = tests.iter().map(|test| test.id.as_str()).collect();
+            let expected_uncollected = if call.readable {
+                vec![cjin_discovery::UncollectedFile {
+                    root: "p".into(), tool: "pytest".into(), path: "p/test_broken.py".into(), output: "ImportError".into(),
+                }]
+            } else {
+                vec![]
+            };
             if ids != [TEST] || relisted != call.relisted || refused.unreadable != call.unreadable
+                || refused.uncollected != expected_uncollected
                 || !refused.failed.is_empty() || !refused.messages.is_empty() || refused.fatal.is_some()
             {
                 wrong.push(format!("{row}, call {}: tests {ids:?}, relisted {relisted:?}, {refused:?}", at + 1));

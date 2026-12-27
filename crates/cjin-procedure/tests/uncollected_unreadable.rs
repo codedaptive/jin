@@ -30,7 +30,7 @@ fn unreadable_uncollected_file_is_named_once_and_its_node_does_not_hold() {
                     candidate.edit("a/test_bad.py", "2");
                 }
             }
-            repo.uncollected = vec![("py:a".into(), "a/test_bad.py".into())];
+            repo.uncollected = vec![("py:a".into(), "a/test_bad.py".into(), true)];
 
             let (report, result) = repo.prove("zit", Some("a"), false, false);
             let (twin_report, twin_result) = twin.prove("zit", Some("a"), false, false);
@@ -58,4 +58,81 @@ fn unreadable_uncollected_file_is_named_once_and_its_node_does_not_hold() {
         }
     }
     assert!(failed_rows.is_empty(), "failed rows: {failed_rows:?}");
+}
+
+#[test]
+fn readable_uncollected_file_is_named_and_its_receipt_is_partial() {
+    let mut failed_rows = Vec::new();
+    for (name, picked, full, expected_count) in [
+        ("not picked", false, false, 1),
+        ("picked", true, false, 0),
+        ("full run, undeclared", false, true, 0),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            let mut twin = Repo::new();
+            for candidate in [&mut repo, &mut twin] {
+                candidate.cargo_roots.clear();
+                candidate.edit("a/src.py", "2");
+                candidate.base.insert("a/test_broken.py".into(), "1".into());
+                candidate.edit("a/test_broken.py", if picked { "2" } else { "1" });
+                if picked {
+                    candidate.declared.push(("a/test_broken.py".into(), "zut".into()));
+                }
+                if full {
+                    candidate.undeclared.push("a/test_broken.py".into());
+                }
+            }
+            repo.uncollected = vec![("py:a".into(), "a/test_broken.py".into(), false)];
+            let (report, result) = repo.prove("zit", Some("a"), false, full);
+            let (twin_report, twin_result) = twin.prove("zit", Some("a"), false, full);
+            assert!(twin_result.is_ok(), "{name}: {twin_result:?}; {}", twin_report.text());
+            if picked || full {
+                assert!(matches!(result, Err(cjin_runner::RunFault::Failed(ref text))
+                    if text == "1:Listing a: pytest could not collect a/test_broken.py:\nImportError"),
+                    "{name}: {result:?}; {}", report.text());
+            } else {
+                assert!(result.is_ok(), "{name}: {result:?}; {}", report.text());
+                assert_eq!(report.exit, twin_report.exit, "{name}: {}", report.text());
+            }
+            assert_eq!(report.findings.iter().filter(|line| line.as_str()
+                == "Listing a: pytest could not collect a/test_broken.py:\nImportError").count(), expected_count,
+                "{name}: {}", report.text());
+            assert!(!report.findings.iter().any(|line| line.contains("a/test_broken.py") && line.contains("unreadable")),
+                "{name}: {}", report.text());
+            assert!(report.ran.iter().any(|run| run.case.id == "py:a/test_one.py::test_one"), "{name}: {}", report.text());
+            let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+            assert!(!receipt.complete, "{name}: {receipt:?}");
+        });
+        if row.is_err() {
+            failed_rows.push(name);
+        }
+    }
+    assert!(failed_rows.is_empty(), "failed rows: {failed_rows:?}");
+}
+
+#[test]
+fn picked_readable_uncollected_before_listing_bound_outranks_the_cut() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "a/other".into()];
+    repo.edit("a/src.py", "2");
+    for file in ["a/test_broken.py", "a/other/test_later.py"] {
+        repo.base.insert(file.into(), "1".into());
+        repo.edit(file, "2");
+        repo.declared.push((file.into(), "zut".into()));
+    }
+    repo.uncollected = vec![("py:a".into(), "a/test_broken.py".into(), false)];
+    repo.bounded_listings.push("py:a/other".into());
+
+    let (report, result) = repo.prove("zit", Some("a"), false, false);
+    let text = report.text();
+    assert_eq!(*repo.listed.lock().unwrap(), ["py:a", "py:a/other"], "{text}");
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert_eq!(report.exit, 1, "{text}");
+    let cut = text.find("the bound passed").unwrap_or_else(|| panic!("{text}"));
+    let fault = text.find("Listing a: pytest could not collect a/test_broken.py:")
+        .unwrap_or_else(|| panic!("{text}"));
+    assert!(cut < fault, "{text}");
+    assert_eq!(text.lines().last(), Some("ImportError"), "{text}");
 }

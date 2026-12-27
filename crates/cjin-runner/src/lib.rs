@@ -120,6 +120,10 @@ mod chain;
 mod root_key;
 mod runner;
 mod uncollected;
+mod mark_unreadable;
+mod unreadable_kind;
+#[cfg(test)]
+mod unreadable_kind_tests;
 mod protected_untraced;
 #[cfg(test)]
 mod protected_untraced_tests;
@@ -144,6 +148,7 @@ pub use self::{
         bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
         stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,
     },
+    mark_unreadable::mark_unreadable,
     merged::run_bounded_merged, names_per_list::NAMES_PER_LIST, note_stop_end::note_stop_end, origin_mark::ORIGIN,
     past_bound::past_bound, pipes::Pipes, protected_untraced::protected_untraced, refused_by_stop::refused_by_stop,
     resolved::resolved,
@@ -164,4 +169,5 @@ pub struct Discovery {
     pub rows: Vec<Row>,
     pub tests: Vec<String>,
     pub ignored: Vec<String>,
+    pub uncollected: Vec<Uncollected>,
 }

@@ -119,6 +119,10 @@ pub use is_told_line::is_told_line;
 mod dependents_ending;
 #[cfg(test)]
 mod dependents_ending_tests;
+mod uncollected_line;
+#[cfg(test)]
+mod uncollected_line_tests;
+pub use uncollected_line::uncollected_line;
 mod unreadable_kind;
 pub use unreadable_kind::UnreadableKind;
 mod unreadable_line;

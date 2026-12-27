@@ -55,6 +55,7 @@ pub(crate) struct Run<'a> {
     pub unreadable_named: BTreeSet<String>,
     pub unreadable_holders: Vec<(String, String)>,
     pub unreadable_files: BTreeSet<String>,
+    pub uncollected_files: BTreeSet<String>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {

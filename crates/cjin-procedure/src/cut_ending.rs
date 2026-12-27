@@ -30,18 +30,34 @@ fn name_late(late: Vec<LateFault>, causes: Vec<String>, report: &mut Report) {
 }
 
 fn bound_ending(world: &World, state: &mut AttemptState, end: &str, cut: &ListingCut, wait: Option<&str>, report: &mut Report) {
-    for stop in &cut.stops {
-        *state.unlistable = true;
-        crate::failed_listing_stop::failed_listing_stop(report, stop.strip_prefix("1:").unwrap_or(stop));
+    *state.unlistable |= !cut.stops.is_empty();
+    with_listing_stops(&cut.stops, report, |report| {
+        let saved = state.proved.listings_saved > 0 || !report.ran.is_empty();
+        crate::bound_stop::bound_stop(world, state, end, state.proved.launched, saved, report);
+        if let Some(wait) = wait.filter(|_| !crate::is_ting_wait_line::is_ting_wait_line(end)) {
+            crate::name_wait_line::name_wait_line(wait, report);
+        }
+        if let Some((_, told)) = &cut.later_end {
+            later_stop(report, StopKind::Told, told_line(told, crate::runs_ended_since::runs_ended_since(state.runs_from)));
+        }
+    });
+}
+
+fn with_listing_stops(stops: &[String], report: &mut Report, name_bound: impl FnOnce(&mut Report)) {
+    let failures = stops.iter().map(|stop| stop.strip_prefix("1:").unwrap_or(stop));
+    for failure in failures.clone() {
+        crate::failed_listing_stop::failed_listing_stop(report, failure);
     }
-    let saved = state.proved.listings_saved > 0 || !report.ran.is_empty();
-    crate::bound_stop::bound_stop(world, state, end, state.proved.launched, saved, report);
-    if let Some(wait) = wait.filter(|_| !crate::is_ting_wait_line::is_ting_wait_line(end)) {
-        crate::name_wait_line::name_wait_line(wait, report);
+    name_bound(report);
+    let mut moved = Vec::new();
+    for failure in failures {
+        for line in failure.lines() {
+            if let Some(at) = report.findings.iter().position(|finding| finding == line) {
+                moved.push(report.findings.remove(at));
+            }
+        }
     }
-    if let Some((_, told)) = &cut.later_end {
-        later_stop(report, StopKind::Told, told_line(told, crate::runs_ended_since::runs_ended_since(state.runs_from)));
-    }
+    report.findings.extend(moved);
 }
 
 fn told_ending(
