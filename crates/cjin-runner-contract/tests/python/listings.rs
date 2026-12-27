@@ -6,8 +6,12 @@ use cjin_rows::{LIST, STAT, WT};
 fn a_listing_the_tracer_could_not_start_for_runs_untraced_and_is_not_kept() {
     fixture("pytest", &[], |ctx| {
         let tracer = Fake::new([Traced {
-            code: Some(0),
-            output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            code: Some(2),
+            output: concat!(
+                "CJIN_NODE sample/test_a.py::test_one\n",
+                "CJIN_UNCOLLECTED {\"path\":\"sample/test_broken.py\",\"output\":\"ImportError: missing module\"}\n",
+                "CJIN_COUNT 1\n",
+            ).into(),
             unseen: vec!["python3 (TracerCannotStart: could not make the scratch TMPDIR: x)".into(), LOST.into()],
             ..Default::default()
         }]);
@@ -18,6 +22,8 @@ fn a_listing_the_tracer_could_not_start_for_runs_untraced_and_is_not_kept() {
             assert_eq!(tests, [ID]);
             assert!(message.contains("python3"), "{message}");
             assert!(message.contains("could not make the scratch TMPDIR: x"), "{message}");
+            assert_eq!(message.matches("sample/test_broken.py").count(), 1, "{message}");
+            assert!(message.ends_with("sample/test_broken.py could not be collected: ImportError: missing module"), "{message}");
         }
         let notes = runner.notes();
         assert_fault_note(&notes, "sample", LOST);
