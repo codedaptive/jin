@@ -149,6 +149,9 @@ mod members_tests;
 mod moved_since;
 #[cfg(test)]
 mod moved_since_tests;
+mod name_listing_stops;
+#[cfg(test)]
+mod name_listing_stops_tests;
 mod name_messages;
 #[cfg(test)]
 mod name_messages_tests;
@@ -361,6 +364,9 @@ mod unlisted_roots;
 #[cfg(test)]
 mod unlisted_roots_tests;
 mod walk_stop;
+mod walk_stops;
+#[cfg(test)]
+mod walk_stops_tests;
 mod listing_cut;
 #[cfg(test)]
 mod listing_cut_tests;

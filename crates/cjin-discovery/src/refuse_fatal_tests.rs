@@ -20,7 +20,7 @@ fn refuse_fatal_rows() {
         ("unnamed 4:", format!("4:{diagnosis}")),
         ("build", format!("1:{diagnosis}")),
         ("build_gone", format!("1:{diagnosis}")),
-        ("enclosing", "1:build failed".into()),
+        ("enclosing_not_read", "1:build failed".into()),
         ("fault", format!("4:{diagnosis}\n{fault}")),
     ];
     let mut failures = Vec::new();
@@ -28,7 +28,7 @@ fn refuse_fatal_rows() {
         let db = Memory::default();
         let (runner, root, inventory) = match name {
             "build_gone" => ("r", "p", Some(("r:p", "p/a.py", "r:t"))),
-            "enclosing" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
+            "enclosing_not_read" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
             _ => ("py", "a", None),
         };
         if let Some((folder, path, test)) = inventory {
@@ -62,9 +62,7 @@ fn refuse_fatal_rows() {
                     "1:11 earlier lines (118 bytes) not shown\n{}", bounded.split_once('\n').unwrap().1
                 ))),
             ],
-            "enclosing" => vec![("fatal", refused.fatal.as_deref() == Some(
-                "1:py:a/x.py::test_x tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
-            ))],
+            "enclosing_not_read" => vec![("fatal", refused.fatal.as_deref() == Some("1:build failed"))],
             "fault" => vec![
                 ("faulted", refused.faulted == [("py:a".into(), format!("{bounded}\n{fault}"))]),
                 ("messages", refused.messages.is_empty()),

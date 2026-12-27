@@ -37,7 +37,8 @@ fn readable_uncollected_reports_stranded_tests() {
                     tests.push(stand_ins::id("a/test_one.py"));
                 }
                 let rows = [Row::new(WT, "a/src.py", "old")];
-                candidate.store.save_inventory_needing("py:a", "stored", &rows, &tests, &[], None).unwrap();
+                let stored_at = if per_file { "py:a/test_broken.py" } else { "py:a" };
+                candidate.store.save_inventory_needing(stored_at, "stored", &rows, &tests, &[], None).unwrap();
                 let run_rows = if folder_reader { [Row::new(LIST, "a", "old")] } else { rows };
                 for test in &tests {
                     candidate.store.save_run(&SavedRun {
@@ -111,7 +112,7 @@ fn picked_uncollected_file_is_repicked_without_held_results() {
                 }).unwrap();
                 assert!(repo.store.latest_receipt("repo", "zut").unwrap().is_none());
             }
-            repo.store.save_inventory_needing("py:a", "stored", &[Row::new(WT, "a/src.py", "old")],
+            repo.store.save_inventory_needing("py:a/test_broken.py", "stored", &[Row::new(WT, "a/src.py", "old")],
                 std::slice::from_ref(&test), &[], None).unwrap();
             repo.states.remove("a/src.py");
             repo.outcomes.remove(&test);

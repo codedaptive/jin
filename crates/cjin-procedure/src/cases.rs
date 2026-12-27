@@ -1,5 +1,4 @@
-use crate::name_messages::name_messages;
-use crate::name_stopped_root::name_stopped_root;
+use crate::name_listing_stops::name_listing_stops;
 use crate::prove::Run;
 use crate::scope::{within, Scope};
 use crate::selection::Selection;
@@ -63,7 +62,7 @@ impl Run<'_> {
         }
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (mut tests, relisted, ignored, refused) = if configs.is_empty() {
+        let (mut tests, relisted, ignored, mut refused) = if configs.is_empty() {
             (Vec::new(), Vec::new(), Vec::new(), cjin_discovery::Refused::default())
         } else {
             let picked = |test: &str| {
@@ -94,30 +93,18 @@ impl Run<'_> {
         self.remember_listings(&configs, &refused, &relisted)?;
         crate::record_whole_listings::record_whole_listings(&mut self.listed, &refused);
         self.refused_roots.extend(crate::refused_roots::refused_roots(&refused));
-        let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _, _)| source)).cloned().collect();
-        let gone = refused.fatal;
-        name_messages(refused.messages, &named_by_stop, &mut report.findings);
         self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _, _)| root != *source)).cloned());
-        report.findings.extend(refused.findings);
-        self.unreadable_files.extend(refused.unreadable);
-        name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         let mut picked = None;
-        let mut picked_source = None;
-        if gone.is_none() {
-            for file in &refused.uncollected {
-                if self.picks_uncollected(selections, &file.path) || self.builds_from_changed(selections, file) {
-                    self.picked_uncollected.insert(file.path.clone());
-                    picked = Some(file.path.as_str());
-                    picked_source = Some(file.source.clone());
-                    break;
-                }
+        for (index, file) in refused.uncollected.iter().enumerate() {
+            if self.picks_uncollected(selections, &file.path) || self.builds_from_changed(selections, file) {
+                self.picked_uncollected.insert(file.path.clone());
+                picked.get_or_insert(index);
             }
         }
-        let stop = crate::name_uncollected::name_uncollected(
-            &refused.uncollected, &|path| picked == Some(path), gone.is_some(), &mut report.findings,
-        );
+        let picked_source = picked.map(|index| refused.uncollected[index].source.clone());
+        let gone = name_listing_stops(&mut refused, picked, &mut report.findings);
+        self.unreadable_files.extend(refused.unreadable);
         self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
-        let gone = gone.or(stop);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         let cut = stopped.is_some();

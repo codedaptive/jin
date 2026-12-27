@@ -2,6 +2,7 @@ use crate::listing_cut::ListingCut;
 use crate::listing_stop::listing_stop;
 use crate::prove::Run;
 use crate::unlistable_finding::unlistable_finding;
+use crate::walk_stops::walk_stops;
 use cjin_report::Report;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,6 +11,11 @@ impl Run<'_> {
         self.unlistable_nodes = self.listing_failures(nodes.iter().map(|(id, _)| id.as_str()))?;
         if self.listing_cut.end.is_some() {
             retain_met(&mut self.unlistable_nodes, &mut self.blocked_nodes, &self.listing_cut.visited);
+        } else if !self.unlistable_nodes.is_empty() {
+            let ids: Vec<_> = nodes.iter().map(|(id, _)| id.as_str()).collect();
+            for (id, source, why) in walk_stops(&ids, &self.unlistable_nodes, &self.listing_cut.visited) {
+                listing_stop(report, unlistable_finding(&id, &source, &why));
+            }
         }
         let mut lines = Vec::new();
         let mut named = BTreeSet::new();
@@ -20,11 +26,6 @@ impl Run<'_> {
                     lines.push((source.as_str(), unlistable_finding(id, source, why)));
                 }
                 continue;
-            }
-            for (source, why) in sources {
-                if !named.contains(source) {
-                    listing_stop(report, unlistable_finding(id, source, why));
-                }
             }
             Self::block_listings(&mut self.blocked_nodes, &mut named, id, sources, report);
         }
