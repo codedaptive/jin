@@ -126,6 +126,9 @@ mod mark_unreadable;
 mod unreadable_kind;
 #[cfg(test)]
 mod unreadable_kind_tests;
+mod folder_gone;
+#[cfg(test)]
+mod folder_gone_tests;
 mod protected_untraced;
 #[cfg(test)]
 mod protected_untraced_tests;

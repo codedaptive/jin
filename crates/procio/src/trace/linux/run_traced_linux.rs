@@ -17,18 +17,6 @@ use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 use crate::RunSpec;
 
-/// Runs `spec` as `run_clean` does (the environment `clean` asks for, the scratch home made before and removed
-/// after, the hang watch, the limit, the tree stop), with the program started under ptrace and every process and
-/// thread it starts followed, recording each path one names. ptrace refused for the program is
-/// `Unseen { TraceForbidden }`, and the tracer unable to take it over is `Unseen { TracerCannotStart }`; either
-/// way the program is named and the run is watched untraced by `watch_run`, so its verdict is still known. While
-/// traced, each program of the run that makes a 32-bit call is `Unseen { Compat32 }`, and each whose call could not
-/// be read while it was alive `Unseen { ReadLost }`, named by its `/proc/<pid>/exe` (`process <pid>` when that cannot be read), once per program and why. On an
-/// architecture whose syscall table the tracer does not read (neither x86_64 nor aarch64) the run is `run_clean`'s,
-/// unwatched, with `Unseen { TracerCannotStart }`.
-///
-/// Every ptrace request comes from the calling thread, the one that started the program: Linux accepts requests
-/// on a tracee only from the thread that traces it. The start, the watch and the stop all run on it.
 pub(crate) fn run_traced_linux(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     {
@@ -53,6 +41,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     use crate::run_report::RunReport;
     use crate::scratch_env::scratch_env;
     use crate::start_moment::start_moment;
+    use crate::trace::linux::hand_off_unread::hand_off_unread;
     use crate::trace::linux::spawn_traced::spawn_traced;
     use crate::trace::linux::traced_start::TracedStart;
     use crate::trace::linux::tracer::Tracer;
@@ -75,6 +64,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                 let outcome = Outcome::CouldNotStart { reason };
                 let report = RunReport {
                     outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed, ended_by_jin: false,
+                    tracer_fault: None,
                 };
                 return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unseen }, other_load: None };
             }
@@ -86,6 +76,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
     let untraced = |why: UnseenWhy| Unseen { program: PathBuf::from(&spec.cmd.program), why };
     let mut start_failed = None;
+    let mut tracer_fault = None;
     let Watched { outcome, cpu, mut seen, ended_by_jin } = match spawn_traced(spec, kept.as_deref(), &extra) {
         Err(outcome) => {
             start_failed = Some(Instant::now());
@@ -94,6 +85,11 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
         Ok(TracedStart::Forbidden(mut child)) => {
             unseen.push(untraced(UnseenWhy::TraceForbidden));
             watch_run(spec, &mut child, start, &|| vec![])
+        }
+        Ok(TracedStart::Unread(mut child, error)) => {
+            tracer_fault = Some((Instant::now(), format!("could not read the tracer's pipe: {error}")));
+            unseen.push(untraced(UnseenWhy::TracerCannotStart));
+            hand_off_unread(spec, &mut child, start)
         }
         Ok(TracedStart::Traced(mut child)) => match Tracer::start(child.id() as i32) {
             Some(mut tracer) => {
@@ -120,6 +116,6 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin };
+    let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault };
     Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
 }

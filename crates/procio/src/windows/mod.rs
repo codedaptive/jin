@@ -53,6 +53,8 @@ pub(crate) mod watch_run;
 mod filetime_nanos_tests;
 #[cfg(test)]
 mod job_cpu_time_tests;
+#[cfg(all(test, windows))]
+mod not_started_tests;
 #[cfg(test)]
 mod profile_env_tests;
 #[cfg(test)]

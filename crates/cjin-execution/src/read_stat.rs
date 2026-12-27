@@ -1,6 +1,7 @@
 use super::stat::Stat;
+use read_regular::PathKind;
 use std::fs::Metadata;
-use std::io::{Error, ErrorKind};
+use std::io::Error;
 use std::path::Path;
 use std::time::SystemTime;
 
@@ -23,7 +24,10 @@ fn followed(path: &Path, link: &Metadata) -> Stat {
 }
 
 fn failed(error: &Error) -> Stat {
-    if error.kind() == ErrorKind::NotFound { Stat::Gone } else { Stat::Unreadable }
+    match PathKind::from(error) {
+        PathKind::Absent => Stat::Gone,
+        _ => Stat::Unreadable,
+    }
 }
 
 #[cfg(unix)]
@@ -38,3 +42,7 @@ fn changed_at(metadata: &Metadata) -> Option<SystemTime> {
 fn changed_at(_metadata: &Metadata) -> Option<SystemTime> {
     None
 }
+
+#[cfg(test)]
+#[path = "read_stat_tests.rs"]
+mod read_stat_tests;

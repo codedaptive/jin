@@ -303,6 +303,7 @@ dependencies = [
  "cjin-runner",
  "cjin-tracer",
  "cjin-tree",
+ "read-regular",
  "tempfile",
  "tracer-fake",
  "windows-sys 0.61.2",
@@ -705,6 +706,9 @@ dependencies = [
 [[package]]
 name = "deny-access"
 version = "2.0.15"
+dependencies = [
+ "read-regular",
+]
 
 [[package]]
 name = "digest"

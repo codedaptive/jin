@@ -6,6 +6,7 @@ mod deny_restore;
 mod did_not_take;
 mod finish;
 mod kind;
+mod probe_error;
 mod refuse_link;
 mod refused;
 mod restore_error;
@@ -27,6 +28,8 @@ pub use did_not_take::DidNotTake;
 pub use restore_error::RestoreError;
 pub use took::Took;
 
+#[cfg(test)]
+mod probe_error_tests;
 #[cfg(test)]
 mod took_from_probes_tests;
 #[cfg(all(test, unix))]

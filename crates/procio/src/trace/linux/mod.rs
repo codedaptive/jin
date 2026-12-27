@@ -20,6 +20,8 @@ mod aarch64_regs;
 mod arch;
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod get_regs;
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod hand_off_unread;
 #[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
 mod kill_wait_line;
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
@@ -80,6 +82,8 @@ pub(crate) use run_traced_linux::run_traced_linux;
 mod aarch64_compat32_tests;
 #[cfg(test)]
 mod aarch64_regs_tests;
+#[cfg(all(test, target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod hand_off_unread_tests;
 #[cfg(test)]
 mod kill_wait_line_tests;
 #[cfg(test)]

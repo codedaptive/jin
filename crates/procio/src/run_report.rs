@@ -10,4 +10,5 @@ pub struct RunReport {
     pub cpu: Option<Duration>,
     pub seen: Option<Instant>,
     pub start_failed: Option<Instant>,
+    pub tracer_fault: Option<(Instant, String)>,
 }

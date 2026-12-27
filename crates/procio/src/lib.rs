@@ -111,10 +111,6 @@ mod read_machine_cpu;
 mod read_process_table;
 #[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
 mod read_refusal;
-#[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
-mod reap;
-#[cfg(any(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")), test))]
-mod reap_child;
 #[cfg(any(unix, windows))]
 mod remove_folder;
 #[cfg(any(unix, windows))]

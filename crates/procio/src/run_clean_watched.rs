@@ -32,6 +32,7 @@ pub(crate) fn run_clean_watched(
                 let outcome = Outcome::CouldNotStart { reason };
                 let run = RunReport {
                     outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed, ended_by_jin: false,
+                    tracer_fault: None,
                 };
                 return Measured { run, other_load: None };
             }
@@ -61,5 +62,5 @@ pub(crate) fn run_clean_watched(
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin }, other_load }
+    Measured { run: RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault: None }, other_load }
 }

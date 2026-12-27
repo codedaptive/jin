@@ -38,10 +38,10 @@ pub(crate) fn spawn_traced(
     let spawned = unsafe { command.pre_exec(hook) }.spawn();
     drop(command);
     drop(writer);
-    let mut child = spawned.map_err(|error| spawn_error_outcome(&spec.cmd, &error))?;
-    match read_refusal(&mut reader, &mut child) {
+    let child = spawned.map_err(|error| spawn_error_outcome(&spec.cmd, &error))?;
+    match read_refusal(&mut reader) {
         Ok(false) => Ok(TracedStart::Traced(child)),
         Ok(true) => Ok(TracedStart::Forbidden(child)),
-        Err(error) => Err(could_not("read the tracer's pipe", error)),
+        Err(error) => Ok(TracedStart::Unread(child, error)),
     }
 }

@@ -7,5 +7,6 @@ pub(crate) const NOT_LAUNCHED: RunReport = RunReport {
     cpu: None,
     seen: None,
     start_failed: None,
+    tracer_fault: None,
     ended_by_jin: false,
 };
