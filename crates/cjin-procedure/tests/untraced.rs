@@ -75,11 +75,10 @@ impl Runner for Faulting<'_> {
     }
 }
 
-#[test]
-fn no_temp_folder_outranks_untraced_run() {
+fn no_temp_folder_report(tracer_fault: bool, message: &str) -> Report {
     let mut repo = Repo::new();
     repo.errors.insert(id("a/test_one.py"), RunError::from(Ending::Pending {
-        message: "run pending".into(), fault: None, tracer_fault: true, changed: None,
+        message: message.into(), fault: None, tracer_fault, changed: None,
         retry_on_change: None, reads: vec![],
     }));
     let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
@@ -97,10 +96,35 @@ fn no_temp_folder_outranks_untraced_run() {
         assert_eq!(report.faults, vec![cjin_cases::ToolFault::new(
             "no-temp-folder", "The same command once the temporary folder is one Jin can write")]);
         assert!(report.late_faults.is_empty());
-        assert_eq!(report.slower_paths, vec![SlowerPath {
-            reason: SlowerReason::Untraced, met: Duration::from_secs(23),
-        }]);
-    });
+        assert_eq!(report.text().lines().last(), Some(
+            "tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write"));
+        report
+    })
+}
+
+#[test]
+fn tracer_fault_then_no_temp_folder_both_named() {
+    let report = no_temp_folder_report(true, "the tracer could not start: /tmp/x: Not a directory");
+    assert_eq!(report.slower_paths, vec![SlowerPath {
+        reason: SlowerReason::Untraced, met: Duration::from_secs(23),
+    }]);
+    assert!(report.findings.ends_with(&[
+        "the tracer could not start: /tmp/x: Not a directory".to_string(),
+        "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory".to_string(),
+    ]), "{:?}", report.findings);
+    let text = report.text();
+    let tracer = text.lines().position(|line| line.contains("the tracer could not start: /tmp/x: Not a directory"));
+    let scratch = text.lines().position(|line| line.contains("Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory"));
+    assert!(tracer.is_some() && scratch.is_some() && tracer < scratch);
+}
+
+#[test]
+fn no_temp_folder_alone_when_the_tracer_was_never_reached() {
+    let report = no_temp_folder_report(false, "run pending");
+    assert!(report.slower_paths.is_empty());
+    assert_eq!(report.findings.last().map(String::as_str),
+        Some("Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory"));
+    assert!(!report.text().lines().any(|line| line.contains("tracer")));
 }
 
 struct ListingPending;
