@@ -16,7 +16,7 @@ fn unfinished_fault_respects_the_first_reached_stop() {
         ("past bound", 25, None, Some(20), None, None, true, "bound"),
         ("own and bound tie", 20, Some(20), Some(20), None, None, true, "limit"),
         ("stop first", 5, Some(10), Some(20), Some(4), None, true, "told"),
-        ("stop ties limit", 12, Some(10), Some(20), Some(10), None, true, "limit"),
+        ("stop ties limit", 12, Some(10), Some(20), Some(10), None, true, "told"),
         ("stop after limit", 15, Some(10), Some(20), Some(12), None, true, "limit"),
         ("stop ties bound", 21, None, Some(20), Some(20), None, true, "bound"),
         ("exited", 5, Some(10), Some(20), None, Some(0), true, "none"),

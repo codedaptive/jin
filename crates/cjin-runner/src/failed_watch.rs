@@ -1,5 +1,5 @@
-use crate::{failed_look::failed_look, first_reached::first_reached, Waited};
-use procio::StopCause;
+use crate::{failed_look::failed_look, Waited};
+use procio::{first_reached, StopCause};
 use std::time::Instant;
 
 pub(crate) fn failed_watch(

@@ -15,6 +15,8 @@ pub fn run_judged(cmd: &procio::Cmd, judge: crate::Judge) -> Result<crate::Ended
     };
     let pipes = Pipes::take(&mut child);
     let (end, cut, fault) = crate::judged_wait(
-        judge, crate::deadline(), cmd, || family.wait(&mut child, Some(std::time::Instant::now() + limit)))?;
+        judge, crate::deadline(), cmd,
+        || family.wait_tied(&mut child, Some(std::time::Instant::now() + limit), crate::stop_tie::stop_tie(bounded)),
+    )?;
     Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded || cut, cut, fault))
 }

@@ -54,7 +54,6 @@ mod wait_error_at;
 mod failed_look;
 mod failed_watch;
 mod watch_on;
-mod first_reached;
 mod signal_name;
 #[cfg(test)]
 mod signal_name_tests;
@@ -89,6 +88,7 @@ mod family_end;
 mod family_stop;
 mod family_term;
 mod family_wait;
+mod family_wait_tied;
 mod held_spawn;
 mod run_reason;
 mod in_force;
@@ -106,6 +106,7 @@ mod merged;
 mod arg_max;
 mod names_per_list;
 mod cut_text;
+mod stop_tie;
 mod stopped_text;
 mod told_to_stop;
 #[cfg(test)]
@@ -162,8 +163,7 @@ pub use self::{
     ting_failed_name::ting_failed_name, ting_passed_over::ting_passed_over, told_to_stop::told_to_stop,
     uncollected::Uncollected, uncollected_build::UncollectedBuild, version_question::version_question, wait_end::WaitEnd,
 };
-pub use first_reached::first_reached;
-pub use procio::{take_removals as take_removal_lines, Holder, RunFault, StopCause, StopKind};
+pub use procio::{first_reached, take_removals as take_removal_lines, Holder, RunFault, StopCause, StopKind};
 use cjin_rows::Row;
 
 #[derive(Default)]

@@ -7,8 +7,8 @@ use crate::alive_line::alive_line;
 use crate::copy_log_to_stderr::copy_log_to_stderr;
 use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
+use crate::first_reached::first_reached;
 use crate::hang_watch::HangWatch;
-use crate::limit_first::limit_first;
 use crate::outcome::Outcome;
 use crate::output_len::output_len;
 use crate::run_spec::RunSpec;
@@ -56,7 +56,7 @@ pub(crate) fn watch_job(
     let observed = Instant::now();
     let stop_at = crate::stop_requested_at();
     let requested = stop_at.is_some_and(|at| at <= observed);
-    let first = limit_first(limit_at, stop_at, observed);
+    let first = first_reached(limit_at, None, stop_at, observed).0 == Some(StopCause::OverLimit);
     let stopped = cause.or(first.then_some(StopCause::OverLimit));
     let seen = matches!(waited, Some(Ok(_))).then_some(observed);
     job.terminate();

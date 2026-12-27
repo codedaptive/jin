@@ -1,5 +1,5 @@
 #[cfg(unix)]
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use crate::Family;
 
@@ -55,11 +55,23 @@ fn descendants(root: u32) -> Vec<(u32, u64)> {
 }
 
 #[cfg(unix)]
-pub(crate) fn signal(pids: &BTreeSet<u32>, signal: libc::c_int) {
-    for pid in pids.iter().filter_map(|pid| libc::pid_t::try_from(*pid).ok()) {
+pub(crate) fn signal(seen: &BTreeMap<u32, u128>, signal: libc::c_int) {
+    for pid in still_same(seen, &procio::process_start_at) {
+        let Ok(pid) = libc::pid_t::try_from(pid) else { continue };
         // SAFETY: kill only sends a signal to one process.
         unsafe {
             libc::kill(pid, signal);
         }
     }
 }
+
+#[cfg(unix)]
+fn still_same<'a>(
+    seen: &'a BTreeMap<u32, u128>, start: &'a dyn Fn(u32) -> Option<u128>,
+) -> impl Iterator<Item = u32> + 'a {
+    seen.iter().filter_map(move |(&pid, &time)| (start(pid) == Some(time)).then_some(pid))
+}
+
+#[cfg(all(test, unix))]
+#[path = "family_end_tests.rs"]
+mod tests;

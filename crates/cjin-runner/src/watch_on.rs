@@ -44,7 +44,7 @@ fn finish_watch(
     child: &mut impl crate::wait_stoppable::Waitable,
     end: Instant, reaped: bool, told: bool, cut: bool,
 ) {
-    let (_, stop_first) = crate::first_reached::first_reached(
+    let (_, stop_first) = procio::first_reached(
         Some(end), crate::deadline(), crate::stop_requested_at(), Instant::now(),
     );
     if !reaped {
@@ -58,7 +58,7 @@ fn finish_watch(
 }
 
 fn observed_exit(end: Instant, status: std::process::ExitStatus, told: bool) -> Waited {
-    let (reached, _) = crate::first_reached::first_reached(
+    let (reached, _) = procio::first_reached(
         Some(end), crate::deadline(), crate::stop_requested_at(), Instant::now(),
     );
     match reached {

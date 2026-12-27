@@ -32,6 +32,7 @@ mod ended_by_jin;
 mod exit_outcome;
 mod failed_wait;
 mod find_program;
+mod first_reached;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
@@ -55,7 +56,6 @@ mod kill_group_cmd;
 mod kill_requested;
 #[cfg(unix)]
 mod kill_timeout;
-mod limit_first;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 #[cfg(unix)]
@@ -133,6 +133,8 @@ mod own_start;
 #[cfg(any(unix, windows))]
 mod process_start;
 #[cfg(any(unix, windows))]
+mod process_start_at;
+#[cfg(any(unix, windows))]
 mod stale;
 #[cfg(any(unix, windows))]
 mod start;
@@ -172,6 +174,8 @@ mod run_traced;
 #[cfg(any(unix, windows))]
 mod run_traced_measured;
 #[cfg(unix)]
+mod same_start;
+#[cfg(unix)]
 mod sample_tree_cpu;
 #[cfg(any(unix, windows))]
 mod scratch_env;
@@ -191,6 +195,8 @@ mod spawn_error_outcome;
 mod spawn_logged;
 mod spawn_reader;
 mod spawn_writer;
+mod stop_before;
+mod stop_by;
 mod stop_cause;
 mod stop_cause_now;
 mod note_run_end;
@@ -205,6 +211,8 @@ mod stop_requested_at;
 mod stop_requested_at_from;
 mod stop_requests;
 mod told_stop;
+#[cfg(unix)]
+mod stop_members;
 #[cfg(unix)]
 mod stop_tree;
 #[cfg(unix)]
@@ -251,6 +259,7 @@ pub use cmd::Cmd;
 pub use command_for::command_for;
 pub use drain_pipes::drain_pipes;
 pub use failed_wait::failed_wait;
+pub use first_reached::first_reached;
 pub use held_open_line_by::held_open_line_by;
 pub use held_tree::HeldTree;
 pub use holder::Holder;
@@ -280,6 +289,8 @@ pub use old_name::old_name;
 #[cfg(any(unix, windows))]
 pub use own_start::own_start;
 #[cfg(any(unix, windows))]
+pub use process_start_at::process_start_at;
+#[cfg(any(unix, windows))]
 pub use stale::stale;
 #[cfg(any(unix, windows))]
 pub use sweep_temp::sweep_temp;
@@ -302,6 +313,8 @@ pub use note_run_end::note_run_end;
 pub use runs_ended::runs_ended;
 pub use seal_fds::seal_fds;
 pub use seal_fds_with::seal_fds_with;
+pub use stop_before::stop_before;
+pub use stop_by::stop_by;
 pub use stop_cause::StopCause;
 pub use self::{
     stop_due::stop_due, stop_grace::STOP_GRACE, stop_kind::StopKind,

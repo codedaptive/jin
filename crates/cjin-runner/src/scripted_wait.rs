@@ -12,6 +12,7 @@ pub struct ScriptedWait {
     pub ends: usize,
     pub stop_at: Option<Instant>,
     pub bound: Option<Instant>,
+    pub tie: Option<fn(Instant, Instant) -> bool>,
 }
 
 impl crate::wait_stoppable::Waitable for ScriptedWait {

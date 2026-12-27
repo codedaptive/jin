@@ -16,41 +16,47 @@ fn wait_on_reports_exit_stop_deadline_and_error() {
     let past = Some(Instant::now() - Duration::from_secs(1));
     let quiet = vec![(false, false)];
     let told = vec![(true, false)];
+    let strict: fn(Instant, Instant) -> bool = procio::stop_before;
+    let wins: fn(Instant, Instant) -> bool = procio::stop_by;
     let cases = [
-        ("exits normally", vec![Ok(None), Ok(Some(zero))], quiet.clone(), None, None, None, Ok(WaitEnd::Exited(zero)), 0, 1, 0, 0, vec![false]),
-        ("a second stop kills at once", vec![Ok(None)], vec![(true, true)], None, None, None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
-        ("ends after the stop's TERM", vec![Ok(None), Ok(Some(zero))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 1, 1, 0, vec![true]),
-        ("the deadline holds inside the grace", vec![Ok(None), Ok(None)], told.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
-        ("a stop strictly before the wait's end ends it as the stop", vec![Ok(None), Ok(None)], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
-        ("a stop at the wait's end ends it as the bound", vec![Ok(None), Ok(None)], told.clone(), past, past, None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
-        ("a stop after the wait's end ends it as the bound", vec![Ok(None), Ok(None)], told.clone(), past, past.map(|end| end + Duration::from_millis(1)), None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
-        ("a second stop at the wait's end is the bound", vec![Ok(None)], vec![(true, true)], past, past, None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
-        ("a second stop before the wait's end is the stop", vec![Ok(None)], vec![(true, true)], past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
-        ("deadline passed", vec![Ok(None), Ok(None)], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 0, 0, vec![false]),
-        ("an exit first seen past the own limit is the limit's", vec![Ok(None), Ok(Some(three))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
-        ("a clean exit first seen past the own limit is the limit's", vec![Ok(Some(zero))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
-        ("a signal first seen past the own limit is the limit's", vec![Ok(Some(killed))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
-        ("an exit after the TERM seen at the deadline is the stop", vec![Ok(None), Ok(Some(killed))], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 0, 0, 1, 0, vec![true]),
-        ("an exit seen at the wait's end after a stop at its end is the limit's", vec![Ok(None), Ok(Some(three))], told.clone(), past, past, None, Ok(WaitEnd::Deadline), 0, 0, 1, 1, vec![false]),
-        ("an exit seen at the wait's end after an earlier stop is the stop's", vec![Ok(None), Ok(Some(three))], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 0, 0, 1, 0, vec![true]),
-        ("an exit at the first look past the own limit is the limit's", vec![Ok(Some(three))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
-        ("an exit seen after the bound keeps its own answer", vec![Ok(Some(three))], quiet.clone(), past, None, past, Ok(WaitEnd::Exited(three)), 0, 0, 0, 0, vec![false]),
-        ("an exit seen after the own limit before a later bound is the limit's", vec![Ok(Some(three))], quiet.clone(), past, None, past.map(|end| end + Duration::from_millis(1)), Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
-        ("try_wait error", vec![Err(io::Error::other("scripted wait failure"))], quiet.clone(), None, None, None, Err("scripted wait failure"), 1, 0, 0, 0, vec![false]),
-        ("a try_wait error after the run's own limit ends as the limit", vec![Ok(None), Err(io::Error::other("scripted wait failure"))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 0, 0, vec![false]),
-        ("a try_wait error past the own limit at the first look ends as the limit", vec![Err(io::Error::other("scripted wait failure"))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 0, 0, vec![false]),
-        ("a try_wait error after a stop before the own limit is the stop", vec![Ok(None), Err(io::Error::other("scripted wait failure"))], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
-        ("a try_wait error after a stop after the own limit ends as the limit", vec![Ok(None), Err(io::Error::other("scripted wait failure"))], told.clone(), past, past.map(|end| end + Duration::from_millis(1)), None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
-        ("try_wait error after the stop", vec![Err(io::Error::other("scripted wait failure"))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 1, 0, 0, 0, vec![true]),
-        ("an exit seen before a stop is told is kept", vec![Ok(Some(three))], vec![(false, false), (false, false), (true, false)], None, None, None, Ok(WaitEnd::Exited(three)), 0, 0, 0, 0, vec![false]),
-        ("a stop told before the look that sees the exit is the stop", vec![Ok(Some(three))], vec![(false, false), (true, false)], None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 0, vec![true]),
-        ("a failure seen after the stop", vec![Ok(Some(three))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 0, vec![true]),
-        ("a signal seen after the stop", vec![Ok(Some(killed))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 0, vec![true]),
-        ("a clean exit seen after the stop", vec![Ok(Some(zero))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 0, vec![true]),
+        ("exits normally", strict, vec![Ok(None), Ok(Some(zero))], quiet.clone(), None, None, None, Ok(WaitEnd::Exited(zero)), 0, 1, 0, 0, vec![false]),
+        ("a second stop kills at once", strict, vec![Ok(None)], vec![(true, true)], None, None, None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
+        ("ends after the stop's TERM", strict, vec![Ok(None), Ok(Some(zero))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 1, 1, 1, vec![true]),
+        ("the deadline holds inside the grace", strict, vec![Ok(None), Ok(None)], told.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
+        ("a stop strictly before the wait's end ends it as the stop", strict, vec![Ok(None), Ok(None)], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
+        ("a stop at the wait's end ends it as the bound", strict, vec![Ok(None), Ok(None)], told.clone(), past, past, None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
+        ("a stop after the wait's end ends it as the bound", strict, vec![Ok(None), Ok(None)], told.clone(), past, past.map(|end| end + Duration::from_millis(1)), None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
+        ("a second stop at the wait's end is the bound", strict, vec![Ok(None)], vec![(true, true)], past, past, None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
+        ("a second stop before the wait's end is the stop", strict, vec![Ok(None)], vec![(true, true)], past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
+        ("deadline passed", strict, vec![Ok(None), Ok(None)], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 0, 0, vec![false]),
+        ("an exit first seen past the own limit is the limit's", strict, vec![Ok(None), Ok(Some(three))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
+        ("a clean exit first seen past the own limit is the limit's", strict, vec![Ok(Some(zero))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
+        ("a signal first seen past the own limit is the limit's", strict, vec![Ok(Some(killed))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
+        ("an exit after the TERM seen at the deadline is the stop", strict, vec![Ok(None), Ok(Some(killed))], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 0, 0, 1, 1, vec![true]),
+        ("an exit seen at the wait's end after a stop at its end is the limit's", strict, vec![Ok(None), Ok(Some(three))], told.clone(), past, past, None, Ok(WaitEnd::Deadline), 0, 0, 1, 1, vec![false]),
+        ("an exit seen at the wait's end after an earlier stop is the stop's", strict, vec![Ok(None), Ok(Some(three))], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 0, 0, 1, 1, vec![true]),
+        ("an exit at the first look past the own limit is the limit's", strict, vec![Ok(Some(three))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
+        ("an exit seen after the bound keeps its own answer", strict, vec![Ok(Some(three))], quiet.clone(), past, None, past, Ok(WaitEnd::Exited(three)), 0, 0, 0, 0, vec![false]),
+        ("an exit seen after the own limit before a later bound is the limit's", strict, vec![Ok(Some(three))], quiet.clone(), past, None, past.map(|end| end + Duration::from_millis(1)), Ok(WaitEnd::Deadline), 0, 0, 0, 1, vec![false]),
+        ("try_wait error", strict, vec![Err(io::Error::other("scripted wait failure"))], quiet.clone(), None, None, None, Err("scripted wait failure"), 1, 0, 0, 0, vec![false]),
+        ("a try_wait error after the run's own limit ends as the limit", strict, vec![Ok(None), Err(io::Error::other("scripted wait failure"))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 0, 0, vec![false]),
+        ("a try_wait error past the own limit at the first look ends as the limit", strict, vec![Err(io::Error::other("scripted wait failure"))], quiet.clone(), past, None, None, Ok(WaitEnd::Deadline), 1, 0, 0, 0, vec![false]),
+        ("a try_wait error after a stop before the own limit is the stop", strict, vec![Ok(None), Err(io::Error::other("scripted wait failure"))], told.clone(), past, past.map(|end| end - Duration::from_millis(1)), None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
+        ("a try_wait error after a stop after the own limit ends as the limit", strict, vec![Ok(None), Err(io::Error::other("scripted wait failure"))], told.clone(), past, past.map(|end| end + Duration::from_millis(1)), None, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
+        ("try_wait error after the stop", strict, vec![Err(io::Error::other("scripted wait failure"))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 1, 0, 0, 0, vec![true]),
+        ("an exit seen before a stop is told is kept", strict, vec![Ok(Some(three))], vec![(false, false), (false, false), (true, false)], None, None, None, Ok(WaitEnd::Exited(three)), 0, 0, 0, 0, vec![false]),
+        ("a stop told before the look that sees the exit is the stop", strict, vec![Ok(Some(three))], vec![(false, false), (true, false)], None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 1, vec![true]),
+        ("a failure seen after the stop", strict, vec![Ok(Some(three))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 1, vec![true]),
+        ("a signal seen after the stop", strict, vec![Ok(Some(killed))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 1, vec![true]),
+        ("a clean exit seen after the stop", strict, vec![Ok(Some(zero))], told.clone(), None, None, None, Ok(WaitEnd::Stopped), 0, 0, 0, 1, vec![true]),
+        ("with the stop-wins tie a stop at the own limit is the stop", wins, vec![Ok(None), Ok(None)], told.clone(), past, past, None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
+        ("with the stop-wins tie a second stop at the own limit is the stop", wins, vec![Ok(None)], vec![(true, true)], past, past, None, Ok(WaitEnd::Stopped), 1, 0, 1, 0, vec![true]),
+        ("with the stop-wins tie an exit after a stop at the own limit is the stop", wins, vec![Ok(None), Ok(Some(three))], told.clone(), past, past, None, Ok(WaitEnd::Stopped), 0, 0, 1, 1, vec![true]),
+        ("with the stop-wins tie a stop at the own limit and the bound at one moment is the deadline", wins, vec![Ok(None), Ok(None)], told.clone(), past, past, past, Ok(WaitEnd::Deadline), 1, 0, 1, 0, vec![false]),
     ];
 
-    for (name, answers, signals, until, stop_at, bound, expected, stops, looks, terms, ends, ended) in cases {
-        let mut child = ScriptedWait { answers: answers.into(), stop_at, bound, ..Default::default() };
+    for (name, tie, answers, signals, until, stop_at, bound, expected, stops, looks, terms, ends, ended) in cases {
+        let mut child = ScriptedWait { answers: answers.into(), stop_at, bound, tie: Some(tie), ..Default::default() };
         let calls = Cell::new(0);
         let (actual, ended_calls) = child.wait(until, || {
             let call = calls.get();

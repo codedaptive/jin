@@ -53,7 +53,7 @@ pub fn git_call(top: &Path, args: &[&str], input: Option<Vec<u8>>) -> Result<Git
     let writer = child.stdin.take().zip(input).map(|(mut stdin, bytes)| {
         std::thread::spawn(move || stdin.write_all(&bytes))
     });
-    let end = family.wait(&mut child, Some(until));
+    let end = family.wait_tied(&mut child, Some(until), crate::stop_tie::stop_tie(by_bound));
     let status = git_answer(args, end, GIT_DEADLINE, by_bound, crate::run_ended_by(by_bound).unwrap_or(StopKind::Ended))?;
     let fed = crate::drain_fed(pipes, writer, status.success());
     if fed.drained.held {

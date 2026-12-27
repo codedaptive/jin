@@ -3,7 +3,7 @@ use std::time::{Duration, Instant};
 
 use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
-use crate::limit_first::limit_first;
+use crate::first_reached::first_reached;
 use crate::outcome::Outcome;
 use crate::output_len::output_len;
 use crate::read_process_table::read_process_table;
@@ -51,7 +51,7 @@ pub(crate) fn watch_traced(
     let met = Instant::now();
     let stop_at = crate::stop_requested_at();
     let requested = stop_at.is_some_and(|at| at <= met);
-    let first = limit_first(limit_at, stop_at, met);
+    let first = first_reached(limit_at, None, stop_at, met).0 == Some(StopCause::OverLimit);
     let stopped = cause.or(first.then_some(StopCause::OverLimit));
     let seen = tracer.root_end.is_some().then_some(met);
     if !tracer.tracees.is_empty() {

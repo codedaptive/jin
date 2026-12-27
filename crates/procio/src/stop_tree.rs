@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::io;
 use std::num::NonZeroU32;
 use std::process::{Child, ExitStatus};
@@ -11,8 +12,8 @@ use crate::read_process_table::read_process_table;
 use crate::run;
 use crate::signal::Signal;
 use crate::signal_cmd::signal_cmd;
+use crate::stop_members::stop_members;
 use crate::term_rounds::term_rounds;
-use crate::tree_of::tree_of;
 use crate::tree_rows::tree_rows;
 
 pub(crate) fn stop_tree(
@@ -21,31 +22,34 @@ pub(crate) fn stop_tree(
     initial: Option<&[ProcessRow]>,
     traced: &dyn Fn() -> Vec<u32>,
     root_reaped: bool,
+    starts: &mut HashMap<u32, u128>,
 ) -> io::Result<ExitStatus> {
     let root = child.id();
     let signal_root = (!root_reaped).then_some(root);
+    let recorded = root_reaped.then(|| starts.keys().copied().collect::<Vec<_>>());
     let live = |rows: &[ProcessRow]| {
-        let mut known = traced();
+        let known = traced();
         #[cfg(target_os = "macos")]
-        if rows.is_empty() {
+        let mut known = known;
+        #[cfg(target_os = "macos")]
+        if !root_reaped && rows.is_empty() {
             known.extend(crate::macos::processes::group(root));
         }
-        let mut rows = rows.to_vec();
-        for row in rows.iter_mut().filter(|r| known.contains(&r.pid)) {
-            row.pgid = root;
-        }
-        let mut tree = tree_of(&rows, root);
-        tree.retain(|&pid| is_alive(&rows, pid));
-        for pid in known.drain(..) {
-            if pid > 1 && pid != root && !tree.contains(&pid) {
-                tree.push(pid);
-            }
-        }
-        tree
+        stop_members(rows, root, recorded.as_deref(), known)
     };
     let snapshot = || live(&read_process_table().unwrap_or_default());
     let mut tree = tree_rows(initial, LISTED_AT_ONCE).map_or_else(snapshot, live);
     if initial.is_none() || !tree.is_empty() || !LISTED_AT_ONCE {
+        let mut signal_each = |pids: &[u32], signal| {
+            let descendants: Vec<_> = pids.iter().copied().filter(|&pid| pid != root).collect();
+            let checked = crate::same_start::same_start(
+                &descendants, starts, &crate::process_start_at::process_start_at,
+            );
+            let unreaped = signal_root.filter(|pid| pids.contains(pid));
+            for pid in checked.into_iter().chain(unreaped).filter_map(NonZeroU32::new) {
+                let _ = run(&signal_cmd(pid, signal));
+            }
+        };
         tree.extend(signal_root);
         let deadline = Instant::now() + spec.kill_grace;
         term_rounds(
@@ -69,12 +73,6 @@ pub(crate) fn stop_tree(
         let _ = run(&kill_group_cmd(pgid));
     }
     child.wait()
-}
-
-fn signal_each(pids: &[u32], signal: Signal) {
-    for pid in pids.iter().copied().filter_map(NonZeroU32::new) {
-        let _ = run(&signal_cmd(pid, signal));
-    }
 }
 
 fn any_alive(pids: &[u32]) -> bool {
