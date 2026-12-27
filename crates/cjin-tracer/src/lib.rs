@@ -8,6 +8,10 @@ mod cannot_start_entry;
 #[cfg(test)]
 mod cannot_start_entry_tests;
 pub use cannot_start_entry::cannot_start_entry;
+mod cannot_start_parts;
+#[cfg(test)]
+mod cannot_start_parts_tests;
+pub use cannot_start_parts::cannot_start_parts;
 mod cannot_start_program;
 #[cfg(test)]
 mod cannot_start_program_tests;
