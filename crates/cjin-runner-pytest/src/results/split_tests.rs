@@ -30,7 +30,7 @@ fn split_reasons() {
         let limit = reason == Reason::Limit;
         let run = TestRun {
             leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: "slow".into(),
-            output: String::new(), duration_ms: 10, rows: vec![], group: None,
+            output: "ModuleNotFoundError: No module named 'pytest'\n".into(), duration_ms: 10, rows: vec![], group: None,
             untracked: Vec::new(),
         };
         let entries = ["one", "two"].into_iter().zip(&reports).map(|(node, said)| {
@@ -60,7 +60,10 @@ fn split_reasons() {
                 runs.into_iter().map(|test| test.reason).collect()
             }
             Err(RunError::Partial(kept) | RunError::Bounded { kept, .. }) => kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect(),
-            Err(RunError::Unknown { reason, .. }) => vec![Some(reason)],
+            Err(RunError::Unknown { message, reason }) => {
+                assert_eq!(message, "unknown test pytest:one\nModuleNotFoundError: No module named 'pytest'");
+                vec![Some(reason)]
+            },
             Err(error) => panic!("{error:?}"),
         };
         assert_eq!(actual, expected, "{reports:?} {outcome} {stop:?}");

@@ -52,7 +52,7 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
             }
             match (expected, runner.run(&case("ATests/testT", config))) {
                 (Expected::Unknown, Err(RunError::Unknown { message, reason: Reason::Exit(3) })) => {
-                    assert_eq!(message, format!("unknown test {id}"));
+                    assert_eq!(message.lines().next(), Some(format!("unknown test {id}").as_str()));
                 }
                 (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
                 (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("1:"), "{message}"),

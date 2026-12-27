@@ -526,6 +526,39 @@ fn interpreter_starts_cover_every_tracked_file() {
 }
 
 #[test]
+fn python_launcher_continuations_are_not_interpreter_starts() {
+    let mut failed = Vec::new();
+    for (label, processes, image) in [
+        ("root launcher", vec![(1, 0, "C:/w/jin-env/Scripts/python3.EXE"), (2, 1, "C:/Program Files/Python313/python.exe")], None),
+        ("child launcher", vec![(1, 0, "C:/Program Files/Python313/python.exe"), (2, 1, "C:/w/jin-env/Scripts/python3.EXE"), (3, 2, "C:/Program Files/Python313/python.exe")], Some("C:/w/jin-env/Scripts/python3.EXE")),
+        ("lowercase scripts", vec![(1, 0, "C:/w/jin-env/scripts/python3.EXE"), (2, 1, "C:/Program Files/Python313/python.exe")], None),
+        ("unix child", vec![(1, 0, "/w/venv/bin/python3"), (2, 1, "/w/venv/bin/python3")], Some("/w/venv/bin/python3")),
+        ("same venv child", vec![(1, 0, "C:/w/jin-env/Scripts/python3.EXE"), (2, 1, "C:/w/jin-env/Scripts/python.exe")], Some("C:/w/jin-env/Scripts/python.exe")),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let mut trace = Traced::default();
+            for (pid, parent, image) in processes {
+                trace.processes.insert(pid, cjin_tracer::Process { parent, image: image.into(), ..Default::default() });
+            }
+            let (result, notes, faults) = classify_run(1, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+            assert!(faults.is_empty(), "{label}: {faults:?}");
+            let expected: Vec<_> = image.into_iter().map(|name| {
+                format!("{name} (inputs not known): results cover every tracked file for p:test. To widen only the test that starts it, set [feedback] per_case = [\"test.py\"].")
+            }).collect();
+            assert_eq!(notes, expected, "{label}");
+            let run = result.map_err(|r| r.error).unwrap();
+            assert_eq!(run.outcome, "pass", "{label}");
+            for file in ["src/a.rs", "docs/b.md"] {
+                let row = Row::new(WT, file, "fixed");
+                assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), image.is_some(), "{label}: {file}");
+            }
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn interpreter_note_names_every_case_in_the_shared_trace() {
     let mut failed = Vec::new();
     for (per_case, expected) in [
