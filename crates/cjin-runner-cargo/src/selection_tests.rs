@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::Cargo;
-use cjin_runner::{MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
 use std::time::Instant;
 
 macro_rules! keep_finished_rows {
@@ -40,17 +40,17 @@ fn keep_finished_row(selected: &str) {
             rows: vec![], group: None, untracked: vec![],
         };
         let error = if bounded {
-            RunError::Bounded { message: "bound".into(), stop: StopKind::Bound, kept: vec![], fault: existing }
-        } else { RunError::Fatal("other".into()) };
+            RunError::from(Ending::Bounded { message: "bound".into(), stop: StopKind::Bound }).with_fault(existing)
+        } else { RunError::from(Ending::Fatal("other".into())) };
         let result = Cargo::keep_finished(error, Some(run.clone()), count, names);
         if kept_kind == "other" {
-            assert_eq!(result, RunError::Fatal("other".into()));
+            assert_eq!(result, RunError::from(Ending::Fatal("other".into())));
             return;
         }
-        let RunError::Bounded { message, stop, kept, fault } = result else { panic!("{label}: {result:?}") };
+        let RunError { ending: Ending::Bounded { message, stop }, kept, faults, .. } = result else { panic!("{label}: {result:?}") };
         assert_eq!(message, "bound");
         assert_eq!(stop, StopKind::Bound);
-        assert_eq!(fault, expected_fault);
+        assert_eq!(faults.into_iter().next(), expected_fault);
         let expected = match kept_kind {
             "whole" => vec![Some(run)],
             "one failure" => vec![Some(TestRun {

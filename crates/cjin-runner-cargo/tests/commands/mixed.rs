@@ -1,5 +1,5 @@
 use super::command_fixture::{fixture_top, report, run_fixture, settled};
-use cjin_runner::{RunError, Runner, TestRun};
+use cjin_runner::{Ending, RunError, Runner, TestRun};
 use cjin_rows::WT;
 
 pub(super) fn covers_hidden(run: &TestRun) {
@@ -15,7 +15,7 @@ pub(super) fn mixed(bounded: bool) {
         let cjin_cases::TestKind::Cargo { name, .. } = &mut two.kind else { panic!() };
         *name = "two".into();
         let runs = match (bounded, runner.run_file(&[case, &two])) {
-            (true, Err(RunError::Bounded { kept, .. })) => kept.into_iter().map(Option::unwrap).collect(),
+            (true, Err(RunError { ending: Ending::Bounded { .. }, kept, .. })) => kept.into_iter().map(Option::unwrap).collect(),
             (false, Ok(runs)) => runs,
             other => panic!("{other:?}"),
         };

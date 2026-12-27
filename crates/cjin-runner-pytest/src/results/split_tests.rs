@@ -21,8 +21,8 @@ fn split_keeps_reported_results_after_a_failed_wait() {
             };
             let reports = nodes.iter().map(|node| ((*node).into(), ("pass".into(), String::new(), 1, BTreeSet::new()))).collect();
             let result = split(&cases.each_ref()[..count], reports, Some(0), run, None, false);
-            let Err(RunError::Unfinished { kept, fault: Some(actual), .. }) = result else { panic!("{label}: {result:?}") };
-            assert_eq!(actual, fault);
+            let Err(RunError { ending: Ending::Unfinished { .. }, kept, faults, .. }) = result else { panic!("{label}: {result:?}") };
+            assert_eq!(faults.as_slice(), std::slice::from_ref(&fault));
             assert_eq!(kept.iter().map(|r| r.as_ref().map(|r| r.outcome.as_str())).collect::<Vec<_>>(), outcomes);
             assert!(kept.iter().flatten().all(|r| r.fault.is_none()));
         });
@@ -57,8 +57,8 @@ fn faulted_stray_row(second: &str, expected: [Option<&str>; 2]) {
         .map(|(node, outcome)| (node.into(), (outcome.into(), format!("{node} output"), 1, BTreeSet::new())))
         .collect();
     let result = split(&cases.each_ref(), reports, Some(1), run, None, false);
-    let Err(RunError::Unfinished { kept, fault: Some(actual), .. }) = result else { panic!("{result:?}") };
-    assert_eq!(actual, fault);
+    let Err(RunError { ending: Ending::Unfinished { .. }, kept, faults, .. }) = result else { panic!("{result:?}") };
+    assert_eq!(faults.as_slice(), std::slice::from_ref(&fault));
     assert_eq!(kept.iter().map(|r| r.as_ref().map(|r| r.outcome.as_str())).collect::<Vec<_>>(), expected);
     if let Some(failure) = &kept[1] {
         assert_eq!(failure, &TestRun {
@@ -105,11 +105,11 @@ fn split_reasons() {
         }).collect();
         let result = split(&cases.each_ref()[..count], entries, code, run, stop.flatten(), stop.is_some());
         let cut = match &result {
-            Err(RunError::Bounded { stop, .. }) => Some(*stop),
+            Err(RunError { ending: Ending::Bounded { stop, .. }, .. }) => Some(*stop),
             _ => None,
         };
         assert_eq!(cut, stop.flatten(), "{stop:?}");
-        assert_eq!(matches!(&result, Err(RunError::Unknown { .. })), reports.is_empty() && !limit, "{code:?} {outcome}");
+        assert_eq!(matches!(&result, Err(RunError { ending: Ending::Unknown { .. }, .. })), reports.is_empty() && !limit, "{code:?} {outcome}");
         if limit && reports.is_empty() {
             assert!(matches!(&result, Ok(runs) if runs[0].outcome == "error" && runs[0].why == "slow"), "{result:?}");
         }
@@ -126,8 +126,10 @@ fn split_reasons() {
                 }
                 runs.into_iter().map(|test| test.reason).collect()
             }
-            Err(RunError::Partial(kept) | RunError::Bounded { kept, .. }) => kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect(),
-            Err(RunError::Unknown { message, reason }) => {
+            Err(RunError { ending: Ending::Partial | Ending::Bounded { .. }, kept, .. }) => {
+                kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect()
+            }
+            Err(RunError { ending: Ending::Unknown { message, reason }, .. }) => {
                 assert_eq!(message, "unknown test pytest:one\nModuleNotFoundError: No module named 'pytest'");
                 vec![Some(reason)]
             },
@@ -161,7 +163,7 @@ fn split_words_a_cut_run_by_its_kind() {
             duration_ms: 7_000, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let cut = split(&cases.each_ref(), Reports::new(), None, run, Some(stop), false);
-        assert_eq!(cut, Err(RunError::Bounded { stop, message, kept: vec![None, None], fault: None }));
+        assert_eq!(cut, Err(RunError::from(Ending::Bounded { stop, message }).with_kept(vec![None, None])));
     }
 }
 

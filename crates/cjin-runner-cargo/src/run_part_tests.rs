@@ -1,4 +1,5 @@
 use super::{split_part, unfinished, RunError, TestCase, TestRun};
+use cjin_runner::Ending;
 use cjin_cases::TestKind;
 use cjin_execution::Stop;
 use cjin_rows::Reason;
@@ -26,7 +27,7 @@ fn split_part_keeps_reported_results_after_a_failed_wait() {
             let result = split_part(&run, Some(0), None, &cases.each_ref()[..count], &["a", "b"][..count]);
             let kept = if faulted {
                 match result {
-                    Err(RunError::Unfinished { kept, fault: Some(actual), .. }) => { assert_eq!(actual, fault); kept },
+                    Err(RunError { ending: Ending::Unfinished { .. }, kept, faults, .. }) => { assert_eq!(faults.as_slice(), std::slice::from_ref(&fault)); kept },
                     other => panic!("{label}: {other:?}"),
                 }
             } else {
@@ -64,9 +65,9 @@ fn unfinished_reasons() {
             untracked: Vec::new(), fault: None,
         };
         let kept = match (stop, unfinished(&run, code, stop, &[&cases[0], &cases[1]], &["a", "b"])) {
-            (Some(Stop::Cut(kind)), RunError::Bounded { stop, kept, .. }) if kind == stop => kept,
-            (None | Some(Stop::Quiet), RunError::Partial(kept)) => kept,
-            (None, RunError::Unknown { reason: Reason::Unclear, .. }) => vec![None, None],
+            (Some(Stop::Cut(kind)), RunError { ending: Ending::Bounded { stop, .. }, kept, .. }) if kind == stop => kept,
+            (None | Some(Stop::Quiet), RunError { ending: Ending::Partial, kept, .. }) => kept,
+            (None, RunError { ending: Ending::Unknown { reason: Reason::Unclear, .. }, .. }) => vec![None, None],
             other => panic!("{output}: unexpected result {other:?}"),
         };
         assert_eq!(kept.into_iter().map(|item| item.map(|test| test.reason.unwrap())).collect::<Vec<_>>(), expected, "{output}");

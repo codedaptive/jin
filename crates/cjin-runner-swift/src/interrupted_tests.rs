@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::interrupted;
-use cjin_runner::{RunError, TestRun, Waited};
+use cjin_runner::{Ending, RunError, TestRun, Waited};
 use std::time::{Duration, Instant};
 
 fn a_run() -> TestRun {
@@ -16,18 +16,18 @@ fn a_bound_stop_keeps_finished_cases_and_carries_no_fault() {
     for (name, waited, by_bound, input_error) in [
         ("wait error at the bound", Waited::Bound, true, None),
         ("wait error past a shorter test limit", Waited::Bound, false, None),
-        ("coverage failed", Waited::Bound, true, Some(RunError::Fatal("coverage".into()))),
-        ("inputs moved", Waited::Bound, false, Some(RunError::Pending {
+        ("coverage failed", Waited::Bound, true, Some(RunError::from(Ending::Fatal("coverage".into())))),
+        ("inputs moved", Waited::Bound, false, Some(RunError::from(Ending::Pending {
             message: "inputs moved".into(), fault: None, tracer_fault: false, tree_changed: true,
             retry_on_change: None, reads: vec![],
-        })),
+        }))),
         ("ordinary bound", Waited::Limit, true, None),
     ] {
         let result = interrupted(waited, by_bound, "case-a", Duration::from_secs(2), Instant::now(), None, || input_error, || kept.clone());
-        let Some(RunError::Bounded { message, stop, kept: actual, fault }) = result else { panic!("{name}: {result:?}") };
+        let Some(RunError { ending: Ending::Bounded { message, stop }, kept: actual, faults, .. }) = result else { panic!("{name}: {result:?}") };
         assert_eq!(stop, cjin_runner::StopKind::Bound, "{name}");
         assert_eq!(actual, kept, "{name}");
-        assert!(fault.is_none(), "{name}: {fault:?}");
+        assert!(faults.is_empty(), "{name}: {faults:?}");
         assert!(message.contains("case-a") && message.contains("--within") && !message.contains("wait failed"), "{name}");
     }
 }
@@ -46,7 +46,7 @@ fn an_own_exit_after_a_stop_with_a_test_left_is_the_stop_before_an_input_error()
             exited, false, "swift:test", Duration::from_secs(1), Instant::now(), told, || Some(input_error.clone()), || ended,
         );
         if stopped {
-            assert!(matches!(result, Some(RunError::Bounded { stop: cjin_runner::StopKind::Ended, .. })), "{name}: {result:?}");
+            assert!(matches!(result, Some(RunError { ending: Ending::Bounded { stop: cjin_runner::StopKind::Ended, .. }, .. })), "{name}: {result:?}");
         } else {
             assert_eq!(result.as_ref(), Some(&input_error), "{name}");
         }

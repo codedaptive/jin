@@ -1,6 +1,6 @@
 // codechi:test rit
 use super::*;
-use cjin_runner::RunError;
+use cjin_runner::{Ending, RunError};
 use cjin_store::BuildReads;
 use cjin_tracer::{Process, Traced};
 use store_memory::Memory;
@@ -67,7 +67,7 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let result = runner.run(&TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap());
     if pending {
-        assert!(matches!(&result, Err(RunError::Pending { tree_changed: true, message, .. })
+        assert!(matches!(&result, Err(RunError { ending: Ending::Pending { tree_changed: true, message, .. }, .. })
             if message.contains("Cargo.lock")), "{result:?}");
         return;
     }

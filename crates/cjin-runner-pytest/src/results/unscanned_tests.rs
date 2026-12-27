@@ -2,7 +2,7 @@
 use super::unscanned;
 use crate::results::Reports;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{MetFault, RunError, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, TestRun};
 use std::time::Instant;
 
 macro_rules! no_early_rows {
@@ -28,10 +28,9 @@ fn unscanned_without_early_reports(faulted: bool) {
         fault: faulted.then(|| fault.clone()), why: "wait failed".into(), output: String::new(), duration_ms: 30,
         rows: vec![], group: None, untracked: vec![],
     };
-    let expected = faulted.then(|| RunError::Unfinished {
+    let expected = faulted.then(|| RunError::from(Ending::Unfinished {
         message: "pytest: pytest: wait failed: no result; the next call runs it".into(),
-        kept: vec![None, None], fault: Some(fault),
-    });
+    }).with_kept(vec![None, None]).with_fault(Some(fault)));
     assert_eq!(unscanned(&[&cases[0], &cases[1]], &Reports::default(), &run, "scan failed"), expected);
 }
 
@@ -62,10 +61,10 @@ fn unscanned_keeps_early_reports_after_a_failed_wait() {
             };
             let kept = vec![None, Some(expected)];
             let expected = match input_fault.clone() {
-                Some(fault) => RunError::Unfinished {
-                    message: "pytest: pytest: wait failed: no result; the next call runs it".into(), kept, fault: Some(fault),
-                },
-                None => RunError::Partial(kept),
+                Some(fault) => RunError::from(Ending::Unfinished {
+                    message: "pytest: pytest: wait failed: no result; the next call runs it".into(),
+                }).with_kept(kept).with_fault(Some(fault)),
+                None => RunError::from(Ending::Partial).with_kept(kept),
             };
             assert_eq!(unscanned(&[&cases[0], &cases[1]], &early, &run, "scan failed"), Some(expected));
         });

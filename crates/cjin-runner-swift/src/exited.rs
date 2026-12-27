@@ -1,7 +1,7 @@
 use crate::{reported::reported, result::result, End, Ended};
 use cjin_cases::TestCase;
 use cjin_rows::Reason;
-use cjin_runner::{run_reason, RunError, TestRun};
+use cjin_runner::{run_reason, Ending, RunError, TestRun};
 use std::process::ExitStatus;
 
 pub(crate) fn exited(
@@ -15,7 +15,9 @@ pub(crate) fn exited(
         let message = format!(
             "{}: swift test also gave a result for {stray}, which was not asked for, so no result of the run is kept.", cases[0].id
         );
-        return Err(RunError::Pending { reads: Vec::new(), message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None });
+        return Err(RunError::from(Ending::Pending {
+            reads: Vec::new(), message, fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
+        }));
     }
     let found: Vec<Option<&End>> = ids.iter().map(|id| ended.get(id)).collect();
     if let Some(missing) = found.iter().position(Option::is_none) {

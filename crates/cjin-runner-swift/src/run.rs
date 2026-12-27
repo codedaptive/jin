@@ -2,7 +2,7 @@ use super::*;
 use crate::finished::finished;
 use crate::reported::reported;
 use cjin_rows::{Reason, DECL, ENV};
-use cjin_runner::{wait_watched, Waited};
+use cjin_runner::{wait_watched, Ending, Waited};
 use std::time::Instant;
 
 fn tool_fault(fault: RunFault) -> RunFault {
@@ -95,10 +95,10 @@ impl Swift<'_> {
         let input_error = || match coverage {
             Err(e) => Some(attach(e)),
             Ok(None) => None,
-            Ok(Some(moved)) => Some(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::Pending {
+            Ok(Some(moved)) => Some(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::from(Ending::Pending {
                 message: format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id),
                 fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None, reads: Vec::new(),
-            })),
+            }))),
         };
         if let Some(error) = interrupted::interrupted(
             waited, by_bound, &case.id, limit, limited_at, cjin_runner::stop_requested_at(), input_error,

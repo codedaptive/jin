@@ -1,4 +1,5 @@
 use super::*;
+use cjin_runner::Ending;
 use cjin_rows::Reason;
 
 impl Cargo<'_> {
@@ -52,7 +53,7 @@ fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Sto
         }))
         .collect();
     if let Some(cjin_execution::Stop::Cut(kind)) = stop {
-        return RunError::Bounded { message: run.why.clone(), stop: kind, kept, fault: None };
+        return RunError::from(Ending::Bounded { message: run.why.clone(), stop: kind }).with_kept(kept);
     }
     if let (true, Some(at)) = (quiet, running) {
         let why = cjin_runner::slow_test(None);
@@ -64,7 +65,7 @@ fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Sto
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);
     }
-    RunError::Partial(kept)
+    RunError::from(Ending::Partial).with_kept(kept)
 }
 
 #[cfg(test)]

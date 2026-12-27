@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::learned_group;
 use cjin_rows::Row;
-use cjin_runner::{MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::time::Instant;
 
@@ -21,12 +21,10 @@ fn a_cut_leaves_the_run_as_it_was() {
         Some(("4a354ec175d4b11695886b3bba64eb8a", vec![old])));
     let learned = run(vec![group("af1031d880a233612e141d4e4f8c3c58"), read],
         Some(("af1031d880a233612e141d4e4f8c3c58", vec![a.clone(), b.clone(), shared.clone()])));
-    let cut = RunError::Bounded {
+    let cut = RunError::from(Ending::Bounded {
         message: "cargo metadata was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into(),
         stop: StopKind::Bound,
-        kept: vec![],
-        fault: Some(MetFault::new("cargo", "cargo metadata", "not installed", "tool-missing", Instant::now())),
-    };
+    }).with_fault(Some(MetFault::new("cargo", "cargo metadata", "not installed", "tool-missing", Instant::now())));
     let first = Ok(vec![shared.clone(), a]);
     for (name, before, answers, expected, after) in [
         ("every program answers", &bare, vec![first.clone(), Ok(vec![b, shared])], Ok(()), &learned),

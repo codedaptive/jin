@@ -1,5 +1,6 @@
 // codechi:test rit
 use super::*;
+use cjin_runner::{Ending, RunError};
 use cjin_store::BuildReads;
 use cjin_tracer::Traced;
 use store_memory::Memory;
@@ -64,8 +65,8 @@ esac"#));
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
         if let Some(kind) = stop {
-            let Err(cjin_runner::RunError::NeverStarted { stop: got, message, fault }) = result else { panic!("{result:?}") };
-            assert!(fault.is_none());
+            let Err(RunError { ending: Ending::NeverStarted { stop: got, message }, faults, .. }) = result else { panic!("{result:?}") };
+            assert!(faults.is_empty());
             assert_eq!(got, kind);
             let expected = match kind {
                 StopKind::Ended => "the Cargo build was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
@@ -75,7 +76,7 @@ esac"#));
             assert_eq!(message, expected);
             assert!(runner.notes().is_empty(), "{:?}", runner.notes());
         } else {
-            let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
+            let Err(RunError { ending: Ending::Learned(keys), .. }) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
             assert_eq!(runner.protected(), protected, "{unseen:?} {compiler_seen}");
             assert_eq!(keys, ["a/bin/the-program"]);
             assert!(store.programs(&case.id).unwrap().is_empty());
@@ -151,7 +152,7 @@ esac"#));
             }
         } else {
             match runner.run(&case) {
-                Err(cjin_runner::RunError::Fatal(message)) => {
+                Err(RunError { ending: Ending::Fatal(message), .. }) => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
                     if name == "traced signal" { assert!(message.contains("signal SIGKILL"), "{message}"); }
                 }

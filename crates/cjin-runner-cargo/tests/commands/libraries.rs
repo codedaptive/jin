@@ -1,6 +1,6 @@
 // codechi:test rit
 use super::*;
-use cjin_runner::RunError;
+use cjin_runner::{Ending, RunError};
 use cjin_tracer::{Process, Traced};
 use store_memory::Memory;
 
@@ -46,7 +46,7 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     tracer_fake::settle(&dir, None);
     let result = runner.run(&case);
     match refusal {
-        Some(reason) => assert!(matches!(&result, Err(RunError::Fatal(e)) if e.contains(reason)), "{result:?}"),
+        Some(reason) => assert!(matches!(&result, Err(RunError { ending: Ending::Fatal(e), .. }) if e.contains(reason)), "{result:?}"),
         None => {
             let run = result.unwrap();
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();

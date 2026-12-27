@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::package_error;
-use cjin_runner::{BoundFaults, MetFault, RunError, RunFault, StopKind};
+use cjin_runner::{BoundFaults, Ending, MetFault, RunError, RunFault, StopKind};
 use std::time::Instant;
 
 #[test]
@@ -9,12 +9,12 @@ fn preparation_takes_only_the_bounded_packages_fault() {
     let failed = "1:the Swift build of the tests of app failed: bad manifest";
     let fault = MetFault::new("swift", "swift build", "wait failed", "tool-failed", Instant::now());
     let stopped = RunFault::Stopped(StopKind::Bound, bound.into());
-    let bounded = |fault| RunError::Bounded { message: bound.into(), stop: StopKind::Bound, kept: vec![], fault };
+    let bounded = |fault| RunError::from(Ending::Bounded { message: bound.into(), stop: StopKind::Bound }).with_fault(fault);
     for (name, recorded, error, expected, left) in [
         ("same package", "app", stopped.clone(), bounded(Some(fault.clone())), vec![]),
         ("other package", "lib", stopped, bounded(None), vec![fault.clone()]),
-        ("not a bound", "app", RunFault::Failed(failed.into()), RunError::Fatal(failed.into()), vec![fault.clone()]),
-        ("matching text only", "app", RunFault::Failed(bound.into()), RunError::Fatal(bound.into()), vec![fault.clone()]),
+        ("not a bound", "app", RunFault::Failed(failed.into()), RunError::from(Ending::Fatal(failed.into())), vec![fault.clone()]),
+        ("matching text only", "app", RunFault::Failed(bound.into()), RunError::from(Ending::Fatal(bound.into())), vec![fault.clone()]),
     ] {
         let faults = BoundFaults::default();
         faults.record(recorded, fault.clone());

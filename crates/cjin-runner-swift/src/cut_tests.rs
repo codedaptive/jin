@@ -4,7 +4,7 @@ use super::*;
 fn swift_cut_carries_the_stop_kind() {
     for (waited, expected) in [(Waited::Limit, StopKind::Bound), (Waited::Told, StopKind::Ended)] {
         let error = cut("swift:test", waited, true, Duration::from_secs(1), Instant::now(), Some(Instant::now()), || (), || vec![None]);
-        let Some(RunError::Bounded { stop, kept, .. }) = error else { panic!("{error:?}") };
+        let Some(RunError { ending: Ending::Bounded { stop, .. }, kept, .. }) = error else { panic!("{error:?}") };
         assert_eq!(stop, expected);
         assert_eq!(kept, [None]);
     }
@@ -69,7 +69,7 @@ fn swift_cut_keeps_what_finished_and_counts_once_an_own_exit_after_a_stop_with_a
             },
         );
         let stopped = match error {
-            Some(RunError::Bounded { stop, kept, .. }) => Some((stop, kept)),
+            Some(RunError { ending: Ending::Bounded { stop, .. }, kept, .. }) => Some((stop, kept)),
             None => None,
             other => panic!("{label}: {other:?}"),
         };

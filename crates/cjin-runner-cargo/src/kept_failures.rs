@@ -1,6 +1,6 @@
 use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, learned_group::learned_group, Cargo, RunError, TestCase, TestRun};
 use cjin_rows::Row;
-use cjin_runner::MetFault;
+use cjin_runner::{Ending, MetFault};
 use std::collections::BTreeSet;
 
 impl Cargo<'_> {
@@ -23,16 +23,16 @@ impl Cargo<'_> {
     ) -> RunError {
         match (preparation, fault) {
             (Ok(()), Some(fault)) => RunError::unfinished(fault, Self::reported(run, cjin_outcome::cargo_finished(&run.output, names).0)),
-            (Ok(()), None) => RunError::Partial(Self::reported(run, failures)),
-            (Err(RunError::Bounded { message, stop, fault, .. }
-                | RunError::NeverStarted { message, stop, fault }), mut left) => {
+            (Ok(()), None) => RunError::from(Ending::Partial).with_kept(Self::reported(run, failures)),
+            (Err(RunError { ending: Ending::Bounded { message, stop } | Ending::NeverStarted { message, stop },
+                    faults, .. }), mut left) => {
                 let mut kept = Self::reported(run, if left.is_some() {
                     cjin_outcome::cargo_finished(&run.output, names).0
                 } else {
                     failures
                 });
                 cjin_runner::fault_on_first(&mut kept, &mut left);
-                RunError::Bounded { message, stop, kept, fault: fault.or(left) }
+                RunError::from(Ending::Bounded { message, stop }).with_kept(kept).with_fault(faults.into_iter().next().or(left))
             }
             (Err(error), _) => error,
         }
@@ -48,9 +48,9 @@ impl Cargo<'_> {
     pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) -> Result<(), RunError> {
         learned_group(run, root, new, |program| self.program_inputs(program))?;
         if let Err(error) = self.prepare(root, new) {
-            let reason = match error {
-                RunError::Pending { message, .. } | RunError::Fatal(message) => message,
-                other => return Err(other),
+            let reason = match error.ending {
+                Ending::Pending { message, .. } | Ending::Fatal(message) => message,
+                _ => return Err(error),
             };
             let programs = new.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("could not prepare {programs}: {reason}"));

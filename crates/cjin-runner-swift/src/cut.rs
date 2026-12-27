@@ -1,4 +1,4 @@
-use cjin_runner::{deadline, run_end_kind, RunError, StopKind, TestRun, Waited};
+use cjin_runner::{deadline, run_end_kind, Ending, RunError, StopKind, TestRun, Waited};
 use std::time::{Duration, Instant};
 
 #[allow(clippy::too_many_arguments)]
@@ -7,7 +7,7 @@ pub(super) fn cut(
     told: Option<Instant>, note_end: impl FnOnce(), finished: impl FnOnce() -> Vec<Option<TestRun>>,
 ) -> Option<RunError> {
     if matches!(waited, Waited::Quiet) {
-        return Some(RunError::Partial(finished()));
+        return Some(RunError::from(Ending::Partial).with_kept(finished()));
     }
     let exited = matches!(waited, Waited::Exited(_));
     if exited && told.is_none() {
@@ -19,7 +19,7 @@ pub(super) fn cut(
     if cut_short {
         note_end();
     }
-    Some(RunError::Bounded { stop, message: cjin_execution::stop_message(id, limit, stop), kept, fault: None })
+    Some(RunError::from(Ending::Bounded { stop, message: cjin_execution::stop_message(id, limit, stop) }).with_kept(kept))
 }
 
 fn cut_kind(

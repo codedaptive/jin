@@ -1,4 +1,5 @@
 use super::{artifacts::Artifacts, rows_from_dep_info, validated_copy, Cargo, CargoBuild, Row, RunError, TestCase, TestKind};
+use cjin_runner::Ending;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -94,10 +95,10 @@ impl Artifacts {
         -> Result<PathBuf, RunError> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { unreachable!() };
         if build.is_off(kind, target) {
-            return Err(RunError::Gone { message: format!(
+            return Err(RunError::from(Ending::Gone { message: format!(
                 "dropped {}: the required features of {root}'s {kind} target {target} are off by default, so it is not a test target of the run; nothing runs or is stored for it",
                 case.id,
-            ) });
+            ) }));
         }
         let binary = build.binary(root, kind, target)?;
         let missing = || Self::build_output_missing(binary, &build.target_dir);
@@ -118,10 +119,10 @@ impl Artifacts {
         if let Some(file) = runner.ctx.evaluator.changed_since(compiled, staged.built) {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
             let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
-            return Err(RunError::Pending {
+            return Err(RunError::from(Ending::Pending {
                 message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: Some(inputs),
                 reads: Vec::new(),
-            });
+            }));
         }
         let copy = staged.copy.clone();
         self.copy(binary, &copy)?;
