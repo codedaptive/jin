@@ -15,7 +15,7 @@ impl Run<'_> {
             Ok((tests, _, _, refused)) => (tests, refused),
             Err(reason) => (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() }),
         };
-        crate::add_met_faults::add_met_faults(report, refused.met_faults, cjin_discovery::work_stopped_at(true));
+        crate::report_listing_faults::report_listing_faults(report, &refused);
         self.unreadable_files.extend(refused.unreadable);
         let _ = crate::name_uncollected::name_uncollected(&refused.uncollected, &|_| false, false, &mut report.findings);
         self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
@@ -24,6 +24,7 @@ impl Run<'_> {
             for root in &runner.roots {
                 let source = format!("{}:{}", runner.name, root.path);
                 if refused.visited.contains(&source) && !refused.failed.contains(&source)
+                    && !refused.unkept.iter().any(|(s, _, _)| *s == source)
                     && !refused.faulted.iter().any(|(s, _)| *s == source)
                     && refused.stopped.as_ref().is_none_or(|(s, _, _)| *s != source) {
                     self.listed.entry(source).or_default();
@@ -34,7 +35,8 @@ impl Run<'_> {
         }
         if !missing.is_empty() {
             let reason = refused.faulted.first().map(|(_, message)| message)
-                .or(refused.fatal.as_ref()).or(refused.messages.first()).map(String::as_str).unwrap_or_default();
+                .or(refused.fatal.as_ref()).or(refused.messages.first())
+                .or_else(|| refused.unkept.first().map(|(_, line, _)| line)).map(String::as_str).unwrap_or_default();
             let reason = match reason.as_bytes() {
                 [b'0'..=b'9', b':', ..] => &reason[2..],
                 _ => reason,

@@ -217,6 +217,7 @@ mod uncovered;
 mod remember_listings;
 mod replacements;
 mod report_holds;
+mod report_listing_faults;
 mod report_plan;
 mod report_unlistable;
 mod run_files;
