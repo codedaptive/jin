@@ -1,4 +1,8 @@
-use crate::{calls_for_catch_up::calls_for_catch_up, not_read_in_time::not_read_in_time, part::part, pending_stale::pending_stale, reindex::reindex, required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form};
+use crate::{
+    calls_for_catch_up::calls_for_catch_up, completeness::completeness, index_state::index_state,
+    not_read_in_time::not_read_in_time, part::part, pending_stale::pending_stale, reindex::reindex,
+    required_fields::required_fields, status_gap::StatusGap, status_keys::status_keys, unknown_form::unknown_form,
+};
 use cjin_ting::NotReady;
 use serde_json::Value;
 
@@ -62,7 +66,7 @@ fn first_held(
         *gap = found;
         unknown_form(stdout)
     };
-    if let Err((answer, _)) = index_state(status, late, &mut unknown) {
+    if let Err((answer, _)) = index_held(status, late, &mut unknown) {
         return Err(catch_up_first(status, late, answer, gap));
     }
     if let Some((stale, _)) = pending_stale(status, late) {
@@ -72,7 +76,7 @@ fn first_held(
 }
 
 fn held(status: &Value, late: &[&str], mut parts: Vec<String>, late_job: bool) -> Vec<String> {
-    let index = if late.contains(&"state") { completeness(status, late) } else { index_state(status, late, |_| NotReady::NoIndex) };
+    let index = index_held(status, late, |_| NotReady::NoIndex);
     if let Err((_, states)) = index {
         for state in states {
             if !parts.contains(&state) { parts.push(state); }
@@ -108,42 +112,12 @@ fn late_in_known_form<'a>(status: &Value, read: &[(&'a str, &str)]) -> Option<Ve
     not_read_in_time(status, read)
 }
 
-fn index_state(status: &Value, late: &[&str], unknown: impl FnOnce(StatusGap) -> NotReady) -> Result<(), Verdict> {
-    let state = &status["index"]["state"];
-    let answer = match state.as_str() {
-        Some("partial") => NotReady::Incomplete(reasons(status).unwrap_or_else(|| "index state partial".into())),
-        Some("failed") => NotReady::Failed(reasons(status).unwrap_or_else(|| "index state failed".into())),
-        Some("complete") => return completeness(status, late),
-        Some(_) => unknown(StatusGap::UnknownState),
-        None if state.is_null() => return completeness(status, late),
-        None => return Err((unknown(StatusGap::Unread), vec![])),
-    };
-    Err((answer, vec![part("index.state", state)]))
-}
-
-fn completeness(status: &Value, late: &[&str]) -> Result<(), Verdict> {
+fn index_held(status: &Value, late: &[&str], unknown: impl FnOnce(StatusGap) -> NotReady) -> Result<(), Verdict> {
+    if !late.contains(&"state") {
+        index_state(status, unknown)?;
+    }
     if late.contains(&"completeness") {
         return Ok(());
     }
-    if let Some(value) = status.get("completeness").filter(|value| value["complete"] != true) {
-        return Err((
-            NotReady::Incomplete(reasons(status).unwrap_or_else(|| format!("completeness: {value}"))),
-            vec![match value.get("complete") {
-                Some(complete) => part("completeness.complete", complete),
-                None => part("completeness", value),
-            }],
-        ));
-    }
-    Ok(())
-}
-
-fn reasons(status: &Value) -> Option<String> {
-    let reasons: Vec<_> = status["completeness"]["reasons"].as_array()?.iter().filter_map(|reason| {
-        let kind = reason["kind"].as_str()?;
-        Some(match reason["detail"].as_str() {
-            None | Some("") => kind.to_string(),
-            Some(detail) => format!("{kind}: {detail}"),
-        })
-    }).collect();
-    (!reasons.is_empty()).then(|| reasons.join("; "))
+    completeness(status)
 }

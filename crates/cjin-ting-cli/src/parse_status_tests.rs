@@ -55,6 +55,12 @@ fn names_what_held_the_wait() {
             answer["notReadInTime"] = json!(["state"]);
             answer
         }, vec!["notReadInTime [\"state\"]"]),
+        ("a late completeness names no completeness part", {
+            let mut answer = status(0, 0, 0, "built");
+            answer["completeness"] = json!({"complete": false});
+            answer["notReadInTime"] = json!(["completeness"]);
+            answer
+        }, vec!["notReadInTime [\"completeness\"]"]),
         ("a late index state with completeness short", {
             let mut answer = status(0, 0, 0, "built");
             answer["index"].as_object_mut().unwrap().remove("state");

@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::cut_short::cut_short;
+use crate::cut_short::cut_short;
 use cjin_ting::NotReady;
 use std::collections::BTreeSet;
 

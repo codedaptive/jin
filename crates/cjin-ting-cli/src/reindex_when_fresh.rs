@@ -1,4 +1,4 @@
-use crate::{catch_up_error::CatchUpError, index_once::index_once, kept_on_no_answer::kept_on_no_answer, no_answer_state::no_answer_state, pause_before_ask::pause_before_ask, reindex::REINDEX_RECOMMENDED, round_up_secs::round_up_secs, CliTing};
+use crate::{catch_up_error::CatchUpError, index_once::index_once, kept_on_no_answer::kept_on_no_answer, no_answer_state::no_answer_state, pause_before_ask::pause_before_ask, reindex::REINDEX_RECOMMENDED, round_up_secs::round_up_secs, said_on_catch_up::said_on_catch_up, said_update::said_update, CliTing};
 use cjin_ting::{NotReady, TingError};
 use std::collections::BTreeSet;
 use std::process::Child;
@@ -12,12 +12,25 @@ impl CliTing {
         left_out: &BTreeSet<String>,
     ) -> Result<(), CatchUpError> {
         self.ask_until(until, Some(until))?;
+        let mut said = None;
+        self.poll_fresh(until, slot, left_out, &mut said)
+            .map_err(|error| said_on_catch_up(error, said.take()))
+    }
+
+    fn poll_fresh(
+        &self,
+        until: Instant,
+        slot: &mut Option<(Child, cjin_runner::Family)>,
+        left_out: &BTreeSet<String>,
+        said: &mut Option<String>,
+    ) -> Result<(), CatchUpError> {
         let end = self.within(until);
         let unchanged = |state| CatchUpError::Unchanged(TingError::from(state));
         let mut indexing = false;
         let mut last: Option<CatchUpError> = None;
         loop {
-            let (answer, gap, count, _) = self.status_read(Some(until));
+            let (answer, gap, count, said_now) = self.status_read(Some(until));
+            said_update(said, said_now);
             let mut behind = false;
             let state = match answer {
                 Ok(()) => return Ok(()),

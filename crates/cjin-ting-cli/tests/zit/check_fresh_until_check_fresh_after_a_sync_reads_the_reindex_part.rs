@@ -24,6 +24,7 @@ fn check_fresh_after_a_sync_reads_the_reindex_part() {
         ("left_out", pending.as_str(), Ok(()), 2, 3, None),
         ("cut_until", "", Err(TingError::NotReady(NotReady::Silent(1))), 2, 1, None),
         ("cut_within", "", Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into(), None))), 2, 300, Some(1)),
+        ("bound_parts", pending.as_str(), Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound, common::BOUND.into(), Some("pendingChanges.added 1".into())))), 3, 300, Some(2)),
     ];
     let mut failures = Vec::new();
     for (name, first_status, expected, calls, until_secs, within_secs) in rows {
@@ -49,7 +50,10 @@ case "$1" in
     echo status >> "$DIR/status-calls"
     if [ ! -f "$DIR/synced" ]; then echo 'READY_STATUS'; exit 0; fi
     if [ "$(cat "$DIR/mode")" = left_out ]; then cat "$DIR/first-status"; exit 0; fi
-    if [ -f "$DIR/status-seen" ]; then echo 'READY_STATUS'; exit 0; fi
+    if [ -f "$DIR/status-seen" ]; then
+      if [ "$(cat "$DIR/mode")" = bound_parts ]; then exec sleep 30; fi
+      echo 'READY_STATUS'; exit 0
+    fi
     touch "$DIR/status-seen"
     case "$(cat "$DIR/mode")" in
       failed) echo boom >&2; exit 4 ;;

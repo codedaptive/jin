@@ -1,4 +1,4 @@
-use crate::{kept_on_silent::kept_on_silent, no_answer_state::no_answer_state, pause_before_ask::pause_before_ask, said_on_bound::said_on_bound, CliTing};
+use crate::{kept_on_silent::kept_on_silent, no_answer_state::no_answer_state, pause_before_ask::pause_before_ask, said_on_bound::said_on_bound, said_update::said_update, CliTing};
 use cjin_ting::NotReady;
 use std::collections::BTreeSet;
 use std::process::Child;
@@ -30,9 +30,7 @@ impl CliTing {
         let mut last = None;
         loop {
             let (answer, gap, count, said_now) = self.status_read(Some(until));
-            if let Some(parts) = said_now {
-                *said = (!parts.is_empty()).then(|| parts.join(", "));
-            }
+            said_update(said, said_now);
             let state = match answer {
                 Ok(()) => return Ok(()),
                 Err(NotReady::Stale(why)) => match self.after_stale(why, until, count, sync, left_out)? {
