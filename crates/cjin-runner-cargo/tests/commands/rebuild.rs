@@ -135,6 +135,9 @@ esac"#));
         }, "4:"),
         ("no status", true, true, Traced { why: "wait failed".into(), ..Default::default() }, "4:"),
         ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
+        ("traced hang at its deadline", true, false, Traced {
+            wall: std::time::Duration::from_secs(360), why: "it stopped answering".into(), ..Default::default()
+        }, "4:"),
         ("untraced exit 101", false, false, Traced::default(), "1:"),
         ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
     ] {
@@ -167,7 +170,8 @@ esac"#));
             }
         } else {
             match runner.run(&case) {
-                Err(RunError { ending: Ending::Fatal(message), faults, .. }) if name == "traced deadline" => {
+                Err(RunError { ending: Ending::Fatal(message), faults, .. })
+                    if matches!(name, "traced deadline" | "traced hang at its deadline") => {
                     let [met] = faults.as_slice() else { panic!("expected one build fault: {faults:?}") };
                     assert_eq!(message, "the Cargo build was stopped at the 360 s deadline, with every process it started.");
                     assert_eq!(met.cause, message);

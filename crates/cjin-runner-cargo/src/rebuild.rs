@@ -11,6 +11,11 @@ pub(super) fn flags(ctx: &cjin_execution::Execution<'_>) -> Vec<String> {
     keys
 }
 
+fn reached_build_limit(trace: &Traced, limit: std::time::Duration) -> bool {
+    trace.over_limit || (trace.code.is_none() && trace.signal.is_none() && !trace.told
+        && trace.fault.is_none() && trace.wall >= limit)
+}
+
 impl Cargo<'_> {
     pub(super) fn compile(&self, workspace: &Path, manifest: &str, meta: &Value, packages: &[String], reason: &str,
         listing_roots: (&[String], bool))
@@ -51,7 +56,7 @@ impl Cargo<'_> {
         if trace.refused {
             return Err(stopped_fault(cjin_runner::launch_refused().unwrap_or(StopKind::Refused), "the Cargo build").into());
         }
-        if trace.over_limit {
+        if reached_build_limit(&trace, limit) {
             if bounded {
                 let message = cjin_runner::stopped_text("the Cargo build", limit, true, reason);
                 return Err(RunFault::Stopped(StopKind::Bound, message).into());
