@@ -40,6 +40,49 @@ pending_fault_cases! {
 }
 
 #[test]
+fn take_marks_a_run_not_kept_with_its_first_line() {
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
+    let mut failures = Vec::new();
+    for (label, tree_changed, retry, fault, messages, expected) in [
+        ("changed", true, None, None, vec!["t.py changed while running p:t"], Some("t.py changed while running p:t")),
+        ("changed with retry", true, Some(vec![]), None, vec!["a.py changed while running p:t"], Some("a.py changed while running p:t")),
+        ("changed with fault", true, None, Some("fault"), vec!["t.py changed while running p:t"], Some("t.py changed while running p:t")),
+        ("unchanged with fault", false, None, Some("fault"), vec!["not run"], None),
+        ("unchanged without fault", false, None, None, vec!["not run"], None),
+        ("first wins", true, None, None, vec!["first changed while running p:t", "second changed while running p:t"],
+            Some("first changed while running p:t")),
+    ] {
+        let mut report = Report::default();
+        let mut left = Left::default();
+        let db = Memory::default();
+        let latch = Latch::default();
+        for message in messages {
+            let error = RunError::Pending {
+                message: message.into(), fault: fault.map(str::to_owned), tracer_fault: false,
+                tree_changed, retry_on_change: retry.clone(), reads: Vec::new(),
+            };
+            let result = left.take(&db, &case, &[], Some(Err(error)), &mut report, &latch);
+            if result != Ok(None) {
+                failures.push(format!("{label}: unexpected result {result:?}"));
+            }
+        }
+        if report.unkept_line.as_deref() != expected {
+            failures.push(format!("{label}: expected {expected:?}, got {:?}", report.unkept_line));
+        }
+    }
+    let kept = TestRun {
+        reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: 1,
+        why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0, untracked: Vec::new(),
+    };
+    let mut report = Report::default();
+    let result = Left::default().take(&Memory::default(), &case, &[], Some(Ok(kept.clone())), &mut report, &Latch::default());
+    if result != Ok(Some(kept)) || report.unkept_line.is_some() {
+        failures.push(format!("kept after retry: {result:?}, {:?}", report.unkept_line));
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
 fn take_distinguishes_missing_ambiguous_and_gone_results() {
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
     let kept = |output: &str| Some(TestRun {
@@ -61,6 +104,8 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     let gone = "dropped p:t: the run of its file collected no test by that id, so it is gone and nothing is stored for it";
     for (error, expected, findings) in [
         (RunError::no_result("p:t", Reason::Exit(3), ""), unknown(Reason::Exit(3)), vec!["unknown test p:t"]),
+        (RunError::no_result("p:t", Reason::Exit(3), "line a\nline b\n"),
+            unknown(Reason::Exit(3)).map(|run| TestRun { output: "line a\nline b".into(), ..run }), vec!["unknown test p:t"]),
         (RunError::no_result("p:t", Reason::Signal("SIGKILL".into()), ""), unknown(Reason::Signal("SIGKILL".into())), vec!["unknown test p:t"]),
         (RunError::Partial(vec![]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
         (RunError::Partial(vec![kept("boom"), kept("bang")]), kept("boom"), vec![]),

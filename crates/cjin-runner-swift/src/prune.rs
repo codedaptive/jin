@@ -16,8 +16,10 @@ impl TestBuilds {
         }
         let mut failed = None;
         let walked = remove(&slot.path, &stale, &names, true, &mut failed);
-        if let Some(error) = failed { return Err(error); }
-        walked?;
+        if let Some((path, error)) = failed {
+            return Err(io::Error::new(error.kind(), format!("could not remove {}: {error}", path.display())));
+        }
+        walked.map_err(|(_, error)| error)?;
         slot.origin = None;
         Ok(stale.into_iter().map(|(target, _)| target).collect())
     }

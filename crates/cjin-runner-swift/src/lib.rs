@@ -26,6 +26,8 @@ mod scratch;
 mod same_manifest;
 mod stale_targets;
 mod started_line;
+mod place_failure;
+mod unplaced_line;
 mod swift_version;
 mod working_place;
 mod test_builds;

@@ -118,6 +118,7 @@ mod reap_child;
 mod remove_folder;
 #[cfg(any(unix, windows))]
 mod remove_scratch_home;
+mod note_line;
 mod note_removal;
 mod removals;
 #[cfg(any(unix, windows))]
@@ -267,6 +268,7 @@ pub use read_kind::ReadKind;
 pub use remove_folder::remove_folder;
 #[cfg(any(unix, windows))]
 pub use remove_scratch_home::remove_scratch_home;
+pub use note_line::note_line;
 pub use note_removal::note_removal;
 #[cfg(any(unix, windows))]
 pub use remove_entry::remove_entry;

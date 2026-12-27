@@ -37,15 +37,15 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
     #[derive(Debug)]
     enum Expected { Unknown, Gone, Fatal }
     let bound = "echo 'swift test list was stopped at the bound --within gave this invocation' >&2\nexit 1\n";
-    for (list, hook, expected) in [
-        ("ATests.ATests/testT\n", None, Expected::Unknown),
-        ("", None, Expected::Gone),
-        ("", Some("exit 1\n"), Expected::Fatal),
-        ("", Some(bound), Expected::Fatal),
+    for (list, hook, run, expected) in [
+        ("ATests.ATests/testT\n", None, "echo 'k13 last line marker'\nexit 3\n", Expected::Unknown),
+        ("", None, "exit 3\n", Expected::Gone),
+        ("", Some("exit 1\n"), "exit 3\n", Expected::Fatal),
+        ("", Some(bound), "exit 3\n", Expected::Fatal),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
-        package(&top, false, list, "exit 3\n", |runner, config| {
+        package(&top, false, list, run, |runner, config| {
             if let Some(hook) = hook {
                 fs::write(top.join("fake-swift/list.sh"), hook).unwrap();
                 tracer_fake::settle(&top, Some(top.join("state").as_path()));
@@ -53,6 +53,7 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
             match (expected, runner.run(&case("ATests/testT", config))) {
                 (Expected::Unknown, Err(RunError::Unknown { message, reason: Reason::Exit(3) })) => {
                     assert_eq!(message.lines().next(), Some(format!("unknown test {id}").as_str()));
+                    assert_eq!(message.lines().last(), Some("k13 last line marker"), "{message}");
                 }
                 (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
                 (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("1:"), "{message}"),

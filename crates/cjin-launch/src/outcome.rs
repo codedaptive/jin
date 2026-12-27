@@ -47,7 +47,7 @@ impl Left {
                 }
                 Ok(None)
             }
-            Err(RunError::Unknown { reason, .. }) => Ok(Some(Self::unknown(case, reason, report))),
+            Err(RunError::Unknown { reason, message }) => Ok(Some(Self::unknown(case, reason, &message, report))),
             Err(RunError::FileNotFound { file, message }) => {
                 pending(report, vec![message.clone()]);
                 Self::finding(report, message);
@@ -62,7 +62,7 @@ impl Left {
             }
             Err(RunError::Partial(kept)) => Ok(Some(kept.into_iter().next().flatten()
                 .filter(|run| run.outcome == "fail")
-                .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, report)))),
+                .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, "", report)))),
             Err(RunError::Bounded { message, stop, fault, .. }) => {
                 pending(report, why.to_vec());
                 self.stopped += 1;
@@ -79,7 +79,7 @@ impl Left {
                 self.result = Err(RunFault::Failed(error));
                 Err(())
             }
-            Err(RunError::Pending { message, fault, tracer_fault, retry_on_change, .. }) => {
+            Err(RunError::Pending { message, fault, tracer_fault, tree_changed, retry_on_change, .. }) => {
                 if let Some(inputs) = retry_on_change {
                     pending(report, vec![message.clone()]);
                     if latch.can_write() {
@@ -91,6 +91,9 @@ impl Left {
                     pending(report, why.to_vec());
                 }
                 self.tracer_fault |= tracer_fault;
+                if tree_changed {
+                    report.keep_first_unkept_line(&message);
+                }
                 Self::finding(report, message);
                 if let Some(fault) = fault {
                     if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) {
@@ -120,12 +123,13 @@ impl Left {
         }
     }
 
-    fn unknown(case: &TestCase, reason: Reason, report: &mut Report) -> TestRun {
+    fn unknown(case: &TestCase, reason: Reason, message: &str, report: &mut Report) -> TestRun {
         Self::finding(report, format!("unknown test {}", case.id));
         TestRun {
             outcome: "error".into(), reason: Some(reason),
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
-            output: String::new(), duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+            output: message.split_once('\n').map_or(String::new(), |(_, tail)| tail.to_string()),
+            duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
             untracked: Vec::new(),
         }
     }

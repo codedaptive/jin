@@ -1,5 +1,5 @@
 use super::{TestBuilds, remove::remove};
-use crate::{Record, caches::caches, evicted::evicted};
+use crate::{Record, caches::caches, evicted::evicted, place_failure::place_failure, unplaced_line::unplaced_line};
 use std::{fs, path::Path, time::SystemTime};
 
 impl TestBuilds {
@@ -16,21 +16,32 @@ impl TestBuilds {
         if fs::create_dir_all(&dir).is_err() { return; }
         let Ok(lock) = cjin_runner::SiblingLock::take(&temp) else { return };
         if fs::create_dir(&temp).is_err() { return; }
+        if cjin_runner::clone_folder(&slot.path, &temp, &[".cjin-origin"]).is_err() {
+            discard_copy(commit, &temp);
+            return;
+        }
+        let mut failed = None;
+        let walked = remove(&temp, &[], &[], true, &mut failed);
+        if let Some((path, reason)) = place_failure(failed, walked) {
+            let discard = procio::remove_entry_result(&temp, true);
+            procio::note_line(unplaced_line(commit, &path, &reason, discard.as_ref().err().map(|e| (temp.as_path(), e))));
+            return;
+        }
         let record = Record { commit: commit.clone(), ..now.clone() };
-        let result = cjin_runner::clone_folder(&slot.path, &temp, &[".cjin-origin"])
-            .and_then(|_| {
-                let mut failed = None;
-                remove(&temp, &[], &[], true, &mut failed)?;
-                failed.map_or(Ok(()), Err)
-            })
-            .and_then(|_| fs::write(temp.join(".cjin-origin"), record.to_json()))
-            .and_then(|_| fs::rename(&temp, destination));
-        if result.is_err() {
-            procio::remove_entry(&temp, true);
+        if fs::write(temp.join(".cjin-origin"), record.to_json())
+            .and_then(|_| fs::rename(&temp, destination)).is_err()
+        {
+            discard_copy(commit, &temp);
             return;
         }
         drop(lock);
         trim(&dir);
+    }
+}
+
+fn discard_copy(commit: &str, temp: &Path) {
+    if let Err(error) = procio::remove_entry_result(temp, true) {
+        procio::note_line(unplaced_line(commit, temp, &error, None));
     }
 }
 
