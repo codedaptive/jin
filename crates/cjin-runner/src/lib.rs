@@ -52,6 +52,10 @@ mod ended_after_stop;
 mod note_stop_end;
 mod wait_bounded;
 mod wait_error_at;
+mod failed_look;
+mod failed_watch;
+mod watch_on;
+mod first_reached;
 mod signal_name;
 #[cfg(test)]
 mod signal_name_tests;

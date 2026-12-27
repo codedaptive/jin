@@ -3,6 +3,8 @@ mod build;
 mod build_version;
 mod built;
 mod built_for;
+mod module_cache;
+mod prune_fault;
 mod caches;
 mod case_root;
 mod covers_of;

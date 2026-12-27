@@ -14,7 +14,7 @@ pub fn judged_wait(
         Some(MetFault::new(&cmd.program.to_string_lossy(), &command_line(cmd), cause, "tool-failed", seen))
     };
     match end {
-        Err(e) => crate::wait_error_at::wait_error_at(e, deadline, seen).map(|(end, cut)| (end, cut, None)),
+        Err(e) => crate::wait_error_at::wait_error_at(e, deadline, crate::stop_requested_at(), seen).map(|(end, cut)| (end, cut, None)),
         Ok(WaitEnd::Exited(status)) if late && !status.success() => {
             Ok((WaitEnd::Exited(status), false, fault(&crate::exit_cause::exit_cause(&status))))
         }

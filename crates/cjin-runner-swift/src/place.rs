@@ -1,4 +1,4 @@
-use super::TestBuilds;
+use super::{TestBuilds, remove::remove};
 use crate::{Record, caches::caches, evicted::evicted};
 use std::{fs, path::Path, time::SystemTime};
 
@@ -18,6 +18,11 @@ impl TestBuilds {
         if fs::create_dir(&temp).is_err() { return; }
         let record = Record { commit: commit.clone(), ..now.clone() };
         let result = cjin_runner::clone_folder(&slot.path, &temp, &[".cjin-origin"])
+            .and_then(|_| {
+                let mut failed = None;
+                remove(&temp, &[], &[], true, &mut failed)?;
+                failed.map_or(Ok(()), Err)
+            })
             .and_then(|_| fs::write(temp.join(".cjin-origin"), record.to_json()))
             .and_then(|_| fs::rename(&temp, destination));
         if result.is_err() {

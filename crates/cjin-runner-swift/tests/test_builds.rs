@@ -339,6 +339,90 @@ fn prune_manifest_and_hyphenated_module_artifacts() {
 }
 
 #[test]
+fn place_leaves_the_module_cache_out_of_the_cache() {
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    for path in [
+        "out/ModuleCache.noindex/Session.modulevalidation",
+        "out/ModuleCache.noindex/ABC/Lib-1.pcm",
+        "arch/debug/Lib.build/x",
+        "out/Products/Debug/LibTests.xctest",
+        "arch/debug/deep/Session.modulevalidation",
+    ] {
+        file(&slot, path);
+    }
+    first.place("pkg", &record());
+    let cache = dir.0.join("swift/cache/pkg").join(&commit);
+    assert!(cache.join(".cjin-origin").is_file());
+    assert!(!cache.join("out/ModuleCache.noindex").exists());
+    assert!(!cache.join("arch/debug/deep/Session.modulevalidation").exists());
+    assert!(cache.join("arch/debug/deep").is_dir());
+    assert!(cache.join("arch/debug/Lib.build/x").is_file());
+    assert!(cache.join("out/Products/Debug/LibTests.xctest").is_file());
+    assert!(slot.join("out/ModuleCache.noindex/Session.modulevalidation").is_file());
+}
+
+#[test]
+fn prune_removes_the_module_cache_from_a_copy_with_nothing_stale() {
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let original = record();
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    for path in ["arch/debug/Lib.build/x", "out/Products/Debug/LibTests.xctest", "out/Products/Debug/PkgPackageTests.xctest"] {
+        file(&slot, path);
+    }
+    first.place("pkg", &original);
+    let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
+    let filled = second.hold("pkg").unwrap();
+    for path in [
+        "out/ModuleCache.noindex/Session.modulevalidation",
+        "out/ModuleCache.noindex/ABC/Lib-1.pcm",
+        "arch/debug/deep/Session.modulevalidation",
+    ] {
+        file(&filled, path);
+    }
+    assert!(second.prune("pkg", &original).unwrap().is_empty());
+    assert!(!filled.join("out/ModuleCache.noindex").exists());
+    assert!(!filled.join("arch/debug/deep/Session.modulevalidation").exists());
+    assert!(filled.join("arch/debug/deep").is_dir());
+    assert!(filled.join("arch/debug/Lib.build/x").is_file());
+    assert!(filled.join("out/Products/Debug/LibTests.xctest").is_file());
+    assert!(filled.join("out/Products/Debug/PkgPackageTests.xctest").is_file());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn prune_faults_naming_a_module_cache_it_cannot_remove() {
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let original = record();
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    for path in ["arch/debug/Lib.build/x", "out/Products/Debug/LibTests.xctest"] {
+        file(&slot, path);
+    }
+    first.place("pkg", &original);
+    let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
+    let filled = second.hold("pkg").unwrap();
+    file(&filled, "out/ModuleCache.noindex/Session.modulevalidation");
+    let target = filled.join("out/ModuleCache.noindex");
+    let protected = target.join("Session.modulevalidation");
+    assert!(Command::new("/usr/bin/chflags").arg("uchg").arg(&protected).status().unwrap().success());
+    let result = second.prune("pkg", &original);
+    let lines = cjin_runner::take_removal_lines();
+    assert!(Command::new("/usr/bin/chflags").arg("nouchg").arg(&protected).status().unwrap().success());
+    assert!(result.is_err(), "{result:?}");
+    let error = result.unwrap_err().to_string();
+    let prefix = format!("could not remove {}: ", target.display());
+    assert!(error.starts_with(&prefix), "{error}");
+    assert!(error.contains(&std::io::Error::from_raw_os_error(1).to_string()), "{error}");
+    assert!(!lines.iter().any(|line| line.starts_with(&prefix)), "{lines:?}");
+}
+
+#[test]
 fn pending_build_is_placed_when_the_builds_end() {
     let dir = Sandbox::new();
     git(&dir.0, &["init", "-q"]);
@@ -496,6 +580,29 @@ fn hold_refills_working_folder_after_filler_is_killed() {
     assert!(!fresh.join("blocker").exists());
     assert_eq!(fs::read(fresh.join("product")).unwrap(), b"built");
     assert!(next.started("pkg").unwrap().contains(&format!("started from the cache of commit {commit}")));
+}
+
+#[test]
+fn fill_leaves_the_module_cache_of_an_old_cache_out_of_the_copy() {
+    let dir = Sandbox::new();
+    let commit = "a".repeat(40);
+    let first = TestBuilds::new(&dir.0, &dir.0, Some(commit.clone()));
+    let slot = first.hold("pkg").unwrap();
+    file(&slot, "arch/debug/Lib.build/x");
+    file(&slot, "out/Products/Debug/LibTests.xctest");
+    first.place("pkg", &record());
+    let mut packages = fs::read_dir(dir.0.join("swift/cache")).unwrap();
+    let cache = packages.next().unwrap().unwrap().path().join(&commit);
+    assert!(packages.next().is_none());
+    assert!(cache.is_dir());
+    file(&cache, "out/ModuleCache.noindex/Session.modulevalidation");
+    file(&cache, "out/ModuleCache.noindex/ABC/Lib-1.pcm");
+    let second = TestBuilds::new(&dir.0, &dir.0, Some(commit));
+    let filled = second.hold("pkg").unwrap();
+    assert!(!filled.join("out/ModuleCache.noindex").exists());
+    assert!(filled.join("out/Products/Debug/LibTests.xctest").is_file());
+    assert!(filled.join("arch/debug/Lib.build/x").is_file());
+    assert!(second.started("pkg").unwrap().contains("started from the cache of commit"));
 }
 
 #[test]

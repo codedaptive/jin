@@ -11,6 +11,8 @@ mod hold;
 mod linked;
 #[path = "prune.rs"]
 mod prune;
+#[path = "remove.rs"]
+mod remove;
 #[path = "pend.rs"]
 mod pend;
 #[path = "unpend.rs"]

@@ -7,7 +7,7 @@ pub(crate) fn wait_bounded(
     let end = wait();
     let seen = Instant::now();
     match end {
-        Err(e) => crate::wait_error_at::wait_error_at(e, bound, seen),
+        Err(e) => crate::wait_error_at::wait_error_at(e, bound, crate::stop_requested_at(), seen),
         Ok(WaitEnd::Exited(_)) if crate::past_bound(seen, bound) => Ok((WaitEnd::Deadline, true)),
         Ok(end) => Ok((end, false)),
     }

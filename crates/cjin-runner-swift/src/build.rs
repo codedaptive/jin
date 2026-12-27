@@ -1,4 +1,4 @@
-use crate::{Package, Swift, shown};
+use crate::{Package, Swift, prune_fault::prune_fault, shown};
 use cjin_cases::RunnerConfig;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -26,7 +26,7 @@ impl Swift<'_> {
             }
         }
         let scratch = self.scratch(&package.root)?.to_string_lossy().into_owned();
-        self.builds.prune(&package.root, &now).map_err(|e| format!("4:{scratch}: {e}"))?;
+        self.builds.prune(&package.root, &now).map_err(|e| prune_fault(&scratch, &e))?;
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let command = cjin_runner::cmd(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache()], &cwd, &[]);
         let done = cjin_runner::run_build(&command, reason, &self.bound_faults, &package.root)

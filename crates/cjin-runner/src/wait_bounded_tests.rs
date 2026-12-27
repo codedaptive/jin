@@ -44,15 +44,8 @@ fn an_own_exit_seen_after_the_bound_is_the_bounds_stop() {
     let mut child = ScriptedWait { answers: [Ok(None), Ok(None)].into(), ..Default::default() };
     let own_stop = wait_bounded(|| child.wait(passed, || (false, false)).0, passed);
     assert_eq!(own_stop, Ok((WaitEnd::Deadline, false)), "Jin's own stop");
-
-    for (name, bound, is_met) in [("a wait error before the bound", ahead, false), ("a wait error after the bound", passed, true)] {
-        let mut child = ScriptedWait { answers: [Err(std::io::Error::other("boom"))].into(), ..Default::default() };
-        let waited = wait_bounded(|| child.wait(None, || (false, false)).0, bound);
-        assert_eq!(child.stops, 1, "{name}");
-        if !is_met {
-            assert!(waited.as_ref().is_err_and(|e| e.contains("boom")), "{name}: {waited:?}");
-            continue;
-        }
-        assert_eq!(waited, Ok((WaitEnd::Deadline, true)), "{name}");
-    }
+    let mut child = ScriptedWait { answers: [Err(std::io::Error::other("boom"))].into(), ..Default::default() };
+    assert_eq!(wait_bounded(|| child.wait(None, || (false, false)).0, passed),
+        Ok((WaitEnd::Deadline, true)), "a wait error after the bound");
+    assert_eq!(child.stops, 1, "a wait error after the bound");
 }

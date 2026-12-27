@@ -1,11 +1,12 @@
 use crate::WaitEnd;
 use std::time::Instant;
 
-pub(crate) fn wait_error_at(error: String, bound: Option<Instant>, seen: Instant) -> Result<(WaitEnd, bool), String> {
-    match procio::failed_wait(
-        bound.is_some_and(|end| seen >= end).then_some(procio::StopCause::Bound), false, error, seen,
-    ) {
-        procio::Outcome::CouldNotFinish { reason, .. } => Err(reason),
+pub(crate) fn wait_error_at(
+    error: String, bound: Option<Instant>, stop_at: Option<Instant>, seen: Instant,
+) -> Result<(WaitEnd, bool), String> {
+    let (reached, requested) = crate::first_reached::first_reached(None, bound, stop_at, seen);
+    match crate::failed_look::failed_look(reached, requested, error, seen)? {
+        procio::StopCause::Told => Ok((WaitEnd::Stopped, false)),
         _ => Ok((WaitEnd::Deadline, true)),
     }
 }

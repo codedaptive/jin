@@ -7,6 +7,7 @@ pub(crate) trait Waitable {
     fn look(&mut self);
     fn stop_tree(&mut self);
     fn term(&mut self) {}
+    fn end_family(&mut self) {}
 }
 
 pub(crate) struct Watched<'a> {
@@ -30,6 +31,10 @@ impl Waitable for Watched<'_> {
     fn term(&mut self) {
         crate::bounded::term_family(self.child, self.family);
     }
+
+    fn end_family(&mut self) {
+        self.family.end(self.child.id());
+    }
 }
 
 pub(crate) fn wait_on(
@@ -48,8 +53,10 @@ pub(crate) fn wait_on(
     };
     let (end, after_stop) = loop {
         let (requested, due) = signals();
-        let stop_known = || passed().map_or_else(|| told.sent() || signals().0, stop_before);
-        if let Some(seen) = look_once(child, stop_known) {
+        if let Some(seen) = look_once(child, || {
+            let end = passed();
+            (end.is_some(), end.map_or_else(|| told.sent() || signals().0, stop_before))
+        }) {
             break seen;
         }
         if told.step(requested, due, || child.term()) {
@@ -58,7 +65,7 @@ pub(crate) fn wait_on(
             break bound.map_or((Ok(WaitEnd::Stopped), requested), end_at);
         }
         if let Some(end) = passed() {
-            if let Some(seen) = look_once(child, || stop_before(end)) {
+            if let Some(seen) = look_once(child, || (true, stop_before(end))) {
                 break seen;
             }
             child.stop_tree();
@@ -75,22 +82,21 @@ pub(crate) fn wait_on(
 }
 
 fn look_once(
-    child: &mut impl Waitable, stop_known: impl FnOnce() -> bool,
+    child: &mut impl Waitable, known: impl FnOnce() -> (bool, bool),
 ) -> Option<(Result<WaitEnd, String>, bool)> {
-    let seen = child.try_wait();
-    if matches!(seen, Ok(None)) {
-        return None;
-    }
-    let stop_known = stop_known();
+    let seen = child.try_wait().transpose()?;
+    let (past, stop_known) = known();
     match seen {
-        Ok(None) => None,
-        Ok(Some(_)) if stop_known => Some((Ok(WaitEnd::Stopped), true)),
-        Ok(Some(status)) => Some((Ok(WaitEnd::Exited(status)), false)),
+        Ok(_) if stop_known => Some((Ok(WaitEnd::Stopped), true)),
+        Ok(status) => Some((Ok(WaitEnd::Exited(status)), false)),
         Err(error) => {
             child.stop_tree();
-            match procio::failed_wait(None, stop_known, error.to_string(), Instant::now()) {
-                procio::Outcome::CouldNotFinish { reason, .. } => Some((Err(reason), false)),
-                _ => Some((Ok(WaitEnd::Stopped), true)),
+            match crate::failed_look::failed_look(
+                (past && !stop_known).then_some(procio::StopCause::OverLimit), stop_known, error.to_string(), Instant::now(),
+            ) {
+                Ok(procio::StopCause::Told) => Some((Ok(WaitEnd::Stopped), true)),
+                Ok(_) => Some((Ok(WaitEnd::Deadline), false)),
+                Err(reason) => Some((Err(reason), false)),
             }
         }
     }
