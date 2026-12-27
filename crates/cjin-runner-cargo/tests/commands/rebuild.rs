@@ -64,7 +64,8 @@ esac"#));
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
         if let Some(kind) = stop {
-            let Err(cjin_runner::RunError::Bounded { stop: got, message, .. }) = result else { panic!("{result:?}") };
+            let Err(cjin_runner::RunError::NeverStarted { stop: got, message, fault }) = result else { panic!("{result:?}") };
+            assert!(fault.is_none());
             assert_eq!(got, kind);
             let expected = match kind {
                 StopKind::Ended => "the Cargo build was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",

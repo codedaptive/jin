@@ -4,6 +4,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::exit_outcome::exit_outcome;
+use crate::failed_wait::failed_wait;
 use crate::outcome::Outcome;
 use crate::read_process_table::read_process_table;
 use crate::root_state::RootState;
@@ -57,13 +58,14 @@ pub(crate) fn watch_run(
         }
         thread::sleep(spec.tick);
     };
+    let met = Instant::now();
     let cpu = tick.finish(spec);
     if crate::ended_by_jin::ended_by_jin(stopped.is_some(), status.is_ok(), requested) {
         crate::note_run_end();
     }
     let outcome = match status {
-        Ok(status) => exit_outcome(status.code(), status.signal(), stopped),
-        Err(error) => Outcome::CouldNotStart { reason: format!("could not wait for {program}: {error}") },
+        Ok(status) => exit_outcome(status.code(), status.signal(), stopped, requested, met),
+        Err(error) => failed_wait(stopped, requested, format!("could not wait for {program}: {error}"), met),
     };
     (outcome, cpu, seen)
 }

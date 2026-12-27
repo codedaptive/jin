@@ -16,7 +16,7 @@ fn an_end_seen_after_the_bound_cuts_a_build_and_keeps_an_answer_with_its_fault()
         ("an answer that succeeded", Judge::Answer, passed, Some(0), (exited(0), false), None),
         ("an answer that failed", Judge::Answer, passed, Some(256), (exited(256), false), Some("x: x: exited with 1")),
         ("an answer that failed before", Judge::Answer, ahead, Some(256), (exited(256), false), None),
-        ("an answer whose wait failed", Judge::Answer, passed, None, (WaitEnd::Deadline, true), Some("x: x: boom")),
+        ("an answer whose wait failed", Judge::Answer, passed, None, (WaitEnd::Deadline, true), None),
         ("a build that succeeded", Judge::Build, passed, Some(0), (WaitEnd::Deadline, true), None),
         ("a build that failed", Judge::Build, passed, Some(256), (WaitEnd::Deadline, true), None),
     ] {

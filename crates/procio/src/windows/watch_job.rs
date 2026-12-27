@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use crate::alive_line::alive_line;
 use crate::copy_log_to_stderr::copy_log_to_stderr;
 use crate::exit_outcome::exit_outcome;
+use crate::failed_wait::failed_wait;
 use crate::hang_watch::HangWatch;
 use crate::outcome::Outcome;
 use crate::output_len::output_len;
@@ -56,6 +57,7 @@ pub(crate) fn watch_job(
         }
         thread::sleep(spec.tick);
     };
+    let met = Instant::now();
     if spec.pass_through {
         copy_log_to_stderr(&spec.log, copied);
         if let Some(path) = spec.stderr_log.as_deref() {
@@ -66,8 +68,8 @@ pub(crate) fn watch_job(
         crate::note_run_end();
     }
     let outcome = match status {
-        Ok(status) => exit_outcome(status.code(), None, stopped),
-        Err(error) => Outcome::CouldNotStart { reason: format!("could not wait for {program}: {error}") },
+        Ok(status) => exit_outcome(status.code(), None, stopped, requested, met),
+        Err(error) => failed_wait(stopped, requested, format!("could not wait for {program}: {error}"), met),
     };
     (outcome, job.cpu().or(last_cpu), seen)
 }

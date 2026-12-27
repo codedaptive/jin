@@ -54,14 +54,15 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
     cjin_runner::bound_invocation(std::time::Instant::now() + Duration::from_secs(3600));
     let deadline = cjin_runner::deadline().unwrap();
     let mut failed = Vec::new();
-    for (label, met, bounded) in [
-        ("after", deadline + Duration::from_secs(1), true),
-        ("tie", deadline, true),
-        ("before", deadline - Duration::from_secs(1), false),
+    for (label, met, told, expected_stop) in [
+        ("after", deadline + Duration::from_secs(1), false, Some(StopKind::Bound)),
+        ("tie", deadline, false, Some(StopKind::Bound)),
+        ("before", deadline - Duration::from_secs(1), false, None),
+        ("told before bound, late fault", deadline + Duration::from_secs(1), true, Some(StopKind::Ended)),
     ] {
         let result = std::thread::spawn(move || {
             let tracer = Fake::new([Traced {
-                code: None, why: "x could not start: permission denied".into(),
+                code: None, told, why: "x could not start: permission denied".into(),
                 fault: Some(cjin_tracer::StartFault {
                     reason: "tool-failed".into(), cause: "permission denied".into(), met,
                 }),
@@ -83,15 +84,15 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
             let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
             match result {
                 Err(refused) => match refused.error {
-                    RunError::NeverStarted { stop, fault: Some(fault), .. } => {
-                        assert!(bounded, "{label}: unexpected bounded fault");
-                        assert_eq!(stop, StopKind::Bound, "{label}");
+                    RunError::NeverStarted { message, stop, fault: Some(fault) } => {
+                        assert_eq!(Some(stop), expected_stop, "{label}");
+                        assert_eq!(message, cjin_runner::stop_text(stop, "c:test"), "{label}");
                         assert_eq!(fault.met, met, "{label}");
                         assert_eq!(fault.fault.reason, "tool-failed", "{label}");
                     }
-                    _ => assert!(!bounded, "{label}: expected bounded fault"),
+                    _ => assert!(expected_stop.is_none(), "{label}: expected a start fault"),
                 },
-                Ok(_) => assert!(!bounded, "{label}: expected bounded refusal"),
+                Ok(_) => assert!(expected_stop.is_none(), "{label}: expected a refusal"),
             }
         }).join();
         if result.is_err() { failed.push(label); }

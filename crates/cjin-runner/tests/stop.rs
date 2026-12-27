@@ -44,7 +44,7 @@ fn stop_helper() {
             cjin_runner::request_stop();
         });
         let before = cjin_runner::runs_ended();
-        let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None, &command).unwrap();
+        let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None).unwrap();
         assert!(matches!(&waited, cjin_runner::Waited::Exited(status) if status.code() == Some(3)), "a test run that exits with its own code in the grace keeps its exit: {waited:?}");
         assert_eq!(cjin_runner::runs_ended(), before, "a test that finishes failing in the grace is not a run Jin ended");
         signal.join().unwrap();
@@ -70,7 +70,7 @@ fn stop_helper() {
         }
         let before = cjin_runner::runs_ended();
         cjin_runner::request_stop();
-        let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None, &command).unwrap();
+        let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None).unwrap();
         assert!(matches!(&waited, cjin_runner::Waited::Exited(status) if status.code() == Some(3)),
             "a test run that ended before the stop's TERM keeps its exit: {waited:?}");
         assert_eq!(cjin_runner::runs_ended(), before, "a test run that ended on its own is not a run Jin ended");
@@ -96,7 +96,7 @@ fn stop_helper() {
     });
     if row == "watched" {
         let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false).stdin(Stdio::null())).unwrap();
-        assert_eq!(cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None, &command).unwrap(), cjin_runner::Waited::Told);
+        assert_eq!(cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None).unwrap(), cjin_runner::Waited::Told);
         assert!(receiver.recv().unwrap().elapsed() < cjin_runner::STOP_GRACE);
         assert_eq!(cjin_runner::runs_ended() - before, 1);
     } else {

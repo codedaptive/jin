@@ -23,7 +23,7 @@ pub fn run_bounded_merged(cmd: &procio::Cmd) -> Result<Ended, String> {
     #[cfg(not(unix))]
     let id = None;
     let pipes = Pipes::merged(reader, id);
-    let (end, cut, fault) = crate::wait_bounded::wait_bounded(
-        || family.wait(&mut child, Some(std::time::Instant::now() + limit)), crate::deadline(), cmd)?;
-    Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded || cut, cut, fault))
+    let (end, cut) = crate::wait_bounded::wait_bounded(
+        || family.wait(&mut child, Some(std::time::Instant::now() + limit)), crate::deadline())?;
+    Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded || cut, cut, None))
 }

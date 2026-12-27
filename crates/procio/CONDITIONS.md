@@ -30,6 +30,17 @@ record. An unsuccessful copy, a missing start or a changed original prevents pro
 `tests/runtime/` cover Mach-O slices, launch records, conflicting copies and the per-run hash cache.
 The cjin JSON tests exercise the complete launch and registration.
 
+# A wait that fails on a started program
+
+A program that started stays started. When the wait on it fails, `failed_wait(stopped, requested, reason, met)`
+decides the outcome, the one rule for every watcher (`watch_run`, the Windows job watcher, the Linux traced
+watcher and `exit_outcome`'s case with no exit code and no signal). A stop Jin had already sent keeps its own
+outcome: `Told`, `Hung` or `OverLimit`. `StopCause::Bound` is the caller saying the invocation's bound was
+reached at the failed wait, and gives `Told`. A requested stop gives `Told`. Otherwise the outcome is
+`Outcome::CouldNotFinish { reason, met }`, with `met` taken when the wait loop ends. A failed wait never sets
+`start_failed` and is never a start fault. `failed_wait` and `StopCause` are public so callers outside procio
+use this rule and keep no copy of it.
+
 # Stopping watched runs
 
 Every watched run checks for a stop from `request_stop`. A program that exits during `STOP_GRACE`

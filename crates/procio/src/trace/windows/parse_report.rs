@@ -1,7 +1,6 @@
-//! `parse_report`: read one process's report file, as the tracer's library writes it.
-
 use std::path::PathBuf;
 
+use super::device_name::is_device;
 use super::process_report::ProcessReport;
 use super::resolve_against::resolve_against;
 use crate::ReadKind;
@@ -20,7 +19,9 @@ pub(crate) fn parse_report(text: &str) -> ProcessReport {
             (Some(kind), Some(named), _) => {
                 if let Some(kind) = read_kind(kind) {
                     let path = resolve_against(cwd, named);
-                    report.read.entry(path).and_modify(|k| *k = (*k).max(kind)).or_insert(kind);
+                    if !is_device(&path) {
+                        report.read.entry(path).and_modify(|k| *k = (*k).max(kind)).or_insert(kind);
+                    }
                 }
             }
             _ => {}

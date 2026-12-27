@@ -22,10 +22,12 @@ impl Swift<'_> {
         let key = self.package_key(runner, &file)?;
         let attach = package_error::package_error(&self.bound_faults, &key);
         let swift = self.swift(Some(runner));
-        let package = self.package_at(&swift, &key, &key).map_err(attach)?;
+        let package = self.package_at(&swift, &key, &key).map_err(attach)
+            .map_err(cjin_runner::before_start)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(tool_fault).map_err(attach)?;
+        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(tool_fault).map_err(attach)
+            .map_err(cjin_runner::before_start)?;
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
         static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -51,10 +53,10 @@ impl Swift<'_> {
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended::test_ended);
         let quiet = (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline()));
         let limited_at = Instant::now() + limit;
-        let waited = wait_watched(&mut child, &mut family, limit, quiet, &cmd)?;
+        let waited = wait_watched(&mut child, &mut family, limit, quiet)?;
         let status = match &waited {
             Waited::Exited(status) => Some(*status),
-            Waited::Limit | Waited::Quiet | Waited::Told | Waited::Bound(_) => None,
+            Waited::Limit | Waited::Quiet | Waited::Told | Waited::Bound => None,
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();

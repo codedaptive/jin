@@ -86,13 +86,12 @@ fn look_once(
         Ok(None) => None,
         Ok(Some(_)) if stop_known => Some((Ok(WaitEnd::Stopped), true)),
         Ok(Some(status)) => Some((Ok(WaitEnd::Exited(status)), false)),
-        Err(_) if stop_known => {
-            child.stop_tree();
-            Some((Ok(WaitEnd::Stopped), true))
-        }
         Err(error) => {
             child.stop_tree();
-            Some((Err(error.to_string()), false))
+            match procio::failed_wait(None, stop_known, error.to_string(), Instant::now()) {
+                procio::Outcome::CouldNotFinish { reason, .. } => Some((Err(reason), false)),
+                _ => Some((Ok(WaitEnd::Stopped), true)),
+            }
         }
     }
 }

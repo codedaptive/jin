@@ -51,6 +51,7 @@ mod past_bound;
 mod ended_after_stop;
 mod note_stop_end;
 mod wait_bounded;
+mod wait_error_at;
 mod signal_name;
 #[cfg(test)]
 mod signal_name_tests;
@@ -119,9 +120,11 @@ mod protected_untraced;
 mod protected_untraced_tests;
 mod test_run;
 mod run_error;
+mod before_start;
 mod listing_error;
 use self::ended_after_stop::ended_after_stop;
 pub use self::{
+    before_start::before_start,
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited, Watch}, build_prefix::build_prefix,
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
     clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists, commit_of::commit_of,

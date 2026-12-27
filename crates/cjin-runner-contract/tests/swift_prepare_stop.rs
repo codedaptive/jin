@@ -41,5 +41,5 @@ fn prepare_refuses_a_told_stop_before_launching_a_build() {
     let result = runner.prepare(&[(case, vec![])]);
     let calls = if log.exists() { fs::read_to_string(&log).unwrap() } else { String::new() };
     assert!(!calls.lines().any(|line| line.contains(" build ")), "a build was launched after the stop: {calls}");
-    let Err(RunError::Bounded { stop: StopKind::Refused, .. }) = result else { panic!("{result:?}") };
+    let Err(RunError::NeverStarted { stop: StopKind::Refused, fault: None, .. }) = result else { panic!("{result:?}") };
 }

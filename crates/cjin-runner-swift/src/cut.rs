@@ -19,8 +19,7 @@ pub(super) fn cut(
     if cut_short {
         note_end();
     }
-    let fault = if let Waited::Bound(fault) = waited { Some(fault) } else { None };
-    Some(RunError::Bounded { stop, message: cjin_execution::stop_message(id, limit, stop), kept, fault })
+    Some(RunError::Bounded { stop, message: cjin_execution::stop_message(id, limit, stop), kept, fault: None })
 }
 
 fn cut_kind(
@@ -30,7 +29,7 @@ fn cut_kind(
         Waited::Exited(_) if cut_short => {
             told.map(|told| run_end_kind(by_bound, deadline, Some(told)).unwrap_or(StopKind::Ended))
         }
-        Waited::Bound(_) => Some(StopKind::Bound),
+        Waited::Bound => Some(StopKind::Bound),
         Waited::Told => told.and_then(|told| run_end_kind(by_bound, deadline, Some(told))).or(Some(StopKind::Ended)),
         Waited::Limit => run_end_kind(by_bound, deadline, told.filter(|told| *told < limited_at)),
         _ => None,

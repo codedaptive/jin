@@ -44,9 +44,9 @@ fn a_stopped_swift_run_launches_no_more_tests() {
     let before = fs::read_to_string(&log).unwrap();
     assert_eq!(before.lines().filter(|line| line.contains(" test --skip-build ")).count(), 1, "{before}");
     cjin_runner::request_stop();
-    assert_eq!(unbuilt.prepare(&[(case.clone(), vec![])]).unwrap_err(), RunError::Bounded {
+    assert_eq!(unbuilt.prepare(&[(case.clone(), vec![])]).unwrap_err(), RunError::NeverStarted {
         message: "the Swift build was not started, because Jin was told to stop; it runs again on the next call.".into(),
-        stop: cjin_runner::StopKind::Refused, kept: vec![], fault: None,
+        stop: cjin_runner::StopKind::Refused, fault: None,
     });
     let stopped = runner.run_file(&[&case]);
     let after = fs::read_to_string(&log).unwrap();

@@ -9,6 +9,7 @@ use common::TempDir;
 use procio::{run_traced, CleanRun, Cmd, Outcome, ReadKind, RunSpec, UnseenWhy};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 use std::process::Command;
@@ -51,6 +52,10 @@ fn trace_helper() {
         Ok("child") => {
             fs::read("third.txt").unwrap();
         }
+        Ok("device") => {
+            fs::OpenOptions::new().read(true).write(true).open("nul").unwrap().write_all(b"content").unwrap();
+            fs::read("real.txt").unwrap();
+        }
         Ok("denied") => {
             assert!(fs::read("denied.txt").is_err());
         }
@@ -83,6 +88,24 @@ fn traces_parent_and_child_reads() {
         .into_iter().map(|name| normalized(&dir.path(name))).collect();
     assert_eq!(reads, expected);
     assert!(traced.unseen.is_empty(), "unexpected unseen processes: {:?}", traced.unseen);
+}
+
+#[test]
+fn device_reads_are_not_recorded() {
+    let dir = TempDir::new();
+    fs::write(dir.path("real.txt"), "content").unwrap();
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "trace_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("JIN_TRACE_HELPER".into(), "device".into()));
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    let reads: BTreeSet<_> = traced.read.iter().map(|path| normalized(path)).collect();
+    assert!(reads.contains(&normalized(&dir.path("real.txt"))), "{reads:?}");
+    for path in &traced.read {
+        if let Some(name) = path.file_name() {
+            assert_ne!(name.to_string_lossy().split('.').next().unwrap_or_default().to_lowercase(), "nul", "{path:?}");
+        }
+    }
 }
 
 #[test]

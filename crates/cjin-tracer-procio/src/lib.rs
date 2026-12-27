@@ -107,6 +107,7 @@ impl Tracer for Procio {
             Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
             Outcome::NotInstalled => (None, format!("{} is not installed", program.to_string_lossy())),
             Outcome::CouldNotStart { reason } => (None, format!("{} could not start: {reason}", program.to_string_lossy())),
+            Outcome::CouldNotFinish { reason, .. } => (None, format!("{} could not finish: {reason}", program.to_string_lossy())),
         };
         let unseen = run.unseen.iter().map(|u| {
             #[cfg(target_os = "macos")]
