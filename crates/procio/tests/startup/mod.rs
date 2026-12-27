@@ -174,3 +174,30 @@ fn a_bad_trace_directory_runs_the_command_untraced() {
     assert!(run.unseen.iter().any(|e| matches!(&e.why, UnseenWhy::TracerCannotStart(Some(reason))
         if reason.starts_with("could not make the trace folder: ") && reason.contains("(os error"))));
 }
+
+#[test]
+fn a_bad_scratch_home_reports_no_temp_folder_without_a_tracer_fault() {
+    let Some(dir) = env::var_os("JIN_HOME_FIXTURE").map(std::path::PathBuf::from) else {
+        let dir = TempDir::new();
+        let file = dir.path("file");
+        fs::write(&file, "not a directory").unwrap();
+        let output = Command::new(env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("JIN_HOME_FIXTURE", &dir.0)
+            .env("TMPDIR", file).output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
+        assert!(!dir.path("ran").exists());
+        return;
+    };
+    let folder = dir.join("file");
+    let error = fs::create_dir(folder.join("probe")).unwrap_err();
+    let mut cmd = procio::Cmd::new("/usr/bin/touch");
+    cmd.args.push(dir.join("ran").into());
+    let run = run_traced(&procio::RunSpec::new(cmd, dir.join("log")), &CleanRun { keep_env: None, scratch_home: true });
+    assert_eq!(run.report.no_temp_folder, Some(procio::NoTempFolder {
+        folder, kind: error.kind(), message: error.to_string(),
+    }));
+    assert!(!dir.join("ran").exists());
+    assert!(run.unseen.is_empty(), "{:?}", run.unseen);
+}
