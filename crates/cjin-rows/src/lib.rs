@@ -71,6 +71,8 @@ pub use row_source::RowSource;
 pub mod session;
 mod settled;
 pub use settled::{settled, COMPILER_ENV};
+mod pinned;
+pub use pinned::pinned;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeSet;
 /// A worktree path (relative, `/`-separated); its hash is its `path_state`.

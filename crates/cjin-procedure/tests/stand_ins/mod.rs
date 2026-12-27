@@ -1212,7 +1212,7 @@ impl RowSource for States<'_> {
     }
     fn current(&self, row: &Row) -> String {
         self.4.lock().unwrap().push(row.clone());
-        if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
+        if row.kind == cjin_rows::DECL || cjin_rows::pinned(row, &self.0.keys().cloned().collect()) {
             if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
                 clock.fetch_add(61, Ordering::SeqCst);
             }

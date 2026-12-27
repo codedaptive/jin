@@ -1,14 +1,15 @@
 use super::real_paths::RealPaths;
-use cjin_rows::{settled, Row, OUT, STAT, WT};
+use cjin_rows::{pinned, Row, OUT, STAT, WT};
+use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
-pub(super) fn kept(row: &Row, outside: &[PathBuf], top: &Path, real: &RealPaths) -> bool {
+pub(super) fn kept(row: &Row, outside: &[PathBuf], top: &Path, real: &RealPaths, tracked: &BTreeSet<String>) -> bool {
     let file = match row.kind.as_str() {
         OUT => PathBuf::from(&row.name),
         WT | STAT => top.join(&row.name),
-        _ => return settled(row),
+        _ => return pinned(row, tracked),
     };
-    !declared(outside, &file, real) && (settled(row) || row.kind == OUT)
+    !declared(outside, &file, real) && (pinned(row, tracked) || row.kind == OUT)
 }
 
 pub(super) fn declared(outside: &[PathBuf], path: &Path, real: &RealPaths) -> bool {
