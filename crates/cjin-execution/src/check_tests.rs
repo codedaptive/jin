@@ -10,11 +10,11 @@ fn observations_hand_up_the_untraced_program_and_hold_only_on_edit_or_refusal() 
     assert_eq!(cjin_tracer::accepted_unseen(lost), None);
     for (label, entries, scan, edited, refusal, named, held) in [
         ("nothing", vec![], None, None, None, vec![], None),
-        ("edited", vec![], None, Some("src/x.py"), None, vec![], Some(cjin_rows::changed_while("src/x.py", id))),
+        ("edited", vec![], None, Some("src/x.py"), None, vec![], Some("src/x.py changed while p:test ran; tests left: p:a, p:b (2).".to_owned())),
         ("unseen program", vec![lost], None, None, None, vec![lost, "p:a, p:b"], None),
         ("unannounced child", vec![unannounced], None, None, None, vec![unannounced, "did not announce its start"], None),
         ("scan error", vec![], Some("bad line 3"), None, None, vec!["the trace of python could not be read: bad line 3"], None),
-        ("edited and unseen", vec![lost], None, Some("src/x.py"), None, vec![lost], Some(cjin_rows::changed_while("src/x.py", id))),
+        ("edited and unseen", vec![lost], None, Some("src/x.py"), None, vec![lost], Some("src/x.py changed while p:test ran; tests left: p:a, p:b (2).".to_owned())),
         ("refused and unseen", vec![lost], None, None, Some("r".to_owned()), vec![lost], Some("r".to_owned())),
         ("refused and scan error", vec![], Some("bad line 3"), None, Some("r".to_owned()), vec!["bad line 3"], Some("r".to_owned())),
     ] {

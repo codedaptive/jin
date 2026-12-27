@@ -19,7 +19,7 @@ impl Execution<'_> {
             return Ok(discovery);
         };
         Err(ListingError::Pending {
-            message: cjin_rows::changed_while(&file, &format!("Listing {root}")),
+            message: cjin_rows::changed_while(&file, cjin_rows::Ran::Listing { root, tests_left: &discovery.tests }),
             tracer_fault: false,
             tests: discovery.tests,
             stop: None,

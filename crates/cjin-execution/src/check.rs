@@ -24,7 +24,7 @@ pub(super) fn observations(
     }
     let untraced = (!reasons.is_empty()).then(|| reasons.join(" "));
     let message = match (edited, refusal) {
-        (Some(file), _) => Some(cjin_rows::changed_while(file, id)),
+        (Some(file), _) => Some(cjin_rows::changed_while(file, cjin_rows::Ran::Test { id, tests_left: ids })),
         (None, refusal) => refusal,
     };
     let held = message.map(|message| RunError::from(Ending::Pending {

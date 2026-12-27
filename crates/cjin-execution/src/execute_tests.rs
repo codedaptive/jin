@@ -828,10 +828,10 @@ fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_re
             let result = result.as_ref().map_err(|refused| &refused.error);
             match hold {
                 Some(why) => {
-                    let message = if why == "edited" { cjin_rows::changed_while("src/x.py", "p:test") } else { why.to_owned() };
+                    let message = if why == "edited" { "src/x.py changed while p:test ran; tests left: p:test (1)." } else { why };
                     assert!(matches!(result, Err(RunError { ending: Ending::Pending {
                         fault: None, tracer_fault: false, retry_on_change: None, message: held, changed, ..
-                    }, .. }) if held == &message && changed.is_some() == (why == "edited")), "{label}: {result:?}");
+                    }, .. }) if held == message && changed.is_some() == (why == "edited")), "{label}: {result:?}");
                 }
                 None => {
                     let run = result.unwrap();

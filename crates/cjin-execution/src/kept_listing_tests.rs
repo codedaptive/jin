@@ -48,7 +48,7 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
         }
         (Err(ListingError::Pending { message, tracer_fault: false, changed: Some(changed), tests: found, stop: None, fault: None }), Some(file)) => {
             assert_eq!(changed, file, "{label}");
-            assert_eq!(message, cjin_rows::changed_while(file, "Listing sample"), "{label}");
+            assert_eq!(message, format!("{file} changed while Listing sample ran; tests left: r:sample::test (1)."), "{label}");
             assert_eq!(found, tests, "{label}");
         }
         (Ok(_), Some(file)) => panic!("{label}: expected changed {file}"),

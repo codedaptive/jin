@@ -53,7 +53,7 @@ fn changed_first_judges_supplied_and_listing_rows() {
         match expected {
             None => assert_eq!(&actual, error, "{label}"),
             Some(file) => assert_eq!(actual, ListingError::Pending {
-                message: format!("{file} changed while Listing sample ran. Prove again when nothing is editing the tree."),
+                message: format!("{file} changed while Listing sample ran; tests left: r:sample::test (1)."),
                 tracer_fault: false, tests: vec!["r:sample::test".into()],
                 stop: None, fault: None, changed: Some(file.into()),
             }, "{label}"),
@@ -102,12 +102,12 @@ mod integration {
             let expected = match expected_file {
                 None => error,
                 Some(file) if label == "tool fault" => ListingError::Pending {
-                    message: "src/a.rs changed while Listing sample ran. Prove again when nothing is editing the tree.\ncargo unavailable".into(),
+                    message: "src/a.rs changed while Listing sample ran; tests left: r:sample::test (1).\ncargo unavailable".into(),
                     tracer_fault: true, tests: vec!["r:carried".into()], stop: None,
                     fault: Some(met.clone()), changed: Some(file.into()),
                 },
                 Some(file) => ListingError::Pending {
-                    message: format!("{file} changed while Listing sample ran. Prove again when nothing is editing the tree."),
+                    message: format!("{file} changed while Listing sample ran; tests left: r:sample::test (1)."),
                     tracer_fault: false, tests, stop: None, fault: None, changed: Some(file.into()),
                 },
             };
