@@ -513,6 +513,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "ting-fake",
+ "tracer-fake",
 ]
 
 [[package]]

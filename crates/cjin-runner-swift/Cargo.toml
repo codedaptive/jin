@@ -18,3 +18,4 @@ cjin-evaluator = { path = "../cjin-evaluator" }
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }
 tempfile = "3"
 ting-fake = { path = "../ting-fake" }
+tracer-fake = { path = "../tracer-fake" }
