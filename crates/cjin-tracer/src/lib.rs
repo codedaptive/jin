@@ -4,6 +4,10 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+mod cannot_start_entry;
+#[cfg(test)]
+mod cannot_start_entry_tests;
+pub use cannot_start_entry::cannot_start_entry;
 mod interpreter;
 #[cfg(test)]
 mod interpreter_tests;
@@ -14,6 +18,10 @@ mod protected_program_tests;
 pub use protected_program::protected_program;
 mod start_fault;
 pub use start_fault::StartFault;
+mod tracer_cannot_start;
+#[cfg(test)]
+mod tracer_cannot_start_tests;
+pub use tracer_cannot_start::tracer_cannot_start;
 mod unfinished;
 pub use unfinished::Unfinished;
 

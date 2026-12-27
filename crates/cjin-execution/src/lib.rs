@@ -51,6 +51,10 @@ mod take_protected;
 #[cfg(test)]
 mod take_protected_tests;
 pub use take_protected::take_protected;
+mod take_untraced;
+#[cfg(test)]
+mod take_untraced_tests;
+pub use take_untraced::take_untraced;
 use cjin_cases::JinConfig;
 use cjin_rows::RowSource;
 use cjin_tracer::Tracer;
