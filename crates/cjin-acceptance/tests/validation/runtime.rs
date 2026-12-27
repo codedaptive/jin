@@ -87,13 +87,8 @@ both!(a_temporary_folder_jin_cannot_write_is_no_temp_folder_before_any_run, |lan
     assert!(before.iter().any(|cause| cause.contains(&error)
         && [not_a_directory.clone(), not_a_directory.canonicalize().unwrap()].iter().any(|folder| cause.contains(folder.to_str().unwrap()))),
         "the no-temp-folder cause does not name the temporary folder and the system's error: {text}");
-    if cfg!(target_os = "macos") {
-        assert!(stderr.find("could not prepare the trace folder").is_some_and(|at| at < stderr.rfind("tool fault: no-temp-folder;").unwrap_or(0)),
-            "the tracer fault met first is not named before no-temp-folder: {text}");
-    } else if cfg!(target_os = "linux") {
-        assert_eq!(stderr.matches("tool fault:").count(), 1, "only no-temp-folder is met: {text}");
-        assert!(!stderr.contains("could not prepare the trace folder"), "the tracer is met on linux: {text}");
-    }
+    assert_eq!(stderr.matches("tool fault:").count(), 1, "only no-temp-folder is met: {text}");
+    assert!(!stderr.contains("could not prepare the trace folder"), "a tracer line is named: {text}");
     assert!(!text.lines().any(|line| line.starts_with("ran ") || line.starts_with("Listing ")), "a launch is named: {text}");
     repo.prove(&[&lang.id("marker")]);
     assert!(marker.exists());
