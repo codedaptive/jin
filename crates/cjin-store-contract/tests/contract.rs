@@ -284,7 +284,7 @@ fn observation_by_id_rejudges_earlier_error_outputs() {
         ("the test was skipped when run", StoredOutcome::Result("error".into())),
         ("test result: ok. 0 passed; 0 failed; 2 ignored\n", StoredOutcome::Result("error".into())),
     ] {
-        let id = db.save_run(&run("earlier", "error", &[])).unwrap();
+        let id = db.save_run(&SavedRun { test: "rs:a/test/target::a", ..run("earlier", "error", &[]) }).unwrap();
         assert_eq!(sql.execute("UPDATE outputs SET text=?1 WHERE id=?2", rusqlite::params![text, id]).unwrap(), 1);
         assert_eq!(sql.execute("UPDATE observations SET outcome='error' WHERE id=?1", [&id]).unwrap(), 1);
         let actual = db.observation_of(&id).unwrap().unwrap().outcome;

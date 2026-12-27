@@ -69,7 +69,7 @@ fn cut_error_with_skip_head_remains_a_result() {
         let store_name = if store.replace(1) == 0 { "memory" } else { "database" };
         for (test, output, unsettled) in [
             ("plain", "log", true),
-            ("skip", "test result: ok. 0 passed; 0 failed; 1 ignored\n", false),
+            ("rs:a/test/target::skip", "test result: ok. 0 passed; 0 failed; 1 ignored\n", false),
         ] {
             let mut saved = run("control", "error", &[]);
             saved.test = test;

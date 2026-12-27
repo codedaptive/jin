@@ -86,7 +86,7 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
         ("older unusable with pass", vec![unusable, z], Err(Unusable::new("deadline").to_string())),
         ("older unusable with unread", vec![unusable, missing], Err(Unusable::new("deadline").to_string())),
     ] {
-        let result = counted("a", seen.iter().copied(), |id| match id {
+        let result = counted("rs:a/test/target::a", seen.iter().copied(), |id| match id {
             "pytest" => Ok(Some("the runner did not run exactly one test: 1 skipped in 1s".into())),
             "legacy" => Ok(Some("test result: ok. 0 passed; 0 failed; 1 ignored".into())),
             "real" | "z" | "a" | "new-pass" | "skip" | "late-skip" => Ok(Some("assertion failed".into())),

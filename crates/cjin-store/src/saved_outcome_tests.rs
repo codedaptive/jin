@@ -12,6 +12,6 @@ fn classifies_skips_before_saving() {
         ("skipped", "", "skipped"),
         ("fail", "the test was skipped when run, so it proves nothing", "fail"),
     ] {
-        assert_eq!(saved_outcome(outcome, "a", output), expected, "{outcome}: {output}");
+        assert_eq!(saved_outcome(outcome, "rs:a/test/target::a", output), expected, "{outcome}: {output}");
     }
 }
