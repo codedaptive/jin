@@ -301,7 +301,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) if pending => {
-                assert!(matches!(refused.error, RunError { ending: Ending::Pending { tree_changed: true, retry_on_change: None, .. }, .. }),
+                assert!(matches!(refused.error, RunError { ending: Ending::Pending { changed: Some(_), retry_on_change: None, .. }, .. }),
                     "{label}: {:?}", refused.error);
             }
             Ok(_) if !pending => {}
@@ -775,8 +775,8 @@ fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_re
                 Some(why) => {
                     let message = if why == "edited" { cjin_rows::changed_while("src/x.py", "p:test") } else { why.to_owned() };
                     assert!(matches!(result, Err(RunError { ending: Ending::Pending {
-                        fault: None, tracer_fault: false, retry_on_change: None, message: held, tree_changed, ..
-                    }, .. }) if held == &message && *tree_changed == (why == "edited")), "{label}: {result:?}");
+                        fault: None, tracer_fault: false, retry_on_change: None, message: held, changed, ..
+                    }, .. }) if held == &message && changed.is_some() == (why == "edited")), "{label}: {result:?}");
                 }
                 None => {
                     let run = result.unwrap();

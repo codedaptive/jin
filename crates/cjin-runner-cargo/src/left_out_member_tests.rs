@@ -4,13 +4,16 @@ use cjin_cases::ToolFault;
 use std::path::Path;
 
 fn left_out_member_row(text: &str, exists: bool, expected: bool) {
+    let seen = std::time::Instant::now();
     let result = left_out_member(text, Path::new("/w/top"), |path| {
         assert_eq!(path, Path::new("/w/top/w/b/Cargo.toml"));
         exists
-    });
+    }, seen);
     if expected {
-        let error = result.unwrap();
-        let fault = ToolFault::from_text(&error).unwrap();
+        let met = result.unwrap();
+        assert_eq!(met.met, seen);
+        let fault = met.fault;
+        let error = fault.error(&met.cause);
         assert_eq!(fault.reason, "left-out");
         assert_eq!(fault.slower_path, "prove in a folder that holds it: w/b/Cargo.toml");
         let lines: Vec<_> = error.lines().collect();
@@ -45,6 +48,6 @@ fn canonical_member_under_symlinked_top() {
     std::os::unix::fs::symlink(&real, dir.path().join("link")).unwrap();
     let top = dir.path().join("link/top");
     let error = format!("error: failed to load manifest for workspace member `{}`", real.join("top/w/b").display());
-    let result = left_out_member(&error, &top, |_| false);
-    assert_eq!(result.as_deref().and_then(ToolFault::from_text), Some(ToolFault::new("left-out", "prove in a folder that holds it: w/b/Cargo.toml")), "{result:?}");
+    let result = left_out_member(&error, &top, |_| false, std::time::Instant::now());
+    assert_eq!(result.as_ref().map(|m| m.fault.clone()), Some(ToolFault::new("left-out", "prove in a folder that holds it: w/b/Cargo.toml")), "{result:?}");
 }

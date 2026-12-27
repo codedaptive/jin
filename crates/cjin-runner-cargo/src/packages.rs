@@ -3,6 +3,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, cjin_runner::RunFault> {
+    found_packages(top, roots).map_err(|error| match error {
+        cjin_runner::StepFault::Run(run) => run,
+        cjin_runner::StepFault::Tool(met) => cjin_runner::RunFault::Failed(met.fault.error(&met.cause)),
+    })
+}
+
+fn found_packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, cjin_runner::StepFault> {
     let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
     let relative = |folder: &Path| -> Option<String> {
         let rest = folder.strip_prefix(&canonical).or_else(|_| folder.strip_prefix(top)).ok()?;
@@ -30,7 +37,7 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
     Ok(found.into_iter().map(|(folder, (name, deps))| (name, folder, deps)).collect())
 }
 
-fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>, cjin_runner::RunFault> {
+fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>, cjin_runner::StepFault> {
     let manifest = folder.join("Cargo.toml");
     let explicit = manifest.is_file();
     if !explicit && !folder.is_dir() {
@@ -44,11 +51,12 @@ fn root_metadata(top: &Path, folder: &Path) -> Result<Option<serde_json::Value>,
     args.push("--locked");
     let result = run_cargo(&args, if explicit { top } else { folder }, &[], "listing-timeout",
         &cjin_runner::BoundFaults::default(), "");
-    if !explicit && matches!(&result, Err(cjin_runner::RunFault::Failed(e)) if e.contains("could not find `Cargo.toml`")) {
+    let seen = std::time::Instant::now();
+    if !explicit && matches!(&result, Err(cjin_runner::StepFault::Run(cjin_runner::RunFault::Failed(e))) if e.contains("could not find `Cargo.toml`")) {
         return Ok(None);
     }
     metadata_fault(
         &format!("cargo {}", args.join(" ")),
-        result.map_err(|e| super::workspace_run_fault::workspace_run_fault(top, false, e)),
+        result, top, false, seen,
     ).map(Some)
 }

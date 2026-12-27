@@ -1,5 +1,7 @@
-pub(crate) fn prune_fault(scratch: &str, error: &std::io::Error) -> String {
-    cjin_cases::ToolFault::internal().error(&format!("{scratch}: {error}"))
+pub(crate) fn prune_fault(scratch: &str, error: &std::io::Error) -> cjin_runner::MetFault {
+    cjin_runner::MetFault {
+        fault: cjin_cases::ToolFault::internal(), cause: format!("{scratch}: {error}"), met: std::time::Instant::now(),
+    }
 }
 
 #[cfg(test)]

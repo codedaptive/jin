@@ -16,7 +16,7 @@ fn a_failed_wait_after_a_requested_stop_is_the_stop() {
         assert_eq!(
             judged_wait(judge, None, &cmd("x", &[], Path::new("."), &[]), || {
                 child.wait(None, || (false, false)).0
-            }),
+            }).map(|(end, cut, fault, _)| (end, cut, fault)),
             Ok((WaitEnd::Stopped, false, None)),
             "{name}"
         );

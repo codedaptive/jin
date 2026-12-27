@@ -59,7 +59,7 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
 }
 
 #[test]
-fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
+fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     use cjin_rows::{Row, WT};
     use cjin_store::{History, Observations};
 
@@ -74,7 +74,7 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
             return Err(RunError::from(Ending::Pending {
-                message: "edited".into(), fault: None, tracer_fault: false, tree_changed: true,
+                message: "edited".into(), fault: None, tracer_fault: false, changed: Some("x".into()),
                 retry_on_change: Some(inputs.clone()),
                 reads: Vec::new(),
             }));
@@ -82,13 +82,22 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
         Ok(vec![passed()])
     }).unwrap();
 
-    assert_eq!(calls.into_inner().unwrap(), [2, 1, 1, 1]);
+    assert_eq!(calls.into_inner().unwrap(), [2, 1]);
     assert!(report.findings.iter().any(|line| line == "edited"));
-    assert_eq!(report.pending, [(reader.clone(), vec!["edited".into()])]);
-    assert_eq!(db.pending_of(std::slice::from_ref(&reader.id)).unwrap()[&reader.id], ("edited".into(), inputs));
-    assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[1].0.id, &cases[2].0.id]);
+    assert_eq!(report.pending, [
+        (cases[0].0.clone(), vec!["edited".into()]),
+        (cases[1].0.clone(), vec!["edited".into()]),
+    ]);
     let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
-    assert_eq!(db.observations_of(&ids).unwrap().len(), 2);
+    let pending = db.pending_of(&ids[..2]).unwrap();
+    for id in &ids[..2] {
+        assert_eq!(pending[id], ("edited".into(), inputs.clone()));
+    }
+    assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[2].0.id]);
+    assert_eq!(db.observations_of(&ids).unwrap().len(), 1);
+    assert_eq!(report.unkept_line.as_deref(), Some(
+        "x changed while a run ran, so it is not kept; tests left: p:pair.py::test_1, p:pair.py::test_2 (2)."
+    ));
 }
 
 #[test]

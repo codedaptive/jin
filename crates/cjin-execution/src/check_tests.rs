@@ -27,10 +27,10 @@ fn observations_hand_up_the_untraced_program_and_hold_only_on_edit_or_refusal() 
         }
         match (pending, held) {
             (None, None) => {}
-            (Some(RunError { ending: Ending::Pending { message, fault: None, tracer_fault: false, retry_on_change: None, tree_changed, .. }, .. }),
+            (Some(RunError { ending: Ending::Pending { message, fault: None, tracer_fault: false, retry_on_change: None, changed, .. }, .. }),
                 Some(expected)) => {
                 assert_eq!(message, expected, "{label}");
-                assert_eq!(tree_changed, edited.is_some(), "{label}");
+                assert_eq!(changed.as_deref(), edited, "{label}");
             }
             (pending, held) => panic!("{label}: {pending:?} expected {held:?}"),
         }

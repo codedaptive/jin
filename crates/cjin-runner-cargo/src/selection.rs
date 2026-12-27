@@ -19,11 +19,11 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_roots(roots.clone(), "build-timeout");
+        self.prebuild_roots(roots.clone(), "build-timeout", false);
         let stopped = self.builds.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .filter(|(root, _)| roots.contains(*root))
             .find_map(|(_, build)| match build {
-                Err(stop @ cjin_runner::RunFault::Stopped(..)) => Some(stop.clone()),
+                Err(cjin_runner::StepFault::Run(stop @ cjin_runner::RunFault::Stopped(..))) => Some(stop.clone()),
                 _ => None,
             });
         if let Some(stop) = stopped {

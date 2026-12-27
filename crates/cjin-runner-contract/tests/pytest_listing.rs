@@ -18,12 +18,13 @@ fn a_missing_python_is_the_tool_missing_fault() {
             ..ctx.config.runners[0].clone()
         };
         let error = Pytest::new(ctx).list(&config, "sample").err().expect("listing should fail");
-        assert!(
-            matches!(&error, ListingError::Fatal(message) if *message == format!(
-                "4:{python}: {python} --collect-only sample: not installed\ntool fault: tool-missing; slower path: {python} installed, then the same command"
-            )),
-            "{error:?}"
-        );
+        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } = error else {
+            panic!("{error:?}");
+        };
+        assert_eq!(message, met.cause);
+        assert_eq!(met.cause, format!("{python}: {python} --collect-only sample: not installed"));
+        assert_eq!(met.fault.reason, "tool-missing");
+        assert_eq!(met.fault.slower_path, format!("{python} installed, then the same command"));
     });
 }
 
@@ -89,10 +90,12 @@ fn list_reports_listing_deadline_when_unbounded() {
         }]);
         let config = &ctx.config.runners[0];
         let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
-        let message = match error {
-            ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
+        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } = error else {
+            panic!("{error:?}");
         };
-        assert!(message.contains("Listing sample failed (passed its deadline)"), "{message}");
+        assert_eq!(message, met.cause);
+        assert_eq!(met.fault.reason, "listing-timeout");
+        assert_eq!(met.cause, "Listing sample was stopped at the 360 s deadline, with every process it started.");
     });
 }
 

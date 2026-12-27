@@ -5,21 +5,25 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 #[test]
-fn a_missing_test_program_carries_a_fault_only_at_the_bound() {
+fn a_missing_test_program_carries_its_fault_before_and_at_the_bound() {
     let command = cmd("jin-no-such-program-for-tests", &["test"], Path::new("."), &[]);
     let cause = "jin-no-such-program-for-tests: jin-no-such-program-for-tests test: not installed";
-    let ahead = Instant::now() + Duration::from_secs(60);
-    assert_eq!(spawn_test(&command, "case-a", 2, Some(ahead)).err(), Some(RunError::from(Ending::Fatal(format!(
-        "4:{cause}\ntool fault: tool-missing; slower path: jin-no-such-program-for-tests installed, then the same command"
-    )))));
-
-    let bound = Instant::now();
-    let error = spawn_test(&command, "case-a", 2, Some(bound)).err();
-    let returned = Instant::now();
-    let Some(RunError { ending: Ending::NeverStarted { message, stop: StopKind::Bound }, faults, .. }) = error else { panic!("{error:?}") };
-    let [fault] = faults.as_slice() else { panic!("{faults:?}") };
-    assert_eq!(message, cjin_runner::stop_text(StopKind::Bound, "case-a"));
-    assert_eq!(fault.fault.reason, "tool-missing");
-    assert_eq!(fault.cause, cause);
-    assert!((bound..=returned).contains(&fault.met));
+    for at_bound in [false, true] {
+        let before = Instant::now();
+        let deadline = if at_bound { before } else { before + Duration::from_secs(60) };
+        let error = spawn_test(&command, "case-a", 2, Some(deadline)).err();
+        let returned = Instant::now();
+        let Some(RunError { ending, faults, .. }) = error else { panic!("expected a start fault") };
+        let [fault] = faults.as_slice() else { panic!("{faults:?}") };
+        let expected = if at_bound {
+            Ending::NeverStarted { message: cjin_runner::stop_text(StopKind::Bound, "case-a"), stop: StopKind::Bound }
+        } else {
+            Ending::Fatal(cause.into())
+        };
+        assert_eq!(ending, expected);
+        assert_eq!(fault.fault.reason, "tool-missing");
+        assert_eq!(fault.fault.slower_path, "jin-no-such-program-for-tests installed, then the same command");
+        assert_eq!(fault.cause, cause);
+        assert!((before..=returned).contains(&fault.met));
+    }
 }

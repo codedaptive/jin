@@ -16,7 +16,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         kind: TestKind::Pytest { node: format!("pair.py::{name}") },
     });
     let pending = |kind, path, retry_on_change| RunError::from(Ending::Pending {
-        message: "refused".into(), fault: None, tracer_fault: false, tree_changed: false,
+        message: "refused".into(), fault: None, tracer_fault: false, changed: None,
         retry_on_change, reads: vec![Row::new(kind, path, "hash")],
     });
     for (label, cases, folders, error, expected_left_out, expected_pending, expected_calls, expected_findings) in [

@@ -29,8 +29,8 @@ fn git_call_uses_the_requested_repository_and_its_config() {
         env::set_var("GIT_CONFIG_KEY_0", "jin.probe");
         env::set_var("GIT_CONFIG_VALUE_0", "injected");
     }
-    let revision = cjin_runner::git_call(repo, &["rev-parse", "HEAD"], None).unwrap();
-    let config = cjin_runner::git_call(repo, &["config", "--get", "jin.probe"], None).unwrap();
+    let (revision, _) = cjin_runner::git_call_met(repo, &["rev-parse", "HEAD"], None).unwrap();
+    let (config, _) = cjin_runner::git_call_met(repo, &["config", "--get", "jin.probe"], None).unwrap();
     assert_eq!((revision.status.code(), revision.stdout), (Some(0), head));
     assert_eq!((config.status.code(), config.stdout), (Some(0), b"local\n".to_vec()));
 }

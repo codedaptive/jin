@@ -7,7 +7,7 @@ use cjin_runner::{cache_choice, caches, commit_exists, is_ancestor};
 use std::{fs, io, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<String>, cjin_runner::RunFault> {
+    pub(super) fn fill_empty(&self, workspace: &Path, target: &Path, sha: &str) -> Result<Option<String>, cjin_runner::StepFault> {
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let top = self.ctx.evaluator.top();
         let held = target.canonicalize().ok().is_some_and(|path| outputs.locks.get(&path).is_some());
@@ -25,7 +25,10 @@ impl Cargo<'_> {
             cjin_runner::clone_folder(&source, target, SKIP).is_ok()
                 && matches!(has_build(target), Ok(true))
                 && matches!(rebase_dep_info(target, &origin.top, &origin.target, top, target), Ok(true))
-        }).map_err(|e| format!("4:{}: {e}", target.display()))? {
+        }).map_err(|e| {
+            let met = std::time::Instant::now();
+            cjin_runner::MetFault { fault: cjin_cases::ToolFault::internal(), cause: format!("{}: {e}", target.display()), met }
+        })? {
             Ok(Some(chosen))
         } else {
             Ok(None)

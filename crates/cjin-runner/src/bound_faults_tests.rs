@@ -72,7 +72,7 @@ fn keep_moves_the_fault_out_of_the_ended_process() {
     for (name, held) in [("a fault", Some(fault("boom", met))), ("no fault", None)] {
         let faults = BoundFaults::default();
         let mut ended = crate::Ended {
-            status: None, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5),
+            seen: met, status: None, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5),
             bounded: true, cut: true, held: false, stop: None, fault: held.clone(),
         };
         faults.keep("a", &mut ended);
@@ -84,17 +84,18 @@ fn keep_moves_the_fault_out_of_the_ended_process() {
 #[test]
 fn attach_listing_adds_the_keys_fault_to_a_bound_cut_without_one() {
     let met = Instant::now();
-    let pending = |stop, fault| ListingError::Pending {
-        message: BOUND.into(), tracer_fault: true, tests: vec!["t".into()], stop, fault,
+    let pending = |stop, fault, changed: Option<&str>| ListingError::Pending {
+        message: BOUND.into(), tracer_fault: true, tests: vec!["t".into()], stop, fault, changed: changed.map(str::to_owned),
     };
     let recorded = Some(fault("recorded", met));
     let own = Some(fault("own", met));
     for (name, key, error, expected, left) in [
-        ("at the bound", "a", pending(Some(Bound), None), pending(Some(Bound), recorded.clone()), None),
-        ("at the bound with its own fault", "a", pending(Some(Bound), own.clone()), pending(Some(Bound), own), recorded.clone()),
-        ("at the bound under another key", "b", pending(Some(Bound), None), pending(Some(Bound), None), recorded.clone()),
-        ("told to stop", "a", pending(Some(Ended), None), pending(Some(Ended), None), recorded.clone()),
-        ("not stopped", "a", pending(None, None), pending(None, None), recorded.clone()),
+        ("at the bound, unchanged", "a", pending(Some(Bound), None, None), pending(Some(Bound), recorded.clone(), None), None),
+        ("at the bound, changed", "a", pending(Some(Bound), None, Some("src/a.rs")), pending(Some(Bound), recorded.clone(), Some("src/a.rs")), None),
+        ("at the bound with its own fault", "a", pending(Some(Bound), own.clone(), None), pending(Some(Bound), own, None), recorded.clone()),
+        ("at the bound under another key", "b", pending(Some(Bound), None, None), pending(Some(Bound), None, None), recorded.clone()),
+        ("told to stop", "a", pending(Some(Ended), None, None), pending(Some(Ended), None, None), recorded.clone()),
+        ("not stopped", "a", pending(None, None, None), pending(None, None, None), recorded.clone()),
         ("fatal", "a", ListingError::Fatal(BOUND.into()), ListingError::Fatal(BOUND.into()), recorded.clone()),
     ] {
         let faults = BoundFaults::default();

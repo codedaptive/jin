@@ -18,10 +18,12 @@ fn list_reports_own_build_limit_when_invocation_bound_is_later() {
         }]);
         let config = &ctx.config.runners[0];
         let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
-        let message = match error {
-            ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
+        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } = error else {
+            panic!("{error:?}");
         };
-        assert!(message.contains("tool fault: listing-timeout"), "{message}");
+        assert_eq!(message, met.cause);
+        assert_eq!(met.fault.reason, "listing-timeout");
+        assert_eq!(met.cause, "Listing sample was stopped at the 120 s deadline, with every process it started.");
         assert!(!message.contains("was stopped at the bound"), "{message}");
     });
 }

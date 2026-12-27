@@ -22,9 +22,21 @@ fn an_end_seen_after_the_bound_cuts_a_build_and_keeps_an_answer_with_its_fault()
     ] {
         let answer = raw.map(|raw| Some(ExitStatus::from_raw(raw))).ok_or_else(|| std::io::Error::other("boom"));
         let mut child = ScriptedWait { answers: [answer].into(), ..Default::default() };
-        let (end, cut, fault) = judged_wait(judge, deadline, &cmd, || child.wait(None, || (false, false)).0).unwrap();
+        let (end, cut, fault, seen) = judged_wait(judge, deadline, &cmd, || child.wait(None, || (false, false)).0).unwrap();
         assert_eq!((end, cut), expected, "{name}");
         assert_eq!(fault.as_ref().map(|fault| fault.cause.as_str()), cause, "{name}");
-        assert!(fault.is_none_or(|fault| fault.fault.reason == "tool-failed"), "{name}");
+        assert!(fault.is_none_or(|fault| fault.met == seen && fault.fault.reason == "tool-failed"), "{name}");
+    }
+}
+
+#[test]
+fn failed_wait_keeps_the_command_and_time() {
+    let cmd = crate::cmd("x", &["-V"], std::path::Path::new("."), &[]);
+    for judge in [crate::Judge::Answer, crate::Judge::Build] {
+        let before = std::time::Instant::now();
+        let met = crate::judged_wait(judge, None, &cmd, || Err("boom".into())).unwrap_err();
+        assert_eq!(met.cause, "x: x -V: boom", "{judge:?}");
+        assert_eq!(met.fault.reason, "tool-failed", "{judge:?}");
+        assert!(met.met >= before && met.met <= std::time::Instant::now(), "{judge:?}");
     }
 }

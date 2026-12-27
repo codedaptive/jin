@@ -11,12 +11,12 @@ use store_memory::Memory;
 mod newest_read;
 use newest_read::newest_read;
 
-fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
+fn pending(message: &str, tracer_fault: bool, changed: bool) -> RunError {
     RunError::from(Ending::Pending {
         message: message.into(),
-        fault: (!tree_changed).then(|| message.into()),
+        fault: (!changed).then(|| message.into()),
         tracer_fault,
-        tree_changed, retry_on_change: None,
+        changed: changed.then(|| "x".into()), retry_on_change: None,
         reads: Vec::new(),
     })
 }

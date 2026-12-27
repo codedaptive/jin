@@ -14,7 +14,10 @@ impl Runner for Cargo<'_> {
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
 
     fn file_of(&self, case: &TestCase) -> Result<String, RunFault> {
-        self.test_file(case)
+        self.test_file(case).map_err(|error| match error {
+            cjin_runner::StepFault::Run(run) => run,
+            cjin_runner::StepFault::Tool(met) => RunFault::Failed(met.fault.error(&met.cause)),
+        })
     }
 
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
@@ -65,6 +68,11 @@ impl Runner for Cargo<'_> {
     }
 
     fn faults_left(&self) -> Vec<MetFault> {
+        self.build_started.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.build_changes.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        for batch in self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            self.store.drop_build_reads(batch.reads);
+        }
         self.bound_faults.drain()
     }
 }

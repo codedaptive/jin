@@ -8,6 +8,7 @@ pub struct RunError {
     pub started: bool,
 }
 
+mod fatal_line;
 mod file_not_found;
 mod from_ending;
 mod from_run_fault;

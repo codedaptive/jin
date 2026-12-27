@@ -50,7 +50,7 @@ fn stray_error(cases: &[&TestCase], reports: &Reports, run: TestRun, stray: &str
     }
     partial.unwrap_or_else(|| RunError::from(Ending::Pending {
         message: format!("{}: pytest also gave a result for {stray}, which was not asked for, so the run's other results are not kept.", cases[0].id),
-        fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
+        fault: None, tracer_fault: false, changed: None, retry_on_change: None,
         reads: run.rows,
     }))
 }

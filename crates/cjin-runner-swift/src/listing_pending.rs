@@ -1,9 +1,11 @@
-use cjin_runner::{ListingError, RunFault};
+use cjin_runner::{ListingError, RunFault, StepFault};
 
-pub(super) fn listing_pending(fault: RunFault) -> ListingError {
+pub(super) fn listing_pending(fault: StepFault) -> ListingError {
     match fault {
-        RunFault::Failed(message) => ListingError::Pending { message, stop: None, tracer_fault: false, tests: Vec::new(), fault: None },
-        stop => stop.into(),
+        StepFault::Run(RunFault::Failed(message)) => ListingError::Pending {
+            message, stop: None, tracer_fault: false, tests: Vec::new(), fault: None, changed: None,
+        },
+        other => other.into(),
     }
 }
 

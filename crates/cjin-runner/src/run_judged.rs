@@ -1,7 +1,7 @@
-use crate::{held_spawn, Ended, Pipes};
+use crate::{held_spawn, Ended, MetFault, Pipes};
 use std::process::Stdio;
 
-pub fn run_judged(cmd: &procio::Cmd, judge: crate::Judge) -> Result<crate::Ended, String> {
+pub fn run_judged(cmd: &procio::Cmd, judge: crate::Judge) -> Result<Ended, MetFault> {
     let program = cmd.program.to_string_lossy();
     let (limit, bounded) = crate::build_limit();
     if let Some(ended) = Ended::too_late(limit, bounded, crate::launch_refused()) {
@@ -14,9 +14,9 @@ pub fn run_judged(cmd: &procio::Cmd, judge: crate::Judge) -> Result<crate::Ended
         Err(e) => return crate::spawn_failed::spawn_failed(cmd, e, crate::deadline(), limit),
     };
     let pipes = Pipes::take(&mut child);
-    let (end, cut, fault) = crate::judged_wait(
+    let judged = crate::judged_wait(
         judge, crate::deadline(), cmd,
         || family.wait_tied(&mut child, Some(std::time::Instant::now() + limit), crate::stop_tie::stop_tie(bounded)),
     )?;
-    Ok(Ended::from_drained(&program, end, pipes.drain(), limit, bounded || cut, cut, fault))
+    Ok(Ended::from_drained(&program, judged, pipes.drain(), limit, bounded))
 }

@@ -23,7 +23,6 @@ fn append(slot: &mut Option<String>, reason: String) {
 }
 
 impl Artifacts {
-    /// Snapshot only the local files that this build reported.
     pub(super) fn add(&mut self, path: &Path, producer: Producer) {
         if let Ok(file) = path.canonicalize() {
             if let Some(before) = stamp(&file) {
@@ -45,7 +44,6 @@ impl Artifacts {
         Ok(Some(rows))
     }
 
-    /// The packages harness `binary` links, by cargo's id (`Cargo::linked`); None when nothing tells.
     pub(super) fn links(&self, binary: &Path) -> Option<BTreeSet<String>> {
         self.files.get(&resolved(binary)).and_then(|(_, producer)| producer.links.clone())
     }
@@ -63,7 +61,7 @@ impl Artifacts {
     }
 
     pub(super) fn register(&self, runner: &Cargo, cases: &[&super::TestCase], launched: &Path, trace: TraceInputs<'_>,
-        learned: &mut BTreeSet<String>) -> Result<(), cjin_runner::RunFault> {
+        learned: &mut BTreeSet<String>) -> Result<(), cjin_runner::StepFault> {
         let id = &cases[0].id;
         let unknown = |program: &str| {
             let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
@@ -137,7 +135,8 @@ impl Artifacts {
                         let path = resolved(&runner.ctx.evaluator.top().join(&row.name));
                         !self.targets.iter().any(|target| path.starts_with(target))
                     })),
-                    Err(ProducerError::Stopped(stop)) => return Err(stop),
+                    Err(ProducerError::Stopped(stop)) => return Err(stop.into()),
+                    Err(ProducerError::Tool(met)) => return Err(met.into()),
                     Err(ProducerError::DepInfoGone(_)) if producer.program.is_some() => {
                         trace.inputs_not_known.push(unknown(&path.to_string_lossy()));
                     }

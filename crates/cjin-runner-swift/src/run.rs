@@ -5,13 +5,6 @@ use cjin_rows::{Reason, DECL, ENV};
 use cjin_runner::{wait_watched, Ending, Waited};
 use std::time::Instant;
 
-fn tool_fault(fault: RunFault) -> RunFault {
-    match fault {
-        RunFault::Failed(message) => RunFault::Failed(cjin_runner::tool_fault(message)),
-        stop => stop,
-    }
-}
-
 impl Swift<'_> {
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let ctx = &self.ctx;
@@ -26,7 +19,7 @@ impl Swift<'_> {
             .map_err(cjin_runner::before_start)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(tool_fault).map_err(attach)
+        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(attach)
             .map_err(cjin_runner::before_start)?;
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
@@ -97,7 +90,7 @@ impl Swift<'_> {
             Ok(None) => None,
             Ok(Some(moved)) => Some(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::from(Ending::Pending {
                 message: format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id),
-                fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None, reads: Vec::new(),
+                fault: None, tracer_fault: false, changed: Some(moved), retry_on_change: None, reads: Vec::new(),
             }))),
         };
         if let Some(error) = interrupted::interrupted(
@@ -119,7 +112,7 @@ impl Swift<'_> {
         exited::exited(cases, &ids, &ended, base, output, status, |name| {
             self.listed_now(&swift, &scratch, &package.root)
                 .map(|listed| listed.lines().any(|line| line.trim() == name))
-                .map_err(tool_fault).map_err(attach)
+                .map_err(attach)
         })
     }
 }

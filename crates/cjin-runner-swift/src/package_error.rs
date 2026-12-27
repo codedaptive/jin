@@ -1,6 +1,6 @@
-use cjin_runner::{BoundFaults, RunError, RunFault};
+use cjin_runner::{BoundFaults, RunError, StepFault};
 
-pub(crate) fn package_error<'a>(faults: &'a BoundFaults, key: &'a str) -> impl Fn(RunFault) -> RunError + Copy + 'a {
+pub(crate) fn package_error<'a>(faults: &'a BoundFaults, key: &'a str) -> impl Fn(StepFault) -> RunError + Copy + 'a {
     move |fault| faults.attach_run(key, RunError::from(fault))
 }
 

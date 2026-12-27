@@ -48,9 +48,12 @@ impl Cargo<'_> {
     pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) -> Result<(), RunError> {
         learned_group(run, root, new, |program| self.program_inputs(program))?;
         if let Err(error) = self.prepare(root, new) {
-            let reason = match error.ending {
-                Ending::Pending { message, .. } | Ending::Fatal(message) => message,
-                _ => return Err(error),
+            let reason = match error.fatal_line() {
+                Some(line) => line,
+                None => {
+                    let Ending::Pending { message, .. } = error.ending else { return Err(error) };
+                    message
+                }
             };
             let programs = new.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("could not prepare {programs}: {reason}"));

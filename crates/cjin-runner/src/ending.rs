@@ -13,7 +13,7 @@ pub enum Ending {
         message: String,
         fault: Option<String>,
         tracer_fault: bool,
-        tree_changed: bool,
+        changed: Option<String>,
         retry_on_change: Option<Vec<Row>>,
         reads: Vec<Row>,
     },

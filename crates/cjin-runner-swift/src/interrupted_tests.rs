@@ -18,7 +18,7 @@ fn a_bound_stop_keeps_finished_cases_and_carries_no_fault() {
         ("wait error past a shorter test limit", Waited::Bound, false, None),
         ("coverage failed", Waited::Bound, true, Some(RunError::from(Ending::Fatal("coverage".into())))),
         ("inputs moved", Waited::Bound, false, Some(RunError::from(Ending::Pending {
-            message: "inputs moved".into(), fault: None, tracer_fault: false, tree_changed: true,
+            message: "inputs moved".into(), fault: None, tracer_fault: false, changed: Some("x".into()),
             retry_on_change: None, reads: vec![],
         }))),
         ("ordinary bound", Waited::Limit, true, None),

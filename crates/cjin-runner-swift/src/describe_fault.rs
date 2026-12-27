@@ -1,10 +1,10 @@
-use cjin_runner::RunFault;
+use cjin_runner::{RunFault, StepFault};
 
-pub(super) fn describe_fault(fault: RunFault, swift: &str, root: &str) -> RunFault {
+pub(super) fn describe_fault(fault: StepFault, swift: &str, root: &str) -> StepFault {
     match fault {
-        RunFault::Stopped(kind, message) => RunFault::Stopped(kind, format!(
+        StepFault::Run(RunFault::Stopped(kind, message)) => RunFault::Stopped(kind, format!(
             "preparing {swift} package describe for {}: {message}", crate::shown(root)
-        )),
+        )).into(),
         failed => failed,
     }
 }

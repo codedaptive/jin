@@ -4,8 +4,9 @@ use crate::{
 };
 use cjin_cases::RunnerConfig;
 use cjin_rows::{session, DECL};
-use cjin_runner::{stopped_fault, Discovery, ListingError, MetFault, RunFault, StopKind};
+use cjin_runner::{stopped_fault, Discovery, ListingError, MetFault, RunFault, StepFault, StopKind};
 use std::ffi::OsStr;
+use std::time::Instant;
 
 impl Pytest<'_> {
     pub(crate) fn collected_listing(
@@ -18,8 +19,15 @@ impl Pytest<'_> {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let path = ctx.state.join(format!("listing-{}-{n}.script", std::process::id()));
+        let since = Instant::now();
+        let started = cjin_execution::begin(ctx);
+        let judge = |rows: &[cjin_rows::Row], met| {
+            ctx.changed_first(started, since, root, rows, &[], StepFault::Tool(met).into())
+        };
         std::fs::create_dir_all(ctx.state).and_then(|_| script_file::script_file(&path, &script))
-            .map_err(|e| format!("4:cannot prepare pytest listing: {e}"))?;
+            .map_err(|e| judge(&[], MetFault {
+                fault: cjin_cases::ToolFault::internal(), cause: format!("cannot prepare pytest listing: {e}"), met: Instant::now(),
+            }))?;
         let target = if root.is_empty() { "." } else { root };
         let args = [path.display().to_string(), "--collect-only".into(), "--rootdir=.".into(),
             "-q".into(), "-p".into(), "no:cacheprovider".into(), target.into()];
@@ -38,9 +46,9 @@ impl Pytest<'_> {
             if bounded {
                 return Err(stopped_fault(StopKind::Bound, &format!("Listing {root}")).into());
             }
-            return Err(RunFault::Failed(cjin_runner::stopped_text(
-                &format!("Listing {root}"), limit, false, "listing-timeout",
-            )).into());
+            return Err(judge(&carried, cjin_runner::own_limit_fault(
+                &format!("Listing {root}"), limit, "listing-timeout", run.seen.unwrap_or_else(Instant::now),
+            )));
         }
         if cjin_runner::ended_after_stop(run.seen, cjin_runner::stop_requested_at()) {
             let kind = cjin_runner::run_ended_by(bounded).unwrap_or(StopKind::Ended);
@@ -50,20 +58,23 @@ impl Pytest<'_> {
         if let Some(start) = run.fault.as_ref().filter(|start| cjin_runner::deadline().is_some_and(|end| start.met >= end)) {
             let message = cjin_runner::cut_text(&format!("Listing {root}"));
             let fault = Some(MetFault::new(&python, &command, &start.cause, &start.reason, start.met));
-            return Err(ListingError::Pending { message, stop: Some(StopKind::Bound), tracer_fault: false, tests: Vec::new(), fault });
+            return Err(ListingError::Pending { message, stop: Some(StopKind::Bound), tracer_fault: false, tests: Vec::new(), fault, changed: None });
         }
         if run.fault.is_none() && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text(&format!("Listing {root}"))).into());
         }
         if run.not_installed {
-            return Err(ListingError::Fatal(cjin_runner::tool_fault_lines(&python, &command, "not installed", "tool-missing")));
+            return Err(judge(&carried, MetFault::new(&python, &command, "not installed", "tool-missing",
+                run.fault.as_ref().map_or_else(Instant::now, |start| start.met))));
         }
         let (nodes, reports) = match collection(&run.output, run.code) {
             Ok(found) => (found.nodes, Ok(found.uncollected)),
             Err(error) => (nodes::nodes(&run.output), Err(error)),
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message| ListingError::Pending { message, stop: None, tracer_fault: false, tests: tests.clone(), fault: None };
+        let pending = |message, tests| ListingError::Pending {
+            message, stop: None, tracer_fault: false, tests, fault: None, changed: None,
+        };
         let mut rows = Vec::new();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);
@@ -73,21 +84,24 @@ impl Pytest<'_> {
                 "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
             ));
         }
+        let read = ctx.read_rows(&run);
+        rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
+        rows.extend(ctx.evaluator.list_rows(root));
+        for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
+            session_rows(ctx, data, &mut rows).map_err(|message| {
+                ctx.changed_first(started, since, root, &rows, &tests, pending(message, tests.clone()))
+            })?;
+        }
+        rows.extend(carried);
+        rows.push(ctx.evaluator.now(DECL, "platform"));
+        let discovery = ctx.kept_listing(started, root, Discovery { rows, tests, ignored: vec![], uncollected: vec![] })?;
         let uncollected = reports.map_err(|error| {
             let message = match error {
                 Failed::Exit => listing_failed(root, run.code, &run.why, &run.output),
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
-            pending(message)
+            pending(message, discovery.tests.clone())
         })?;
-        let read = ctx.read_rows(&run);
-        rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
-        rows.extend(ctx.evaluator.list_rows(root));
-        for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| pending(message))?;
-        }
-        rows.extend(carried);
-        rows.push(ctx.evaluator.now(DECL, "platform"));
-        Ok(Discovery { rows, tests, ignored: vec![], uncollected })
+        Ok(Discovery { uncollected, ..discovery })
     }
 }

@@ -13,12 +13,12 @@ fn refused_selects_fatal_early_or_pending() {
     });
     let early = Reports::from([("test_a.py::test_one".into(), ("fail".into(), "failed".into(), 5, Default::default()))]);
     let pending = || RunError::from(Ending::Pending {
-        message: "refused".into(), fault: None, tracer_fault: false, tree_changed: false,
+        message: "refused".into(), fault: None, tracer_fault: false, changed: None,
         retry_on_change: None, reads: vec![],
     });
     for (label, reports, error, expected) in [
         ("no early report", Reports::new(), pending(), RunError::from(Ending::Pending {
-            message: "refused".into(), fault: None, tracer_fault: false, tree_changed: false,
+            message: "refused".into(), fault: None, tracer_fault: false, changed: None,
             retry_on_change: None, reads: vec![Row::new(WT, "left/out.rs", "hash")],
         })),
         ("fatal wins", early.clone(), RunError::from(Ending::Fatal("fatal".into())), RunError::from(Ending::Fatal("fatal".into()))),

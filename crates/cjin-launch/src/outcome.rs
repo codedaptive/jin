@@ -77,12 +77,12 @@ impl Left {
                 self.met_stop(&message, stop, faults.into_iter().next(), report);
                 Ok(None)
             }
-            Err(RunError { ending: Ending::Fatal(error), .. }) => {
+            Err(error @ RunError { ending: Ending::Fatal(_), .. }) => {
                 pending(report, why.to_vec());
-                self.result = Err(RunFault::Failed(error));
+                self.result = Err(RunFault::Failed(error.fatal_line().ok_or(())?));
                 Err(())
             }
-            Err(RunError { ending: Ending::Pending { message, fault, tracer_fault, tree_changed, retry_on_change, .. }, .. }) => {
+            Err(RunError { ending: Ending::Pending { message, fault, tracer_fault, retry_on_change, .. }, .. }) => {
                 if let Some(inputs) = retry_on_change {
                     pending(report, vec![message.clone()]);
                     if latch.can_write() {
@@ -94,9 +94,6 @@ impl Left {
                     pending(report, why.to_vec());
                 }
                 self.tracer_fault |= tracer_fault;
-                if tree_changed {
-                    report.keep_first_unkept_line(&message);
-                }
                 Self::finding(report, message);
                 if let Some(fault) = fault {
                     if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) { report.add_fault(tool_fault); }

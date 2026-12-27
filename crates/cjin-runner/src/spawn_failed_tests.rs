@@ -17,12 +17,13 @@ fn a_spawn_error_is_a_cut_with_its_fault_only_once_the_bound_has_passed() {
     ] {
         for (name, deadline) in [("ahead", Some(Instant::now() + Duration::from_secs(60))), ("none", None)] {
             let failed = spawn_failed(&cmd, Error::from(kind), deadline, limit);
-            assert_eq!(failed.err().as_deref(), Some(text), "{kind:?} {name}");
+            assert_eq!(failed.err().map(|met| met.fault.error(&met.cause)).as_deref(), Some(text), "{kind:?} {name}");
         }
 
         let deadline = Instant::now();
         let ended = spawn_failed(&cmd, Error::from(kind), Some(deadline), limit).unwrap();
         let fault = ended.fault.clone().unwrap();
+        assert_eq!(ended.seen, fault.met);
         assert_eq!(fault.fault.reason, reason, "{kind:?}");
         assert_eq!(fault.cause, cause, "{kind:?}");
         assert!(fault.met >= deadline && fault.met <= Instant::now(), "{kind:?}");
@@ -30,7 +31,7 @@ fn a_spawn_error_is_a_cut_with_its_fault_only_once_the_bound_has_passed() {
         assert_eq!(
             ended.output("x", "build-timeout"),
             Err(crate::RunFault::Stopped(crate::StopKind::Bound,
-                "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into())),
+                "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into()).into()),
             "{kind:?}",
         );
     }

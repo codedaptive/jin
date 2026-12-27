@@ -13,7 +13,7 @@ fn only_never_started_does_not_count_as_started() {
         (Ending::Learned(vec!["t".into()]), true),
         (Ending::Pending {
             message: "waiting".into(), fault: Some("busy".into()), tracer_fault: false,
-            tree_changed: false, retry_on_change: None, reads: vec![],
+            changed: None, retry_on_change: None, reads: vec![],
         }, true),
         (Ending::Partial, true),
         (Ending::Unfinished { message: "unfinished".into() }, true),

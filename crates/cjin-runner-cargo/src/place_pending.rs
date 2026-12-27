@@ -9,8 +9,12 @@ impl Drop for Cargo<'_> {
                 return;
             }
             if let Err(error) = self.place_cache(&workspace, &target) {
+                let message = match error {
+                    cjin_runner::StepFault::Run(run) => run.message().to_owned(),
+                    cjin_runner::StepFault::Tool(met) => met.fault.error(&met.cause),
+                };
                 let _ = writeln!(std::io::stderr(), "could not place the Cargo build cache of {}: {}",
-                    workspace.display(), error.message().replace('\n', "; "));
+                    workspace.display(), message.replace('\n', "; "));
             }
         }
     }

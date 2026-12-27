@@ -1,14 +1,14 @@
 use super::{kept_build_reads::kept_build_reads, units_untracked::UnitsUntracked, untracked_rows::untracked_rows};
 use super::{compilation::Compilation, key::key, owner::owner, Cargo};
 use super::{build_files::{BuildFiles, ReadChecks}, combined::combined, held_readers_of::held_readers_of, unit_writes::unit_writes};
-use super::{read_save::ReadSave, save_units::save_units};
+use super::{listing_build::ListingBuild, read_save::ReadSave};
 use cjin_rows::WT;
 use cjin_tracer::Traced;
 use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
 
 impl Cargo<'_> {
-    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value)
+    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value, batch: &mut ListingBuild)
         -> Result<(BTreeSet<String>, BTreeSet<String>, UnitsUntracked), String> {
         let store = self.reads.ok_or("no build store")?;
         let mut unobserved = BTreeSet::new();
@@ -108,6 +108,7 @@ impl Cargo<'_> {
                 untracked[index].insert(path, unit.package.clone());
             }
             if let Some(file) = self.own_lock_rows(&rows, started).map_or_else(Some, |rest| evaluator.changed_since(&rest, started)) {
+                batch.changed = Some(file.clone());
                 return Err(format!("{file} changed during the Cargo build"));
             }
             if script && unit.fresh {
@@ -123,7 +124,7 @@ impl Cargo<'_> {
         if missing.is_empty() {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(gaps);
             let all = seen.iter().flat_map(BTreeMap::keys).cloned().collect();
-            let reads: Vec<_> = save.iter().map(|(unit, hash, index)| {
+            batch.reads = save.iter().map(|(unit, hash, index)| {
                 let (unit, artifact) = (unit.clone(), (*hash).clone());
                 match kept_build_reads(*index, &edges, &inputs_by_unit, &all) {
                     Some(rows) => ReadSave::Kept { unit, artifact, rows },
@@ -131,8 +132,7 @@ impl Cargo<'_> {
                         readers: held_readers_of(*index, &edges, &seen) },
                 }
             }).collect();
-            let written: Vec<_> = save.iter().map(|(unit, _, index)| (unit.clone(), writes[*index].clone())).collect();
-            save_units(&self.store, store, &reads, &written);
+            batch.written = save.iter().map(|(unit, _, index)| (unit.clone(), writes[*index].clone())).collect();
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }

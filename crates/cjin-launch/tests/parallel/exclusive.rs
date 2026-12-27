@@ -57,7 +57,7 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
             let case = unit[0];
             if case.id == "p:2" {
                 return Err(RunError::from(Ending::Pending {
-                    message: message.into(), fault: Some(message.into()), tree_changed: false, tracer_fault: false,
+                    message: message.into(), fault: Some(message.into()), changed: None, tracer_fault: false,
                     retry_on_change: Some(vec![Row::new(WT, "input", "unchanged")]),
                     reads: Vec::new(),
                 }));

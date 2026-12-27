@@ -92,12 +92,13 @@ fn cargo_presence_before_build() {
                     assert_eq!(calls[1], format!("{dir} cargo -V"), "{text}");
                 }
                 if root.starts_with("bad_") {
-                    let Err(ListingError::Fatal(error)) = listing else { panic!("{root}: {text}") };
+                    let Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }) = listing else { panic!("{root}: {text}") };
                     let (question, count) = if root == "bad_rustc" { ("rustc -vV", 1) } else { ("cargo -V", 2) };
                     assert_eq!(calls.len(), count, "{text}");
-                    assert!(error.starts_with("4:"), "{error}");
-                    for token in ["tool fault: tool-failed", root, question] {
-                        assert!(error.contains(token), "{error}");
+                    assert_eq!(met.fault.reason, "tool-failed");
+                    assert_eq!(message, met.cause);
+                    for token in [root, question] {
+                        assert!(met.cause.contains(token), "{message}");
                     }
                     assert_eq!(versions, None);
                     continue;

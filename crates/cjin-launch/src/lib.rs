@@ -26,6 +26,7 @@ mod run_watched;
 mod save_made_with;
 mod schedule;
 mod slow_line;
+mod unkept_line;
 mod unseen_every_run;
 mod watch_slow;
 
@@ -102,6 +103,9 @@ impl Launch {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;
+            let unkept = unkept_line::unkept_line(batch.iter().map(|(offset, attempt)| {
+                (cases[start + offset].0.id.as_str(), attempt.as_ref())
+            }));
             for (offset, attempt) in batch {
                 let (case, why) = &cases[start + offset];
                 if !go_on {
@@ -118,6 +122,7 @@ impl Launch {
                     Err(()) => go_on = false,
                 }
             }
+            if let Some(line) = unkept { report.keep_first_unkept_line(&line); }
             record::record(this, db, platform, report, completed, &mut read_left_out, &latch, &versions);
             go_on && left.result.is_ok()
         });

@@ -3,8 +3,6 @@ use super::fake::{config, driver, tree, Answer};
 use super::*;
 use std::path::Path;
 
-const FAULT: &str = "4:swift: swift --version: app: exited with 1: missing toolchain\ntool fault: tool-failed; slower path: \
-    swift --version run by hand until it answers, then the same command";
 const PLANNING: &str = "app: its tests need a build, and a call that writes nothing builds nothing. Next: cjin prove.";
 const TEST: &str = "app/Tests/LTests/LTests.swift";
 
@@ -49,10 +47,16 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     let questions: Vec<&str> = calls.lines().filter(|line| line.ends_with(" --version")).collect();
     assert_eq!(questions, [format!("{}/app --version", top.display())], "{calls}");
     if version.is_none() {
-        let Err(ListingError::Fatal(listing)) = listed else { panic!("the listing did not stop at the tool fault: {calls}") };
-        assert_eq!(listing, FAULT);
-        assert_eq!(prepared, Err(RunError::from(Ending::Fatal(FAULT.into()))));
-        assert_eq!(ran.unwrap_err(), RunError::from(Ending::Fatal(FAULT.into())));
+        let Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }) = listed else {
+            panic!("the listing did not stop at the tool fault: {calls}")
+        };
+        assert_eq!(message, met.cause);
+        assert_eq!(met.cause, "swift: swift --version: app: exited with 1: missing toolchain");
+        assert_eq!(met.fault.reason, "tool-failed");
+        assert_eq!(met.fault.slower_path, "swift --version run by hand until it answers, then the same command");
+        let expected = RunError::from(Ending::Fatal(met.cause.clone())).with_fault(Some(met));
+        assert_eq!(prepared, Err(expected.clone()));
+        assert_eq!(ran.unwrap_err(), expected);
         assert!(!calls.contains(" build "), "{calls}");
         return;
     }
@@ -76,7 +80,7 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     };
     assert!(message.contains("app") && message.contains("Next: cjin prove"), "{message}");
     assert_eq!(planning.prepare(&[(case.clone(), Vec::new())]), Err(RunError::from(Ending::Fatal(PLANNING.into()))));
-    assert_eq!(planning.run(&case).unwrap_err(), RunError::from(Ending::Fatal(format!("4:{PLANNING}"))));
+    assert_eq!(planning.run(&case).unwrap_err(), RunError::from(Ending::Fatal(PLANNING.into())));
     assert_eq!(planning.tool_versions(&runner_config, Path::new("app")), None);
     assert_eq!(fs::read_to_string(&log).unwrap(), calls);
 }

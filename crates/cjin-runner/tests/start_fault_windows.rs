@@ -4,7 +4,7 @@
 fn started(program: &str, merged: bool) -> Option<String> {
     let command = procio::Cmd { args: vec!["-vV".into()], ..procio::Cmd::new(program) };
     let result = if merged { cjin_runner::run_bounded_merged(&command) } else { cjin_runner::run_bounded(&command) };
-    result.err()
+    result.err().map(|met| met.fault.error(&met.cause))
 }
 
 #[test]

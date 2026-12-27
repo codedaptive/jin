@@ -87,9 +87,15 @@ fn missing_swift_is_a_tool_fault_at_each_learn_site() {
             }
         } else {
             match runner.list(&config, "app") {
-                Err(ListingError::Fatal(message)) => Some(message),
-                Err(other) => { failures.push(format!("{command}: expected a fatal error, got {other:?}")); None }
-                Ok(_) => { failures.push(format!("{command}: expected a fatal error, got success")); None }
+                Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }) => {
+                    assert_eq!(message, met.cause);
+                    assert_eq!(met.fault.reason, "tool-missing");
+                    assert!(met.cause.contains(command), "{message}");
+                    assert!(met.cause.contains(&missing), "{message}");
+                    None
+                }
+                Err(other) => { failures.push(format!("{command}: expected a tool fault, got {other:?}")); None }
+                Ok(_) => { failures.push(format!("{command}: expected a tool fault, got success")); None }
             }
         };
         if let Some(message) = message {

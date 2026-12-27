@@ -129,6 +129,11 @@ esac"#));
         ("traced exit 101 with an untracked read", true, false, read_untracked(), "1:"),
         ("listing traced exit 101 with an untracked read", true, true, read_untracked(), "1:"),
         ("traced signal", true, false, Traced { code: None, signal: Some(9), why: "signal 9".into(), output: "error: interrupted".into(), ..Default::default() }, "1:"),
+        ("left out without status", true, true, Traced {
+            output: format!("error: failed to load manifest for workspace member `{}`", top.join("absent").display()),
+            ..Default::default()
+        }, "4:"),
+        ("no status", true, true, Traced { why: "wait failed".into(), ..Default::default() }, "4:"),
         ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
         ("untraced exit 101", false, false, Traced::default(), "1:"),
         ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
@@ -144,7 +149,17 @@ esac"#));
         let runner = if traced { runner.with_build_reads(&store) } else { runner };
         if listing {
             match runner.list(&config.runners[0], "a") {
-                Err(cjin_runner::ListingError::Fatal(message)) => {
+                Err(cjin_runner::ListingError::Pending { fault: Some(met), message, stop: None, changed: None, .. }) if name == "no status" => {
+                    assert_eq!(message, "cargo: cargo build: wait failed");
+                    assert_eq!(met.cause, message);
+                    assert_eq!(met.fault, cjin_cases::ToolFault::new("internal", "the tests run by their own tool, without Jin"));
+                }
+                Err(cjin_runner::ListingError::Pending { fault: Some(met), message, stop: None, changed: None, .. }) if name == "left out without status" => {
+                    assert_eq!(message, "this folder leaves out a member manifest of the Cargo workspace, so the workspace is left out");
+                    assert_eq!(met.cause, message);
+                    assert_eq!(met.fault, cjin_cases::ToolFault::new("left-out", "prove in a folder that holds it: absent/Cargo.toml"));
+                }
+                Err(cjin_runner::ListingError::Fatal(message)) if prefix == "1:" => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
                 }
                 Err(other) => panic!("{name}: expected a fatal listing error, got {other:?}"),
@@ -152,6 +167,12 @@ esac"#));
             }
         } else {
             match runner.run(&case) {
+                Err(RunError { ending: Ending::Fatal(message), faults, .. }) if name == "traced deadline" => {
+                    let [met] = faults.as_slice() else { panic!("expected one build fault: {faults:?}") };
+                    assert_eq!(message, "the Cargo build was stopped at the 360 s deadline, with every process it started.");
+                    assert_eq!(met.cause, message);
+                    assert_eq!(met.fault, cjin_cases::ToolFault::new("build-timeout", "[limits] build = \"12m\" in jin.toml"));
+                }
                 Err(RunError { ending: Ending::Fatal(message), .. }) => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
                     if name == "traced signal" { assert!(message.contains("signal SIGKILL"), "{message}"); }

@@ -37,11 +37,11 @@ const CHILD_ENV_HEADROOM: [usize; 15] = [
 impl Cargo<'_> {
     pub(super) fn plan_runs(
         &self, case: &TestCase, names: &[&str], listed: Option<&[(String, bool)]>, program: &OsStr, env: &[(String, String)],
-    ) -> Result<Vec<LibtestRun>, cjin_runner::RunFault> {
+    ) -> Result<Vec<LibtestRun>, cjin_runner::StepFault> {
         let fixed = fixed_size(program, env, &std::env::vars_os().collect::<Vec<_>>(), cfg!(unix));
         let file = match self.test_file(case) {
             Ok(file) => file,
-            Err(cjin_runner::RunFault::Failed(_)) => case.file(),
+            Err(cjin_runner::StepFault::Run(cjin_runner::RunFault::Failed(_))) => case.file(),
             Err(stop) => return Err(stop),
         };
         let (mut runs, line) = libtest_runs(&file, names, listed, fixed, cjin_runner::arg_max());

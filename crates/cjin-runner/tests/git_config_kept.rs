@@ -67,7 +67,7 @@ fn git_call_keeps_the_callers_global_and_system_config_choice() {
                 _ => unreachable!(),
             }
         }
-        let result = cjin_runner::git_call(repo, &["ls-files", "-o", "--exclude-standard"], None).unwrap();
+        let (result, _) = cjin_runner::git_call_met(repo, &["ls-files", "-o", "--exclude-standard"], None).unwrap();
         let status = result.status.code();
         let listed = String::from_utf8_lossy(&result.stdout)
             .lines()

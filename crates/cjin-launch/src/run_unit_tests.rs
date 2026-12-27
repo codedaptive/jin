@@ -73,6 +73,10 @@ fn run_unit_row(selected: Option<&str>) {
         ("unfinished retry empty kept", 2, vec![partial(), Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
         }).with_kept(vec![]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; save b:unfinished+fault"),
+        ("changed file", 3, vec![Err(RunError::from(Ending::Pending {
+            message: "changed".into(), fault: None, tracer_fault: false, changed: Some("x.py".into()),
+            retry_on_change: None, reads: Vec::new(),
+        }))], "run a,b,c; save a:unkept:x.py,b:unkept:x.py,c:unkept:x.py"),
         ("attempt refused", 2, vec![], "run a,b; final a:none,b:none"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
@@ -110,6 +114,7 @@ fn run_unit_row(selected: Option<&str>) {
         let log = |kind: &str, batch: Batch, late: Option<MetFault>| {
             let entries = batch.into_iter().map(|(at, result)| {
                 let outcome = match result {
+                    Some(Err(RunError { ending: Ending::Pending { changed: Some(file), .. }, .. })) => format!("unkept:{file}"),
                     Some(Ok(run)) => match run.fault {
                         Some(fault) => {
                             assert_eq!(fault, met, "{label}");

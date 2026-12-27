@@ -18,7 +18,7 @@ fn preparation_takes_only_the_bounded_packages_fault() {
     ] {
         let faults = BoundFaults::default();
         faults.record(recorded, fault.clone());
-        assert_eq!(package_error(&faults, "app")(error), expected, "{name}");
+        assert_eq!(package_error(&faults, "app")(error.into()), expected, "{name}");
         assert_eq!(faults.drain(), left, "{name}");
     }
 }

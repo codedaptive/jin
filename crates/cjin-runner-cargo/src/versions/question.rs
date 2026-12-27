@@ -1,10 +1,10 @@
 use crate::{cargo, toolchain_env, Cargo};
-use cjin_runner::{cmd, run_judged, version_question, Judge, RunFault};
+use cjin_runner::{cmd, run_judged, version_question, Judge, StepFault};
 
 const QUESTION_JUDGE: Judge = Judge::Answer;
 
 impl Cargo<'_> {
-    pub(super) fn question(&self, root: &str, stopped: &str, reason: &str, tool: &str, arg: &str) -> Result<String, RunFault> {
+    pub(super) fn question(&self, root: &str, stopped: &str, reason: &str, tool: &str, arg: &str) -> Result<String, StepFault> {
         let program = if tool == "cargo" { cargo() } else { tool.into() };
         let env = toolchain_env(cfg!(windows), |key| std::env::var(key).ok());
         let asked = cmd(program, &[arg], &self.ctx.evaluator.top().join(root), &env);

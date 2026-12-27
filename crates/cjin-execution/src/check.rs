@@ -26,7 +26,7 @@ pub(super) fn observations(
         (None, refusal) => refusal,
     };
     let held = message.map(|message| RunError::from(Ending::Pending {
-        message, fault: None, tracer_fault: false, tree_changed: edited.is_some(), retry_on_change: None, reads: Vec::new(),
+        message, fault: None, tracer_fault: false, changed: edited.map(str::to_owned), retry_on_change: None, reads: Vec::new(),
     }));
     (untraced, held)
 }

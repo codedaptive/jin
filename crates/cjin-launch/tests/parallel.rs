@@ -80,7 +80,7 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
         if case.id == "p:1" {
             return Err(RunError::from(Ending::Pending {
                 retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
+                message: "edited".into(), changed: Some("x".into()), tracer_fault: false, fault: None,
                 reads: Vec::new(),
             }));
         }
@@ -174,7 +174,7 @@ fn a_recurring_pending_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
         let case = unit[0];
         if case.id == "p:2" {
             return Err(RunError::from(Ending::Pending {
-                message: "left child".into(), tree_changed: false, tracer_fault: false, fault: None,
+                message: "left child".into(), changed: None, tracer_fault: false, fault: None,
                 retry_on_change: Some(inputs.clone()),
                 reads: Vec::new(),
             }));

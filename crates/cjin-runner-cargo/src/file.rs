@@ -25,7 +25,7 @@ impl Cargo<'_> {
             for item in cases { known.extend(self.store.programs(store, &item.id)); }
         }
         self.prepare(root, &known).map_err(before_start)?;
-        let build = self.build_with_dep_info(root, "build-timeout").map_err(before_start)?;
+        let build = self.build_with_dep_info(root, "build-timeout", false).map_err(before_start)?;
         let shared = self.access.read().unwrap_or_else(|e| e.into_inner());
         if kind == "doc" {
             let mut outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
@@ -58,7 +58,7 @@ impl Cargo<'_> {
             if names.len() > cjin_runner::NAMES_PER_LIST {
                 match super::cargo_list::cargo_list(&copy, &dir, &self.bound_faults, root) {
                     Ok(names) => listed = names.ok(),
-                    Err(cjin_runner::RunFault::Failed(_)) => {}
+                    Err(cjin_runner::StepFault::Run(cjin_runner::RunFault::Failed(_))) => {}
                     Err(stop) => return Err(before_start(stop)),
                 }
             }

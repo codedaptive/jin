@@ -1,12 +1,14 @@
 use crate::{Package, Swift, prune_fault::prune_fault, shown};
 use cjin_cases::RunnerConfig;
+use cjin_runner::{RunFault, StepFault};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) type Untracked = BTreeMap<String, BTreeSet<String>>;
-pub(super) type Build = (BTreeMap<String, String>, Untracked);
+type Build = (BTreeMap<String, String>, Untracked);
+pub(super) type CachedBuild = Result<Build, StepFault>;
 
 impl Swift<'_> {
-    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> Result<Build, cjin_runner::RunFault> {
+    pub(crate) fn build(&self, runner: &RunnerConfig, package: &Package, reason: &str) -> CachedBuild {
         if self.planning {
             return Err(format!("{}: its tests need a build, and a call that writes nothing builds nothing. Next: cjin prove.", shown(&package.root)).into());
         }
@@ -29,17 +31,16 @@ impl Swift<'_> {
         self.builds.prune(&package.root, &now).map_err(|e| prune_fault(&scratch, &e))?;
         let cwd = self.ctx.evaluator.top().join(&package.root);
         let command = cjin_runner::cmd(&swift, &["build", "--build-tests", "--scratch-path", &scratch, "--cache-path", &self.package_cache()], &cwd, &[]);
-        let done = cjin_runner::run_build(&command, reason, &self.bound_faults, &package.root)
-            .map(|_| (before, untracked))
-            .map_err(|fault| {
-                let cjin_runner::RunFault::Failed(message) = &fault else { return fault };
-                let Some(failed) = message.strip_prefix("1:") else { return fault };
-                cjin_runner::RunFault::Failed(format!("1:the Swift build of the tests of {} failed: {failed}", shown(&package.root)))
-            });
+        let result = cjin_runner::run_build(&command, reason, &self.bound_faults, &package.root);
+        let done: CachedBuild = result.map(|_| (before, untracked)).map_err(|fault| {
+            let StepFault::Run(RunFault::Failed(message)) = &fault else { return fault };
+            let Some((code, failed)) = message.split_once(':') else { return fault };
+            format!("{code}:the Swift build of the tests of {} failed: {failed}", shown(&package.root)).into()
+        });
         if done.as_ref().is_ok_and(|(_, extra)| extra.is_empty()) {
             match self.record_of(&swift, package) {
                 Ok((after, extra)) if extra.is_empty() && after == now => self.builds.pend(&package.root, &now),
-                Err(stop @ cjin_runner::RunFault::Stopped(..)) => return Err(stop),
+                Err(stop @ StepFault::Run(RunFault::Stopped(..))) => return Err(stop),
                 _ => {}
             }
         }

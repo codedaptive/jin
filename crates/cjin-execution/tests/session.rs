@@ -48,10 +48,10 @@ fn run(
 }
 
 fn pending(result: Result<(TestRun, Vec<String>), RunError>, changed: bool) -> String {
-    let Ending::Pending { message, tracer_fault, tree_changed, fault, retry_on_change, .. } = result.unwrap_err().ending else { panic!("fatal error") };
+    let Ending::Pending { message, tracer_fault, changed: file, fault, retry_on_change, .. } = result.unwrap_err().ending else { panic!("fatal error") };
     assert_eq!(fault, None);
     assert_eq!(retry_on_change, None, "{message}");
-    assert_eq!((tracer_fault, tree_changed), (false, changed), "{message}");
+    assert_eq!((tracer_fault, file.is_some()), (false, changed), "{message}");
     message
 }
 

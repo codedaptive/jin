@@ -19,7 +19,7 @@ fn an_owner_gets_the_fault_of_the_root_it_asked() {
             [vec!["t: t: version"], vec![], vec![]]),
     ] {
         with_reads(Ok(None), |runner| {
-            let workspace = workspace.map(Into::into).map_err(|cut: &str| RunFault::Stopped(StopKind::Bound, cut.into()));
+            let workspace = workspace.map(Into::into).map_err(|cut: &str| RunFault::Stopped(StopKind::Bound, cut.into()).into());
             runner.workspaces.lock().unwrap().insert("r".into(), workspace);
             for (key, cause, seconds) in recorded {
                 let met = start + Duration::from_secs(seconds);

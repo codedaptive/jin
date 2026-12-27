@@ -12,7 +12,8 @@ pub(crate) fn spawn_test(
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())) {
         Ok(started) => Ok(started),
         Err(e) => {
-            let cut = cjin_runner::spawn_failed(cmd, e, deadline, cjin_runner::test_limit(count).0)?;
+            let cut = cjin_runner::spawn_failed(cmd, e, deadline, cjin_runner::test_limit(count).0)
+                .map_err(cjin_runner::StepFault::Tool)?;
             Err(RunError::from(Ending::NeverStarted {
                 message: cjin_runner::stop_text(StopKind::Bound, id), stop: StopKind::Bound,
             }).with_fault(cut.fault))

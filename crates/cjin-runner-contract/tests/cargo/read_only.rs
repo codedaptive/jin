@@ -89,7 +89,7 @@ fn read_only() {
             let listing = cargo.list(config, "sample");
             if read_only {
                 assert_eq!(counting.writes.load(Ordering::Relaxed), 0, "{case}");
-                let Err(ListingError::Pending { message, tracer_fault: false, .. }) = listing else {
+                let Err(ListingError::Pending { message, tracer_fault: false, fault: None, stop: None, changed: None, .. }) = listing else {
                     panic!("expected a pending build refusal");
                 };
                 assert!(message.contains("sample"));
@@ -127,7 +127,7 @@ fn refused_write() {
         let store = Counting { refuse: true, ..Counting::default() };
         let cargo = Cargo::new(ctx).with_build_reads(&store);
         assert!(matches!(cargo.list(&ctx.config.runners[0], "sample"),
-            Err(ListingError::Fatal(text)) if text == ReadOnlyRefusal::new("save_build_reads").to_string()));
+            Err(ListingError::Pending { fault: Some(met), stop: None, .. }) if met.fault.reason == "store-not-ready"));
     });
 }
 
@@ -152,10 +152,12 @@ fn read_only_listing_faults() {
             tracer_fake::settle(top, Some(ctx.state));
             let listing = Cargo::new(ctx).read_only().list(&ctx.config.runners[0], "sample");
             match (listing, reason) {
-                (Err(ListingError::Fatal(text)), Some(reason)) => {
-                    assert_eq!(cjin_cases::ToolFault::from_text(&text).unwrap().reason, reason, "{case}: {text}");
+                (Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }), Some(reason)) => {
+                    assert_eq!(met.fault.reason, reason, "{case}: {message}");
+                    assert_eq!(message, met.cause);
+                    assert!(met.cause.contains(token), "{case}: {message}");
                 }
-                (Err(ListingError::Pending { message, tracer_fault: false, .. }), None) => {
+                (Err(ListingError::Pending { message, tracer_fault: false, fault: None, stop: None, changed: None, .. }), None) => {
                     assert!(message.contains(token), "{case}: {message}");
                     if case == "invalid-manifest" {
                         assert!(message.contains("unclosed table"), "{case}: {message}");
@@ -218,14 +220,14 @@ fn metadata_leaves_lock_absent() {
         let config = jin.runners[0].clone();
         let cargo = Cargo::new(Execution { config: &jin, ..ctx }).read_only();
         let result = cargo.workspace_meta("sample");
-        let Err(RunFault::Failed(err)) = result else { panic!("{result:?}") };
+        let Err(cjin_runner::StepFault::Run(RunFault::Failed(err))) = result else { panic!("{result:?}") };
         assert!(err.contains(&lock.to_string_lossy().to_string()), "{err}");
         assert!(cjin_cases::ToolFault::from_text(&err).is_none(), "{err}");
         assert!(!lock.exists());
 
         for (root, missing_lock) in [("sample", true), ("locked", false)] {
             let listing = cargo.list(&config, root);
-            let Err(ListingError::Pending { message, tracer_fault: false, .. }) = listing else {
+            let Err(ListingError::Pending { message, tracer_fault: false, fault: None, stop: None, changed: None, .. }) = listing else {
                 panic!("expected a pending listing for {root}");
             };
             assert!(message.contains("Next: cjin prove"), "{root}: {message}");

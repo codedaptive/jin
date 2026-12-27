@@ -12,7 +12,7 @@ fn listing_fault_keeps_tests_and_stop_kind() {
             ("ended", false, vec!["r:a"], Some(StopKind::Ended))),
     ];
     for (fault, listed, expected) in rows {
-        let ListingError::Pending { message, tracer_fault, tests, stop, fault: None } = listing_fault(fault, listed) else {
+        let ListingError::Pending { message, tracer_fault, tests, stop, changed: None, fault: None } = listing_fault(fault.into(), listed) else {
             panic!("expected pending for {}", expected.0);
         };
         assert_eq!((message.as_str(), tracer_fault, tests.iter().map(String::as_str).collect::<Vec<_>>(), stop), expected);

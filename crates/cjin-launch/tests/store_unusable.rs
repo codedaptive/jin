@@ -257,7 +257,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Re
             if mode == "save_pending" {
                 return Err(RunError::from(Ending::Pending {
                     retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                    message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None, reads: Vec::new(),
+                    message: "edited".into(), changed: Some("x".into()), tracer_fault: false, fault: None, reads: Vec::new(),
                 }));
             }
         }
@@ -444,7 +444,7 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
                 if method == "save_pending" {
                     return Err(RunError::from(Ending::Pending {
                         retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                        message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None, reads: Vec::new(),
+                        message: "edited".into(), changed: Some("x".into()), tracer_fault: false, fault: None, reads: Vec::new(),
                     }));
                 }
                 if is_a { Ok(vec![passed()]) } else { Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()]))) }

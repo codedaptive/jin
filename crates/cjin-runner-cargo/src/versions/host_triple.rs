@@ -1,12 +1,13 @@
 use crate::Cargo;
-use cjin_runner::RunFault;
+use cjin_runner::{MetFault, StepFault};
 
 impl Cargo<'_> {
-    pub(crate) fn host_triple(&self) -> Result<String, RunFault> {
+    pub(crate) fn host_triple(&self) -> Result<String, StepFault> {
         self.host.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| {
-            RunFault::Failed(cjin_cases::ToolFault::internal().error(
-                "cargo: the host comes from a root's rustc -vV, asked before any build; no root has answered it",
-            ))
+            StepFault::Tool(MetFault {
+                met: std::time::Instant::now(), fault: cjin_cases::ToolFault::internal(),
+                cause: "cargo: the host comes from a root's rustc -vV, asked before any build; no root has answered it".into(),
+            })
         })
     }
 }

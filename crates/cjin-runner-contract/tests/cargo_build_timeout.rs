@@ -20,9 +20,12 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
         cargo.workspace_meta("sample").unwrap();
         let case = TestCase::parse("r:sample/unit/sample::one", &ctx.config.runners[0]).unwrap();
         match cargo.run(&case) {
-            Err(RunError { ending: Ending::Fatal(message), .. }) => {
-                assert!(message.starts_with("4:"), "{message}");
-                assert!(message.contains("tool fault: build-timeout"), "{message}");
+            Err(RunError { ending: Ending::Fatal(cause), faults, .. }) => {
+                let [met] = faults.as_slice() else { panic!("{faults:?}") };
+                assert_eq!(cause, "the Cargo build was stopped at the 360 s deadline, with every process it started.");
+                assert_eq!(met.cause, cause);
+                assert_eq!(met.fault.reason, "build-timeout");
+                assert_eq!(met.fault.slower_path, "[limits] build = \"12m\" in jin.toml");
             }
             other => panic!("a test's build past its deadline: {other:?}"),
         }
@@ -43,9 +46,10 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
                 ListingError::Pending { message, stop: Some(cjin_runner::StopKind::Bound), .. } if bounded => {
                     assert!(!message.starts_with("4:"), "{message}");
                 }
-                ListingError::Fatal(message) if !bounded => {
-                    assert!(message.starts_with("4:"), "{message}");
-                    assert!(message.contains("tool fault: listing-timeout"), "{message}");
+                ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } if !bounded => {
+                    assert_eq!(message, met.cause);
+                    assert_eq!(met.fault.reason, "listing-timeout");
+                    assert_eq!(met.cause, "the Cargo build was stopped at the 360 s deadline, with every process it started.");
                 }
                 other => panic!("bounded={bounded}: {other:?}"),
             }

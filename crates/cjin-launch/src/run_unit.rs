@@ -51,11 +51,11 @@ pub(super) fn run_unit(
             }
             Part::Error(error) => {
                 if stops(&error) { stop(); }
-                let batch = match error.ending {
-                    Ending::LeftOut(_) => (from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect(),
+                save(match error.ending {
+                    Ending::LeftOut(_) | Ending::Pending { changed: Some(_), .. } =>
+                        (from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect(),
                     _ => vec![(from, Some(Err(error)))],
-                };
-                save(batch, None);
+                }, None);
                 break;
             }
         };
@@ -109,7 +109,7 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
         Err(RunError { ending: Ending::Unfinished { message }, kept, faults, .. }) => {
             Part::Error(too_many(&rest[0].id, kept.len(), rest.len(), &message, faults.first()))
         }
-        Err(e) if matches!(e.ending, Ending::LeftOut(_)) => Part::Error(e),
+        Err(e) if matches!(e.ending, Ending::LeftOut(_) | Ending::Pending { changed: Some(_), .. }) => Part::Error(e),
         Err(e) if rest.len() == 1 || stops(&e) => Part::Error(e),
         _ if rest.len() == 1 => Part::Error(RunError::unknown(&rest[0].id)),
         _ => Part::Results(vec![None; rest.len()]),

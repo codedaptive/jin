@@ -120,7 +120,7 @@ impl Artifacts {
             let why = format!("{file} changed after {} was built. Prove again when nothing is editing the tree.", case.id);
             let inputs = rows.iter().chain(built.iter()).map(|r| runner.ctx.evaluator.now(&r.kind, &r.name)).collect();
             return Err(RunError::from(Ending::Pending {
-                message: why, fault: None, tracer_fault: false, tree_changed: true, retry_on_change: Some(inputs),
+                message: why, fault: None, tracer_fault: false, changed: Some(file.to_string()), retry_on_change: Some(inputs),
                 reads: Vec::new(),
             }));
         }

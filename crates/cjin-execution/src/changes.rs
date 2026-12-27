@@ -1,3 +1,4 @@
+use super::{cache_parent::cache_parent, directory::directory, settled_events::settled_events};
 use super::Execution;
 use cjin_rows::{Row, LIST, OUT, STAT, WT};
 use std::collections::BTreeSet;
@@ -32,17 +33,7 @@ pub(super) fn edited(
             }
         }
     }
-    events.retain(|name| {
-        if let Some(dir) = cache_parent(name) {
-            parents.insert(dir.to_owned());
-            return false;
-        }
-        true
-    });
-    let directory = |name: &str| parents.contains(name) && !ctx.tracked.contains(name)
-        && ctx.evaluator.now(STAT, name).hash == cjin_rows::DIRECTORY;
-    events.retain(|name| !outputs.contains(name) && !directory(name));
-    events.retain(|name| super::counts::counts(super::read_stat::read_stat(&ctx.evaluator.top().join(name)), started));
+    settled_events(ctx, &mut events, outputs, &mut parents, started);
     inputs.iter().find_map(|row| {
         match row.kind.as_str() {
             OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
@@ -59,10 +50,10 @@ pub(super) fn edited(
                 if row.kind == WT && unchanged_rewrite(ctx, rewrites, row, run, started) {
                     return None;
                 }
-                if events.contains(&row.name) || row.kind == LIST && events.iter().any(|event| parent(event) == row.name) {
+                if super::named_by_events::named_by_events(row, &events) {
                     return Some(row.name.clone());
                 }
-                if directory(&row.name) {
+                if directory(ctx, &parents, &row.name) {
                     return None;
                 }
             }
@@ -91,11 +82,6 @@ fn unchanged_rewrite(
     crate::same_bytes(rewrites.before.recorded(&row.name, started), &ctx.evaluator.now(WT, &row.name).hash, others)
 }
 
-fn cache_parent(name: &str) -> Option<&str> {
-    let cache = std::path::Path::new(name).ancestors().find(|p| p.ends_with(cjin_tree::BYTECODE_CACHE))?;
-    Some(parent(cache.to_str()?))
-}
-
-fn parent(name: &str) -> &str {
+pub(super) fn parent(name: &str) -> &str {
     name.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }

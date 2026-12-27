@@ -13,6 +13,6 @@ fn only_a_failure_is_read_for_a_workspace_fault() {
         (Stopped(Bound, refusal.into()), Stopped(Bound, refusal.into())),
     ];
     for (fault, expected) in rows {
-        assert_eq!(workspace_run_fault(Path::new("/w"), false, fault.clone()), expected, "{fault:?}");
+        assert_eq!(workspace_run_fault(Path::new("/w"), false, fault.clone().into(), std::time::Instant::now()), expected.into(), "{fault:?}");
     }
 }

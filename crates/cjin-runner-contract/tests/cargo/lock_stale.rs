@@ -17,14 +17,17 @@ fn tracked_lock(deleted: bool) {
         if deleted { fs::remove_file(&lock).unwrap(); }
         tracer_fake::settle(top, Some(ctx.state));
         let result = Cargo::new(ctx).list(&ctx.config.runners[0], "sample");
-        let text = match result {
-            Err(cjin_runner::ListingError::Fatal(text)) => text,
+        let met = match result {
+            Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }) => {
+                assert_eq!(message, met.cause);
+                met
+            }
             Err(other) => panic!("expected the lock-stale fault: {other:?}"),
             Ok(_) => panic!("tracked stale or missing lock was accepted"),
         };
         let slower = format!("cargo update --workspace --manifest-path {}/Cargo.toml, then commit {}/Cargo.lock, then the same command", top.join("sample").display(), top.join("sample").display());
-        assert_eq!(ToolFault::from_text(&text), Some(ToolFault::new("lock-stale", &slower)), "{text}");
-        assert!(text.contains(lock.to_str().unwrap()), "{text}");
+        assert_eq!(met.fault, ToolFault::new("lock-stale", &slower));
+        assert!(met.cause.contains(lock.to_str().unwrap()), "{}", met.cause);
         assert_eq!(fs::read(&lock).ok().as_deref(), if deleted { None } else { Some(bytes.as_slice()) });
     });
 }
