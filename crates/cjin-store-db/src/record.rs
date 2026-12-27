@@ -14,7 +14,7 @@ pub(super) struct Record {
 }
 
 impl Record {
-    pub fn prepare(run: &SavedRun, id: &str, inputs: &mut Inputs) -> Result<Self, String> {
+    pub fn prepare(run: &SavedRun, id: &str, inputs: &mut Inputs, kind: Option<&str>) -> Result<Self, String> {
         inputs.link("test", run.test, run.key, run.rows)?;
         if let Some((name, hash, members)) = run.group {
             inputs.link("group", name, hash, members)?;
@@ -22,10 +22,10 @@ impl Record {
         let time = now_ms();
         let identity = [("test", run.test), ("key", run.key)];
         let mut observation = values(
-            &[("id", id), identity[0], identity[1], ("outcome", saved_outcome(run.outcome, run.test, run.output)), ("caller", run.caller)],
+            &[("id", id), identity[0], identity[1], ("outcome", saved_outcome(kind, run.outcome, run.test, run.output)), ("caller", run.caller)],
             &[("forgotten", 0), ("time", time)],
         );
-        if let Some(reason) = reason_kept(run.outcome, run.test, run.output, run.reason.as_ref()) {
+        if let Some(reason) = reason_kept(kind, run.outcome, run.test, run.output, run.reason.as_ref()) {
             observation.insert("reason".into(), TypedValue::Text(reason.to_string()));
         }
         let output = values(&[("id", id), ("text", &output_cut(run.output))], &[]);

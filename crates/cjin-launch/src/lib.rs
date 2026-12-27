@@ -41,6 +41,7 @@ use std::time::Duration;
 #[derive(Default)]
 pub struct Launch {
     pub files: BTreeMap<String, String>,
+    pub kinds: RunnerKinds,
     pub per_case: BTreeSet<String>,
     pub candidates: BTreeSet<String>,
     pub exclusive: BTreeSet<String>,

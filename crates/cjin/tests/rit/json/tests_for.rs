@@ -277,7 +277,7 @@ fn tests_for_gives_a_newer_skip_unless_an_older_failure_outranks_it() {
         ("a newer skip over a pass", "skipped", None, "pass", 1, "skipped"),
         ("a failure under a newer skip", "skipped", None, "fail", 0, "fail"),
         ("a fail and a newer pass of one code", "pass", None, "fail", 0, "disputed"),
-        ("a newer error its output shows skipped", "error", Some("UPDATE outputs SET text='the test was skipped when run, so it proves nothing' WHERE id=?1"), "pass", 1, "skipped"),
+        ("a newer error its output shows skipped", "error", Some("UPDATE outputs SET text='the runner did not run exactly one test: 1 skipped' WHERE id=?1"), "pass", 1, "skipped"),
     ] {
         let (ids, row, lines) = older_then_newer([older_outcome, newer_outcome], change);
         assert_eq!(row["result_id"], ids[shown], "{case}: {row}");
@@ -293,7 +293,7 @@ fn tests_for_json_gives_each_stored_results_reason_or_null() {
         ("py:z/test_a.py::unrecorded", "fail", None, None, "fail", serde_json::Value::Null),
         ("py:z/test_a.py::skips", "skipped", Some(cjin_rows::Reason::Exit(3)), None, "skipped", serde_json::Value::Null),
         ("py:z/test_a.py::earlier_skip", "error", Some(cjin_rows::Reason::Exit(3)),
-            Some("the test was skipped when run, so it proves nothing"), "skipped", serde_json::Value::Null),
+            Some("the runner did not run exactly one test: 1 skipped"), "skipped", serde_json::Value::Null),
     ];
     let (fixture, repo) = python_repo();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;

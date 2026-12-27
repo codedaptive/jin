@@ -28,7 +28,7 @@ fn active_records_keep_their_own_damage_when_inputs_are_lost() {
         if lost {
             state.lost.insert(key.clone());
         }
-        let records = Memory::observations_where(&state, &["t".into()]);
+        let records = Memory::observations_where(&state, &["t".into()], &Default::default());
         assert_eq!(records[&key], [first, Recorded::Damaged(DamagedRecord {
             time: RecordTime::At(2), id: "bad".into(), reason: "bad reason".into(),
         })], "lost={lost}");

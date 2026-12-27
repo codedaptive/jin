@@ -3,14 +3,14 @@ use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, GROUP, WT};
 use cjin_store::{Invocation, SavedRun};
 mod support;
-use support::{both, run};
+use support::{both, both_kinds, run};
 #[test]
 fn skipped_error_does_not_dispute_a_pass() {
-    both(|db| {
+    both_kinds(|_, db| {
         for (test, output, skipped) in [
-            ("skip_message", "the test was skipped when run, so it proves nothing", true),
-            ("pytest_skip", "the runner did not run exactly one test: 1 skipped", true),
-            ("real_error", "boom", false),
+            ("sw:skip_message", "the test was skipped when run, so it proves nothing", true),
+            ("sw:pytest_skip", "the runner did not run exactly one test: 1 skipped", true),
+            ("sw:real_error", "boom", false),
         ] {
             let pass = db.save_run(&SavedRun { test, ..run("k", "pass", &[]) }).unwrap();
             let receipt = |code: &str| Receipt::new(
@@ -20,7 +20,8 @@ fn skipped_error_does_not_dispute_a_pass() {
                 vec![],
             ).unwrap();
             let id = db.save_receipt(&receipt("h")).unwrap();
-            db.save_runs(&[SavedRun { test, output, ..run("k", "error", &[]) }]).unwrap();
+            db.save_runs_made_with(&[SavedRun { test, output, ..run("k", "error", &[]) }],
+                "swift-run", "", &[("tool".into(), "1".into())]).unwrap();
             assert_eq!(db.receipt(&id).unwrap().is_some(), skipped, "receipt: {test}");
             assert_eq!(db.unsettled_among(&[test.into()]).unwrap().contains(test), !skipped, "unsettled: {test}");
             let saved = db.save_receipt(&receipt("other"));

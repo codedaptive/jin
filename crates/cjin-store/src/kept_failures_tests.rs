@@ -22,7 +22,7 @@ fn an_unknown_flag_is_kept_as_the_newest_failure_and_displaces_nothing() {
         ("unknown outcome", vec![row("f", "a", "fail", At(1), None), row("u", "b", "bogus", At(2), versions)], vec![], vec!["f"]),
     ] {
         let disputes: Vec<String> = disputes.into_iter().map(String::from).collect();
-        let answer = kept_failures("a", &rows, &disputes.iter().collect(), &|_| Ok::<_, std::convert::Infallible>(Ok(None))).unwrap();
+        let answer = kept_failures(&RunnerKinds::new(), "a", &rows, &disputes.iter().collect(), &|_| Ok::<_, std::convert::Infallible>(Ok(None))).unwrap();
         let named: Vec<_> = rows.iter().filter(|r| answer.contains(&std::ptr::from_ref(*r))).map(|r| r.id.as_str()).collect();
         assert_eq!(named, expected, "{case}");
     }

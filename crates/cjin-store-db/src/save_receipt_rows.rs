@@ -20,7 +20,7 @@ impl Database {
         let outside = text(serde_json::to_string(&receipt.outside))?;
         let held = Held { receipts: vec![id.clone()], ..Held::default() };
         self.write_holding("save_receipt", Self::marked, |store| {
-            if let Some(why) = disputed(store, receipt)? {
+            if let Some(why) = disputed(store, receipt, &self.8)? {
                 return Ok((Err(why), None));
             }
             clear_doomed(store, &id)?;

@@ -14,7 +14,7 @@ impl Database {
         let _lock = self.prune_lock()?;
         let bytes_before = store_bytes(&self.0.path);
         let started = self.call_state().start().map(|s| s.started_ms);
-        let mut walk = Walk::new(live, started);
+        let mut walk = Walk::new(live, started, self.8.clone());
         let pruned = self.write_unbounded("prune_all", Self::marked, |store| {
             walk.prepare(store, request)?;
             let mut cursor = Vec::new();

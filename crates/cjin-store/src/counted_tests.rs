@@ -5,7 +5,7 @@ use crate::{RecordTime, Unusable};
 #[test]
 fn keeps_non_skips_in_order_and_reports_unreadable_output() {
     let row = |id: &str, outcome: &str, time| Observation { id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time), reason: None };
-    let rows = [row("skip", "skipped", 1), row("pytest", "error", 2), row("legacy", "error", 6),
+    let rows = [row("skip", "skipped", 1), row("pytest", "error", 2), row("legacy", "skipped", 6),
         row("real", "error", 7), row("z", "pass", 5), row("a", "fail", 9),
         row("missing", "error", 3), row("unusable", "error", 0), row("empty", "error", 12), row("older", "error", 4),
         row("gone-pass", "pass", 14), row("damaged-fail", "fail", 12), row("new-pass", "pass", 13), row("damaged-pass", "pass", 15)];
@@ -22,7 +22,7 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
     let mixed_pytest = row("pytest", "error", 8);
     let mixed_real = row("real", "error", 9);
     let mixed_a = row("a", "fail", 10);
-    let mixed_legacy = row("legacy", "error", 11);
+    let mixed_legacy = row("legacy", "skipped", 11);
     let tie_z = row("tie-z", "error", 14);
     let tie_a = row("tie-a", "error", 14);
     let tie_kept = row("a", "fail", 14);
@@ -87,8 +87,8 @@ fn keeps_non_skips_in_order_and_reports_unreadable_output() {
         ("older unusable with unread", vec![unusable, missing], Err(Unusable::new("deadline").to_string())),
     ] {
         let result = counted("rs:a/test/target::a", seen.iter().copied(), |id| match id {
-            "pytest" => Ok(Some("the runner did not run exactly one test: 1 skipped in 1s".into())),
-            "legacy" => Ok(Some("test result: ok. 0 passed; 0 failed; 1 ignored".into())),
+            "pytest" => Ok(Some("the runner did not run exactly one test: 1 skipped".into())),
+            "legacy" => Ok(Some("the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored".into())),
             "real" | "z" | "a" | "new-pass" | "skip" | "late-skip" => Ok(Some("assertion failed".into())),
             "empty" | "gone-pass" => Ok(None),
             "unusable" => Err(Unusable::new("deadline").to_string()),

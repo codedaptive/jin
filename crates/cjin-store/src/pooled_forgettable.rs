@@ -1,6 +1,7 @@
-use crate::{clearing, forgettable, Observation, Recorded};
+use crate::{clearing, forgettable, Observation, Recorded, RunnerKinds};
 
 pub fn pooled_forgettable<'a, E: std::fmt::Display>(
+    kinds: &RunnerKinds,
     name: &str,
     groups: &'a [(bool, Vec<Recorded>)],
     output: impl Fn(&Observation) -> Result<Option<String>, E>,
@@ -12,7 +13,7 @@ pub fn pooled_forgettable<'a, E: std::fmt::Display>(
             kept.extend(clearing(std::slice::from_ref(record), *lost, |_| output(observation))?);
         }
     }
-    forgettable(name, &kept, &output)
+    forgettable(kinds, name, &kept, &output)
 }
 
 #[cfg(test)]

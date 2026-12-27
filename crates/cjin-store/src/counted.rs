@@ -21,7 +21,7 @@ pub fn counted<'a, E: std::fmt::Display>(
                 continue;
             }
         };
-        match classify_outcome(observation.outcome.clone(), name, || Ok::<_, E>([text]))? {
+        match classify_outcome(None, observation.outcome.clone(), name, || Ok::<_, E>([text]))? {
             StoredOutcome::Skip => skips.push(observation),
             _ => kept.push(observation),
         }

@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::{forget_keys, Forgetting, State};
-use cjin_store::{Observation, RecordTime, SavedRun};
+use cjin_store::{Observation, RecordTime, RunnerKinds, SavedRun};
 
 #[test]
 fn only_a_readable_standing_pass_can_dispute_a_failure() {
@@ -18,7 +18,7 @@ fn only_a_readable_standing_pass_can_dispute_a_failure() {
             let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
             state.add_run(key.clone(), (obs, cleared, String::new(), None, time));
         }
-        assert_eq!(forget_keys(&mut state, "t", &["k".into()], &Forgetting::all()), count, "{pass}");
+        assert_eq!(forget_keys(&RunnerKinds::new(), &mut state, "t", &["k".into()], &Forgetting::all()), count, "{pass}");
         assert_eq!(state.runs[&key].iter().map(|r| r.1).collect::<Vec<_>>(), flags, "{pass}");
     }
 }
@@ -28,7 +28,7 @@ fn counts_only_newly_forgotten_records() {
     let runs = [SavedRun { test: "t", key: "k", rows: &[], duration_ms: 1, platform: "local",
         outcome: "pass", reason: None, output: "", caller: "", group: None }];
     let kept = ["keep".into()];
-    let replacing = Forgetting::replacing(&runs, "t", "k", &kept);
+    let replacing = Forgetting::replacing(&RunnerKinds::new(), &runs, "t", "k", &kept);
     for (key, policy, lost, count, flags) in [
         ("k", Forgetting::all(), true, 0, [true, false, false, false]),
         ("missing", Forgetting::every(), true, 0, [true, false, false, false]),
@@ -51,7 +51,7 @@ fn counts_only_newly_forgotten_records() {
             let obs = Observation { time: RecordTime::At(1), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
             state.add_run(("t".into(), "k".into()), (obs, forgotten, String::new(), None, 1));
         }
-        assert_eq!(forget_keys(&mut state, "t", &[key.into()], &policy), count, "{key} {policy:?}");
+        assert_eq!(forget_keys(&RunnerKinds::new(), &mut state, "t", &[key.into()], &policy), count, "{key} {policy:?}");
         let records = &state.runs[&("t".into(), "k".into())];
         assert_eq!(records.iter().map(|r| r.1).collect::<Vec<_>>(), flags, "{key} {policy:?}");
     }

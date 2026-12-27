@@ -1,4 +1,4 @@
-use crate::{classify_outcome, StoredOutcome, StoredResult, SKIPPED};
+use crate::{classify_outcome, test_kind, RunnerKinds, StoredOutcome, StoredResult, SKIPPED};
 
 pub(crate) struct GroupStatus {
     pub(crate) counts_for_retention: bool,
@@ -9,6 +9,7 @@ pub(crate) struct GroupStatus {
 
 impl GroupStatus {
     pub(crate) fn of<E>(
+        kinds: &RunnerKinds,
         name: &str,
         rows: &[(&StoredResult, bool)],
         output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
@@ -27,7 +28,8 @@ impl GroupStatus {
                 _ => match output(r.serial)? {
                     Err(_) => unreadable = true,
                     Ok(text) => {
-                        if classify_outcome(r.outcome.clone(), name, || Ok::<_, E>(text))? == StoredOutcome::Skip {
+                        let kind = test_kind(kinds, name);
+                        if classify_outcome(kind, r.outcome.clone(), name, || Ok::<_, E>(text))? == StoredOutcome::Skip {
                             continue;
                         }
                         other = true;

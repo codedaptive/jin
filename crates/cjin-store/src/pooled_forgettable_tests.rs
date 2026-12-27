@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::pooled_forgettable;
-use crate::{DamagedRecord, Observation, RecordTime, Recorded};
+use crate::{DamagedRecord, Observation, RecordTime, Recorded, RunnerKinds};
 use std::convert::Infallible;
 
 #[test]
@@ -25,7 +25,7 @@ fn judges_the_readable_records_of_every_group_together() {
         ),
         ("damaged beside an error", vec![(false, vec![damaged, read("b", "error")])], vec!["b"]),
     ] {
-        let Ok(actual) = pooled_forgettable("a", &groups, |_| Ok::<_, Infallible>(Some("log".into())));
+        let Ok(actual) = pooled_forgettable(&RunnerKinds::new(), "a", &groups, |_| Ok::<_, Infallible>(Some("log".into())));
         assert_eq!(actual.iter().map(|record| record.id.as_str()).collect::<Vec<_>>(), expected, "{case}");
     }
 }

@@ -67,7 +67,7 @@ fn marks_only_eligible_observations() {
     for (policy, count, serials) in [
         (Forgetting::all(), 3, vec![2, 3, 4]),
         (Forgetting::every(), 7, vec![2, 3, 4, 5, 6, 7, 8]),
-        (Forgetting::replacing(&runs, "t", "k", &kept), 6, vec![2, 3, 5, 6, 7, 8]),
+        (Forgetting::replacing(&cjin_store::RunnerKinds::new(), &runs, "t", "k", &kept), 6, vec![2, 3, 5, 6, 7, 8]),
     ] {
         let rows = Rows(Mutex::default());
         let observations = rows.query("observations", None, &[], None, None).unwrap();

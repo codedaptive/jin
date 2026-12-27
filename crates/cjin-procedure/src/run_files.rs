@@ -16,6 +16,7 @@ impl Run<'_> {
         let mut launch = Launch {
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(),
+            kinds: cjin_cases::runner_kinds(&world.config.runners),
             ..Launch::default()
         };
         launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
@@ -64,7 +65,7 @@ impl Run<'_> {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                let Ok(skipped) = skip(&run.outcome, &case.id, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
+                let Ok(skipped) = skip(Some(&runner.kind), &run.outcome, &case.id, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
                 if skipped {
                     run.outcome = "skipped".into();
                 } else if run.outcome == "fail" && ignored.contains(&case.id) {

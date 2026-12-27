@@ -7,7 +7,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, read, run};
+use support::{both, both_kinds, read, run};
 
 #[test]
 fn replaced_in_one_write() {
@@ -76,6 +76,28 @@ fn skip_forgets_older_pass_keeps_failure() {
         expected.sort();
         assert_eq!(actual, expected, "the skip must replace the pass but retain the failure");
     });
+}
+
+#[test]
+fn replacement_forgetting_uses_runner_kind() {
+    for (name, configured_save, expected_outcome, keeps_failure) in [
+        ("swift kind", true, "skipped", true),
+        ("undeclared", false, "error", false),
+    ] {
+        both_kinds(|plain, configured| {
+            let old = plain.save_runs(&[SavedRun { test: "sw:a", ..run("k", "fail", &[]) }]).unwrap();
+            let store = if configured_save { configured } else { plain };
+            let saved = store.save_runs_replacing(
+                &[SavedRun { test: "sw:a", output: "the test was skipped when run, so it proves nothing", ..run("k", "error", &[]) }],
+                "swift-run", "", &[], &[("sw:a".into(), vec!["k".into()])], &[],
+            ).unwrap();
+            let observations = plain.observations_of(&["sw:a".into()]).unwrap();
+            let rows = read(&observations[&("sw:a".into(), "k".into())]);
+            assert_eq!(rows.iter().any(|row| row.id == old[0]), keeps_failure, "{name}");
+            assert_eq!(rows.len(), if keeps_failure { 2 } else { 1 }, "{name}");
+            assert!(rows.iter().any(|row| row.id == saved[0] && row.outcome == expected_outcome), "{name}");
+        });
+    }
 }
 
 #[test]

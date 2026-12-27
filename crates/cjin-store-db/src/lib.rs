@@ -1,5 +1,6 @@
 mod budgeted;
 mod with_build;
+mod with_kinds;
 mod newest_calls;
 mod remove_call;
 mod call_fresh;
@@ -141,10 +142,9 @@ mod line;
 use {ccsrv_db::{Db, DbError}, cjin_store::Deadline, decode_rows::decode_rows, encode_rows::encode_rows, open_error::open_error};
 pub use {open_store::open_store, store_path::store_path};
 pub use repo_folder_name::repo_folder_name;
-
 pub struct Database(
     Db, Option<String>, Deadline, cjin_store::Latch, ccsrv_db::OpenMode, Option<cjin_store::SetAside>,
-    std::sync::Mutex<cjin_store::CallState>, std::sync::Mutex<Vec<unmet::Unmet>>,
+    std::sync::Mutex<cjin_store::CallState>, std::sync::Mutex<Vec<unmet::Unmet>>, cjin_store::RunnerKinds,
 );
 mod schema_versions;
 use schema_versions::{BUILD, BUILD_TIME, BUILD_WRITES, CALL_HOLDS, CONFIG_DIGEST, ENV_DIGEST, FIRST_COMMIT, REASON, ROOTS, SERIAL, VERSION};

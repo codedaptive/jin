@@ -1,9 +1,8 @@
 // codechi:test zut
 use super::cut_count;
-use crate::output_cut;
 
 #[test]
-fn cut_count_reads_only_the_marker_output_cut_writes() {
+fn reads_cut_marker_at_character_boundaries() {
     let marker = |left: &str, count: &str, right: &str| format!("{left}\n[jin: {count} characters cut]\n{right}");
     let head = "x".repeat(32_768);
     let tail = "t".repeat(32_768);
@@ -36,21 +35,13 @@ fn cut_count_reads_only_the_marker_output_cut_writes() {
         let text = marker(&"a".repeat(left), count, &"b".repeat(right));
         assert_eq!(cut_count(&text), expected, "head {left}, count {count}, tail {right}");
     }
-    for (n, expected) in [
-        (5, None),
-        (65_536, None),
-        (65_537, Some(1)),
-        (70_000, Some(4_464)),
-        (165_536, Some(100_000)),
-        (200_000, Some(134_464)),
+    for (name, left, count, right, expected) in [
+        ("zero", "a", 0, "b", Some(0)),
+        ("one", "a", 1, "b", Some(1)),
+        ("large", "a", 134_464, "b", Some(134_464)),
+        ("multibyte round trip", "é", 5, "界", Some(5)),
     ] {
-        assert_eq!(cut_count(&output_cut(&"é".repeat(n))), expected, "é repeated {n}");
-    }
-    for (name, text, expected) in [
-        ("short", "x".repeat(65_535), None),
-        ("boundary", "x".repeat(65_536), None),
-        ("cut", format!("{wide_head}abc{wide_tail}"), Some(3)),
-    ] {
-        assert_eq!(cut_count(&output_cut(&text)), expected, "{name}");
+        let text = format!("{}{}{}", left.repeat(crate::CUT_SIDE), crate::cut_marker(count), right.repeat(crate::CUT_SIDE));
+        assert_eq!(cut_count(&text), expected, "{name}");
     }
 }

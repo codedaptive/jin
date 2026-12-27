@@ -16,6 +16,6 @@ fn only_readable_skip_text_settles_an_error() {
     state.unreadable.insert("other-damaged".into(), "bad reason".into());
     state.unreadable.insert("tesu-x".into(), "bad reason".into());
     for prefixes in [vec!["test-".into()], vec!["test-".into(), "test-d".into()]] {
-        assert_eq!(unsettled(&state, &prefixes), ["test-damaged".into(), "test-damaged-skip".into()].into());
+        assert_eq!(unsettled(&state, &prefixes, &Default::default()), ["test-damaged".into(), "test-damaged-skip".into()].into());
     }
 }

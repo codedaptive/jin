@@ -65,6 +65,8 @@ mod version;
 mod deadline;
 mod with_deadline;
 mod with_first_commit;
+mod with_kinds;
+#[cfg(test)] mod with_kinds_tests;
 mod with_set_aside;
 #[cfg(test)] mod with_set_aside_tests;
 mod push_findings;
@@ -82,14 +84,14 @@ type CallOrder = (i64, u32, i64);
 #[derive(Clone)]
 pub struct Memory(
     Arc<Mutex<State>>, Deadline, Arc<Latch>, Arc<AtomicBool>, Option<SetAside>,
-    Arc<Mutex<CallState>>, Arc<AtomicU64>, Option<String>,
+    Arc<Mutex<CallState>>, Arc<AtomicU64>, Option<String>, Arc<RunnerKinds>,
 );
 
 impl Default for Memory {
     fn default() -> Self {
         Self(
             Default::default(), Deadline::new(Deadline::DEFAULT), Default::default(), Default::default(),
-            None, Default::default(), Default::default(), None,
+            None, Default::default(), Default::default(), None, Default::default(),
         )
     }
 }

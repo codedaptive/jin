@@ -5,7 +5,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use store_memory::Memory;
 mod support;
-use support::{both, read, run};
+use support::{both, both_kinds, read, run};
 #[test]
 fn an_undecodable_row_makes_only_its_own_key_missing() {
     for (case, reason) in [
@@ -143,6 +143,19 @@ fn unsettled_among_offers_a_test_with_a_record_it_cannot_read() {
 }
 
 #[test]
+fn unsettled_among_rejudges_earlier_swift_error() {
+    both_kinds(|plain, configured| {
+        plain.save_runs_made_with(
+            &[SavedRun { test: "sw:a", output: "the test was skipped when run, so it proves nothing", ..run("earlier", "error", &[]) }],
+            "swift-run", "", &[("tool".into(), "1".into())],
+        ).unwrap();
+        for (name, store, expected) in [("swift kind", configured, false), ("undeclared", plain, true)] {
+            assert_eq!(store.unsettled_among(&["sw:a".into()]).unwrap().contains("sw:a"), expected, "{name}");
+        }
+    });
+}
+
+#[test]
 fn a_failed_observations_query_is_unusable() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
@@ -209,7 +222,6 @@ fn observation_by_id() {
             ("result pass", "pass", Some("pass"), "", false, Some(StoredOutcome::Result("pass".into()))),
             ("result fail", "fail", Some("fail"), "log", false, Some(StoredOutcome::Result("fail".into()))),
             ("skip", "skip", Some(SKIPPED), "log", false, Some(StoredOutcome::Skip)),
-            ("old-form skip", "old-skip", Some("error"), "the test was skipped when run, so it proves nothing", false, Some(StoredOutcome::Skip)),
             ("ordinary error", "error", Some("error"), "log", false, Some(StoredOutcome::Result("error".into()))),
             ("forgotten", "forgotten", Some("error"), "log", true, None),
             ("unknown", "unknown", None, "", false, None),
@@ -241,6 +253,23 @@ fn observation_by_id() {
             mismatches.borrow_mut().push(("batch time order", read[read.len() - 1].clone()));
         }
     });
+    for (name, output, configured_expected) in [
+        ("swift kind", "the test was skipped when run, so it proves nothing".to_string(), StoredOutcome::Skip),
+        ("cut error", format!("the test was skipped when run, so it proves nothing{}", "x".repeat(70_000)), StoredOutcome::Result("error".into())),
+    ] {
+        both_kinds(|plain, configured| {
+            let id = plain.save_runs_made_with(
+                &[SavedRun { test: "sw:a", output: &output, ..run("old-skip", "error", &[]) }],
+                "swift-run", "", &[("tool".into(), "1".into())],
+            ).unwrap().remove(0);
+            for (reader, store, expected) in [
+                ("configured", configured, configured_expected.clone()),
+                ("undeclared", plain, StoredOutcome::Result("error".into())),
+            ] {
+                assert_eq!(store.observation_of(&id).unwrap().unwrap().outcome, expected, "{name}: {reader}");
+            }
+        });
+    }
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
@@ -275,22 +304,55 @@ fn observation_by_id() {
 
 #[test]
 fn observation_by_id_rejudges_earlier_error_outputs() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    let mut mismatches = Vec::new();
     for (text, expected) in [
-        ("test result: ok. 0 passed; 0 failed; 1 ignored\n", StoredOutcome::Skip),
+        ("the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored\n", StoredOutcome::Skip),
         ("the test was skipped when run", StoredOutcome::Result("error".into())),
-        ("test result: ok. 0 passed; 0 failed; 2 ignored\n", StoredOutcome::Result("error".into())),
+        ("the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 2 ignored\n", StoredOutcome::Result("error".into())),
     ] {
-        let id = db.save_run(&SavedRun { test: "rs:a/test/target::a", ..run("earlier", "error", &[]) }).unwrap();
-        assert_eq!(sql.execute("UPDATE outputs SET text=?1 WHERE id=?2", rusqlite::params![text, id]).unwrap(), 1);
-        assert_eq!(sql.execute("UPDATE observations SET outcome='error' WHERE id=?1", [&id]).unwrap(), 1);
-        let actual = db.observation_of(&id).unwrap().unwrap().outcome;
-        if actual != expected { mismatches.push((text, expected, actual)); }
+        both_kinds(|plain, configured| {
+            let id = plain.save_runs_made_with(
+                &[SavedRun { test: "rs:a/test/target::a", output: text, ..run("earlier", "error", &[]) }],
+                "cargo-run", "", &[("tool".into(), "1".into())],
+            ).unwrap().remove(0);
+            assert_eq!(plain.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Result("error".into()), "{text}: undeclared");
+            assert_eq!(configured.observation_of(&id).unwrap().unwrap().outcome, expected, "{text}: cargo kind");
+        });
     }
-    assert_eq!(mismatches, vec![]);
+}
+
+#[test]
+fn observations_of_rejudges_earlier_swift_error() {
+    both_kinds(|plain, configured| {
+        plain.save_runs_made_with(
+            &[SavedRun { test: "sw:a", output: "the test was skipped when run, so it proves nothing", ..run("earlier", "error", &[]) }],
+            "swift-run", "", &[("tool".into(), "1".into())],
+        ).unwrap();
+        for (name, store, expected) in [("swift kind", configured, "skipped"), ("undeclared", plain, "error")] {
+            let seen = store.observations_of(&["sw:a".into()]).unwrap();
+            assert_eq!(read(&seen[&("sw:a".into(), "earlier".into())])[0].outcome, expected, "{name}");
+        }
+    });
+}
+
+#[test]
+fn save_runs_made_with_judges_output_by_runner_kind() {
+    let swift = "the test was skipped when run, so it proves nothing";
+    let cut_middle = format!("{}{swift}{}", "h".repeat(32_768), "t".repeat(32_768));
+    for (name, output, test, runner, expected) in [
+        ("swift", swift.to_string(), "sw:a", "swift-run", "skipped"),
+        ("cargo", "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored\n".to_string(), "rs:a", "cargo-run", "skipped"),
+        ("wrong kind", swift.to_string(), "rs:a", "cargo-run", "error"),
+        ("skip sentence in cut middle", cut_middle, "sw:a", "swift-run", "skipped"),
+    ] {
+        both_kinds(|plain, configured| {
+            configured.save_runs_made_with(
+                &[SavedRun { test, output: &output, ..run("earlier", "error", &[]) }],
+                runner, "", &[("tool".into(), "1".into())],
+            ).unwrap();
+            let seen = plain.observations_of(&[test.into()]).unwrap();
+            assert_eq!(read(&seen[&(test.into(), "earlier".into())])[0].outcome, expected, "{name}");
+        });
+    }
 }
 
 #[test]

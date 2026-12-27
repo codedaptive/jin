@@ -16,6 +16,10 @@ mod folders_between;
 #[cfg(test)]
 mod folders_between_tests;
 pub use folders_between::folders_between;
+mod runner_kinds;
+#[cfg(test)]
+mod runner_kinds_tests;
+pub use runner_kinds::runner_kinds;
 mod shown_reasons;
 #[cfg(test)]
 mod shown_reasons_tests;

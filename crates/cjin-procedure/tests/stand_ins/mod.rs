@@ -268,6 +268,7 @@ impl Repo {
             current_rows: Mutex::default(),
         };
         repo.declare_by_blob();
+        repo.store = Memory::default().with_kinds(cjin_cases::runner_kinds(&repo.config().runners));
         repo
     }
 

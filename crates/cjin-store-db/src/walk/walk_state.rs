@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 #[derive(Default)]
 pub(crate) struct Walk {
+    pub(super) kinds: cjin_store::RunnerKinds,
     pub(super) build_times: (String, String),
     pub(super) hold_cutoff: String,
     pub(super) current: BTreeMap<(String, String), i64>,

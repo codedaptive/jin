@@ -27,7 +27,6 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         ("claim", sparse.clone(), BTreeSet::new(), CLAIM, "left/out.rs", "pass", false, 2, &vec![], "", None, None, "pass"),
         ("group member", sparse, BTreeSet::new(), WT, "left/out.rs", "pass", true, 0, &dropped, "", None, None, "pass"),
         ("full checkout", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 2, &vec![], "", Some(Reason::Exit(1)), Some(Reason::Exit(1)), "fail"),
-        ("error with skip text", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "error", false, 2, &vec![], "the test was skipped when run, so it proves nothing", Some(Reason::Exit(1)), None, "skipped"),
         ("skip beside pass", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "skipped", false, 1, &vec![], "", Some(Reason::Reported), None, "skipped"),
     ] {
         let launch = Launch { left_out, left_out_folders, ..Launch::default() };
@@ -72,5 +71,33 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         assert!(report.pending.is_empty(), "{label}");
         assert!(report.findings.is_empty(), "{label}");
         assert_eq!(&omitted, expected, "{label}");
+    }
+}
+
+#[test]
+fn record_reports_skip_text_only_under_the_cases_runner_kind() {
+    let case = TestCase {
+        id: "p:pair.py::A".into(), runner: "p".into(),
+        kind: TestKind::Pytest { node: "pair.py::A".into() },
+    };
+    for (kind, outcome, reason) in [
+        ("cargo", "error", Some(Reason::Exit(1))),
+        ("swift", "skipped", None),
+    ] {
+        let kinds = [("p".to_string(), kind.to_string())].into_iter().collect();
+        let launch = Launch { kinds, ..Launch::default() };
+        let db = Memory::default();
+        let mut report = Report::default();
+        let mut omitted = Vec::new();
+        let runs = vec![Completed { case: &case, why: &[], run: TestRun {
+            reason: Some(Reason::Exit(1)), input_gap: 0, outcome: "error".into(), why: String::new(),
+            output: "the test was skipped when run, so it proves nothing".into(),
+            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: Vec::new(), fault: None,
+        } }];
+        record(&launch, &db, "host", &mut report, runs, &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+        assert_eq!(report.ran.len(), 1, "{kind}: count");
+        assert_eq!(report.ran[0].case, case, "{kind}: case");
+        assert_eq!(report.ran[0].outcome, outcome, "{kind}: outcome");
+        assert_eq!(report.ran[0].reason, reason, "{kind}: reason");
     }
 }

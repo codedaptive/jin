@@ -197,7 +197,7 @@ fn forget_without_because_reports_usage() {
 fn forget_changes_nothing_without_a_result() {
     let (fixture, repo, id) = forget_repo();
     add_pytest_runner(repo.path());
-    seed(&fixture, &id, "p:tests/test_forget.py::test_skip", &[("k", "error")], "the runner did not run exactly one test: 1 skipped in 0.01s");
+    seed(&fixture, &id, "p:tests/test_forget.py::test_skip", &[("k", "error")], "the runner did not run exactly one test: 1 skipped");
     for (test, remaining) in [("p:tests/test_forget.py::test_skip", 1), ("p:tests/test_forget.py::test_missing", 0)] {
         let out = forget(&fixture, repo.path(), test);
         assert_eq!(out.status.code(), Some(0), "{out:?}");

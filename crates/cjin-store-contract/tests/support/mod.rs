@@ -23,6 +23,17 @@ pub(super) fn both(check: impl Fn(&dyn Store)) {
     check(&open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
 }
 #[allow(dead_code)]
+pub(super) fn both_kinds(check: impl Fn(&dyn Store, &dyn Store)) {
+    let kinds: RunnerKinds = [("sw".into(), "swift".into()), ("rs".into(), "cargo".into())].into();
+    let memory = Memory::default();
+    check(&memory, &memory.clone().with_kinds(kinds.clone()));
+    let dir = tempfile::tempdir().unwrap();
+    let plain = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let configured = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap().with_kinds(kinds);
+    check(&plain, &configured);
+}
+
+#[allow(dead_code)]
 pub(super) fn start(pid: u32, started_ms: i64, folder: &str) -> CallStart {
     CallStart { pid, started_ms, folder: folder.into(), commit: None, kind: CallKind::Prove }
 }

@@ -2,7 +2,7 @@ use super::predicates::{keys, new_id_since};
 use super::Database;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
-use cjin_store::{failed_tests, CallState, Forgetting, Held, SavedRun};
+use cjin_store::{failed_tests, test_kind, CallState, Forgetting, Held, SavedRun};
 
 impl Database {
     pub(super) fn save_runs_forgetting(
@@ -20,7 +20,7 @@ impl Database {
             for (test, keys) in forgets {
                 for key in keys {
                     self.forget_keys(
-                        store, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept),
+                        store, test, std::slice::from_ref(key), &Forgetting::replacing(&self.8, runs, test, key, kept),
                     )?;
                 }
             }
@@ -35,13 +35,13 @@ impl Database {
         let ids: Vec<_> = runs.iter().map(|_| new_id_since(None)).collect();
         let identity = keys(&["test", "key"]);
         let rows_of = || runs.iter().flat_map(|run| run.rows.iter().chain(run.group.into_iter().flat_map(|g| g.2))).cloned().collect();
-        let failed = failed_tests(runs);
+        let failed = failed_tests(&self.8, runs);
         let own = match &*self.call_state() {
             CallState::Open(_, id) => Some(*id),
             _ => None,
         };
         self.publish(call, rows_of, |inputs| {
-            runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs))
+            runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs, test_kind(&self.8, run.test)))
                 .collect::<Result<Vec<_>, _>>()
         }, |store, records, replaced| {
             forget(store)?;

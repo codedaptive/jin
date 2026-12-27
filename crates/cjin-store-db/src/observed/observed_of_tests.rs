@@ -41,8 +41,14 @@ fn records_by_key() {
     let keyless = |id, time| bad(id, time, "unreadable key");
     let damage = || bad("idx8", At(30), "unreadable outcome");
     let unknown_outcome = || bad("idx7", At(12), "unknown outcome");
+    let kinds = Default::default();
     let mixed = [early(), bogus(), other()];
-    assert_eq!(observed_of("testx", &mixed, Some(&sets), &outputs, &["kx1".into()].into()), HashMap::from([
+    let error = row("idx1", a(), Int(10), Text("error".into()), Int(0), Int(0));
+    let skip = StorageRow::from_pairs([("text", Text("the test was skipped when run, so it proves nothing".into()))]);
+    let declared = [("unit".into(), "swift".into())].into();
+    let history = observed_of("unit:suite:case", &[error], None, &[(1, skip)].into(), &Default::default(), &declared);
+    assert_eq!(history[&("unit:suite:case".into(), "kx1".into())], vec![read("idx1", 10, "skipped", None)]);
+    assert_eq!(observed_of("testx", &mixed, Some(&sets), &outputs, &["kx1".into()].into(), &kinds), HashMap::from([
         (("testx".into(), "kx1".into()), vec![bad("idx1", At(10), "unreadable inputs"), unknown_outcome()]),
         (("testx".into(), "kx2".into()), second().1),
     ]));
@@ -86,7 +92,7 @@ fn records_by_key() {
                 keyless("idx4", Unreadable), bad("idx7", Unreadable, "unreadable time")])]),
         ("only forgotten", vec![row("idx6", Null, Null, Null, Int(2), Null)], Some(&sets), vec![]),
     ] {
-        let actual = observed_of("testx", &rows, builds, &outputs, &Default::default());
+        let actual = observed_of("testx", &rows, builds, &outputs, &Default::default(), &kinds);
         let expected: HashMap<_, _> = expected.into_iter()
             .map(|(key, records)| ((String::from("testx"), String::from(key)), records)).collect();
         assert_eq!(actual, expected, "{label}");

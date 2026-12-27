@@ -1,20 +1,21 @@
 use super::{newest::newest, State};
-use cjin_store::{classify_outcome, Newest, StoredOutcome};
+use cjin_store::{classify_outcome, test_kind, Newest, RunnerKinds, StoredOutcome};
 use std::collections::BTreeSet;
 
-pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> {
+pub(super) fn unsettled(state: &State, prefixes: &[String], kinds: &RunnerKinds) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut pending = BTreeSet::new();
     for prefix in prefixes {
         for ((test, _), records) in state.runs.range((prefix.clone(), String::new())..)
             .take_while(|((test, _), _)| test.starts_with(prefix.as_str()))
         {
-            for (obs, _, output, ..) in records.iter().filter(|run| !run.1) {
+            let kind = test_kind(kinds, test);
+            for (obs, _, output, _, _) in records.iter().filter(|run| !run.1) {
                 if state.unreadable.contains_key(&obs.id) {
                     found.insert(test.clone());
                     break;
                 }
-                let Ok(stored) = classify_outcome(obs.outcome.clone(), test, || Ok::<_, std::convert::Infallible>([output]));
+                let Ok(stored) = classify_outcome(kind, obs.outcome.clone(), test, || Ok::<_, std::convert::Infallible>([output]));
                 if obs.outcome != "pass" && stored != StoredOutcome::Skip {
                     found.insert(test.clone());
                     break;

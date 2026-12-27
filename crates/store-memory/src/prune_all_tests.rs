@@ -21,7 +21,7 @@ fn prune_all_releases_deferred_receipts_and_forgotten_results_after_the_last_hol
     let live = Live { folders: vec![], commits: vec![] };
     let request = Prune { live: Some(live.clone()), versions: vec![] };
     for (seconds, count, kept) in [(3601, 0, true), (3602, 1, false), (3603, 0, false)] {
-        let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(seconds), None);
+        let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(seconds), None, &Default::default());
         assert_eq!((removed.receipts, removed.results), (count, count), "{seconds}");
         assert_eq!(state.receipts.iter().any(|(id, _)| id == "proof"), kept);
         assert_eq!(state.doomed.contains("proof"), kept);
@@ -48,7 +48,7 @@ fn prune_keeps_only_the_damage_that_hides_a_kept_result() {
     }
     let live = Live { folders: vec![], commits: vec![] };
     let request = Prune { live: Some(live.clone()), versions: vec![] };
-    assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None).results, 2);
+    assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None, &Default::default()).results, 2);
     assert!(!state.runs.contains_key(&("test".into(), "old".into())));
     let middle = &state.runs[&("test".into(), "middle".into())];
     assert_eq!(middle.iter().map(|r| r.0.id.as_str()).collect::<Vec<_>>(), ["readable", "hides"]);
@@ -68,12 +68,12 @@ fn shared_unreadable_id_keeps_its_reason_until_the_last_serial_goes() {
         let obs = Observation { time: RecordTime::At(time), id: id.into(), outcome: "pass".into(), cjin: None, reason: None };
         state.add_run(row, (obs, false, String::new(), None, time));
         if time == 4 {
-            assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None).results, 2);
+            assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None, &Default::default()).results, 2);
             assert_eq!(state.runs[&key].iter().map(|r| r.4).collect::<Vec<_>>(), [3, 4]);
             assert_eq!(state.unreadable[""], "its id cannot be read");
         }
     }
-    assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None).results, 1);
+    assert_eq!(prune_all(&mut state, &request, &live, UNIX_EPOCH, None, &Default::default()).results, 1);
     assert_eq!(state.runs[&key].iter().map(|r| r.4).collect::<Vec<_>>(), [3, 5]);
     assert!(state.unreadable.is_empty());
 }
@@ -101,7 +101,7 @@ fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
     state.call_holds.insert(1, ("1970-01-01T00:00:01Z".into(), held));
     let live = Live { folders: vec![], commits: vec![] };
     let request = Prune { live: Some(live.clone()), versions: vec![] };
-    let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(1), None);
+    let removed = prune_all(&mut state, &request, &live, UNIX_EPOCH + Duration::from_secs(1), None, &Default::default());
     assert_eq!((removed.results, removed.receipts), (1, 2));
     assert_eq!(state.receipts.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(),
         ["child-middle", "root-middle", "child-latest", "root-latest", "deferred"]);
@@ -124,7 +124,7 @@ fn prune_all_empties_each_older_pass_and_reads_the_skip_from_its_own_serial() {
     }
     let live = Live { folders: vec![], commits: vec![] };
     let request = Prune { live: Some(live.clone()), versions: vec![] };
-    let pruned = prune_all(&mut state, &request, &live, UNIX_EPOCH, None);
+    let pruned = prune_all(&mut state, &request, &live, UNIX_EPOCH, None, &Default::default());
     assert_eq!((pruned.results, pruned.outputs), (0, 2));
     assert_eq!(state.runs[&("test".into(), "a".into())].iter().map(|r| (r.0.id.as_str(), r.2.as_str())).collect::<Vec<_>>(),
         [("old-1", ""), ("old-2", ""), ("new", "new output"),

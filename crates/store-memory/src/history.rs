@@ -6,7 +6,7 @@ use super::*;
 fn prune_live(
     store: &Memory, state: &mut State, request: &Prune, live: &Live, started: Option<i64>,
 ) -> Result<(), String> {
-    prune_all::prune_all(state, request, live, store.now(), started);
+    prune_all::prune_all(state, request, live, store.now(), started, &store.8);
     Ok(())
 }
 
@@ -58,7 +58,7 @@ impl History for Memory {
             return Err("prune_all: git did not name the live folders and branches; nothing removed".into());
         };
         let started = self.5.lock().map_err(|e| e.to_string())?.start().map(|s| s.started_ms);
-        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live, self.now(), started)))
+        self.access_pruning(|state| Ok(prune_all::prune_all(state, request, live, self.now(), started, &self.8)))
     }
     fn read_budget_passed(&self) -> bool {
         self.2.budget_only()

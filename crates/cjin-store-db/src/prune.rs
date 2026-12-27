@@ -17,7 +17,7 @@ type Observed = (Vec<StoredResult>, BTreeSet<i64>, HashMap<i64, StorageRow>);
 pub(super) fn prune(
     store: &dyn RowStore, test: &str, current: &BTreeMap<(String, String), i64>,
     holders: &LiveHolders, limit: usize, tally: &mut super::walk::Tally,
-    unread: &mut Vec<Unmet>,
+    unread: &mut Vec<Unmet>, kinds: &cjin_store::RunnerKinds,
 ) -> Result<bool, DbError> {
     let which = eq("registrations", "test", test);
     let codes: Vec<_> = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?
@@ -28,7 +28,7 @@ pub(super) fn prune(
     let open = live_held(store, "result", &ids, &holders.calls_only(), unread)?;
     let held = held_results(store, test)?;
     let (mut removed, mut unused, emptied) = cjin_store::to_remove(
-        test, &codes, &results, current, &held, &live, &open,
+        kinds, test, &codes, &results, current, &held, &live, &open,
         |serial| Ok::<_, DbError>(output_text(outputs.get(&serial)).map(|text| Some(text.into()))),
     )?;
     let deferred = unused.len() > limit;

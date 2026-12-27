@@ -77,7 +77,7 @@ impl Runner for Faulting<'_> {
         if self.source == Source::RunUnfinished {
             for run in &mut runs {
                 run.outcome = "error".into();
-                run.why = "the test was skipped when run, so it proves nothing".into();
+                run.why = "the runner did not run exactly one test: 1 skipped".into();
             }
             return Err(RunError::Unfinished { message: "run unfinished".into(),
                 kept: runs.into_iter().map(Some).collect(), fault: Some(self.fault.lock().unwrap().clone()) });

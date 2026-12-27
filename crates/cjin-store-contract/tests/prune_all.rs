@@ -145,7 +145,7 @@ fn prune_all_keeps_old_uncut_skip_whole() {
     assert_eq!(db.output_for(&id).unwrap().as_deref(), Some(text.as_str()));
     assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Skip);
     let seen = db.observations_of(&["a".into()]).unwrap();
-    assert_eq!(read(&seen[&("a".into(), "old".into())])[0].outcome, "error");
+    assert_eq!(read(&seen[&("a".into(), "old".into())])[0].outcome, "skipped");
 }
 
 #[test]

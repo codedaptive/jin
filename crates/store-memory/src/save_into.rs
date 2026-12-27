@@ -1,9 +1,9 @@
 use super::{remove_standing_on, replaced, sweep, Key, State};
-use cjin_store::{failed_tests, output_cut, saved_outcome, Held, Observation, RecordTime, SavedRun};
+use cjin_store::{failed_tests, output_cut, saved_outcome, test_kind, Held, Observation, RecordTime, RunnerKinds, SavedRun};
 
 pub(super) fn save_into(
     state: &mut State, runs: &[SavedRun], (runner, root, tools): (&str, &str, &[Key]),
-    build: Option<String>, own: Option<i64>, now: std::time::SystemTime,
+    kinds: &RunnerKinds, build: Option<String>, own: Option<i64>, now: std::time::SystemTime,
 ) -> (Vec<String>, Held) {
     let made = if runner.is_empty() { None } else { state.version(runner, root, tools) };
     let mut ids = Vec::with_capacity(runs.len());
@@ -22,14 +22,15 @@ pub(super) fn save_into(
             state.groups.insert(group, members.to_vec());
         }
         let id = time.to_string();
+        let kind = test_kind(kinds, run.test);
         let obs = Observation {
-            time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.test, run.output).into(),
-            cjin: build.clone(), reason: cjin_store::reason_kept(run.outcome, run.test, run.output, run.reason.as_ref()).cloned(),
+            time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(kind, run.outcome, run.test, run.output).into(),
+            cjin: build.clone(), reason: cjin_store::reason_kept(kind, run.outcome, run.test, run.output, run.reason.as_ref()).cloned(),
         };
         state.add_run(key, (obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);
     }
-    remove_standing_on::remove_standing_on(state, &failed_tests(runs), own, now);
+    remove_standing_on::remove_standing_on(state, &failed_tests(kinds, runs), own, now);
     sweep::sweep(state, groups);
     (ids.clone(), Held { results: ids, ..Held::default() })
 }

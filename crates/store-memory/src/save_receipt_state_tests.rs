@@ -12,12 +12,12 @@ fn saving_a_deferred_id_after_validation_is_a_fresh_save() {
     state.doomed.insert(id.clone());
     state.receipt_envs.insert(id.clone(), Default::default());
     state.receipt_configs.insert(id.clone(), "old".into());
-    assert!(save_receipt_state(&mut state, &receipt).unwrap_err().starts_with(cjin_store::REFUSED_RECEIPT));
+    assert!(save_receipt_state(&mut state, &receipt, &Default::default()).unwrap_err().starts_with(cjin_store::REFUSED_RECEIPT));
     assert!(state.doomed.contains(&id));
     let child = Receipt::new("leaf".into(), "zut".into(), "code".into(), Default::default(), Default::default(),
         vec![], vec![]).unwrap();
     state.receipts.push(("child".into(), child));
-    assert_eq!(save_receipt_state(&mut state, &receipt).unwrap(), id);
+    assert_eq!(save_receipt_state(&mut state, &receipt, &Default::default()).unwrap(), id);
     assert_eq!(state.receipts.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(), ["child", id.as_str()]);
     assert!(!state.doomed.contains(&id));
     assert!(!state.receipt_envs.contains_key(&id));
@@ -35,7 +35,7 @@ fn held_result_lookup_stays_within_its_test() {
         }
         let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(),
             vec![HeldTest { test: held_test.into(), result: result.into(), outcome: "pass".into() }], vec![]).unwrap();
-        let answer = save_receipt_state(&mut state, &receipt);
+        let answer = save_receipt_state(&mut state, &receipt, &Default::default());
         if refused {
             assert!(answer.unwrap_err().starts_with(REFUSED_RECEIPT), "{held_test}");
         } else {

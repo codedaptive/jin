@@ -12,7 +12,7 @@ impl Observations for Memory {
         &self, runs: &[SavedRun], runner: &str, root: &str, tools: &[Key],
     ) -> Result<Vec<String>, String> {
         self.access_holding("save_runs", |state, own| {
-            Ok(save_into::save_into(state, runs, (runner, root, tools), self.7.clone(), own, self.now()))
+            Ok(save_into::save_into(state, runs, (runner, root, tools), &self.8, self.7.clone(), own, self.now()))
         })
     }
     fn save_runs_replacing(
@@ -22,10 +22,13 @@ impl Observations for Memory {
         self.access_holding("save_runs_replacing", |state, own| {
             for (test, keys) in replaced {
                 for key in keys {
-                    forget_keys(state, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
+                    forget_keys(
+                        &self.8, state, test, std::slice::from_ref(key),
+                        &Forgetting::replacing(&self.8, runs, test, key, kept),
+                    );
                 }
             }
-            Ok(save_into::save_into(state, runs, (runner, root, tools), self.7.clone(), own, self.now()))
+            Ok(save_into::save_into(state, runs, (runner, root, tools), &self.8, self.7.clone(), own, self.now()))
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
@@ -36,9 +39,10 @@ impl Observations for Memory {
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
         self.access("observation_of", true, |state| {
             let Some(((test, key), (obs, false, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
+            let kind = test_kind(&self.8, test);
             let (outcome, reason) = match state.unreadable.get(id) {
                 Some(why) => (StoredOutcome::Damaged(why.clone()), None),
-                None => (classify_outcome(obs.outcome.clone(), test, || Ok::<_, String>([output]))?, obs.reason.clone()),
+                None => (classify_outcome(kind, obs.outcome.clone(), test, || Ok::<_, String>([output]))?, obs.reason.clone()),
             };
             Ok(Some(StoredObservation {
                 id: obs.id.clone(), test: test.clone(), key: key.clone(), time: RecordTime::At(*time), outcome, reason,
@@ -46,14 +50,14 @@ impl Observations for Memory {
         })
     }
     fn observations_of(&self, tests: &[String]) -> Result<HashMap<Key, Vec<Recorded>>, String> {
-        self.access("observations_of", true, |state| Ok(Self::observations_where(state, tests)))
+        self.access("observations_of", true, |state| Ok(Self::observations_where(state, tests, &self.8)))
     }
     fn unsettled_among(&self, prefixes: &[String]) -> Result<BTreeSet<String>, String> {
-        self.access("unsettled_among", true, |state| Ok(unsettled::unsettled(state, prefixes)))
+        self.access("unsettled_among", true, |state| Ok(unsettled::unsettled(state, prefixes, &self.8)))
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         self.access("forget_test", false, |state| {
-            let forgotten = forget_keys(state, test, keys, &Forgetting::all());
+            let forgotten = forget_keys(&self.8, state, test, keys, &Forgetting::all());
             if let Some(message) = because.filter(|_| forgotten > 0) {
                 push_findings(state, &[Finding::Event { kind: "forgotten", test, files: Vec::new(), message: message.into() }]);
             }
@@ -66,7 +70,7 @@ impl Observations for Memory {
                 let keys: Vec<_> = state.runs.range((test.clone(), String::new())..)
                     .take_while(|((name, _), _)| name == test)
                     .map(|((_, key), _)| key.clone()).collect();
-                forget_keys(state, test, &keys, &Forgetting::every())
+                forget_keys(&self.8, state, test, &keys, &Forgetting::every())
             }).sum())
         })
     }

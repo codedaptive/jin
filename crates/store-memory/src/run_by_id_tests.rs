@@ -57,7 +57,7 @@ fn prune_unindexes_discarded_runs_and_unused_keys() {
     for id in ["unused", "superseded", "hides"] {
         state.unreadable.insert(id.into(), "bad reason".into());
     }
-    assert_eq!(prune::prune(&mut state, &Default::default(), &Default::default(), &Default::default(), None).0, 2);
+    assert_eq!(prune::prune(&mut state, &Default::default(), &Default::default(), &Default::default(), None, &Default::default()).0, 2);
     for id in ["unused", "superseded"] {
         assert!(run_by_id(&state, id).is_none(), "{id}");
         assert!(!state.run_keys.contains_key(id), "{id}");

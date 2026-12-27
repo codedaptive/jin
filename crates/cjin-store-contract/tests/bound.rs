@@ -8,7 +8,7 @@ use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
 use store_memory::Memory;
-use support::{both, prune, read, run};
+use support::{both, both_kinds, prune, read, run};
 
 fn receipt(node: &str, code: &str, tests: Vec<HeldTest>, children: &[&str]) -> Receipt {
     Receipt::new(
@@ -281,17 +281,17 @@ fn errors_and_disputes_age_out_whole() {
 
 #[test]
 fn skipped_and_real_errors_age_out() {
-    both(|db| {
-        let skipped = db.save_run(&SavedRun {
-            output: "the test was skipped when run, so it proves nothing",
+    both_kinds(|_, db| {
+        let skipped = db.save_runs_made_with(&[SavedRun {
+            test: "sw:a", output: "the test was skipped when run, so it proves nothing",
             ..run("skip", "error", &[Row::new(WT, "skip", "skip")])
-        }).unwrap();
+        }], "swift-run", "", &[("tool".into(), "1".into())]).unwrap().remove(0);
         let error = db.save_run(&SavedRun {
-            output: "boom",
+            test: "sw:a", output: "boom",
             ..run("error", "error", &[Row::new(WT, "error", "error")])
         }).unwrap();
         for key in ["k1", "k2", "k3", "k4", "k5", "k6"] {
-            db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+            db.save_run(&SavedRun { test: "sw:a", ..run(key, "pass", &[Row::new(WT, key, key)]) }).unwrap();
         }
         db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&skipped).unwrap(), None);
@@ -358,22 +358,22 @@ fn skip_retention_removes_old_skip_and_keeps_two_results() {
 
 #[test]
 fn skip_retention_keeps_two_results_before_a_legacy_skip_error() {
-    both(|db| {
+    both_kinds(|_, db| {
         let keys = ["k1", "k2", "k3"];
         let ids: Vec<_> = keys.iter().map(|key| {
-            db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
+            db.save_run(&SavedRun { test: "sw:a", ..run(key, "pass", &[Row::new(WT, *key, *key)]) }).unwrap()
         }).collect();
-        db.save_run(&SavedRun {
-            output: "the test was skipped when run, so it proves nothing",
+        db.save_runs_made_with(&[SavedRun {
+            test: "sw:a", output: "the test was skipped when run, so it proves nothing",
             ..run("s1", "error", &[])
-        }).unwrap();
+        }], "swift-run", "", &[("tool".into(), "1".into())]).unwrap();
         db.prune(&prune()).unwrap();
         assert_eq!(db.output_for(&ids[0]).unwrap(), None);
-        assert_eq!(db.rows_of("a", "k1").unwrap(), []);
+        assert_eq!(db.rows_of("sw:a", "k1").unwrap(), []);
         for (key, id) in keys[1..].iter().zip(&ids[1..]) {
             assert_eq!(db.output_for(id).unwrap().as_deref(), Some(if *key == "k3" { "log" } else { "" }), "{key}");
             assert_eq!(db.observation_of(id).unwrap().unwrap().outcome, cjin_store::StoredOutcome::Result("pass".into()), "{key}");
-            assert_eq!(db.rows_of("a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
+            assert_eq!(db.rows_of("sw:a", key).unwrap(), [Row::new(WT, *key, *key)], "{key}");
         }
     });
 }

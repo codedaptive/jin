@@ -42,7 +42,7 @@ macro_rules! passed_over_after_unkept_run_rows {
             for test in &tests {
                 if $outcome == "skipped" {
                     repo.outcomes.insert(test.clone(), "error".into());
-                    repo.outputs.insert(test.clone(), "the test was skipped when run, so it proves nothing".into());
+                    repo.outputs.insert(test.clone(), "the runner did not run exactly one test: 1 skipped".into());
                 } else {
                     repo.outcomes.insert(test.clone(), $outcome.into());
                     repo.untracked_reads.insert(test.clone(), vec!["a/untracked.py".into()]);

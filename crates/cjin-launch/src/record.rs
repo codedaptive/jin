@@ -1,5 +1,4 @@
 use super::*;
-use cjin_report::Ran;
 use crate::left_out_path::left_out_path;
 use cjin_rows::registration_key;
 
@@ -25,24 +24,6 @@ impl Completed<'_> {
             group: run.group.as_ref().map(|(n, h, m)| (n.as_str(), h.as_str(), m.as_slice())),
         }
     }
-
-    fn report(self, report: &mut Report, result_id: String) {
-        let Self { case, why, mut run } = self;
-        let reads = run.rows.clone();
-        let mut compiled = std::collections::BTreeSet::new();
-        if let Some((_, _, members)) = run.group {
-            compiled.extend(members.iter().map(|row| row.name.clone()));
-            run.rows.extend(members);
-        }
-        report.ran.push(Ran {
-            case: case.clone(),
-            reason: cjin_store::reason_kept(&run.outcome, &case.id, &run.output, run.reason.as_ref()).cloned(),
-            outcome: cjin_store::saved_outcome(&run.outcome, &case.id, &run.output).to_owned(),
-            why_error: run.why, seconds: run.duration_ms as f64 / 1000.0, result_id,
-            output: if run.outcome == "pass" { String::new() } else { run.output },
-            rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
-        });
-    }
 }
 
 fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)> {
@@ -65,7 +46,7 @@ pub(super) fn record(
     let (skipped, results): (Vec<_>, _) = runs.into_iter().partition(|done| done.run.outcome == "skipped");
     record_results(launch, db, platform, report, results, read_left_out, latch, versions);
     for done in skipped {
-        done.report(report, String::new());
+        done.report(launch, report, String::new());
     }
 }
 
@@ -89,9 +70,12 @@ fn record_results(
         } else {
             String::new()
         };
-        done.report(report, id);
+        done.report(launch, report, id);
     }
 }
+
+#[path = "completed_report.rs"]
+mod completed_report;
 
 #[path = "untracked_runs.rs"]
 mod untracked_runs;

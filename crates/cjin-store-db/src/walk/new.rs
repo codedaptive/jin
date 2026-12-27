@@ -4,7 +4,7 @@ use cjin_store::{known_commit, Live};
 use std::time::SystemTime;
 
 impl Walk {
-    pub(crate) fn new(live: &Live, started: Option<i64>) -> Self {
+    pub(crate) fn new(live: &Live, started: Option<i64>, kinds: cjin_store::RunnerKinds) -> Self {
         let now = SystemTime::now();
         Self {
             build_times: cjin_store::build_times(now),
@@ -15,6 +15,7 @@ impl Walk {
                 ..LiveHolders::default()
             },
             started,
+            kinds,
             ..Self::default()
         }
     }

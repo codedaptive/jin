@@ -1,10 +1,12 @@
 use super::State;
-use cjin_store::{pooled_forgettable, Forgetting, Recorded};
+use cjin_store::{pooled_forgettable, Forgetting, Recorded, RunnerKinds};
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
 
-pub(super) fn forget_keys(state: &mut State, test: &str, keys: &[String], forgetting: &Forgetting) -> usize {
-    let cleared = forgetting.leaves_unread().then(|| ids_to_clear(state, test, keys));
+pub(super) fn forget_keys(
+    kinds: &RunnerKinds, state: &mut State, test: &str, keys: &[String], forgetting: &Forgetting,
+) -> usize {
+    let cleared = forgetting.leaves_unread().then(|| ids_to_clear(kinds, state, test, keys));
     let mut count = 0;
     for key in keys {
         let Some(records) = state.runs.get_mut(&(test.into(), key.clone())) else { continue };
@@ -22,7 +24,7 @@ pub(super) fn forget_keys(state: &mut State, test: &str, keys: &[String], forget
     count
 }
 
-fn ids_to_clear(state: &State, test: &str, keys: &[String]) -> HashSet<String> {
+fn ids_to_clear(kinds: &RunnerKinds, state: &State, test: &str, keys: &[String]) -> HashSet<String> {
     let mut outputs: HashMap<&str, &str> = HashMap::new();
     let mut groups = Vec::new();
     for key in keys {
@@ -32,7 +34,7 @@ fn ids_to_clear(state: &State, test: &str, keys: &[String]) -> HashSet<String> {
         outputs.extend(readable.clone().map(|r| (r.0.id.as_str(), r.2.as_str())));
         groups.push((state.lost.contains(&id), readable.map(|r| Recorded::Read(r.0.clone())).collect()));
     }
-    let Ok(cleared) = pooled_forgettable(test, &groups, |record| {
+    let Ok(cleared) = pooled_forgettable(kinds, test, &groups, |record| {
         Ok::<_, Infallible>(outputs.get(record.id.as_str()).copied().map(str::to_owned))
     });
     cleared.into_iter().map(|r| r.id.clone()).collect()

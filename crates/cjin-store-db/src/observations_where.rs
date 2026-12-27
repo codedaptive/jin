@@ -11,7 +11,7 @@ impl Database {
             let which = eq("observations", "test", test);
             let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
             let registrations = self.registrations_where(store, test, &mut SetCache::default())?;
-            observed_in(store, &rows, &registrations.unreadable_inputs)
+            observed_in(store, &rows, &registrations.unreadable_inputs, &self.8)
         }).map_err(|e| self.failure("observations_of", e))
     }
 }

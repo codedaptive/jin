@@ -1,19 +1,24 @@
 use super::{selected, Key, Memory, State};
-use cjin_store::{recorded_history, DamagedRecord, RecordTime, Recorded};
+use cjin_store::{read_outcome, recorded_history, test_kind, DamagedRecord, RecordTime, Recorded, RunnerKinds};
 use std::collections::HashMap;
 
 impl Memory {
-    pub(super) fn observations_where(state: &State, tests: &[String]) -> HashMap<Key, Vec<Recorded>> {
+    pub(super) fn observations_where(state: &State, tests: &[String], kinds: &RunnerKinds) -> HashMap<Key, Vec<Recorded>> {
         let mut out = HashMap::new();
         for (key, records) in selected(&state.runs, Some(tests)) {
+            let kind = test_kind(kinds, &key.0);
             let mut damaged = Vec::new();
             let mut readable = Vec::new();
-            for (obs, _, _, _, time) in records.iter().filter(|run| !run.1) {
+            for (obs, _, output, _, time) in records.iter().filter(|run| !run.1) {
                 match state.unreadable.get(&obs.id) {
                     Some(reason) => damaged.push(DamagedRecord {
                         time: RecordTime::At(*time), id: obs.id.clone(), reason: reason.clone(),
                     }),
-                    None => readable.push(obs.clone()),
+                    None => {
+                        let mut obs = obs.clone();
+                        obs.outcome = read_outcome(kind, obs.outcome, &key.0, output);
+                        readable.push(obs);
+                    }
                 }
             }
             let history = recorded_history(damaged, readable, state.lost.contains(key));

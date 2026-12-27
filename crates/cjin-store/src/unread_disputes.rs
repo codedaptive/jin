@@ -1,9 +1,10 @@
 use crate::group_status::GroupStatus;
 use crate::joins_dispute::joins_dispute;
-use crate::StoredResult;
+use crate::{RunnerKinds, StoredResult};
 use std::collections::BTreeSet;
 
 pub(crate) fn unread_disputes<'a, E>(
+    kinds: &RunnerKinds,
     name: &str,
     results: &'a [StoredResult],
     output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
@@ -12,7 +13,7 @@ pub(crate) fn unread_disputes<'a, E>(
     let mut disputes = BTreeSet::new();
     for key in keys {
         let rows: Vec<_> = results.iter().filter(|r| r.key == *key && joins_dispute(r)).map(|r| (r, false)).collect();
-        if GroupStatus::of(name, &rows, output)?.disputed {
+        if GroupStatus::of(kinds, name, &rows, output)?.disputed {
             disputes.insert(key);
         }
     }

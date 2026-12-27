@@ -1,5 +1,4 @@
-use super::forget_keys::mark_rows;
-use super::observation_of::observation_of;
+use super::{forget_keys::mark_rows, observation_of::observation_of};
 use super::observed::{cleared, observed_in, output_rows, output_text};
 use super::predicates::eq;
 use super::upsert_findings::upsert_findings;
@@ -36,7 +35,7 @@ impl Observations for Database {
                 let outputs = output_rows(store, &rows)?;
                 for row in &rows {
                     let test = text_of(row, "test");
-                    if classify_outcome(text_of(row, "outcome"), &test, || {
+                    if classify_outcome(test_kind(&self.8, &test), text_of(row, "outcome"), &test, || {
                         Ok::<_, DbError>(output_text(outputs.get(&int_of(row, "serial"))).ok())
                     })? != StoredOutcome::Skip {
                         found.insert(test);
@@ -45,7 +44,7 @@ impl Observations for Database {
                     }
                 }
                 let rows = store.query("observations", Some(&among(batch)), &[], None, None).map_err(Db::kit)?;
-                for ((test, _), records) in observed_in(store, &rows, &HashMap::new())? {
+                for ((test, _), records) in observed_in(store, &rows, &HashMap::new(), &self.8)? {
                     if records.iter().any(|record| matches!(record, Recorded::Damaged(_))) {
                         found.insert(test);
                     }
@@ -81,7 +80,7 @@ impl Observations for Database {
     }
 
     fn observation_of(&self, id: &str) -> Result<Option<StoredObservation>, String> {
-        self.read("observation_of", |store| observation_of(store, id))
+        self.read("observation_of", |store| observation_of(store, id, &self.8))
             .map_err(|e| self.failure("observation_of", e))
     }
 

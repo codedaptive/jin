@@ -1,12 +1,12 @@
 use super::{group_keys::group_keys, selected, sweep, sweep_history::sweep_history, Key, State};
 use super::sweep_builds::sweep_builds;
-use cjin_store::{build_times, RecordTime, StoredResult, to_remove};
+use cjin_store::{build_times, RecordTime, RunnerKinds, StoredResult, to_remove};
 use std::time::SystemTime;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
     state: &mut State, current: &BTreeMap<(String, String), i64>, live: &BTreeSet<String>, open: &BTreeSet<String>,
-    started: Option<i64>,
+    started: Option<i64>, kinds: &RunnerKinds,
 ) -> (u64, u64) {
     let held = state.standing_receipts().flat_map(|(_, receipt)| &receipt.tests)
         .map(|test| test.result.clone()).collect();
@@ -15,7 +15,7 @@ pub(super) fn prune(
     let mut results = 0;
     let mut outputs = 0;
     for test in tests {
-        let (removed, emptied) = prune_test(state, &test, current, &held, live, open, &mut groups);
+        let (removed, emptied) = prune_test(state, &test, current, &held, live, open, &mut groups, kinds);
         results += removed;
         outputs += removed + emptied;
     }
@@ -34,7 +34,7 @@ pub(super) fn prune(
 
 fn prune_test(
     state: &mut State, test: &String, current: &BTreeMap<(String, String), i64>,
-    held: &BTreeSet<String>, live: &BTreeSet<String>, open: &BTreeSet<String>, groups: &mut Vec<Key>,
+    held: &BTreeSet<String>, live: &BTreeSet<String>, open: &BTreeSet<String>, groups: &mut Vec<Key>, kinds: &RunnerKinds,
 ) -> (u64, u64) {
     let target = Some(std::slice::from_ref(test));
     let codes: Vec<_> = selected(&state.index, target)
@@ -52,7 +52,7 @@ fn prune_test(
     for run in selected(&state.runs, target).flat_map(|(_, runs)| runs) {
         outputs.entry(run.4).or_insert(&run.2);
     }
-    let Ok((removed, unused, emptied)) = to_remove(test, &codes, &results, current, held, live, open, |serial| {
+    let Ok((removed, unused, emptied)) = to_remove(kinds, test, &codes, &results, current, held, live, open, |serial| {
         Ok::<_, std::convert::Infallible>(Ok(outputs.get(&serial).map(|output| (*output).clone())))
     });
     let mut discarded = 0;

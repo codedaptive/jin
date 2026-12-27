@@ -9,7 +9,7 @@ impl Memory {
             if let Some(why) = env.and_then(cjin_store::refused_caller_env) {
                 return Err(why);
             }
-            let id = save_receipt_state(state, receipt)?;
+            let id = save_receipt_state(state, receipt, &self.8)?;
             if let Some(env) = env {
                 state.receipt_envs.insert(id.clone(), env.clone());
             }

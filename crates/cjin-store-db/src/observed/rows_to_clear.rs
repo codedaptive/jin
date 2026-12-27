@@ -34,7 +34,7 @@ impl Database {
                 Recorded::Damaged(_) => None,
             }).collect();
         let serial_of = |record: &Observation| serials.get(&from_ref(record)).copied();
-        let mut chosen: HashSet<_> = pooled_forgettable(test, &read, |record| {
+        let mut chosen: HashSet<_> = pooled_forgettable(&self.8, test, &read, |record| {
             output_text(serial_of(record).and_then(|serial| outputs.get(&serial))).map(|text| Some(text.to_string()))
         }).map_err(DbError::Backend)?.into_iter().filter_map(serial_of).collect();
         rows.retain(|row| chosen.remove(&int_of(row, "serial")));
