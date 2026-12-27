@@ -58,7 +58,7 @@ fn take_leaves_the_unkept_line_to_the_batch() {
             assert_eq!(left.take(&db, &case, &[], Some(Err(error.clone())), &mut report, &latch), Ok(None), "{message}");
         }
         assert_eq!(report.pending, vec![(case.clone(), vec![]), (case.clone(), vec![])], "{message}");
-        assert_eq!(report.findings, vec![message], "{message}");
+        assert_eq!(report.findings, Vec::<String>::new(), "{message}");
         assert_eq!(report.unkept_line, None, "{message}");
     }
 }

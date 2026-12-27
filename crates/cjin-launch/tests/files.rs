@@ -83,7 +83,7 @@ fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     }).unwrap();
 
     assert_eq!(calls.into_inner().unwrap(), [2, 1]);
-    assert!(report.findings.iter().any(|line| line == "edited"));
+    assert!(!report.findings.iter().any(|line| line == "edited"));
     assert_eq!(report.pending, [
         (cases[0].0.clone(), vec!["edited".into()]),
         (cases[1].0.clone(), vec!["edited".into()]),
@@ -96,7 +96,7 @@ fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[2].0.id]);
     assert_eq!(db.observations_of(&ids).unwrap().len(), 1);
     assert_eq!(report.unkept_line.as_deref(), Some(
-        "x changed while a run ran, so it is not kept; tests left: p:pair.py::test_1, p:pair.py::test_2 (2)."
+        "x changed while p:pair.py::test_1 ran; tests left: p:pair.py::test_1, p:pair.py::test_2 (2)."
     ));
 }
 

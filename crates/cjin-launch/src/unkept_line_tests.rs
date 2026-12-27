@@ -19,7 +19,8 @@ fn unkept_line_counts_only_changed_pending_entries_in_order() {
     for (label, entries, expected) in [
         ("no changed pending", vec![("a", None), ("b", Some(&unchanged)), ("c", Some(&ok))], None),
         ("first file and changed ids", vec![("a", Some(&first)), ("b", Some(&unchanged)), ("c", Some(&second)), ("d", Some(&ok))],
-            Some("first.rs changed while a run ran, so it is not kept; tests left: a, c (2).")),
+            Some("first.rs changed while a ran; tests left: a, c (2).")),
+        ("one changed entry", vec![("a", Some(&first))], Some("first.rs changed while a ran; tests left: a (1).")),
     ] {
         if std::panic::catch_unwind(|| assert_eq!(unkept_line(entries).as_deref(), expected, "{label}")).is_err() {
             failed.push(label);

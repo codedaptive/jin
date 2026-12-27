@@ -100,10 +100,10 @@ fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
         (vec![("lost", pending("ReadLost", true, false))], vec!["ReadLost"], 5),
         (vec![("lost", pending("NotInjected", true, false))], vec!["NotInjected"], 5),
         (vec![("unseen", pending("reader (NotInjected)", false, false))], vec!["reader (NotInjected)"], 5),
-        (vec![("edit", pending("target-t2/debug changed", false, true))], vec!["target-t2/debug changed"], 5),
+        (vec![("edit", pending("target-t2/debug changed", false, true))], vec![], 5),
         (vec![lost.clone(), unseen.clone()], vec!["a lost", "b unseen"], 5),
         (vec![unseen, lost], vec!["b unseen", "a lost"], 5),
-        (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec!["edited"], 5),
+        (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec![], 5),
     ] {
         let ids: Vec<_> = errors.iter().map(|(id, _)| *id).collect();
         let calls = [&["first"][..], &ids, &["last"]].concat();
@@ -126,7 +126,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     launch.run(&store, "host", &cases, &mut first, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| Err(pending("x changed while edit ran", false, true))).unwrap();
     assert_eq!(exit_code(&first), 5);
     assert_eq!(first.refusal, None);
-    assert_eq!(first.findings, ["x changed while edit ran"]);
+    assert!(first.findings.is_empty());
     assert_eq!(first.pending.len(), 1);
     let ids = ["edit".to_string()];
     assert!(store.registrations_of(&ids).unwrap().latest_key.is_empty());
