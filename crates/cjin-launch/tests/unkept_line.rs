@@ -8,13 +8,14 @@ use store_memory::Memory;
 
 #[test]
 fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
-    for (label, nodes, changed, fault, retry_on_change, expected_calls, expected) in [
+    for (label, nodes, changed, fault, retry_on_change, expected_calls, expected, changed_findings) in [
         (
             "one batch",
             vec![("a", "x.py::a"), ("b", "x.py::b"), ("c", "x.py::c")],
             true, None, None,
             vec!["a,b,c"],
             Some("x.py changed while a ran; tests left: a, b, c (3)."),
+            vec![],
         ),
         (
             "first of two batches",
@@ -22,6 +23,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             true, None, None,
             vec!["a,b", "c"],
             Some("x.py changed while a ran; tests left: a, b (2)."),
+            vec!["y.py changed while c ran; tests left: c (1)."],
         ),
         (
             "kept batch",
@@ -29,6 +31,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             false, None, None,
             vec!["a,b,c"],
             None,
+            vec![],
         ),
         (
             "changed with fault",
@@ -36,6 +39,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             true, Some("fault"), None,
             vec!["a,b"],
             Some("x.py changed while a ran; tests left: a, b (2)."),
+            vec![],
         ),
         (
             "changed with retry inputs",
@@ -43,6 +47,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             true, None, Some(vec![]),
             vec!["a,b"],
             Some("x.py changed while a ran; tests left: a, b (2)."),
+            vec![],
         ),
         (
             "unchanged with fault",
@@ -50,6 +55,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
             false, Some("fault"), None,
             vec!["a"],
             None,
+            vec![],
         ),
     ] {
         let cases: Vec<_> = nodes.into_iter().map(|(id, node)| (
@@ -79,5 +85,6 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
         ).unwrap();
         assert_eq!(*calls.lock().unwrap(), expected_calls, "{label}");
         assert_eq!(report.unkept_line.as_deref(), expected, "{label}");
+        assert_eq!(report.findings.iter().filter(|f| f.contains(" changed while ")).map(String::as_str).collect::<Vec<_>>(), changed_findings, "{label}");
     }
 }
