@@ -47,7 +47,8 @@ pub(crate) fn watch_traced(
             thread::sleep(IDLE);
         }
     };
-    let ended_after_stop = crate::stop_requested();
+    let requested = crate::stop_requested();
+    let own = matches!(tracer.root_end, Some(WaitEvent::Exited { .. }) | Some(WaitEvent::Killed { .. }));
     if !tracer.tracees.is_empty() {
         stop_traced(tracer, spec.kill_grace, || {
             tick.alive(spec, &program, start.elapsed(), |tick| output_len(spec, &mut tick.lens))
@@ -59,7 +60,7 @@ pub(crate) fn watch_traced(
         Some(WaitEvent::Killed { signal }) => exit_outcome(None, Some(signal), stopped),
         _ => Outcome::CouldNotStart { reason: format!("could not wait for {program}") },
     };
-    if ended_after_stop {
+    if crate::ended_by_jin::ended_by_jin(stopped.is_some(), own, requested) {
         crate::note_run_end();
     }
     (outcome, cpu, seen)

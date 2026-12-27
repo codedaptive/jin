@@ -18,12 +18,64 @@ macro_rules! stop_rows {
     )*};
 }
 
-stop_rows!((stop_watched, "watched"), (stop_bounded_output, "bounded"));
+stop_rows!((stop_watched, "watched"), (stop_bounded_output, "bounded"), (stop_exited_test_run, "exited"),
+    (stop_trapped_test_run, "trapped"));
 
 #[test]
 #[ignore]
 fn stop_helper() {
     let row = std::env::var("CJIN_STOP_ROW").unwrap();
+    if row == "trapped" {
+        let dir = tempfile::tempdir().unwrap();
+        let pid = dir.path().join("pid");
+        let left = dir.path().join("left");
+        let script = format!("sh -c 'trap \"\" TERM; sleep 30' & echo $! > '{}'; trap 'exit 3' TERM; echo $$ > '{}'; while :; do sleep 0.05; done",
+            left.display(), pid.display());
+        let mut command = procio::Cmd::new("sh");
+        command.args = vec!["-c".into(), script.into()];
+        let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false).stdin(Stdio::null())).unwrap();
+        let signal = std::thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(30);
+            while std::fs::read_to_string(&pid).map_or(true, |p| p.trim().is_empty()) {
+                assert!(Instant::now() < deadline);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            std::thread::sleep(Duration::from_millis(600));
+            cjin_runner::request_stop();
+        });
+        let before = cjin_runner::runs_ended();
+        let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None, &command).unwrap();
+        assert!(matches!(&waited, cjin_runner::Waited::Exited(status) if status.code() == Some(3)), "a test run that exits with its own code in the grace keeps its exit: {waited:?}");
+        assert_eq!(cjin_runner::runs_ended(), before, "a test that finishes failing in the grace is not a run Jin ended");
+        signal.join().unwrap();
+        let left = std::fs::read_to_string(left).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Command::new("kill").args(["-0", left.trim()]).status().is_ok_and(|s| s.success()) {
+            assert!(Instant::now() < deadline, "a process the stopped test run started, {left}, still runs");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        return;
+    }
+    if row == "exited" {
+        let mut command = procio::Cmd::new("sh");
+        command.args = vec!["-c".into(), "exit 3".into()];
+        let (mut child, mut family) = cjin_runner::held_spawn(procio::command_for(&command, None, &[], false).stdin(Stdio::null())).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let status = Command::new("/bin/ps").args(["-o", "stat=", "-p", &child.id().to_string()]).output().unwrap();
+            let state = String::from_utf8_lossy(&status.stdout);
+            if state.trim().starts_with('Z') || state.trim().is_empty() { break; }
+            assert!(Instant::now() < deadline, "child did not exit: {state}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let before = cjin_runner::runs_ended();
+        cjin_runner::request_stop();
+        let waited = cjin_runner::wait_watched(&mut child, &mut family, Duration::from_secs(45), None, &command).unwrap();
+        assert!(matches!(&waited, cjin_runner::Waited::Exited(status) if status.code() == Some(3)),
+            "a test run that ended before the stop's TERM keeps its exit: {waited:?}");
+        assert_eq!(cjin_runner::runs_ended(), before, "a test run that ended on its own is not a run Jin ended");
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let pid = dir.path().join("pid");
     let script = format!("sleep 30 & echo $! > '{}'; wait", pid.display());

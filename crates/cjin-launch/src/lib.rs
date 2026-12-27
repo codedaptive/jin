@@ -93,7 +93,8 @@ impl Launch {
         let (started, stop) = schedule::schedule(&units, jobs, &this.exclusive, |unit| this.need(unit), ready,
             cjin_runner::deadline(), cjin_runner::stop_requested_at, || !latch.can_write(), &met,
             |unit: &[&TestCase]| refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || run(unit))),
-            learn, LEARNING, |unit, batch| {
+            learn, LEARNING, |unit, batch, late| {
+            outcome::Left::late(late, report);
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;

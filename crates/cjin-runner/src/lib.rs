@@ -48,6 +48,8 @@ mod build_prefix;
 #[cfg(test)]
 mod build_prefix_tests;
 mod past_bound;
+mod ended_after_stop;
+mod note_stop_end;
 mod wait_bounded;
 mod signal_name;
 #[cfg(test)]
@@ -118,12 +120,14 @@ mod protected_untraced_tests;
 mod test_run;
 mod run_error;
 mod listing_error;
+use self::ended_after_stop::ended_after_stop;
 pub use self::{
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited, Watch}, build_prefix::build_prefix,
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
     clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists, commit_of::commit_of,
-    cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, evicted::evicted, exit_signal::exit_signal,
-    family::Family, fault::{passes_through, start_fault, tool_fault, tool_fault_lines}, fed::Fed, fill_marked::fill_marked,
+    cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended,
+    evicted::evicted, exit_signal::exit_signal, family::Family,
+    fault::{passes_through, start_fault, tool_fault, tool_fault_lines}, fed::Fed, fill_marked::fill_marked,
     filling_mark::FILLING, git_call::git_call, git_run::GitRun, held_lock::HeldLock, held_open_by::held_open_by,
     bound_faults::BoundFaults, first_end::{first_end, launch_refused, run_end_kind, run_ended_by, stop_text, stopped_fault},
     held_spawn::held_spawn, sibling_lock::SiblingLock, is_ancestor::is_ancestor, judge::Judge, judged_wait::judged_wait,
@@ -132,8 +136,9 @@ pub use self::{
         bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
         stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,
     },
-    merged::run_bounded_merged, names_per_list::NAMES_PER_LIST, origin_mark::ORIGIN, past_bound::past_bound, pipes::Pipes,
-    protected_untraced::protected_untraced, refused_by_stop::refused_by_stop, resolved::resolved,
+    merged::run_bounded_merged, names_per_list::NAMES_PER_LIST, note_stop_end::note_stop_end, origin_mark::ORIGIN,
+    past_bound::past_bound, pipes::Pipes, protected_untraced::protected_untraced, refused_by_stop::refused_by_stop,
+    resolved::resolved,
     root_key::root_key, rows_current::rows_current, run_bounded::run_bounded, run_build::run_build, run_error::RunError,
     run_folder::RunFolder, run_judged::run_judged, run_listing::run_listing, run_reason::run_reason, runner::Runner,
     scripted_wait::ScriptedWait, set_limits::set_limits, signal_name::signal_name, slow_test::slow_test,

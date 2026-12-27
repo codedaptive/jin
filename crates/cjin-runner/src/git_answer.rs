@@ -3,10 +3,9 @@ use std::process::ExitStatus;
 use std::time::Duration;
 
 pub(crate) fn git_answer(
-    args: &[&str], end: Result<WaitEnd, String>, limit: Duration, by_bound: bool, stopped: bool, kind: StopKind,
+    args: &[&str], end: Result<WaitEnd, String>, limit: Duration, by_bound: bool, kind: StopKind,
 ) -> Result<ExitStatus, RunFault> {
     let what = format!("git {}", crate::git_args::git_args(args));
-    let end = if stopped { Ok(WaitEnd::Stopped) } else { end };
     match end {
         Ok(WaitEnd::Exited(status)) => Ok(status),
         Ok(WaitEnd::Stopped) => Err(crate::stopped_fault(kind, &what)),

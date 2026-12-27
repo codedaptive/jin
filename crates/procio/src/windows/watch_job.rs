@@ -27,12 +27,12 @@ pub(crate) fn watch_job(
     let mut copied = 0u64;
     let mut copied_err = 0u64;
     let mut alive_at = Duration::ZERO;
-    let ended_after_stop;
+    let requested;
     let (status, stopped, seen) = loop {
         on_tick();
         if let Some(status) = child.try_wait().transpose() {
             let seen = status.is_ok().then(Instant::now);
-            ended_after_stop = crate::stop_requested();
+            requested = crate::stop_requested();
             job.terminate();
             break (status, None, seen);
         }
@@ -46,7 +46,7 @@ pub(crate) fn watch_job(
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
         if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu, crate::stop_due()) {
-            ended_after_stop = crate::stop_requested();
+            requested = crate::stop_requested();
             job.terminate();
             break (child.wait(), Some(cause), None);
         }
@@ -62,12 +62,12 @@ pub(crate) fn watch_job(
             copy_log_to_stderr(path, copied_err);
         }
     }
+    if crate::ended_by_jin::ended_by_jin(stopped.is_some(), status.is_ok(), requested) {
+        crate::note_run_end();
+    }
     let outcome = match status {
         Ok(status) => exit_outcome(status.code(), None, stopped),
         Err(error) => Outcome::CouldNotStart { reason: format!("could not wait for {program}: {error}") },
     };
-    if ended_after_stop {
-        crate::note_run_end();
-    }
     (outcome, job.cpu().or(last_cpu), seen)
 }

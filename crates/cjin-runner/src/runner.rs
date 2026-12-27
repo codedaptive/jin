@@ -21,6 +21,11 @@ pub trait Runner {
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         Ok((self.list(runner, root)?, Vec::new()))
     }
+    fn list_naming_unreadable(
+        &self, runner: &RunnerConfig, root: &str,
+    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        Ok((self.list(runner, root)?, Vec::new()))
+    }
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         let mut runs = self.run_file(&[case])?;
         if runs.len() != 1 { return Err(RunError::unknown(&case.id)); }

@@ -11,7 +11,7 @@ pub(super) fn run_unit(
     fits: impl Fn(&[&TestCase]) -> bool,
     stop: impl Fn(),
     mut attempt: impl FnMut(&[&TestCase]) -> Option<Outcome>,
-    mut publish: impl FnMut(Batch) -> bool,
+    mut publish: impl FnMut(Batch, Option<MetFault>) -> bool,
 ) -> Batch {
     let mut first = true;
     let mut launch = |cases: &[&TestCase]| {
@@ -24,11 +24,11 @@ pub(super) fn run_unit(
         attempt(cases)
     };
     let mut pending = vec![true; unit.len()];
-    let mut save = |batch: Batch| {
+    let mut save = |batch: Batch, late| {
         for (at, _) in &batch {
             pending[*at] = false;
         }
-        if batch.is_empty() || publish(batch) {
+        if batch.is_empty() || publish(batch, late) {
             return true;
         }
         stop();
@@ -42,13 +42,14 @@ pub(super) fn run_unit(
             Part::Results(kept) => kept,
             Part::Bounded(message, kind, kept, fault) => {
                 stop();
-                save(bounded(from, rest.len(), message, kind, kept, fault));
+                let (batch, late) = bounded(from, rest.len(), message, kind, kept, fault);
+                save(batch, late);
                 break;
             }
             Part::NeverStarted(message, kind, fault) => {
                 stop();
                 let error = RunError::NeverStarted { message, stop: kind, fault };
-                save((from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect());
+                save((from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect(), None);
                 break;
             }
             Part::Error(error) => {
@@ -57,7 +58,7 @@ pub(super) fn run_unit(
                     RunError::LeftOut(_) => (from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect(),
                     _ => vec![(from, Some(Err(error)))],
                 };
-                save(batch);
+                save(batch, None);
                 break;
             }
         };
@@ -70,7 +71,7 @@ pub(super) fn run_unit(
                 None => retries.push(at),
             }
         }
-        if !save(batch) || !retry_alone(unit, retries, &mut launch, &stop, &mut save) {
+        if !save(batch, None) || !retry_alone(unit, retries, &mut launch, &stop, &mut save) {
             break;
         }
         from += n;
@@ -105,14 +106,16 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
 
 fn bounded(
     from: usize, len: usize, message: String, stop: StopKind, kept: Vec<Option<TestRun>>, fault: Option<MetFault>,
-) -> Batch {
+) -> (Batch, Option<MetFault>) {
     let mut runs = kept.into_iter();
-    (from..from + len).map(|at| {
+    let batch: Batch = (from..from + len).map(|at| {
         let result = runs.next().flatten().ok_or_else(|| RunError::Bounded {
             message: message.clone(), stop, kept: Vec::new(), fault: fault.clone(),
         });
         (at, Some(result))
-    }).collect()
+    }).collect();
+    let late = fault.filter(|_| batch.iter().all(|(_, slot)| matches!(slot, Some(Ok(_)))));
+    (batch, late)
 }
 
 #[path = "retry_alone.rs"]

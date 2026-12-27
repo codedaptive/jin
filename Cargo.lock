@@ -492,6 +492,7 @@ dependencies = [
  "cjin-execution",
  "cjin-rows",
  "cjin-runner",
+ "read-regular",
  "serde_json",
 ]
 

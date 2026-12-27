@@ -51,7 +51,7 @@ impl Cargo<'_> {
         if trace.refused {
             return Err(stopped_fault(cjin_runner::launch_refused().unwrap_or(StopKind::Refused), "the Cargo build"));
         }
-        if trace.told || cjin_runner::stop_requested() {
+        if trace.told || cjin_runner::note_stop_end(trace.seen, trace.code, trace.signal) {
             return Err(stopped_fault(cjin_runner::run_ended_by(bounded).unwrap_or(StopKind::Ended), "the Cargo build"));
         }
         if trace.over_limit {

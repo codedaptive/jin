@@ -28,6 +28,7 @@ mod cpu_ledger_record;
 #[cfg(unix)]
 mod cpu_ledger_total;
 mod drain_pipes;
+mod ended_by_jin;
 mod exit_outcome;
 mod find_program;
 mod hang_watch;

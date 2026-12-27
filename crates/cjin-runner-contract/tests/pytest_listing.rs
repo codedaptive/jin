@@ -125,5 +125,33 @@ fn list_collected_keeps_good_tests_and_reports_broken_files() {
             Err(error) => panic!("expected Pending, got {error:?}"),
             Ok(discovery) => panic!("expected Pending, got {:?}", discovery.tests),
         }
+        match runner.list_naming_unreadable(config, "sample") {
+            Err(ListingError::Pending { message, .. }) => assert!(message.contains("sample/test_broken.py"), "{message}"),
+            Err(error) => panic!("expected Pending, got {error:?}"),
+            Ok((discovery, _)) => panic!("expected Pending, got {:?}", discovery.tests),
+        }
+    });
+}
+
+#[cfg(unix)]
+#[test]
+fn list_naming_unreadable_keeps_good_tests_and_names_unreadable_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let files = ["sample/test_a.py", "sample/test_ok.py"];
+    fixture("pytest", &files, |ctx| {
+        let top = ctx.evaluator.top();
+        std::fs::write(top.join(files[0]), "def test_a(): pass\n").unwrap();
+        std::fs::write(top.join(files[1]), "def test_ok(): pass\n").unwrap();
+        std::fs::set_permissions(top.join(files[0]), std::fs::Permissions::from_mode(0o000)).unwrap();
+        tracer_fake::settle(top, Some(ctx.state));
+        if std::fs::read(top.join(files[0])).is_ok() {
+            panic!("chmod 000 did not take: the runner is root");
+        }
+        let runner = Pytest::new(ctx);
+        let config = &ctx.config.runners[0];
+        let (discovery, uncollected) = runner.list_naming_unreadable(config, "sample").unwrap();
+        assert_eq!(discovery.tests, ["r:sample/test_ok.py::test_ok"]);
+        assert_eq!(uncollected.iter().map(|file| file.path.as_str()).collect::<Vec<_>>(), ["sample/test_a.py"]);
     });
 }

@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::{schedule, Ready, StopKind, StopMet};
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{MetFault, RunError, TestRun};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst}, Mutex};
 use std::time::{Duration, Instant};
@@ -44,7 +44,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
                 }])
             },
             |_, _| {}, 0,
-            |index, _| {
+            |index, _, _| {
                 published.push(index);
                 true
             },
@@ -95,7 +95,7 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
                     Ok(unit.iter().map(|_| pass()).collect())
                 },
                 |_, _| {}, 1,
-                |index, attempts| {
+                |index, attempts, _| {
                     published.push((index, attempts.into_iter().map(|(_, result)| {
                         result.map(|run| run.unwrap().outcome)
                     }).collect::<Vec<_>>()));
@@ -107,6 +107,26 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
         if result.is_err() { failed.push(label); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn schedule_publishes_a_kept_run_with_its_late_fault_once() {
+    let case = TestCase { id: "a".into(), runner: "p".into(), kind: TestKind::Pytest { node: "a".into() } };
+    let met = MetFault::new("swift", "swift test", "wait failed", "tool-failed", Instant::now());
+    let pass = TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
+        output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![] };
+    let mut published = Vec::new();
+    schedule(&[vec![&case]], 1, &BTreeSet::new(), |_| Duration::ZERO, |_| Ready::Yes,
+        None, || None, || false, &StopMet::default(), |_| Err(RunError::Bounded {
+            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(pass.clone())], fault: Some(met.clone()),
+        }), |_, _| {}, 0, |index, batch, late| {
+            published.push((index, batch, late));
+            true
+        });
+    assert_eq!(published.len(), 1);
+    assert_eq!(published[0].0, 0);
+    assert!(matches!(published[0].1.as_slice(), [(0, Some(Ok(run)))] if run.outcome == "pass"));
+    assert_eq!(published[0].2, Some(met));
 }
 
 #[test]
@@ -123,7 +143,7 @@ fn schedule_counts_only_processes_that_started() {
             }
             Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
                 output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![] }])
-        }, |_, _| {}, 0, |index, attempts| {
+        }, |_, _| {}, 0, |index, attempts, _| {
             published.push((index, attempts));
             true
         });
@@ -149,7 +169,7 @@ fn schedule_stops_launching_and_publishes_the_finished_unit() {
             stopped.store(true, SeqCst);
             Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
                 output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![] }])
-        }, |_, _| {}, 0, |index, attempts| {
+        }, |_, _| {}, 0, |index, attempts, _| {
             published.push((index, attempts.into_iter().map(|(_, a)| a.map(|r| r.unwrap().outcome)).collect::<Vec<_>>()));
             true
         });
@@ -181,7 +201,7 @@ fn schedule_names_the_stop_that_kept_a_unit_from_launching() {
                 answer
             },
             deadline, || told.filter(|_| stopped.load(SeqCst)), || false, &StopMet::default(),
-            |_| Err(RunError::Fatal("launched".into())), |_, _| {}, 0, |_, _| true);
+            |_| Err(RunError::Fatal("launched".into())), |_, _| {}, 0, |_, _, _| true);
         if started != (0, Some(expected)) { failed.push((label, started)); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
@@ -221,7 +241,7 @@ fn schedule_launches_no_picked_unit_after_the_gate_shut() {
             }
             Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
                 output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![] }])
-        }, |_, _| {}, 0, |index, attempts| {
+        }, |_, _| {}, 0, |index, attempts, _| {
             published.push((index, attempts.into_iter().map(|(_, a)| a.map(|r| r.unwrap().outcome)).collect::<Vec<_>>()));
             true
         });

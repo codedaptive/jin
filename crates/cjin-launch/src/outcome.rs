@@ -104,10 +104,14 @@ impl Left {
     }
 
     fn met_stop(&self, message: &str, stop: StopKind, fault: Option<MetFault>, report: &mut Report) {
+        Self::late(fault, report);
+        self.stop.record(stop, Some(message));
+    }
+
+    pub(crate) fn late(fault: Option<MetFault>, report: &mut Report) {
         if let Some(late) = fault {
             report.add_late_fault(cjin_report::LateFault { fault: late.fault, met: late.met });
         }
-        self.stop.record(stop, Some(message));
     }
 
     fn finding(report: &mut Report, message: String) {

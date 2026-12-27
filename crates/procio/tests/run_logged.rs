@@ -205,7 +205,7 @@ fn stop_requested_logged_helper() {
             assert_eq!(report.outcome, Outcome::Exited { code: 3 });
         }
     }
-    assert_eq!(procio::runs_ended() - before, 1);
+    assert_eq!(procio::runs_ended() - before, if row == "finished" { 0 } else { 1 });
     guard.0 = None;
 }
 

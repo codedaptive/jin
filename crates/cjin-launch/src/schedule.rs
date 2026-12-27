@@ -4,7 +4,7 @@ mod tests;
 
 use crate::{launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
 use cjin_cases::TestCase;
-use cjin_runner::{RunError, StopKind, TestRun};
+use cjin_runner::{MetFault, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
@@ -27,7 +27,7 @@ pub(super) fn schedule(
     run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
-    mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>) -> bool,
+    mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>, Option<MetFault>) -> bool,
 ) -> (usize, Option<StopKind>) {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let run = |unit: &[&TestCase]| {
@@ -75,18 +75,18 @@ pub(super) fn schedule(
                         let Ok(mut next) = queue.lock() else { stop(); return };
                         next.find(|(_, unit)| permit(unit))
                     }) else { return };
-                    let submit = |batch| {
+                    let submit = |batch, late| {
                         let (reply, answer) = mpsc::channel();
-                        send.send((index, batch, reply)).is_ok() && answer.recv().unwrap_or(false)
+                        send.send((index, batch, late, reply)).is_ok() && answer.recv().unwrap_or(false)
                     };
                     let pending = run_unit(unit, gate, fits, stop, attempt, submit);
-                    if !submit(pending) { return; }
+                    if !submit(pending, None) { return; }
                 });
             }
             drop(send);
             let mut failed = false;
-            for (index, batch, reply) in receive {
-                let proceed = batch.is_empty() || publish(offset + index, batch);
+            for (index, batch, late, reply) in receive {
+                let proceed = batch.is_empty() || publish(offset + index, batch, late);
                 if !proceed {
                     stop();
                     failed = true;

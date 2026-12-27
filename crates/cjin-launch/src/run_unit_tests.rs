@@ -43,6 +43,12 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         ("bound after every case kept", 2, vec![Err(RunError::Bounded {
             message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), Some(run("pass"))], fault: None,
         })], "run a,b; stop; save a:pass,b:pass"),
+        ("bound fault after every case kept", 2, vec![Err(RunError::Bounded {
+            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), Some(run("pass"))], fault: Some(met.clone()),
+        })], "run a,b; stop; save a:pass,b:pass late"),
+        ("bound fault keeps the retried run", 2, vec![partial(), Err(RunError::Bounded {
+            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass"))], fault: Some(met.clone()),
+        })], "run a,b; save a:fail; run b; stop; save b:pass late"),
         ("refused retry", 2, vec![partial(), Err(RunError::Bounded {
             message: "time".into(), stop: StopKind::Refused, kept: vec![None], fault: None,
         })], "run a,b; save a:fail; run b; stop; save b:Refused"),
@@ -54,7 +60,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         let unit: Vec<_> = cases[..count].iter().collect();
         let events = RefCell::new(Vec::new());
         let mut script = script.into_iter();
-        let log = |kind: &str, batch: Batch| {
+        let log = |kind: &str, batch: Batch, late: Option<MetFault>| {
             let entries = batch.into_iter().map(|(at, result)| {
                 let outcome = match result {
                     Some(Ok(run)) => run.outcome,
@@ -78,17 +84,22 @@ fn run_unit_saves_each_run_before_the_next_launch() {
                 };
                 format!("{}:{outcome}", unit[at].id)
             }).collect::<Vec<_>>();
-            events.borrow_mut().push(format!("{kind} {}", entries.join(",")));
+            let mut event = format!("{kind} {}", entries.join(","));
+            if let Some(fault) = late {
+                assert_eq!(fault, met, "{label}");
+                event.push_str(" late");
+            }
+            events.borrow_mut().push(event);
         };
         let pending = run_unit(&unit, || true, |_| true, || events.borrow_mut().push("stop".into()), |group| {
             let ids = group.iter().map(|case| case.id.as_str()).collect::<Vec<_>>();
             events.borrow_mut().push(format!("run {}", ids.join(",")));
             script.next()
-        }, |batch| {
-            log("save", batch);
+        }, |batch, late| {
+            log("save", batch, late);
             true
         });
-        if !pending.is_empty() { log("final", pending); }
+        if !pending.is_empty() { log("final", pending, None); }
         assert_eq!(events.into_inner().join("; "), expected, "{label}");
     }
 }

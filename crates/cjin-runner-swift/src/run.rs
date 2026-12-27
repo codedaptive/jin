@@ -98,9 +98,10 @@ impl Swift<'_> {
                 fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None, reads: Vec::new(),
             })),
         };
-        if let Some(error) = interrupted::interrupted(waited, by_bound, &case.id, limit, limited_at, input_error, || {
-            finished(&ids, &ended, &base)
-        }) {
+        if let Some(error) = interrupted::interrupted(
+            waited, by_bound, &case.id, limit, limited_at, cjin_runner::stop_requested_at(), input_error,
+            || finished(&ids, &ended, &base),
+        ) {
             return Err(error);
         }
         let Some(status) = status else {

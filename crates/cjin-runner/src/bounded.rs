@@ -37,7 +37,7 @@ pub fn wait_watched(
     let mut told = procio::ToldStop::default();
     let waited = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Ok(if told.sent() { Waited::Told } else { Waited::Exited(status) }),
+            Ok(Some(status)) => break Ok(if told.sent() && status.code().is_none() { Waited::Told } else { Waited::Exited(status) }),
             Ok(None) => {}
             Err(_) if crate::stop_requested() => break Ok(Waited::Told),
             Err(e) => {
@@ -64,11 +64,14 @@ pub fn wait_watched(
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    let ended_after_stop = crate::stop_requested();
-    if !matches!(waited, Ok(Waited::Exited(_))) {
+    let cut = !matches!(waited, Ok(Waited::Exited(_)));
+    let requested = crate::stop_requested();
+    if cut {
         family.stop(child);
+    } else if told.sent() {
+        family.end(child.id());
     }
-    if ended_after_stop {
+    if cut && requested {
         crate::note_run_end();
     }
     waited

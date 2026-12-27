@@ -34,8 +34,10 @@ The cjin JSON tests exercise the complete launch and registration.
 
 Every watched run checks for a stop from `request_stop`. A program that exits during `STOP_GRACE`
 (2 seconds from the first request) keeps its exit. After that grace, or immediately on a second request,
-Jin ends each remaining run and every process it started and returns `Outcome::Told`. `note_run_end`
-counts each watched run ending after the first request once in `runs_ended`. A run requested after a stop
+Jin ends each remaining run and every process it started and returns `Outcome::Told`. A watched run
+counts once in `runs_ended` only when, after the first request, Jin's stop ended it or it ended with no
+exit status of its own. A run that exits with its own status after the request keeps that exit and is not
+counted. `note_run_end` adds one to `runs_ended` when a stop has been requested. A run requested after a stop
 returns `Outcome::Told` without launching anything or increasing the count. `stop_requested_at` returns none
 before any `request_stop` in the process, and afterwards the moment of the first one, as a
 `std::time::Instant` in the same clock as `cjin_runner::deadline()`. A second request does not change it.

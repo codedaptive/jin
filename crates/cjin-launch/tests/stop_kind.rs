@@ -1,10 +1,11 @@
 // codechi:test zit
 use cjin_cases::{TestCase, TestKind};
 use cjin_launch::{Launch, Ready};
-use cjin_report::Report;
-use cjin_runner::{RunError, RunFault, StopKind, TestRun};
+use cjin_report::{LateFault, Report};
+use cjin_runner::{MetFault, RunError, RunFault, StopKind, TestRun};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Barrier;
+use std::sync::{Barrier, Mutex};
+use std::time::Instant;
 use store_memory::Memory;
 
 struct Row {
@@ -70,6 +71,41 @@ macro_rules! rows {
     ($($name:ident => $row:expr),+ $(,)?) => {
         $(#[test] fn $name() { launch_run($row); })+
     };
+}
+
+#[test]
+fn bounded_kept_runs_preserve_late_fault() {
+    let met = Instant::now();
+    let fault = MetFault::new("swift", "swift test", "wait failed", "tool-failed", met);
+    let run = |outcome: &str| TestRun {
+        reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
+        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
+    };
+    let bounded = |kept| Err(RunError::Bounded {
+        message: "time".into(), stop: StopKind::Bound, kept, fault: Some(fault.clone()),
+    });
+    let mut failed = Vec::new();
+    for (label, script, expected_ran) in [
+        ("all kept", vec![bounded(vec![Some(run("pass")), Some(run("pass"))])], 2),
+        ("retry kept", vec![Err(RunError::Partial(vec![Some(run("fail")), None])),
+            bounded(vec![Some(run("pass"))])], 2),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let cases: Vec<_> = ["first", "second"].into_iter().map(|id| {
+                let node = format!("tests/test_same.py::test_{id}");
+                (TestCase { id: id.into(), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+            }).collect();
+            let script = Mutex::new(script.into_iter());
+            let mut report = Report::default();
+            let _ = Launch::default().run(&Memory::default(), "test", &cases, &mut report, 1,
+                |_| Ready::Yes, |_| (".".to_string(), None), |_| script.lock().unwrap().next().unwrap());
+            assert_eq!(report.ran.len(), expected_ran, "{label}: saved runs");
+            assert_eq!(report.late_faults.len(), 1, "{label}: late fault count");
+            assert_eq!(report.late_faults[0], LateFault { fault: fault.fault.clone(), met }, "{label}: late fault");
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 rows! {
