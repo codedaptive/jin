@@ -63,6 +63,10 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         let process = processes.entry(pid).or_default();
         process.image = owner.image.unwrap_or_default();
         process.paths = owner.read;
+        process.named = owner.named;
+        if Some(pid) == root {
+            process.parent = std::process::id();
+        }
     }
     unseen.extend(watch_unseen);
     Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }

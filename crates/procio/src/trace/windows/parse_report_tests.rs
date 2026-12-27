@@ -13,6 +13,7 @@ fn report(
     ProcessReport {
         image: image.map(PathBuf::from),
         read: read.iter().map(|(path, kind)| (PathBuf::from(path), *kind)).collect(),
+        named: Default::default(),
         children: children.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
         unseen: unseen.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
     }
@@ -21,6 +22,19 @@ fn report(
 #[test]
 fn parse_report_reads_each_line_kind() {
     let cases = [
+        (
+            "named reads grouped by thread without adding reads",
+            "cwd\tC:\\w\npath\tsrc\\a.rs\nnamed\tcase_one\tsrc\\a.rs\nnamed\tcase_two\tC:\\w\\b.rs\nnamed\tcase_one\tC:\\w\\c.rs\n",
+            ProcessReport {
+                named: [
+                    ("case_one".into(), [PathBuf::from(r"C:\w\src\a.rs"), PathBuf::from(r"C:\w\c.rs")].into_iter().collect()),
+                    ("case_two".into(), [PathBuf::from(r"C:\w\b.rs")].into_iter().collect()),
+                ].into_iter().collect(),
+                ..report(None, &[(r"C:\w\src\a.rs", Open)], &[], &[])
+            },
+        ),
+        ("named missing a path is skipped", "cwd\tC:\\w\nnamed\tcase_one\n", report(None, &[], &[], &[])),
+        ("named device is skipped", "cwd\tC:\\w\nnamed\tcase_one\tNUL.txt\n", report(None, &[], &[], &[])),
         (
             "every kind",
             "image\tC:\\tools\\a.exe\ncwd\tC:\\work\npath\tsrc\\main.rs\nchild\t42\tC:\\tools\\b.exe\n\

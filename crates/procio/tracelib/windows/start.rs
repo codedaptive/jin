@@ -10,11 +10,12 @@ use core::ptr::null_mut;
 const GET_MODULE_HANDLE_EX_FLAG_PIN: u32 = 0x1;
 const TLS_OUT_OF_INDEXES: u32 = 0xFFFF_FFFF;
 
-/// Opens the report and writes the `image` line, then patches every loaded module. Runs inside DllMain, under the
-/// loader's lock, on whichever thread loaded the library (in a process started suspended, the remote thread, after
-/// it has initialised the process and before the main thread has run): it loads nothing, starts no thread and
-/// waits for none. Without a TLS slot for the guard nothing is patched, and the process's paths go unrecorded.
 pub fn start(module: Handle) {
+    if std::env::var("JIN_NAMED_READS").as_deref() == Ok("1") {
+        if let Some(description) = crate::proc_address::proc_address(false, c"GetThreadDescription") {
+            let _ = crate::NAMED_READS.set(description);
+        }
+    }
     // SAFETY: module is this library's handle, from DllMain; the buffer holds `capacity` units.
     let library = wide_call(|buffer, capacity| unsafe { GetModuleFileNameW(module, buffer, capacity) });
     let Some(mut library) = library else { return };
