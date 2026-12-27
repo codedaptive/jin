@@ -18,6 +18,7 @@ macro_rules! exit_code_rows {
                     output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                     why: vec![], duration_ms: 0,
                 }),
+                "unknown left" => report.bound_left_unknown = true,
                 _ => {}
             }
             assert_eq!(crate::finish::exit_code(&report), $expected);
@@ -34,4 +35,5 @@ exit_code_rows! {
     told_early_fault: (true, "early", 4),
     not_told_failed_run: (false, "failed", 1),
     told_failed_run: (true, "failed", 1),
+    not_told_bound_left_unknown: (false, "unknown left", 5),
 }

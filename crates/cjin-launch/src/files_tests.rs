@@ -65,7 +65,7 @@ fn first_launch_prefers_a_file_that_fits_but_runs_even_when_none_fit() {
             calls.lock().unwrap().push(group[0].file());
             Ok(group.iter().map(passed).collect())
         });
-        assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
+        assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
         assert_eq!(report.remaining, 1);
         assert_eq!(calls.into_inner().unwrap(), [expected], "second={second}");
         assert_eq!(report.ran[0].case.file(), expected, "second={second}");

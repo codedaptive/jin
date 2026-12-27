@@ -6,4 +6,5 @@ pub enum StopKind {
     Listing,
     Failed,
     Disputed,
+    PassedOver,
 }

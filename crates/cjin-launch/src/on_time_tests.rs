@@ -17,6 +17,8 @@ fn on_time_uses_the_selected_stop_instant() {
         ("at ended", 10, StopKind::Ended, None, Some(10), false),
         ("missing refused", 9, StopKind::Refused, None, None, false),
         ("bound not stop", 9, StopKind::Bound, Some(10), Some(8), true),
+        ("passed over", 9, StopKind::PassedOver, Some(10), Some(10), true),
+        ("passed over without a stop instant", 9, StopKind::PassedOver, None, None, true),
     ] {
         let row = std::panic::catch_unwind(|| {
             assert_eq!(on_time(at(met), stop, bound.map(at), stop_at.map(at)), expected);

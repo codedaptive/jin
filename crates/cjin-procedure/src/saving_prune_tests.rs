@@ -35,7 +35,8 @@ fn saving_prune_answers_a_cut_with_which_end_cut_it() {
         ("told ended", Err(RunFault::Stopped(StopKind::Ended, cjin_runner::told_to_stop("git worktree list"))), Err(PruneCut::Told)),
         ("told refused", Err(RunFault::Stopped(StopKind::Refused, cjin_runner::told_to_stop("git worktree list"))), Err(PruneCut::Told)),
         ("bound", Err(RunFault::Stopped(StopKind::Bound, cjin_runner::told_to_stop("git worktree list"))), Err(PruneCut::Bound)),
-        ("failed read", Err(RunFault::Failed("git worktree list failed".into())), Ok(Prune { versions: vec![], live: None })),
+        ("passed over is no cut", Err(RunFault::Stopped(StopKind::PassedOver, cjin_cases::PASSED_OVER.into())), Ok(Prune { versions: vec![], live: None })),
+        ("failed read",Err(RunFault::Failed("git worktree list failed".into())), Ok(Prune { versions: vec![], live: None })),
         ("live", Ok(Some(LiveSet { folders: [PathBuf::from("/work/w1")].into(), commits: ["c1".into()].into() })),
             Ok(Prune { versions: vec![], live: Some(Live {
                 folders: vec![PathBuf::from("/work/top"), PathBuf::from("/work/w1")], commits: vec!["c1".into()],

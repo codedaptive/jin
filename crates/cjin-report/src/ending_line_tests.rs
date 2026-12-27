@@ -12,6 +12,7 @@ rows! {
     told_line: "Jin was told to stop; it ended 1 run and launched nothing more.", true;
     told_line_of_several_runs: "Jin was told to stop; it ended 3 runs and launched nothing more.", true;
     told_line_not_kept: "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.", true;
+    passed_over_line: "the time left did not fit the tests left; tests left: a (1).", true;
     bound_line: "the bound passed. cut", true;
     bound_line_before_any_launch: "the bound passed before the first test could be launched; 0 test runs started. cut", true;
     bound_line_with_tests_left: "the bound passed; tests left: py:a/test_x.py::t1 (1); roots not listed: py:b. cut", true;

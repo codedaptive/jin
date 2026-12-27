@@ -172,14 +172,15 @@ fn late_read_after_saved_listing_ends_on_bound() {
 }
 
 #[test]
-fn slow_read_at_bound_is_not_store_not_ready() {
-    if ran_in_child("slow_read_at_bound_is_not_store_not_ready") { return; }
+fn slow_read_whose_window_ends_at_the_bound_is_a_late_store_fault() {
+    if ran_in_child("slow_read_whose_window_ends_at_the_bound_is_a_late_store_fault") { return; }
     let repo = repo_at_cut(true, true);
     let (report, _, result) = prove_at_cut(&repo);
     let text = report.text();
     assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
     assert_eq!(report.exit, 4, "{result:?}: {text}");
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
-    assert!(!report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{text}");
-    assert!(!report.findings.iter().any(|line| line.contains("store not ready")), "{text}");
+    assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{text}");
+    assert!(report.findings.iter().any(|line| line == "store not ready, nothing run: disk I/O error"), "{text}");
+    assert_eq!(text.lines().last(), Some("tool fault: no-progress; slower path: a longer --within, or none"), "{text}");
 }

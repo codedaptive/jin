@@ -41,7 +41,7 @@ fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
         launched.lock().unwrap().push(unit[0].id.clone());
         response(unit[0]).map(|run| vec![run])
     });
-    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
     assert_eq!(launched.into_inner().unwrap(), ["p:0"]);
     assert_eq!(report.ran.len(), 1);
     assert_eq!(report.remaining, 5);

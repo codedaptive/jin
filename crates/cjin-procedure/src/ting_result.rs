@@ -16,7 +16,7 @@ pub(crate) fn ting_result(
     let Err(error) = first else { return Ok(()) };
     let Some(reason) = error.message().strip_prefix(TING) else { return Err(error) };
     let launched = state.proved.launched != 0 || !report.ran.is_empty();
-    let saved = state.proved.listings_saved > 0 || !report.ran.is_empty();
+    let saved = crate::saved_work::saved_work(state.proved.listings_saved, &report.ran);
     match &error {
         RunFault::Stopped(RunStop::Bound, _) => {
             bound_ending(world, state, reason, saved, report);

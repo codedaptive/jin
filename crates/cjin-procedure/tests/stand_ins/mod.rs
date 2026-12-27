@@ -70,6 +70,8 @@ pub struct ReadWindow {
     pub failure_seen: std::sync::atomic::AtomicBool,
     pub calls_before_failure: AtomicUsize,
     pub stop_on_failure: bool,
+    pub stop_at_ting_after_failure: Option<Duration>,
+    pub bound_at_ting_after_failure: bool,
     pub ends_on_failure: Vec<&'static str>,
     pub bound_on_failure: Option<Arc<AtomicU64>>,
     pub stop_on_window: bool,
@@ -121,6 +123,7 @@ pub struct Repo {
     pub reasons: BTreeMap<String, String>,
     pub outputs: BTreeMap<String, String>,
     pub reads: BTreeMap<String, Vec<String>>,
+    pub untracked_reads: BTreeMap<String, Vec<String>>,
     pub silent: Vec<String>,
     pub errors: BTreeMap<String, RunError>,
     pub ting_once: Vec<String>,
@@ -234,7 +237,7 @@ impl Repo {
             base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             fresh_reach_limit: None, fresh_reaches: AtomicUsize::new(0), fresh_again: false, fresh_checks: Mutex::default(), fresh_until: Mutex::default(), fresh_error: None,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
-            reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
+            reads: BTreeMap::new(), untracked_reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
             file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             default_zones: ["a", "b"].map(String::from).to_vec(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
@@ -444,6 +447,7 @@ impl Repo {
             forbidden: self.ting_forbidden,
             ready_calls: &self.ready_calls,
             later_calls: &self.later_calls,
+            reads_window: &self.reads_window,
             fails: self.ting_fails.as_ref(),
             syncs: self.syncs.as_ref(),
             stop_at_await: self.stop_at_await,
@@ -567,7 +571,8 @@ impl Repo {
             });
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
-                duration_ms: 5, rows, group, reason: None, fault: None, untracked: vec![] };
+                duration_ms: 5, rows, group, reason: None, fault: None,
+                untracked: self.untracked_reads.get(test).cloned().unwrap_or_default() };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
@@ -594,6 +599,7 @@ struct TestTing<'a> {
     forbidden: bool,
     ready_calls: &'a AtomicUsize,
     later_calls: &'a AtomicUsize,
+    reads_window: &'a ReadWindow,
     inner: ting_fake::Fake,
     fails: Option<&'a (Question, cjin_ting::TingError)>,
     syncs: Option<&'a cjin_ting::NotReady>,
@@ -629,6 +635,15 @@ impl TestTing<'_> {
     fn later(&self) -> Result<(), cjin_ting::TingError> {
         assert!(!self.forbidden, "Ting was asked");
         self.later_calls.fetch_add(1, Relaxed);
+        if self.reads_window.bound_at_ting_after_failure && self.reads_window.failure_seen.load(Relaxed) {
+            cjin_runner::bound_invocation(std::time::Instant::now());
+            return Err(ting_cut());
+        }
+        if let Some(left) = self.reads_window.stop_at_ting_after_failure.filter(|_| self.reads_window.failure_seen.load(Relaxed)) {
+            cjin_runner::bound_invocation(std::time::Instant::now() + left);
+            cjin_runner::request_stop();
+            return Err(cjin_ting::TingError::Stopped(cjin_ting::StopKind::Told, "Ting was told to stop".into()));
+        }
         if self.peak.load(Relaxed) > 0 {
             self.questions_after_launch.fetch_add(1, Relaxed);
             if let Some(reason) = self.after_launch {

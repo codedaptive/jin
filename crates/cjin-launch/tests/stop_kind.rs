@@ -123,13 +123,13 @@ rows! {
     },
     readiness_bound => Row {
         count: 2, jobs: 1, ready: Ready::No, errors: vec![],
-        expected: Expected::Exact(RunFault::Stopped(StopKind::Bound, "the time left did not fit the tests left".into())),
+        expected: Expected::Exact(RunFault::Stopped(StopKind::PassedOver, "the time left did not fit the tests left".into())),
         ran: &["first"], pending: &["second"], stopped: None, absent_finding: None,
     },
     readiness_no_is_passed_over => Row {
         count: 2, jobs: 1, ready: Ready::No,
         errors: vec![("first", RunError::Learned(vec!["app/bin/tool".into()]))],
-        expected: Expected::Exact(RunFault::Stopped(StopKind::Bound, "the time left did not fit the tests left".into())),
+        expected: Expected::Exact(RunFault::Stopped(StopKind::PassedOver, "the time left did not fit the tests left".into())),
         ran: &[], pending: &["first", "second"], stopped: Some(0), absent_finding: None,
     },
     told_outranks_bound => Row {

@@ -51,7 +51,7 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
         if group[0].file() == "b.py" { both.wait(); }
         Ok(vec![passed()])
     });
-    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
     let mut ran: Vec<&String> = report.ran.iter().map(|r| &r.case.id).collect();
     ran.sort();
     assert_eq!(ran, [&cases[0].0.id, &cases[2].0.id]);
@@ -141,7 +141,7 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
         }
         Ok(vec![passed()])
     });
-    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
     let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();
     assert_eq!(outcomes, [(units[1].0.id.as_str(), "fail")], "the reported failure was lost: {:?}", report.pending);
     assert_eq!(report.pending.len(), 2);

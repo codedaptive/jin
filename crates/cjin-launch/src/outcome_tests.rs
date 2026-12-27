@@ -207,7 +207,7 @@ fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
         assert_eq!(report.late_faults, expected_late, "{label}");
         assert_eq!(left.result.is_err(), failed, "{label}");
         assert_eq!(report.pending.len(), 1, "{label}");
-        assert_eq!(left.stop.kind(), kind.map(crate::launch_end::LaunchEnd::Stopped), "{label}");
+        assert_eq!(left.stop.kind(), kind, "{label}");
         let named: Vec<String> = if expected_late.is_empty() { vec![] } else { vec!["python3: pytest: not installed".into()] };
         assert_eq!(report.findings, named, "{label}");
     }

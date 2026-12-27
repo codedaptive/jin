@@ -2,9 +2,9 @@
 #[path = "schedule_tests.rs"]
 mod tests;
 
-use crate::{launch_end::LaunchEnd, launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
+use crate::{launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
 use cjin_cases::TestCase;
-use cjin_runner::{MetFault, RunError, TestRun};
+use cjin_runner::{MetFault, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
@@ -28,7 +28,7 @@ pub(super) fn schedule(
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
     mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>, Option<MetFault>) -> bool,
-) -> (usize, Option<LaunchEnd>) {
+) -> (usize, Option<StopKind>) {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let run = |unit: &[&TestCase]| {
         let outcome = run(unit);

@@ -35,6 +35,71 @@ read_window_rows! {
     window_ends_300_s_after_the_call_starts: (false, 10, 290),
 }
 
+macro_rules! stopped_slow_store_rows {
+    ($($name:ident: $at:literal, $left:literal, $bound:literal, $named:literal, $tie:literal),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            if !stand_ins::told_row_in_child(stringify!($name), stringify!($name)) { return; }
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.edit("a/src.py", "2");
+            repo.reads_window.recovers = Some(false);
+            repo.reads_window.usable_while_passed = true;
+            if $bound {
+                repo.reads_window.bound_at_ting_after_failure = true;
+            } else {
+                repo.reads_window.stop_at_ting_after_failure = Some(Duration::from_secs($left));
+            }
+            repo.unusable_at = Some(("receipt_for", "read budget passed".into()));
+            let (report, proved, result) = repo.with_world(|world| {
+                let ask = cjin_procedure::Ask {
+                    level: "rit".into(), base: "HEAD".into(), full: true,
+                    because: "asked".into(), jobs: 1, ..Default::default()
+                };
+                let mut report = cjin_report::Report::default();
+                let clock = || Duration::from_secs(if cjin_runner::stop_requested() || cjin_runner::deadline().is_some() { $at } else { 0 });
+                let (proved, result) = cjin_procedure::prove_on_clock(world, &ask, &mut report, &clock);
+                (report, proved, result)
+            });
+            let text = report.text();
+            assert!(repo.reads_window.failure_seen.load(Relaxed), "{result:?}: {text}");
+            if $bound {
+                assert!(cjin_runner::deadline().is_some_and(|end| end <= std::time::Instant::now()), "{result:?}: {text}");
+                assert!(!cjin_runner::stop_requested(), "{result:?}: {text}");
+            } else {
+                assert!(cjin_runner::stop_requested(), "{result:?}: {text}");
+            }
+            assert!(!text.contains("first found not ready after the stop"), "{result:?}: {text}");
+            assert!(repo.reads_window.totals.lock().unwrap().is_empty(), "{result:?}: {text}");
+            assert_eq!(proved.launched, 0, "{result:?}: {text}");
+            assert!(report.ran.is_empty(), "{result:?}: {text}");
+            if $named {
+                assert_eq!(report.exit, 4, "{result:?}: {text}");
+                assert_eq!(stand_ins::failed(result), "4:store not ready, nothing run: read budget passed\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{text}");
+            } else if $tie {
+                assert_eq!(report.exit, 4, "{result:?}: {text}");
+                assert!(text.contains("store not ready, nothing run: read budget passed"), "{result:?}: {text}");
+                assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{result:?}: {text}");
+                assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{result:?}: {text}");
+                assert_eq!(text.lines().last(), Some("tool fault: no-progress; slower path: a longer --within, or none"), "{result:?}: {text}");
+                assert!(!format!("{result:?}").contains("store not ready"), "{result:?}: {text}");
+            } else {
+                assert_eq!(report.exit, 5, "{result:?}: {text}");
+                assert!(!text.contains("store not ready"), "{result:?}: {text}");
+                assert!(!format!("{result:?}").contains("store not ready"), "{result:?}: {text}");
+                assert!(!report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{result:?}: {text}");
+            }
+        })+
+    };
+}
+
+stopped_slow_store_rows! {
+    told_after_slow_store_window: 400, 200, false, true, false,
+    told_before_slow_store_window: 200, 400, false, false, false,
+    bound_after_slow_store_window: 400, 0, true, true, false,
+    bound_tie_slow_store_window: 200, 0, true, false, true,
+}
+
 fn prune_feedback_case(launch: bool, latch_after_launch: bool) {
     let run = |fails: bool| {
         let mut repo = Repo::new();

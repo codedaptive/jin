@@ -218,6 +218,9 @@ mod runs_at;
 #[cfg(test)]
 mod runs_at_tests;
 mod runs_ended_since;
+mod saved_work;
+#[cfg(test)]
+mod saved_work_tests;
 mod scope;
 mod outside_moved;
 mod own_folder_picks;
@@ -279,6 +282,13 @@ mod name_unsaid;
 mod name_wait_line;
 #[cfg(test)]
 mod name_wait_line_tests;
+mod time_left;
+#[cfg(test)]
+mod time_left_tests;
+mod record_late_store;
+mod window_end_order;
+#[cfg(test)]
+mod window_end_order_tests;
 mod with_store;
 mod exit_one;
 #[cfg(test)]

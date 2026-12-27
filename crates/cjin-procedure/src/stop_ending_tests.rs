@@ -50,6 +50,89 @@ fn left_test() -> cjin_cases::TestCase {
     cjin_cases::TestCase { id: format!("py:{node}"), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node } }
 }
 
+macro_rules! passed_over_rows {
+    ($($name:ident: $saved:literal, $launched:literal, $exit:literal, $faults:expr, $expected_faults:expr),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut report = Report { pending: vec![(left_test(), vec![])], faults: $faults, ..Report::default() };
+            stop_ending(StopKind::PassedOver, "", &[], $launched, 0, $saved, &mut report);
+            let text = report.text();
+            assert_eq!(report.exit, $exit, "{text}");
+            assert_eq!(report.faults, $expected_faults, "{text}");
+            assert!(!text.contains("the bound passed"), "{text}");
+            if $saved {
+                let line = report.stop_line.iter().chain(report.findings.iter())
+                    .find(|line| line.starts_with("the time left did not fit the tests left"))
+                    .map(String::as_str).unwrap_or("");
+                assert!(line.starts_with("the time left did not fit the tests left"), "{text}");
+                assert!(line.contains("tests left: py:a/test_one.py::test_cut (1)"), "{text}");
+                assert_eq!(report.stop_kind, BTreeSet::from([StopKind::PassedOver]), "{text}");
+            } else {
+                assert!(!text.contains("refused:"), "{text}");
+                assert!(report.refusal.is_none(), "{text}");
+                let first: Vec<cjin_cases::ToolFault> = $expected_faults;
+                let last = format!("tool fault: {}; slower path: {}", first[0].reason, first[0].slower_path);
+                assert_eq!(text.lines().last(), Some(last.as_str()), "{text}");
+                assert!(report.faults.iter().any(|fault| fault.reason == "no-progress" && fault.slower_path == "a longer --within, or none"), "{text}");
+                assert!(text.contains("tool fault: no-progress; slower path: a longer --within, or none"), "{text}");
+                let line = text.lines().find(|line| line.contains("the time left did not fit the tests left")).unwrap_or("");
+                assert!(line.contains("tests left: py:a/test_one.py::test_cut (1)"), "{text}");
+                assert!(!line.contains("0 test runs started"), "{text}");
+                let pass_over = text.find("the time left did not fit the tests left").unwrap();
+                let no_progress = text.find("0 test runs started, and neither a finished test nor the whole listing of a root was saved.").unwrap();
+                assert!(pass_over < no_progress, "{text}");
+            }
+        })+
+    };
+}
+
+passed_over_rows! {
+    passed_over_with_nothing_saved: false, 0, 4, vec![],
+        vec![cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")],
+    passed_over_after_saved_progress: true, 1, 5, vec![], vec![],
+    passed_over_after_saved_progress_with_prior_fault: true, 1, 4,
+        vec![cjin_cases::ToolFault::new("listing-timeout", "retry listing")],
+        vec![cjin_cases::ToolFault::new("listing-timeout", "retry listing")],
+    passed_over_with_nothing_saved_and_prior_fault: false, 0, 4,
+        vec![cjin_cases::ToolFault::new("listing-timeout", "retry listing")],
+        vec![cjin_cases::ToolFault::new("listing-timeout", "retry listing"),
+             cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")],
+}
+
+#[test]
+fn passed_over_with_an_earlier_refusal_keeps_both_lines() {
+    let mut report = Report {
+        refusal: Some("an earlier refusal line".into()),
+        pending: vec![(left_test(), vec![])],
+        ..Report::default()
+    };
+    stop_ending(StopKind::PassedOver, "", &[], 0, 0, false, &mut report);
+    assert_eq!(report.refusal.as_deref(), Some("an earlier refusal line"));
+    assert!(report.findings.iter().any(|line| line.starts_with("the time left did not fit the tests left")), "{}", report.text());
+    assert_eq!(report.exit, 4);
+}
+
+macro_rules! prior_cause_rows {
+    ($($name:ident: $stop:expr, $kept:literal),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut report = Report {
+                findings: vec!["a cause line met before the pass-over".into()],
+                pending: vec![(left_test(), vec![])],
+                ..Report::default()
+            };
+            stop_ending($stop, "", &[], 0, 0, false, &mut report);
+            assert_eq!(report.findings.iter().any(|line| line == "a cause line met before the pass-over"), $kept);
+            assert_eq!(report.text().contains("a cause line met before the pass-over"), $kept);
+        })+
+    };
+}
+
+prior_cause_rows! {
+    passed_over_before_launch_keeps_prior_cause: StopKind::PassedOver, true,
+    bound_before_launch_clears_prior_cause: StopKind::Bound, false,
+}
+
 #[test]
 fn bound_before_launch_keeps_answers_and_an_unknown_total() {
     let answer = cjin_report::Answer { outcome: "pass".into(), result_id: "stored".into(), message: String::new(), reason: None };

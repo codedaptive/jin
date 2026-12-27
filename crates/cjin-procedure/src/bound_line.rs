@@ -1,7 +1,7 @@
 use crate::is_ting_wait_line::is_ting_wait_line;
-use cjin_report::{BoundLeft, Report, ENDING_STARTS};
+use cjin_report::{BoundLeft, Report};
 
-pub(crate) fn bound_line(reason: &str, launched: usize, says_none_started: bool, report: &Report) -> String {
+pub(crate) fn bound_line(head: &str, reason: &str, launched: usize, says_none_started: bool, report: &Report) -> String {
     let BoundLeft { roots, tests } = &report.bound_left;
     let mut parts: Vec<String> = Vec::new();
     if report.bound_left_unknown {
@@ -18,7 +18,6 @@ pub(crate) fn bound_line(reason: &str, launched: usize, says_none_started: bool,
     }
     let when = if launched == 0 { " before the first test could be launched" } else { "" };
     let named = if parts.is_empty() { String::new() } else { format!("; {}", parts.join("; ")) };
-    let [_, bound] = ENDING_STARTS;
-    let tail = if is_ting_wait_line(reason) { String::new() } else { format!(" {reason}") };
-    format!("{bound}{when}{named}.{tail}")
+    let tail = if reason.is_empty() || is_ting_wait_line(reason) { String::new() } else { format!(" {reason}") };
+    format!("{head}{when}{named}.{tail}")
 }

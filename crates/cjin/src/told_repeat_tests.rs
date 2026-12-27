@@ -8,6 +8,8 @@ fn a_told_exit_5_line_says_repeat_once_at_its_end() {
     let told_said = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.";
     let bound = "the bound passed; tests left: py:t (1). What finished is saved.";
     let bound_repeat = "the bound passed; tests left: py:t (1). What finished is saved. Repeat the same command.";
+    let passed = "the time left did not fit the tests left; tests left: py:t (1). What finished is saved.";
+    let passed_repeat = "the time left did not fit the tests left; tests left: py:t (1). What finished is saved. Repeat the same command.";
     let count = "2 tests are left to run; repeat: cjin prove --level zut";
     let multi = "git worktree list was stopped at the bound --within gave this invocation\nthe bound passed; tests left: py:t (1).";
     let multi_repeat = "git worktree list was stopped at the bound --within gave this invocation\nthe bound passed; tests left: py:t (1). Repeat the same command.";
@@ -15,6 +17,7 @@ fn a_told_exit_5_line_says_repeat_once_at_its_end() {
         ("told stop", 5, Some(told), vec![], Some(told_said), vec![]),
         ("bound stop", 5, Some(bound), vec![], Some(bound_repeat), vec![]),
         ("bound finding before count", 5, None, vec![bound, count], None, vec![bound_repeat, count]),
+        ("passed over finding before count", 5, None, vec![passed, count], None, vec![passed_repeat, count]),
         ("stop takes precedence", 5, Some(told), vec![bound], Some(told_said), vec![bound]),
         ("last ending in multiline finding", 5, None, vec![multi], None, vec![multi_repeat]),
         ("already said", 5, Some(told_said), vec![], Some(told_said), vec![]),

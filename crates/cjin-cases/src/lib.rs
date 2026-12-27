@@ -20,6 +20,8 @@ mod shown_reasons;
 #[cfg(test)]
 mod shown_reasons_tests;
 pub use shown_reasons::shown_reasons;
+mod passed_over;
+pub use passed_over::PASSED_OVER;
 mod prune_not_done;
 mod prune_not_done_prefix;
 #[cfg(test)]

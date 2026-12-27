@@ -109,7 +109,7 @@ impl Left {
 
     fn met_stop(&self, message: &str, stop: StopKind, fault: Option<MetFault>, report: &mut Report) {
         super::stop_fault::stop_fault(fault, stop, cjin_runner::deadline(), cjin_runner::stop_requested_at(), report);
-        self.stop.record(crate::launch_end::LaunchEnd::Stopped(stop), Some(message));
+        self.stop.record(stop, Some(message));
     }
 
     pub(crate) fn late(fault: Option<MetFault>, report: &mut Report) {

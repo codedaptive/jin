@@ -10,6 +10,7 @@ fn close_finding_stands_before_the_line_that_ends_the_call() {
     let stop = "Jin was told to stop; it ended 1 run and launched nothing more.";
     let core_stop = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
     let bound = "the bound passed; tests left: py:t (1).";
+    let passed = "the time left did not fit the tests left; tests left: py:t (1).";
     for (name, before, lines, after) in [
         ("no close", vec!["a", not_kept], vec![], vec!["a", not_kept]),
         ("no cause line", vec!["a", "b"], vec![close], vec!["a", "b", close]),
@@ -19,6 +20,7 @@ fn close_finding_stands_before_the_line_that_ends_the_call() {
         ("told to stop", vec!["a", stop], vec![close], vec!["a", close, stop]),
         ("core told", vec!["a", core_stop], vec![close], vec!["a", close, core_stop]),
         ("core bound", vec!["a", bound], vec![close], vec!["a", close, bound]),
+        ("passed over", vec!["a", passed], vec![close], vec!["a", close, passed]),
         ("told to stop before results not kept", vec!["a", stop, not_kept], vec![close], vec!["a", close, stop, not_kept]),
         ("results not kept before told to stop", vec!["a", not_kept, stop], vec![close], vec!["a", close, not_kept, stop]),
         ("two lines", vec!["a", stop], vec![close, record], vec!["a", close, record, stop]),

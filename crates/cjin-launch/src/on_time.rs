@@ -7,6 +7,7 @@ pub(crate) fn on_time(
     let instant = match stop {
         StopKind::Bound => bound,
         StopKind::Ended | StopKind::Refused => stop_at,
+        StopKind::PassedOver => return true,
     };
     instant.is_some_and(|at| met < at)
 }

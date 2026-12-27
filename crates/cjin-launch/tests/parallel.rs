@@ -111,7 +111,7 @@ fn the_time_left_is_checked_for_each_launch() {
     let result = Launch::default().run(&Memory::default(), "host", &cases(), &mut report, 3, |_| {
         if permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0 { Ready::Yes } else { Ready::No }
     }, |_| (".".to_string(), None), |unit| response(unit[0]).map(|run| vec![run]));
-    assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
     assert_eq!(report.ran.len(), 2);
     assert_eq!(report.remaining, 4);
 }

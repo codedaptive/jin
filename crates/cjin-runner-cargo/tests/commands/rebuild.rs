@@ -70,7 +70,7 @@ esac"#));
             let expected = match kind {
                 StopKind::Ended => "the Cargo build was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
                 StopKind::Refused => "the Cargo build was not started, because Jin was told to stop; it runs again on the next call.",
-                StopKind::Bound => unreachable!("no bound row"),
+                StopKind::Bound | StopKind::PassedOver => unreachable!("no bound row"),
             };
             assert_eq!(message, expected);
             assert!(runner.notes().is_empty(), "{:?}", runner.notes());

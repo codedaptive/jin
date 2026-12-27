@@ -1,22 +1,14 @@
-use crate::exit_one::exit_one;
-use crate::found_failure::found_failure;
-use crate::is_ting_wait_line::is_ting_wait_line;
-use crate::late_store::late_store;
-use crate::launch_stop::launch_stop;
-use crate::no_progress_met::no_progress_met;
-use crate::probe_store::probe_store;
-use crate::restart_report::restart_report;
-use crate::result_stop::result_stop;
-use crate::stop_kept::stop_kept;
-use crate::store_leaves_ending::store_leaves_ending;
-use crate::store_ready::store_ready;
-use crate::store_ready_fault::store_ready_fault;
-use crate::unkept_ending::unkept_ending;
-use crate::{Ask, BoundedRows, Proved, PruneContext, World};
+use crate::{
+    exit_one::exit_one, found_failure::found_failure, is_ting_wait_line::is_ting_wait_line,
+    late_store::late_store, launch_stop::launch_stop, no_progress_met::no_progress_met,
+    probe_store::probe_store, restart_report::restart_report, result_stop::result_stop, saved_work::saved_work,
+    stop_kept::stop_kept, store_leaves_ending::store_leaves_ending, store_ready::store_ready,
+    store_ready_fault::store_ready_fault, unkept_ending::unkept_ending, Ask, BoundedRows, Proved, PruneContext, World,
+};
 use cjin_cases::{push_prune_not_done, ToolFault, STORE_NOT_READY};
 use cjin_discovery::MissingStore;
 use cjin_report::{Report, StopKind};
-use cjin_runner::RunFault;
+use cjin_runner::{RunFault, StopKind as RunStop};
 use cjin_store::History;
 
 pub(crate) fn with_store(
@@ -28,14 +20,21 @@ pub(crate) fn with_store(
     let mut unlisted = Vec::new();
     let mut result = attempt(report, &mut proved, &mut unlisted);
     loop {
-        if proved.launched != 0 || !report.ran.is_empty() {
-            let ended = launched_ending(world, missing, ask, report, result, proved.launched, &unlisted);
-            return (proved, ended);
+        let launched = proved.launched != 0 || !report.ran.is_empty();
+        let passed_over = matches!(result, Err(RunFault::Stopped(RunStop::PassedOver, _)));
+        let store_first = passed_over && !launched && missing.unusable_reason().is_some() && !missing.read_budget_passed();
+        if store_first {
+            report.add_fault(crate::store_not_ready::store_not_ready());
         }
-        let stopped = stop_met(report, &result);
-        if stopped {
-            probe_store(missing);
+        if launched || passed_over {
+            launch_stop(report, &result, proved.launched, &unlisted, saved_work(proved.listings_saved, &report.ran));
         }
+        if passed_over { result = Ok(()); }
+        if launched {
+            return (proved, launched_ending(world, missing, ask, report, result));
+        }
+        let stopped = passed_over || stop_met(report, &result);
+        if stopped { probe_store(missing); }
         let Err(error) = store_ready(missing) else { return (proved, result) };
         if !stopped && !retried && missing.read_budget_passed() && open_window(missing, bound) {
             retried = true;
@@ -44,9 +43,9 @@ pub(crate) fn with_store(
         }
         let (now, end) = (bound.now(), cjin_discovery::work_stopped_at(true));
         let cut = (!stopped && store_only(&result)).then(|| {
-            (proved.listings_saved > 0, unlisted.as_slice(), crate::runs_ended_since::runs_ended_since(runs_from))
+            (saved_work(proved.listings_saved, &report.ran), unlisted.as_slice(), crate::runs_ended_since::runs_ended_since(runs_from))
         });
-        let leaves_ending = if stopped && !retried {
+        let leaves_ending = !store_first && if stopped && !retried {
             store_leaves_ending(missing, now, end, report)
         } else {
             late_store(missing, now, end, cut, report)
@@ -66,10 +65,8 @@ pub(crate) fn with_store(
 }
 
 fn launched_ending(
-    world: &World, missing: &MissingStore, ask: &Ask, report: &mut Report, result: Result<(), RunFault>, launched: usize,
-    unlisted: &[String],
+    world: &World, missing: &MissingStore, ask: &Ask, report: &mut Report, result: Result<(), RunFault>,
 ) -> Result<(), RunFault> {
-    launch_stop(report, &result, launched, unlisted);
     let ended = match (missing.unusable_reason(), result) {
         (Some(reason), result) => unkept_ending(report, result, &reason),
         (None, Err(RunFault::Stopped(_, text))) => {
@@ -104,9 +101,7 @@ fn prune_slow_store(world: &World, missing: &MissingStore, ask: &Ask, report: &m
 }
 
 fn open_window(missing: &MissingStore, bound: &BoundedRows) -> bool {
-    let elapsed = bound.now();
-    let left = cjin_runner::deadline().map(|end| end.saturating_duration_since(std::time::Instant::now()));
-    missing.read_window(crate::read_window::window_total(elapsed, left))
+    missing.read_window(crate::read_window::window_total(bound.now(), crate::time_left::time_left(cjin_runner::deadline(), std::time::Instant::now())))
 }
 
 fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &str) -> Result<(), RunFault> {

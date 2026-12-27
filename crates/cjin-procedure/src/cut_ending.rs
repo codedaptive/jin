@@ -15,6 +15,7 @@ pub(crate) fn cut_ending(
             Ok(())
         }
         RunStop::Ended | RunStop::Refused => told_ending(world, state, end, &cut, wait, report).map_err(RunFault::Failed),
+        RunStop::PassedOver => Err(RunFault::Stopped(RunStop::PassedOver, end.1.clone())),
     };
     name_late(cut.late, cut.causes, report);
     ended
@@ -32,7 +33,7 @@ fn name_late(late: Vec<LateFault>, causes: Vec<String>, report: &mut Report) {
 fn bound_ending(world: &World, state: &mut AttemptState, end: &str, cut: &ListingCut, wait: Option<&str>, report: &mut Report) {
     *state.unlistable |= !cut.stops.is_empty();
     with_listing_stops(&cut.stops, report, |report| {
-        let saved = state.proved.listings_saved > 0 || !report.ran.is_empty();
+        let saved = crate::saved_work::saved_work(state.proved.listings_saved, &report.ran);
         crate::bound_stop::bound_stop(world, state, end, state.proved.launched, saved, report);
         if let Some(wait) = wait.filter(|_| !crate::is_ting_wait_line::is_ting_wait_line(end)) {
             crate::name_wait_line::name_wait_line(wait, report);
@@ -77,7 +78,7 @@ fn told_ending(
         report.add_bound_left(&roots, std::iter::empty());
         named_bound = report.bound_left_work();
         if named_bound {
-            let line = crate::bound_line::bound_line(bound, state.proved.launched, true, report);
+            let line = crate::bound_line::bound_line(cjin_report::ENDING_STARTS[1], bound, state.proved.launched, true, report);
             report.add_finding(line);
         }
     }

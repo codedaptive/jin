@@ -10,7 +10,7 @@ use cjin_report::{told_stop_line, Report, StopKind};
 pub(crate) fn stop_ending(
     stop: StopKind, reason: &str, roots: &[String], launched: usize, ended: usize, saved: bool, report: &mut Report,
 ) {
-    if launched == 0 && !saved && report.stop_kind.is_empty() && !no_progress_met(report) {
+    if stop != StopKind::PassedOver && launched == 0 && !saved && report.stop_kind.is_empty() && !no_progress_met(report) {
         report.stop_line = None;
         report.stop_kind.clear();
         report.stop_kept = None;
@@ -18,10 +18,11 @@ pub(crate) fn stop_ending(
         report.findings.clear();
         report.refusal = None;
     }
-    if stop == StopKind::Bound {
+    if matches!(stop, StopKind::Bound | StopKind::PassedOver) {
         let tests: Vec<String> = report.pending.iter().map(|(case, _)| case.id.clone()).collect();
         report.add_bound_left(roots, tests);
     }
+    let head = if stop == StopKind::PassedOver { cjin_cases::PASSED_OVER } else { cjin_report::ENDING_STARTS[1] };
     let left = report.bound_left_work();
     match stop {
         StopKind::Told => {
@@ -31,9 +32,9 @@ pub(crate) fn stop_ending(
             kept_stop(StopKind::Told, told_stop_line(ended), report);
         }
         _ if !saved && !report.ending_held() => {
-            no_progress(left.then(|| bound_line(reason, launched, false, report)), reason, launched, report);
+            no_progress(stop, left.then(|| bound_line(head, reason, launched, false, report)), reason, launched, report);
         }
-        _ if left => kept_stop(StopKind::Bound, bound_line(reason, launched, true, report), report),
+        _ if left => kept_stop(stop, bound_line(head, reason, launched, true, report), report),
         _ if report.stop_kind.is_empty() => report.exit = cjin_report::finish::exit_code(report),
         _ => {}
     }
@@ -49,7 +50,7 @@ fn kept_stop(kind: StopKind, line: String, report: &mut Report) {
     }
 }
 
-fn no_progress(line: Option<String>, reason: &str, launched: usize, report: &mut Report) {
+fn no_progress(stop: StopKind, line: Option<String>, reason: &str, launched: usize, report: &mut Report) {
     let outranked = report.exit == 1 || report.stop_kind.iter().any(|kind| kind.is_real());
     if line.is_none() && !reason.is_empty() && !report.findings.iter().any(|finding| finding == reason) {
         report.findings.push(reason.to_owned());
@@ -57,11 +58,14 @@ fn no_progress(line: Option<String>, reason: &str, launched: usize, report: &mut
     report.total_unknown |= line.is_some();
     if outranked {
         if let Some(line) = line {
-            report.stop_kind.insert(StopKind::Bound);
+            report.stop_kind.insert(stop);
             report.findings.push(line);
         }
-    } else if line.is_some() {
-        report.refusal = line;
+    } else if stop == StopKind::PassedOver {
+        report.findings.extend(line);
+    } else {
+        let refusal = report.refusal.take().into_iter().chain(line).collect::<Vec<_>>().join("\n");
+        report.refusal = (!refusal.is_empty()).then_some(refusal);
     }
     report.findings.push(format!("{launched}{NOTHING_SAVED}"));
     report.add_fault(ToolFault::new(NO_PROGRESS, "a longer --within, or none"));

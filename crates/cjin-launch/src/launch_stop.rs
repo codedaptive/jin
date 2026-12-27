@@ -1,5 +1,4 @@
-use crate::launch_end::LaunchEnd;
-use cjin_runner::first_end;
+use cjin_runner::{first_end, StopKind};
 use std::time::Instant;
 
 pub(super) fn launch_stop(
@@ -7,6 +6,6 @@ pub(super) fn launch_stop(
     told: Option<Instant>,
     now: Instant,
     fits: bool,
-) -> Option<LaunchEnd> {
-    first_end(deadline, told, now).map(LaunchEnd::Stopped).or((!fits).then_some(LaunchEnd::PassedOver))
+) -> Option<StopKind> {
+    first_end(deadline, told, now).or((!fits).then_some(StopKind::PassedOver))
 }
