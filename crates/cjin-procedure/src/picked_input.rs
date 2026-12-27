@@ -1,5 +1,5 @@
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 use cjin_cases::{RunnerConfig, TestCase, ToolFault};
 use cjin_runner::RunFault;
 

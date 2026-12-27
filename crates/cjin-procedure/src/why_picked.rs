@@ -1,4 +1,4 @@
-use crate::select::Selection;
+use crate::selection::Selection;
 
 pub(crate) fn why_picked(
     picked: &Selection, changed: &[String], owned: bool, test: &str, file: &str, target: Option<(String, &dyn Fn(&str) -> bool)>,

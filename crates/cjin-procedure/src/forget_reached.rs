@@ -1,6 +1,6 @@
 use crate::forget_every_result::forget_every_result;
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 use std::collections::BTreeSet;
 
 impl Run<'_> {

@@ -1,6 +1,6 @@
 use crate::pend_picks::pend_picks;
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 use cjin_report::Report;
 use std::collections::BTreeSet;
 

@@ -36,6 +36,7 @@ fn holds() {
         ("read inside", vec![read], true, vec![], "new", false),
         ("missing claim", vec![], true, vec![Row::new(CLAIM, "a/src.py", "new")], "new", false),
         ("unreadable WT", vec![Row::new(WT, "a/src.py", "unreadable:3:1700000000.000000000")], true, vec![], "unreadable:3:1700000000.000000000", false),
+        ("unreadable folder WT", vec![Row::new(WT, "a/src", "unreadable:names:")], true, vec![], "unreadable:names:", false),
         ("unreadable OUT", vec![Row::new(OUT, "/outside/file", "unreadable:3:1700000000.000000000")], true, vec![], "unreadable:3:1700000000.000000000", false),
         ("unchecked WT", vec![Row::new(WT, "a/src.py", "unchecked")], true, vec![], "unchecked", false),
         ("unchecked OUT", vec![Row::new(OUT, "/outside/file", "unchecked")], true, vec![], "unchecked", false),

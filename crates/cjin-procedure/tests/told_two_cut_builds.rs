@@ -15,5 +15,5 @@ fn told_line_counts_two_runs_ended_during_the_call() {
     let (report, proved, result) = repo.prove_carried("zut", None, false, true);
     let text = report.text();
     assert_eq!(proved.launched, 0, "{result:?}: {text}");
-    assert!(text.contains("Jin was told to stop; 2 runs ended."), "{result:?}: {text}");
+    assert!(text.contains("Jin was told to stop; it ended 2 runs and launched nothing more."), "{result:?}: {text}");
 }

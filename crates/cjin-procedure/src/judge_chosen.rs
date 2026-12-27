@@ -1,7 +1,7 @@
 use crate::chosen_tests_struct::ChosenTests;
 use crate::judged::Judged;
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::store_ready::store_ready;
 use crate::stored::stored;
 use cjin_nodes::ROOT;

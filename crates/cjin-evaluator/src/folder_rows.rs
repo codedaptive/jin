@@ -4,7 +4,7 @@ use std::path::Path;
 
 impl Evaluator {
     pub(super) fn folder_rows(&self, read: &Path) -> Vec<Row> {
-        self.walks.iter()
+        self.walks.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .filter(|(dir, _)| read.starts_with(dir))
             .map(|(dir, hash)| Row::new(OUT, dir.to_string_lossy(), hash))
             .collect()

@@ -1,4 +1,5 @@
-use cjin_rows::{Row, ABSENT, STAT, WT};
+use crate::enclosing::enclosing;
+use cjin_rows::{Row, ABSENT, LIST, STAT, WT};
 use cjin_store::Store;
 
 pub(crate) fn gone_files(
@@ -9,7 +10,11 @@ pub(crate) fn gone_files(
         if current(&Row::new(STAT, &row.name, "")) != ABSENT {
             continue;
         }
-        for (test, _) in db.tests_for_paths(&row.name, None).unwrap_or_default() {
+        let mut readers = db.tests_for_paths(&row.name, None).unwrap_or_default();
+        for folder in enclosing(&row.name) {
+            readers.extend(db.readers(LIST, if folder.is_empty() { "." } else { &folder }).unwrap_or_default());
+        }
+        for (test, _) in readers {
             let line = format!("{test} tests {}, which no longer exists. Delete the test or point it at the new file.", row.name);
             if !lines.iter().any(|(_, seen)| seen == &line) {
                 lines.push((test, line));

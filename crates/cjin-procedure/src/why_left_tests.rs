@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::left_reasons;
 use crate::cases::{FileKind, Listed};
-use crate::select::Selection;
+use crate::selection::Selection;
 use cjin_cases::{TestCase, TestKind};
 
 const REACHED: &str = "a file of its test target a/unit changed or was reached; Ting could not place it in a file";

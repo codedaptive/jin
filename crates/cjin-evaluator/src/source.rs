@@ -1,4 +1,4 @@
-use super::{canonical::canonical, child_rel::child_rel, is_noise::is_noise, resolved::resolved, Evaluator};
+use super::{canonical::canonical, child_rel::child_rel, folder_hash::folder_hash, has_tracked::has_tracked, is_noise::is_noise, resolved::resolved, Evaluator};
 use cjin_rows::{is_build_output, ReadRows, Row, RowSource, ABSENT, LIST, OUT, UNREADABLE, WT};
 use read_regular::PathShape;
 use std::collections::{BTreeMap, BTreeSet};
@@ -25,7 +25,14 @@ impl RowSource for Evaluator {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
     }
 
-    /// `row` with its hash now.
+    fn walk_outside_again(&self) {
+        self.walk_outside()
+    }
+
+    fn passed_over(&self, rel: &str) -> bool {
+        self.path_passed_over(rel)
+    }
+
     fn now(&self, kind: &str, name: &str) -> Row {
         let probe = Row::new(kind, name, "");
         let hash = self.fresh(&probe);
@@ -90,7 +97,7 @@ impl RowSource for Evaluator {
             let output = !declared && self.is_output(&read, &owned, tracked);
             if let Ok(rel) = read.strip_prefix(real_top) {
                 let rel = rel.to_string_lossy().replace('\\', "/");
-                if rel.is_empty() || !declared && is_build_output(&rel, tracked) {
+                if rel.is_empty() || !declared && !has_tracked(&rel, tracked) && is_build_output(&rel, tracked) {
                     continue;
                 }
                 if output {
@@ -98,7 +105,7 @@ impl RowSource for Evaluator {
                     continue;
                 }
                 let row = self.now(kind, &rel);
-                if row.kind == WT && row.hash != ABSENT && row.hash != cjin_rows::DIRECTORY && !row.hash.starts_with(UNREADABLE) && !declared && !tracked.contains(&rel) && !self.ignored.contains(&rel) {
+                if row.kind == WT && row.hash != ABSENT && !folder_hash(&row.hash) && !row.hash.starts_with(UNREADABLE) && !declared && !tracked.contains(&rel) && !self.ignored.contains(&rel) {
                     out.untracked.push(rel);
                     continue;
                 }

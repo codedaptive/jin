@@ -18,9 +18,6 @@ impl Run<'_> {
                     self.skipped_listings.insert(source);
                     continue;
                 }
-                if refused.stopped.is_some() {
-                    continue;
-                }
                 let why = failed.then(|| refused.listing_why(&source));
                 crate::listing::remember_listing(self.world.store, &self.scope.states, &source, why.as_deref())?;
             }

@@ -1,7 +1,7 @@
 use crate::is_ting_wait_line::is_ting_wait_line;
 use crate::pend_picks::pend_picks;
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_runner::{RunFault, StopKind};

@@ -1,7 +1,7 @@
 use crate::cases::FileKind;
 use crate::prove::{Decision, Run};
 use crate::refused_receipt::refused_receipt;
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::outside_reads::outside_reads;
 use crate::judged::Judged;
 use crate::write::{write, Held};

@@ -1,6 +1,6 @@
 use crate::chosen_tests_struct::ChosenTests;
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use std::collections::BTreeSet;

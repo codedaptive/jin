@@ -1,6 +1,6 @@
 use crate::cases::id_path;
 use crate::scope::{within, Scope};
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::judged::Judged;
 use crate::write::owner_file;
 use crate::World;

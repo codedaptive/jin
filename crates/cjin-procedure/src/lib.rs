@@ -33,6 +33,7 @@ mod chain_of;
 #[cfg(test)]
 mod chain_of_tests;
 mod changed_listing;
+mod changed_product_kept;
 mod classify_listed;
 mod default_base;
 mod default_base_line;
@@ -224,6 +225,7 @@ mod owner_of;
 #[cfg(test)]
 mod owner_of_tests;
 mod select;
+mod selection;
 mod size;
 mod stored_answer;
 mod stored_result;
@@ -269,9 +271,6 @@ mod store_ready_fault_tests;
 mod ting_not_ready;
 mod ting_not_ready_nothing_run;
 mod ting_result;
-mod told_line;
-#[cfg(test)]
-mod told_line_tests;
 mod name_told;
 #[cfg(test)]
 mod name_told_tests;
@@ -343,6 +342,7 @@ mod bound_stop;
 mod call_scope;
 #[cfg(test)]
 mod call_scope_tests;
+mod unlisted_in_scope;
 mod unlisted_roots;
 #[cfg(test)]
 mod unlisted_roots_tests;

@@ -171,18 +171,18 @@ fn bound_before_any_launch_keeps_an_earlier_stop() {
     assert_eq!(report.exit, 1);
 }
 
-const TOLD_LINE: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
+const TOLD_LINE: &str = "Jin was told to stop; it ended 1 run and launched nothing more.";
 
 #[test]
 fn a_later_told_or_bound_stop_keeps_the_earlier_stop() {
     for (label, kind, line, exit, stop, expected_kinds, expected_findings) in [
-        ("told after failed", StopKind::Failed, "ran fail t", 1, StopKind::Told, vec![StopKind::Failed, StopKind::Told], vec![TOLD_LINE]),
-        ("told after listing", StopKind::Listing, "listing failed", 1, StopKind::Told, vec![StopKind::Listing, StopKind::Told], vec![TOLD_LINE]),
-        ("told after not proven", StopKind::NotProven, "not proven", 1, StopKind::Told, vec![StopKind::NotProven, StopKind::Told], vec![TOLD_LINE]),
+        ("told after failed", StopKind::Failed, "ran fail t", 1, StopKind::Told, vec![StopKind::Failed, StopKind::Told], vec!["told", TOLD_LINE]),
+        ("told after listing", StopKind::Listing, "listing failed", 1, StopKind::Told, vec![StopKind::Listing, StopKind::Told], vec!["told", TOLD_LINE]),
+        ("told after not proven", StopKind::NotProven, "not proven", 1, StopKind::Told, vec![StopKind::NotProven, StopKind::Told], vec!["told", TOLD_LINE]),
         ("bound after failed", StopKind::Failed, "ran fail t", 1, StopKind::Bound, vec![StopKind::Failed], vec![]),
         ("bound after listing", StopKind::Listing, "listing failed", 1, StopKind::Bound, vec![StopKind::Listing], vec![]),
         ("bound after not proven", StopKind::NotProven, "not proven", 1, StopKind::Bound, vec![StopKind::NotProven], vec![]),
-        ("told after bound", StopKind::Bound, "the bound passed. earlier", 5, StopKind::Told, vec![StopKind::Bound, StopKind::Told], vec![TOLD_LINE]),
+        ("told after bound", StopKind::Bound, "the bound passed. earlier", 5, StopKind::Told, vec![StopKind::Bound, StopKind::Told], vec!["told", TOLD_LINE]),
         ("bound after told", StopKind::Told, "Jin was told to stop; earlier", 5, StopKind::Bound, vec![StopKind::Told], vec![]),
     ] {
         let mut report = Report { stop_line: Some(line.into()), stop_kind: BTreeSet::from([kind]), exit, ..Report::default() };
@@ -247,10 +247,10 @@ fn no_progress_after_an_earlier_stop() {
 #[test]
 fn told_and_a_bound_that_saved_nothing_keep_the_first_met() {
     let no_progress = cjin_cases::ToolFault::new("no-progress", "a longer --within, or none");
-    let told_line = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
+    let told_line = "Jin was told to stop; it ended 1 run and launched nothing more.";
     for (label, first, exit, faults, stop_line, expected_kinds, findings) in [
-        ("told then bound", StopKind::Told, 5, vec![], Some(told_line), vec![StopKind::Told], vec![]),
-        ("bound then told", StopKind::Bound, 4, vec![no_progress.clone()], None, vec![], vec!["cut", NONE_STARTED, told_line]),
+        ("told then bound", StopKind::Told, 5, vec![], Some(told_line), vec![StopKind::Told], vec!["told"]),
+        ("bound then told", StopKind::Bound, 4, vec![no_progress.clone()], None, vec![], vec!["cut", NONE_STARTED, "told", told_line]),
     ] {
         let mut report = Report::default();
         for stop in if first == StopKind::Told { [StopKind::Told, StopKind::Bound] } else { [StopKind::Bound, StopKind::Told] } {
@@ -325,7 +325,8 @@ fn told_stop_ends_with_the_stop_line_and_exit_5() {
     let reason = "ended because Jin was told to stop";
     let mut report = Report { not_run: vec!["old".into()], ..Report::default() };
     stop_ending(StopKind::Told, reason, &["py:a".to_string()], 0, 0, false, &mut report);
-    assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; 0 runs ended. Run the same command again to do the work. ended because Jin was told to stop"));
+    assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 0 runs and launched nothing more."));
+    assert_eq!(report.findings, [reason]);
     assert_eq!(report.exit, 5);
     assert_eq!(report.stop_kind, BTreeSet::from([StopKind::Told]));
     assert!(report.total_unknown);
@@ -337,8 +338,8 @@ fn told_stop_ends_with_the_stop_line_and_exit_5() {
 fn told_stop_after_launches_keeps_the_work_left_and_exits_5() {
     let reason = "ended because Jin was told to stop";
     for (ended, line) in [
-        (1, "Jin was told to stop; 1 run ended. Run the same command again to do the work. ended because Jin was told to stop"),
-        (3, "Jin was told to stop; 3 runs ended. Run the same command again to do the work. ended because Jin was told to stop"),
+        (1, "Jin was told to stop; it ended 1 run and launched nothing more."),
+        (3, "Jin was told to stop; it ended 3 runs and launched nothing more."),
     ] {
         let mut report = Report { pending: vec![(left_test(), vec!["told to stop".into()])], ..Report::default() };
         stop_ending(StopKind::Told, reason, &[], 2, ended, false, &mut report);

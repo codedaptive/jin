@@ -1,7 +1,6 @@
 use crate::later_stop::later_stop;
-use crate::told_line::told_line;
 use crate::wide_reason::TING;
-use cjin_report::{Report, StopKind};
+use cjin_report::{told_stop_line, Report, StopKind};
 
 pub(crate) fn name_told(told: Option<String>, ended: usize, no_error: bool, report: &mut Report) {
     let Some(told) = told else { return };
@@ -13,7 +12,7 @@ pub(crate) fn name_told(told: Option<String>, ended: usize, no_error: bool, repo
     if !report.findings.iter().any(|line| line == raw) {
         report.findings.push(raw.to_owned());
     }
-    let line = told_line(raw, ended);
+    let line = told_stop_line(ended);
     if !no_error || report.faults_outrank() {
         report.findings.push(line);
     } else if later_stop(report, StopKind::Told, line) {

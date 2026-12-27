@@ -1,9 +1,9 @@
 use crate::attempt_state::AttemptState;
 use crate::later_stop::later_stop;
 use crate::listing_cut::ListingCut;
-use crate::told_line::told_line;
+use crate::runs_ended_since::runs_ended_since;
 use crate::World;
-use cjin_report::{BoundLeft, LateFault, Report, StopKind};
+use cjin_report::{told_stop_line, LateFault, Report, StopKind};
 use cjin_runner::{RunFault, StopKind as RunStop};
 
 pub(crate) fn cut_ending(
@@ -38,7 +38,8 @@ fn bound_ending(world: &World, state: &mut AttemptState, end: &str, cut: &Listin
             crate::name_wait_line::name_wait_line(wait, report);
         }
         if let Some((_, told)) = &cut.later_end {
-            later_stop(report, StopKind::Told, told_line(told, crate::runs_ended_since::runs_ended_since(state.runs_from)));
+            report.add_finding(told.clone());
+            later_stop(report, StopKind::Told, told_stop_line(runs_ended_since(state.runs_from)));
         }
     });
 }
@@ -69,17 +70,18 @@ fn told_ending(
     }
     let mut named_bound = false;
     if let Some(bound) = cut.later_end.as_ref().map(|(_, line)| line.as_str()).or(wait) {
-        let roots = crate::unlisted_roots::unlisted_roots(
-            &world.config.runners, state.paths, &state.listed, &state.refused, state.call_scope.as_deref(),
-        );
+        let roots = crate::unlisted_in_scope::unlisted_in_scope(world, state).unwrap_or_else(|| {
+            report.bound_left_unknown = true;
+            Vec::new()
+        });
         report.add_bound_left(&roots, std::iter::empty());
-        named_bound = report.bound_left != BoundLeft::default();
+        named_bound = report.bound_left_work();
         if named_bound {
             let line = crate::bound_line::bound_line(bound, state.proved.launched, true, report);
             report.add_finding(line);
         }
     }
-    let line = told_line(text, crate::runs_ended_since::runs_ended_since(state.runs_from));
+    let line = told_stop_line(runs_ended_since(state.runs_from));
     if cut.stops.is_empty() {
         later_stop(report, StopKind::Told, line);
     } else {

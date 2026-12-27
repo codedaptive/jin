@@ -4,4 +4,5 @@ pub struct UncollectedFile {
     pub tool: String,
     pub path: String,
     pub output: String,
+    pub stranded: Vec<String>,
 }

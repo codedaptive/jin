@@ -1,6 +1,6 @@
 //! A row's hash now.
 
-use super::list_state::list_state;
+use super::folder_form::folder_form;
 use super::{path_state::path_state, platform};
 use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
 use read_regular::PathShape;
@@ -18,7 +18,7 @@ pub struct Evaluator {
     pub(super) commit: Option<cjin_tree::CommitTree>,
     pub(super) visible: Option<cjin_tree::CommitTree>,
     pub(super) outside: Vec<PathBuf>,
-    pub(super) walks: BTreeMap<PathBuf, String>,
+    pub(super) walks: Mutex<BTreeMap<PathBuf, String>>,
     pub(super) left_out: BTreeSet<String>,
     pub(super) ignored: BTreeSet<String>,
     pub(super) real: super::real_paths::RealPaths,
@@ -43,16 +43,7 @@ impl Evaluator {
 
     pub fn with_outside(mut self, entries: &[String]) -> Self {
         self.outside = super::stored::resolve(&self.top, entries);
-        for entry in &self.outside {
-            if !matches!(read_regular::shape(entry), PathShape::Directory) {
-                continue;
-            }
-            let key = entry.canonicalize().unwrap_or_else(|_| entry.clone());
-            if !self.walks.contains_key(&key) {
-                let hash = self.outside_walk(&key);
-                self.walks.insert(key, hash);
-            }
-        }
+        self.walk_outside();
         self
     }
 
@@ -88,11 +79,13 @@ impl Evaluator {
 
     pub(super) fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
-            WT => path_state(&self.top.join(&row.name)),
-            OUT => self.walks.get(Path::new(&row.name)).cloned().unwrap_or_else(|| path_state(Path::new(&row.name))),
-            LIST => list_state(&self.top.join(&row.name), |name, folder| {
-                self.passes_over(&super::child_rel::child_rel(&row.name, name), folder)
-            }),
+            WT => folder_form(path_state(&self.top.join(&row.name)), || self.names_now(&row.name)),
+            OUT => {
+                let path = Path::new(&row.name);
+                let hash = self.walks.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned();
+                hash.unwrap_or_else(|| path_state(path))
+            }
+            LIST => self.names_now(&row.name),
             STAT => exists_as(&self.top.join(&row.name)),
             session::READ => std::env::var_os(&row.name).map_or_else(|| cjin_rows::ABSENT.into(),
                 |value| cjin_rows::program_hash(value.as_encoded_bytes())),

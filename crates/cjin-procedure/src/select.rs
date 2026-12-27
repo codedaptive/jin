@@ -1,6 +1,7 @@
 use crate::changed_listing::changed_listing;
 use crate::members::members;
 use crate::scope::{Changed, Scope};
+use crate::selection::Selection;
 use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
@@ -8,26 +9,6 @@ use cjin_nodes::ROOT;
 use cjin_rows::{LIST, OUT, STAT, WT};
 use cjin_ting::Passage;
 use std::collections::{BTreeMap, BTreeSet};
-
-#[derive(Debug, Default, Clone)]
-pub(crate) struct Selection {
-    pub all: Option<String>,
-    pub files: BTreeMap<String, Vec<String>>,
-    pub uncertain: BTreeMap<String, Vec<String>>,
-    pub ignored: BTreeSet<String>,
-    pub failure_holds: BTreeMap<String, bool>,
-    pub ids: BTreeMap<String, Vec<String>>,
-    pub absent: BTreeMap<String, (String, Vec<String>)>,
-}
-
-impl Selection {
-    pub(crate) fn add(map: &mut BTreeMap<String, Vec<String>>, key: &str, why: String) {
-        let reasons = map.entry(key.to_string()).or_default();
-        if !reasons.contains(&why) {
-            reasons.push(why);
-        }
-    }
-}
 
 pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed, full: Option<&str>,
     ignored: &BTreeSet<String>, include: bool, findings: &mut Vec<String>) -> Result<Selection, cjin_runner::RunFault> {
@@ -48,7 +29,11 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         || crate::pick_undeclared::pick_undeclared(scope, id, level, f)) {
         Selection::add(&mut picked.files, file, "new or changed test file".to_string());
     }
+    let before = picked.clone();
     for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
+        if !crate::changed_product_kept::changed_product_kept(world, scope, id, file, &before, include)? {
+            continue;
+        }
         Selection::add(&mut picked.files, file, "changed".to_string());
     }
     if id == ROOT && !scope.no_ting {
@@ -106,6 +91,9 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     for (kind, name, file) in reads {
         let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
         for (test, _) in &read {
+            if kind != OUT && crate::write::file_of(world, test)?.as_deref() == Some(name) {
+                continue;
+            }
             let how = if kind == OUT { "was built from or read" } else { "read" };
             found.push((test.clone(), format!("an earlier run {how} {file}")));
         }

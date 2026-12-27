@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::why_picked::why_picked;
 
 const TEST: &str = "rs:a/unit/a::t";

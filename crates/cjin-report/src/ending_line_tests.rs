@@ -9,9 +9,9 @@ macro_rules! rows {
 }
 
 rows! {
-    told_line: "Jin was told to stop; 1 run ended. Run the same command again to do the work. told", true;
-    told_line_of_several_runs: "Jin was told to stop; 3 runs ended. Run the same command again to do the work. told", true;
-    told_line_not_kept: "Jin was told to stop; 1 run ended. Run the same command again to do the work. told. What finished is not kept.", true;
+    told_line: "Jin was told to stop; it ended 1 run and launched nothing more.", true;
+    told_line_of_several_runs: "Jin was told to stop; it ended 3 runs and launched nothing more.", true;
+    told_line_not_kept: "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.", true;
     bound_line: "the bound passed. cut", true;
     bound_line_before_any_launch: "the bound passed before the first test could be launched; 0 test runs started. cut", true;
     bound_line_with_tests_left: "the bound passed; tests left: py:a/test_x.py::t1 (1); roots not listed: py:b. cut", true;
@@ -33,5 +33,4 @@ rows! {
     ting_signal: "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept.", false;
     ting_reach_signal: "ccting reach was ended because Jin was told to stop, ...", false;
     ting_placement_stop: "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.", false;
-    core_told_line_naming_a_ting_stop: "Jin was told to stop; 1 run ended. Run the same command again to do the work. ccting reach was ended because Jin was told to stop, ...", true;
 }

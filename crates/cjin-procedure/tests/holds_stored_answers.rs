@@ -146,7 +146,8 @@ fn failed_hold_ends_store_not_ready() {
     let placed = id("a/test_one.py");
     let widened = id("a/test_three.py");
     let other = id("b/test_b.py");
-    let told_line = "Jin was told to stop; 1 run ended. Run the same command again to do the work. ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
+    let told_line = "Jin was told to stop; it ended 1 run and launched nothing more.";
+    let told_reason = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
     let fault = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
     let mut failures = Vec::new();
     for (name, bound, told, later_node, listing_kept, earlier) in [
@@ -217,6 +218,11 @@ fn failed_hold_ends_store_not_ready() {
             }
             assert_eq!(text.matches(&wait).count(), usize::from(bound.is_some()), "{name}: {text}");
             assert_eq!(report.findings.iter().any(|line| line == told_line), told, "{name}: {text}");
+            if told {
+                let reason = report.findings.iter().position(|line| line == told_reason).unwrap();
+                let line = report.findings.iter().position(|line| line == told_line).unwrap();
+                assert!(reason < line, "{name}: {text}");
+            }
             assert_eq!(result, Err(cjin_runner::RunFault::Failed(format!("4:store not ready, nothing run: disk I/O error\n{fault}"))), "{name}: {text}");
         });
         match outcome {

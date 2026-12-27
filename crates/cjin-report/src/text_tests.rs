@@ -54,11 +54,11 @@ fault_order_cases! {
         "0 tests: 0 answered, 0 ran, 0 remaining. exit 1",
         UNLISTABLE,
     ]),
-    exit_five_with_stop: (5, Some("Jin was told to stop; 0 runs ended."), null, "Jin was told to stop; 0 runs ended.", [
+    exit_five_with_stop: (5, Some("Jin was told to stop; it ended 0 runs and launched nothing more."), null, "Jin was told to stop; it ended 0 runs and launched nothing more.", [
         "tool fault: git; slower path: run git",
         "tool fault: usage; slower path: cjin prove --level zut",
         "0 tests: 0 answered, 0 ran, 0 remaining. exit 5",
-        "Jin was told to stop; 0 runs ended.",
+        "Jin was told to stop; it ended 0 runs and launched nothing more.",
     ]),
     exit_five_without_stop: (5, None::<&str>, null, null, [
         "tool fault: git; slower path: run git",

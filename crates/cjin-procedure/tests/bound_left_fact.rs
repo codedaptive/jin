@@ -1,12 +1,51 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_report::{BoundLeft, StopKind};
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_procedure::{Ask, DefaultBase, Runners, World};
+use cjin_report::{BoundLeft, LateFault, Report, StopKind};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, Runner, TestRun};
 use stand_ins::Repo;
-use std::time::Instant;
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+struct Faulting<'a> {
+    inner: &'a dyn Runners,
+    fault: MetFault,
+}
+
+impl Runners for Faulting<'_> {
+    fn runner(&self, kind: &str) -> &dyn Runner {
+        if kind == "pytest" { self } else { self.inner.runner(kind) }
+    }
+    fn prebuild(&self, roots: &[String]) { self.inner.prebuild(roots); }
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
+        self.inner.prepare(cases, jobs)
+    }
+    fn finish(&self) { self.inner.finish(); }
+    fn notes(&self) -> Vec<String> { self.inner.notes() }
+}
+
+impl Runner for Faulting<'_> {
+    fn tool_versions(&self, config: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> {
+        self.inner.runner("pytest").tool_versions(config, root)
+    }
+    fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        self.inner.runner("pytest").list(config, root)
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.inner.runner("pytest").run_file(cases)
+    }
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.inner.runner("pytest").stored_file_of(case)
+    }
+    fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+    fn faults_left(&self) -> Vec<MetFault> { vec![self.fault.clone()] }
+}
 
 macro_rules! before_listing {
-    ($($name:ident: $zone:expr, $full:expr, [$($root:expr),* $(,)?], $no_roots_line:expr),+ $(,)?) => {
+    ($($name:ident: $zone:expr, $full:expr, [$($root:expr),* $(,)?], $no_roots_line:expr, $not_yet_known:expr),+ $(,)?) => {
         $(#[test]
         fn $name() {
             if std::env::var_os("CJIN_BOUND_LEFT_FACT_CHILD").is_none() {
@@ -26,13 +65,74 @@ macro_rules! before_listing {
             if $no_roots_line {
                 assert!(!report.text().contains("roots not listed"), "{}", report.text());
             }
+            if $not_yet_known {
+                assert!(report.refusal.as_deref().unwrap_or("").contains("how many tests are left is not yet known"), "{}", report.text());
+                assert_eq!(report.exit, 4, "{}", report.text());
+            } else {
+                assert!(!report.text().contains("how many tests are left is not yet known"), "{}", report.text());
+            }
         })+
     };
 }
 
 before_listing! {
-    zone_bound_during_wait: Some("a"), false, ["py:a", "rs:a"], false,
-    full_bound_during_wait_before_git: None, true, [], true,
+    zone_bound_during_wait: Some("a"), false, ["py:a", "rs:a"], false, false,
+    full_bound_during_wait_before_git: None, true, [], true, true,
+}
+
+#[test]
+fn git_cut_before_git_names_the_change() {
+    if std::env::var_os("CJIN_BOUND_LEFT_FACT_CHILD").is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "git_cut_before_git_names_the_change", "--nocapture"])
+            .env("CJIN_BOUND_LEFT_FACT_CHILD", "1").output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && stdout.contains("1 passed"), "{stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.git_fails.insert("file_states", cjin_runner::RunFault::Stopped(
+        cjin_runner::StopKind::Bound, cjin_runner::stopped_text("git ls-files", Duration::ZERO, true, ""),
+    ));
+    cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(600));
+    let fault = MetFault::new("pytest", "list", "wait failed", "wait-error", cjin_runner::deadline().unwrap() + Duration::from_secs(1));
+    repo.with_world(|world| {
+        let runners = Faulting { inner: world.runners, fault: fault.clone() };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask {
+            level: "zut".into(), zone: None, base: "HEAD".into(), full: false, plan: false,
+            jobs: 1, include_ignored: false, default_base: DefaultBase::None, because: "".into(),
+        };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        assert!(result.is_ok(), "{result:?}: {}", report.text());
+        let refusal = report.refusal.as_deref().unwrap_or("");
+        assert!(refusal.contains("how many tests are left is not yet known"), "{}", report.text());
+        assert!(!refusal.contains("roots not listed"), "{}", report.text());
+        assert_eq!(report.exit, 4, "{}", report.text());
+        assert_eq!(report.bound_left, BoundLeft::default(), "{}", report.text());
+        assert_eq!(report.late_faults, vec![LateFault { fault: fault.fault.clone(), met: fault.met }], "{}", report.text());
+        assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
+        assert!(!report.text().contains("the wait for Ting was cut"), "{}", report.text());
+    });
+}
+
+#[test]
+fn zone_git_cut_names_zone_roots() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.git_fails.insert("file_states", cjin_runner::RunFault::Stopped(
+        cjin_runner::StopKind::Bound, cjin_runner::stopped_text("git ls-files", Duration::ZERO, true, ""),
+    ));
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.exit, 4, "{}", report.text());
+    assert_eq!(report.bound_left, BoundLeft { roots: vec!["py:a".into(), "rs:a".into()], tests: vec![] }, "{}", report.text());
+    let refusal = report.refusal.as_deref().unwrap_or("");
+    assert!(refusal.contains(cjin_runner::BOUND_STOP), "{}", report.text());
+    assert!(refusal.contains("roots not listed: py:a, rs:a"), "{}", report.text());
+    assert!(!report.text().contains("how many tests are left is not yet known"), "{}", report.text());
 }
 
 #[test]

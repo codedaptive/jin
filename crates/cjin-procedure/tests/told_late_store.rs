@@ -15,5 +15,5 @@ fn told_line_at_late_store_counts_ended_runs() {
     let text = report.text();
     assert!(repo.reads_window.failure_seen.load(Ordering::SeqCst), "{result:?}: {text}");
     assert!(report.late_faults.iter().any(|late| late.fault.reason == "store-not-ready"), "{result:?}: {text}");
-    assert!(text.contains("Jin was told to stop; 1 run ended."), "{result:?}: {text}");
+    assert!(text.contains("Jin was told to stop; it ended 1 run and launched nothing more."), "{result:?}: {text}");
 }

@@ -37,10 +37,17 @@ macro_rules! prove_skipped {
                 let (again, proved) = repo.prove("zit", Some("a"), false, false);
                 assert!(proved.is_ok(), "{proved:?} {}", again.text());
                 assert_eq!(again.exit, 0, "{}", again.text());
-                assert!(again.ran.is_empty(), "{}", again.text());
+                assert_eq!(again.ran.iter().map(|run| (run.case.id.clone(), run.outcome.clone())).collect::<Vec<_>>(),
+                    skipped.map(|file| (id(file), "skipped".to_string())), "{}", again.text());
                 assert!(again.refusal.is_none(), "{}", again.text());
-                assert!(!again.text().contains("has a stored"), "{}", again.text());
+                assert!(!again.findings.iter().any(|finding| finding.contains("is not trusted")), "{}", again.text());
                 assert!(!again.text().contains("did not pass"), "{}", again.text());
+                repo.base.insert("a/src.py".into(), "2".into());
+                let (steady, proved) = repo.prove("zit", Some("a"), false, false);
+                assert!(proved.is_ok(), "{proved:?} {}", steady.text());
+                assert_eq!(steady.exit, 0, "{}", steady.text());
+                assert!(steady.ran.is_empty(), "{:?} {}", steady.ran.iter().map(|run| (&run.case.id, &run.why)).collect::<Vec<_>>(), steady.text());
+                assert!(steady.refusal.is_none(), "{}", steady.text());
             }
         })+
     };
@@ -93,24 +100,37 @@ cargo_ignored_line! {
 #[test]
 fn stored_legacy_skip_is_not_a_reason_to_run() {
     use cjin_store::{Observations, SavedRun};
-    for output in [
-        "the runner did not run exactly one test: 1 skipped",
-        "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
-        "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",
+    for (test, cargo, output, skipped) in [
+        ("rs:a/test/target::m::t".to_string(), true, "test m::t ... ignored\n\ntest result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n", true),
+        (id("a/test_two.py"), false, "the runner did not run exactly one test: 1 skipped", true),
+        ("rs:a/test/target::m::t".to_string(), true, "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s", true),
+        ("rs:a/test/target::m::t".to_string(), true, "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n", true),
+        ("rs:a/test/target::m::t".to_string(), true, "test m::t ... FAILED", false),
     ] {
-        let repo = Repo::new();
-        let test = id("a/test_two.py");
+        let mut repo = Repo::new();
+        if cargo {
+            let file = "a/src/cargo_test.rs";
+            repo.inline.insert(test.clone(), file.into());
+            repo.declared.push((file.into(), "zut".into()));
+            repo.states.insert(file.into(), "1".into());
+            repo.base.insert(file.into(), "1".into());
+            repo.outcomes.insert(test.clone(), "pass".into());
+        }
         repo.store.save_run(&SavedRun {
             test: &test, key: "current", rows: &[], duration_ms: 1, platform: "test", outcome: "error", reason: None,
             output, caller: "prove", group: None,
         }).unwrap();
-        let (report, proved) = repo.prove("zit", Some("a"), false, false);
+        let (report, proved) = repo.prove(if cargo { "zut" } else { "zit" }, Some("a"), false, false);
         let text = report.text();
         assert!(proved.is_ok(), "{output}: {proved:?} {text}");
         assert_eq!(report.exit, 0, "{output}: {text}");
-        assert!(report.ran.is_empty() && report.answered.is_empty(), "{output}: {text}");
-        assert!(!text.contains("has a stored") && !text.contains("did not pass"), "{output}: {text}");
-        assert!(!text.contains("not a pass"), "{output}: {text}");
-        assert!(text.contains("nothing to prove"), "{output}: {text}");
+        if skipped {
+            assert!(report.ran.is_empty() && report.answered.is_empty(), "{output}: {text}");
+            assert!(!text.contains("has a stored") && !text.contains("did not pass"), "{output}: {text}");
+            assert!(!text.contains("not a pass"), "{output}: {text}");
+            assert!(text.contains("nothing to prove"), "{output}: {text}");
+        } else {
+            assert!(report.ran.iter().any(|run| run.case.id == test), "{output}: {text}");
+        }
     }
 }

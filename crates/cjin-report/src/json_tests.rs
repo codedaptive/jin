@@ -227,7 +227,7 @@ fn check_deadline_is_structured_in_json_and_said_once_in_text() {
 
 #[test]
 fn each_exit_has_one_home_for_its_ending() {
-    let stop = "Jin was told to stop; 0 runs ended.";
+    let stop = "Jin was told to stop; it ended 0 runs and launched nothing more.";
     let git = "tool fault: git; slower path: run git";
     let build = "tool fault: build; slower path: run build";
     let git_json = json!({"reason": "git", "slower_path": "run git"});

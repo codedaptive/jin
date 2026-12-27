@@ -15,5 +15,5 @@ fn told_line_excludes_runs_ended_before_the_call() {
     let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
     let text = report.text();
     assert_eq!(proved.stopped, 0, "{result:?}: {text}");
-    assert!(text.contains("Jin was told to stop; 2 runs ended."), "{result:?}: {text}");
+    assert!(text.contains("Jin was told to stop; it ended 2 runs and launched nothing more."), "{result:?}: {text}");
 }

@@ -5,7 +5,7 @@ use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, DefaultBase, Runners, World};
 use cjin_report::Report;
 use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun};
-use cjin_store::Paths;
+use cjin_store::{History, Paths};
 use cjin_ting::{Passage, Reach, TestFile, Ting, TingError};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -72,12 +72,13 @@ impl Ting for CutTing<'_> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Case { Listed, Stored, CutPickedId, CutReach }
+enum Case { Listed, Kept, Stored, CutPickedId, CutReach }
 
 fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
     let mut repo = Repo::new();
     repo.roots = vec!["a".into(), "b".into()];
     repo.cargo_roots.clear();
+    repo.listing_rows = case == Case::Kept;
     repo.outcomes.retain(|id, _| id == "py:a/test_one.py::test_one" || id == "py:a/test_three.py::test_three"
         || case == Case::CutPickedId && id == "py:b/test_b.py::test_b");
     repo.edit("a/src.py", "2");
@@ -132,6 +133,13 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         }
         assert_eq!(*repo.listed.lock().unwrap(), ["py:a"]);
         assert_eq!(proved.listings_saved, 1);
+        if case == Case::Kept {
+            let now = |row: &cjin_rows::Row| cjin_rows::RowSource::current(world.rows, row);
+            let kept = cjin_discovery::matching_inventory(world.store, "py:a", &now).unwrap().unwrap_or_else(|| panic!("py:a would be listed again"));
+            let mut tests = kept.tests;
+            tests.sort_unstable();
+            assert_eq!(tests, ["py:a/test_one.py::test_one", "py:a/test_three.py::test_three"]);
+        }
         if case == Case::CutReach {
             let text = report.text();
             let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", world.top.display());
@@ -150,7 +158,12 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
                 let roots = last.split_once("roots not listed: ").unwrap_or_else(|| panic!("{text}")).1;
                 assert_eq!(roots.split([';', '.']).next(), Some("py:b"), "{text}");
             }
-            assert!(last.contains(if told { "py:b listing was stopped, with" } else { "py:b listing was stopped at the bound" }), "{text}");
+            if told {
+                assert!(last.starts_with("Jin was told to stop; it ended ") && last.ends_with("launched nothing more."), "{text}");
+                assert!(!last.contains("py:b listing was stopped"), "{text}");
+            } else {
+                assert!(last.contains("py:b listing was stopped at the bound"), "{text}");
+            }
         }
         if case == Case::CutPickedId {
             assert!(!report.findings.iter().any(|line| line.contains("no listing names it now")), "{}", report.text());
@@ -170,6 +183,11 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
             assert_eq!(report.remaining, 2, "{}", report.text());
         }
     });
+    if case == Case::Kept {
+        let findings = repo.store.findings().unwrap();
+        assert!(findings.iter().any(|(kind, message)| kind == "listing" && message.starts_with("py:a\t")), "{findings:?}");
+        assert!(!findings.iter().any(|(kind, message)| kind == "listing" && message.starts_with("py:b\t")), "{findings:?}");
+    }
 }
 
 macro_rules! stopped_cases {
@@ -194,6 +212,8 @@ macro_rules! stopped_cases {
 stopped_cases! {
     bound_after_first_listing: false,
     told_after_first_listing: true,
+    told_keeps_first_listing: true => Case::Kept,
+    bound_keeps_first_listing: false => Case::Kept,
     bound_keeps_stored_answer: false => Case::Stored,
     told_keeps_stored_answer: true => Case::Stored,
     bound_does_not_drop_cut_root_pick: false => Case::CutPickedId,

@@ -4,6 +4,9 @@ use cjin_report::{BoundLeft, Report, ENDING_STARTS};
 pub(crate) fn bound_line(reason: &str, launched: usize, says_none_started: bool, report: &Report) -> String {
     let BoundLeft { roots, tests } = &report.bound_left;
     let mut parts: Vec<String> = Vec::new();
+    if report.bound_left_unknown {
+        parts.push("how many tests are left is not yet known".to_owned());
+    }
     if !tests.is_empty() {
         parts.push(format!("tests left: {} ({})", tests.join(", "), tests.len()));
     }

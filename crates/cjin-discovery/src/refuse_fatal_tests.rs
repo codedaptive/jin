@@ -20,17 +20,22 @@ fn refuse_fatal_rows() {
         ("unnamed 4:", format!("4:{diagnosis}")),
         ("build", format!("1:{diagnosis}")),
         ("build_gone", format!("1:{diagnosis}")),
+        ("enclosing", "1:build failed".into()),
         ("fault", format!("4:{diagnosis}\n{fault}")),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {
         let db = Memory::default();
-        let source = if name == "build_gone" { "r:p" } else { "py:a" };
-        if name == "build_gone" {
-            let rows = [Row::new(WT, "p/a.py", "old")];
-            db.save_inventory_needing(source, "k", &rows, &["r:t".into()], &[], None).unwrap();
+        let (source, inventory) = match name {
+            "build_gone" => ("r:p", Some(("r:p", "p/a.py", "r:t"))),
+            "enclosing" => ("py:a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
+            _ => ("py:a", None),
+        };
+        if let Some((folder, path, test)) = inventory {
+            let rows = [Row::new(WT, path, "old")];
+            db.save_inventory_needing(folder, "k", &rows, &[test.into()], &[], None).unwrap();
             db.save_run(&SavedRun {
-                test: "r:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+                test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
                 output: "", caller: "test", group: None, reason: None,
             }).unwrap();
         }
@@ -48,7 +53,8 @@ fn refuse_fatal_rows() {
             ],
             "build" => vec![
                 ("messages", refused.messages == [format!("py:a: 1:{bounded}")]),
-                ("whole", refused.whole == [format!("py:a: 1:{diagnosis}")]),
+                ("whole", refused.whole == [format!("py:a: {diagnosis}")]),
+                ("listing_why", refused.listing_why("py:a") == format!("py:a: {diagnosis}")),
                 ("fatal", refused.fatal == Some(format!("1:{bounded}"))),
             ],
             "build_gone" => vec![
@@ -56,6 +62,9 @@ fn refuse_fatal_rows() {
                     "1:11 earlier lines (118 bytes) not shown\n{}", bounded.split_once('\n').unwrap().1
                 ))),
             ],
+            "enclosing" => vec![("fatal", refused.fatal.as_deref() == Some(
+                "1:py:a/x.py::test_x tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
+            ))],
             "fault" => vec![
                 ("faulted", refused.faulted == [("py:a".into(), format!("{bounded}\n{fault}"))]),
                 ("messages", refused.messages.is_empty()),

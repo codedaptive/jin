@@ -1,14 +1,24 @@
 use crate::failing::failing;
 use crate::holds::broken;
 use crate::prove::{Decision, Run};
-use crate::select::{select, Selection};
+use crate::select::select;
+use crate::selection::Selection;
 use cjin_report::Report;
 
 impl Run<'_> {
-    fn pick_unheld(picked: &mut Selection, unheld: Vec<String>, receipt: &str) {
-        for file in unheld {
-            Selection::add(&mut picked.files, &file, format!("new or changed test file under partial receipt {receipt}"));
+    fn pick_unheld(picked: &mut Selection, unheld: Selection) {
+        for (target, picks) in [
+            (&mut picked.files, unheld.files),
+            (&mut picked.ids, unheld.ids),
+            (&mut picked.uncertain, unheld.uncertain),
+        ] {
+            for (key, reasons) in picks {
+                for reason in reasons {
+                    Selection::add(target, &key, reason);
+                }
+            }
         }
+        picked.uncertain.retain(|file, _| !picked.files.contains_key(file));
     }
 
     pub(crate) fn decide(&self, id: &str, level: &str, report: &mut Report) -> Result<Decision, cjin_runner::RunFault> {
@@ -21,11 +31,12 @@ impl Run<'_> {
         let stored_receipt = if cjin_rows::never_equal(&code) { None } else {
             world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?
         };
-        let mut unheld = Vec::new();
+        let mut unheld = Selection::default();
         if let Some(receipt) = &stored_receipt {
             if !receipt.complete {
-                unheld = crate::unheld_files::unheld_files(&self.scope, id, level);
+                unheld = crate::unheld_files::unheld_files(self, id, level, &changed, receipt)?;
             }
+            let names = unheld.files.keys().chain(unheld.uncertain.keys()).chain(unheld.ids.keys()).map(String::as_str).collect::<Vec<_>>();
             let left = crate::left_by::left_by(receipt, &now);
             match broken(world, receipt)? {
                 None if !unrun.is_empty() => {
@@ -49,10 +60,10 @@ impl Run<'_> {
                     let run = if self.ask.full { "a full run" } else { "a full set" };
                     report.findings.push(format!("{id} {level}: receipt {} stands only for the tests it holds; {run} does not trust it.", &receipt.id()[..12]));
                 }
-                None if !unheld.is_empty() => {
+                None if !names.is_empty() => {
                     report.findings.push(format!(
                         "{id} {level}: receipt {} stands only for the tests it holds; new or changed files are picked ({}). Tests it holds answer from stored results.",
-                        &receipt.id()[..12], unheld.join(", ")
+                        &receipt.id()[..12], names.join(", ")
                     ));
                 }
                 None => {
@@ -66,9 +77,7 @@ impl Run<'_> {
         let full = self.ask.full.then_some(self.ask.because.as_str());
         let settings = crate::settings_moved::settings_moved(world, id, level, stored_receipt.as_ref())?;
         let mut picked = select(world, &self.scope, id, level, &changed, full, &self.ignored, self.ask.include_ignored, &mut report.findings)?;
-        if let Some(receipt) = &stored_receipt {
-            Self::pick_unheld(&mut picked, unheld, &receipt.id()[..12]);
-        }
+        Self::pick_unheld(&mut picked, unheld);
         if settings && picked.all.is_none() {
             picked.all = Some(crate::settings_moved::SETTINGS_MOVED.to_string());
         }

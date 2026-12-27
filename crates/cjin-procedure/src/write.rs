@@ -30,14 +30,15 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
     let (code, node_files) = scope.code(id);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
+    let test_file = |test: &str| files.get(test).map_or_else(|| file_of(world, test), |f| Ok(Some(f.clone())));
+    let uncollected = |file: &String| run.picked_uncollected.contains(file);
+    let mut omitted = false;
     let mut complete = held.full;
     if let Some(receipt) = &changed.receipt {
         let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).map(String::as_str).collect();
         for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
-            let file = match files.get(&test.test) {
-                Some(file) => Some(file.clone()),
-                None => file_of(world, &test.test)?,
-            };
+            let file = test_file(&test.test)?;
+            if file.as_ref().is_some_and(uncollected) { omitted = true; continue; }
             let owner = if file.as_deref().is_some_and(|f| f.ends_with('/')) {
                 if renewed_input(world, &test.test, &renewed) {
                     continue;
@@ -59,7 +60,10 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
         outside.extend(receipt.outside.keys().map(|path| (path.clone(), String::new())));
         complete |= receipt.complete && held.left_out == 0;
     }
-    tests.extend(held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)).map(|t| (t.test.clone(), t)));
+    for test in held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)) {
+        if test_file(&test.test)?.as_ref().is_some_and(uncollected) { omitted = true; continue; }
+        tests.insert(test.test.clone(), test);
+    }
     let mut unheld = false;
     for (test, file) in files {
         if held.ignored.contains(test) || tests.contains_key(test) {
@@ -79,7 +83,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
             break;
         }
     }
-    if unheld && !held.full {
+    if (unheld && !held.full) || omitted {
         complete = false;
     }
     let built: Vec<(String, String)> = held.rows.iter().filter(|r| cjin_rows::is_build_group(r)).map(|r| (r.name.clone(), r.hash.clone())).collect();

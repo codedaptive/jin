@@ -107,7 +107,7 @@ fn a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
     assert_eq!(report.exit, 5, "{}", report.text());
     assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Told]), "{}", report.text());
     assert!(report.json().contains("\"stop_line\":null"), "{}", report.json());
-    assert!(report.text().lines().last().is_some_and(|line| line.starts_with("Jin was told to stop; 1 run ended.")), "{}", report.text());
+    assert!(report.text().lines().last().is_some_and(|line| line.starts_with("Jin was told to stop; it ended 1 run and launched nothing more.")), "{}", report.text());
     assert!(report.findings.iter().any(|f| f.starts_with("zone:a: its tests cannot be known: the last listing of py:a failed")), "{}", report.text());
 }
 

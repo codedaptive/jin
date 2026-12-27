@@ -446,6 +446,39 @@ fn a_deleted_test_file_with_a_stored_failure_is_dropped() {
 }
 
 #[test]
+fn a_removed_test_file_read_only_by_its_own_test_is_not_picked() {
+    let file = "a/test_other.py";
+    let test = "py:a/test_other.py::test_other";
+    let mut repo = Repo::new();
+    repo.states.insert(file.into(), "1".into());
+    repo.states.insert("a/src.py".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.reads.insert(test.into(), vec![file.into()]);
+    for level in ["zut", "rit"] {
+        let (first, proved) = repo.prove(level, None, false, true);
+        proved.unwrap();
+        assert!(ran(&first).iter().any(|id| id == test) || first.answered.iter().any(|(case, _)| case.id == test), "{level}: {}", first.text());
+    }
+    repo.listed.lock().unwrap().clear();
+    repo.states.remove(file);
+    repo.outcomes.remove(test);
+    repo.failing.push(format!("py:{file}"));
+    repo.edit("a/src.py", "2");
+    for level in ["zut", "rit"] {
+        let (report, proved) = repo.prove(level, None, false, false);
+        let text = report.text();
+        proved.unwrap_or_else(|e| panic!("{level}: {e:?} {text}"));
+        assert_eq!(report.exit, 0, "{level}: {text}");
+        assert!(report.pending.is_empty() && report.refusal.is_none(), "{level}: {text}");
+        assert!(!ran(&report).iter().any(|id| id == test), "{level}: {text}");
+        assert!(!report.answered.iter().any(|(case, _)| case.id == test), "{level}: {text}");
+        assert!(!report.findings.iter().any(|line| line.starts_with(test) && line.contains("dropped")), "{level}: {text}");
+    }
+    assert!(!repo.listed.lock().unwrap().contains(&format!("py:{file}")));
+}
+
+#[test]
 fn an_undeclared_absent_file_in_a_zone_is_named_once_at_each_level() {
     let gone = "py:a/test_gone.py::test_gone";
     let mut other = Repo::new();
@@ -595,32 +628,53 @@ fn picked_gone_reader_stops_without_hiding_an_unpicked_reader() {
 fn a_pending_listing_naming_a_gone_test_stops_only_a_call_that_picks_it() {
     use cjin_rows::{Row, WT};
     use cjin_store::{Inventories, Observations, SavedRun};
-    for picked in [false, true] {
-        let mut repo = Repo::new();
-        repo.failing = vec!["py:a".into()];
-        let test = id(if picked { "a/test_one.py" } else { "a/test_old.py" });
-        let inventory = if picked { "a/gone.py" } else { "a/test_old.py" };
-        let inventory_rows = [Row::new(WT, inventory, "1")];
-        let mut rows = inventory_rows.to_vec();
-        if picked {
-            repo.base.insert(inventory.into(), "1".into());
-            rows.push(Row::new(WT, "a/test_one.py", "1"));
-        } else {
-            repo.edit("a/src.py", "2");
-        }
-        repo.store.save_inventory_needing("py:a", "old", &inventory_rows, std::slice::from_ref(&test), &[], None).unwrap();
-        repo.store.save_run(&SavedRun {
-            test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
-            output: "", caller: "prove", group: None,
-        }).unwrap();
-        let (report, proved) = repo.prove("zut", Some("a"), false, false);
-        assert_eq!(report.refusal, None, "picked={picked}: {}", report.text());
-        if picked {
-            assert_eq!(failed(proved), "1:py:a/test_one.py::test_one tests a/gone.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed", "{}", report.text());
-        } else {
-            proved.unwrap();
-            assert_eq!(report.findings.iter().filter(|f| f.as_str() == "py:a: py:a/test_old.py::test_old tests a/test_old.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed").count(), 1, "{}", report.text());
-            assert_eq!(report.exit, 1, "{}", report.text());
+    let mut failures = Vec::new();
+    for (name, file, inventory, full, stops) in [
+        ("not picked", "a/test_old.py", "a/test_old.py", false, false),
+        ("recorded read changed", "a/test_one.py", "a/gone.py", false, true),
+        ("uncertain reach", "a/test_one.py", "a/gone.py", false, true),
+        ("wide undeclared", "a/test_loose.py", "a/gone.py", true, true),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.failing = vec!["py:a".into()];
+            let test = id(file);
+            let inventory_rows = [Row::new(WT, inventory, "1")];
+            let mut rows = inventory_rows.to_vec();
+            if name == "recorded read changed" {
+                repo.base.insert(inventory.into(), "1".into());
+                rows.push(Row::new(WT, file, "1"));
+            } else {
+                repo.edit("a/src.py", "2");
+            }
+            if name == "uncertain reach" {
+                repo.reaches.insert("a/src.py".into(), vec![file.into()]);
+                repo.uncertain.push(file.into());
+            }
+            if name == "wide undeclared" {
+                repo.base.insert(file.into(), "1".into());
+                repo.edit(file, "1");
+                repo.undeclared.push(file.into());
+            }
+            repo.store.save_inventory_needing("py:a", "old", &inventory_rows, std::slice::from_ref(&test), &[], None).unwrap();
+            repo.store.save_run(&SavedRun {
+                test: &test, key: "old", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass", reason: None,
+                output: "", caller: "prove", group: None,
+            }).unwrap();
+            let (report, proved) = repo.prove("zut", Some("a"), false, full);
+            assert_eq!(report.refusal, None, "{name}: {}", report.text());
+            if stops {
+                let expected = format!("1:{test} tests {inventory}, which no longer exists. Delete the test or point it at the new file.\na cannot be listed");
+                assert!(matches!(&proved, Err(RunFault::Failed(text)) if text == &expected), "{name}: {proved:?}: {}", report.text());
+            } else {
+                assert!(proved.is_ok(), "{name}: {proved:?}: {}", report.text());
+                assert_eq!(report.findings.iter().filter(|f| f.as_str() == "py:a: py:a/test_old.py::test_old tests a/test_old.py, which no longer exists. Delete the test or point it at the new file.\na cannot be listed").count(), 1, "{name}: {}", report.text());
+                assert_eq!(report.exit, 1, "{name}: {}", report.text());
+            }
+        });
+        if row.is_err() {
+            failures.push(name);
         }
     }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
 }

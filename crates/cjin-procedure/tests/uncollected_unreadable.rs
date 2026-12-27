@@ -1,7 +1,8 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_store::Receipts;
+use cjin_rows::{Row, WT};
+use cjin_store::{Observations, Receipts, SavedRun};
 use stand_ins::Repo;
 
 #[test]
@@ -63,10 +64,13 @@ fn unreadable_uncollected_file_is_named_once_and_its_node_does_not_hold() {
 #[test]
 fn readable_uncollected_file_is_named_and_its_receipt_is_partial() {
     let mut failed_rows = Vec::new();
-    for (name, picked, full, expected_count) in [
-        ("not picked", false, false, 1),
-        ("picked", true, false, 0),
-        ("full run, undeclared", false, true, 0),
+    for (name, picked, full, recorded_read, should_stop, expected_count) in [
+        ("not picked", false, false, None, false, 1),
+        ("picked", true, false, None, true, 0),
+        ("full run, undeclared", false, true, None, true, 0),
+        ("recorded read changed", false, false, Some("a/src.py"), true, 0),
+        ("recorded read unchanged", false, false, Some("a/other.py"), false, 1),
+        ("only its own file read", false, false, Some("a/test_broken.py"), false, 1),
     ] {
         let row = std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
@@ -76,18 +80,27 @@ fn readable_uncollected_file_is_named_and_its_receipt_is_partial() {
                 candidate.edit("a/src.py", "2");
                 candidate.base.insert("a/test_broken.py".into(), "1".into());
                 candidate.edit("a/test_broken.py", if picked { "2" } else { "1" });
-                if picked {
+                if picked || recorded_read.is_some() {
                     candidate.declared.push(("a/test_broken.py".into(), "zut".into()));
                 }
                 if full {
                     candidate.undeclared.push("a/test_broken.py".into());
+                }
+                if let Some(path) = recorded_read {
+                    candidate.base.insert("a/other.py".into(), "1".into());
+                    candidate.edit("a/other.py", "1");
+                    candidate.store.save_run(&SavedRun {
+                        test: &stand_ins::id("a/test_broken.py"), key: "stored",
+                        rows: &[Row::new(WT, path, "1")], duration_ms: 1,
+                        platform: "test", outcome: "pass", output: "", caller: "prove", reason: None, group: None,
+                    }).unwrap();
                 }
             }
             repo.uncollected = vec![("py:a".into(), "a/test_broken.py".into(), false)];
             let (report, result) = repo.prove("zit", Some("a"), false, full);
             let (twin_report, twin_result) = twin.prove("zit", Some("a"), false, full);
             assert!(twin_result.is_ok(), "{name}: {twin_result:?}; {}", twin_report.text());
-            if picked || full {
+            if should_stop {
                 assert!(matches!(result, Err(cjin_runner::RunFault::Failed(ref text))
                     if text == "1:Listing a: pytest could not collect a/test_broken.py:\nImportError"),
                     "{name}: {result:?}; {}", report.text());

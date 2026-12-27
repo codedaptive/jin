@@ -1,6 +1,6 @@
 use crate::file_present::file_present;
 use crate::scope::Scope;
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::World;
 
 pub(crate) fn absent_picks(world: &World, scope: &Scope, picked: &mut Selection) -> Result<(), cjin_runner::RunFault> {

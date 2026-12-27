@@ -12,6 +12,11 @@ pub(crate) fn name_uncollected(
         } else if !findings.contains(&line) {
             findings.push(line);
         }
+        for stranded in &file.stranded {
+            if !findings.contains(stranded) {
+                findings.push(stranded.clone());
+            }
+        }
     }
     stop
 }

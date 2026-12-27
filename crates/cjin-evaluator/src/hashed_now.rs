@@ -1,5 +1,5 @@
 use super::Evaluator;
-use cjin_rows::{Row, LIST, STAT, UNREADABLE, WT};
+use cjin_rows::{Row, DIRECTORY, LIST, STAT, UNREADABLE, WT};
 
 impl Evaluator {
     pub(super) fn hashed_now(&self, row: &Row) -> String {
@@ -9,10 +9,13 @@ impl Evaluator {
             }
         }
         match (row.kind.as_str(), &self.commit) {
+            (WT, Some(tree)) if tree.state(&row.name) == DIRECTORY => {
+                self.hashed_now(&Row::new(LIST, &row.name, ""))
+            }
             (WT, Some(tree)) => tree.state(&row.name),
             (STAT, Some(tree)) => match tree.state(&row.name).as_str() {
                 "-" => "-".into(),
-                "d" => "d".into(),
+                DIRECTORY => DIRECTORY.into(),
                 _ => "f".into(),
             },
             (LIST, Some(tree)) => tree.list(&row.name, |rel, folder| self.passes_over(rel, folder)),

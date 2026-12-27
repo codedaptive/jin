@@ -1,7 +1,7 @@
 use crate::cases::id_path;
 use crate::prove::Run;
 use crate::scope::{within, Changed};
-use crate::select::Selection;
+use crate::selection::Selection;
 use cjin_cases::TestCase;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -83,6 +83,9 @@ impl Run<'_> {
                 continue;
             }
             let Some(file) = crate::write::file_of(self.world, test)? else { continue };
+            if self.uncollected_files.contains(&file) || self.unreadable_files.contains(&file) {
+                continue;
+            }
             if self.unchanged(test, &file, changed, picked) {
                 files.entry(file).or_default().push((test, why));
             }

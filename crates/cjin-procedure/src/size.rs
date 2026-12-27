@@ -119,7 +119,7 @@ impl Run<'_> {
         line
     }
 
-    fn current_tests(&self, id: &str, level: &str, picked: &crate::select::Selection) -> Result<Option<BTreeSet<String>>, cjin_runner::RunFault> {
+    fn current_tests(&self, id: &str, level: &str, picked: &crate::selection::Selection) -> Result<Option<BTreeSet<String>>, cjin_runner::RunFault> {
         let world = self.world;
         let current = |row: &cjin_rows::Row| world.rows.current(row);
         let mut known = BTreeSet::new();

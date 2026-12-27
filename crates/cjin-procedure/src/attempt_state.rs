@@ -12,5 +12,5 @@ pub(crate) struct AttemptState<'a> {
     pub told: Option<(cjin_runner::StopKind, String)>,
     pub placement_causes: Vec<String>,
     pub unlisted: &'a mut Vec<String>,
-    pub call_scope: Option<Vec<String>>,
+    pub call_scope: Option<Option<Vec<String>>>,
 }

@@ -8,8 +8,8 @@ where
         "skipped" => Ok(true),
         "error" => Ok(output()?.into_iter().any(|text| {
             let text = text.as_ref();
-            text.contains(SKIPPED_WHEN_RUN) || pytest_skip(text) || cargo_ignored(text)
-                || ignored_test(text, test)
+            text.contains(SKIPPED_WHEN_RUN) || pytest_skip(text)
+                || (cargo_id(test) && (cargo_ignored(text) || ignored_test(text, test)))
         })),
         _ => Ok(false),
     }
@@ -33,6 +33,10 @@ fn pytest_skip(text: &str) -> bool {
         }
     }
     skipped
+}
+
+fn cargo_id(test: &str) -> bool {
+    test.starts_with("rs:")
 }
 
 fn cargo_ignored(text: &str) -> bool {

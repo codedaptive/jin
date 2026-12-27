@@ -6,6 +6,8 @@ mod discover_picked;
 mod earlier_of;
 #[cfg(test)]
 mod earlier_of_tests;
+mod enclosing;
+mod enclosing_inventories;
 mod fresh_listing;
 mod gone_files;
 #[cfg(test)]

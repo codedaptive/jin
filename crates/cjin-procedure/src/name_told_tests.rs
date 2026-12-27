@@ -6,8 +6,8 @@ use std::collections::BTreeSet;
 
 const TOLD: &str = "ting:ccting reach was ended because Jin was told to stop.";
 const RAW: &str = "ccting reach was ended because Jin was told to stop.";
-const TOLD_LINE: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work. ccting reach was ended because Jin was told to stop.";
-const REFUSED_LINE: &str = "Jin was told to stop; 2 runs ended. Run the same command again to do the work. ccting reach was ended because Jin was told to stop.";
+const TOLD_LINE: &str = "Jin was told to stop; it ended 1 run and launched nothing more.";
+const REFUSED_LINE: &str = "Jin was told to stop; it ended 2 runs and launched nothing more.";
 const GIT_TOLD: &str = "git cat-file --batch was stopped because Jin was told to stop.";
 const BOUND_LINE: &str = "the bound passed; roots not listed: py:b. cut";
 

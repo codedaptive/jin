@@ -3,7 +3,7 @@ use crate::listing_stop::listing_stop;
 use cjin_report::{Report, StopKind};
 use std::collections::BTreeSet;
 
-const TOLD: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
+const TOLD: &str = "Jin was told to stop; it ended 1 run and launched nothing more.";
 
 #[test]
 fn first_listing_failure_is_the_stop_and_later_ones_are_findings() {

@@ -1,5 +1,5 @@
 use crate::scope::Scope;
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::World;
 use std::collections::BTreeMap;
 

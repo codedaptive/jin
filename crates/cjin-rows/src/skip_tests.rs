@@ -17,6 +17,10 @@ cases! {
     swift: ("error", T, &["case: the test was skipped when run, so it proves nothing"], true),
     earlier_pytest: ("error", T, &["the runner did not run exactly one test: 1 skipped in 0.1s"], true),
     bare_prefix: ("error", T, &["the test was skipped when run"], false),
+    earlier_cargo: ("error", T, &["the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"], true),
+    earlier_test_line: ("error", T, &["test m::t ... ignored\n\ntest result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"], true),
+    two_ignored: ("error", T, &["test result: ok. 0 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 0.00s"], false),
+    unprefixed_pytest: ("error", T, &["1 skipped in 0.1s"], false),
 }
 
 #[test]

@@ -12,5 +12,5 @@ fn told_line_counts_ting_and_its_in_flight_sync() {
     repo.other_ends_at_await.push("Ting background sync");
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     let text = report.text();
-    assert!(text.contains("Jin was told to stop; 2 runs ended."), "{result:?}: {text}");
+    assert!(text.contains("Jin was told to stop; it ended 2 runs and launched nothing more."), "{result:?}: {text}");
 }

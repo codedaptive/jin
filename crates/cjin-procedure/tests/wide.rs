@@ -79,12 +79,12 @@ fn stops_do_not_start_a_wide_proof() {
         let ended = result.is_ok() && report.exit == expected && proved.launched == 0;
         let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
         let waited = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-        let bound_refusal = report.refusal.is_none()
-            && report.findings.iter().any(|finding| finding == &waited)
+        let bound_refusal = report.refusal.as_deref().unwrap_or("").lines().collect::<Vec<_>>()
+            == [waited.as_str(), "the bound passed before the first test could be launched; how many tests are left is not yet known."]
             && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
-            && in_order(&report.text(), &[&waited, "0 test runs started, and neither", "tool fault: no-progress"])
-            && report.text().matches(&waited).count() == 1
-            && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"));
+            && in_order(&report.text(), &[&waited, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
+            && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"))
+            && report.text().matches(&waited).count() == 1;
         if !ended || !report.ran.is_empty() || report.wide.is_some()
             || (expected == 4 && (!bound_fault || !bound_refusal)) {
             failures.push(format!("{expected:?}: {result:?} {}", report.text()));
@@ -130,7 +130,7 @@ fn placement_stop_keeps_the_walk_report() {
         let (report, proved, result) = repo.prove_carried("zut", None, false, false);
         let text = report.text();
         let json = report.json();
-        let told = "Jin was told to stop; 1 run ended.";
+        let told = "Jin was told to stop; it ended 1 run and launched nothing more.";
         let ending = if fault {
             report.faults.iter().any(|item| item.reason == "listing-timeout")
                 && report.refusal.as_deref().is_some_and(|line| line.contains("py:b: b listing"))
@@ -257,14 +257,14 @@ fn placement_bound_with_no_work_left_then_told_names_the_stop() {
     assert!(report.pending.is_empty(), "{text}");
     assert!(!text.lines().any(|line| line.starts_with("the bound passed") || line.starts_with("refused: the bound passed")), "{text}");
     assert_eq!(text.matches("Jin was told to stop; ").count(), 1, "{text}");
-    assert!(text.contains("Jin was told to stop; 1 run ended."), "{text}");
+    assert!(text.contains("Jin was told to stop; it ended 1 run and launched nothing more."), "{text}");
     assert!(report.findings.iter().any(|line| line == raw_told), "{text}");
     assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
     assert!(report.refusal.is_none(), "{text}");
     let json = report.json();
     assert!(json.contains("\"stop_line\":null"), "{json}");
     assert!(text.lines().last().is_some_and(|line| {
-        line.starts_with("Jin was told to stop; 1 run ended.")
+        line.starts_with("Jin was told to stop; it ended 1 run and launched nothing more.")
             && json.contains(&format!("\"work_stopped\":\"{line}\""))
     }), "{text}\n{json}");
     assert_eq!(report.exit, 5, "{text}");
@@ -296,7 +296,7 @@ macro_rules! placement_bound_cached_then_told {
             let (report, proved, result) = repo.prove_carried("zut", None, false, false);
             let text = report.text();
             let json = report.json();
-            let told = "Jin was told to stop; 1 run ended.";
+            let told = "Jin was told to stop; it ended 1 run and launched nothing more.";
             assert!(result.is_ok(), "{result:?}: {text}");
             assert_eq!(proved.listings_saved, 0, "{text}");
             assert_eq!(proved.launched, 0, "{text}");

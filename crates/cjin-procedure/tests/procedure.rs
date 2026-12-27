@@ -43,6 +43,8 @@ fn run_and_write() {
 #[test]
 fn trust() {
     let mut repo = Repo::new();
+    repo.listing_rows = true;
+    repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.prove("zut", None, false, false).1.unwrap();
     repo.edit("a/src.py", "3");

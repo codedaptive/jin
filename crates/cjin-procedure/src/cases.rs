@@ -2,7 +2,7 @@ use crate::name_messages::name_messages;
 use crate::name_stopped_root::name_stopped_root;
 use crate::prove::Run;
 use crate::scope::{within, Scope};
-use crate::select::Selection;
+use crate::selection::Selection;
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
@@ -63,20 +63,25 @@ impl Run<'_> {
         }
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let picked = |test: &str| {
-            let file = world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).map(|case| case.file());
-            selections.iter().any(|(id, level, selection)| {
-                selection.ids.contains_key(test) || file.as_ref().is_some_and(|file| {
-                    selection.files.contains_key(file) || selection.all.is_some() && self.scope.owns(id, level, file)
-                })
-            })
-        };
         let (mut tests, _, ignored, refused) = if configs.is_empty() {
             (Vec::new(), Vec::new(), Vec::new(), cjin_discovery::Refused::default())
         } else {
-            cjin_discovery::discover_picked(
+            let fault = std::cell::RefCell::new(None);
+            let picked = |test: &str| {
+                if selections.iter().any(|(_, _, s)| s.ids.contains_key(test)) { return true; }
+                if fault.borrow().is_some() { return false; }
+                world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| {
+                    self.picks_uncollected(selections, &case.file()).unwrap_or_else(|error| {
+                        fault.replace(Some(error));
+                        false
+                    })
+                })
+            };
+            let discovery = cjin_discovery::discover_picked(
                 &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
-            )?
+            );
+            if let Some(error) = fault.into_inner() { return Err(error); }
+            discovery?
         };
         crate::add_met_faults::add_met_faults(report, refused.met_faults.iter().cloned(), cjin_discovery::work_stopped_at(true));
         if !refused.tracer_faulted.is_empty() {
@@ -100,8 +105,18 @@ impl Run<'_> {
         report.findings.extend(refused.findings);
         self.unreadable_files.extend(refused.unreadable);
         name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
+        let mut picked = None;
+        if gone.is_none() {
+            for file in &refused.uncollected {
+                if self.picks_uncollected(selections, &file.path)? || self.builds_from_changed(selections, file) {
+                    self.picked_uncollected.insert(file.path.clone());
+                    picked = Some(file.path.as_str());
+                    break;
+                }
+            }
+        }
         let stop = crate::name_uncollected::name_uncollected(
-            &refused.uncollected, &|path: &str| self.picks_uncollected(selections, path) || refused.uncollected.iter().any(|file| file.path == path && self.builds_from_changed(selections, file)), gone.is_some(), &mut report.findings,
+            &refused.uncollected, &|path| picked == Some(path), gone.is_some(), &mut report.findings,
         );
         self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
         let gone = gone.or(stop);

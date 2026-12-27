@@ -2,7 +2,7 @@
 use crate::{ran_line_tests::row, Answer, Report, StopKind};
 use std::collections::BTreeSet;
 
-const TOLD: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
+const TOLD: &str = "Jin was told to stop; it ended 1 run and launched nothing more.";
 const BOUND: &str = "the bound passed. cut";
 
 #[test]

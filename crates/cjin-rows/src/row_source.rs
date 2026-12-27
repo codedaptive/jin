@@ -24,6 +24,10 @@ pub trait RowSource {
     }
     fn declared_outside(&self, path: &Path) -> bool;
     fn forget(&self);
+    fn walk_outside_again(&self) {}
+    fn passed_over(&self, _rel: &str) -> bool {
+        false
+    }
     fn now(&self, kind: &str, name: &str) -> Row;
     fn checked_now(&self, kind: &str, name: &str) -> String {
         self.now(kind, name).hash

@@ -1,4 +1,5 @@
 use crate::bounded_listing::bounded_listing;
+use crate::gone_files::gone_files;
 use crate::{fresh_listing, matching_inventory, MissingStore, Refused, UncollectedFile};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row, UNREADABLE, WT};
@@ -61,7 +62,7 @@ pub fn discover_picked<'a>(
                             continue;
                         }
                     };
-                    if !carry_uncollected(&mut found, named, &mut refused, &root.path, &runner.kind) {
+                    if !carry_uncollected(&mut found, named, &mut refused, &root.path, runner, db, current, &source)? {
                         db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows,
                             &found.tests, &found.ignored, None)?;
                         relisted.push(source);
@@ -77,9 +78,20 @@ pub fn discover_picked<'a>(
 }
 
 fn carry_uncollected(
-    found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused, root: &str, tool: &str,
-) -> bool {
-    let mut carried_readable = false;
+    found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused, root: &str,
+    runner: &RunnerConfig, db: &dyn Store, current: &dyn Fn(&Row) -> String, source: &str,
+) -> Result<bool, String> {
+    let carried_readable = named.iter().any(|file| !file.unreadable);
+    let mut stranded = std::collections::HashMap::<String, Vec<String>>::new();
+    if carried_readable {
+        let mut known = db.inventories_of(source)?;
+        known.extend(crate::enclosing_inventories::enclosing_inventories(db, &runner.name, root)?);
+        for (test, line) in gone_files(current, db, &known) {
+            if let Some(case) = TestCase::parse(&test, runner) {
+                stranded.entry(case.file()).or_default().push(line);
+            }
+        }
+    }
     for Uncollected { path, output, unreadable } in named {
         if unreadable {
             found.rows.retain(|row| row.kind != WT || row.name != path);
@@ -87,10 +99,10 @@ fn carry_uncollected(
             refused.unreadable.push(path);
         } else {
             refused.uncollected.push(UncollectedFile {
-                root: root.to_owned(), tool: tool.to_owned(), path, output: bounded_listing(&output),
+                stranded: stranded.remove(&path).unwrap_or_default(),
+                root: root.to_owned(), tool: runner.kind.clone(), path, output: bounded_listing(&output),
             });
-            carried_readable = true;
         }
     }
-    carried_readable
+    Ok(carried_readable)
 }

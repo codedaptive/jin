@@ -73,7 +73,7 @@ fn a_git_read_that_fails_after_a_stop_gives_the_stop_error() {
             proved.is_ok() && report.exit == 5
                 && report.stop_kind == std::collections::BTreeSet::from([cjin_report::StopKind::Told])
                 && report.refusal.is_none()
-                && text.matches("Jin was told to stop; 0 runs ended.").count() == 1
+                && text.matches("Jin was told to stop; it ended 0 runs and launched nothing more.").count() == 1
                 && text.matches(REFUSED).count() == 1
                 && !text.contains("tool fault:")
         } else {

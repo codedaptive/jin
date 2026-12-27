@@ -1,10 +1,11 @@
 use super::{
     change_time::change_time,
     changed_without_change_time::changed_without_change_time,
+    folder_hash::folder_hash,
     kept_since::kept_since,
     Evaluator,
 };
-use cjin_rows::{left_out_read, Row, RowSource, ABSENT, DIRECTORY, LIST, OUT, STAT, UNREADABLE, WT};
+use cjin_rows::{left_out_read, Row, RowSource, ABSENT, LIST, OUT, STAT, UNREADABLE, UNREADABLE_NAMES, WT};
 use read_regular::{PathKind, PathShape};
 use std::path::Path;
 use std::time::SystemTime;
@@ -38,8 +39,8 @@ pub(super) fn changed_since(evaluator: &Evaluator, rows: &[Row], started: System
 
 fn folder_row(r: &Row) -> bool {
     r.kind == LIST
-        || (matches!(r.kind.as_str(), STAT | WT) && r.hash == DIRECTORY)
-        || (r.kind == OUT && (r.hash.starts_with("names:") || r.hash.starts_with("unreadable:names:")))
+        || (matches!(r.kind.as_str(), STAT | WT) && folder_hash(&r.hash))
+        || (r.kind == OUT && (r.hash.starts_with("names:") || r.hash.starts_with(UNREADABLE_NAMES)))
 }
 
 fn names_changed(evaluator: &Evaluator, r: &Row, path: &Path) -> bool {
@@ -48,7 +49,9 @@ fn names_changed(evaluator: &Evaluator, r: &Row, path: &Path) -> bool {
         let denied = now.starts_with(UNREADABLE);
         (now, denied)
     } else {
-        (evaluator.hashed_now(r), super::denied_now::denied_now(&r.kind, path))
+        let now = evaluator.hashed_now(r);
+        let denied = now.starts_with(UNREADABLE);
+        (now, denied)
     };
     let was = r.hash.starts_with(UNREADABLE);
     was != denied || (!was && !denied && now != r.hash)

@@ -24,6 +24,8 @@ cases! {
     none: ("error", T, &["the runner did not run exactly one test: 0 skipped in 0.1s"], false),
     cargo: ("error", T, &["the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"], true),
     cargo_output: ("error", T, &["\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n"], true),
+    pytest_ignored_line: ("error", "py:a/test_x.py::m::t", &["test m::t ... ignored"], false),
+    pytest_ignored_summary: ("error", "py:a/test_x.py::m::t", &["the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"], false),
     cargo_passed: ("error", T, &["the runner did not run exactly one test: test result: ok. 1 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"], false),
     cargo_failed: ("error", T, &["the runner did not run exactly one test: test result: FAILED. 0 passed; 1 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"], false),
     cargo_failed_then_ignored: ("error", T, &["test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s"], false),
@@ -51,6 +53,7 @@ cases! {
     bare_prefix: ("error", T, &["the test was skipped when run"], false),
     near_miss_sentence: ("error", T, &["the test was skipped when run, so it proves little"], false),
     swift_case_sentence: ("error", T, &["case: the test was skipped when run, so it proves nothing"], true),
+    swift_not_judged_again: ("error", T, &["case: the test was skipped when run"], false),
 }
 
 #[test]

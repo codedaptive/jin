@@ -14,12 +14,10 @@ use cjin_ting::{NotReady, Reach, TestFile, TingError};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The files of one node at one level that changed: against its newest receipt at that level, the files whose state
-/// differs from the one it stored, and its declared outside files whose bytes differ; with no receipt, the files
-/// that differ from the base revision.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Changed {
     pub files: Vec<String>,
+    pub base: Vec<String>,
     pub outside: Vec<String>,
     pub receipt: Option<Receipt>,
 }
@@ -366,20 +364,30 @@ impl Scope {
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         let node = self.node(id);
         let inside = crate::place_cover::place_cover(id, &node.paths);
-        let (mut files, outside) = crate::moved_since::moved_since(
-            receipt.as_ref(), &now, base, &inside, &|f| self.declared_only.get(f) != Some(&false), world.rows,
+        let moved = |receipt| crate::moved_since::moved_since(
+            receipt, &now, base, &inside, &|f| self.declared_only.get(f) != Some(&false), world.rows,
         );
-        if let Some(receipt) = receipt {
-            let edited = files.iter().map(|f| (f.clone(), receipt.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
-            let only = self.declaration_only(world, edited, false)?;
-            files.retain(|f| !only.contains(f));
-            return Ok(Changed { files, outside, receipt: Some(receipt) });
-        }
+        let Some(stored) = receipt.as_ref() else {
+            return self.unreceipted(world, id, level, &now, moved(None));
+        };
+        let (mut files, outside) = moved(Some(stored));
+        let edited = files.iter().map(|f| (f.clone(), stored.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
+        let only = self.declaration_only(world, edited, false)?;
+        files.retain(|f| !only.contains(f));
+        let (code, _) = self.code(id);
+        let partial = !stored.complete || (!cjin_rows::never_equal(&code)
+            && world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?.is_some_and(|r| !r.complete));
+        let base = if partial { self.unreceipted(world, id, level, &now, moved(None))?.files } else { Vec::new() };
+        Ok(Changed { files, outside, base, receipt })
+    }
+
+    fn unreceipted(&self, world: &World, id: &str, level: &str, now: &BTreeMap<String, String>,
+        (mut files, outside): (Vec<String>, Vec<String>)) -> Result<Changed, RunFault> {
         let levels: Vec<String> = world.config.levels.iter().filter(|l| *l != level).cloned().collect();
         let mut since: BTreeMap<String, String> = BTreeMap::new();
         for other in &levels {
             if let Some(receipt) = world.store.latest_receipt(id, other).map_err(|e| format!("4:{e}"))? {
-                for file in receipt.changed(&now) {
+                for file in receipt.changed(now) {
                     let then = receipt.files.get(&file).cloned().unwrap_or_else(|| ABSENT.to_string());
                     since.entry(file).or_insert(then);
                 }
@@ -398,7 +406,7 @@ impl Scope {
             files.sort();
             files.dedup();
         }
-        Ok(Changed { files, outside, receipt: None })
+        Ok(Changed { files, outside, ..Changed::default() })
     }
 
     fn test_files(&self, world: &World) -> Result<BTreeSet<String>, RunFault> {
@@ -452,7 +460,7 @@ impl Scope {
     }
 
     fn collect_reach(&mut self, world: &World, findings: &mut Vec<String>) -> Result<(), RunFault> {
-        let sets: BTreeSet<Vec<String>> = self.changed.values().map(|c| c.files.clone()).filter(|f| !f.is_empty()).collect();
+        let sets: BTreeSet<Vec<String>> = self.changed.values().flat_map(|c| [&c.files, &c.base]).filter(|f| !f.is_empty()).cloned().collect();
         let mut remarks = BTreeSet::new();
         for set in sets {
             let reach = self.ask_reach(world, &set)?;

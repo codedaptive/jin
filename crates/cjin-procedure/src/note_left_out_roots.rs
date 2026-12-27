@@ -1,7 +1,7 @@
 use crate::cases::targets;
 use crate::left_out_roots::left_out_roots;
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 
 impl Run<'_> {
     pub(crate) fn note_left_out_roots(&mut self, id: &str, level: &str, picked: &Selection, findings: &mut Vec<String>) -> bool {

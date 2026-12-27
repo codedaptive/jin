@@ -33,8 +33,8 @@ fn a_tool_cache_written_in_a_folder_leaves_its_folder_rows_unchanged() {
     let rows = [
         ("root listing", evaluator.now(LIST, ".")),
         ("src listing", evaluator.now(LIST, "src")),
-        ("src stat", Row::new(STAT, "src", "d")),
-        ("src worktree", Row::new(WT, "src", "d")),
+        ("src stat", evaluator.now(STAT, "src")),
+        ("src worktree", evaluator.now(WT, "src")),
     ];
     settle(&top.join("src"));
     let started = SystemTime::now();
@@ -43,6 +43,111 @@ fn a_tool_cache_written_in_a_folder_leaves_its_folder_rows_unchanged() {
         evaluator.changed_since(&[row], started).map(|actual| (case, actual))
     }).collect();
     assert!(failures.is_empty(), "folder rows reported changed: {failures:?}");
+}
+
+#[test]
+fn a_real_file_added_in_a_folder_changes_only_its_worktree_row() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    std::fs::create_dir(top.join("src")).unwrap();
+    let evaluator = Evaluator::new(&top);
+    let listing = evaluator.now(LIST, "src").hash;
+    let rows = [STAT, WT].map(|kind| (kind, evaluator.now(kind, "src")));
+    settle(&top.join("src"));
+    let started = SystemTime::now();
+    std::fs::write(top.join("src/new.rs"), "new").unwrap();
+    let actual = rows.map(|(kind, row)| {
+        (kind, row.hash == "d", row.hash.starts_with("names:"), row.hash == listing,
+            evaluator.changed_since(&[row], started))
+    });
+    assert_eq!(actual, [(STAT, true, false, false, None), (WT, false, true, true, Some("src".into()))]);
+}
+
+#[test]
+fn old_worktree_directory_rows_change_once_to_names_form() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    std::fs::create_dir(top.join("src")).unwrap();
+    let evaluator = Evaluator::new(&top);
+    settle(&top.join("src"));
+    let started = SystemTime::now();
+    let actual = [STAT, WT].map(|kind| {
+        let old = evaluator.changed_since(&[Row::new(kind, "src", "d")], started);
+        evaluator.forget();
+        let current = evaluator.changed_since(&[evaluator.now(kind, "src")], started);
+        (kind, old, current)
+    });
+    assert_eq!(actual, [(STAT, None, None), (WT, Some("src".into()), None)]);
+}
+
+#[test]
+fn committed_folder_stat_is_directory_and_worktree_equals_listing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let tree = cjin_tree::CommitTree {
+        states: [("src", "d"), ("src/a.rs", "blob"), ("src/__pycache__", "d")]
+            .map(|(path, state)| (path.into(), state.into())).into(),
+        members: [("src".into(), ["a.rs".into(), "__pycache__".into()].into())].into(),
+    };
+    let evaluator = Evaluator::at_commit(&top, tree);
+    let listing = evaluator.now(LIST, "src").hash;
+    let actual = [STAT, WT].map(|kind| {
+        let hash = evaluator.now(kind, "src").hash;
+        (kind, hash == "d", hash == listing)
+    });
+    assert!(listing.starts_with("names:"), "listing: {listing}");
+    assert_eq!(actual, [(STAT, true, false), (WT, false, true)]);
+}
+
+#[cfg(unix)]
+#[test]
+fn unlistable_folder_during_the_whole_run_keeps_the_run() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let mut failures = Vec::new();
+    for (case, becomes_listable, expected_wt_change) in [
+        ("unlistable throughout", false, None),
+        ("listable during run", true, Some("src")),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        let folder = top.join("src");
+        std::fs::create_dir(&folder).unwrap();
+        let evaluator = Evaluator::new(&top);
+        let permissions = std::fs::metadata(&folder).unwrap().permissions();
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o000)).unwrap();
+        settle(&folder);
+        let unlistable = std::fs::read_dir(&folder).is_err();
+        let stat_row = evaluator.now(STAT, "src");
+        let wt_row = evaluator.now(WT, "src");
+        let started = SystemTime::now();
+        let stat_changed = evaluator.changed_since(&[stat_row.clone()], started);
+        if becomes_listable {
+            std::fs::set_permissions(&folder, permissions.clone()).unwrap();
+            evaluator.forget();
+        }
+        let wt_changed = evaluator.changed_since(&[wt_row.clone()], started);
+        std::fs::set_permissions(&folder, permissions).unwrap();
+        let actual = (unlistable, stat_row.hash, wt_row.hash, stat_changed, wt_changed);
+        let expected = (true, "d".to_owned(), "unreadable:names:".to_owned(), None,
+            expected_wt_change.map(str::to_owned));
+        if actual != expected {
+            failures.push((case, actual, expected));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn an_untracked_folder_read_is_a_row_not_an_untracked_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    std::fs::create_dir(top.join("src")).unwrap();
+    let evaluator = Evaluator::new(&top);
+    let result = evaluator.rows_from_reads(&[top.join("src")].into(), &Default::default(),
+        &Default::default(), &Default::default());
+    assert_eq!(result.rows, [evaluator.now(WT, "src")]);
+    assert!(result.untracked.is_empty(), "untracked: {:?}", result.untracked);
 }
 
 #[test]
@@ -97,6 +202,28 @@ fn a_real_file_added_in_a_declared_outside_folder_is_a_change() {
     let folder_row = rows.iter().any(|row| row.kind == OUT && row.name == name);
     let changed = evaluator.changed_since(&rows, started);
     assert_eq!((folder_row, changed), (true, Some(name)), "outside folder row and change");
+}
+
+#[test]
+fn walking_outside_again_refreshes_the_folder_row_after_a_new_name() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let ext = outside.path().canonicalize().unwrap();
+    let file = ext.join("data.bin");
+    std::fs::write(&file, "data").unwrap();
+    let name = ext.to_string_lossy().into_owned();
+    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()]);
+    let folder_hash = || {
+        evaluator.rows_from_reads(&[file.clone()].into(), &Default::default(), &Default::default(), &Default::default())
+            .rows.into_iter().find(|row| row.kind == OUT && row.name == name).unwrap().hash
+    };
+    let first = folder_hash();
+    std::fs::write(ext.join("new.bin"), "new").unwrap();
+    let before_hook = folder_hash();
+    evaluator.walk_outside_again();
+    let after_hook = folder_hash();
+    assert_eq!((before_hook == first, after_hook != first), (true, true));
 }
 
 #[test]

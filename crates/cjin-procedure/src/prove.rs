@@ -5,7 +5,7 @@ use crate::spare::spare_unlisted;
 use crate::known::Known;
 use crate::level::Step;
 use crate::scope::Scope;
-use crate::select::Selection;
+use crate::selection::Selection;
 use crate::{Ask, Proved, World};
 use cjin_nodes::ROOT;
 use cjin_report::Report;
@@ -56,6 +56,7 @@ pub(crate) struct Run<'a> {
     pub unreadable_holders: Vec<(String, String)>,
     pub unreadable_files: BTreeSet<String>,
     pub uncollected_files: BTreeSet<String>,
+    pub picked_uncollected: BTreeSet<String>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {

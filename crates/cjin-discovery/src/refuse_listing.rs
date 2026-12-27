@@ -24,9 +24,7 @@ impl Refused {
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
                 let mut known = stored.clone();
-                for folder in enclosing(root) {
-                    known.extend(db.inventories_of(&format!("{}:{folder}", runner.name))?);
-                }
+                known.extend(crate::enclosing_inventories::enclosing_inventories(db, &runner.name, root)?);
                 let reason = self.pending_reason(&source, message, gone_files(current, db, &known), picked);
                 let gone = gone_tests(tool, runner, &stored, current)?;
                 tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
@@ -40,14 +38,4 @@ impl Refused {
 fn unique_cases<'a>(ids: &'a [String], runner: &'a RunnerConfig) -> impl Iterator<Item = TestCase> + 'a {
     let mut seen = std::collections::BTreeSet::new();
     ids.iter().filter(move |id| seen.insert(*id)).filter_map(move |id| TestCase::parse(id, runner))
-}
-
-fn enclosing(root: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut at = root;
-    while !at.is_empty() {
-        at = at.rsplit_once('/').map_or("", |(up, _)| up);
-        out.push(at.to_string());
-    }
-    out
 }

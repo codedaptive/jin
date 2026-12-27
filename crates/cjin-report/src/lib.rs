@@ -3,6 +3,9 @@ pub use bound_left::BoundLeft;
 mod add_bound_left;
 #[cfg(test)]
 mod add_bound_left_tests;
+mod bound_left_work;
+#[cfg(test)]
+mod bound_left_work_tests;
 mod add_fault;
 mod add_finding;
 mod add_late_fault;
@@ -195,6 +198,7 @@ pub struct Report {
     pub not_kept: std::collections::BTreeMap<String, NotKept>,
     pub set_aside: Option<(std::path::PathBuf, std::path::PathBuf)>,
     pub bound_left: BoundLeft,
+    pub bound_left_unknown: bool,
 }
 
 fn result_id(id: &str) -> Option<&str> {

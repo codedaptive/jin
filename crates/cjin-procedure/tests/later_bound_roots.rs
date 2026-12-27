@@ -154,7 +154,8 @@ macro_rules! start_read_cases {
                 assert!(result.is_ok(), "{result:?}: {}", report.text());
                 assert_eq!(report.exit, 5, "{}", report.text());
                 assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Told]));
-                assert!(report.stop_line.as_deref().is_some_and(|line| line.contains("because Jin was told to stop")), "{}", report.text());
+                assert_eq!(report.stop_line.as_deref(), Some(cjin_report::told_stop_line(proved.launched).as_str()), "{}", report.text());
+                assert!(report.findings.iter().any(|line| line.contains("because Jin was told to stop")), "{}", report.text());
                 assert!(!report.text().contains("tool fault:"), "{}", report.text());
             } else if let Some(roots) = roots {
                 assert!(result.is_ok(), "{result:?}: {}", report.text());

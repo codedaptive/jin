@@ -2,7 +2,7 @@ use crate::call_stopped::call_stopped;
 use crate::cases::Listed;
 use crate::listed_reasons::listed_reasons;
 use crate::prove::Run;
-use crate::select::Selection;
+use crate::selection::Selection;
 
 impl Run<'_> {
     pub(crate) fn why_left(&self, id: &str, level: &str, listed: &Listed, picked: &Selection) -> Vec<String> {

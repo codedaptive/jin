@@ -86,6 +86,7 @@ fn unreadable_uncollected_file_is_carried() {
             let expected_uncollected = if call.readable {
                 vec![cjin_discovery::UncollectedFile {
                     root: "p".into(), tool: "pytest".into(), path: "p/test_broken.py".into(), output: "ImportError".into(),
+                    stranded: vec![],
                 }]
             } else {
                 vec![]

@@ -10,6 +10,7 @@ use std::time::{Duration, SystemTime};
 pub(super) struct Rows {
     calls: AtomicUsize,
     list_calls: AtomicUsize,
+    walks: AtomicUsize,
     ticks: AtomicU64,
 }
 
@@ -26,7 +27,15 @@ impl RowSource for Rows {
         false
     }
 
+    fn passed_over(&self, rel: &str) -> bool {
+        rel == "skip/me"
+    }
+
     fn forget(&self) {}
+
+    fn walk_outside_again(&self) {
+        self.walks.fetch_add(1, Ordering::SeqCst);
+    }
 
     fn now(&self, kind: &str, name: &str) -> Row {
         Row::new(kind, name, "hash")
@@ -56,6 +65,30 @@ impl RowSource for Rows {
     fn changed_since(&self, _rows: &[Row], _started: SystemTime) -> Option<String> {
         None
     }
+}
+
+#[test]
+fn passed_over_is_forwarded_to_the_source() {
+    let rows = Rows::default();
+    let clock = || Duration::ZERO;
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    let mut failures = Vec::new();
+    for (rel, expected) in [("skip/me", true), ("src/a.rs", false)] {
+        let actual = bounded.passed_over(rel);
+        if actual != expected {
+            failures.push((rel, expected, actual));
+        }
+    }
+    assert!(failures.is_empty(), "failed rows (path, expected, actual): {failures:?}");
+}
+
+#[test]
+fn walk_outside_again_is_forwarded_to_the_source() {
+    let rows = Rows::default();
+    let clock = || Duration::from_secs(rows.ticks.load(Ordering::SeqCst));
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    bounded.walk_outside_again();
+    assert_eq!(rows.walks.load(Ordering::SeqCst), 1);
 }
 
 #[test]

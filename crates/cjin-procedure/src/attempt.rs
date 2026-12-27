@@ -15,7 +15,13 @@ pub(crate) fn attempt(
     let mut touched = None;
     let opened = Scope::open(world, ask, state.paths.clone(), state.until, no_ting, !no_ting, &mut report.findings, &mut touched);
     state.call_scope = call_scope(&world.config.zones, ask, touched.as_ref().map(|(zones, root)| (zones.as_slice(), *root)));
-    let scope = opened?;
+    let scope = match opened {
+        Err(cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, text)) if !text.starts_with(crate::wide_reason::TING) => {
+            crate::bound_stop::bound_stop(world, state, &text, 0, false, report);
+            return Ok(());
+        }
+        other => other?,
+    };
     state.call_scope = call_scope(&world.config.zones, ask, Some((scope.zones.as_slice(), scope.root)));
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
@@ -34,6 +40,7 @@ pub(crate) fn attempt(
         spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(), listing_cut: Default::default(), wait_cut: None,
         told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(), unreadable_named: BTreeSet::new(),
         unreadable_holders: Vec::new(), unreadable_files: BTreeSet::new(), uncollected_files: BTreeSet::new(),
+        picked_uncollected: BTreeSet::new(),
     };
     let walked = run.walk(report);
     run.name_unsaid(report);
@@ -42,7 +49,6 @@ pub(crate) fn attempt(
     state.proved.listings_saved = crate::root_listings_saved::root_listings_saved(world.config, &missing.saved_listings());
     state.listed.extend(run.listed.keys().cloned());
     state.refused = std::mem::take(&mut run.refused_roots);
-    *state.unlisted = crate::unlisted_roots::unlisted_roots(&world.config.runners, state.paths, &state.listed, &state.refused, state.call_scope.as_deref());
     if !run.unlistable_nodes.is_empty() {
         *state.unlistable = true;
         report.total_unknown = true;
@@ -54,6 +60,7 @@ pub(crate) fn attempt(
     let (cut, wait_cut) = (std::mem::take(&mut run.listing_cut), run.wait_cut.take());
     state.told = state.told.take().or(run.told.take());
     state.placement_causes.append(&mut run.placement_causes);
+    *state.unlisted = crate::unlisted_in_scope::unlisted_in_scope(world, state).unwrap_or_default();
     if let Err(error) = walked {
         crate::walk_stop::walk_stop(world, state, error, cut, wait_cut, report)?;
     }

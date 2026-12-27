@@ -29,6 +29,14 @@ impl RowSource for BoundedRows<'_> {
         self.rows.forget()
     }
 
+    fn walk_outside_again(&self) {
+        self.rows.walk_outside_again()
+    }
+
+    fn passed_over(&self, rel: &str) -> bool {
+        self.rows.passed_over(rel)
+    }
+
     fn now(&self, kind: &str, name: &str) -> Row {
         self.rows.now(kind, name)
     }

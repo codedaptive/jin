@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 const SAVE: &str = "store not ready, results not kept: database unavailable";
 const STORE_FAULT: &str = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
-const TOLD: &str = "Jin was told to stop; 1 run ended. Run the same command again to do the work. told";
+const TOLD: &str = "Jin was told to stop; it ended 1 run and launched nothing more.";
 
 #[test]
 fn a_failed_save_at_exit_4_names_the_stop_once() {
@@ -14,12 +14,12 @@ fn a_failed_save_at_exit_4_names_the_stop_once() {
     let ting_told = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
     for (label, stop_line, kind, findings, result, error, expected_line, expected_findings) in [
         ("a told stop line moves into findings with its clause", Some(TOLD), Some(StopKind::Told), vec![], Ok(()),
-            format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![format!("{TOLD}. What finished is not kept.")]),
+            format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![format!("{TOLD} What finished is not kept.")]),
         ("a bound stop line moves into findings with its clause", Some("the bound passed. cut"), Some(StopKind::Bound), vec![], Ok(()),
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec!["the bound passed. cut. What finished is not kept.".to_string()]),
         ("a stop line already in findings is not named twice", Some(TOLD), Some(StopKind::Told),
-            vec![format!("{TOLD}. What finished is saved.")], Ok(()),
-            format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![format!("{TOLD}. What finished is not kept.")]),
+            vec![format!("{TOLD} What finished is saved.")], Ok(()),
+            format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![format!("{TOLD} What finished is not kept.")]),
         ("a runner stop stays in findings as written", None, Some(StopKind::Told), vec![cjin_runner::told_to_stop("test_three")], Ok(()),
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![cjin_runner::told_to_stop("test_three")]),
         ("a fault in the result ends the cause", None, None, vec![], Err(RunFault::Failed(ting.to_string())),
@@ -32,7 +32,7 @@ fn a_failed_save_at_exit_4_names_the_stop_once() {
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![]),
         ("a bound line in findings says it is not kept", Some(TOLD), Some(StopKind::Told), vec!["the bound passed. cut".to_string()],
             Ok(()), format!("4:{SAVE}\n{STORE_FAULT}"), None,
-            vec!["the bound passed. cut. What finished is not kept.".to_string(), format!("{TOLD}. What finished is not kept.")]),
+            vec!["the bound passed. cut. What finished is not kept.".to_string(), format!("{TOLD} What finished is not kept.")]),
     ] {
         let mut report = Report {
             exit: 5, stop_line: stop_line.map(String::from), stop_kind: kind.into_iter().collect(), findings, ..Report::default()
@@ -66,7 +66,7 @@ fn a_failed_save_never_ends_on_a_late_fault() {
 
 #[test]
 fn a_found_failure_in_the_result_exits_1_and_names_it_without_its_tag() {
-    let told_unkept = format!("{TOLD}. What finished is not kept.");
+    let told_unkept = format!("{TOLD} What finished is not kept.");
     for (label, exit, stop_line, kind, expected_kinds, expected_findings) in [
         ("a found failure is the stop line", 0, None, None, vec![StopKind::Listing], vec![SAVE]),
         ("a found failure after a told stop takes the stop line", 5, Some(TOLD), Some(StopKind::Told),
@@ -99,7 +99,7 @@ fn a_failed_save_after_no_progress_says_on_the_refusal_that_what_finished_is_not
 fn a_disputed_receipt_after_a_told_or_bound_ending_is_the_stop_at_exit_1() {
     let ting = "4:Ting not ready: gone\ntool fault: ting-not-ready; slower path: wait for Ting";
     let dispute = "zone:a zut: the store refused its receipt: py:t is disputed: a run of the same code did not pass.";
-    let told_unkept = format!("{TOLD}. What finished is not kept.");
+    let told_unkept = format!("{TOLD} What finished is not kept.");
     for (label, ending, kind, unkept) in [
         ("told, then a dispute", TOLD, StopKind::Told, told_unkept.as_str()),
         ("bound, then a dispute", "the bound passed. cut", StopKind::Bound, "the bound passed. cut. What finished is not kept."),
@@ -136,13 +136,10 @@ fn failing_run() -> cjin_report::Ran {
 fn a_failure_after_a_told_or_bound_ending_is_the_stop_at_exit_1() {
     let ting = "4:Ting not ready: gone\ntool fault: ting-not-ready; slower path: wait for Ting";
     let failure = "ran fail  0.50s py:t";
-    let told_unkept = format!("{TOLD}. What finished is not kept.");
-    let runner_told = format!("Jin was told to stop; 1 run ended. Run the same command again to do the work. {}", cjin_runner::told_to_stop("test_three"));
-    let runner_told_unkept = format!("{runner_told} What finished is not kept.");
+    let told_unkept = format!("{TOLD} What finished is not kept.");
     for (label, ending, kind, unkept) in [
         ("told, then a failure", TOLD, StopKind::Told, told_unkept.as_str()),
         ("bound, then a failure", "the bound passed. cut", StopKind::Bound, "the bound passed. cut. What finished is not kept."),
-        ("told by a runner stop, then a failure, is not kept once", runner_told.as_str(), StopKind::Told, runner_told_unkept.as_str()),
     ] {
         let mut report = Report {
             exit: 5, stop_line: Some(ending.into()), stop_kind: BTreeSet::from([kind]), stop_kept: Some(true), ran: vec![failing_run()],

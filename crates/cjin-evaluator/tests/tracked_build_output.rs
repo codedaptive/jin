@@ -3,7 +3,8 @@ use cjin_evaluator::{watch::Changes, Evaluator};
 use cjin_rows::{RowSource, LIST, WT};
 use cjin_tree::CommitTree;
 use notify::{event::{Event, EventKind}, EventHandler};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 
 #[test]
 fn tracked_build_output_is_a_worktree_row_but_untracked_build_output_is_ignored() {
@@ -57,6 +58,31 @@ fn watch_without_tracking_passes_over_untracked_swift_build_output() {
     let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(Event::new(EventKind::Any).add_path(file)));
     assert_eq!(changes.take(), (BTreeSet::new(), false), "{path}");
+}
+
+#[test]
+fn a_traced_listing_of_a_tracked_build_folder_stores_its_list_row() {
+    for (case, tracked_paths, expected) in [
+        ("tracked", vec!["target/fixture.txt"], vec![(LIST, "target")]),
+        ("untracked", vec![], vec![]),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = tmp.path().canonicalize().unwrap();
+        std::fs::create_dir(top.join("target")).unwrap();
+        std::fs::write(top.join("target/fixture.txt"), "data").unwrap();
+        let tracked: BTreeSet<String> = tracked_paths.iter().map(|path| (*path).to_string()).collect();
+        let reads = [top.join("target")].into();
+        let kinds: BTreeMap<PathBuf, &'static str> = [(top.join("target"), LIST)].into();
+        let eval = Evaluator::with_visible(&top, CommitTree::from_paths(tracked.iter()), &tracked);
+        let rows = eval.rows_from_reads(&reads, &kinds, &tracked, &Default::default()).rows;
+        assert_eq!(rows.iter().map(|row| (row.kind.as_str(), row.name.as_str())).collect::<Vec<_>>(), expected, "{case}");
+        if case == "tracked" {
+            std::fs::write(top.join("target/added.txt"), "data").unwrap();
+            let later: BTreeSet<String> = tracked.iter().cloned().chain(["target/added.txt".to_string()]).collect();
+            let later_eval = Evaluator::with_visible(&top, CommitTree::from_paths(later.iter()), &later);
+            assert_ne!(later_eval.current(&rows[0]), rows[0].hash, "{case}");
+        }
+    }
 }
 
 #[test]
