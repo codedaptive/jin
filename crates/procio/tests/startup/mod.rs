@@ -172,5 +172,5 @@ fn a_bad_trace_directory_runs_the_command_untraced() {
     assert_eq!(run.report.outcome, Outcome::Exited { code: 0 });
     assert!(dir.join("ran").exists());
     assert!(run.unseen.iter().any(|e| matches!(&e.why, UnseenWhy::TracerCannotStart(Some(reason))
-        if reason.starts_with("could not make the trace folder"))));
+        if reason.starts_with("could not make the trace folder: ") && reason.contains("(os error"))));
 }

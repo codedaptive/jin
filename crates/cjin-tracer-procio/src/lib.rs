@@ -20,6 +20,9 @@ mod stop_flags_tests;
 mod test_tmp;
 #[cfg(test)]
 mod test_tmp_tests;
+mod unseen_entry;
+#[cfg(test)]
+mod unseen_entry_tests;
 mod untraced;
 #[cfg(test)]
 mod untraced_tests;
@@ -28,9 +31,10 @@ pub use procio_in::ProcioIn;
 pub use procio::request_stop;
 
 use cjin_tracer::{Traced, Tracer};
+use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::path::Path;
-use std::sync::Once;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::Duration;
 
 pub struct Procio;
@@ -59,9 +63,11 @@ impl Tracer for Procio {
         quiet: Option<Duration>,
         tools: Option<&Path>,
     ) -> Traced {
-        static SWEPT: Once = Once::new();
+        static SWEPT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
         let base = std::env::temp_dir();
-        SWEPT.call_once(|| procio::sweep_temp(&base, "cj-", 3));
+        if SWEPT.lock().unwrap_or_else(|e| e.into_inner()).insert(base.clone()) {
+            procio::sweep_temp(&base, "cj-", 3);
+        }
         ProcioIn { scratch: base }
             .trace_quiet(program, args, cwd, keep, env, limit, quiet, tools)
     }
