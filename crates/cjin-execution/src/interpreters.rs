@@ -14,6 +14,7 @@ pub(crate) fn interpreters(
         .map(|process| process.image.to_owned());
     let mut unseen: Vec<(&Path, &str)> = run.unseen.iter().map(|entry| {
         let program = cjin_tracer::protected_program(entry)
+            .or_else(|| cjin_tracer::cannot_start_program(entry))
             .or_else(|| entry.rsplit_once(" (").map(|(program, _)| program)).unwrap_or(entry);
         (Path::new(program), entry.as_str())
     }).collect();
