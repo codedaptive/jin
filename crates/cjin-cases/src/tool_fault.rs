@@ -7,6 +7,7 @@ pub struct ToolFault {
 
 pub const STORE_NOT_READY: &str = "store-not-ready";
 pub const NO_PROGRESS: &str = "no-progress";
+pub const NO_TEMP_FOLDER: &str = "no-temp-folder";
 pub const STORE_NOT_READY_NOT_KEPT: &str = "store not ready, results not kept: ";
 pub const STORE_NOT_READY_NOTHING_RUN: &str = "store not ready, nothing run: ";
 
@@ -21,6 +22,13 @@ impl ToolFault {
 
     pub fn test_file_missing() -> Self {
         Self::new("test-file-missing", "The same command: the next listing drops a deleted file; if it repeats, report it")
+    }
+
+    pub fn no_temp_folder(folder: &std::path::Path, error: &std::io::Error) -> (Self, String) {
+        (
+            Self::new(NO_TEMP_FOLDER, "The same command once the temporary folder is one Jin can write"),
+            format!("Jin cannot make a scratch home in the temporary folder {}: {error}", folder.display()),
+        )
     }
 
     pub fn line(&self) -> String {
