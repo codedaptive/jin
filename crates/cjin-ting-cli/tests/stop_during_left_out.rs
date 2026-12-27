@@ -33,7 +33,7 @@ esac
     let answer = ting.await_ready(Instant::now() + Duration::from_secs(10), &left_out);
     stopper.join().unwrap();
     match answer {
-        Err(NotReady::Stopped(StopKind::Told, text)) => {
+        Err(NotReady::Stopped(StopKind::Told, text, _)) => {
             assert!(
                 text.contains(&format!("ccting checkpoint --json {}", top.display())) && !text.contains("ccting sync"),
                 "{text}"

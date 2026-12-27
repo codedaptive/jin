@@ -16,7 +16,7 @@ fn bound_tied_with_ting_wait_end_reports_ting_not_ready() {
     assert_eq!(*repo.awaited.lock().unwrap(), [end]);
     assert_eq!(cjin_runner::deadline(), Some(end));
     assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
-    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped", repo.top().display());
     assert!(!report.text().contains(&wait), "{}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
     assert_eq!(stand_ins::failed(result), "4:Ting not ready, nothing run: Ting did not answer within 1 s\ntool fault: ting-not-ready; slower path: The same command once Ting is ready");

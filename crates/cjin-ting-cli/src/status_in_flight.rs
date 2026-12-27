@@ -12,7 +12,7 @@ pub(crate) fn status_in_flight(success: bool, stdout: &str, top: &Path) -> Statu
         Err(NotReady::NoIndex) => return StatusWork::Failed,
         _ => return StatusWork::Unread,
     }
-    let (answer, gap, _) = parse_status(Some(0), stdout, "", top);
+    let (answer, gap, _, _) = parse_status(Some(0), stdout, "", top);
     match (answer, gap) {
         (_, StatusGap::UnknownState | StatusGap::Late) | (Err(NotReady::PlainText(_)), _) => StatusWork::Unread,
         (Err(NotReady::NotYet(why)), _) => StatusWork::Busy(why),

@@ -104,16 +104,16 @@ bounded_stop_rows! {
 #[test]
 fn a_bound_that_cut_the_ting_wait_with_nothing_left_gives_its_reason() {
     let mut report = Report::default();
-    stop_ending(StopKind::Bound, "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped.", &[], 0, 0, false, &mut report);
+    stop_ending(StopKind::Bound, "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped; Ting last said no state.", &[], 0, 0, false, &mut report);
     assert_eq!(report.exit, 4);
     assert_eq!(report.faults, [cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")]);
     assert_eq!(report.refusal, None);
-    assert_eq!(report.findings, ["the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped.", NONE_STARTED]);
+    assert_eq!(report.findings, ["the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped; Ting last said no state.", NONE_STARTED]);
 }
 
 #[test]
 fn a_cut_ting_wait_is_named_once_on_its_own_line_before_the_bound_line() {
-    let wait = "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped.";
+    let wait = "the --within bound passed while Jin waited for Ting to be ready for /tmp/repo; the wait was stopped; Ting last said no state.";
     let left = "the bound passed before the first test could be launched; roots not listed: py:b.";
     let left_saved = "the bound passed before the first test could be launched; roots not listed: py:b; 0 test runs started.";
     for (label, kind, exit, saved, before) in [

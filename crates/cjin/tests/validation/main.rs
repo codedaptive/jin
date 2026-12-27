@@ -71,14 +71,14 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     std::fs::set_permissions(&slow, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let started = std::time::Instant::now();
     let out = ting.cjin().current_dir(top)
-        .env("CJIN_CCTING", &slow).args(["prove", "--level", "zut", "--json", "--within", "1s"]).output().unwrap();
+        .env("CJIN_CCTING", &slow).args(["prove", "--level", "zut", "--json", "--within", "5s"]).output().unwrap();
     let took = started.elapsed();
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
-    assert!(took < std::time::Duration::from_secs(20), "prove --within 1s waited {took:?} for Ting: {value}");
+    assert!(took < std::time::Duration::from_secs(20), "prove --within 5s waited {took:?} for Ting: {value}");
     assert_eq!(out.status.code(), Some(4), "{value}");
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
-    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", top.canonicalize().unwrap().display());
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said no state.", top.canonicalize().unwrap().display());
     let lines: Vec<&str> = value["findings"].as_array().into_iter().flatten().chain([&value["refusal"]])
         .filter_map(serde_json::Value::as_str).flat_map(|text| text.split('\n')).collect();
     assert_eq!(lines.iter().filter(|line| **line == wait).count(), 1, "{value}");

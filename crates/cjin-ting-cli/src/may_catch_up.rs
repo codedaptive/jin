@@ -4,7 +4,7 @@ use std::time::Instant;
 
 impl CliTing {
     pub(crate) fn may_catch_up(&self, end: Instant) -> Result<Option<NotReady>, CatchUpError> {
-        let (answer, gap, _) = self.status_read(Some(end));
+        let (answer, gap, _, _) = self.status_read(Some(end));
         match answer {
             Ok(()) | Err(NotReady::Silent(_)) => Ok(None),
             Err(state @ NotReady::Stale(_)) => Ok(Some(state)),

@@ -41,7 +41,7 @@ pub fn failed(result: Result<(), RunFault>) -> String {
 }
 
 pub fn ting_cut() -> cjin_ting::TingError {
-    cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into()))
+    cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into(), Some("index.state indexing".into())))
 }
 
 #[allow(dead_code)]
@@ -618,7 +618,7 @@ struct TestTing<'a> {
 
 fn note_ting_end(error: &cjin_ting::TingError) {
     if matches!(error, cjin_ting::TingError::Stopped(cjin_ting::StopKind::Told, _)
-        | cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _))) {
+        | cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _, _))) {
         cjin_runner::note_run_end();
     }
 }
@@ -648,7 +648,7 @@ impl cjin_ting::Ting for TestTing<'_> {
         assert!(!self.forbidden, "Ting was asked");
         self.ready_calls.fetch_add(1, Relaxed);
         if let Some(stale) = self.syncs {
-            if matches!(stale, cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _)) {
+            if matches!(stale, cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _, _)) {
                 cjin_runner::note_run_end();
             }
             return Err(stale.clone());
@@ -677,7 +677,7 @@ impl cjin_ting::Ting for TestTing<'_> {
             }
         }
         if cjin_runner::deadline().is_some_and(|end| end < until) {
-            return Err(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into()));
+            return Err(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Bound, "the wait for Ting was cut".into(), None));
         }
         if self.syncs.is_some() {
             assert!(!self.forbidden, "Ting was asked");
@@ -979,7 +979,7 @@ impl Fakes<'_> {
     fn note_placement_end(&self, error: &cjin_ting::TingError) {
         if self.stop_at_placement_told && !cjin_runner::stop_requested()
             && matches!(error, cjin_ting::TingError::Stopped(cjin_ting::StopKind::Told, _)
-                | cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _))) {
+                | cjin_ting::TingError::NotReady(cjin_ting::NotReady::Stopped(cjin_ting::StopKind::Told, _, _))) {
             cjin_runner::request_stop();
         }
         note_ting_end(error);

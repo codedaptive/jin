@@ -16,8 +16,8 @@ fn ting_failed_name_is_the_first_answer_neither_whole_nor_cut_short() {
         ("no_index", vec![("x", Err(NotReady::NoIndex))], Some(TingError::NotReady(NotReady::NoIndex))),
         ("first_by_name", vec![("y", Err(NotReady::NoIndex)), ("x", Err(NotReady::NotYet(NotYetWhy::Building)))],
             Some(TingError::NotReady(NotReady::NotYet(NotYetWhy::Building)))),
-        ("stopped_at_bound", vec![("x", cut()), ("y", Err(NotReady::Stopped(cjin_ting::StopKind::Bound, "late".into())))],
-            Some(TingError::NotReady(NotReady::Stopped(cjin_ting::StopKind::Bound, "late".into())))),
+        ("stopped_at_bound", vec![("x", cut()), ("y", Err(NotReady::Stopped(cjin_ting::StopKind::Bound, "late".into(), None)))],
+            Some(TingError::NotReady(NotReady::Stopped(cjin_ting::StopKind::Bound, "late".into(), None)))),
     ];
     let failures: Vec<_> = rows.into_iter().filter(|(_, answers, want)| {
         let answers: BTreeMap<String, Result<Vec<String>, NotReady>> = answers.iter().map(|(n, a)| (n.to_string(), a.clone())).collect();

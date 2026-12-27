@@ -69,7 +69,7 @@ fn stops_do_not_start_a_wide_proof() {
     let mut failures = Vec::new();
     for (question, error, expected) in [
         (Fresh, stand_ins::ting_cut(), 4),
-        (Fresh, NotReady(NotReady::Stopped(cjin_ting::StopKind::Told, signal.into())), 5),
+        (Fresh, NotReady(NotReady::Stopped(cjin_ting::StopKind::Told, signal.into(), None)), 5),
         (Reach("a/src.py"), Stopped(cjin_ting::StopKind::Told, "ccting reach was ended because Jin was told to stop, ...".into()), 5),
     ] {
         let mut repo = Repo::new();
@@ -78,7 +78,7 @@ fn stops_do_not_start_a_wide_proof() {
         let (report, proved, result) = repo.prove_carried("zut", None, false, false);
         let ended = result.is_ok() && report.exit == expected && proved.launched == 0;
         let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
-        let waited = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+        let waited = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
         let bound_refusal = report.refusal.is_none()
             && report.findings.iter().any(|finding| finding == &waited)
             && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
@@ -106,7 +106,7 @@ fn change_bound_after_git_names_only_changed_zone_roots() {
     assert!(repo.listed.lock().unwrap().is_empty());
     assert_eq!(proved.launched, 0);
     let refusal = report.refusal.as_deref().unwrap_or("");
-    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
     assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."]);
     assert!(in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
@@ -168,7 +168,7 @@ fn placement_bound_keeps_the_attempt_fault() {
         let kept = report.faults.iter().any(|item| item.reason == "listing-timeout");
         let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
         let ended = result.is_ok() && proved.launched == 0 && proved.listings_saved == 0;
-        let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+        let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
         let refusal = report.refusal.as_deref().is_some_and(|text| {
             text.lines().eq([wait.as_str(), "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."])
                 && in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"])

@@ -30,7 +30,7 @@ fn told_stop_during_status_is_shared_by_cli_and_stand_in() {
     let answer = cli.ready();
     assert!(stopper.join().unwrap(), "status did not start");
     let text = match &answer {
-        Err(NotReady::Stopped(StopKind::Told, text)) => text.clone(),
+        Err(NotReady::Stopped(StopKind::Told, text, _)) => text.clone(),
         other => panic!("expected a told stop, got {other:?}"),
     };
     assert!(text.contains(&format!("ccting status --json {}", dir.path().display())), "{text}");

@@ -12,7 +12,7 @@ fn answers_the_state_unless_the_bound_cut_it() {
         (
             "deadline first",
             Some(early),
-            NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into()),
+            NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into(), None),
         ),
         ("same moment", Some(late), NotReady::NoIndex),
     ] {

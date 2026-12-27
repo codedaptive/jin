@@ -196,7 +196,7 @@ fn no_ting_question_after_launch() {
 fn ting_bound_after_launch_keeps_the_finished_run() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
-    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said no state.", repo.top().display());
     repo.errors.insert(id("a/test_three.py"), cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, format!("ting:{wait}")).into());
     let (report, result) = repo.prove("zut", Some("a"), false, true);
     let text = report.text();

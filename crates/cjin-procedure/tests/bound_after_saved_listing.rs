@@ -43,7 +43,7 @@ fn bound_after_a_saved_listing_reports_work_left() {
     assert!(!report.text().contains("roots not listed"), "{}", report.text());
     let left = "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1); 0 test runs started.";
     assert_eq!(report.stop_line.as_deref(), Some(left), "{}", report.text());
-    let wait = format!("finding: the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    let wait = format!("finding: the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
     let text = report.text();
     assert_eq!(text.lines().filter(|line| *line == wait).count(), 1, "{text}");
     assert_eq!(text.lines().last(), Some(left), "{text}");

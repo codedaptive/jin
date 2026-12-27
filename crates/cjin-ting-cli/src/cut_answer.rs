@@ -8,11 +8,11 @@ pub(crate) trait CutAnswer {
 
 impl CutAnswer for NotReady {
     fn cut() -> Self {
-        NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into())
+        NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into(), None)
     }
 
     fn told() -> Self {
-        NotReady::Stopped(StopKind::Told, "the wait for Ting was ended because Jin was told to stop; the same command asks again".into())
+        NotReady::Stopped(StopKind::Told, "the wait for Ting was ended because Jin was told to stop; the same command asks again".into(), None)
     }
 }
 

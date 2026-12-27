@@ -5,6 +5,95 @@ use serde_json::json;
 use std::path::Path;
 
 #[test]
+fn names_what_held_the_wait() {
+    let status = |added: u64, modified: u64, removed: u64, layer: &str| json!({
+        "initialized": true, "projectPath": "/r", "version": "1.1.6",
+        "pendingChanges": {"added": added, "modified": modified, "removed": removed},
+        "rebuildInProgress": false,
+        "index": {"state": "complete", "reindexRecommended": false, "filesNeedingReindex": 0},
+        "layerBuild": {"state": layer},
+    });
+    let mut failures = Vec::new();
+    for (name, answer, expected) in [
+        ("one part", status(0, 12, 0, "built"), vec!["pendingChanges.modified 12"]),
+        ("two parts", status(3, 0, 1, "built"), vec!["pendingChanges.added 3", "pendingChanges.removed 1"]),
+        ("a layer state", status(0, 0, 0, "running"), vec!["layerBuild.state running"]),
+        ("ready", status(0, 0, 0, "built"), vec![]),
+        ("building with a place", json!({"indexBuild": "building", "queuePlace": 3, "root": "/r"}), vec!["indexBuild building"]),
+        ("queued", json!({"indexBuild": "queued", "queuePlace": 3, "root": "/r"}), vec!["indexBuild queued"]),
+        ("an index state with pending changes", {
+            let mut answer = status(3, 0, 0, "built");
+            answer["index"]["state"] = json!("partial");
+            answer
+        }, vec!["index.state partial", "pendingChanges.added 3"]),
+        ("pending changes with files needing reindexing", {
+            let mut answer = status(0, 2, 0, "built");
+            answer["index"]["filesNeedingReindex"] = json!(4);
+            answer["index"]["reindexRecommended"] = json!(true);
+            answer
+        }, vec!["pendingChanges.modified 2", "index.filesNeedingReindex 4", "index.reindexRecommended true"]),
+        ("a layer state, pending changes and a late part, in order", {
+            let mut answer = status(1, 0, 0, "running");
+            answer["notReadInTime"] = json!(["filesNeedingReindex"]);
+            answer
+        }, vec!["layerBuild.state running", "pendingChanges.added 1", "notReadInTime [\"filesNeedingReindex\"]"]),
+        ("a partial layer with a late part", {
+            let mut answer = status(0, 0, 0, "partial");
+            answer["index"].as_object_mut().unwrap().remove("filesNeedingReindex");
+            answer["notReadInTime"] = json!(["filesNeedingReindex"]);
+            answer
+        }, vec!["layerBuild.state partial", "notReadInTime [\"filesNeedingReindex\"]"]),
+        ("a late list in Ting's order", {
+            let mut answer = status(0, 0, 0, "built");
+            answer["index"] = json!({"state": "complete"});
+            answer["notReadInTime"] = json!(["reindexRecommended", "filesNeedingReindex"]);
+            answer
+        }, vec!["notReadInTime [\"reindexRecommended\",\"filesNeedingReindex\"]"]),
+        ("a late index state names no state part", {
+            let mut answer = status(0, 0, 0, "built");
+            answer["index"]["state"] = json!("partial");
+            answer["notReadInTime"] = json!(["state"]);
+            answer
+        }, vec!["notReadInTime [\"state\"]"]),
+        ("a late index state with completeness short", {
+            let mut answer = status(0, 0, 0, "built");
+            answer["index"].as_object_mut().unwrap().remove("state");
+            answer["completeness"] = json!({"complete": false});
+            answer["notReadInTime"] = json!(["state"]);
+            answer
+        }, vec!["completeness.complete false", "notReadInTime [\"state\"]"]),
+        ("a queued layer job without its place", {
+            let mut answer = status(0, 0, 0, "built");
+            answer["layerBuild"] = json!({"state": "queued", "queuePlace": 4});
+            answer
+        }, vec!["layerBuild.state queued"]),
+        ("a queue place that is not a whole number", {
+            let mut answer = status(0, 0, 0, "built");
+            answer["layerBuild"] = json!({"state": "queued", "queuePlace": -1});
+            answer
+        }, vec![]),
+        ("two jobs in flight", {
+            let mut answer = status(0, 0, 0, "queued");
+            answer["indexSync"] = json!({"state": "running"});
+            answer
+        }, vec!["layerBuild.state queued", "indexSync.state running"]),
+        ("a failed layer with pending changes", status(0, 0, 2, "failed"),
+            vec!["layerBuild.state failed", "pendingChanges.removed 2"]),
+        ("completeness without complete", {
+            let mut answer = status(0, 0, 0, "built");
+            answer["completeness"] = json!({});
+            answer
+        }, vec!["completeness {}"]),
+    ] {
+        let actual = parse_status(Some(0), &answer.to_string(), "", Path::new("/r")).3;
+        if actual != expected {
+            failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn status_answers() {
     let clipped = format!("  {}é", "a".repeat(199));
     let mut failures = Vec::new();
@@ -164,6 +253,7 @@ fn status_names_its_gap() {
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":5},"notReadInTime":["pendingChanges"]}"#, (Err(Stale("files needing reindexing: 5".into())), StatusGap::Read)),
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false},"layerBuild":{"state":"partial"},"notReadInTime":["filesNeedingReindex"]}"#, (Err(Incomplete("ccting status did not read in time: filesNeedingReindex".into())), StatusGap::Late)),
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["index"]}"#, (Err(Incomplete("ccting status did not read in time: state, reindexRecommended, filesNeedingReindex".into())), StatusGap::Late)),
+        (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"partial","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["state"]}"#, (Err(Incomplete("ccting status did not read in time: state".into())), StatusGap::Late)),
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["indexSync"]}"#, (Err(Incomplete("ccting status left out: state".into())), StatusGap::Unread)),
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":true,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false},"layerBuild":{"state":"partial"},"notReadInTime":["filesNeedingReindex"]}"#, (Err(NotYet(Building)), StatusGap::Read)),
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":1,"modified":0,"removed":0},"index":{"state":"complete","reindexRecommended":false},"layerBuild":{"state":"partial"},"notReadInTime":["filesNeedingReindex"]}"#, (Err(Stale("pending changes: 1 added, 0 modified, 0 removed".into())), StatusGap::Read)),
@@ -178,7 +268,7 @@ fn status_names_its_gap() {
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":false,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"completeness":{"complete":false,"reasons":[{"kind":"gap","detail":"a.rs"}]},"notReadInTime":["pendingChanges"]}"#, (Err(Incomplete("ccting status did not read in time: pendingChanges".into())), StatusGap::Late)),
         (r#"{"initialized":true,"projectPath":"/r","version":"1.1.6","rebuildInProgress":true,"index":{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["pendingChanges"]}"#, (Err(NotYet(Building)), StatusGap::Read)),
     ] {
-        let (answer, gap, _) = parse_status(Some(0), stdout, "", Path::new("/r"));
+        let (answer, gap, _, _) = parse_status(Some(0), stdout, "", Path::new("/r"));
         let actual = (answer, gap);
         if actual != expected {
             failures.push(format!("{stdout}: expected {expected:?}, got {actual:?}"));
@@ -226,7 +316,7 @@ fn status_answers_for_its_own_folder() {
     ];
     let mut failures = Vec::new();
     for (name, status, expected, expected_gap) in cases {
-        let (answer, gap, _) = parse_status(Some(0), &status.to_string(), "", Path::new("/r"));
+        let (answer, gap, _, _) = parse_status(Some(0), &status.to_string(), "", Path::new("/r"));
         let matches = match &expected {
             Some(expected) => answer == *expected,
             None => matches!(&answer, Err(Incomplete(why)) if why.starts_with("ccting status gave a state Jin does not know: ")),

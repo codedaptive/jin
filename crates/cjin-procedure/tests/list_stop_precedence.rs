@@ -97,7 +97,7 @@ fn told_listing_then_cut_reach_names_bound_work_before_told_line() {
         let bound: Vec<_> = text.lines().filter(|line| line.starts_with("finding: the bound passed")).collect();
         assert_eq!(bound.len(), 1, "{text}");
         assert!(bound[0].contains("roots not listed: py:b"), "{text}");
-        let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", world.top.display());
+        let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", world.top.display());
         assert!(!bound[0].contains(&wait), "{text}");
         let last = text.lines().last().unwrap_or("");
         assert!(last.starts_with("Jin was told to stop"), "{text}");
@@ -270,7 +270,7 @@ macro_rules! classification_ting_wait {
             } else {
                 "py:a"
             };
-            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said no state.", repo.top().display());
             repo.file_of_error_after_listing = Some((root.into(), stand_ins::id("a/test_one.py"), RunFault::Stopped(StopKind::Bound, format!("ting:{wait}"))));
 
             let (report, _, result) = repo.prove_carried("zut", if $listing_cut { None } else { Some("a") }, false, false);

@@ -17,7 +17,7 @@ fn call_end_keeps_the_observed_end_whatever_the_moment() {
     for (limit, at_end) in [
         (
             "bound cut",
-            TingError::NotReady(NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into())),
+            TingError::NotReady(NotReady::Stopped(StopKind::Bound, "the call's --within bound passed; the same command asks again".into(), None)),
         ),
         ("question timeout", TingError::NotYet { folder: "/r".into(), why: NotYetWhy::Silent(3) }),
     ] {

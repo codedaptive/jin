@@ -13,6 +13,7 @@ fn ends_a_question_in_the_window_or_its_own_bound() {
     let cut = || Err(CatchUpError::Unchanged(TingError::NotReady(NotReady::Stopped(
         StopKind::Bound,
         "the call's --within bound passed; the same command asks again".into(),
+        None,
     ))));
     let ting = |deadline| CliTing::new("ccting", "/r").with_question_bound(bound).with_deadline(deadline);
     for (name, deadline, window, until, expected) in [

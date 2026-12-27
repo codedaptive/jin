@@ -15,8 +15,8 @@ pub(crate) fn wide_reason(error: &TingError, top: &Path) -> String {
             NotYetWhy::Queued(n) => format!("Ting has the index of {} queued at place {n}", folder.display()),
             NotYetWhy::Silent(seconds) => format!("Ting did not answer within {seconds} s about {}", folder.display()),
         },
-        TingError::NotReady(NotReady::Stopped(StopKind::Bound, _)) => ting_wait_line(top),
-        TingError::NotReady(NotReady::Stopped(StopKind::Told, text)) | TingError::Stopped(_, text) => text.clone(),
+        TingError::NotReady(NotReady::Stopped(StopKind::Bound, _, state)) => ting_wait_line(top, state.as_deref()),
+        TingError::NotReady(NotReady::Stopped(StopKind::Told, text, _)) | TingError::Stopped(_, text) => text.clone(),
         TingError::NotReady(reason) => reason.to_string(),
         TingError::Other(message) => message.clone(),
     }

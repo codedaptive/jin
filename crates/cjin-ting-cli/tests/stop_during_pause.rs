@@ -34,5 +34,5 @@ esac
     });
     let answer = ting.await_ready(Instant::now() + Duration::from_secs(10), &BTreeSet::new());
     stopper.join().unwrap();
-    assert_eq!(answer, Err(NotReady::Stopped(StopKind::Told, common::WAIT_TOLD.into())));
+    assert_eq!(answer, Err(NotReady::Stopped(StopKind::Told, common::WAIT_TOLD.into(), None)));
 }

@@ -12,6 +12,7 @@ fn in_flight_preserves_a_bound_stop() {
         Err(TingError::NotReady(NotReady::Stopped(
             StopKind::Bound,
             "the call's --within bound passed; the same command asks again".into(),
+            None,
         )))
     );
 }

@@ -24,7 +24,7 @@ fn bound_stop_is_shared_by_cli_and_stand_in() {
             ("await_ready", ting.await_ready(end, &left_out)),
         ] {
             assert_eq!(answer, Err(NotReady::Stopped(StopKind::Bound,
-                "the call's --within bound passed; the same command asks again".into())), "{implementation}: {method}");
+                "the call's --within bound passed; the same command asks again".into(), None)), "{implementation}: {method}");
         }
         for (method, answer) in [
             ("check_fresh", ting.check_fresh(end, &left_out)),
@@ -35,7 +35,7 @@ fn bound_stop_is_shared_by_cli_and_stand_in() {
             ("dependents", ting.dependents(&files, &files).map(|_| ())),
         ] {
             assert_eq!(answer, Err(TingError::NotReady(NotReady::Stopped(StopKind::Bound,
-                "the call's --within bound passed; the same command asks again".into()))), "{implementation}: {method}");
+                "the call's --within bound passed; the same command asks again".into(), None))), "{implementation}: {method}");
         }
     }
 }

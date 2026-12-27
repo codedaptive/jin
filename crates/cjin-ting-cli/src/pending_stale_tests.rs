@@ -5,7 +5,10 @@ use serde_json::json;
 
 #[test]
 fn pending_stale() {
-    let stale = Some(Stale("pending changes: 1 added, 2 modified, 3 removed".into()));
+    let stale = Some((
+        Stale("pending changes: 1 added, 2 modified, 3 removed".into()),
+        vec!["pendingChanges.added 1".into(), "pendingChanges.modified 2".into(), "pendingChanges.removed 3".into()],
+    ));
     let mut failures = Vec::new();
     for (pending, late, expected) in [
         (json!({"added":1,"modified":2,"removed":3}), vec![], stale.clone()),

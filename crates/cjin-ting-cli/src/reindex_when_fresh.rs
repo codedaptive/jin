@@ -17,7 +17,7 @@ impl CliTing {
         let mut indexing = false;
         let mut last: Option<CatchUpError> = None;
         loop {
-            let (answer, gap, count) = self.status_read(Some(until));
+            let (answer, gap, count, _) = self.status_read(Some(until));
             let mut behind = false;
             let state = match answer {
                 Ok(()) => return Ok(()),

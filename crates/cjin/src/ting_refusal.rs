@@ -6,8 +6,8 @@ pub(crate) fn ting_refusal(top: &Path, command: &str, error: TingError) -> RunFa
     let reason = NotReady::from_error(error, cjin_ting_cli::CATCH_UP);
     let top = top.display();
     let fix = match reason {
-        NotReady::Stopped(cjin_ting::StopKind::Told, text) => return RunFault::Stopped(StopKind::Ended, text),
-        NotReady::Stopped(cjin_ting::StopKind::Bound, text) => return RunFault::Stopped(StopKind::Bound, text),
+        NotReady::Stopped(cjin_ting::StopKind::Told, text, _) => return RunFault::Stopped(StopKind::Ended, text),
+        NotReady::Stopped(cjin_ting::StopKind::Bound, text, _) => return RunFault::Stopped(StopKind::Bound, text),
         NotReady::Missing => "put ccting on PATH or set CJIN_CCTING to its path".to_string(),
         NotReady::NoIndex => format!("ccting init {top}"),
         NotReady::TooOld(_) => "install Ting 1.0.1 or later".to_string(),

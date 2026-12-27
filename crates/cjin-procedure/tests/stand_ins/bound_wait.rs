@@ -16,7 +16,7 @@ macro_rules! bound_wait_case {
             assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
             assert!(!report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
             let refusal = report.refusal.as_deref().unwrap_or("");
-            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said no state.", repo.top().display());
             let left = format!("the bound passed before the first test could be launched; {}", $roots);
             assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), left.as_str()]);
             assert!(crate::stand_ins::in_order(&report.text(), &[&wait, &left, "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());

@@ -23,7 +23,7 @@ fn later_bound_excludes_the_already_listed_root() {
     assert_eq!(report.exit, 4, "{}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     let refusal = report.refusal.as_deref().unwrap_or("");
-    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+    let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
     assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."]);
     assert!(stand_ins::in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());

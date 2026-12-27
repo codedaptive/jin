@@ -208,7 +208,7 @@ fn failed_hold_ends_store_not_ready() {
                 assert_eq!(text.lines().last(), Some(fault), "{name}: {text}");
             }
             assert!(!text.contains("store not ready, nothing run"), "{name}: {text}");
-            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", repo.top().display());
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
             let lines: Vec<&str> = report.refusal.iter().chain(&report.findings).flat_map(|named| named.lines()).collect();
             assert_eq!(lines.iter().position(|line| *line == wait), bound.map(|_| 0), "{name}: {text}");
             assert_eq!(lines.iter().position(|line| line.starts_with("the bound passed")), bound.map(|_| 1), "{name}: {text}");

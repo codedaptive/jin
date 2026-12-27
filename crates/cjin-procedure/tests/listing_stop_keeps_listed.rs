@@ -134,7 +134,7 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         assert_eq!(proved.listings_saved, 1);
         if case == Case::CutReach {
             let text = report.text();
-            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped.", world.top.display());
+            let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", world.top.display());
             assert_eq!(text.matches(&wait).count(), usize::from(!told), "{text}");
             let kinds = if told { vec![cjin_report::StopKind::Told, cjin_report::StopKind::Bound] } else { vec![cjin_report::StopKind::Bound] };
             assert_eq!(report.stop_kind, BTreeSet::from_iter(kinds), "{text}");
