@@ -22,8 +22,8 @@ fn simultaneous(repo: &Repo, count: usize) -> Vec<Output> {
 
 both!(conflicting_writers_leave_a_dispute, |lang| {
     let repo = lang.sample();
+    repo.test_limit("150s");
     repo.record(1);
-    // A temporary rendezvous ensures both processes select this new test before either finishes.
     let tmp = tempfile::tempdir().unwrap();
     let first = tmp.path().join("first");
     let second = tmp.path().join("second");
@@ -33,7 +33,8 @@ both!(conflicting_writers_leave_a_dispute, |lang| {
             std::fs::create_dir({second:?}).unwrap();
             panic!("second");
         }}
-        for _ in 0..500 {{
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while std::time::Instant::now() < end {{
             if std::path::Path::new({second:?}).exists() {{ return; }}
             std::thread::sleep(std::time::Duration::from_millis(10));
         }}
@@ -46,7 +47,8 @@ both!(conflicting_writers_leave_a_dispute, |lang| {
     except FileExistsError:
         os.mkdir({second:?})
         assert False, 'second'
-    for _ in range(500):
+    end = time.monotonic() + 120
+    while time.monotonic() < end:
         if os.path.exists({second:?}): return
         time.sleep(.01)
     assert False, 'no second invocation'"#

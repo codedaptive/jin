@@ -93,6 +93,12 @@ impl Repo {
         repo
     }
 
+    pub fn test_limit(&self, limit: &str) {
+        let path = self.root.join("jin.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(path, format!("{text}[limits]\ntest = '{limit}'\n")).unwrap();
+    }
+
     pub fn package(&self, name: &str, extra: &str) {
         let thread = std::thread::current();
         let case = thread.name().unwrap_or("drive").replace([':', '_'], "-");

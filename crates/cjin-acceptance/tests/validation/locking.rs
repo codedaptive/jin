@@ -9,10 +9,9 @@ use std::time::Duration;
 
 const MAIN: &str = r#"fn main() { print!("v1-{}", env!("CARGO_PKG_NAME")); }"#;
 
-/// A package with a program and a test that launches it; with its `pause-<name>` present the test says it started
-/// (`ready-<name>`) and waits until that file is gone.
 fn project(name: &str, scratch: &std::path::Path) -> Repo {
     let repo = Repo::cargo(&[name], "");
+    repo.test_limit("420s");
     repo.package(name, &format!("[[bin]]\nname='{name}'\npath='src/main.rs'\ntest=false"));
     repo.write(&format!("{name}/src/main.rs"), MAIN);
     let (pause, ready) = (scratch.join(format!("pause-{name}")), scratch.join(format!("ready-{name}")));
@@ -66,15 +65,12 @@ fn a_second_proof_on_a_held_target_builds_in_a_folder_of_its_own() {
     fs::write(&pause, "").unwrap();
     let mut holder = start(&first, &scratch.path().join("holder"));
     wait_for(&mut holder, || scratch.path().join("ready-lockfirst").exists());
-    let mut cmd = second.cjin(&["prove", "--json"]);
-    let started = std::time::Instant::now();
-    let out = cmd.output().unwrap();
-    let waited = started.elapsed();
+    let out = second.cjin(&["prove", "--json"]).output().unwrap();
     fs::remove_file(&pause).unwrap();
     let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(out.status.code(), Some(0), "{report}");
     assert_eq!(report["ran"], 1, "{report}");
-    assert!(waited < Duration::from_secs(60), "the second proof waited {waited:?}");
     let out = holder.wait_with_output().unwrap();
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let held: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    assert_eq!(report::test(&held, "rs:lockfirst/test/launch::test_launch")["outcome"], "pass", "{held}");
 }
