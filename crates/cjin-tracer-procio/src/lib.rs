@@ -7,9 +7,15 @@ mod kept_names_tests;
 mod kinds;
 #[cfg(test)]
 mod kinds_tests;
+mod outcome_traced;
+#[cfg(test)]
+mod outcome_traced_tests;
 mod start_fault;
 #[cfg(test)]
 mod start_fault_tests;
+mod unfinished;
+#[cfg(test)]
+mod unfinished_tests;
 mod stop_flags;
 #[cfg(test)]
 mod stop_flags_tests;
@@ -20,7 +26,7 @@ mod test_tmp_tests;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use cjin_tracer::{Traced, Tracer};
-use procio::{CleanRun, Cmd, Outcome, ReadKind, RunSpec};
+use procio::{CleanRun, Cmd, ReadKind, RunSpec};
 use std::path::Path;
 use std::time::Duration;
 /// Runs commands with procio and translates its trace into input kinds.
@@ -97,18 +103,9 @@ impl Tracer for Procio {
         procio::remove_entry(&tmp, true);
         created.insert(tmp);
         created.insert(linked);
-        let (code, why) = match &run.report.outcome {
-            Outcome::Exited { code } => (Some(*code), String::new()),
-            Outcome::NotLaunched => (None, "Jin was told to stop before it started".to_string()),
-            Outcome::Told => (None, "Jin was told to stop".to_string()),
-            Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
-            Outcome::Hung => (None, "it stopped answering".to_string()),
-            Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
-            Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
-            Outcome::NotInstalled => (None, format!("{} is not installed", program.to_string_lossy())),
-            Outcome::CouldNotStart { reason } => (None, format!("{} could not start: {reason}", program.to_string_lossy())),
-            Outcome::CouldNotFinish { reason, .. } => (None, format!("{} could not finish: {reason}", program.to_string_lossy())),
-        };
+        let outcome = outcome_traced::outcome_traced(
+            &run.report.outcome, run.report.start_failed, program, quiet, limit,
+        );
         let unseen = run.unseen.iter().map(|u| {
             #[cfg(target_os = "macos")]
             if let Some(copy) = run.tool_copies.get(&u.program)
@@ -131,18 +128,8 @@ impl Tracer for Procio {
                 named.entry(name.clone()).or_default().extend(paths.iter().cloned());
             }
         }
-        let (told, refused) = stop_flags::stop_flags(&run.report.outcome);
         Traced {
-            named, programs, code, told, refused,
-            signal: match run.report.outcome {
-                Outcome::KilledByOther { signal } => Some(signal),
-                _ => None,
-            },
-            not_installed: matches!(run.report.outcome, Outcome::NotInstalled),
-            fault: run.report.start_failed.and_then(|met| start_fault::start_fault(&run.report.outcome, met)),
-            over_limit: matches!(run.report.outcome, Outcome::OverLimit),
-            quiet: quiet.is_some() && matches!(run.report.outcome, Outcome::Hung),
-            why,
+            named, programs,
             output,
             wall: run.report.wall,
             seen: run.report.seen,
@@ -155,6 +142,7 @@ impl Tracer for Procio {
                 parent: p.parent, image: p.image, paths: kinds::kinds(p.paths),
             })).collect(),
             unseen,
+            ..outcome
         }
     }
 }

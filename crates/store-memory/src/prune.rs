@@ -48,7 +48,7 @@ fn prune_test(
             unread: if *forgotten { None } else { unreadable.get(&obs.id).cloned() },
         }))
         .collect();
-    let Ok((removed, unused, emptied)) = to_remove(&codes, &results, current, held, live, open, |serial| {
+    let Ok((removed, unused, emptied)) = to_remove(test, &codes, &results, current, held, live, open, |serial| {
         Ok::<_, std::convert::Infallible>(Ok(selected(&state.runs, target)
             .flat_map(|(_, runs)| runs)
             .find(|run| run.4 == serial)

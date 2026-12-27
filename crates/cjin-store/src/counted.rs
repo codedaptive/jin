@@ -2,6 +2,7 @@ use crate::newest_skip::newest_skip;
 use crate::{classify_outcome, Counted, Observation, StoredOutcome};
 
 pub fn counted<'a, E: std::fmt::Display>(
+    name: &str,
     seen: impl IntoIterator<Item = &'a Observation>,
     output: impl Fn(&str) -> Result<Option<String>, E>,
 ) -> Result<Counted<'a>, E> {
@@ -20,7 +21,7 @@ pub fn counted<'a, E: std::fmt::Display>(
                 continue;
             }
         };
-        match classify_outcome(observation.outcome.clone(), || Ok::<_, E>([text]))? {
+        match classify_outcome(observation.outcome.clone(), name, || Ok::<_, E>([text]))? {
             StoredOutcome::Skip => skips.push(observation),
             _ => kept.push(observation),
         }

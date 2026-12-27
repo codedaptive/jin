@@ -181,7 +181,7 @@ fn counted_orders_damaged_output_by_record_time() {
             ("kept then damaged", vec![&kept, &damaged], Counted::Missing(vec![(ids[1].clone(), "its output cannot be read".into())])),
             ("damaged then kept", vec![&damaged, &kept], Counted::Missing(vec![(ids[1].clone(), "its output cannot be read".into())])),
         ] {
-            assert_eq!(counted(seen, |id| {
+            assert_eq!(counted("a", seen, |id| {
                 if id == ids[1] { Err("its output cannot be read".into()) } else { db.output_for(id) }
             }), Ok(expected), "{case}");
         }

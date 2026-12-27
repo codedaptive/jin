@@ -1,6 +1,6 @@
 use crate::failed_first::FailedFirst;
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, RunFault, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunError, RunFault, Runner, TestRun, UncollectedBuild};
 use std::path::Path;
 
 impl<R: Runner> Runner for FailedFirst<R> {
@@ -36,6 +36,9 @@ impl<R: Runner> Runner for FailedFirst<R> {
     }
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
         self.inner().builds_from(case, file)
+    }
+    fn uncollected_builds_from(&self, root: &str, source: &str, file: &str) -> UncollectedBuild {
+        self.inner().uncollected_builds_from(root, source, file)
     }
     fn chain(&self, case: &TestCase) -> Chain {
         self.inner().chain(case)

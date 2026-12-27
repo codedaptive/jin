@@ -1,11 +1,10 @@
-use super::{build_level_rows, built_from_unit::built_from_unit, Cargo, Row, TestCase, TestKind, WT};
+use super::{build_level_rows, built_from_unit::built_from_unit, Cargo, Row, WT};
 use cjin_rows::OUT;
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn built_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+    pub(super) fn built_from_target(&self, root: &str, kind: &str, target: &str, file: &str) -> Option<bool> {
         let outside = file.starts_with('/') || Path::new(file).is_absolute();
-        let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return None };
         let store = self.reads?;
         let unit = built_from_unit(root);
         let reads = |kind: &str| self.store.build_reads(store, &unit, &format!("{kind}/{target}"));

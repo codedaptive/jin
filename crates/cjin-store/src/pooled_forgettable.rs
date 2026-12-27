@@ -1,9 +1,10 @@
 use crate::{clearing, forgettable, Observation, Recorded};
 
-pub fn pooled_forgettable<E: std::fmt::Display>(
-    groups: &[(bool, Vec<Recorded>)],
+pub fn pooled_forgettable<'a, E: std::fmt::Display>(
+    name: &str,
+    groups: &'a [(bool, Vec<Recorded>)],
     output: impl Fn(&Observation) -> Result<Option<String>, E>,
-) -> Result<Vec<&Observation>, E> {
+) -> Result<Vec<&'a Observation>, E> {
     let mut kept = Vec::new();
     for (lost, records) in groups {
         for record in records {
@@ -11,7 +12,7 @@ pub fn pooled_forgettable<E: std::fmt::Display>(
             kept.extend(clearing(std::slice::from_ref(record), *lost, |_| output(observation))?);
         }
     }
-    forgettable(&kept, &output)
+    forgettable(name, &kept, &output)
 }
 
 #[cfg(test)]

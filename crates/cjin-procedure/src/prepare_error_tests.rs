@@ -23,12 +23,21 @@ fn check_prepare_error(case: u8) {
             stopped(StopKind::Refused, "not started"), vec![]),
         7 => (RunError::NeverStarted { message: "bound before start".into(), stop: StopKind::Bound, fault: Some(spawn.clone()) },
             stopped(StopKind::Bound, "bound before start"), vec![spawn.fault]),
+        8 => (RunError::Unfinished { message: "prepare unfinished".into(), kept: vec![], fault: Some(fault.clone()) },
+            failed("prepare unfinished"), vec![fault.fault]),
+        9 => (RunError::Unfinished { message: "prepare unfinished without fault".into(), kept: vec![], fault: None },
+            failed("prepare unfinished without fault"), vec![]),
         _ => unreachable!(),
     };
     let mut report = Report::default();
     assert_eq!(prepare_error(error, &mut report), returned);
     assert_eq!(report.faults, expected);
     assert!(report.late_faults.is_empty());
+    if case == 8 {
+        assert_eq!(report.findings, vec!["cargo: build: wait failed"]);
+    } else if case == 9 {
+        assert!(report.findings.is_empty());
+    }
 }
 
 macro_rules! cases {
@@ -46,4 +55,6 @@ cases! {
     told_while_running: 5,
     told_before_starting: 6,
     bound_before_start_with_fault: 7,
+    unfinished_with_fault: 8,
+    unfinished_without_fault: 9,
 }

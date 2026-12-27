@@ -73,6 +73,7 @@ fn take_marks_a_run_not_kept_with_its_first_line() {
     let kept = TestRun {
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: 1,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0, untracked: Vec::new(),
+        fault: None,
     };
     let mut report = Report::default();
     let result = Left::default().take(&Memory::default(), &case, &[], Some(Ok(kept.clone())), &mut report, &Latch::default());
@@ -88,18 +89,18 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     let kept = |output: &str| Some(TestRun {
         reason: Some(Reason::Reported), outcome: "fail".into(), output: output.into(), duration_ms: 1,
         why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
-        untracked: Vec::new(),
+        untracked: Vec::new(), fault: None,
     });
     let pass = || Some(TestRun {
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: 1,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
-        untracked: Vec::new(),
+        untracked: Vec::new(), fault: None,
     });
     let unknown = |reason| Some(TestRun {
         reason: Some(reason), outcome: "error".into(), output: String::new(), duration_ms: 0,
         why: "the runner gave no result for it, so it is an error and never a pass".into(),
         rows: vec![], group: None, leftovers: vec![], input_gap: 0,
-        untracked: Vec::new(),
+        untracked: Vec::new(), fault: None,
     });
     let gone = "dropped p:t: the run of its file collected no test by that id, so it is gone and nothing is stored for it";
     for (error, expected, findings) in [
@@ -122,6 +123,40 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
             assert!(report.pending.is_empty(), "{error:?}");
             assert_eq!(report.findings, findings, "{error:?}");
             assert_eq!(result, expected, "{error:?}");
+        }
+    }
+}
+
+#[test]
+fn take_ranks_failed_wait_faults_and_leaves_unreported_cases_pending() {
+    let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
+    let fault = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", std::time::Instant::now());
+    let message = "pytest: pytest: wait failed: no result; the next call runs it";
+    let run = TestRun {
+        reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: 1,
+        why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
+        untracked: vec![], fault: Some(fault.clone()),
+    };
+    for (label, attempt, has_run, has_fault) in [
+        ("unfinished with fault", Err(RunError::Unfinished { message: message.into(), kept: vec![], fault: Some(fault.clone()) }), false, true),
+        ("unfinished without fault", Err(RunError::Unfinished { message: message.into(), kept: vec![], fault: None }), false, false),
+        ("reported with fault", Ok(run.clone()), true, true),
+    ] {
+        let mut report = Report::default();
+        let mut left = Left::default();
+        let result = left.take(&Memory::default(), &case, &[], Some(attempt), &mut report, &Latch::default()).unwrap();
+        assert_eq!(result, has_run.then(|| TestRun { fault: None, ..run.clone() }), "{label}");
+        assert_eq!(report.pending.len(), usize::from(!has_run), "{label}");
+        if !has_run {
+            assert_eq!(report.pending[0].0, case, "{label}");
+            assert!(report.findings.iter().any(|finding| finding.contains(message)), "{label}");
+        }
+        assert_eq!(left.stopped, 0, "{label}");
+        assert_eq!(left.stop.kind(), None, "{label}");
+        assert_eq!(report.faults.iter().map(|f| f.reason.as_str()).collect::<Vec<_>>(), if has_fault { vec!["internal"] } else { vec![] }, "{label}");
+        assert_eq!(report.faults_outrank(), has_fault, "{label}");
+        if has_fault {
+            assert!(report.findings.contains(&fault.cause), "{label}");
         }
     }
 }
@@ -173,6 +208,7 @@ fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
         assert_eq!(left.result.is_err(), failed, "{label}");
         assert_eq!(report.pending.len(), 1, "{label}");
         assert_eq!(left.stop.kind(), kind, "{label}");
-        assert!(report.findings.is_empty(), "{label}");
+        let named: Vec<String> = if expected_late.is_empty() { vec![] } else { vec!["python3: pytest: not installed".into()] };
+        assert_eq!(report.findings, named, "{label}");
     }
 }

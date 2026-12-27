@@ -129,6 +129,7 @@ pub struct Repo {
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
     pub uncollected: Vec<(String, String, bool)>,
+    pub uncollected_builds: BTreeMap<(String, String), cjin_runner::UncollectedBuild>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
     pub untagged_faulting: Vec<String>,
@@ -239,6 +240,7 @@ impl Repo {
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             damaged: Vec::new(),
             uncollected: Vec::new(),
+            uncollected_builds: BTreeMap::new(),
             newest_unusable: Vec::new(),
             reads_window: ReadWindow::default(),
             newest_unusable_with_rows: Vec::new(),
@@ -492,6 +494,7 @@ impl Repo {
             bound_at_run_end: self.bound_at_run_end,
             ignored: &self.ignored, bounded: &self.bounded,
             uncollected: self.uncollected.clone(),
+            uncollected_builds: self.uncollected_builds.clone(),
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
             stop_on_listing: self.stop_on_listing, other_ends_at_listing: &self.other_ends_at_listing,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
@@ -562,7 +565,7 @@ impl Repo {
             });
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
-                duration_ms: 5, rows, group, reason: None, untracked: vec![] };
+                duration_ms: 5, rows, group, reason: None, fault: None, untracked: vec![] };
             (test.clone(), Ok(run))
         }).collect();
         for test in &self.silent {
@@ -912,6 +915,10 @@ impl Runner for PlacementRunner<'_> {
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
         self.inner.builds_from(case, file)
     }
+
+    fn uncollected_builds_from(&self, root: &str, source: &str, file: &str) -> cjin_runner::UncollectedBuild {
+        self.inner.uncollected_builds_from(root, source, file)
+    }
 }
 
 struct Fakes<'a> {
@@ -927,6 +934,7 @@ struct Fakes<'a> {
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
     uncollected: Vec<(String, String, bool)>,
+    uncollected_builds: BTreeMap<(String, String), cjin_runner::UncollectedBuild>,
     broken: Vec<String>,
     faulting: Vec<String>,
     untagged_faulting: Vec<String>,
@@ -992,6 +1000,10 @@ fn listing_matches(entries: &[String], key: &str) -> bool {
 }
 
 impl Runner for Fakes<'_> {
+    fn uncollected_builds_from(&self, _root: &str, source: &str, file: &str) -> cjin_runner::UncollectedBuild {
+        self.uncollected_builds.get(&(source.into(), file.into())).copied().unwrap_or(cjin_runner::UncollectedBuild::Alone)
+    }
+
     fn chain(&self, case: &TestCase) -> Chain {
         self.chains.get(&case.id).cloned().unwrap_or(Chain::NoChain)
     }

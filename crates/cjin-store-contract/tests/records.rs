@@ -8,7 +8,7 @@ use support::{both, run};
 fn skipped_error_does_not_dispute_a_pass() {
     both(|db| {
         for (test, output, skipped) in [
-            ("skip_message", "the test was skipped when run", true),
+            ("skip_message", "the test was skipped when run, so it proves nothing", true),
             ("pytest_skip", "the runner did not run exactly one test: 1 skipped", true),
             ("real_error", "boom", false),
         ] {

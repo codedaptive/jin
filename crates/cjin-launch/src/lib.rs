@@ -7,11 +7,13 @@ mod launch_stop_tests;
 mod least_need;
 mod left_out_path;
 mod mark;
+mod on_time;
 mod outcome;
 #[cfg(test)]
 mod outcome_tests;
 mod ready;
 pub use ready::Ready;
+mod stop_fault;
 mod stop_met;
 #[cfg(test)]
 mod stop_met_tests;
@@ -24,6 +26,7 @@ mod run_watched;
 mod save_made_with;
 mod schedule;
 mod slow_line;
+mod unseen_every_run;
 mod watch_slow;
 
 use cjin_cases::TestCase;

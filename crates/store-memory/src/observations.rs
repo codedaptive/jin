@@ -41,7 +41,7 @@ impl Observations for Memory {
             let Some(((test, key), (obs, false, output, _, time))) = run_by_id(state, id) else { return Ok(None) };
             let (outcome, reason) = match state.unreadable.get(id) {
                 Some(why) => (StoredOutcome::Damaged(why.clone()), None),
-                None => (classify_outcome(obs.outcome.clone(), || Ok::<_, String>([output]))?, obs.reason.clone()),
+                None => (classify_outcome(obs.outcome.clone(), test, || Ok::<_, String>([output]))?, obs.reason.clone()),
             };
             Ok(Some(StoredObservation {
                 id: obs.id.clone(), test: test.clone(), key: key.clone(), time: RecordTime::At(*time), outcome, reason,

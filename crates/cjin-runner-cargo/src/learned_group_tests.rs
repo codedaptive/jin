@@ -11,7 +11,7 @@ fn a_cut_leaves_the_run_as_it_was() {
     let group = |hash: &str| Row::new("group", "build:cargo:p", hash);
     let run = |rows: Vec<Row>, group: Option<(&str, Vec<Row>)>| TestRun {
         reason: None, output: String::new(), outcome: "passed".into(), duration_ms: 1, why: String::new(),
-        leftovers: vec![], input_gap: 0, rows, untracked: vec![],
+        leftovers: vec![], input_gap: 0, rows, untracked: vec![], fault: None,
         group: group.map(|(hash, members)| ("build:cargo:p".into(), hash.into(), members)),
     };
     let (a, b, shared, old) = (wt("a/src/lib.rs", "1"), wt("b/src/lib.rs", "2"), wt("shared.rs", "3"), wt("old.rs", "0"));

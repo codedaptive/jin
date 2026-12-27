@@ -28,23 +28,26 @@ impl Left {
     pub(crate) fn take(&mut self, db: &dyn Store, case: &TestCase, why: &[String], attempt: Option<Result<TestRun, RunError>>,
         report: &mut Report, latch: &Latch) -> Result<Option<TestRun>, ()> {
         let pending = |report: &mut Report, why: Vec<String>| report.pending.push((case.clone(), why));
-        let Some(attempt) = attempt else {
-            pending(report, why.to_vec());
-            return Ok(None);
-        };
+        let Some(attempt) = attempt else { pending(report, why.to_vec()); return Ok(None); };
         match attempt {
-            Ok(run) => Ok(Some(run)),
+            Ok(mut run) => {
+                Self::rank(report, run.fault.take());
+                Ok(Some(run))
+            }
+            Err(RunError::Unfinished { message, fault, .. }) => {
+                pending(report, vec![message.clone()]);
+                Self::finding(report, message);
+                Self::rank(report, fault);
+                Ok(None)
+            }
             Err(RunError::LeftOut(path)) => {
                 self.read_left_out.push((case.clone(), path));
                 Ok(None)
             }
             Err(RunError::Learned(programs)) => {
                 super::learn_programs(db, case, &programs, latch);
-                if !latch.can_write() {
-                    pending(report, why.to_vec());
-                } else {
-                    Self::unseen_every_run(case, &programs, report);
-                }
+                if latch.can_write() { Self::unseen_every_run(case, &programs, report); }
+                else { pending(report, why.to_vec()); }
                 Ok(None)
             }
             Err(RunError::Unknown { reason, message }) => Ok(Some(Self::unknown(case, reason, &message, report))),
@@ -96,9 +99,7 @@ impl Left {
                 }
                 Self::finding(report, message);
                 if let Some(fault) = fault {
-                    if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) {
-                        report.add_fault(tool_fault);
-                    }
+                    if let Some(tool_fault) = cjin_cases::ToolFault::from_text(&fault) { report.add_fault(tool_fault); }
                     self.faults.insert(case.id.clone(), fault);
                 }
                 Ok(None)
@@ -107,7 +108,7 @@ impl Left {
     }
 
     fn met_stop(&self, message: &str, stop: StopKind, fault: Option<MetFault>, report: &mut Report) {
-        Self::late(fault, report);
+        super::stop_fault::stop_fault(fault, stop, cjin_runner::deadline(), cjin_runner::stop_requested_at(), report);
         self.stop.record(stop, Some(message));
     }
 
@@ -117,10 +118,15 @@ impl Left {
         }
     }
 
-    fn finding(report: &mut Report, message: String) {
-        if !report.findings.contains(&message) {
-            report.findings.push(message);
+    fn rank(report: &mut Report, fault: Option<MetFault>) {
+        if let Some(met) = fault {
+            report.add_fault(met.fault);
+            Self::finding(report, met.cause);
         }
+    }
+
+    pub(super) fn finding(report: &mut Report, message: String) {
+        if !report.findings.contains(&message) { report.findings.push(message); }
     }
 
     fn unknown(case: &TestCase, reason: Reason, message: &str, report: &mut Report) -> TestRun {
@@ -130,18 +136,7 @@ impl Left {
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
             output: message.split_once('\n').map_or(String::new(), |(_, tail)| tail.to_string()),
             duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
-            untracked: Vec::new(),
+            untracked: Vec::new(), fault: None,
         }
-    }
-
-    fn unseen_every_run(case: &TestCase, programs: &[String], report: &mut Report) {
-        let names: Vec<_> = programs.iter().map(|program| program.rsplit('/').next().unwrap_or(program)).collect();
-        let message = format!(
-            "{}: each of its runs started a program Jin had not seen ({}), even after rebuilding it under the tracer and \
-             running the test again; its reads cannot be told. Make the test start the programs it builds the same way \
-             on every run.", case.id, names.join(", ")
-        );
-        report.pending.push((case.clone(), vec![message.clone()]));
-        Self::finding(report, message);
     }
 }

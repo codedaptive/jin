@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 fn a_run() -> TestRun {
     TestRun {
         outcome: "pass".into(), reason: None, why: String::new(), output: String::new(), duration_ms: 1,
-        leftovers: vec![], input_gap: 0, rows: vec![], group: None, untracked: vec![],
+        leftovers: vec![], input_gap: 0, rows: vec![], group: None, untracked: vec![], fault: None,
     }
 }
 

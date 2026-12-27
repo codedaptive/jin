@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 type Classified<'a> = BTreeMap<&'a String, (GroupStatus, Vec<(&'a StoredResult, bool)>)>;
 
 pub fn to_remove<E>(
+    name: &str,
     codes: &[(String, RecordTime)],
     results: &[StoredResult],
     current: &BTreeMap<(String, String), i64>,
@@ -23,9 +24,9 @@ pub fn to_remove<E>(
     let times = code_times(codes, &groups, &unknown);
     let mut classified = Classified::new();
     for (key, rows) in groups {
-        classified.insert(key, (GroupStatus::of(&rows, &output)?, rows));
+        classified.insert(key, (GroupStatus::of(name, &rows, &output)?, rows));
     }
-    let mut disputes = unread_disputes(results, &output)?;
+    let mut disputes = unread_disputes(name, results, &output)?;
     disputes.extend(classified.iter().filter(|(_, (status, _))| status.disputed).map(|(key, _)| *key));
     let recent = retention_boundary(times.values().copied()).and_then(|any_boundary| {
         recent_codes(times, any_boundary, |key| {
@@ -41,7 +42,7 @@ pub fn to_remove<E>(
             BTreeSet::new(),
         ),
         Some(recent) => {
-            let failures = kept_failures(results, &disputes, &output)?;
+            let failures = kept_failures(name, results, &disputes, &output)?;
             let removed = settled_removals(results, &expired(&classified, &recent), &disputes, |r| {
                 standing(r) || failures.contains(&std::ptr::from_ref(r))
             });
@@ -49,7 +50,7 @@ pub fn to_remove<E>(
             (removed, unused)
         }
     };
-    let failing = still_failing(&classified, &disputes, &removed, &output)?;
+    let failing = still_failing(name, &classified, &disputes, &removed, &output)?;
     let (gone, left): (Vec<_>, Vec<_>) = results.iter().partition(|r| removed.contains(&std::ptr::from_ref(*r)));
     let kept: Vec<_> = left.into_iter().filter(|r| r.unread.is_none()).collect();
     let unreadable: BTreeSet<_> = codes.iter().filter(|(_, time)| *time == RecordTime::Unreadable)
@@ -93,6 +94,7 @@ fn unused(
 }
 
 fn still_failing<'a, E>(
+    name: &str,
     classified: &Classified<'a>,
     disputes: &BTreeSet<&String>,
     removed: &BTreeSet<*const StoredResult>,
@@ -104,7 +106,7 @@ fn still_failing<'a, E>(
             continue;
         }
         let left: Vec<_> = rows.iter().filter(|(r, _)| !removed.contains(&std::ptr::from_ref(*r))).copied().collect();
-        if disputes.contains(key) || GroupStatus::of(&left, output)?.fails {
+        if disputes.contains(key) || GroupStatus::of(name, &left, output)?.fails {
             failing.insert(key);
         }
     }

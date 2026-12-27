@@ -20,7 +20,7 @@ impl Run<'_> {
             if matches!(latest.get(&test), Some(Newest::Unusable(_))) {
                 continue;
             }
-            if matches!(observed_answer(Some(seen.as_slice()), |id| self.world.store.output_for(id))?,
+            if matches!(observed_answer(&test, Some(seen.as_slice()), |id| self.world.store.output_for(id))?,
                 crate::stored_result::StoredResult::Answer(_)) {
                 candidates.remove(&test);
             }

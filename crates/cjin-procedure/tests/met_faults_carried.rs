@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use stand_ins::Repo;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Source { Finish, FinishAfterBound, FinishNoWork, ListingEarly, ListingLate, ListingLateThenEarlyDrain, Prepare, PrepareAfterBound, Feedback }
+enum Source { Finish, FinishAfterBound, FinishNoWork, ListingEarly, ListingLate, ListingLateThenEarlyDrain, Prepare, PrepareAfterBound, PrepareUnfinished, RunUnfinished, Feedback }
 
 struct Faulting<'a> {
     inner: &'a dyn Runners,
@@ -34,6 +34,9 @@ impl Runners for Faulting<'_> {
         self.finished.store(true, Ordering::SeqCst);
     }
     fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<BTreeSet<String>, RunError> {
+        if self.source == Source::PrepareUnfinished {
+            return Err(RunError::Unfinished { message: "prepare unfinished".into(), kept: vec![], fault: Some(self.fault.lock().unwrap().clone()) });
+        }
         if matches!(self.source, Source::Prepare | Source::PrepareAfterBound) {
             if self.source == Source::PrepareAfterBound {
                 cjin_runner::bound_invocation(Instant::now());
@@ -70,7 +73,16 @@ impl Runner for Faulting<'_> {
         self.inner.runner(&config.kind).list(config, root)
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
-        self.inner.runner("pytest").run_file(cases)
+        let mut runs = self.inner.runner("pytest").run_file(cases)?;
+        if self.source == Source::RunUnfinished {
+            for run in &mut runs {
+                run.outcome = "error".into();
+                run.why = "the test was skipped when run, so it proves nothing".into();
+            }
+            return Err(RunError::Unfinished { message: "run unfinished".into(),
+                kept: runs.into_iter().map(Some).collect(), fault: Some(self.fault.lock().unwrap().clone()) });
+        }
+        Ok(runs)
     }
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
         self.inner.runner("pytest").stored_file_of(case)
@@ -141,6 +153,16 @@ fn check_carried(source: Source) {
         if matches!(source, Source::Prepare | Source::PrepareAfterBound) {
             assert_eq!(result, Err(RunFault::Stopped(StopKind::Bound, "prepare bounded".into())), "{}", report.text());
         }
+        if source == Source::PrepareUnfinished {
+            assert_eq!(result, Err(RunFault::Failed("prepare unfinished".into())), "{}", report.text());
+            assert!(report.findings.contains(&"pytest: list: wait failed".to_string()), "{}", report.text());
+        }
+        if source == Source::RunUnfinished {
+            assert!(!report.ran.is_empty(), "{}", report.text());
+            for ran in &report.ran {
+                assert_eq!(ran.outcome, "skipped", "{}", report.text());
+            }
+        }
     });
 }
 
@@ -169,5 +191,7 @@ cases! {
     late_listing_fault_then_early_drained_fault: Source::ListingLateThenEarlyDrain,
     bounded_prepare_error: Source::Prepare,
     prepare_error_after_bound: Source::PrepareAfterBound,
+    unfinished_prepare_error: Source::PrepareUnfinished,
+    unfinished_kept_run_is_claimed: Source::RunUnfinished,
     feedback_listing_at_bound: Source::Feedback,
 }

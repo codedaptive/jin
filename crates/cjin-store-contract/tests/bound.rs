@@ -283,7 +283,7 @@ fn errors_and_disputes_age_out_whole() {
 fn skipped_and_real_errors_age_out() {
     both(|db| {
         let skipped = db.save_run(&SavedRun {
-            output: "the test was skipped when run",
+            output: "the test was skipped when run, so it proves nothing",
             ..run("skip", "error", &[Row::new(WT, "skip", "skip")])
         }).unwrap();
         let error = db.save_run(&SavedRun {
@@ -364,7 +364,7 @@ fn skip_retention_keeps_two_results_before_a_legacy_skip_error() {
             db.save_run(&run(key, "pass", &[Row::new(WT, *key, *key)])).unwrap()
         }).collect();
         db.save_run(&SavedRun {
-            output: "the test was skipped when run",
+            output: "the test was skipped when run, so it proves nothing",
             ..run("s1", "error", &[])
         }).unwrap();
         db.prune(&prune()).unwrap();

@@ -22,6 +22,7 @@ fn record(
 }
 
 fn live_unread<'a>(
+    test: &str,
     judged: &mut Judged<'a>,
     key: &str,
     records: &'a [Recorded],
@@ -34,8 +35,8 @@ fn live_unread<'a>(
         Recorded::Read(row) => Some(row),
         Recorded::Damaged(_) => None,
     }).partition(|row| live.contains(row));
-    let mut unread = missing_unread(damaged, older, &output)?;
-    let own = counted(newest.iter().copied(), &output)?;
+    let mut unread = missing_unread(test, damaged, older, &output)?;
+    let own = counted(test, newest.iter().copied(), &output)?;
     let missing = match &own {
         Counted::Missing(_) => true,
         Counted::Skipped(_) => !damaged.is_empty(),
@@ -69,8 +70,8 @@ pub(super) fn judge<'a>(
         let (readable, damaged) = recorded_parts(records);
         let live = live_reads(records);
         let unread = match &live {
-            Some(live) => live_unread(&mut judged, key, records, live, &damaged, holding.contains(key), &output)?,
-            None => missing_unread(&damaged, &readable, &output)?,
+            Some(live) => live_unread(test, &mut judged, key, records, live, &damaged, holding.contains(key), &output)?,
+            None => missing_unread(test, &damaged, &readable, &output)?,
         };
         pairs.insert(key.as_str(), unread);
         histories.insert(key.as_str(), (readable, damaged, live.is_some()));

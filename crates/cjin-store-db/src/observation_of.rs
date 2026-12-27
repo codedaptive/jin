@@ -27,5 +27,5 @@ fn outcome_and_reason(
     let Some(TypedValue::Text(outcome)) = row.get("outcome") else { return Err("its outcome cannot be read".into()) };
     let reason = reason_of(row)?;
     let output = output?;
-    Ok((classify_outcome(outcome.clone(), || Ok::<_, String>([output]))?, reason))
+    Ok((classify_outcome(outcome.clone(), &text_of(row, "test"), || Ok::<_, String>([output]))?, reason))
 }

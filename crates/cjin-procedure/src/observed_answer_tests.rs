@@ -23,7 +23,7 @@ fn observed_answer_rows() {
         ("newer damage", Some(vec![damaged("early", RecordTime::At(0)), read("f", "fail", 1), damaged("late", RecordTime::At(2))]), StoredResult::Missing),
         ("tied damage", Some(vec![read("f", "fail", 1), damaged("d", RecordTime::At(1))]), StoredResult::Missing),
     ] {
-        assert_eq!(observed_answer(observed.as_deref(), |_| Ok(Some(String::new()))), Ok(expected), "{name}");
+        assert_eq!(observed_answer("py:a/test_x.py", observed.as_deref(), |_| Ok(Some(String::new()))), Ok(expected), "{name}");
         println!("{name}: passed");
     }
 }

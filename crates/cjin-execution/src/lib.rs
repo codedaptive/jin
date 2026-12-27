@@ -25,6 +25,7 @@ mod refuse_launch;
 mod refused;
 mod rewrites;
 mod same_bytes;
+mod scan_error;
 mod settle_wait;
 mod stat;
 mod stop;
@@ -32,6 +33,7 @@ mod stop_error;
 #[cfg(test)]
 mod stop_error_tests;
 mod stop_message;
+mod unfinished_fault;
 mod verdict;
 mod widest_cover;
 mod written;

@@ -15,7 +15,7 @@ pub fn clearable_keys(
         }
         let lost = unreadable_inputs.is_some_and(|keys| keys.contains(key));
         let rows = cjin_store::clearing(seen, lost, output)?;
-        let Counted::Kept { kept, .. } = counted(rows, output)? else {
+        let Counted::Kept { kept, .. } = counted(test, rows, output)? else {
             continue;
         };
         if answer_of(&kept).is_some_and(|a| matches!(a.outcome.as_str(), "error" | "disputed")) {

@@ -277,7 +277,7 @@ fn tests_for_gives_a_newer_skip_unless_an_older_failure_outranks_it() {
         ("a newer skip over a pass", "skipped", None, "pass", 1, "skipped"),
         ("a failure under a newer skip", "skipped", None, "fail", 0, "fail"),
         ("a fail and a newer pass of one code", "pass", None, "fail", 0, "disputed"),
-        ("a newer error its output shows skipped", "error", Some("UPDATE outputs SET text='the test was skipped when run' WHERE id=?1"), "pass", 1, "skipped"),
+        ("a newer error its output shows skipped", "error", Some("UPDATE outputs SET text='the test was skipped when run, so it proves nothing' WHERE id=?1"), "pass", 1, "skipped"),
     ] {
         let (ids, row, lines) = older_then_newer([older_outcome, newer_outcome], change);
         assert_eq!(row["result_id"], ids[shown], "{case}: {row}");
@@ -289,27 +289,38 @@ fn tests_for_gives_a_newer_skip_unless_an_older_failure_outranks_it() {
 #[test]
 fn tests_for_json_gives_each_stored_results_reason_or_null() {
     let cases = [
-        ("py:z/test_a.py::exited", "fail", Some(cjin_rows::Reason::Exit(3)), serde_json::json!("exit 3")),
-        ("py:z/test_a.py::unrecorded", "fail", None, serde_json::Value::Null),
-        ("py:z/test_a.py::skips", "skipped", Some(cjin_rows::Reason::Exit(3)), serde_json::Value::Null),
+        ("py:z/test_a.py::exited", "fail", Some(cjin_rows::Reason::Exit(3)), None, "fail", serde_json::json!("exit 3")),
+        ("py:z/test_a.py::unrecorded", "fail", None, None, "fail", serde_json::Value::Null),
+        ("py:z/test_a.py::skips", "skipped", Some(cjin_rows::Reason::Exit(3)), None, "skipped", serde_json::Value::Null),
+        ("py:z/test_a.py::earlier_skip", "error", Some(cjin_rows::Reason::Exit(3)),
+            Some("the test was skipped when run, so it proves nothing"), "skipped", serde_json::Value::Null),
     ];
     let (fixture, repo) = python_repo();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
-    for (test, outcome, reason, _) in &cases {
-        db.save_run(&SavedRun {
+    let mut rewrites = Vec::new();
+    for (test, outcome, reason, rewrite, ..) in &cases {
+        let result = db.save_run(&SavedRun {
             test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, reason: reason.clone(), output: "ran", caller: "test", group: None,
         }).unwrap();
+        if let Some(text) = rewrite {
+            rewrites.push((result, *text));
+        }
     }
     drop(db);
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
+    for (result, text) in rewrites {
+        assert_eq!(sql.execute("UPDATE outputs SET text=?2 WHERE id=?1", rusqlite::params![result, text]).unwrap(), 1);
+    }
+    drop(sql);
     let out = fake_command(&fixture).current_dir(repo.path()).env("CJIN_CONFIG", repo.path().join("jin.toml"))
         .args(["tests-for", "z/test_a.py", "--json"]).output().unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     let tests = value["tests"].as_array().unwrap();
-    assert_eq!(tests.len(), 3, "{value}");
-    for (test, outcome, _, reason) in &cases {
+    assert_eq!(tests.len(), 4, "{value}");
+    for (test, .., outcome, reason) in &cases {
         let row = tests.iter().find(|row| row["test"] == *test).unwrap();
         assert_eq!(row["outcome"], *outcome, "{row}");
         assert_eq!(row.get("reason"), Some(reason), "{row}");

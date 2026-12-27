@@ -161,12 +161,12 @@ fn lose_unknown_record() {
 #[test]
 fn unsettled_among_unreadable_error_output() {
     let memory = Memory::default();
-    let id = memory.save_run(&SavedRun { output: "the test was skipped when run", ..run("k", "error", &[]) }).unwrap();
+    let id = memory.save_run(&SavedRun { output: "the test was skipped when run, so it proves nothing", ..run("k", "error", &[]) }).unwrap();
     assert!(memory.lose(Damage::Unreadable { id, reason: "its output cannot be decoded".into() }).unwrap());
     assert_eq!(memory.unsettled_among(&["a".into()]).unwrap(), [String::from("a")].into());
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let id = db.save_run(&SavedRun { output: "the test was skipped when run", ..run("k", "error", &[]) }).unwrap();
+    let id = db.save_run(&SavedRun { output: "the test was skipped when run, so it proves nothing", ..run("k", "error", &[]) }).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE outputs SET text=X'00' WHERE id=?1", [&id]).unwrap(), 1);
     assert_eq!(db.unsettled_among(&["a".into()]).unwrap(), [String::from("a")].into());

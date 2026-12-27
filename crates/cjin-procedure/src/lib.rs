@@ -363,6 +363,7 @@ mod pend_picks;
 mod pend_picks_tests;
 mod pend_unclassified;
 mod changed_files;
+mod builds_from_changed;
 mod listed_reasons;
 #[cfg(test)]
 mod listed_reasons_tests;

@@ -54,11 +54,46 @@ prove_skipped! {
     mixed_error_and_skip: ("error", "the runner did not run exactly one test: 1 error, 1 skipped in 0.01s", "============================== 1 error, 1 skipped in 0.01s ==============================", 1),
 }
 
+macro_rules! cargo_ignored_line {
+    ($($name:ident: ($output:expr, $outcome:expr, $exit:expr, $stored:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            use cjin_store::Observations;
+            let test = "rs:a/test/target::m::t";
+            let file = "a/src/cargo_test.rs";
+            let mut repo = Repo::new();
+            repo.inline.insert(test.into(), file.into());
+            repo.declared.push((file.into(), "zut".into()));
+            repo.states.insert(file.into(), "1".into());
+            repo.base.insert(file.into(), "1".into());
+            repo.outcomes.insert(test.into(), "error".into());
+            repo.outputs.insert(test.into(), $output.into());
+            repo.edit(file, "2");
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
+            let text = report.text();
+            assert!(proved.is_ok(), "{proved:?}: {text}");
+            assert_eq!(report.exit, $exit, "{text}");
+            assert!(report.ran.iter().any(|run| run.case.id == test && run.outcome == $outcome), "{text}");
+            assert_eq!(!repo.store.observations_of(&[test.into()]).unwrap().is_empty(), $stored, "{text}");
+            if $exit == 0 {
+                assert!(text.contains("skipped") && text.contains(test), "{text}");
+                assert!(!text.contains("did not pass"), "{text}");
+            } else {
+                assert!(text.lines().last().is_some_and(|line| line.starts_with("ran error ") && line.ends_with(test)), "{text}");
+            }
+        })+
+    };
+}
+
+cargo_ignored_line! {
+    cargo_own_ignored: ("test m::t ... ignored", "skipped", 0, false),
+    cargo_other_ignored: ("test other::u ... ignored\ntest m::t ... FAILED", "error", 1, true),
+}
+
 #[test]
 fn stored_legacy_skip_is_not_a_reason_to_run() {
     use cjin_store::{Observations, SavedRun};
     for output in [
-        "=== 1 skipped in 0.01s ===",
         "the runner did not run exactly one test: 1 skipped",
         "the runner did not run exactly one test: test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s",
         "\nrunning 1 test\ntest m::t ... ignored\n\ntest result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n",

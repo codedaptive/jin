@@ -69,7 +69,7 @@ pub fn holding_keys(
     let cargo = matches!(case.kind, TestKind::Cargo { .. });
     keys.iter().filter(|(key, _)| !cargo || key.starts_with(CARGO_EVIDENCE)).filter_map(|(key, stored)| {
         let seen = observations.get(&(test.to_owned(), key.clone())).map(Vec::as_slice);
-        let passed = || passed(seen, |id| store.output_for(id));
+        let passed = || passed(test, seen, |id| store.output_for(id));
         let older = Older { chain: &chain, passed: &passed, reaches: &reaches };
         holds_everywhere(&judges, stored, &groups, &claims, &older).map_err(cjin_runner::RunFault::Failed)
             .map(|holds| holds.then(|| key.clone())).transpose()

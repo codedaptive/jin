@@ -7,7 +7,7 @@ fn classifies_results_for_retention() {
         (vec![("pass", false, false)], Ok(None), (true, true, false, false)),
         (vec![("pass", false, false), ("fail", false, false)], Ok(None), (true, true, true, true)),
         (vec![("fail", false, false)], Err("unreadable".into()), (true, true, true, false)),
-        (vec![("error", false, false)], Ok(Some("the test was skipped when run".into())), (false, false, false, false)),
+        (vec![("error", false, false)], Ok(Some("the runner did not run exactly one test: 1 skipped".into())), (false, false, false, false)),
         (vec![(SKIPPED, false, false)], Ok(None), (false, false, false, false)),
         (vec![("error", true, false)], Ok(Some("assertion failed".into())), (false, false, false, false)),
         (vec![("pass", true, false)], Ok(None), (false, false, false, false)),
@@ -19,7 +19,7 @@ fn classifies_results_for_retention() {
         }).collect();
         let rows: Vec<_> = results.iter().zip(&outcomes).map(|(r, (_, _, older))| (r, *older)).collect();
         let called = std::cell::RefCell::new(Vec::new());
-        let status = GroupStatus::of(&rows, &|serial| {
+        let status = GroupStatus::of("a", &rows, &|serial| {
             called.borrow_mut().push(serial);
             Ok::<_, std::convert::Infallible>(output.clone())
         }).unwrap();

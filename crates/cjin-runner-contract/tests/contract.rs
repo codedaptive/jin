@@ -93,6 +93,12 @@ fn stored_file_of_starts_no_program() {
 }
 
 #[test]
+fn fake_uncollected_builds_from() {
+    let runner = runner_fake::Fake::default();
+    assert_eq!(Runner::uncollected_builds_from(&runner, "sample", "sample/test.rs", "sample/src.rs"), cjin_runner::UncollectedBuild::Alone);
+}
+
+#[test]
 fn fake_tool_versions_follow_a_run() {
     let config = &config("pytest").runners[0];
     let case = TestCase::parse(python::ID, config).unwrap();
@@ -102,7 +108,7 @@ fn fake_tool_versions_follow_a_run() {
     ] {
         let result = TestRun {
             reason: None, input_gap: 0, leftovers: vec![], outcome: "pass".into(), why: String::new(),
-            output: String::new(), duration_ms: 0, rows: vec![], group: None, untracked: vec![],
+            output: String::new(), duration_ms: 0, rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let runner = runner_fake::Fake {
             versions, results: [(case.id.clone(), Ok(result))].into(), ..Default::default()
@@ -144,7 +150,7 @@ fn fake_lists_and_runs_one_case() {
         duration_ms: 10,
         rows: vec![row.clone()],
         group: None,
-        untracked: Vec::new(),
+        untracked: Vec::new(), fault: None,
     };
     let id = python::ID;
     let runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };

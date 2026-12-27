@@ -42,7 +42,7 @@ fn launch_run(row: Row) {
         }
         Ok(group.iter().map(|_| TestRun {
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
-            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
+            leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
         }).collect())
     });
     match row.expected {
@@ -79,7 +79,7 @@ fn bounded_kept_runs_preserve_late_fault() {
     let fault = MetFault::new("swift", "swift test", "wait failed", "tool-failed", met);
     let run = |outcome: &str| TestRun {
         reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
-        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![],
+        leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let bounded = |kept| Err(RunError::Bounded {
         message: "time".into(), stop: StopKind::Bound, kept, fault: Some(fault.clone()),

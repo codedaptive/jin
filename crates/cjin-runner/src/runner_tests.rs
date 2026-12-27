@@ -12,6 +12,11 @@ impl Runner for StandIn {
 }
 
 #[test]
+fn uncollected_builds_from() {
+    assert_eq!(StandIn.uncollected_builds_from("root", "root/test.rs", "root/src.rs"), crate::UncollectedBuild::Alone);
+}
+
+#[test]
 fn root_of() {
     for (kind, id, expected) in [
         ("cargo", "r:crates/a/unit/a::check", Some("crates/a")),

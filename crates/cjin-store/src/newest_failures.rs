@@ -4,6 +4,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
 pub(crate) fn newest_failures<'a, E>(
+    name: &str,
     rows: impl Iterator<Item = (&'a StoredResult, bool)>,
     output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<BTreeSet<*const StoredResult>, E> {
@@ -15,7 +16,7 @@ pub(crate) fn newest_failures<'a, E>(
         if newest.is_some_and(|time| r.time < time) {
             break;
         }
-        let status = GroupStatus::of(&[(r, false)], output)?;
+        let status = GroupStatus::of(name, &[(r, false)], output)?;
         if status.has_result {
             newest = Some(r.time);
             if status.fails || disputed {

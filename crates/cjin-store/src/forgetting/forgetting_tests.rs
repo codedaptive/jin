@@ -12,7 +12,7 @@ fn forgets() {
     let skipped = Forgetting::replacing(&[run("a", "k", "pass"), run("a", "k", SKIPPED), run("b", "k", "pass")], "a", "k", &kept);
     let passed = Forgetting::replacing(&[run("a", "k", SKIPPED), run("a", "k", "pass")], "a", "k", &kept);
     let other = Forgetting::replacing(&[run("b", "k", SKIPPED)], "a", "k", &[]);
-    let legacy = Forgetting::replacing(&[SavedRun { output: "the test was skipped when run", ..run("a", "k", "error") }], "a", "k", &[]);
+    let legacy = Forgetting::replacing(&[SavedRun { output: "the test was skipped when run, so it proves nothing", ..run("a", "k", "error") }], "a", "k", &[]);
     let errored = Forgetting::replacing(&[SavedRun { output: "boom", ..run("a", "k", "error") }], "a", "k", &[]);
     let skip_k1 = Forgetting::replacing(&[run("a", "k1", SKIPPED), run("a", "k2", "pass")], "a", "k1", &[]);
     let pass_k2 = Forgetting::replacing(&[run("a", "k1", SKIPPED), run("a", "k2", "pass")], "a", "k2", &[]);

@@ -5,6 +5,27 @@ use std::cell::RefCell;
 
 #[test]
 fn run_unit_saves_each_run_before_the_next_launch() {
+    run_unit_row(None);
+}
+
+macro_rules! run_unit_rows {
+    ($($name:ident => $label:literal),* $(,)?) => {$ (
+        #[test]
+        fn $name() { run_unit_row(Some($label)); }
+    )*};
+}
+
+run_unit_rows! {
+    unfinished_all_reported => "unfinished all reported",
+    unfinished_retry_reported => "unfinished retry reported",
+    unfinished_retry_unreported => "unfinished retry unreported",
+    unfinished_short_kept => "unfinished short kept",
+    unfinished_long_kept => "unfinished long kept",
+    unfinished_retry_long_kept => "unfinished retry long kept",
+    unfinished_retry_empty_kept => "unfinished retry empty kept",
+}
+
+fn run_unit_row(selected: Option<&str>) {
     let cases = ["a", "b", "c"].map(|id| TestCase {
         id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
     });
@@ -12,7 +33,7 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         reason: None,
         input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
-        untracked: Vec::new(),
+        untracked: Vec::new(), fault: None,
     };
     let partial = || Err(RunError::Partial(vec![Some(run("fail")), None]));
     let met = MetFault::new("swift", "swift test", "wait failed", "tool-failed", std::time::Instant::now());
@@ -28,6 +49,38 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         })], "run a,b; save a:fail; run b; stop; save b:never:Refused"),
         ("bound fault on both cases", 2, vec![faulted(2)], "run a,b; stop; save a:Bound+fault,b:Bound+fault"),
         ("bound fault on retry", 2, vec![partial(), faulted(1)], "run a,b; save a:fail; run b; stop; save b:Bound+fault"),
+        ("unfinished", 3, vec![Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![Some(run("pass")), None, None], fault: Some(met.clone()),
+        })], "run a,b,c; save a:pass,b:unfinished+fault,c:unfinished"),
+        ("unfinished all reported", 2, vec![Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![Some(run("pass")), Some(run("pass"))], fault: Some(met.clone()),
+        })], "run a,b; save a:pass+fault,b:pass"),
+        ("unfinished retry reported", 3, vec![partial(), Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![Some(run("pass"))], fault: Some(met.clone()),
+        }), Ok(vec![run("pass")])], "run a,b,c; save a:fail; run b; save b:pass+fault; run c; save c:pass"),
+        ("unfinished retry unreported", 3, vec![partial(), Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![None], fault: Some(met.clone()),
+        }), Ok(vec![run("pass")])], "run a,b,c; save a:fail; run b; save b:unfinished+fault; run c; save c:pass"),
+        ("unfinished short kept", 3, vec![Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![Some(run("pass"))], fault: Some(met.clone()),
+        })], "run a,b,c; save a:pass,b:unfinished+fault,c:unfinished"),
+        ("unfinished long kept", 2, vec![Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![Some(run("pass")), Some(run("pass")), Some(run("fail"))], fault: Some(met.clone()),
+        })], "run a,b; stop; save a:fatal; final b:none"),
+        ("unfinished retry long kept", 2, vec![partial(), Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![Some(run("pass")), Some(run("fail"))], fault: Some(met.clone()),
+        })], "run a,b; save a:fail; run b; stop; save b:fatal"),
+        ("unfinished retry empty kept", 2, vec![partial(), Err(RunError::Unfinished {
+            message: "wait failed: no result; the next call runs it".into(),
+            kept: vec![], fault: Some(met.clone()),
+        })], "run a,b; save a:fail; run b; save b:unfinished+fault"),
         ("attempt refused", 2, vec![], "run a,b; final a:none,b:none"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
@@ -57,14 +110,36 @@ fn run_unit_saves_each_run_before_the_next_launch() {
         ("no clear result, retried alone, then error", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("error")]), Ok(vec![run("fail")])],
             "run a,b; run a; save a:error; run b; save b:fail"),
     ] {
+        let added = label.starts_with("unfinished ") && label != "unfinished";
+        if selected.map_or(added, |wanted| wanted != label) { continue; }
         let unit: Vec<_> = cases[..count].iter().collect();
         let events = RefCell::new(Vec::new());
         let mut script = script.into_iter();
         let log = |kind: &str, batch: Batch, late: Option<MetFault>| {
             let entries = batch.into_iter().map(|(at, result)| {
                 let outcome = match result {
-                    Some(Ok(run)) => run.outcome,
-                    Some(Err(RunError::Fatal(_))) => "fatal".into(),
+                    Some(Ok(run)) => match run.fault {
+                        Some(fault) => {
+                            assert_eq!(fault, met, "{label}");
+                            format!("{}+fault", run.outcome)
+                        }
+                        None => run.outcome,
+                    },
+                    Some(Err(RunError::Fatal(message))) => {
+                        if label == "unfinished long kept" || label == "unfinished retry long kept" {
+                            assert!(message.starts_with("4:"), "{label}: {message}");
+                            assert_eq!(message.lines().last(), Some(cjin_cases::ToolFault::internal().line().as_str()), "{label}: {message}");
+                            let first = message.lines().next().unwrap();
+                            assert!(first.contains(&unit[at].id), "{label}: {message}");
+                            if label == "unfinished retry long kept" {
+                                assert!(first.contains("1 test"), "{label}: {message}");
+                                assert!(!first.contains("1 tests"), "{label}: {message}");
+                            } else {
+                                assert!(first.contains("2 tests"), "{label}: {message}");
+                            }
+                        }
+                        "fatal".into()
+                    },
                     Some(Err(RunError::Bounded { stop, kept, fault, .. })) if kept.is_empty() => match fault {
                         Some(fault) => {
                             assert_eq!(fault, met, "{label}");
@@ -78,6 +153,14 @@ fn run_unit_saves_each_run_before_the_next_launch() {
                             format!("never:{stop:?}+fault")
                         }
                         None => format!("never:{stop:?}"),
+                    },
+                    Some(Err(RunError::Unfinished { message, kept, fault })) => {
+                        assert_eq!(message, "wait failed: no result; the next call runs it", "{label}");
+                        assert!(kept.is_empty(), "{label}");
+                        match fault {
+                            Some(fault) => { assert_eq!(fault, met, "{label}"); "unfinished+fault".into() },
+                            None => "unfinished".into(),
+                        }
                     },
                     Some(Err(_)) => panic!("{label}: unexpected error"),
                     None => "none".into(),

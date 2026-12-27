@@ -14,6 +14,8 @@ mod protected_program_tests;
 pub use protected_program::protected_program;
 mod start_fault;
 pub use start_fault::StartFault;
+mod unfinished;
+pub use unfinished::Unfinished;
 
 /// These system utilities can run in place. Even without a trace their paths are inputs.
 pub const ACCEPTED_UNSEEN: &[&str] = &[
@@ -47,6 +49,7 @@ pub struct Traced {
     pub refused: bool,
     pub not_installed: bool,
     pub fault: Option<StartFault>,
+    pub unfinished: Option<Unfinished>,
     pub over_limit: bool,
     pub quiet: bool,
     pub output: String,

@@ -16,12 +16,12 @@ fn stored_answer_case(
         time: RecordTime::At(if tied { start } else { i }),
         id: (*id).into(), outcome: (*outcome).into(), cjin: None, reason: None,
     }).collect();
-    let result = stored_answer(&seen, cut, |id| {
+    let result = stored_answer("py:a/test_x.py", &seen, cut, |id| {
         if let Some((_, error)) = failures.iter().find(|(failed_id, _)| *failed_id == id) {
             return Err((*error).to_string());
         }
         Ok(match id {
-            "legacy" => Some("1 skipped in 1s".into()),
+            "legacy" => Some("the runner did not run exactly one test: 1 skipped".into()),
             "real" => Some("failure details".into()),
             _ => None,
         })

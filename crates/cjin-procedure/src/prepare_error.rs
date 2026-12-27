@@ -8,6 +8,10 @@ pub(crate) fn prepare_error(error: RunError, report: &mut Report) -> RunFault {
             add_met_faults(report, fault, cjin_discovery::work_stopped_at(true));
             RunFault::Stopped(stop, message)
         }
+        RunError::Unfinished { message, fault, .. } => {
+            add_met_faults(report, fault, cjin_discovery::work_stopped_at(true));
+            RunFault::Failed(message)
+        }
         RunError::Fatal(message)
         | RunError::LeftOut(message)
         | RunError::Unknown { message, .. }

@@ -16,6 +16,14 @@ pub(super) const PYTHON: &str = crate::fixture::PYTHON;
 pub(super) const ID: &str = "r:sample/test_a.py::test_one";
 
 #[test]
+fn uncollected_builds_from() {
+    fixture("pytest", &[], |ctx| {
+        let runner = Pytest::new(ctx);
+        assert_eq!(Runner::uncollected_builds_from(&runner, "sample", "sample/test_a.py", "sample/code.py"), cjin_runner::UncollectedBuild::Alone);
+    });
+}
+
+#[test]
 fn pytest_lists_and_runs_one_node() {
     fixture("pytest", &["sample/test_a.py"], |ctx| {
         let top = ctx.evaluator.top();

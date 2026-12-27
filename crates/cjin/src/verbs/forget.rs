@@ -89,7 +89,7 @@ fn forget_in(
             for reasons in unreadable.into_values().chain(keyless) {
                 call.record_unreadable(test, &reasons);
             }
-            if let Some(outcome) = refused(pooled, |id| db.output_for(id))? {
+            if let Some(outcome) = refused(test, pooled, |id| db.output_for(id))? {
                 return Err(format!(
                     "4:{test} has a {outcome}. forget clears only an error or a dispute.\n\
                      tool fault: not-forgettable; slower path: prove after the change"
@@ -126,10 +126,11 @@ fn forget_in(
 }
 
 fn refused(
+    test: &str,
     pooled: Vec<&Observation>,
     output: impl Fn(&str) -> Result<Option<String>, String>,
 ) -> Result<Option<String>, String> {
-    let Counted::Kept { kept, .. } = counted(pooled, output)? else {
+    let Counted::Kept { kept, .. } = counted(test, pooled, output)? else {
         return Ok(None);
     };
     Ok(cjin_procedure::answer_of(&kept)

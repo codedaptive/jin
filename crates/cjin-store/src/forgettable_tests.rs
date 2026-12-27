@@ -22,8 +22,8 @@ fn selects_errors_and_disputes() {
             reason: None,
         }).collect();
         let kept: Vec<_> = records.iter().collect();
-        let actual = forgettable(&kept, |record| Ok::<_, Infallible>(Some(
-            if record.id == "legacy" { "the test was skipped when run" } else { "log" }.into(),
+        let actual = forgettable("a", &kept, |record| Ok::<_, Infallible>(Some(
+            if record.id == "legacy" { "the runner did not run exactly one test: 1 skipped" } else { "log" }.into(),
         ))).unwrap();
         assert_eq!(actual.iter().map(|record| record.id.as_str()).collect::<Vec<_>>(), expected, "{case}");
     }

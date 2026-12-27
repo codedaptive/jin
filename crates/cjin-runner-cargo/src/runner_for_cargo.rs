@@ -1,6 +1,6 @@
 use super::{build_level_rows, Cargo, RunError, TestCase, TestKind, TestRun};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunFault, Runner};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunFault, Runner, UncollectedBuild};
 
 impl Runner for Cargo<'_> {
     fn tool_versions(&self, _runner: &RunnerConfig, root: &std::path::Path) -> Option<Vec<(String, String)>> {
@@ -51,7 +51,12 @@ impl Runner for Cargo<'_> {
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
-        self.built_from(case, file)
+        let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return None };
+        self.built_from_target(root, kind, target, file)
+    }
+
+    fn uncollected_builds_from(&self, root: &str, source: &str, file: &str) -> UncollectedBuild {
+        self.uncollected_built_from(root, source, file)
     }
 
     fn chain(&self, case: &TestCase) -> Chain {

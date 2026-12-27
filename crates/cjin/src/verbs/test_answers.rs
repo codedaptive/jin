@@ -42,7 +42,7 @@ pub(super) fn test_answers<'k>(
         });
         let (latest, found) = match parts {
             Some((Some(live), readable, damaged)) => {
-                let (latest, mut pairs) = match counted(live.iter().copied(), &output)? {
+                let (latest, mut pairs) = match counted(test, live.iter().copied(), &output)? {
                     Counted::Kept { kept, unread } => {
                         let latest = kept.last().zip(answer_of(&kept))
                             .map(|(row, answer)| (row.time, answer.result_id, answer.outcome, answer.reason));
@@ -50,7 +50,7 @@ pub(super) fn test_answers<'k>(
                     }
                     Counted::Skipped(skip) => (Some((skip.time, skip.id.clone(), "skipped".to_string(), None)), Vec::new()),
                     Counted::Missing(_) => {
-                        let pairs = missing_unread(&damaged, &readable, &output)?;
+                        let pairs = missing_unread(test, &damaged, &readable, &output)?;
                         (missing_answer(&pairs, &observation_of)?, pairs)
                     }
                 };

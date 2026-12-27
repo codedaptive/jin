@@ -19,7 +19,7 @@ pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt) -> Result<Option
                 continue;
             }
             let Ok(output) = output_text(output) else { continue };
-            if classify_outcome(text_of(o, "outcome"), || Ok::<_, DbError>([output]))? != StoredOutcome::Skip {
+            if classify_outcome(text_of(o, "outcome"), &held.test, || Ok::<_, DbError>([output]))? != StoredOutcome::Skip {
                 return Ok(Some(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test)));
             }
         }

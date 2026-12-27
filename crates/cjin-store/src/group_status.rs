@@ -9,6 +9,7 @@ pub(crate) struct GroupStatus {
 
 impl GroupStatus {
     pub(crate) fn of<E>(
+        name: &str,
         rows: &[(&StoredResult, bool)],
         output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
     ) -> Result<Self, E> {
@@ -26,7 +27,7 @@ impl GroupStatus {
                 _ => match output(r.serial)? {
                     Err(_) => unreadable = true,
                     Ok(text) => {
-                        if classify_outcome(r.outcome.clone(), || Ok::<_, E>(text))? == StoredOutcome::Skip {
+                        if classify_outcome(r.outcome.clone(), name, || Ok::<_, E>(text))? == StoredOutcome::Skip {
                             continue;
                         }
                         other = true;

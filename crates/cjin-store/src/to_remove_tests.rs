@@ -83,12 +83,12 @@ fn removes_only_expired_results_and_unused_codes() {
             serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten,
             made: made.map(|((runner, root), first)| ((runner.into(), root.into()), first)), time, unread: None,
         }).collect();
-        let answer = to_remove(&codes, &results, &current, &set(held), &set(live), &set(open), |serial| {
+        let answer = to_remove("a", &codes, &results, &current, &set(held), &set(live), &set(open), |serial| {
             let id = results.iter().find(|row| row.serial == serial).unwrap().id.as_str();
             Ok::<_, std::convert::Infallible>(if id == "ue" || id == "uf" || id == "nuf" || id == "usk" {
                 Err("unreadable".to_string())
             } else {
-                Ok((id == "s").then(|| "the test was skipped when run".into()))
+                Ok((id == "s").then(|| "the runner did not run exactly one test: 1 skipped".into()))
             })
         });
         let serials: BTreeSet<i64> = ids.into_iter().map(|id| results.iter().find(|row| row.id == id).unwrap().serial).collect();
@@ -195,7 +195,7 @@ fn ranking_and_unreadable_retention() {
         let codes = codes.into_iter().map(|(key, time)| (key.into(), RecordTime::At(time))).collect::<Vec<_>>();
         let live = live.into_iter().map(String::from).collect();
         let current = BTreeMap::from([(("cargo".into(), "root".into()), 2)]);
-        let answer = to_remove(&codes, &rows, &current, &BTreeSet::new(), &live, &BTreeSet::new(), |_| {
+        let answer = to_remove("a", &codes, &rows, &current, &BTreeSet::new(), &live, &BTreeSet::new(), |_| {
             Ok::<_, std::convert::Infallible>(Ok(None))
         }).unwrap();
         assert_eq!(answer.0.contains(&target_serial), removed, "{case}");
@@ -213,7 +213,7 @@ fn a_pass_disputed_by_an_unread_error_keeps_its_output() {
         serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time,
         unread: unread.map(String::from),
     }).collect();
-    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+    let answer = to_remove("a", &codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
     assert_eq!(answer, (BTreeSet::from([2]), BTreeSet::from(["b".into()]), BTreeSet::from([3])));
@@ -227,7 +227,7 @@ fn skip_only_codes_keep_the_two_newest() {
         .into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key), time))| StoredResult {
             serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: "skipped".into(), forgotten: false, made: None, time, unread: None,
         }).collect();
-    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+    let answer = to_remove("a", &codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
     assert_eq!(answer, (BTreeSet::from([1]), BTreeSet::from(["a".into()]), BTreeSet::from([2])));
@@ -243,7 +243,7 @@ fn skip_retention_keeps_two_results_and_discards_the_oldest_skip() {
     ].into_iter().zip((1..).map(RecordTime::At)).enumerate().map(|(index, ((id, key, outcome), time))| StoredResult {
         serial: i64::try_from(index + 1).unwrap(), id: id.into(), key: key.into(), outcome: outcome.into(), forgotten: false, made: None, time, unread: None,
     }).collect();
-    let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+    let answer = to_remove("a", &codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
         Ok::<_, std::convert::Infallible>(Ok(None))
     }).unwrap();
     assert_eq!(answer, (BTreeSet::from([1, 2]), BTreeSet::from(["a".into(), "b".into()]), BTreeSet::from([3])));

@@ -27,7 +27,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         ("claim", sparse.clone(), BTreeSet::new(), CLAIM, "left/out.rs", "pass", false, 2, &vec![], "", None, None),
         ("group member", sparse, BTreeSet::new(), WT, "left/out.rs", "pass", true, 0, &dropped, "", None, None),
         ("full checkout", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 2, &vec![], "", Some(Reason::Exit(1)), Some(Reason::Exit(1))),
-        ("error with skip text", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "error", false, 2, &vec![], "the test was skipped when run", Some(Reason::Exit(1)), None),
+        ("error with skip text", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "error", false, 2, &vec![], "the test was skipped when run, so it proves nothing", Some(Reason::Exit(1)), None),
         ("skip beside pass", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "skipped", false, 1, &vec![], "", Some(Reason::Reported), None),
     ] {
         let launch = Launch { left_out, left_out_folders, ..Launch::default() };
@@ -42,7 +42,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
                 Completed { case, why: &[], run: TestRun {
                     reason: if case == &a { reason.clone() } else { None }, input_gap: 0, outcome: if case == &a || outcome != "skipped" { outcome } else { "pass" }.into(), why: String::new(), output: if case == &a { output } else { "" }.into(),
                     leftovers: vec![], duration_ms: 1, rows, group,
-                    untracked: Vec::new(),
+                    untracked: Vec::new(), fault: None,
                 } }
             }).collect();
         record(&launch, &db, "host", &mut report, runs, &mut omitted, &Latch::default(), &|_| (".".to_string(), None));

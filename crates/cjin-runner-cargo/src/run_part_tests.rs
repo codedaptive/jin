@@ -1,7 +1,44 @@
-use super::{unfinished, RunError, TestCase, TestRun};
+use super::{split_part, unfinished, RunError, TestCase, TestRun};
 use cjin_cases::TestKind;
 use cjin_execution::Stop;
 use cjin_rows::Reason;
+
+#[test]
+fn split_part_keeps_reported_results_after_a_failed_wait() {
+    let cases = ["a", "b"].map(|name| TestCase {
+        id: format!("rs:p/unit/lib::{name}"), runner: "rs".into(),
+        kind: TestKind::Cargo { root: "p".into(), kind: "unit".into(), target: "lib".into(), name: name.into() },
+    });
+    let fault = cjin_runner::MetFault::new("cargo", "cargo test", "wait failed", "internal", std::time::Instant::now());
+    let mut failed = Vec::new();
+    for (label, count, faulted, output, expected) in [
+        ("partial", 2, true, "running 2 tests\ntest a ... ok\n", vec![Some("pass"), None]),
+        ("single unreported", 1, true, "", vec![None]),
+        ("full faulted", 2, true, "running 2 tests\ntest a ... ok\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n", vec![Some("pass"), Some("pass")]),
+        ("clean", 2, false, "running 2 tests\ntest a ... ok\ntest b ... ok\n\ntest result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n", vec![Some("pass"), Some("pass")]),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let run = TestRun {
+                reason: Some(Reason::Unclear), output: output.into(),
+                outcome: "pass".into(), duration_ms: 30, why: "wait failed".into(), leftovers: vec![], input_gap: 0,
+                rows: vec![], group: None, untracked: vec![], fault: faulted.then_some(fault.clone()),
+            };
+            let result = split_part(&run, Some(0), None, &cases.each_ref()[..count], &["a", "b"][..count]);
+            let kept = if faulted {
+                match result {
+                    Err(RunError::Unfinished { kept, fault: Some(actual), .. }) => { assert_eq!(actual, fault); kept },
+                    other => panic!("{label}: {other:?}"),
+                }
+            } else {
+                result.unwrap().into_iter().map(Some).collect()
+            };
+            assert_eq!(kept.iter().map(|r| r.as_ref().map(|r| r.outcome.as_str())).collect::<Vec<_>>(), expected);
+            assert!(kept.iter().flatten().all(|r| r.fault.is_none()));
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
 
 #[test]
 fn unfinished_reasons() {
@@ -24,7 +61,7 @@ fn unfinished_reasons() {
         let run = TestRun {
             reason: Some(reason), output: output.into(), outcome: "error".into(), duration_ms: 30000,
             why: String::new(), leftovers: vec![], input_gap: 0, rows: vec![], group: None,
-            untracked: Vec::new(),
+            untracked: Vec::new(), fault: None,
         };
         let kept = match (stop, unfinished(&run, code, stop, &[&cases[0], &cases[1]], &["a", "b"])) {
             (Some(Stop::Cut(kind)), RunError::Bounded { stop, kept, .. }) if kind == stop => kept,

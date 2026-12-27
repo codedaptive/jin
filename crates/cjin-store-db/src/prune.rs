@@ -28,7 +28,7 @@ pub(super) fn prune(
     let open = live_held(store, "result", &ids, &holders.calls_only(), unread)?;
     let held = held_results(store, test)?;
     let (mut removed, mut unused, emptied) = cjin_store::to_remove(
-        &codes, &results, current, &held, &live, &open,
+        test, &codes, &results, current, &held, &live, &open,
         |serial| Ok::<_, DbError>(output_text(outputs.get(&serial)).map(|text| Some(text.into()))),
     )?;
     let deferred = unused.len() > limit;

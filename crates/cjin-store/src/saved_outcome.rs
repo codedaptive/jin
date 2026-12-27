@@ -1,9 +1,9 @@
-use crate::{classify_outcome, StoredOutcome, SKIPPED};
+use crate::SKIPPED;
 use std::convert::Infallible;
 
-pub fn saved_outcome<'a>(outcome: &'a str, output: &str) -> &'a str {
-    let Ok(stored) = classify_outcome(outcome.into(), || Ok::<_, Infallible>([output]));
-    if stored == StoredOutcome::Skip { SKIPPED } else { outcome }
+pub fn saved_outcome<'a>(outcome: &'a str, name: &str, output: &str) -> &'a str {
+    let Ok(skipped) = cjin_rows::skip(outcome, name, || Ok::<_, Infallible>([output]));
+    if skipped { SKIPPED } else { outcome }
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 // codechi:test zut
 use crate::failed_first::FailedFirst;
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, UncollectedBuild};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -17,6 +17,26 @@ impl Runner for StandIn {
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { unreachable!() }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+    fn uncollected_builds_from(&self, root: &str, source: &str, file: &str) -> UncollectedBuild {
+        match (root, source, file) {
+            ("crates/a", "src/bin/x.rs", "src/built.rs") => UncollectedBuild::BuiltFrom,
+            ("crates/a", "src/bin/x.rs", "src/other.rs") => UncollectedBuild::NotBuiltFrom,
+            _ => UncollectedBuild::CannotTell,
+        }
+    }
+}
+
+#[test]
+fn uncollected_builds_from() {
+    let runner = FailedFirst::new(StandIn(Cell::new(0)), BTreeMap::new());
+    for (root, source, file, want) in [
+        ("crates/a", "src/bin/x.rs", "src/built.rs", UncollectedBuild::BuiltFrom),
+        ("crates/a", "src/bin/x.rs", "src/other.rs", UncollectedBuild::NotBuiltFrom),
+        ("crates/b", "src/bin/x.rs", "src/built.rs", UncollectedBuild::CannotTell),
+        ("crates/a", "src/bin/y.rs", "src/built.rs", UncollectedBuild::CannotTell),
+    ] {
+        assert_eq!(runner.uncollected_builds_from(root, source, file), want, "{root}:{source}:{file}");
+    }
 }
 
 #[test]

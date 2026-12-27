@@ -77,11 +77,12 @@ impl Cargo<'_> {
         let new: BTreeSet<_> = used.difference(&known).cloned().collect();
         let TestKind::Cargo { root, .. } = &case.kind else { unreachable!() };
         if inputs_not_known.get() {
-            if let Err(error) = self.learn_inputs(&mut run, cases, root, &new) {
+            let learned = super::learned_cases::learned_cases(&run, cases, names);
+            if let Err(error) = self.learn_inputs(&mut run, &learned, root, &new) {
                 return Err(Self::keep_finished(error, Some(run), cases.len(), names));
             }
         } else if !new.is_empty() {
-            for item in cases { self.store.remember(&item.id, &new); }
+            super::remember_finished::remember_finished(&self.store, &run, cases, names, &new);
             if let Some(kept) = self.keep_failures(&run, code, cases, names, root, &new) {
                 return Err(kept);
             }
@@ -94,11 +95,19 @@ impl Cargo<'_> {
 
     fn keep_finished(error: RunError, run: Option<TestRun>, count: usize, names: &[&str]) -> RunError {
         let RunError::Bounded { message, stop, fault, .. } = error else { return error };
-        let kept = match run {
-            None => Vec::new(),
-            Some(run) if count == 1 => vec![Some(run)],
-            Some(run) => Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0),
+        let Some(mut run) = run else {
+            return RunError::Bounded { message, stop, kept: Vec::new(), fault };
         };
-        RunError::Bounded { message, stop, kept, fault }
+        if count == 1 && run.fault.is_none() {
+            return RunError::Bounded { message, stop, kept: vec![Some(run)], fault };
+        }
+        let mut kept = Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0);
+        let mut left = run.fault.take();
+        cjin_runner::fault_on_first(&mut kept, &mut left);
+        RunError::Bounded { message, stop, kept, fault: fault.or(left) }
     }
 }
+
+#[cfg(test)]
+#[path = "selection_tests.rs"]
+mod tests;

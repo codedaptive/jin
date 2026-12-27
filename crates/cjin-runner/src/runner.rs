@@ -1,4 +1,4 @@
-use crate::{Chain, Discovery, ListingError, RunError, TestRun};
+use crate::{Chain, Discovery, ListingError, RunError, TestRun, UncollectedBuild};
 use cjin_cases::{RunnerConfig, TestCase, TestKind};
 use std::path::Path;
 
@@ -34,6 +34,9 @@ pub trait Runner {
     }
     fn builds_from(&self, _case: &TestCase, _file: &str) -> Option<bool> {
         None
+    }
+    fn uncollected_builds_from(&self, _root: &str, _source: &str, _file: &str) -> UncollectedBuild {
+        UncollectedBuild::Alone
     }
     fn chain(&self, case: &TestCase) -> Chain;
     fn may_hold(&self, _case: &TestCase, _file: &str) -> Option<bool> {

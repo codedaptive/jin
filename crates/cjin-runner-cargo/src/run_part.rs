@@ -7,19 +7,26 @@ impl Cargo<'_> {
         started: std::time::SystemTime, command: Command, known: BTreeSet<String>, names: &[&str],
     ) -> Result<Vec<TestRun>, RunError> {
         let (run, code, stop) = self.run_prepared(shared, cases, started, command, known, names)?;
-        let verdicts = cjin_outcome::cargo_file(code, &run.output, names);
-        if cases.len() == 1 {
-            return Ok(vec![run]);
-        }
-        if let Some(verdicts) = verdicts {
-            Ok(verdicts.into_iter().map(|(outcome, output)| TestRun {
-                reason: Some(Reason::Reported),
-                duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
-            }).collect())
-        } else {
-            Err(unfinished(&run, code, stop, cases, names))
-        }
+        split_part(&run, code, stop, cases, names)
     }
+}
+
+fn split_part(
+    run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str],
+) -> Result<Vec<TestRun>, RunError> {
+    if let Some(fault) = run.fault.clone() {
+        return Err(RunError::unfinished(fault, Cargo::reported(run, cjin_outcome::cargo_finished(&run.output, names).0)));
+    }
+    if cases.len() == 1 {
+        return Ok(vec![run.clone()]);
+    }
+    let Some(verdicts) = cjin_outcome::cargo_file(code, &run.output, names) else {
+        return Err(unfinished(run, code, stop, cases, names));
+    };
+    Ok(verdicts.into_iter().map(|(outcome, output)| TestRun {
+        reason: Some(Reason::Reported), fault: None,
+        duration_ms: run.duration_ms / cases.len() as i64, outcome, output, why: String::new(), ..run.clone()
+    }).collect())
 }
 
 fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Stop>, cases: &[&TestCase], names: &[&str]) -> RunError {

@@ -12,7 +12,7 @@ pub(crate) fn keys_judged<'a>(
     let mut answers = BTreeMap::new();
     let mut unanswered = HashMap::new();
     for (pair, history) in observations.iter().filter(|((name, _), _)| name == test) {
-        let answer = observed_answer(Some(history.as_slice()), &output)?;
+        let answer = observed_answer(test, Some(history.as_slice()), &output)?;
         if !matches!(answer, StoredResult::Answer(_)) {
             unanswered.insert(pair.clone(), history.clone());
         }

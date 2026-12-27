@@ -1,28 +1,47 @@
 use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, learned_group::learned_group, Cargo, RunError, TestCase, TestRun};
 use cjin_rows::Row;
+use cjin_runner::MetFault;
 use std::collections::BTreeSet;
 
 impl Cargo<'_> {
     pub(super) fn keep_failures(&self, run: &TestRun, code: Option<i32>, cases: &[&TestCase], names: &[&str], root: &str,
         new: &BTreeSet<String>) -> Option<RunError> {
         let failures = cjin_outcome::cargo_failures(code, &run.output, names);
-        if failures.iter().all(Option::is_none) {
+        if super::nothing_to_keep::nothing_to_keep(run.fault.is_some(), &failures) {
             return None;
         }
         let mut run = run.clone();
-        let preparation = self.learn_inputs(&mut run, cases, root, new);
-        let kept = Self::reported(&run, failures);
-        Some(match preparation {
-            Err(RunError::Bounded { message, stop, fault, .. }) => RunError::Bounded { message, stop, kept, fault },
-            Err(error) => error,
-            Ok(()) => RunError::Partial(kept),
-        })
+        let learned = super::learned_cases::learned_cases(&run, cases, names);
+        let preparation = self.learn_inputs(&mut run, &learned, root, new);
+        let fault = run.fault.take();
+        Some(Self::after_learning(&run, fault, preparation, names, failures))
+    }
+
+    pub(super) fn after_learning(
+        run: &TestRun, fault: Option<MetFault>, preparation: Result<(), RunError>, names: &[&str],
+        failures: Vec<Option<(String, String)>>,
+    ) -> RunError {
+        match (preparation, fault) {
+            (Ok(()), Some(fault)) => RunError::unfinished(fault, Self::reported(run, cjin_outcome::cargo_finished(&run.output, names).0)),
+            (Ok(()), None) => RunError::Partial(Self::reported(run, failures)),
+            (Err(RunError::Bounded { message, stop, fault, .. }
+                | RunError::NeverStarted { message, stop, fault }), mut left) => {
+                let mut kept = Self::reported(run, if left.is_some() {
+                    cjin_outcome::cargo_finished(&run.output, names).0
+                } else {
+                    failures
+                });
+                cjin_runner::fault_on_first(&mut kept, &mut left);
+                RunError::Bounded { message, stop, kept, fault: fault.or(left) }
+            }
+            (Err(error), _) => error,
+        }
     }
 
     pub(super) fn reported(run: &TestRun, verdicts: Vec<Option<(String, String)>>) -> Vec<Option<TestRun>> {
         let each = run.duration_ms / verdicts.len().max(1) as i64;
         verdicts.into_iter().map(|verdict| verdict.map(|(outcome, output)| TestRun {
-            reason: Some(cjin_rows::Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
+            reason: Some(cjin_rows::Reason::Reported), fault: None, duration_ms: each, outcome, output, why: String::new(), ..run.clone()
         })).collect()
     }
 
@@ -62,3 +81,7 @@ impl Cargo<'_> {
         Ok(rows)
     }
 }
+
+#[cfg(test)]
+#[path = "kept_failures_tests.rs"]
+mod tests;

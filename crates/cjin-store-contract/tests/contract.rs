@@ -209,7 +209,7 @@ fn observation_by_id() {
             ("result pass", "pass", Some("pass"), "", false, Some(StoredOutcome::Result("pass".into()))),
             ("result fail", "fail", Some("fail"), "log", false, Some(StoredOutcome::Result("fail".into()))),
             ("skip", "skip", Some(SKIPPED), "log", false, Some(StoredOutcome::Skip)),
-            ("old-form skip", "old-skip", Some("error"), "the test was skipped when run", false, Some(StoredOutcome::Skip)),
+            ("old-form skip", "old-skip", Some("error"), "the test was skipped when run, so it proves nothing", false, Some(StoredOutcome::Skip)),
             ("ordinary error", "error", Some("error"), "log", false, Some(StoredOutcome::Result("error".into()))),
             ("forgotten", "forgotten", Some("error"), "log", true, None),
             ("unknown", "unknown", None, "", false, None),
@@ -271,6 +271,26 @@ fn observation_by_id() {
     let actual = db.observation_of(&id);
     if actual.is_ok() { mismatches.borrow_mut().push(("failed query", actual)); }
     assert_eq!(mismatches.into_inner(), vec![]);
+}
+
+#[test]
+fn observation_by_id_rejudges_earlier_error_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    let mut mismatches = Vec::new();
+    for (text, expected) in [
+        ("test result: ok. 0 passed; 0 failed; 1 ignored\n", StoredOutcome::Skip),
+        ("the test was skipped when run", StoredOutcome::Result("error".into())),
+        ("test result: ok. 0 passed; 0 failed; 2 ignored\n", StoredOutcome::Result("error".into())),
+    ] {
+        let id = db.save_run(&run("earlier", "error", &[])).unwrap();
+        assert_eq!(sql.execute("UPDATE outputs SET text=?1 WHERE id=?2", rusqlite::params![text, id]).unwrap(), 1);
+        assert_eq!(sql.execute("UPDATE observations SET outcome='error' WHERE id=?1", [&id]).unwrap(), 1);
+        let actual = db.observation_of(&id).unwrap().unwrap().outcome;
+        if actual != expected { mismatches.push((text, expected, actual)); }
+    }
+    assert_eq!(mismatches, vec![]);
 }
 
 #[test]

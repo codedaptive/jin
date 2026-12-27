@@ -18,7 +18,7 @@ fn unreadable_times_fill_the_newest_slots_and_readable_codes_below_are_judged() 
             serial: n, id: format!("id-{key}"), key: key.clone(), outcome: "pass".into(), forgotten: false, made: None,
             time: RecordTime::At(n), unread: None,
         }).collect();
-        let answer = to_remove(&codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
+        let answer = to_remove("a", &codes, &results, &BTreeMap::new(), &BTreeSet::new(), &BTreeSet::new(), &BTreeSet::new(), |_| {
             Ok::<_, std::convert::Infallible>(Ok(None))
         }).unwrap();
         let ids: BTreeSet<i64> = expected_ids.into_iter().map(|id| results.iter().find(|row| row.id == id).unwrap().serial).collect();

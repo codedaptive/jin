@@ -1,8 +1,8 @@
 use crate::{saved_outcome, SKIPPED};
 use cjin_rows::Reason;
 
-pub fn reason_kept<'a>(outcome: &str, output: &str, reason: Option<&'a Reason>) -> Option<&'a Reason> {
-    if saved_outcome(outcome, output) == SKIPPED { None } else { reason }
+pub fn reason_kept<'a>(outcome: &str, name: &str, output: &str, reason: Option<&'a Reason>) -> Option<&'a Reason> {
+    if saved_outcome(outcome, name, output) == SKIPPED { None } else { reason }
 }
 
 #[cfg(test)]

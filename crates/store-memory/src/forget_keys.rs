@@ -32,7 +32,7 @@ fn ids_to_clear(state: &State, test: &str, keys: &[String]) -> HashSet<String> {
         outputs.extend(readable.clone().map(|r| (r.0.id.as_str(), r.2.as_str())));
         groups.push((state.lost.contains(&id), readable.map(|r| Recorded::Read(r.0.clone())).collect()));
     }
-    let Ok(cleared) = pooled_forgettable(&groups, |record| {
+    let Ok(cleared) = pooled_forgettable(test, &groups, |record| {
         Ok::<_, Infallible>(outputs.get(record.id.as_str()).copied().map(str::to_owned))
     });
     cleared.into_iter().map(|r| r.id.clone()).collect()

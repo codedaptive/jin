@@ -28,7 +28,7 @@ fn check_add_met_faults(case: u8) {
     add_met_faults(&mut report, input, stopped);
     assert_eq!(report.faults, expected_faults);
     assert_eq!(report.late_faults, expected_late);
-    assert_eq!(report.findings, if is_late { vec!["cargo: build: wait failed"] } else { vec![] });
+    assert_eq!(report.findings, if has_fault { vec!["cargo: build: wait failed"] } else { vec![] });
 }
 
 macro_rules! cases {

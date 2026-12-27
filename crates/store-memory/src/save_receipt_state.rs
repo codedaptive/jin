@@ -8,7 +8,7 @@ pub(super) fn save_receipt_state(state: &mut State, receipt: &Receipt) -> Result
             .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone());
         let Some(key) = key else { continue };
         if state.runs[&key].iter().any(|(obs, forgotten, output, ..)| {
-            let Ok(stored) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
+            let Ok(stored) = classify_outcome(obs.outcome.clone(), &key.0, || Ok::<_, std::convert::Infallible>([output]));
             !forgotten && obs.outcome != "pass" && stored != StoredOutcome::Skip
         }) {
             return Err(format!("{REFUSED_RECEIPT}{} is disputed: a run of the same code did not pass.", held.test));

@@ -83,6 +83,7 @@ mod met_fault;
 mod bound_faults;
 mod spawn_failed;
 mod fault;
+mod fault_on_first;
 mod take_held_open_line;
 mod family;
 mod family_end;
@@ -120,6 +121,7 @@ mod chain;
 mod root_key;
 mod runner;
 mod uncollected;
+mod uncollected_build;
 mod mark_unreadable;
 mod unreadable_kind;
 #[cfg(test)]
@@ -138,7 +140,7 @@ pub use self::{
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
     clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists, commit_of::commit_of,
     cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended,
-    evicted::evicted, exit_signal::exit_signal, family::Family,
+    evicted::evicted, exit_signal::exit_signal, family::Family, fault_on_first::fault_on_first,
     fault::{passes_through, start_fault, tool_fault, tool_fault_lines}, fed::Fed, fill_marked::fill_marked,
     filling_mark::FILLING, git_call::git_call, git_run::GitRun, held_lock::HeldLock, held_open_by::held_open_by,
     bound_faults::BoundFaults, first_end::{first_end, launch_refused, run_end_kind, run_ended_by, stop_text, stopped_fault},
@@ -159,9 +161,10 @@ pub use self::{
     take_held_open_line::take_held_open_line, test_deadline::test_deadline, test_run::TestRun,
     ting_wait_end::ting_wait_end,
     ting_failed_name::ting_failed_name, ting_passed_over::ting_passed_over, told_to_stop::told_to_stop,
-    uncollected::Uncollected, version_question::version_question, wait_end::WaitEnd,
+    uncollected::Uncollected, uncollected_build::UncollectedBuild, version_question::version_question, wait_end::WaitEnd,
 };
-pub use procio::{take_removals as take_removal_lines, Holder, RunFault, StopKind};
+pub use first_reached::first_reached;
+pub use procio::{take_removals as take_removal_lines, Holder, RunFault, StopCause, StopKind};
 use cjin_rows::Row;
 
 #[derive(Default)]

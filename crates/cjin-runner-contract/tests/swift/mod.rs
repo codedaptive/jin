@@ -56,6 +56,14 @@ fn ting() -> ting_fake::Fake {
     }
 }
 
+#[test]
+fn uncollected_builds_from() {
+    fixture("swift", &[], |ctx| {
+        let runner = Swift::new(ctx, None);
+        assert_eq!(Runner::uncollected_builds_from(&runner, "sample", "sample/Tests/A.swift", "sample/Sources/A.swift"), cjin_runner::UncollectedBuild::Alone);
+    });
+}
+
 struct Listed<'a> {
     ctx: Execution<'a>,
     runner: Swift<'a>,

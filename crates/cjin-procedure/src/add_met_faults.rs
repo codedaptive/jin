@@ -8,7 +8,7 @@ pub(crate) fn add_met_faults(report: &mut Report, faults: impl IntoIterator<Item
             report.add_fault(m.fault);
         } else {
             report.add_late_fault(LateFault { fault: m.fault, met: m.met });
-            report.add_finding(m.cause);
         }
+        report.add_finding(m.cause);
     }
 }

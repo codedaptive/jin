@@ -84,7 +84,7 @@ impl Swift<'_> {
         rows.sort();
         let base = TestRun {
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
-            duration_ms: wall, rows, group, untracked: untracked.into_iter().collect(),
+            duration_ms: wall, rows, group, untracked: untracked.into_iter().collect(), fault: None,
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));

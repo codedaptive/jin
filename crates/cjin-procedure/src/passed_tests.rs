@@ -30,7 +30,7 @@ fn passed_counts_only_results_that_all_passed() {
             }
             records
         });
-        let actual = passed(seen.as_deref(), |_| Ok(Some(String::new())));
+        let actual = passed("py:a/test_x.py", seen.as_deref(), |_| Ok(Some(String::new())));
         assert_eq!(actual, Ok(expected), "{label}");
         println!("{label}: passed");
     }

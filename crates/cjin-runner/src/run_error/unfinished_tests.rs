@@ -1,0 +1,21 @@
+// codechi:test zut
+use crate::{MetFault, RunError, TestRun};
+
+#[test]
+fn unfinished_keeps_results_without_copying_the_fault() {
+    let fault = MetFault::new("cargo", "cargo test", "wait failed", "internal", std::time::Instant::now());
+    let run = TestRun {
+        leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None,
+        fault: Some(fault.clone()), why: String::new(), output: String::new(), duration_ms: 1,
+        rows: vec![], group: None, untracked: vec![],
+    };
+    for (input, expected) in [
+        (vec![Some(run.clone()), None, Some(run.clone())], vec![Some(TestRun { fault: None, ..run.clone() }), None, Some(TestRun { fault: None, ..run.clone() })]),
+        (vec![None], vec![None]),
+    ] {
+        assert_eq!(RunError::unfinished(fault.clone(), input), RunError::Unfinished {
+            message: "cargo: cargo test: wait failed: no result; the next call runs it".into(),
+            kept: expected, fault: Some(fault.clone()),
+        });
+    }
+}

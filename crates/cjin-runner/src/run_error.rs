@@ -18,6 +18,7 @@ pub enum RunError {
         reads: Vec<Row>,
     },
     Partial(Vec<Option<TestRun>>),
+    Unfinished { message: String, kept: Vec<Option<TestRun>>, fault: Option<crate::MetFault> },
     Bounded { message: String, stop: StopKind, kept: Vec<Option<TestRun>>, fault: Option<crate::MetFault> },
     NeverStarted { message: String, stop: StopKind, fault: Option<crate::MetFault> },
 }
@@ -27,4 +28,5 @@ mod from_run_fault;
 mod from_string;
 mod gone;
 mod no_result;
+mod unfinished;
 mod unknown;

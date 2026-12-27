@@ -7,7 +7,7 @@ pub(super) fn refused(launch: &Launch, outcome: Result<Vec<TestRun>, RunError>) 
     }
     let path = match &outcome {
         Err(RunError::Pending { reads, .. }) => left_out_path(launch, reads),
-        Err(RunError::Partial(kept)) => kept.iter().flatten().find_map(|run| {
+        Err(RunError::Partial(kept) | RunError::Unfinished { kept, .. }) => kept.iter().flatten().find_map(|run| {
             let members = run.group.iter().flat_map(|(_, _, members)| members);
             left_out_path(launch, run.rows.iter().chain(members))
         }),

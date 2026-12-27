@@ -101,6 +101,74 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
 }
 
 #[test]
+fn execute_carries_failed_wait_faults_around_the_bound() {
+    cjin_runner::bound_invocation(std::time::Instant::now() + Duration::from_secs(3600));
+    let deadline = cjin_runner::deadline().unwrap();
+    let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+    let many = usize::try_from(remaining.as_nanos() / cjin_runner::test_deadline().as_nanos()).unwrap() + 2;
+    assert!(cjin_runner::test_limit(many).1);
+    let mut failed = Vec::new();
+    for (label, count, met, code) in [
+        ("before", 1, std::time::Instant::now(), None),
+        ("past own limit", 1, deadline + Duration::from_secs(1), None),
+        ("two cases past own limit", 2, deadline + Duration::from_secs(1), None),
+        ("past bound, many cases", many, deadline + Duration::from_secs(1), None),
+        ("exited", 1, std::time::Instant::now(), Some(0)),
+    ] {
+        let result = std::thread::spawn(move || {
+            let tracer = Fake::new([Traced {
+                code, why: "x could not finish: wait failed".into(),
+                unfinished: Some(cjin_tracer::Unfinished { cause: "wait failed".into(), met }),
+                ..Default::default()
+            }]);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(),
+                evaluator: &Source { top: "/repo".into(), ..Default::default() },
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+            };
+            let case = TestCase {
+                id: "c:test".into(), runner: "c".into(),
+                kind: TestKind::Cargo { root: ".".into(), kind: "test".into(), target: "suite".into(), name: "test".into() },
+            };
+            let ids = (0..count).map(|index| if index == 0 { case.id.clone() } else { format!("c:other{index}") }).collect();
+            let command = Command {
+                program: "x".into(), tool_run: false, cases: count, ids, file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
+                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+            };
+            let mut stop = None;
+            let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |trace| {
+                stop = trace.stop;
+                Ok(())
+            }, &|_| {}, &|_| {}, &|_| {}).map_err(|refused| refused.error).unwrap();
+            match label {
+                "before" => {
+                    assert_eq!(run.outcome, "error");
+                    let fault = run.fault.unwrap();
+                    assert_eq!(fault.fault.reason, "internal");
+                    assert_eq!(fault.fault.slower_path, "the tests run by their own tool, without Jin");
+                    assert_eq!(fault.cause, "x: x: wait failed");
+                    assert_eq!(fault.met, met);
+                }
+                "past own limit" | "two cases past own limit" => {
+                    assert_eq!(run.outcome, "error");
+                    assert_eq!(run.reason, Some(cjin_rows::Reason::Limit));
+                    assert!(run.fault.is_none());
+                    if count == 2 { assert_eq!(stop, None); }
+                }
+                "past bound, many cases" => {
+                    assert_eq!(stop, Some(crate::Stop::Cut(StopKind::Bound)));
+                    assert!(run.fault.is_none());
+                }
+                "exited" => assert!(run.fault.is_none()),
+                _ => panic!("unexpected row"),
+            }
+        }).join();
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn execute_told_quiet_run_is_not_a_startup_fault() {
     let tracer = Fake::new([Traced {
         told: true, code: None, unseen: vec!["suite (TracerCannotStart)".into()], ..Default::default()

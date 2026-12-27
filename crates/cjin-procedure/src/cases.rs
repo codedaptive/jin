@@ -101,7 +101,7 @@ impl Run<'_> {
         self.unreadable_files.extend(refused.unreadable);
         name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         let stop = crate::name_uncollected::name_uncollected(
-            &refused.uncollected, &|path: &str| self.picks_uncollected(selections, path), gone.is_some(), &mut report.findings,
+            &refused.uncollected, &|path: &str| self.picks_uncollected(selections, path) || refused.uncollected.iter().any(|file| file.path == path && self.builds_from_changed(selections, file)), gone.is_some(), &mut report.findings,
         );
         self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
         let gone = gone.or(stop);

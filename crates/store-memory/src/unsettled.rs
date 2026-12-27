@@ -14,7 +14,7 @@ pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> 
                 found.insert(test.clone());
                 break;
             }
-            let Ok(stored) = classify_outcome(obs.outcome.clone(), || Ok::<_, std::convert::Infallible>([output]));
+            let Ok(stored) = classify_outcome(obs.outcome.clone(), test, || Ok::<_, std::convert::Infallible>([output]));
             if obs.outcome != "pass" && stored != StoredOutcome::Skip {
                 found.insert(test.clone());
                 break;

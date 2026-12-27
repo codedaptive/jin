@@ -54,7 +54,7 @@ impl Run<'_> {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
             let claim = |run: &mut cjin_runner::TestRun, case: &TestCase| {
-                let Ok(skipped) = skip(&run.outcome, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
+                let Ok(skipped) = skip(&run.outcome, &case.id, || Ok::<_, std::convert::Infallible>([&run.why, &run.output]));
                 if skipped {
                     run.outcome = "skipped".into();
                 } else if run.outcome == "fail" && ignored.contains(&case.id) {
@@ -79,7 +79,9 @@ impl Run<'_> {
                         let mut first = untraced.lock().unwrap_or_else(PoisonError::into_inner);
                         *first = Some(first.unwrap_or(met).min(met));
                     }
-                    if let cjin_runner::RunError::Partial(kept) | cjin_runner::RunError::Bounded { kept, .. } = &mut error {
+                    if let cjin_runner::RunError::Partial(kept)
+                        | cjin_runner::RunError::Bounded { kept, .. }
+                        | cjin_runner::RunError::Unfinished { kept, .. } = &mut error {
                         kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
                     }
                     Err(error)

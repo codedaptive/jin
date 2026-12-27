@@ -25,9 +25,9 @@ fn only_the_newest_results_that_fail_or_are_disputed_are_named() {
         ("two records without an id", vec![row("", "error", false, At(1), false), row("p", "pass", false, At(2), false), row("", "error", false, At(3), false)], vec![""]),
         ("keyless error older than a failure", vec![keyless("u", "error", At(1)), row("f", "fail", false, At(2), false)], vec!["f"]),
     ] {
-        let answer = newest_failures(rows.iter().map(|(r, disputed)| (r, *disputed)), &|serial| {
+        let answer = newest_failures("a", rows.iter().map(|(r, disputed)| (r, *disputed)), &|serial| {
             let legacy = rows.iter().any(|(r, _)| r.serial == serial && r.id == "legacy");
-            Ok::<_, std::convert::Infallible>(Ok(legacy.then(|| "the test was skipped when run".into())))
+            Ok::<_, std::convert::Infallible>(Ok(legacy.then(|| "the runner did not run exactly one test: 1 skipped".into())))
         }).unwrap();
         let named: Vec<_> = rows.iter().map(|(r, _)| r).filter(|r| answer.contains(&std::ptr::from_ref(*r))).map(|r| r.id.as_str()).collect();
         assert_eq!(named, expected, "{case}");

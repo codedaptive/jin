@@ -30,6 +30,14 @@ pub(super) fn retry_alone(
                 save(vec![(at, Some(Err(error)))], None);
                 return false;
             }
+            Err(RunError::Unfinished { message, mut kept, fault }) if kept.len() <= 1 => {
+                kept.resize(1, None);
+                if !save(super::unfinished(at, message, kept, fault), None) { return false; }
+                continue;
+            }
+            Err(RunError::Unfinished { message, kept, fault }) => {
+                Err(super::too_many(&unit[at].id, kept.len(), 1, &message, fault.as_ref()))
+            }
             Ok(_) => Err(unknown()),
             Err(error) => Err(error),
         };

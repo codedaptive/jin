@@ -19,9 +19,9 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
     let check = |store: &dyn Store, database| {
         let head = "h".repeat(32768);
         let tail = "t".repeat(32768);
-        let middle = format!("the test was skipped when run{}", "x".repeat(200000));
+        let middle = format!("the test was skipped when run, so it proves nothing{}", "x".repeat(200000));
         let text = format!("{head}\n{middle}\n{tail}");
-        let stored = format!("{head}\n[jin: 200031 characters cut]\n{tail}");
+        let stored = format!("{head}\n[jin: 200053 characters cut]\n{tail}");
         let mut results = Vec::new();
         for key in ["k1", "k2", "k3", "k4", "k5", "k6", "k7"] {
             results.push(store.save_run(&SavedRun { output: &text, ..run(key, "pass", &[]) }).unwrap());
@@ -138,7 +138,7 @@ fn prune_all_keeps_old_uncut_skip_whole() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let id = db.save_run(&run("old", "error", &[])).unwrap();
-    let text = format!("the test was skipped when run\n{}", "z".repeat(70_000));
+    let text = format!("the runner did not run exactly one test: 1 skipped\n{}", "z".repeat(70_000));
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE outputs SET text=?1 WHERE id=?2", rusqlite::params![text, id]).unwrap(), 1);
     db.prune_all(&prune()).unwrap();

@@ -18,7 +18,7 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
                 why: String::new(), output: String::new(), duration_ms: 1,
                 leftovers: if case == &last { vec!["out.txt".into()] } else { vec![] },
                 rows: vec![], group: None,
-                untracked: if case == &clean { vec![] } else { vec!["a/new.rs".into()] },
+                untracked: if case == &clean { vec![] } else { vec!["a/new.rs".into()] }, fault: None,
             },
         }).collect();
     record(&Launch::default(), &db, "host", &mut report, runs, &mut vec![], &Latch::default(), &|_| (".".to_string(), None));

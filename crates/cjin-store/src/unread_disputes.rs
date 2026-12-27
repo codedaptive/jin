@@ -4,6 +4,7 @@ use crate::StoredResult;
 use std::collections::BTreeSet;
 
 pub(crate) fn unread_disputes<'a, E>(
+    name: &str,
     results: &'a [StoredResult],
     output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
 ) -> Result<BTreeSet<&'a String>, E> {
@@ -11,7 +12,7 @@ pub(crate) fn unread_disputes<'a, E>(
     let mut disputes = BTreeSet::new();
     for key in keys {
         let rows: Vec<_> = results.iter().filter(|r| r.key == *key && joins_dispute(r)).map(|r| (r, false)).collect();
-        if GroupStatus::of(&rows, output)?.disputed {
+        if GroupStatus::of(name, &rows, output)?.disputed {
             disputes.insert(key);
         }
     }

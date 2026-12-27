@@ -79,7 +79,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
                 continue;
             }
             let seen_here = observations.get(&(case.id.clone(), key.clone())).map(Vec::as_slice);
-            let older = Older { chain: &chain, passed: &|| passed(seen_here, output), reaches: &reaches };
+            let older = Older { chain: &chain, passed: &|| passed(&case.id, seen_here, output), reaches: &reaches };
             if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed), &older)? {
                 continue;
             }
@@ -104,7 +104,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             seen.clear();
             blocked = false;
         }
-        let result = if blocked { StoredResult::Missing } else { stored_answer(time_ordered(seen), None, output)? };
+        let result = if blocked { StoredResult::Missing } else { stored_answer(&case.id, time_ordered(seen), None, output)? };
         out.unread.extend(unread_of(&case.id, &regs, &histories, &output, |id| store.observation_of(id))?);
         match result {
             StoredResult::Answer(answer) => {

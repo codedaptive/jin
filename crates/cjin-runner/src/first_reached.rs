@@ -1,7 +1,7 @@
 use procio::StopCause;
 use std::time::Instant;
 
-pub(crate) fn first_reached(
+pub fn first_reached(
     own_end: Option<Instant>, bound: Option<Instant>, stop_at: Option<Instant>, seen: Instant,
 ) -> (Option<StopCause>, bool) {
     let first = own_end.into_iter().map(|end| (end, StopCause::OverLimit))

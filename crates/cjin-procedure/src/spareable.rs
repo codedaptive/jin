@@ -18,7 +18,7 @@ impl World<'_> {
             let newest_rows = key.and_then(|key| regs.by_test.get(test)?.get(key));
             let built = newest_rows.is_some_and(|rows| cjin_diff::built(rows, &groups).iter().any(|r| changed.contains(&r.name)));
             let newest = key.and_then(|key| observations.get(&(test.clone(), key.to_string()))).map(Vec::as_slice);
-            let StoredResult::Answer(passed) = observed_answer(newest, |id| self.store.output_for(id))?
+            let StoredResult::Answer(passed) = observed_answer(test, newest, |id| self.store.output_for(id))?
                 else { continue };
             if passed.outcome != "pass" {
                 continue;

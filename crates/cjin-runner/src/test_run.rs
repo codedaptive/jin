@@ -6,6 +6,7 @@ pub struct TestRun {
     pub input_gap: usize,
     pub outcome: String,
     pub reason: Option<Reason>,
+    pub fault: Option<crate::MetFault>,
     pub why: String,
     pub output: String,
     pub duration_ms: i64,

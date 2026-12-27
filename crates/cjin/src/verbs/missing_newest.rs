@@ -12,7 +12,7 @@ pub(super) fn missing_newest(
     output: impl Fn(&str) -> Result<Option<String>, String>,
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
 ) -> Result<(Vec<(String, String)>, Option<(Option<String>, String)>), String> {
-    let pairs = missing_unread(unread, readable, &output)?;
+    let pairs = missing_unread(test, unread, readable, &output)?;
     let registration = lost_reason(regs, test, key, unread, readable, &output, &observation_of)?;
     Ok((pairs, registration))
 }

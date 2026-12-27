@@ -94,7 +94,7 @@ fn counted_treats_unreadable_times_as_tied() {
         ("kept then damaged", vec![&rows[0], &rows[1]]),
         ("damaged then kept", vec![&rows[1], &rows[0]]),
     ] {
-        assert_eq!(counted(seen, |id| db.output_for(id)),
+        assert_eq!(counted("a", seen, |id| db.output_for(id)),
             Ok(Counted::Missing(vec![(ids[1].clone(), "its output cannot be read".into())])), "{case}");
     }
 }

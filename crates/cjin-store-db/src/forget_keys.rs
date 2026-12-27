@@ -18,7 +18,7 @@ impl Database {
         if forgetting.leaves_unread() {
             let lost = self.registrations_where(store, test, &mut SetCache::default())?
                 .unreadable_inputs.remove(test).unwrap_or_default();
-            return mark_rows(store, &self.rows_to_clear(store, keys.iter()
+            return mark_rows(store, &self.rows_to_clear(store, test, keys.iter()
                 .map(|key| Ok((lost.contains(key), rows_of(key)?)))
                 .collect::<Result<_, DbError>>()?)?, forgetting);
         }

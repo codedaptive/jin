@@ -23,8 +23,8 @@ pub(super) fn save_into(
         }
         let id = time.to_string();
         let obs = Observation {
-            time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.output).into(),
-            cjin: build.clone(), reason: cjin_store::reason_kept(run.outcome, run.output, run.reason.as_ref()).cloned(),
+            time: RecordTime::At(time), id: id.clone(), outcome: saved_outcome(run.outcome, run.test, run.output).into(),
+            cjin: build.clone(), reason: cjin_store::reason_kept(run.outcome, run.test, run.output, run.reason.as_ref()).cloned(),
         };
         state.runs.entry(key).or_default().push((obs, false, output_cut(run.output).into_owned(), made.clone(), time));
         ids.push(id);

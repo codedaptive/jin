@@ -8,7 +8,7 @@ use std::ptr::from_ref;
 
 impl Database {
     pub(crate) fn rows_to_clear(
-        &self, store: &dyn RowStore, groups: Vec<(bool, Vec<StorageRow>)>,
+        &self, store: &dyn RowStore, test: &str, groups: Vec<(bool, Vec<StorageRow>)>,
     ) -> Result<Vec<StorageRow>, DbError> {
         let mut rows = Vec::new();
         let mut outputs: HashMap<i64, StorageRow> = HashMap::new();
@@ -34,7 +34,7 @@ impl Database {
                 Recorded::Damaged(_) => None,
             }).collect();
         let serial_of = |record: &Observation| serials.get(&from_ref(record)).copied();
-        let mut chosen: HashSet<_> = pooled_forgettable(&read, |record| {
+        let mut chosen: HashSet<_> = pooled_forgettable(test, &read, |record| {
             output_text(serial_of(record).and_then(|serial| outputs.get(&serial))).map(|text| Some(text.to_string()))
         }).map_err(DbError::Backend)?.into_iter().filter_map(serial_of).collect();
         rows.retain(|row| chosen.remove(&int_of(row, "serial")));

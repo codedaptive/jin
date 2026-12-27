@@ -1,12 +1,13 @@
 use crate::{classify_outcome, Observation, StoredOutcome};
 
 pub fn forgettable<'a, E>(
+    name: &str,
     kept: &[&'a Observation],
     output: impl Fn(&Observation) -> Result<Option<String>, E>,
 ) -> Result<Vec<&'a Observation>, E> {
     let mut results = Vec::new();
     for &record in kept {
-        if classify_outcome(record.outcome.clone(), || output(record))? != StoredOutcome::Skip {
+        if classify_outcome(record.outcome.clone(), name, || output(record))? != StoredOutcome::Skip {
             results.push(record);
         }
     }

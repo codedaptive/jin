@@ -15,6 +15,6 @@ fn missing_history_keeps_existing_pairs_and_adds_only_unreadable_outputs() {
         ])),
         ("unusable", Err(Unusable::new("fault").to_string()), Err("store unusable for this call: fault".into())),
     ] {
-        assert_eq!(missing_unread(&unread, &readable, |_| output.clone()), expected, "{case}");
+        assert_eq!(missing_unread("t", &unread, &readable, |_| output.clone()), expected, "{case}");
     }
 }

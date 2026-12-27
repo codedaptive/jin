@@ -35,12 +35,13 @@ impl Observations for Database {
                 let rows = store.query("observations", Some(&candidates), &[], None, None).map_err(Db::kit)?;
                 let outputs = output_rows(store, &rows)?;
                 for row in &rows {
-                    if classify_outcome(text_of(row, "outcome"), || {
+                    let test = text_of(row, "test");
+                    if classify_outcome(text_of(row, "outcome"), &test, || {
                         Ok::<_, DbError>(output_text(outputs.get(&int_of(row, "serial"))).ok())
                     })? != StoredOutcome::Skip {
-                        found.insert(text_of(row, "test"));
+                        found.insert(test);
                     } else {
-                        pending.insert(text_of(row, "test"));
+                        pending.insert(test);
                     }
                 }
                 let rows = store.query("observations", Some(&among(batch)), &[], None, None).map_err(Db::kit)?;

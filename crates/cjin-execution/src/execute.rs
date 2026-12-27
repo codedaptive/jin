@@ -1,7 +1,7 @@
 use super::{Command, Execution, Refused, Stop};
 use cjin_cases::TestCase;
 use cjin_rows::{session, Row, DECL, ENV};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{RunError, StopKind, TestRun};
 
 pub fn execute(
     ctx: &Execution<'_>,
@@ -23,11 +23,15 @@ pub fn execute(
     let (limit, by_bound) = cjin_runner::test_limit(cases);
     super::refuse_launch::refuse_launch(&case.id, &rows)?;
     let quiet = quiet.filter(|_| cases > 1);
+    let begun = std::time::Instant::now();
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
-    let ended = super::ended_kind::ended_kind(&run, by_bound);
-    let stopped = (run.over_limit || run.told) && run.code.is_none();
-    let cut = ended.filter(|_| stopped && (by_bound || run.told));
     let (launched, line) = (program.to_string_lossy(), [&[program.to_string_lossy().into_owned()], args.as_slice()].concat().join(" "));
+    let (fault, bound_hit) = super::unfinished_fault::unfinished_fault(
+        &mut run, (!by_bound).then(|| begun + limit), cjin_runner::deadline(), cjin_runner::stop_requested_at(), &launched, &line,
+    );
+    let ended = super::ended_kind::ended_kind(&run, by_bound).or(bound_hit.then_some(StopKind::Bound));
+    let stopped = (run.over_limit || run.told || bound_hit) && run.code.is_none();
+    let cut = ended.filter(|_| stopped && (by_bound || run.told || bound_hit));
     let late = super::late_start::late_start(run.fault.as_ref(), cjin_runner::deadline(), &launched, &line);
     if let Some(stop) = late.as_ref().map(|_| ended.unwrap_or(cjin_runner::StopKind::Bound)).or(cut.filter(|_| cases < 2 || run.refused)) {
         let error = super::stop_error::stop_error(&case.id, limit, stop, cases, run.refused, late);
@@ -74,13 +78,7 @@ pub fn execute(
     let mut inputs: Vec<Row> = rows.iter().chain(compiled).chain(&built).chain(&read.rows).cloned().collect();
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started, rewrites.as_ref()));
-    let scan_error = scans.err().map(|error| {
-        if run.code.is_none() && !run.why.is_empty() {
-            format!("{} before pytest could finish recording: {error}", run.why)
-        } else {
-            error
-        }
-    });
+    let scan_error = super::scan_error::scan_error(&run, scans);
     if !stopped || stop.is_some() {
         let (untraced, held) =
             super::check::observations(&case.id, &program.to_string_lossy(), &causes, scan_error, edited.as_deref(), refusal);
@@ -133,7 +131,7 @@ pub fn execute(
     untracked.extend(read.untracked);
     untracked.sort();
     untracked.dedup();
-    Ok(TestRun { reason, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked })
+    Ok(TestRun { reason, fault, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked })
 }
 
 const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];

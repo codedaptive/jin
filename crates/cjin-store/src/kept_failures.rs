@@ -7,6 +7,7 @@ use crate::{RecordTime, StoredResult};
 use std::collections::BTreeSet;
 
 pub(crate) fn kept_failures<E>(
+    name: &str,
     results: &[StoredResult],
     disputes: &BTreeSet<&String>,
     output: &impl Fn(i64) -> Result<Result<Option<String>, String>, E>,
@@ -19,14 +20,14 @@ pub(crate) fn kept_failures<E>(
         let disputed = if flag_unknown(r) && !r.key.is_empty() {
             let code: Vec<_> = results.iter().filter(|other| other.key == r.key && joins_dispute(other))
                 .chain([r]).map(|r| (r, false)).collect();
-            GroupStatus::of(&code, output)?.disputed
+            GroupStatus::of(name, &code, output)?.disputed
         } else {
             joins_dispute(r) && disputes.contains(&r.key)
         };
         rows.push((r, disputed));
     }
-    let mut failures = newest_failures(rows.iter().copied(), output)?;
-    failures.extend(newest_failures(rows.into_iter().filter(|(r, _)| !flag_unknown(r)), output)?);
+    let mut failures = newest_failures(name, rows.iter().copied(), output)?;
+    failures.extend(newest_failures(name, rows.into_iter().filter(|(r, _)| !flag_unknown(r)), output)?);
     Ok(failures)
 }
 
