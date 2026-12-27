@@ -46,16 +46,18 @@ fn a_changed_outside_build_input_picks_the_tests_built_from_it() {
 fn an_undeclared_outside_build_input_does_not_pick_its_test() {
     let mut repo = Repo::new();
     repo.outside.insert("/outside/lib.rs".into(), "1".into());
+    repo.undeclared_outside.insert("/outside/lib.rs".into());
     repo.compiled.insert(id("a/test_one.py"), vec!["/outside/lib.rs".into()]);
     let (first, result) = repo.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert!(ran(&first).contains(&id("a/test_one.py")), "{}", first.text());
     use cjin_store::Receipts;
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
-    repo.outside.remove("/outside/lib.rs");
+    repo.outside.insert("/outside/lib.rs".into(), "2".into());
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     result.unwrap();
     assert!(!ran(&report).contains(&id("a/test_one.py")), "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
 }
 
 #[test]

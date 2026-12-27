@@ -66,21 +66,14 @@ impl Run<'_> {
         let (mut tests, relisted, ignored, refused) = if configs.is_empty() {
             (Vec::new(), Vec::new(), Vec::new(), cjin_discovery::Refused::default())
         } else {
-            let fault = std::cell::RefCell::new(None);
             let picked = |test: &str| {
                 if selections.iter().any(|(_, _, s)| s.ids.contains_key(test)) { return true; }
-                if fault.borrow().is_some() { return false; }
-                world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| {
-                    self.picks_uncollected(selections, &case.file()).unwrap_or_else(|error| {
-                        fault.replace(Some(error));
-                        false
-                    })
-                })
+                world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner))
+                    .is_some_and(|case| self.picks_uncollected(selections, &case.file()))
             };
             let discovery = cjin_discovery::discover_picked(
                 &configs, &|kind| runners.runner(kind), &|roots| runners.prebuild(roots), &current, world.store, &picked,
             );
-            if let Some(error) = fault.into_inner() { return Err(error); }
             discovery?
         };
         crate::add_met_faults::add_met_faults(report, refused.met_faults.iter().cloned(), cjin_discovery::work_stopped_at(true));
@@ -109,11 +102,13 @@ impl Run<'_> {
         self.unreadable_files.extend(refused.unreadable);
         name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         let mut picked = None;
+        let mut picked_source = None;
         if gone.is_none() {
             for file in &refused.uncollected {
-                if self.picks_uncollected(selections, &file.path)? || self.builds_from_changed(selections, file) {
+                if self.picks_uncollected(selections, &file.path) || self.builds_from_changed(selections, file) {
                     self.picked_uncollected.insert(file.path.clone());
                     picked = Some(file.path.as_str());
+                    picked_source = Some(file.source.clone());
                     break;
                 }
             }
@@ -143,6 +138,7 @@ impl Run<'_> {
         }
         let classified = self.classify_listed(tests, &configs, &feedback_configs, &without_level, report);
         self.listing_cut.fatal_source = refused.fatal_source;
+        self.listing_cut.picked_source = picked_source;
         if !cut {
             self.listing_cut.visited = refused.visited;
         }

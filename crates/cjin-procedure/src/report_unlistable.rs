@@ -12,6 +12,7 @@ impl Run<'_> {
             retain_met(&mut self.unlistable_nodes, &mut self.blocked_nodes, &self.listing_cut.visited);
         }
         let mut lines = Vec::new();
+        let mut named = BTreeSet::new();
         for (id, _) in nodes {
             let Some(sources) = self.unlistable_nodes.get(id) else { continue };
             if self.listing_cut.end.is_some() {
@@ -21,9 +22,11 @@ impl Run<'_> {
                 continue;
             }
             for (source, why) in sources {
-                listing_stop(report, unlistable_finding(id, source, why));
+                if !named.contains(source) {
+                    listing_stop(report, unlistable_finding(id, source, why));
+                }
             }
-            Self::block_listings(&mut self.blocked_nodes, id, sources, report);
+            Self::block_listings(&mut self.blocked_nodes, &mut named, id, sources, report);
         }
         if !lines.is_empty() {
             name_cut_stops(&mut self.listing_cut, lines, report);
@@ -49,7 +52,7 @@ fn name_cut_stops(cut: &mut ListingCut, mut lines: Vec<(&str, String)>, report: 
     lines.retain(|(source, _)| named.insert(*source));
     let rank = |source: &str| cut.visited.iter().position(|root| root == source).unwrap_or(cut.visited.len());
     lines.sort_by_cached_key(|(source, _)| rank(source));
-    if let Some(source) = &cut.fatal_source {
+    if let Some(source) = cut.fatal_source.as_ref().or(cut.picked_source.as_ref()) {
         let fatal = rank(source);
         let before = lines.partition_point(|(root, _)| rank(root) < fatal);
         if before == 0 {

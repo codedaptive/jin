@@ -5,6 +5,7 @@ use cjin_discovery::UncollectedFile;
 #[test]
 fn name_uncollected_rows() {
     let files = ["t/a.py", "t/b.py"].map(|path| UncollectedFile {
+        source: "py:t".into(),
         root: "t".into(), tool: "pytest".into(), path: path.into(), output: "ImportError".into(),
         stranded: vec![],
     });

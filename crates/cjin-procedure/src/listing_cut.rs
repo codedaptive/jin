@@ -8,6 +8,7 @@ pub(crate) struct ListingCut {
     pub later_end: Option<(StopKind, String)>,
     pub visited: Vec<String>,
     pub fatal_source: Option<String>,
+    pub picked_source: Option<String>,
     pub stops: Vec<String>,
     pub late: Vec<LateFault>,
     pub causes: Vec<String>,

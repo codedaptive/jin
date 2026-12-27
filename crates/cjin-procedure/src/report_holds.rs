@@ -22,6 +22,7 @@ impl Run<'_> {
         };
         let mut first_error = None;
         let mut unreadable = BTreeSet::new();
+        let mut named = BTreeSet::new();
         for key in &self.order {
             let (id, level) = key;
             if let Some(source) = self.failed.iter().find(|source| self.scope.overlaps(id, crate::path_of::path_of(source))) {
@@ -41,7 +42,7 @@ impl Run<'_> {
                     }
                 };
                 if let Some(sources) = failed.get(id) {
-                    Self::block_listings(&mut self.blocked_nodes, id, sources, report);
+                    Self::block_listings(&mut self.blocked_nodes, &mut named, id, sources, report);
                     continue;
                 }
             }

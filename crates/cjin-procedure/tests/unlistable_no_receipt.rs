@@ -64,6 +64,37 @@ fn a_receipt_is_not_answered_for_a_node_whose_listing_failed() {
 }
 
 #[test]
+fn an_uncut_walk_names_a_shared_failed_root_once_and_blocks_each_zone() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.default_zones.clear();
+    repo.zones = vec![
+        ("one".into(), vec!["a/one".into()]),
+        ("two".into(), vec!["a/two".into()]),
+    ];
+    repo.edit("a/one/src.py", "1");
+    repo.edit("a/two/src.py", "1");
+    let (initial, result) = repo.prove("rit", None, false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 0, "{}", initial.text());
+
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    let (report, result) = repo.prove("rit", None, false, true);
+    result.unwrap();
+    let reasons: Vec<_> = report.stop_line.iter().chain(&report.findings)
+        .filter(|line| line.contains("the last listing of py:a failed for the files it holds now ("))
+        .collect();
+    assert_eq!(reasons.len(), 1, "{}", report.text());
+    assert!(reasons[0].starts_with("zone:one:"), "{}", report.text());
+    assert_eq!(reasons[0].matches("a cannot be listed").count(), 1, "{}", report.text());
+    for id in ["zone:one", "zone:two"] {
+        let marker = format!("zut did not hold in {id} (the listing of py:a failed)");
+        assert!(report.not_run.iter().any(|line| line.contains(&marker) && !line.contains("a cannot be listed")), "{}", report.text());
+    }
+}
+
+#[test]
 fn a_plan_does_not_report_a_hold_over_a_standing_failed_listing() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
@@ -313,4 +344,52 @@ fn a_gone_test_under_a_failed_build_still_runs_the_listed_roots() {
     assert!(report.ran.iter().any(|run| run.case.id == "py:b/test_b.py::test_b"), "{}", report.text());
     let error = stand_ins::failed(result);
     assert!(error.starts_with("1:py:a/test_old.py::test_old tests a/test_old.py, which no longer exists."), "{error}");
+}
+
+macro_rules! cut_walk_keeps_kept_failed_listing {
+    ($($name:ident: $told:expr, $cut:literal),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.roots = vec!["0".into(), "a".into()];
+            repo.edit("a/src.py", "2");
+            let (initial, result) = repo.prove("zit", Some("a"), false, true);
+            result.unwrap();
+            assert_eq!(initial.exit, 0, "{}", initial.text());
+            let id = repo.store.latest_receipt("zone:a", "zut").unwrap().expect("zone:a zut receipt").id();
+            repo.edit("0/src.py", "3");
+            cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+            repo.listed.lock().unwrap().clear();
+            if $told {
+                repo.stopping.push("py:0".into());
+            } else {
+                repo.bounded_listings.push("py:0".into());
+            }
+
+            let (report, result) = repo.prove("rit", None, false, true);
+            result.unwrap();
+            let listed = repo.listed.lock().unwrap().clone();
+            assert_eq!(listed.first().map(String::as_str), Some("py:0"), "{}", report.text());
+            assert!(!listed.iter().any(|source| source.starts_with("py:a")), "{listed:?}: {}", report.text());
+            assert!(report.text().lines().any(|line| line.contains($cut)), "{}", report.text());
+            let notes = repo.store.findings().unwrap();
+            let last = notes.iter().rev().find(|(kind, message)| kind == "listing" && message.starts_with("py:a\t"));
+            assert_eq!(last.and_then(|(_, message)| message.splitn(3, '\t').nth(2)), Some("a cannot be listed"), "{notes:?}");
+
+            repo.stopping.clear();
+            repo.bounded_listings.clear();
+            let (report, result, writes) = repo.counted_prove("zit", Some("a"), false);
+            result.unwrap();
+            assert_eq!(report.exit, 1, "{}", report.text());
+            assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
+            assert!(report.not_run.iter().any(|line| line.contains("zut did not hold in zone:a (the listing of py:a failed)")), "{}", report.text());
+            assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().id(), id);
+        })+
+    };
+}
+
+cut_walk_keeps_kept_failed_listing! {
+    told_cut_before_kept_failed_listing_keeps_it: true, "Jin was told to stop",
+    bound_cut_before_kept_failed_listing_keeps_it: false, "roots not listed: py:0, py:a",
 }

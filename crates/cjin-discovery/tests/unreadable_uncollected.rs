@@ -86,6 +86,7 @@ fn unreadable_uncollected_file_is_carried() {
             let ids: Vec<_> = tests.iter().map(|test| test.id.as_str()).collect();
             let expected_uncollected = if call.readable {
                 vec![cjin_discovery::UncollectedFile {
+                    source: "r:p".into(),
                     root: "p".into(), tool: "pytest".into(), path: "p/test_broken.py".into(), output: "ImportError".into(),
                     stranded: vec![],
                 }]
@@ -120,6 +121,7 @@ fn unpicked_readable_uncollected_file_carries_gone_reader() {
     let result = cjin_discovery::discover_picked(&configs, &|_| &runner, &|_| {}, &|_| ABSENT.into(), &db, &|_| false);
     let (_, _, _, refused) = result.unwrap();
     assert_eq!(refused.uncollected, vec![cjin_discovery::UncollectedFile {
+        source: "py:a".into(),
         root: "a".into(), tool: "pytest".into(), path: "a/test_broken.py".into(), output: "ImportError".into(),
         stranded: vec!["py:a/test_broken.py::test_broken tests a/src.py, which no longer exists. Delete the test or point it at the new file.".into()],
     }]);

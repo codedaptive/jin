@@ -146,6 +146,7 @@ pub struct Repo {
     pub file_of_error_after_listing: Option<(String, String, RunFault)>,
     pub file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
     pub outside: BTreeMap<String, String>,
+    pub undeclared_outside: BTreeSet<String>,
     pub caller_env: Vec<String>,
     pub env: BTreeMap<String, String>,
     pub refuse: Option<String>,
@@ -239,6 +240,7 @@ impl Repo {
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), untracked_reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
             file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            undeclared_outside: BTreeSet::new(),
             default_zones: ["a", "b"].map(String::from).to_vec(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
@@ -514,7 +516,10 @@ impl Repo {
         let selected = SelectedRunners { inner: &runners, by_kind };
         let mut disk = self.states.clone();
         disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(), &self.current_rows, self.env.clone());
+        let rows = States(
+            disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(),
+            &self.current_rows, self.env.clone(), &self.undeclared_outside,
+        );
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &selected,
@@ -1173,7 +1178,10 @@ impl Runner for Fakes<'_> {
     }
 }
 
-struct States<'a>(BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>, &'a Mutex<Vec<Row>>, BTreeMap<String, String>);
+struct States<'a>(
+    BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>,
+    &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a BTreeSet<String>,
+);
 
 impl RowSource for States<'_> {
     fn top(&self) -> &Path {
@@ -1183,7 +1191,8 @@ impl RowSource for States<'_> {
         false
     }
     fn declared_outside(&self, path: &Path) -> bool {
-        self.2.contains_key(path.to_string_lossy().as_ref())
+        let path = path.to_string_lossy();
+        self.2.contains_key(path.as_ref()) && !self.6.contains(path.as_ref())
     }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {

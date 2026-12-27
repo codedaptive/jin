@@ -22,7 +22,12 @@ impl Run<'_> {
         if to_run.is_empty() {
             return Ok(Vec::new());
         }
-        if !(world.fits)(launch.least_need(to_run)) {
+        let refused = if self.proved.launched == 0 {
+            cjin_runner::launch_refused().is_some()
+        } else {
+            !(world.fits)(launch.least_need(to_run))
+        };
+        if refused {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
             report.passed_over = match cjin_runner::launch_refused() {

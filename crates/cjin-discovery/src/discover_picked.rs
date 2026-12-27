@@ -101,6 +101,7 @@ fn carry_uncollected(
             refused.unreadable.push(path);
         } else {
             refused.uncollected.push(UncollectedFile {
+                source: look.source.to_owned(),
                 stranded: stranded.remove(&path).unwrap_or_default(),
                 root: root.to_owned(), tool: runner.kind.clone(), path, output: bounded_listing(&output),
             });

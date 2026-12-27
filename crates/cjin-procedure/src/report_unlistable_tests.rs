@@ -23,14 +23,20 @@ fn a_cut_names_each_root_once_in_visit_order() {
         (["b", "z", "a"], None, ["zone:z", "zone:a"], vec!["1:broken"]),
         (["a", "z", "b"], Some("zone:a"), ["zone:z", "broken"], vec![]),
     ] {
-        let mut cut = ListingCut {
-            visited: visited.map(String::from).into(), fatal_source: Some("b".into()),
-            stops: vec!["1:broken".into()], ..ListingCut::default()
-        };
-        let mut report = Report::default();
-        name_cut_stops(&mut cut, vec![("a", "zone:a".into()), ("z", "zone:z".into()), ("z", "repo:z".into())], &mut report);
-        assert_eq!(report.stop_line.as_deref(), ending, "{visited:?}");
-        assert_eq!(report.findings, findings, "{visited:?}");
-        assert_eq!(cut.stops, remaining, "{visited:?}");
+        for (kind, fatal_source, picked_source) in [
+            ("fatal", Some("b"), None),
+            ("picked", None, Some("b")),
+        ] {
+            let mut cut = ListingCut {
+                visited: visited.map(String::from).into(), fatal_source: fatal_source.map(String::from),
+                picked_source: picked_source.map(String::from),
+                stops: vec!["1:broken".into()], ..ListingCut::default()
+            };
+            let mut report = Report::default();
+            name_cut_stops(&mut cut, vec![("a", "zone:a".into()), ("z", "zone:z".into()), ("z", "repo:z".into())], &mut report);
+            assert_eq!(report.stop_line.as_deref(), ending, "{kind} {visited:?}");
+            assert_eq!(report.findings, findings, "{kind} {visited:?}");
+            assert_eq!(cut.stops, remaining, "{kind} {visited:?}");
+        }
     }
 }
