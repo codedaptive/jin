@@ -73,7 +73,7 @@ fn forget_in(
             let named = &owned[..];
             let regs = db.registrations_of(named)?;
             let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), RunFault>| {
-                with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, |runners, _| body(runners))
+                with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, None, |runners, _| body(runners))
             };
             let mut holding = HashSet::new();
             if regs.by_test.contains_key(test) {

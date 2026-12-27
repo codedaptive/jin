@@ -146,9 +146,60 @@ fn errors_respect_findings_stops_and_failed_runs() {
             Ok(report) if run_failed => assert_eq!(
                 report.refusal.as_deref().and_then(|s| s.lines().next()), Some(token), "{row}"
             ),
+            Ok(report) if report.exit == 1 => assert_eq!(report.stop_line.as_deref(), Some(token), "{row}"),
             Ok(report) => assert_eq!(report.findings.last().map(String::as_str), Some(token), "{row}"),
         }
     }
+    let mut stop_failures = Vec::new();
+    for (row, json) in [("text", false), ("json", true)] {
+        let checked = std::panic::catch_unwind(|| {
+        let report = Report {
+            stop_kind: [cjin_report::StopKind::Told].into(),
+            findings: vec![
+                "the bound passed; tests left: py:b (1); 0 test runs started".into(),
+                "Jin was told to stop; it ended 0 runs and launched nothing more.".into(),
+            ],
+            ..Report::default()
+        };
+        let report = problem_report(
+            report, &failed("1:Listing py:a failed: ImportError a"), json, true, 0,
+            &|_| Some("Jin was told to stop; it ended 0 runs and launched nothing more.".into()), &|| None, &|_| {},
+        ).unwrap_or_else(|message| panic!("{row}: {message}"));
+        assert_eq!(report.exit, 1, "{row}");
+        assert!(!report.stop_kind.contains(&cjin_report::StopKind::Bound), "{row}");
+        assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{row}");
+        assert!(!report.refusal.as_deref().unwrap_or_default().contains("no-progress"), "{row}");
+        let text = report.text();
+        assert!(!text.contains("no-progress"), "{row}: {text}");
+        assert!(!text.contains("Repeat the same command."), "{row}: {text}");
+        assert!(text.find("the bound passed").unwrap() < text.find("Jin was told to stop;").unwrap(), "{row}: {text}");
+        if json {
+            let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+            assert_eq!(value["exit"], 1, "{row}");
+            assert!(!value.to_string().contains("no-progress"), "{row}: {value}");
+            assert_eq!(value["findings"][0], "the bound passed; tests left: py:b (1); 0 test runs started", "{row}");
+            assert_eq!(value["findings"][1], "Jin was told to stop; it ended 0 runs and launched nothing more.", "{row}");
+            assert_eq!(value["stop_line"], "Listing py:a failed: ImportError a", "{row}: {value}");
+        }
+        assert_eq!(text.lines().last(), Some("Listing py:a failed: ImportError a"), "{row}: {text}");
+        });
+        if checked.is_err() { stop_failures.push(row); }
+    }
+    assert!(stop_failures.is_empty(), "failed stop rows: {stop_failures:?}");
+}
+
+#[test]
+fn listing_lines_do_not_repeat_findings_or_replace_the_first_stop() {
+    let report = Report {
+        stop_line: Some("Listing py:a failed".into()),
+        stop_kind: [cjin_report::StopKind::Listing].into(),
+        findings: vec!["Listing py:b failed".into()],
+        ..Report::default()
+    };
+    let error = failed("1:Listing py:a failed\nListing py:b failed\nListing py:c failed\nListing py:c failed");
+    let report = problem_report(report, &error, false, true, 0, &|_| None, &|| None, &|_| {}).unwrap();
+    assert_eq!(report.stop_line.as_deref(), Some("Listing py:a failed"));
+    assert_eq!(report.findings, ["Listing py:b failed", "Listing py:c failed"]);
 }
 
 #[test]
@@ -588,9 +639,9 @@ fn exit_4_text_keeps_findings_before_the_call_ending() {
 
 #[test]
 fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
-    for (row, run_failed, error, ended, expected) in [
-        ("build stop", false, failed("1:cargo build failed: crates/a"), 0, ["Jin was told to stop; it ended 0 runs and launched nothing more.", "cargo build failed: crates/a"]),
-        ("failed run", true, told(PYTEST_STOPPED), 1, ["Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", PYTEST_STOPPED]),
+    for (row, run_failed, error, ended, expected, stop_line) in [
+        ("build stop", false, failed("1:cargo build failed: crates/a"), 0, &["Jin was told to stop; it ended 0 runs and launched nothing more."][..], Some("cargo build failed: crates/a")),
+        ("failed run", true, told(PYTEST_STOPPED), 1, &["Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", PYTEST_STOPPED][..], None),
     ] {
         let mut report = Report::default();
         if run_failed {
@@ -608,6 +659,9 @@ fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
         let report = problem_report(report, &error, true, true, ended, &said, &|| None, &|_| {}).unwrap();
         assert_eq!(report.exit, 1, "{row}");
         assert_eq!(report.findings, expected, "{row}");
+        if let Some(line) = stop_line {
+            assert_eq!(report.stop_line.as_deref(), Some(line), "{row}");
+        }
     }
 }
 
@@ -689,5 +743,6 @@ fn a_json_stop_names_a_late_fault_before_the_stop() {
     report.add_late_fault(LateFault { fault: ToolFault::new("git", "g"), met: Instant::now() });
     let report = problem_report(report, &failed("1:finding"), true, true, 0, &|_| None, &|| None, &|_| {}).unwrap();
     assert_eq!(report.exit, 1);
-    assert_eq!(report.findings, ["tool fault: git; slower path: g", "finding"]);
+    assert_eq!(report.findings, ["tool fault: git; slower path: g"]);
+    assert_eq!(report.stop_line.as_deref(), Some("finding"));
 }

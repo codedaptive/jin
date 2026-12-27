@@ -21,21 +21,21 @@ impl Bound {
         }
     }
 
-    pub(super) fn ready(&self, need: Duration) -> bool {
-        let ok = self.fits(need);
-        if ok {
-            self.first.get_or_init(|| self.started.elapsed());
-        }
-        ok
+    pub(super) fn launched(&self) {
+        self.first.get_or_init(|| self.started.elapsed());
     }
 
-    pub(super) fn fits(&self, need: Duration) -> bool {
+    pub(super) fn ready(&self, need: Duration) -> bool {
         if (self.stopped)() {
             return false;
         }
         let Some(within) = self.within else { return true };
         let elapsed = self.started.elapsed();
-        let ok = elapsed < within && (self.first.get().is_none() || elapsed + need <= within);
+        elapsed < within && elapsed + need <= within
+    }
+
+    pub(super) fn fits(&self, need: Duration) -> bool {
+        let ok = self.ready(need);
         if !ok {
             self.denied.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(need);
         }
@@ -56,10 +56,10 @@ impl Bound {
     fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) -> bool {
         let Some(within) = self.within.filter(|_| listings_saved == 0) else { return false };
         let denied = self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some();
-        let explanation = if launched == 0 && denied {
+        let explanation = if launched == 0 && self.started.elapsed() >= within && report.ran.is_empty() {
             format!(
-                "--within {} s left no time to launch a test: {:.1} s had gone on reading, listing and building, and the bound passed before the first test could be launched. \
-                 Nothing was launched, so the same command could stop at the same place: give a larger --within, or none.",
+                "--within {} s: 0 test runs started; {:.1} s had gone before any test could start and no time was left to start one, \
+                 so nothing was saved and the same command would stop at the same place. Give a larger --within, or none.",
                 within.as_secs(), self.started.elapsed().as_secs_f64()
             )
         } else if stopped > 0 && report.ran.is_empty() {

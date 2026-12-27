@@ -28,7 +28,9 @@ fn r61_a_first_bounded_proof_with_no_stored_durations_runs_its_tests() {
     assert!(indexed.status.success(), "{indexed:?}");
     assert_eq!((first["exit"].as_i64(), first["ran"].as_i64()), (Some(0), Some(7)),
         "a first bounded proof with no stored durations did not run its tests: {first}");
-    assert!(String::from_utf8_lossy(&bounded.stderr).contains("cjin: size: this proof runs 7 tests, how long they take is not yet known"), "{bounded:?}");
+    let stderr = String::from_utf8_lossy(&bounded.stderr);
+    assert!(stderr.lines().any(|line| line.starts_with("size: this proof runs 7 tests, how long they take is not yet known")), "{bounded:?}");
+    assert!(stderr.lines().any(|line| line.starts_with("no upstream and no develop: taken against HEAD")), "{bounded:?}");
     assert!(synced.status.success(), "{synced:?}");
     assert_eq!((known["exit"].as_i64(), known["ran"].as_i64()), (Some(0), Some(6)), "{known}");
 }

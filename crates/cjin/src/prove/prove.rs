@@ -95,12 +95,13 @@ fn prove_with(
     let events = |started| changes.since(started);
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
     let clock = move || bound.started.elapsed();
-    with_joined_runners(ctx, db, call, &events, Some(&ting), &clock, args.plan, commit, |runners, bounded| {
+    let launch = || bound.launched();
+    with_joined_runners(ctx, db, call, &events, Some(&ting), &clock, args.plan, commit, Some(&launch), |runners, bounded| {
         let world = World {
             top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners,
             rows: &ctx.evaluator, platform: &cjin_evaluator::platform(),
             ready: &|need| bound.ready(need), fits: &|need| bound.fits(need),
-            say: &|line| if !call.heard(line) { eprintln!("cjin: {line}"); },
+            say: &|line| if !call.heard(line) { eprintln!("{line}"); },
         };
         let ask = Ask {
             level: args.level.clone(), zone: args.zone.clone(), base,

@@ -156,6 +156,7 @@ fn old_config_needs_migration_but_missing_levels_default_with_a_warning() {
             assert!(said.contains("missing"), "{said}");
         }
         assert!(said.contains("lists no levels") && said.contains("levels = [\"zut\", \"zit\", \"rit\"]"), "{args:?}: {said}");
+        assert!(!said.lines().any(|line| line.starts_with("cjin: ") && line.contains("lists no levels")), "{args:?}: {said}");
     }
 }
 

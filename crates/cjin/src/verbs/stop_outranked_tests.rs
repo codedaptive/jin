@@ -47,6 +47,26 @@ fn stop_is_outranked_by_faults_met_before_it() {
             if result.is_err() { failures.push((case, kind)); }
         }
     }
+    for (case, roots, expected) in [
+        ("only a faulted", &[("py:a", "shared fault")][..], "4:<stop text>\nnamed py:a"),
+        ("both faulted", &[("py:a", "shared fault"), ("py:c", "shared fault")][..], "4:<stop text>\nnamed py:c\nnamed py:a"),
+    ] {
+        let checked = std::panic::catch_unwind(|| {
+            let refused = Refused {
+                visited: vec!["py:a".into(), "py:c".into()],
+                faulted: roots.iter().map(|(root, fault)| ((*root).into(), (*fault).into())).collect(),
+                ..Default::default()
+            };
+            let mut said = Vec::new();
+            let actual = super::stop_outranked::stop_outranked(
+                &refused, RunFault::Stopped(StopKind::Ended, "<stop text>".into()),
+                &|root| format!("named {root}"), &mut said,
+            );
+            assert_eq!(actual, RunFault::Failed(expected.into()), "{case}");
+            assert!(said.is_empty(), "{case}: {said:?}");
+        });
+        if checked.is_err() { failures.push((case, StopKind::Ended)); }
+    }
     assert!(failures.is_empty(), "failed cases: {failures:?}");
 }
 

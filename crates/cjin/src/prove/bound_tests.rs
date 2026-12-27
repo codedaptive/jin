@@ -10,24 +10,24 @@ const STOPPED: fn() -> bool = || true;
 const RUNNING: fn() -> bool = || false;
 
 #[test]
-fn fits_and_ready() {
+fn fits() {
     for within in [None, Some(Duration::from_secs(3600))] {
         for (signal, expected) in [(STOPPED, false), (RUNNING, true)] {
             let bound = Bound::new(within, Instant::now()).with_stop(signal);
             assert_eq!(bound.fits(Duration::ZERO), expected, "fits {within:?} {expected}");
-            assert_eq!(bound.ready(Duration::ZERO), expected, "ready {within:?} {expected}");
         }
     }
 }
 
 #[test]
-fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
-    let args = ProveArgs::parse(&["--level", "zut", "--within", "20s"].map(String::from)).unwrap();
-    let bound = Bound::new(args.within, Instant::now()).with_stop(RUNNING);
+fn a_forced_first_launch_that_does_not_fit_still_records_first() {
+    let bound = Bound::new(Some(Duration::from_secs(20)), Instant::now()).with_stop(RUNNING);
     let need = Duration::from_secs(23);
-    assert!(bound.ready(need));
-    assert!(!bound.fits(need));
     assert!(!bound.ready(need));
+    assert!(!bound.fits(need));
+    assert!(bound.first.get().is_none());
+    bound.launched();
+    assert!(bound.first.get().is_some());
 
     let mut report = Report { exit: 5, remaining: 1, ..Report::default() };
     bound.close(1, 1, 0, &mut report);
@@ -36,6 +36,35 @@ fn r72_the_first_launch_is_made_whatever_it_needs_and_a_later_one_is_held() {
     assert!(refusal.contains("1 test runs were started, but the bound stopped 1 tests"), "{refusal}");
     assert!(!refusal.contains("Nothing was launched"), "{refusal}");
     assert!(refusal.ends_with("tool fault: no-progress; slower path: a longer --within, or none"), "{refusal}");
+    let findings = report.findings.join("\n");
+    assert!(findings.contains("the first test was launched"), "{findings}");
+    assert!(!findings.contains("; 1 test runs started"), "{findings}");
+}
+
+#[test]
+fn ready_records_nothing() {
+    for (within, need, expected) in [
+        (None, Duration::ZERO, true),
+        (Some(Duration::from_secs(3600)), Duration::ZERO, true),
+        (Some(Duration::from_secs(20)), Duration::from_secs(23), false),
+    ] {
+        let bound = Bound::new(within, Instant::now()).with_stop(RUNNING);
+        assert_eq!(bound.ready(need), expected, "within={within:?}, need={need:?}");
+        assert!(bound.first.get().is_none(), "within={within:?}, need={need:?}");
+        let mut report = Report { exit: 5, ..Report::default() };
+        bound.close(0, 0, 0, &mut report);
+        assert_eq!(report.exit, 5, "within={within:?}, need={need:?}");
+        assert!(report.refusal.is_none(), "within={within:?}, need={need:?}");
+    }
+}
+
+#[test]
+fn launched_keeps_the_first_time() {
+    let bound = Bound::new(None, Instant::now()).with_stop(RUNNING);
+    bound.launched();
+    let first = *bound.first.get().unwrap();
+    bound.launched();
+    assert_eq!(bound.first.get(), Some(&first));
 }
 
 #[test]
@@ -77,7 +106,11 @@ fn close() {
         (STOPPED, 0, 0, false, 0, 5, false, true, 5, Some("ended 0 runs")),
     ] {
         let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2));
-        assert!(!bound.fits(Duration::ZERO));
+        if launched == 0 {
+            assert!(!bound.ready(Duration::ZERO));
+        } else {
+            assert!(!bound.fits(Duration::ZERO));
+        }
         let mut report = Report { exit: initial, remaining: usize::from(!total_unknown), total_unknown, ..Report::default() };
         if saved {
             report.ran.push(Ran {
@@ -94,12 +127,17 @@ fn close() {
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();
             assert!(refusal.ends_with("tool fault: no-progress; slower path: a longer --within, or none"), "launched={launched}: {refusal}");
-            if launched > 0 {
+            if launched == 0 {
+                assert!(refusal.contains("0 test runs started"), "{refusal}");
+                assert!(!refusal.contains("the bound passed"), "{refusal}");
+            } else {
                 let runs = if launched == 1 && ended == 0 { "run was" } else { "runs were" };
                 assert!(refusal.contains(&format!("{launched} test {runs} started")), "{refusal}");
                 assert!(!refusal.contains("Nothing was launched"), "{refusal}");
             }
             assert!(!refusal.starts_with("4:"));
+        }
+        if expected == 4 || stop_text {
             assert_eq!(report.findings, stop_text.then_some(git_stop).into_iter().collect::<Vec<_>>());
         }
         let lines = report.findings.join("\n");
@@ -202,5 +240,14 @@ fn close() {
         assert_eq!(report.exit, 5, "{row}");
         assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more."), "{row}");
     }
+    let row = "a told exit 1 with a denied launch gets no no-progress";
+    let bound = Bound::new(Some(Duration::from_secs(20)), Instant::now()).with_stop(RUNNING);
+    assert!(bound.ready(Duration::ZERO), "{row}");
+    assert!(!bound.fits(Duration::from_secs(23)), "{row}");
+    let mut report = Report { exit: 1, remaining: 1, stop_kind: BTreeSet::from([StopKind::Told]), ..Report::default() };
+    bound.close(0, 0, 0, &mut report);
+    assert_eq!(report.exit, 1, "{row}");
+    assert_eq!(report.refusal, None, "{row}");
+    assert!(!report.faults.iter().any(|fault| fault.reason == NO_PROGRESS), "{row}");
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

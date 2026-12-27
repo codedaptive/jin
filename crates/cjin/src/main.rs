@@ -26,6 +26,10 @@ mod fault_line;
 #[cfg(test)]
 mod fault_line_tests;
 mod internal_path;
+mod launches;
+mod launches_runner;
+#[cfg(test)]
+mod launches_tests;
 mod missing_reads;
 mod named_fault;
 #[cfg(test)]

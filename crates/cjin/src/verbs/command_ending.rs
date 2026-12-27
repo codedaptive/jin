@@ -4,11 +4,11 @@ pub(super) fn command_ending(exit: i32, message: &str, stop: Option<String>, hel
     match (exit, stop) {
         (1, stop) => held.into_iter()
             .chain(stop)
-            .chain([format!("cjin: {message}")])
+            .chain([message.to_owned()])
             .collect::<Vec<_>>()
             .join("\n"),
         (5, stop) => held.into_iter()
-            .chain((!message.is_empty()).then(|| format!("cjin: {message}")))
+            .chain((!message.is_empty()).then(|| message.to_owned()))
             .chain(stop.and_then(super::stop_ending::stop_ending))
             .collect::<Vec<_>>()
             .join("\n"),

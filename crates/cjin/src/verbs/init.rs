@@ -276,7 +276,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
             eprintln!("cjin init: {gap}");
         }
         if !unknown.is_empty() {
-            eprintln!("cjin: {} test files are left out: Jin does not know how a comment is written in them, so it cannot give their \
+            eprintln!("{} test files are left out: Jin does not know how a comment is written in them, so it cannot give their \
                 line ({}).", unknown.len(), unknown.join(", "));
         }
         if !lines.is_empty() {

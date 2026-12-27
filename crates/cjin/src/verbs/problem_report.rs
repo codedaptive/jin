@@ -111,7 +111,17 @@ fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a
 
 fn stop_findings(report: &mut Report, message: String) {
     if !message.contains("tool fault: ") {
-        report.findings.push(message);
+        let mut lines = message.lines().peekable();
+        while let Some(line) = lines.next() {
+            let finding = if lines.peek().is_none() {
+                report.real_stop(cjin_report::StopKind::Listing, line.to_owned())
+            } else {
+                Some(line.to_owned())
+            };
+            if let Some(line) = finding.filter(|line| report.stop_line.as_ref() != Some(line) && !report.findings.contains(line)) {
+                report.findings.push(line);
+            }
+        }
         return;
     }
     for line in message.lines() {

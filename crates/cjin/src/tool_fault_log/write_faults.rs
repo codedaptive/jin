@@ -11,5 +11,5 @@ pub(crate) fn write_faults(
     let errors: Vec<_> = faults.iter()
         .filter_map(|fault| log.append(&fault_line(fault, call_start, &version(fault.tool), folder)).err())
         .collect();
-    errors.first().map(|error| format!("cjin: the tool fault log could not be written: {error}"))
+    errors.first().map(|error| format!("the tool fault log could not be written: {error}"))
 }

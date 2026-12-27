@@ -49,7 +49,7 @@ fn tests_for_names_each_unread_reason_newest_first() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(stderr.lines().collect::<Vec<_>>(), [
-        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable outcome; unknown outcome): its result is missing, and an older result never stands in for it.",
+        "the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable outcome; unknown outcome): its result is missing, and an older result never stands in for it.",
     ]);
 }
 
@@ -123,8 +123,8 @@ fn tests_for_missing_history_names_a_shared_keyless_record_once() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(stderr.lines().filter(|line| line.contains("the newest result of")).collect::<Vec<_>>(), [
-        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable key; unknown outcome): its result is missing, and an older result never stands in for it.",
-        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable outcome): its result is missing, and an older result never stands in for it.",
+        "the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable key; unknown outcome): its result is missing, and an older result never stands in for it.",
+        "the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unreadable outcome): its result is missing, and an older result never stands in for it.",
     ], "{stderr}");
 }
 
@@ -147,7 +147,7 @@ fn tests_for_reports_one_missing_newest_result() {
     }
     let stderr = String::from_utf8_lossy(&out.stderr);
     let lines: Vec<_> = stderr.lines().filter(|line| line.contains("the newest result of")).collect();
-    assert_eq!(lines, ["cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it."]);
+    assert_eq!(lines, ["the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it."]);
     let observed = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::ReadOnly).unwrap()
         .observations_of(&["py:z/test_a.py::test_a".into()]).unwrap();
     assert_unknown_outcome(&observed[&("py:z/test_a.py::test_a".into(), "k".into())]);
@@ -179,7 +179,7 @@ fn tests_for_names_a_missing_reason_of_one_test_once() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let lines: Vec<_> = stderr.lines().collect();
     assert_eq!(lines, [
-        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
+        "the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
     ]);
 }
 
@@ -206,8 +206,8 @@ fn tests_for_reports_each_missing_newest_result() {
     let mut lines: Vec<_> = stderr.lines().filter(|line| line.contains("the newest result of")).collect();
     lines.sort_unstable();
     assert_eq!(lines, [
-        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
-        "cjin: the newest result of py:z/test_a.py::test_b is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
+        "the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
+        "the newest result of py:z/test_a.py::test_b is one Jin cannot read or use (unknown outcome): its result is missing, and an older result never stands in for it.",
     ]);
 }
 
@@ -341,6 +341,6 @@ fn tests_for_shows_none_when_the_newest_output_is_damaged() {
     assert_eq!(row["result_id"], "", "{row}");
     assert_eq!(row["outcome"], "none", "{row}");
     assert_eq!(lines, [
-        "cjin: the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (its output cannot be decoded): its result is missing, and an older result never stands in for it.",
+        "the newest result of py:z/test_a.py::test_a is one Jin cannot read or use (its output cannot be decoded): its result is missing, and an older result never stands in for it.",
     ]);
 }

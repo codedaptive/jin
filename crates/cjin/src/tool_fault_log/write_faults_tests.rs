@@ -37,7 +37,7 @@ fn one_append_per_fault_and_a_failure_said_once() {
         ("no fault", &two[..0], true, &lines[..0], None),
         ("two faults", &two[..], false, &lines[..], None),
         ("two untraced programs", &untraced[..], false, &[untraced_line; 2], None),
-        ("a failing log", &two[..], true, &lines[..], Some("cjin: the tool fault log could not be written: denied 1")),
+        ("a failing log", &two[..], true, &lines[..], Some("the tool fault log could not be written: denied 1")),
     ] {
         let log = FakeLog { fails, lines: RefCell::default() };
         let version = |tool: &str| -> String {

@@ -78,7 +78,7 @@ fn opening_old_store_names_it_once() {
                 }
                 return;
             }
-            let line = format!("cjin: store set aside: {} is no longer read; results are kept in {}", f.old.display(), f.new.display());
+            let line = format!("store set aside: {} is no longer read; results are kept in {}", f.old.display(), f.new.display());
             assert_eq!(stderr.lines().next(), Some(line.as_str()), "{case}: stdout={stdout} stderr={stderr}");
             if json {
                 assert_eq!(stderr.matches("store set aside:").count(), 1, "{case}: {stderr}");
@@ -130,7 +130,7 @@ fn later_open_does_not_name_the_store() {
     let f = Fixture::new();
     let first = f.run("prune", true);
     let first_stderr = String::from_utf8(first.stderr).unwrap();
-    let line = format!("cjin: store set aside: {} is no longer read; results are kept in {}", f.old.display(), f.new.display());
+    let line = format!("store set aside: {} is no longer read; results are kept in {}", f.old.display(), f.new.display());
     assert_eq!(first_stderr.lines().next(), Some(line.as_str()), "first prune: {first_stderr}");
     let first_document: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
     assert_eq!(first_document["set_aside"], serde_json::json!({"old": f.old.to_str().unwrap(), "new": f.new.to_str().unwrap()}));

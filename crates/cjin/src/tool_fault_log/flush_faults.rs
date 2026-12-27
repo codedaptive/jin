@@ -9,7 +9,7 @@ pub(crate) fn flush_faults(elapsed: Duration) {
     }
     let call_start = SystemTime::now() - elapsed;
     let Some(path) = fault_log_path(&|name: &str| std::env::var_os(name), cfg!(windows)) else {
-        eprintln!("cjin: the tool fault log could not be written: no home folder");
+        eprintln!("the tool fault log could not be written: no home folder");
         return;
     };
     let cwd = std::env::current_dir().unwrap_or_default();

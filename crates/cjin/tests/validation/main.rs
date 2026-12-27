@@ -82,7 +82,10 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     let lines: Vec<&str> = value["findings"].as_array().into_iter().flatten().chain([&value["refusal"]])
         .filter_map(serde_json::Value::as_str).flat_map(|text| text.split('\n')).collect();
     assert_eq!(lines.iter().filter(|line| **line == wait).count(), 1, "{value}");
-    assert!(!lines.iter().any(|line| line.starts_with("the bound passed")), "git had not named the change: {value}");
+    let bound_lines: Vec<&&str> = lines.iter().filter(|line| line.starts_with("the bound passed")).collect();
+    assert_eq!(bound_lines.len(), 1, "{value}");
+    assert!(bound_lines[0].ends_with("; how many tests are left is not yet known."), "git had not named the change: {value}");
+    assert!(!bound_lines[0].contains("tests left:") && !bound_lines[0].contains("roots not listed"), "{value}");
     assert!(value.to_string().contains("0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{value}");
 }
 
@@ -119,7 +122,7 @@ fn the_bound_holds_while_the_roots_are_found() {
 }
 
 #[test]
-fn r72_the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back() {
+fn the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     let ting = ScratchTing::new();
