@@ -321,6 +321,7 @@ mod target_owner;
 mod target_owner_tests;
 mod time_ordered;
 mod ting_error;
+mod ting_fallback;
 mod ting_until;
 mod ting_wait_line;
 #[cfg(test)]

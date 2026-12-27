@@ -1,5 +1,4 @@
-use crate::ting_not_ready::ting_not_ready;
-use crate::ting_not_ready_nothing_run::TING_NOT_READY_NOTHING_RUN;
+use crate::ting_fallback::ting_fallback;
 use crate::wide_reason::TING;
 use cjin_cases::fault_and_cause;
 use cjin_report::{LateFault, Report};
@@ -14,8 +13,7 @@ pub(crate) fn later_placement_error(
         RunFault::Stopped(kind, text) => return Some((*kind, text.clone())),
         RunFault::Failed(text) => text.strip_prefix(TING).unwrap_or(text),
     };
-    let (fault, cause) = fault_and_cause(text)
-        .unwrap_or_else(|| (ting_not_ready(), Some(format!("{TING_NOT_READY_NOTHING_RUN}: {text}"))));
+    let (fault, cause) = fault_and_cause(text).unwrap_or_else(|| ting_fallback(text));
     report.add_late_fault(LateFault { fault, met });
     if let Some(cause) = cause {
         report.add_finding(cause.clone());
