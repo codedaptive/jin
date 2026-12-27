@@ -114,8 +114,10 @@ fn a_name_added_in_a_tracked_folder_during_a_run_is_not_kept() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(5), "{label}: stdout={stdout}\nstderr={stderr}");
-    let finding = format!("finding: {folder} changed while {test} ran. Prove again when nothing is editing the tree.");
-    assert!(stdout.lines().any(|line| line == finding), "{label}: stdout={stdout}\nstderr={stderr}");
+    let last = stdout.lines().rfind(|line| !line.trim().is_empty()).unwrap_or_default();
+    assert!(last.starts_with(&format!("{folder} changed while {test} ran.")) && last.ends_with("Repeat the same command."),
+        "{label}: stdout={stdout}\nstderr={stderr}");
+    assert_eq!(stdout.lines().filter(|line| line.contains(&format!("{folder} changed while"))).count(), 1, "{label}: stdout={stdout}\nstderr={stderr}");
     assert_eq!(passes(&open()), before, "{label}: stdout={stdout}\nstderr={stderr}");
     editor.join().unwrap();
 }
