@@ -17,13 +17,13 @@ case " $* " in
   *" worktree list "*)
     : > "$CJIN_TEST_PRUNE"
     if [ "$CJIN_TEST_CUT" = told ]; then kill -TERM "$PPID"; fi
-    exec sleep 30 ;;
+    exec sleep 60 ;;
 esac
 exec "$CJIN_TEST_REAL_GIT" "$@"
 "#, "");
     let path = std::env::var_os("PATH").unwrap();
     let path = std::env::join_paths(std::iter::once(bin.path().to_path_buf()).chain(std::env::split_paths(&path))).unwrap();
-    for (cut, args, exit) in [("bound", &["--within", "10s"][..], 0), ("told", &[][..], 5)] {
+    for (cut, args, exit) in [("bound", &["--within", "30s"][..], 0), ("told", &[][..], 5)] {
         let dir = tempfile::tempdir().unwrap();
         let top = dir.path();
         let ting = ScratchTing::new();

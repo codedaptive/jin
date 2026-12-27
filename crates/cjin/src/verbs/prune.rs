@@ -36,7 +36,8 @@ fn prune_in(
 ) -> Result<String, RunFault> {
     ctx.evaluator.set_up()?;
     let db = store_opened(&ctx, OpenMode::Write, call).map_err(|e| not_ready(&e.to_string()))?;
-    let request = with_prune_context(&ctx, None, cjin_procedure::prune_request);
+    let request = with_prune_context(&ctx, None, cjin_procedure::prune_request)
+        .map_err(|s| RunFault::Stopped(s.kind, s.text));
     crate::removal_findings::removal_findings(findings);
     let prune = live(request?)?;
     let pruned = db.prune_all(&prune);

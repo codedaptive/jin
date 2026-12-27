@@ -235,6 +235,7 @@ mod prune_cut;
 mod prune_request;
 #[cfg(test)]
 mod prune_request_tests;
+mod prune_stop;
 mod saving_prune;
 #[cfg(test)]
 mod saving_prune_tests;
@@ -491,6 +492,7 @@ pub use proved::Proved;
 pub use prune_context::PruneContext;
 pub use prune_cut::PruneCut;
 pub use prune_request::prune_request;
+pub use prune_stop::PruneStop;
 pub use saving_prune::saving_prune;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};

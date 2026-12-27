@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::{prune_request, PruneContext, Runners};
+use crate::{prune_request, PruneContext, PruneStop, Runners};
 use cjin_cases::{JinConfig, RunnerConfig};
 use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use cjin_runner::{RunFault, StopKind};
@@ -75,9 +75,9 @@ absent_live!(live_error, Err(RunFault::Failed("not available".into())));
 fn live_set_stop_is_returned() {
     let config = config();
     for kind in [StopKind::Ended, StopKind::Refused, StopKind::Bound] {
-        let stop = RunFault::Stopped(kind, cjin_runner::told_to_stop("git worktree list"));
-        let repo = Repo(Err(stop.clone()));
+        let text = cjin_runner::told_to_stop("git worktree list");
+        let repo = Repo(Err(RunFault::Stopped(kind, text.clone())));
         let request = prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &Versioned });
-        assert_eq!(request.err(), Some(stop), "{kind:?}");
+        assert_eq!(request.err(), Some(PruneStop { kind, text }), "{kind:?}");
     }
 }
