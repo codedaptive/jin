@@ -115,6 +115,32 @@ fn run_logged_records_when_its_root_exit_is_seen() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn an_exit_first_seen_after_the_own_limit_is_over_limit() {
+    let dir = TempDir::new();
+    let mut run_spec = spec(shell("sleep 1.5; exit 0", ""), &dir);
+    run_spec.limit = Some(Duration::from_secs(1));
+    run_spec.tick = Duration::from_secs(3);
+    run_spec.hang_window = Duration::from_secs(120);
+    assert_eq!(run_logged(&run_spec).outcome, Outcome::OverLimit);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_exit_first_seen_after_the_own_limit_ends_its_grandchild() {
+    let dir = TempDir::new();
+    let mut run_spec = spec(shell("sleep 30 & echo $! > pid; sleep 1.5; exit 0", ""), &dir);
+    run_spec.limit = Some(Duration::from_secs(1));
+    run_spec.tick = Duration::from_secs(3);
+    run_spec.hang_window = Duration::from_secs(120);
+    let report = run_logged(&run_spec);
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(dir.path("pid")).unwrap()));
+    assert_eq!(report.outcome, Outcome::OverLimit);
+    assert_gone(pid.0.as_deref().unwrap().trim());
+    pid.0 = None;
+}
+
 struct ChildGuard(Child);
 
 impl Drop for ChildGuard {
@@ -205,7 +231,7 @@ fn stop_requested_logged_helper() {
             assert_eq!(report.outcome, Outcome::Exited { code: 3 });
         }
     }
-    assert_eq!(procio::runs_ended() - before, if row == "finished" { 0 } else { 1 });
+    assert_eq!(procio::runs_ended() - before, 1);
     guard.0 = None;
 }
 

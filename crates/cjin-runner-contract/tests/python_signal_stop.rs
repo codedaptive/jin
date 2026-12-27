@@ -1,5 +1,4 @@
 // codechi:test validation
-#![cfg(unix)]
 #[path = "python/fixture.rs"]
 mod fixture;
 use cjin_cases::TestCase;

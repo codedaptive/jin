@@ -9,9 +9,13 @@ pub(crate) fn watch_on(
     let end = Instant::now() + limit;
     let mut next_look = Instant::now();
     let mut told = procio::ToldStop::default();
+    let mut reaped = false;
     let waited = loop {
         match child.try_wait() {
-            Ok(Some(status)) => break Ok(if told.sent() && status.code().is_none() { Waited::Told } else { Waited::Exited(status) }),
+            Ok(Some(status)) => {
+                reaped = true;
+                break Ok(observed_exit(end, status, told.sent()));
+            }
             Ok(None) => {}
             Err(e) => break crate::failed_watch::failed_watch(
                 end, crate::deadline(), crate::stop_requested_at(), e.to_string(), Instant::now(),
@@ -32,17 +36,37 @@ pub(crate) fn watch_on(
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    let cut = !matches!(waited, Ok(Waited::Exited(_)));
-    let requested = crate::stop_requested();
-    if cut {
+    finish_watch(child, end, reaped, told.sent(), !matches!(waited, Ok(Waited::Exited(_))));
+    waited
+}
+
+fn finish_watch(
+    child: &mut impl crate::wait_stoppable::Waitable,
+    end: Instant, reaped: bool, told: bool, cut: bool,
+) {
+    let (_, stop_first) = crate::first_reached::first_reached(
+        Some(end), crate::deadline(), crate::stop_requested_at(), Instant::now(),
+    );
+    if !reaped {
         child.stop_tree();
-    } else if told.sent() {
+    } else if cut || told {
         child.end_family();
     }
-    if cut && requested {
+    if cut && stop_first {
         crate::note_run_end();
     }
-    waited
+}
+
+fn observed_exit(end: Instant, status: std::process::ExitStatus, told: bool) -> Waited {
+    let (reached, _) = crate::first_reached::first_reached(
+        Some(end), crate::deadline(), crate::stop_requested_at(), Instant::now(),
+    );
+    match reached {
+        Some(procio::StopCause::OverLimit) => Waited::Limit,
+        Some(procio::StopCause::Bound) => Waited::Bound,
+        _ if told && status.code().is_none() => Waited::Told,
+        _ => Waited::Exited(status),
+    }
 }
 
 #[cfg(test)]

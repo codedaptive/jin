@@ -8,6 +8,7 @@ use crate::copy_log_to_stderr::copy_log_to_stderr;
 use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
 use crate::hang_watch::HangWatch;
+use crate::limit_first::limit_first;
 use crate::outcome::Outcome;
 use crate::output_len::output_len;
 use crate::run_spec::RunSpec;
@@ -21,6 +22,7 @@ pub(crate) fn watch_job(
     start: Instant,
     on_tick: &mut dyn FnMut(),
 ) -> (Outcome, Option<Duration>, Option<Instant>) {
+    let limit_at = spec.limit.map(|limit| start + limit);
     let program = spec.cmd.program.to_string_lossy();
     let mut watch = HangWatch::new(spec.hang_window);
     let mut last_cpu = None;
@@ -28,14 +30,10 @@ pub(crate) fn watch_job(
     let mut copied = 0u64;
     let mut copied_err = 0u64;
     let mut alive_at = Duration::ZERO;
-    let requested;
-    let (status, stopped, seen) = loop {
+    let (waited, cause) = loop {
         on_tick();
         if let Some(status) = child.try_wait().transpose() {
-            let seen = status.is_ok().then(Instant::now);
-            requested = crate::stop_requested();
-            job.terminate();
-            break (status, None, seen);
+            break (Some(status), None);
         }
         let read_from = start.elapsed();
         let tree_cpu = job.cpu();
@@ -47,9 +45,7 @@ pub(crate) fn watch_job(
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
         if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu, crate::stop_due()) {
-            requested = crate::stop_requested();
-            job.terminate();
-            break (child.wait(), Some(cause), None);
+            break (None, Some(cause));
         }
         if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {
             let _ = writeln!(io::stderr(), "{}", alive_line(&program, elapsed, output_len));
@@ -57,6 +53,14 @@ pub(crate) fn watch_job(
         }
         thread::sleep(spec.tick);
     };
+    let observed = Instant::now();
+    let stop_at = crate::stop_requested_at();
+    let requested = stop_at.is_some_and(|at| at <= observed);
+    let first = limit_first(limit_at, stop_at, observed);
+    let stopped = cause.or(first.then_some(StopCause::OverLimit));
+    let seen = matches!(waited, Some(Ok(_))).then_some(observed);
+    job.terminate();
+    let status = waited.unwrap_or_else(|| child.wait());
     let met = Instant::now();
     if spec.pass_through {
         copy_log_to_stderr(&spec.log, copied);
@@ -64,7 +68,7 @@ pub(crate) fn watch_job(
             copy_log_to_stderr(path, copied_err);
         }
     }
-    if crate::ended_by_jin::ended_by_jin(stopped.is_some(), status.is_ok(), requested) {
+    if crate::ended_by_jin::ended_by_jin(requested, first) {
         crate::note_run_end();
     }
     let outcome = match status {

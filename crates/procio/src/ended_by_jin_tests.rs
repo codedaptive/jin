@@ -2,15 +2,13 @@
 use super::ended_by_jin;
 
 #[test]
-fn only_an_end_jin_caused_or_one_with_no_own_status_after_a_request_is_counted() {
-    for (name, stopped, own_status, requested, expected) in [
-        ("stop cause, request", true, true, true, true),
-        ("own exit status, request", false, true, true, false),
-        ("no own status, request", false, false, true, true),
-        ("stop cause, no request", true, true, false, false),
-        ("no own status, no request", false, false, false, false),
-        ("own status, no request", false, true, false, false),
+fn an_end_is_counted_only_when_a_stop_preceded_the_own_limit() {
+    for (name, requested, limit_first, expected) in [
+        ("an own exit after a stop is counted", true, false, true),
+        ("a stop after the own limit adds nothing", true, true, false),
+        ("no request and no limit first", false, false, false),
+        ("no request and the limit first", false, true, false),
     ] {
-        assert_eq!(ended_by_jin(stopped, own_status, requested), expected, "{name}");
+        assert_eq!(ended_by_jin(requested, limit_first), expected, "{name}");
     }
 }

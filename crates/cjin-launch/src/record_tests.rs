@@ -15,20 +15,20 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
     let folder_drop = vec![(a.clone(), "left".into()), (b.clone(), "left".into())];
     let sparse = BTreeSet::from(["left/out.rs".to_string()]);
     let folders = BTreeSet::from(["left".to_string()]);
-    for (label, left_out, left_out_folders, kind, name, outcome, grouped, saved, expected, output, reason, shown) in [
-        ("worktree", sparse.clone(), BTreeSet::new(), WT, "left/out.rs", "pass", false, 0, &dropped, "", None, None),
-        ("failed open", sparse.clone(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 0, &dropped, "", None, None),
-        ("stat", sparse.clone(), BTreeSet::new(), STAT, "left/out.rs", "pass", false, 0, &dropped, "", None, None),
-        ("listing", sparse.clone(), BTreeSet::new(), LIST, "left/out.rs", "fail", false, 0, &dropped, "", None, None),
-        ("listing a left-out folder", sparse.clone(), folders.clone(), LIST, "left", "fail", false, 0, &folder_drop, "", None, None),
-        ("stat of a left-out folder", sparse.clone(), folders.clone(), STAT, "left", "pass", false, 0, &folder_drop, "", None, None),
-        ("untyped read of a left-out folder", sparse.clone(), folders, WT, "left", "fail", false, 0, &folder_drop, "", None, None),
-        ("a folder only partly left out", sparse.clone(), BTreeSet::new(), LIST, "left", "fail", false, 2, &vec![], "", None, None),
-        ("claim", sparse.clone(), BTreeSet::new(), CLAIM, "left/out.rs", "pass", false, 2, &vec![], "", None, None),
-        ("group member", sparse, BTreeSet::new(), WT, "left/out.rs", "pass", true, 0, &dropped, "", None, None),
-        ("full checkout", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 2, &vec![], "", Some(Reason::Exit(1)), Some(Reason::Exit(1))),
-        ("error with skip text", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "error", false, 2, &vec![], "the test was skipped when run, so it proves nothing", Some(Reason::Exit(1)), None),
-        ("skip beside pass", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "skipped", false, 1, &vec![], "", Some(Reason::Reported), None),
+    for (label, left_out, left_out_folders, kind, name, outcome, grouped, saved, expected, output, reason, shown, reported_outcome) in [
+        ("worktree", sparse.clone(), BTreeSet::new(), WT, "left/out.rs", "pass", false, 0, &dropped, "", None, None, "pass"),
+        ("failed open", sparse.clone(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 0, &dropped, "", None, None, "fail"),
+        ("stat", sparse.clone(), BTreeSet::new(), STAT, "left/out.rs", "pass", false, 0, &dropped, "", None, None, "pass"),
+        ("listing", sparse.clone(), BTreeSet::new(), LIST, "left/out.rs", "fail", false, 0, &dropped, "", None, None, "fail"),
+        ("listing a left-out folder", sparse.clone(), folders.clone(), LIST, "left", "fail", false, 0, &folder_drop, "", None, None, "fail"),
+        ("stat of a left-out folder", sparse.clone(), folders.clone(), STAT, "left", "pass", false, 0, &folder_drop, "", None, None, "pass"),
+        ("untyped read of a left-out folder", sparse.clone(), folders, WT, "left", "fail", false, 0, &folder_drop, "", None, None, "fail"),
+        ("a folder only partly left out", sparse.clone(), BTreeSet::new(), LIST, "left", "fail", false, 2, &vec![], "", None, None, "fail"),
+        ("claim", sparse.clone(), BTreeSet::new(), CLAIM, "left/out.rs", "pass", false, 2, &vec![], "", None, None, "pass"),
+        ("group member", sparse, BTreeSet::new(), WT, "left/out.rs", "pass", true, 0, &dropped, "", None, None, "pass"),
+        ("full checkout", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 2, &vec![], "", Some(Reason::Exit(1)), Some(Reason::Exit(1)), "fail"),
+        ("error with skip text", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "error", false, 2, &vec![], "the test was skipped when run, so it proves nothing", Some(Reason::Exit(1)), None, "skipped"),
+        ("skip beside pass", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "skipped", false, 1, &vec![], "", Some(Reason::Reported), None, "skipped"),
     ] {
         let launch = Launch { left_out, left_out_folders, ..Launch::default() };
         let db = Memory::default();
@@ -55,6 +55,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         }
         if let Some(ran) = report.ran.iter().find(|ran| ran.case == a) {
             assert_eq!(ran.reason, shown, "{label}: reported reason");
+            assert_eq!(ran.outcome, reported_outcome, "{label}: reported outcome");
         }
         if outcome == "skipped" {
             assert!(db.observations_of(&ids[..1]).unwrap().is_empty());

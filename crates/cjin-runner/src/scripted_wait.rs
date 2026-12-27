@@ -9,7 +9,9 @@ pub struct ScriptedWait {
     pub stops: usize,
     pub looks: usize,
     pub terms: usize,
+    pub ends: usize,
     pub stop_at: Option<Instant>,
+    pub bound: Option<Instant>,
 }
 
 impl crate::wait_stoppable::Waitable for ScriptedWait {
@@ -23,6 +25,10 @@ impl crate::wait_stoppable::Waitable for ScriptedWait {
 
     fn stop_tree(&mut self) {
         self.stops += 1;
+    }
+
+    fn end_family(&mut self) {
+        self.ends += 1;
     }
 
     fn term(&mut self) {

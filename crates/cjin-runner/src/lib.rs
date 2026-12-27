@@ -49,7 +49,6 @@ mod build_prefix;
 mod build_prefix_tests;
 mod past_bound;
 mod ended_after_stop;
-mod note_stop_end;
 mod wait_bounded;
 mod wait_error_at;
 mod failed_look;
@@ -133,7 +132,7 @@ mod test_run;
 mod run_error;
 mod before_start;
 mod listing_error;
-use self::ended_after_stop::ended_after_stop;
+pub use self::ended_after_stop::ended_after_stop;
 pub use self::{
     before_start::before_start,
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited, Watch}, build_prefix::build_prefix,
@@ -151,7 +150,7 @@ pub use self::{
         stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,
     },
     mark_unreadable::mark_unreadable,
-    merged::run_bounded_merged, names_per_list::NAMES_PER_LIST, note_stop_end::note_stop_end, origin_mark::ORIGIN,
+    merged::run_bounded_merged, names_per_list::NAMES_PER_LIST, origin_mark::ORIGIN,
     past_bound::past_bound, pipes::Pipes, protected_untraced::protected_untraced, refused_by_stop::refused_by_stop,
     resolved::resolved,
     root_key::root_key, rows_current::rows_current, run_bounded::run_bounded, run_build::run_build, run_error::RunError,

@@ -1,7 +1,8 @@
 // codechi:test zut
-use super::{schedule, Ready, StopKind, StopMet};
+use super::{schedule, Ready, StopMet};
+use crate::launch_end::LaunchEnd;
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{MetFault, RunError, TestRun};
+use cjin_runner::{MetFault, RunError, StopKind, TestRun};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst}, Mutex};
 use std::time::{Duration, Instant};
@@ -9,12 +10,14 @@ use std::time::{Duration, Instant};
 #[test]
 fn schedule_passes_over_units_that_do_not_fit() {
     let left = Duration::from_secs(10);
-    for (seconds, jobs, exclusive_first, expected) in [
-        (vec![100, 1], 1, false, vec![1]),
-        (vec![1, 100, 1], 1, false, vec![0, 2]),
-        (vec![100, 200], 1, false, vec![]),
-        (vec![100, 1], 2, true, vec![1]),
-        (vec![100, 1, 1], 2, false, vec![1, 2]),
+    for (seconds, jobs, exclusive_first, expected, ending) in [
+        (vec![100, 1], 1, false, vec![1], Some(LaunchEnd::PassedOver)),
+        (vec![1, 100, 1], 1, false, vec![0, 2], Some(LaunchEnd::PassedOver)),
+        (vec![100, 200], 1, false, vec![0], Some(LaunchEnd::PassedOver)),
+        (vec![100, 1], 2, true, vec![1], Some(LaunchEnd::PassedOver)),
+        (vec![100, 200], 2, true, vec![0], Some(LaunchEnd::PassedOver)),
+        (vec![100, 1, 1], 2, false, vec![1, 2], Some(LaunchEnd::PassedOver)),
+        (vec![100], 1, false, vec![0], None),
     ] {
         let cases: Vec<_> = (0..seconds.len()).map(|index| {
             let node = index.to_string();
@@ -56,7 +59,7 @@ fn schedule_passes_over_units_that_do_not_fit() {
         }
         assert_eq!(published, expected, "published for {seconds:?}, jobs={jobs}");
         assert_eq!(launched, expected, "launched for {seconds:?}, jobs={jobs}");
-        assert_eq!(started, (expected.len(), Some(StopKind::Bound)), "started for {seconds:?}, jobs={jobs}");
+        assert_eq!(started, (expected.len(), ending), "started for {seconds:?}, jobs={jobs}");
     }
 }
 
@@ -101,7 +104,7 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
                     }).collect::<Vec<_>>()));
                     true
                 });
-            assert_eq!(started, (2, Some(StopKind::Bound)), "{label}: started");
+            assert_eq!(started, (2, Some(LaunchEnd::PassedOver)), "{label}: started");
             assert_eq!(published, expected, "{label}: published");
         });
         if result.is_err() { failed.push(label); }
@@ -173,7 +176,7 @@ fn schedule_stops_launching_and_publishes_the_finished_unit() {
             published.push((index, attempts.into_iter().map(|(_, a)| a.map(|r| r.unwrap().outcome)).collect::<Vec<_>>()));
             true
         });
-    assert_eq!(started, (1, Some(StopKind::Refused)));
+    assert_eq!(started, (1, Some(LaunchEnd::Stopped(StopKind::Refused))));
     assert_eq!(*launched.lock().unwrap(), ["first"]);
     assert_eq!(published, [(0, vec![Some("pass".to_string())])]);
 }
@@ -186,13 +189,13 @@ fn schedule_names_the_stop_that_kept_a_unit_from_launching() {
     let hour = |count: u64| base + Duration::from_secs(3600 * count);
     let mut failed = Vec::new();
     for (label, deadline, told, told_by_ready, answer, expected) in [
-        ("bound passed before a later told stop", Some(base), Some(hour(1)), false, Ready::Yes, StopKind::Bound),
-        ("told stop before the bound", Some(hour(1)), Some(base), false, Ready::Yes, StopKind::Refused),
-        ("told before the bound while ready answers no", Some(hour(1)), Some(base), true, Ready::No, StopKind::Refused),
-        ("told before the bound while ready answers yes", Some(hour(1)), Some(base), true, Ready::Yes, StopKind::Refused),
-        ("told after the bound while ready answers no", Some(hour(1)), Some(hour(2)), true, Ready::No, StopKind::Bound),
-        ("bound passed, no stop", Some(base), None, false, Ready::Yes, StopKind::Bound),
-        ("ready no, no stop", None, None, false, Ready::No, StopKind::Bound),
+        ("bound passed before a later told stop", Some(base), Some(hour(1)), false, Ready::Yes, (0, Some(LaunchEnd::Stopped(StopKind::Bound)))),
+        ("told stop before the bound", Some(hour(1)), Some(base), false, Ready::Yes, (0, Some(LaunchEnd::Stopped(StopKind::Refused)))),
+        ("told before the bound while ready answers no", Some(hour(1)), Some(base), true, Ready::No, (0, Some(LaunchEnd::Stopped(StopKind::Refused)))),
+        ("told before the bound while ready answers yes", Some(hour(1)), Some(base), true, Ready::Yes, (0, Some(LaunchEnd::Stopped(StopKind::Refused)))),
+        ("told after the bound while ready answers no", Some(hour(1)), Some(hour(2)), true, Ready::No, (0, Some(LaunchEnd::Stopped(StopKind::Bound)))),
+        ("bound passed, no stop", Some(base), None, false, Ready::Yes, (0, Some(LaunchEnd::Stopped(StopKind::Bound)))),
+        ("ready no, no stop", None, None, false, Ready::No, (1, None)),
     ] {
         let stopped = AtomicBool::new(!told_by_ready);
         let started = schedule(&units, 1, &BTreeSet::new(), |_| Duration::ZERO,
@@ -202,7 +205,7 @@ fn schedule_names_the_stop_that_kept_a_unit_from_launching() {
             },
             deadline, || told.filter(|_| stopped.load(SeqCst)), || false, &StopMet::default(),
             |_| Err(RunError::Fatal("launched".into())), |_, _| {}, 0, |_, _, _| true);
-        if started != (0, Some(expected)) { failed.push((label, started)); }
+        if started != expected { failed.push((label, started)); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
 }

@@ -20,8 +20,10 @@ pub(crate) fn stop_tree(
     spec: &crate::RunSpec,
     initial: Option<&[ProcessRow]>,
     traced: &dyn Fn() -> Vec<u32>,
+    root_reaped: bool,
 ) -> io::Result<ExitStatus> {
     let root = child.id();
+    let signal_root = (!root_reaped).then_some(root);
     let live = |rows: &[ProcessRow]| {
         let mut known = traced();
         #[cfg(target_os = "macos")]
@@ -44,7 +46,7 @@ pub(crate) fn stop_tree(
     let snapshot = || live(&read_process_table().unwrap_or_default());
     let mut tree = tree_rows(initial, LISTED_AT_ONCE).map_or_else(snapshot, live);
     if initial.is_none() || !tree.is_empty() || !LISTED_AT_ONCE {
-        tree.push(root);
+        tree.extend(signal_root);
         let deadline = Instant::now() + spec.kill_grace;
         term_rounds(
             tree,
@@ -60,10 +62,10 @@ pub(crate) fn stop_tree(
             },
         );
         let mut kill = snapshot();
-        kill.push(root);
+        kill.extend(signal_root);
         signal_each(&kill, Signal::Kill);
     }
-    if let Some(pgid) = NonZeroU32::new(root) {
+    if let Some(pgid) = signal_root.and_then(NonZeroU32::new) {
         let _ = run(&kill_group_cmd(pgid));
     }
     child.wait()

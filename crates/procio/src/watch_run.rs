@@ -5,10 +5,12 @@ use std::time::{Duration, Instant};
 
 use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
+use crate::limit_first::limit_first;
 use crate::outcome::Outcome;
 use crate::read_process_table::read_process_table;
 use crate::root_state::RootState;
 use crate::run_spec::RunSpec;
+use crate::stop_cause::StopCause;
 use crate::stop_tree::stop_tree;
 use crate::tick::Tick;
 
@@ -18,19 +20,15 @@ pub(crate) fn watch_run(
     start: Instant,
     traced: &dyn Fn() -> Vec<u32>,
 ) -> (Outcome, Option<Duration>, Option<Instant>) {
+    let limit_at = spec.limit.map(|limit| start + limit);
     let program = spec.cmd.program.to_string_lossy();
     let root = child.id();
     let mut tick = Tick::new(spec.hang_window);
-    let requested;
-    let (status, stopped, seen) = loop {
+    let (waited, cause, initial) = loop {
         let read_from = start.elapsed();
         let rows = read_process_table();
         match rows.as_deref().map(|r| RootState::of(r, root)) {
-            Some(RootState::Ended) => {
-                let seen = Instant::now();
-                requested = crate::stop_requested();
-                break (stop_tree(child, spec, rows.as_deref(), traced), None, Some(seen));
-            }
+            Some(RootState::Ended) => break (None, None, rows),
             Some(RootState::Running) => {}
             _ => {
                 #[cfg(target_os = "macos")]
@@ -38,29 +36,39 @@ pub(crate) fn watch_run(
                 #[cfg(not(target_os = "macos"))]
                 let ended = None;
                 if ended == Some(true) {
-                    let seen = Instant::now();
-                    requested = crate::stop_requested();
-                    break (stop_tree(child, spec, Some(&[]), traced), None, Some(seen));
+                    break (None, None, Some(Vec::new()));
                 }
                 if ended.is_none() {
                     if let Some(status) = child.try_wait().transpose() {
-                        let seen = status.is_ok().then(Instant::now);
-                        requested = crate::stop_requested();
-                        break (status, None, seen);
+                        break (Some(status), None, rows);
                     }
                 }
             }
         }
         let (cause, _) = tick.sample(spec, &program, root, rows, read_from, start);
-        if let Some(cause) = cause {
-            requested = crate::stop_requested();
-            break (stop_tree(child, spec, None, traced), Some(cause), None);
+        if cause.is_some() {
+            break (None, cause, None);
         }
         thread::sleep(spec.tick);
     };
+    let observed = Instant::now();
+    let stop_at = crate::stop_requested_at();
+    let requested = stop_at.is_some_and(|at| at <= observed);
+    let first = limit_first(limit_at, stop_at, observed);
+    let stopped = cause.or(first.then_some(StopCause::OverLimit));
+    let seen = waited.as_ref().map_or(initial.is_some(), Result::is_ok).then_some(observed);
+    let status = match waited {
+        Some(status) => {
+            if first {
+                let _ = stop_tree(child, spec, initial.as_deref(), traced, status.is_ok());
+            }
+            status
+        }
+        None => stop_tree(child, spec, initial.as_deref(), traced, false),
+    };
     let met = Instant::now();
     let cpu = tick.finish(spec);
-    if crate::ended_by_jin::ended_by_jin(stopped.is_some(), status.is_ok(), requested) {
+    if crate::ended_by_jin::ended_by_jin(requested, first) {
         crate::note_run_end();
     }
     let outcome = match status {

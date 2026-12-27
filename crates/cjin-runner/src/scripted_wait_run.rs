@@ -7,8 +7,9 @@ impl ScriptedWait {
     ) -> (Result<WaitEnd, String>, Vec<bool>) {
         let mut ends = Vec::new();
         let stop_at = self.stop_at;
+        let bound = self.bound;
         let end = crate::wait_stoppable::wait_on(
-            self, until, signals, move || stop_at, |after_stop| ends.push(after_stop));
+            self, until, bound, signals, move || stop_at, |after_stop| ends.push(after_stop));
         (end, ends)
     }
 }

@@ -1,0 +1,39 @@
+// codechi:test zit
+#[path = "python/fixture.rs"]
+mod fixture;
+
+use cjin_execution::Execution;
+use cjin_runner::{ListingError, Runner};
+use cjin_runner_pytest::Pytest;
+use cjin_tracer::{Traced, Tracer};
+use std::{ffi::OsStr, path::Path, time::{Duration, Instant}};
+
+struct Limit { request: bool }
+
+impl Tracer for Limit {
+    fn trace(&self, _: &OsStr, _: &[String], _: &Path, _: &[String], _: &[(String, String)], _: Duration,
+        _: Option<&Path>) -> Traced {
+        if self.request {
+            cjin_runner::request_stop();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        Traced { over_limit: true, code: Some(0), seen: Some(Instant::now()), ..Default::default() }
+    }
+}
+
+#[test]
+fn listing_limit_wins_before_a_later_stop() {
+    fixture::fixture("pytest", &[], |ctx| {
+        for (name, request) in [("without a stop", false), ("with a later stop", true)] {
+            let tracer = Limit { request };
+            let before = cjin_runner::runs_ended();
+            let error = Pytest::new(Execution { tracer: &tracer, ..ctx })
+                .list(&ctx.config.runners[0], "sample").err().expect(name);
+            match error {
+                ListingError::Fatal(message) => assert!(message.contains("listing-timeout"), "{name}: {message}"),
+                other => panic!("{name}: {other:?}"),
+            }
+            assert_eq!(cjin_runner::runs_ended(), before, "{name}");
+        }
+    });
+}

@@ -3,10 +3,12 @@ use std::time::{Duration, Instant};
 
 use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
+use crate::limit_first::limit_first;
 use crate::outcome::Outcome;
 use crate::output_len::output_len;
 use crate::read_process_table::read_process_table;
 use crate::run_spec::RunSpec;
+use crate::stop_cause::StopCause;
 use crate::tick::Tick;
 use crate::trace::linux::step::Step;
 use crate::trace::linux::stop_traced::stop_traced;
@@ -21,26 +23,24 @@ pub(crate) fn watch_traced(
     tracer: &mut Tracer,
     start: Instant,
 ) -> (Outcome, Option<Duration>, Option<Instant>) {
+    let limit_at = spec.limit.map(|limit| start + limit);
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick::new(spec.hang_window);
     let mut next_tick = Duration::ZERO;
-    let (stopped, seen) = loop {
+    let cause = loop {
         if tracer.root_end.is_some() {
-            break (None, Some(Instant::now()));
+            break None;
         }
         let step = tracer.step(WNOHANG);
-        if tracer.root_end.is_some() {
-            break (None, Some(Instant::now()));
-        }
-        if step == Step::NoTracees {
-            break (None, None);
+        if tracer.root_end.is_some() || step == Step::NoTracees {
+            break None;
         }
         if start.elapsed() >= next_tick {
             let read_from = start.elapsed();
             let rows = read_process_table();
             let (cause, elapsed) = tick.sample(spec, &program, tracer.root as u32, rows, read_from, start);
             if cause.is_some() {
-                break (cause, None);
+                break cause;
             }
             next_tick = elapsed + spec.tick;
         }
@@ -49,8 +49,11 @@ pub(crate) fn watch_traced(
         }
     };
     let met = Instant::now();
-    let requested = crate::stop_requested();
-    let own = matches!(tracer.root_end, Some(WaitEvent::Exited { .. }) | Some(WaitEvent::Killed { .. }));
+    let stop_at = crate::stop_requested_at();
+    let requested = stop_at.is_some_and(|at| at <= met);
+    let first = limit_first(limit_at, stop_at, met);
+    let stopped = cause.or(first.then_some(StopCause::OverLimit));
+    let seen = tracer.root_end.is_some().then_some(met);
     if !tracer.tracees.is_empty() {
         stop_traced(tracer, spec.kill_grace, || {
             tick.alive(spec, &program, start.elapsed(), |tick| output_len(spec, &mut tick.lens))
@@ -62,7 +65,7 @@ pub(crate) fn watch_traced(
         Some(WaitEvent::Killed { signal }) => exit_outcome(None, Some(signal), stopped, requested, met),
         _ => failed_wait(stopped, requested, format!("could not wait for {program}"), met),
     };
-    if crate::ended_by_jin::ended_by_jin(stopped.is_some(), own, requested) {
+    if crate::ended_by_jin::ended_by_jin(requested, first) {
         crate::note_run_end();
     }
     (outcome, cpu, seen)

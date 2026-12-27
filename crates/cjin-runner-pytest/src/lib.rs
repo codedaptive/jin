@@ -35,6 +35,9 @@ mod stored_file;
 #[cfg(test)]
 mod stored_file_tests;
 mod results;
+mod told_on_stop;
+#[cfg(test)]
+mod told_on_stop_tests;
 mod trace;
 mod packages;
 mod pytest;

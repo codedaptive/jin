@@ -51,12 +51,12 @@ impl Cargo<'_> {
         if trace.refused {
             return Err(stopped_fault(cjin_runner::launch_refused().unwrap_or(StopKind::Refused), "the Cargo build"));
         }
-        if trace.told || cjin_runner::note_stop_end(trace.seen, trace.code, trace.signal) {
-            return Err(stopped_fault(cjin_runner::run_ended_by(bounded).unwrap_or(StopKind::Ended), "the Cargo build"));
-        }
         if trace.over_limit {
             let message = cjin_runner::stopped_text("the Cargo build", limit, bounded, reason);
             return Err(if bounded { RunFault::Stopped(StopKind::Bound, message) } else { RunFault::Failed(message) });
+        }
+        if trace.told || cjin_runner::ended_after_stop(trace.seen, cjin_runner::stop_requested_at()) {
+            return Err(stopped_fault(cjin_runner::run_ended_by(bounded).unwrap_or(StopKind::Ended), "the Cargo build"));
         }
         if let Some(start) = trace.fault.as_ref().filter(|start| cjin_runner::deadline().is_some_and(|end| start.met >= end)) {
             self.bound_faults.record(&super::fault_key::fault_key(workspace),

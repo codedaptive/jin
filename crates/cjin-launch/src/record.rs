@@ -28,9 +28,6 @@ impl Completed<'_> {
 
     fn report(self, report: &mut Report, result_id: String) {
         let Self { case, why, mut run } = self;
-        if run.outcome == "pass" {
-            run.output = String::new();
-        }
         let reads = run.rows.clone();
         let mut compiled = std::collections::BTreeSet::new();
         if let Some((_, _, members)) = run.group {
@@ -40,8 +37,9 @@ impl Completed<'_> {
         report.ran.push(Ran {
             case: case.clone(),
             reason: cjin_store::reason_kept(&run.outcome, &case.id, &run.output, run.reason.as_ref()).cloned(),
-            outcome: run.outcome, why_error: run.why,
-            seconds: run.duration_ms as f64 / 1000.0, result_id, output: run.output,
+            outcome: cjin_store::saved_outcome(&run.outcome, &case.id, &run.output).to_owned(),
+            why_error: run.why, seconds: run.duration_ms as f64 / 1000.0, result_id,
+            output: if run.outcome == "pass" { String::new() } else { run.output },
             rows: run.rows, reads, compiled, why: why.to_vec(), duration_ms: run.duration_ms,
         });
     }

@@ -11,6 +11,13 @@ nap = time.sleep
 wall = time.time
 
 
+def interrupt():
+    if os.name == "nt":
+        signal.raise_signal(signal.SIGINT)
+    else:
+        os.kill(os.getpid(), signal.SIGINT)
+
+
 def watch_limits(spec):
     """`spec` is the bound in seconds since the epoch, then the limit on one test in seconds, each `none` when unset."""
     bound, limit = (None if word == "none" else float(word) for word in spec.split(","))
@@ -38,7 +45,7 @@ def watch_limits(spec):
             if stopping:
                 return
             now, node = clock(), active
-            if end is not None and now >= end:
+            if (os.name == "nt" and os.path.exists(destination + ".told")) or (end is not None and now >= end):
                 stopping = True
                 ended_by = "early"
             elif limit is not None and node is not None and now - started_at.get(node, now) >= limit:
@@ -51,7 +58,7 @@ def watch_limits(spec):
                 continue
             write_stop(ended_by)
             if not finishing:
-                os.kill(os.getpid(), signal.SIGINT)
+                interrupt()
             return
 
     threading.Thread(target=watch, daemon=True).start()

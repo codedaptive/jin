@@ -1,6 +1,7 @@
 mod can_write;
 mod files;
 mod latch;
+mod launch_end;
 mod launch_stop;
 #[cfg(test)]
 mod launch_stop_tests;

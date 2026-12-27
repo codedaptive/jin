@@ -9,6 +9,7 @@ impl Family {
         wait_on(
             &mut watched,
             until,
+            crate::deadline(),
             || (crate::stop_requested(), crate::stop_due()),
             crate::stop_requested_at,
             |after_stop| {

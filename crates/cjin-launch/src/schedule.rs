@@ -2,9 +2,9 @@
 #[path = "schedule_tests.rs"]
 mod tests;
 
-use crate::{launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
+use crate::{launch_end::LaunchEnd, launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
 use cjin_cases::TestCase;
-use cjin_runner::{MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{MetFault, RunError, TestRun};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
@@ -28,7 +28,7 @@ pub(super) fn schedule(
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
     mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>, Option<MetFault>) -> bool,
-) -> (usize, Option<StopKind>) {
+) -> (usize, Option<LaunchEnd>) {
     let started = std::sync::atomic::AtomicUsize::new(0);
     let run = |unit: &[&TestCase]| {
         let outcome = run(unit);
@@ -36,6 +36,8 @@ pub(super) fn schedule(
         outcome
     };
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
+    let made = AtomicBool::new(false);
+    let room = |unit: &[&TestCase]| ready(need(unit)) == Ready::Yes;
     let mut offset = 0;
     for group in units.chunk_by(|a, b| alone(a) == alone(b)) {
         let width = if alone(&group[0]) { 1 } else { jobs.min(group.len()) };
@@ -49,8 +51,8 @@ pub(super) fn schedule(
             false
         };
         let gate = || !halted.load(Ordering::Acquire) && !shut() && allowed(true);
-        let fits = |unit: &[&TestCase]| allowed(ready(need(unit)) == Ready::Yes);
-        let permit = |unit: &[&TestCase]| gate() && fits(unit);
+        let fits = |unit: &[&TestCase]| allowed(room(unit));
+        let pick = || pick_unit(&queue, &made, &units[offset + group.len()..], gate, room, allowed, stop);
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
             for _ in 0..rounds {
@@ -68,13 +70,9 @@ pub(super) fn schedule(
         let complete = std::thread::scope(|scope| {
             let (send, receive) = mpsc::channel();
             for _ in 0..width {
-                let (send, queue, attempt, gate, permit, fits, stop) =
-                    (send.clone(), &queue, &attempt, &gate, &permit, &fits, &stop);
-                scope.spawn(move || loop {
-                    let Some((index, unit)) = ({
-                        let Ok(mut next) = queue.lock() else { stop(); return };
-                        next.find(|(_, unit)| permit(unit))
-                    }) else { return };
+                let (send, pick, attempt, gate, fits, stop) =
+                    (send.clone(), &pick, &attempt, &gate, &fits, &stop);
+                scope.spawn(move || while let Some((index, unit)) = pick() {
                     let submit = |batch, late| {
                         let (reply, answer) = mpsc::channel();
                         send.send((index, batch, late, reply)).is_ok() && answer.recv().unwrap_or(false)
@@ -99,4 +97,37 @@ pub(super) fn schedule(
         offset += group.len();
     }
     (started.load(Ordering::Relaxed), met.kind())
+}
+
+fn pick_unit<'a, 'c>(
+    queue: &Mutex<impl Iterator<Item = (usize, &'a Job<'c>)>>,
+    made: &AtomicBool,
+    later: &[Job],
+    gate: impl Fn() -> bool,
+    room: impl Fn(&[&TestCase]) -> bool,
+    allowed: impl Fn(bool) -> bool,
+    stop: impl Fn(),
+) -> Option<(usize, &'a Job<'c>)> {
+    let Ok(mut next) = queue.lock() else { stop(); return None };
+    let mut held = None;
+    for (index, unit) in next.by_ref() {
+        if !gate() { return None; }
+        if room(unit) {
+            if held.is_some() { allowed(false); }
+            made.store(true, Ordering::Relaxed);
+            return Some((index, unit));
+        }
+        if made.load(Ordering::Relaxed) || held.is_some() {
+            allowed(false);
+        } else {
+            held = Some((index, unit));
+        }
+    }
+    let first = held?;
+    if later.iter().any(|unit| room(unit)) {
+        allowed(false);
+        return None;
+    }
+    made.store(true, Ordering::Relaxed);
+    Some(first)
 }

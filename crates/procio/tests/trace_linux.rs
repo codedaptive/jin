@@ -30,6 +30,17 @@ fn shell(script: &str) -> Cmd {
 }
 
 #[test]
+fn traced_exit_first_seen_after_the_own_limit_is_over_limit() {
+    let dir = TempDir::new();
+    let root = fs::canonicalize(&dir.0).unwrap();
+    let mut run_spec = spec(shell("sleep 1.5; exit 0"), &root, "output.log");
+    run_spec.limit = Some(Duration::from_secs(1));
+    run_spec.tick = Duration::from_secs(3);
+    run_spec.hang_window = Duration::from_secs(120);
+    assert_eq!(run_traced(&run_spec, &CleanRun::default()).report.outcome, Outcome::OverLimit);
+}
+
+#[test]
 fn traces_reads_from_the_whole_process_tree() {
     let dir = TempDir::new();
     let root = fs::canonicalize(&dir.0).unwrap();

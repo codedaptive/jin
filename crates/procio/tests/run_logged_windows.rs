@@ -20,6 +20,16 @@ fn spec(mut cmd: Cmd, dir: &TempDir) -> RunSpec {
 }
 
 #[test]
+fn job_exit_first_seen_after_the_own_limit_is_over_limit() {
+    let dir = TempDir::new();
+    let mut run_spec = spec(shell("", "ping -n 3 127.0.0.1 >nul & exit /b 0"), &dir);
+    run_spec.limit = Some(Duration::from_secs(1));
+    run_spec.tick = Duration::from_secs(3);
+    run_spec.hang_window = Duration::from_secs(120);
+    assert_eq!(run_logged(&run_spec).outcome, Outcome::OverLimit);
+}
+
+#[test]
 fn over_limit_stops_the_run() {
     let dir = TempDir::new();
     let mut run_spec = spec(shell("", "ping -n 60 127.0.0.1"), &dir);

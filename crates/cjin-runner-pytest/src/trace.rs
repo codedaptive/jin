@@ -38,9 +38,11 @@ impl Pytest<'_> {
         ];
         let failed = std::path::PathBuf::from(format!("{}.failed", scans.display()));
         let stop = std::path::PathBuf::from(format!("{}.stop", scans.display()));
+        let told = std::path::PathBuf::from(format!("{}.told", scans.display()));
         let owner = scans.with_extension("owner");
         let _ = std::fs::remove_file(&failed);
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&told);
         let _ = std::fs::remove_file(&owner);
         let mut reports = results::Reports::new();
         let mut versions = None;
@@ -50,12 +52,13 @@ impl Pytest<'_> {
         let record_note = |note: &str| {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
         };
-        let result = execute(
+        let file = self.file_of(case)?;
+        let result = told_on_stop::told_on_stop(&told, || execute(
             ctx,
             case,
             started,
             Command {
-                program: python.into(), tool_run: true, cases: cases.len(), ids: cases.iter().map(|c| c.id.clone()).collect(), file: self.file_of(case)?,
+                program: python.into(), tool_run: true, cases: cases.len(), ids: cases.iter().map(|c| c.id.clone()).collect(), file,
                 args, cwd: ctx.evaluator.top().to_owned(), env: python_env(ctx), rows: Vec::new(),
                 graph: None, quiet: None, grace: if cases.len() > 1 { SELF_STOP_ALLOWANCE } else { std::time::Duration::ZERO },
                 untracked: Vec::new(), rewrites: None,
@@ -80,7 +83,7 @@ impl Pytest<'_> {
             },
             &record_note,
             &record_note,
-        );
+        ));
         let _ = std::fs::remove_file(&selected);
         let _ = std::fs::remove_file(script_path);
         self.learn_versions(runner, self.runner_root(runner, &case.file()), versions);
@@ -88,6 +91,7 @@ impl Pytest<'_> {
         let _ = std::fs::remove_file(&failed);
         let ended_by = std::fs::read_to_string(&stop).ok();
         let _ = std::fs::remove_file(&stop);
+        let _ = std::fs::remove_file(&told);
         let _ = std::fs::remove_file(&owner);
         match (result, unscanned) {
             (Ok(run), Some(error)) => Err(results::unscanned(cases, &early, &run, &error).unwrap_or_else(|| RunError::unknown(&case.id))),

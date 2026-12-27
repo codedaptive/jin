@@ -34,12 +34,17 @@ impl Pytest<'_> {
             let kind = cjin_runner::launch_refused().unwrap_or(StopKind::Refused);
             return Err(stopped_fault(kind, &format!("Listing {root}")).into());
         }
-        if cjin_runner::note_stop_end(run.seen, run.code, run.signal) {
+        if run.over_limit {
+            if bounded {
+                return Err(stopped_fault(StopKind::Bound, &format!("Listing {root}")).into());
+            }
+            return Err(RunFault::Failed(cjin_runner::stopped_text(
+                &format!("Listing {root}"), limit, false, "listing-timeout",
+            )).into());
+        }
+        if cjin_runner::ended_after_stop(run.seen, cjin_runner::stop_requested_at()) {
             let kind = cjin_runner::run_ended_by(bounded).unwrap_or(StopKind::Ended);
             return Err(stopped_fault(kind, &format!("Listing {root}")).into());
-        }
-        if run.over_limit && bounded {
-            return Err(stopped_fault(StopKind::Bound, &format!("Listing {root}")).into());
         }
         let command = format!("{python} --collect-only {target}");
         if let Some(start) = run.fault.as_ref().filter(|start| cjin_runner::deadline().is_some_and(|end| start.met >= end)) {
@@ -47,7 +52,7 @@ impl Pytest<'_> {
             let fault = Some(MetFault::new(&python, &command, &start.cause, &start.reason, start.met));
             return Err(ListingError::Pending { message, stop: Some(StopKind::Bound), tracer_fault: false, tests: Vec::new(), fault });
         }
-        if !run.over_limit && run.fault.is_none() && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
+        if run.fault.is_none() && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text(&format!("Listing {root}"))).into());
         }
         if run.not_installed {

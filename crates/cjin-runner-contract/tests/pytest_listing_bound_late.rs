@@ -21,7 +21,7 @@ fn list_reports_own_build_limit_when_invocation_bound_is_later() {
         let message = match error {
             ListingError::Pending { message, .. } | ListingError::Fatal(message) => message,
         };
-        assert!(message.contains("Listing sample failed (passed its deadline)"), "{message}");
+        assert!(message.contains("tool fault: listing-timeout"), "{message}");
         assert!(!message.contains("was stopped at the bound"), "{message}");
     });
 }

@@ -1,5 +1,5 @@
-pub(crate) fn ended_by_jin(stopped: bool, own_status: bool, requested: bool) -> bool {
-    requested && (stopped || !own_status)
+pub(crate) fn ended_by_jin(requested: bool, limit_first: bool) -> bool {
+    requested && !limit_first
 }
 
 #[cfg(test)]
