@@ -20,15 +20,12 @@ impl Observations for Memory {
         replaced: &[(String, Vec<String>)], kept: &[String],
     ) -> Result<Vec<String>, String> {
         self.access_holding("save_runs_replacing", |state, own| {
-            let mut next = state.clone();
             for (test, keys) in replaced {
                 for key in keys {
-                    forget_keys(&mut next, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
+                    forget_keys(state, test, std::slice::from_ref(key), &Forgetting::replacing(runs, test, key, kept));
                 }
             }
-            let saved = save_into::save_into(&mut next, runs, (runner, root, tools), self.7.clone(), own, self.now());
-            *state = next;
-            Ok(saved)
+            Ok(save_into::save_into(state, runs, (runner, root, tools), self.7.clone(), own, self.now()))
         })
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
@@ -56,19 +53,19 @@ impl Observations for Memory {
     }
     fn forget_test(&self, test: &str, keys: &[String], because: Option<&str>) -> Result<usize, String> {
         self.access("forget_test", false, |state| {
-            let mut next = state.clone();
-            let forgotten = forget_keys(&mut next, test, keys, &Forgetting::all());
+            let forgotten = forget_keys(state, test, keys, &Forgetting::all());
             if let Some(message) = because.filter(|_| forgotten > 0) {
-                push_findings(&mut next, &[Finding::Event { kind: "forgotten", test, files: Vec::new(), message: message.into() }]);
+                push_findings(state, &[Finding::Event { kind: "forgotten", test, files: Vec::new(), message: message.into() }]);
             }
-            *state = next;
             Ok(forgotten)
         })
     }
     fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
         self.access("clear_tests", false, |state| {
             Ok(tests.iter().map(|test| {
-                let keys: Vec<_> = state.runs.keys().filter(|(name, _)| name == test).map(|(_, key)| key.clone()).collect();
+                let keys: Vec<_> = state.runs.range((test.clone(), String::new())..)
+                    .take_while(|((name, _), _)| name == test)
+                    .map(|((_, key), _)| key.clone()).collect();
                 forget_keys(state, test, &keys, &Forgetting::every())
             }).sum())
         })

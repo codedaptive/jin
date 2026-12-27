@@ -55,6 +55,7 @@ mod replaced;
 mod selected;
 mod set_aside;
 mod sweep;
+#[cfg(test)] mod sweep_tests;
 mod sweep_builds;
 #[cfg(test)] mod sweep_builds_tests;
 mod sweep_history;

@@ -1,11 +1,16 @@
+use super::run_by_id::run_by_id;
 use super::{selected, State};
 use cjin_store::{classify_outcome, Receipt, StoredOutcome, REFUSED_RECEIPT};
 
 pub(super) fn save_receipt_state(state: &mut State, receipt: &Receipt) -> Result<String, String> {
     let id = receipt.id();
     for held in &receipt.tests {
-        let key = selected(&state.runs, Some(std::slice::from_ref(&held.test)))
-            .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone());
+        let key = if held.result.is_empty() {
+            selected(&state.runs, Some(std::slice::from_ref(&held.test)))
+                .find(|(_, runs)| runs.iter().any(|(o, ..)| o.id == held.result)).map(|(k, _)| k.clone())
+        } else {
+            run_by_id(state, &held.result).filter(|(key, _)| key.0 == held.test).map(|(key, _)| key.clone())
+        };
         let Some(key) = key else { continue };
         if state.runs[&key].iter().any(|(obs, forgotten, output, ..)| {
             let Ok(stored) = classify_outcome(obs.outcome.clone(), &key.0, || Ok::<_, std::convert::Infallible>([output]));

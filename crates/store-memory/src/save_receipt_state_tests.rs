@@ -1,5 +1,6 @@
 // codechi:test zut
 use super::{save_receipt_state, Receipt, State};
+use cjin_store::{HeldTest, Observation, RecordTime, REFUSED_RECEIPT};
 
 #[test]
 fn saving_a_deferred_id_after_validation_is_a_fresh_save() {
@@ -21,4 +22,24 @@ fn saving_a_deferred_id_after_validation_is_a_fresh_save() {
     assert!(!state.doomed.contains(&id));
     assert!(!state.receipt_envs.contains_key(&id));
     assert!(!state.receipt_configs.contains_key(&id));
+}
+
+#[test]
+fn held_result_lookup_stays_within_its_test() {
+    for (held_test, result, refused) in [("t1", "run", false), ("t2", "", true)] {
+        let mut state = State::default();
+        for (test, id, outcome, serial) in [("t0", "", "pass", 1), ("t2", "", "pass", 2),
+            ("t2", "run", "pass", 3), ("t2", "failure", "fail", 4)] {
+            let obs = Observation { time: RecordTime::At(serial), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+            state.add_run((test.into(), "code".into()), (obs, false, "output".into(), None, serial));
+        }
+        let receipt = Receipt::new("node".into(), "zut".into(), "code".into(), Default::default(), Default::default(),
+            vec![HeldTest { test: held_test.into(), result: result.into(), outcome: "pass".into() }], vec![]).unwrap();
+        let answer = save_receipt_state(&mut state, &receipt);
+        if refused {
+            assert!(answer.unwrap_err().starts_with(REFUSED_RECEIPT), "{held_test}");
+        } else {
+            assert_eq!(answer.unwrap(), receipt.id(), "{held_test}");
+        }
+    }
 }

@@ -106,3 +106,28 @@ fn a_deferred_root_keeps_neither_children_nor_results_and_takes_no_code_slot() {
     assert_eq!(state.receipts.iter().map(|(key, _)| key.as_str()).collect::<Vec<_>>(),
         ["child-middle", "root-middle", "child-latest", "root-latest", "deferred"]);
 }
+
+#[test]
+fn prune_all_empties_each_older_pass_and_reads_the_skip_from_its_own_serial() {
+    let mut state = State::default();
+    for (code, serial, id, outcome, output) in [
+        ("a", 1, "old-1", "pass", "first output"),
+        ("a", 2, "old-2", "pass", "second output"),
+        ("a", 3, "new", "pass", "new output"),
+        ("a", 4, "skip", "error", "the runner did not run exactly one test: 1 skipped"),
+        ("b", 5, "failure", "error", "actual failure"),
+    ] {
+        let key = ("test".into(), code.into());
+        state.index.insert(key.clone(), (1, serial));
+        let obs = Observation { time: RecordTime::At(serial), id: id.into(), outcome: outcome.into(), cjin: None, reason: None };
+        state.add_run(key, (obs, false, output.into(), None, serial));
+    }
+    let live = Live { folders: vec![], commits: vec![] };
+    let request = Prune { live: Some(live.clone()), versions: vec![] };
+    let pruned = prune_all(&mut state, &request, &live, UNIX_EPOCH, None);
+    assert_eq!((pruned.results, pruned.outputs), (0, 2));
+    assert_eq!(state.runs[&("test".into(), "a".into())].iter().map(|r| (r.0.id.as_str(), r.2.as_str())).collect::<Vec<_>>(),
+        [("old-1", ""), ("old-2", ""), ("new", "new output"),
+         ("skip", "the runner did not run exactly one test: 1 skipped")]);
+    assert_eq!(state.runs[&("test".into(), "b".into())][0].2, "actual failure");
+}

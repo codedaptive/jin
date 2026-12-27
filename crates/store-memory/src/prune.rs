@@ -2,7 +2,7 @@ use super::{group_keys::group_keys, selected, sweep, sweep_history::sweep_histor
 use super::sweep_builds::sweep_builds;
 use cjin_store::{build_times, RecordTime, StoredResult, to_remove};
 use std::time::SystemTime;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(super) fn prune(
     state: &mut State, current: &BTreeMap<(String, String), i64>, live: &BTreeSet<String>, open: &BTreeSet<String>,
@@ -48,11 +48,12 @@ fn prune_test(
             unread: if *forgotten { None } else { unreadable.get(&obs.id).cloned() },
         }))
         .collect();
+    let mut outputs = HashMap::with_capacity(results.len());
+    for run in selected(&state.runs, target).flat_map(|(_, runs)| runs) {
+        outputs.entry(run.4).or_insert(&run.2);
+    }
     let Ok((removed, unused, emptied)) = to_remove(test, &codes, &results, current, held, live, open, |serial| {
-        Ok::<_, std::convert::Infallible>(Ok(selected(&state.runs, target)
-            .flat_map(|(_, runs)| runs)
-            .find(|run| run.4 == serial)
-            .map(|run| run.2.clone())))
+        Ok::<_, std::convert::Infallible>(Ok(outputs.get(&serial).map(|output| (*output).clone())))
     });
     let mut discarded = 0;
     let mut cleared = 0;

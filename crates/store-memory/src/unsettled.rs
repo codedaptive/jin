@@ -5,22 +5,23 @@ use std::collections::BTreeSet;
 pub(super) fn unsettled(state: &State, prefixes: &[String]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     let mut pending = BTreeSet::new();
-    for ((test, _), records) in &state.runs {
-        if !prefixes.iter().any(|prefix| test.starts_with(prefix.as_str())) {
-            continue;
-        }
-        for (obs, _, output, ..) in records.iter().filter(|run| !run.1) {
-            if state.unreadable.contains_key(&obs.id) {
-                found.insert(test.clone());
-                break;
-            }
-            let Ok(stored) = classify_outcome(obs.outcome.clone(), test, || Ok::<_, std::convert::Infallible>([output]));
-            if obs.outcome != "pass" && stored != StoredOutcome::Skip {
-                found.insert(test.clone());
-                break;
-            }
-            if !state.lost.is_empty() {
-                pending.insert(test);
+    for prefix in prefixes {
+        for ((test, _), records) in state.runs.range((prefix.clone(), String::new())..)
+            .take_while(|((test, _), _)| test.starts_with(prefix.as_str()))
+        {
+            for (obs, _, output, ..) in records.iter().filter(|run| !run.1) {
+                if state.unreadable.contains_key(&obs.id) {
+                    found.insert(test.clone());
+                    break;
+                }
+                let Ok(stored) = classify_outcome(obs.outcome.clone(), test, || Ok::<_, std::convert::Infallible>([output]));
+                if obs.outcome != "pass" && stored != StoredOutcome::Skip {
+                    found.insert(test.clone());
+                    break;
+                }
+                if !state.lost.is_empty() {
+                    pending.insert(test);
+                }
             }
         }
     }
