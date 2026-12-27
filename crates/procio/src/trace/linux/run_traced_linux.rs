@@ -37,6 +37,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     use crate::other_load::other_load;
     use crate::outcome::Outcome;
     use crate::read_machine_cpu::read_machine_cpu;
+    use crate::read_refusal::read_refusal;
     use crate::remove_entry::remove_entry;
     use crate::run_report::RunReport;
     use crate::scratch_env::scratch_env;
@@ -77,7 +78,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let untraced = |why: UnseenWhy| Unseen { program: PathBuf::from(&spec.cmd.program), why };
     let mut start_failed = None;
     let mut tracer_fault = None;
-    let Watched { outcome, cpu, mut seen, ended_by_jin } = match spawn_traced(spec, kept.as_deref(), &extra) {
+    let Watched { outcome, cpu, mut seen, ended_by_jin } = match spawn_traced(spec, kept.as_deref(), &extra, read_refusal) {
         Err(outcome) => {
             start_failed = Some(Instant::now());
             Watched { outcome, cpu: None, seen: None, ended_by_jin: false }

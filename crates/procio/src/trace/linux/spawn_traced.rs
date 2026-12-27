@@ -6,7 +6,6 @@ use std::ptr::null_mut;
 
 use crate::logged_command::logged_command;
 use crate::outcome::Outcome;
-use crate::read_refusal::read_refusal;
 use crate::spawn_error_outcome::spawn_error_outcome;
 use crate::trace::linux::sys::{ptrace, write, PTRACE_TRACEME};
 use crate::trace::linux::traced_start::TracedStart;
@@ -16,6 +15,7 @@ pub(crate) fn spawn_traced(
     spec: &RunSpec,
     kept: Option<&[(OsString, OsString)]>,
     extra: &[(OsString, OsString)],
+    refusal: impl FnOnce(&mut io::PipeReader) -> io::Result<bool>,
 ) -> Result<TracedStart, Outcome> {
     let could_not = |what: &str, error: io::Error| Outcome::CouldNotStart {
         reason: format!("could not {what} for {}: {error}", spec.cmd.program.to_string_lossy()),
@@ -39,7 +39,7 @@ pub(crate) fn spawn_traced(
     drop(command);
     drop(writer);
     let child = spawned.map_err(|error| spawn_error_outcome(&spec.cmd, &error))?;
-    match read_refusal(&mut reader) {
+    match refusal(&mut reader) {
         Ok(false) => Ok(TracedStart::Traced(child)),
         Ok(true) => Ok(TracedStart::Forbidden(child)),
         Err(error) => Ok(TracedStart::Unread(child, error)),

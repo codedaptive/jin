@@ -120,7 +120,7 @@ fn detach_leaves_a_killed_child_for_watch_run() {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    super::hand_off_unread::detach(pid, true);
+    super::hand_off::hand_off(pid, Some(true));
     let result = crate::watch_run::watch_run(&spec, &mut child, start, &|| vec![]);
     std::fs::remove_file(log).unwrap();
     assert_eq!(result.outcome, Outcome::KilledByOther { signal: 9 });
