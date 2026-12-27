@@ -26,11 +26,11 @@ pub enum Waited {
     Limit,
     Quiet,
     Told,
-    Bound(crate::MetFault),
+    Bound,
 }
 
 pub fn wait_watched(
-    child: &mut Child, family: &mut crate::Family, limit: Duration, quiet: Option<(&Watch, Duration)>, cmd: &procio::Cmd,
+    child: &mut Child, family: &mut crate::Family, limit: Duration, quiet: Option<(&Watch, Duration)>,
 ) -> Result<Waited, String> {
     let end = Instant::now() + limit;
     let mut next_look = Instant::now();
@@ -39,14 +39,17 @@ pub fn wait_watched(
         match child.try_wait() {
             Ok(Some(status)) => break Ok(if told.sent() && status.code().is_none() { Waited::Told } else { Waited::Exited(status) }),
             Ok(None) => {}
-            Err(_) if crate::stop_requested() => break Ok(Waited::Told),
             Err(e) => {
                 let seen = Instant::now();
-                if crate::deadline().is_none_or(|deadline| seen < deadline) {
-                    break Err(e.to_string());
-                }
-                break Ok(Waited::Bound(crate::MetFault::new(
-                    &cmd.program.to_string_lossy(), &crate::command_line(cmd), &e.to_string(), "tool-failed", seen)));
+                let requested = crate::stop_requested();
+                let bound = !requested && crate::deadline().is_some_and(|deadline| seen >= deadline);
+                break match procio::failed_wait(
+                    bound.then_some(procio::StopCause::Bound), requested, e.to_string(), seen,
+                ) {
+                    procio::Outcome::CouldNotFinish { reason, .. } => Err(reason),
+                    _ if bound => Ok(Waited::Bound),
+                    _ => Ok(Waited::Told),
+                };
             }
         }
         if told.due(|| term_family(child, family)) {

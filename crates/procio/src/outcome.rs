@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Outcome {
     Exited { code: i32 },
@@ -8,4 +10,5 @@ pub enum Outcome {
     KilledByOther { signal: i32 },
     NotInstalled,
     CouldNotStart { reason: String },
+    CouldNotFinish { reason: String, met: Instant },
 }

@@ -37,6 +37,9 @@ fn parse_report_reads_each_line_kind() {
             "cwd\tC:\\one\npath\ta.txt\ncwd\tD:\\two\npath\tb.txt\npath\t\\\\?\\C:\\abs.txt\n",
             report(None, &[(r"C:\one\a.txt", Open), (r"D:\two\b.txt", Open), (r"C:\abs.txt", Open)], &[], &[]),
         ),
+        ("a relative nul adds no read", "cwd\tC:\\work\npath\tnul\n", report(None, &[], &[], &[])),
+        ("a device with an extension adds no read", "path\tC:\\work\\NUL.txt\n", report(None, &[], &[], &[])),
+        ("a near miss is still read", "cwd\tC:\\work\npath\tnul1\n", report(None, &[(r"C:\work\nul1", Open)], &[], &[])),
         ("path before any cwd", "path\trel.txt\n", report(None, &[("rel.txt", Open)], &[], &[])),
         ("a listed folder", "cwd\tC:\\work\nlist\tsrc\n", report(None, &[(r"C:\work\src", List)], &[], &[])),
         ("a probed path", "cwd\tC:\\work\nprobe\ta.txt\n", report(None, &[(r"C:\work\a.txt", Probe)], &[], &[])),
@@ -58,7 +61,55 @@ fn parse_report_reads_each_line_kind() {
         ("only a cut-off line", "image\tC:\\a.e", report(None, &[], &[], &[])),
         ("empty", "", report(None, &[], &[], &[])),
     ];
+    let mut failures = Vec::new();
     for (name, text, expected) in cases {
-        assert_eq!(parse_report(text), expected, "{name}");
+        let actual = parse_report(text);
+        if actual != expected {
+            failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
+        }
     }
+    for (path, expected_read) in [
+        ("nul", None),
+        ("NUL", None),
+        ("Nul", None),
+        ("con", None),
+        ("prn", None),
+        ("aux", None),
+        ("com1", None),
+        ("com9", None),
+        ("lpt1", None),
+        ("lpt9", None),
+        ("nul.txt", None),
+        ("NUL.log", None),
+        (r"C:\work\nul", None),
+        (r"\\.\nul", None),
+        (r"\\?\C:\x\nul", None),
+        (r"\??\NUL", None),
+        ("C:/work/nul", None),
+        ("nul.", None),
+        ("nul ", None),
+        ("COM¹", None),
+        ("com²", None),
+        ("LPT³", None),
+        ("nul1", Some("nul1")),
+        ("con_x", Some("con_x")),
+        ("COM0", Some("COM0")),
+        ("COM10", Some("COM10")),
+        ("LPT0", Some("LPT0")),
+        ("null", Some("null")),
+        ("cnul", Some("cnul")),
+        ("nulx", Some("nulx")),
+        (r"C:\nul\file.txt", Some(r"C:\nul\file.txt")),
+        ("", Some("")),
+        ("C:\\work\\", Some(r"C:\work")),
+        (r"C:\work\src\main.rs", Some(r"C:\work\src\main.rs")),
+    ] {
+        let read = expected_read.map(|path| (path, Open));
+        let expected = report(None, read.as_slice(), &[], &[]);
+        let actual = parse_report(&format!("path\t{path}\n"));
+        if actual != expected {
+            failures.push(format!("{path:?}: expected {expected:?}, got {actual:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

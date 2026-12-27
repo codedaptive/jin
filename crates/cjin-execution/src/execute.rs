@@ -29,9 +29,8 @@ pub fn execute(
     let cut = ended.filter(|_| stopped && (by_bound || run.told));
     let (launched, line) = (program.to_string_lossy(), [&[program.to_string_lossy().into_owned()], args.as_slice()].concat().join(" "));
     let late = super::late_start::late_start(run.fault.as_ref(), cjin_runner::deadline(), &launched, &line);
-    let message = |stop| super::stop_message(&case.id, limit, stop);
     if let Some(stop) = late.as_ref().map(|_| ended.unwrap_or(cjin_runner::StopKind::Bound)).or(cut.filter(|_| cases < 2 || run.refused)) {
-        let error = super::stop_error::stop_error(message(stop), stop, cases, run.refused, late);
+        let error = super::stop_error::stop_error(&case.id, limit, stop, cases, run.refused, late);
         return Err(Box::new(Refused { error, inputs: ctx.read_rows(&run).rows }));
     }
     let stop = match cut {
@@ -89,7 +88,7 @@ pub fn execute(
             faulted(&untraced);
         }
         if let Some(error) = held {
-            let error = cut.map_or(error, |stop| super::stop_error::stop_error(message(stop), stop, cases, false, None));
+            let error = cut.map_or(error, |stop| super::stop_error::stop_error(&case.id, limit, stop, cases, false, None));
             return Err(Box::new(Refused { error, inputs }));
         }
         for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()).iter()

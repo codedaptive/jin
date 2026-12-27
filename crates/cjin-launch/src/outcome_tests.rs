@@ -3,7 +3,7 @@ use crate::outcome::Left;
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::Report;
 use cjin_rows::Reason;
-use cjin_runner::{told_to_stop, RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{told_to_stop, RunError, StopKind, TestRun};
 use crate::Latch;
 use store_memory::Memory;
 
@@ -112,7 +112,8 @@ fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
             Some(StopKind::Bound), 0, false, vec![cjin_report::LateFault { fault: late.fault.clone(), met }]),
         ("told before start counts no run", RunError::NeverStarted { message: stopped.clone(), stop: StopKind::Refused, fault: None },
             Some(StopKind::Refused), 0, false, vec![]),
-        ("a build the stop ended", RunFault::Stopped(StopKind::Ended, stopped.clone()).into(), Some(StopKind::Ended), 1, false, vec![]),
+        ("a build the stop ended", RunError::NeverStarted { message: stopped.clone(), stop: StopKind::Ended, fault: None },
+            Some(StopKind::Ended), 0, false, vec![]),
         ("a build that failed", RunError::Fatal("cargo build exited with exit status: 101".into()), None, 0, true, vec![]),
         ("a build quoting a stop", RunError::Fatal(format!("Cargo build failed: {stopped}")), None, 0, true, vec![]),
         ("a fatal matching a stop exactly", RunError::Fatal(stopped.clone()), None, 0, true, vec![]),

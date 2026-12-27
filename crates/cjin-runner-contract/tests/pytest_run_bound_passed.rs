@@ -5,7 +5,7 @@ mod fake_python;
 
 use cjin_runner::{RunError, Runner, StopKind};
 use cjin_runner_pytest::Pytest;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[test]
 fn a_pytest_run_after_the_bound_has_passed_launches_nothing() {
@@ -18,7 +18,7 @@ fn a_pytest_run_after_the_bound_has_passed_launches_nothing() {
         assert_eq!(launches(), "launched\n", "a program was launched after the bound");
         match bounded {
             Err(RunError::NeverStarted { message, stop: StopKind::Bound, fault: None }) => {
-                assert_eq!(message, cjin_runner::stopped_at_bound(&cases[0].id, Duration::ZERO));
+                assert_eq!(message, cjin_runner::stop_text(StopKind::Bound, &cases[0].id));
             }
             other => panic!("expected a stop at the bound, got {other:?}"),
         }

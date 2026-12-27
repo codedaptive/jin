@@ -90,6 +90,8 @@ mod resolve_traced_path_tests;
 mod traced_call_of_tests;
 #[cfg(test)]
 mod wait_event_of_tests;
+#[cfg(all(test, target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod watch_traced_tests;
 #[cfg(test)]
 mod x86_64_compat32_tests;
 #[cfg(test)]

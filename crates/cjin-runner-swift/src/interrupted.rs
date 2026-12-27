@@ -10,7 +10,7 @@ pub(crate) fn interrupted(
     if matches!(waited, Waited::Exited(_)) && told.is_some() {
         return crate::cut::cut(id, waited, by_bound, limit, limited_at, told, note_run_end, finished).or_else(input_error);
     }
-    if !matches!(waited, Waited::Bound(_)) {
+    if !matches!(waited, Waited::Bound) {
         if let Some(error) = input_error() {
             return Some(error);
         }

@@ -30,6 +30,7 @@ mod cpu_ledger_total;
 mod drain_pipes;
 mod ended_by_jin;
 mod exit_outcome;
+mod failed_wait;
 mod find_program;
 mod hang_watch;
 mod hang_watch_new;
@@ -247,6 +248,7 @@ pub use clean_run::CleanRun;
 pub use cmd::Cmd;
 pub use command_for::command_for;
 pub use drain_pipes::drain_pipes;
+pub use failed_wait::failed_wait;
 pub use held_open_line_by::held_open_line_by;
 pub use held_tree::HeldTree;
 pub use holder::Holder;
@@ -297,6 +299,7 @@ pub use note_run_end::note_run_end;
 pub use runs_ended::runs_ended;
 pub use seal_fds::seal_fds;
 pub use seal_fds_with::seal_fds_with;
+pub use stop_cause::StopCause;
 pub use self::{
     stop_due::stop_due, stop_grace::STOP_GRACE, stop_kind::StopKind,
     stop_requested::stop_requested, stop_requested_at::stop_requested_at, told_stop::ToldStop,

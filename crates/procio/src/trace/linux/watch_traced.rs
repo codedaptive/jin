@@ -2,6 +2,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::exit_outcome::exit_outcome;
+use crate::failed_wait::failed_wait;
 use crate::outcome::Outcome;
 use crate::output_len::output_len;
 use crate::read_process_table::read_process_table;
@@ -47,6 +48,7 @@ pub(crate) fn watch_traced(
             thread::sleep(IDLE);
         }
     };
+    let met = Instant::now();
     let requested = crate::stop_requested();
     let own = matches!(tracer.root_end, Some(WaitEvent::Exited { .. }) | Some(WaitEvent::Killed { .. }));
     if !tracer.tracees.is_empty() {
@@ -56,9 +58,9 @@ pub(crate) fn watch_traced(
     }
     let cpu = tick.finish(spec);
     let outcome = match tracer.root_end {
-        Some(WaitEvent::Exited { code }) => exit_outcome(Some(code), None, stopped),
-        Some(WaitEvent::Killed { signal }) => exit_outcome(None, Some(signal), stopped),
-        _ => Outcome::CouldNotStart { reason: format!("could not wait for {program}") },
+        Some(WaitEvent::Exited { code }) => exit_outcome(Some(code), None, stopped, requested, met),
+        Some(WaitEvent::Killed { signal }) => exit_outcome(None, Some(signal), stopped, requested, met),
+        _ => failed_wait(stopped, requested, format!("could not wait for {program}"), met),
     };
     if crate::ended_by_jin::ended_by_jin(stopped.is_some(), own, requested) {
         crate::note_run_end();

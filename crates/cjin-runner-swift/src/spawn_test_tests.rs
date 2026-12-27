@@ -18,7 +18,7 @@ fn a_missing_test_program_carries_a_fault_only_at_the_bound() {
     let returned = Instant::now();
     assert!(matches!(&error, Some(RunError::NeverStarted { stop: StopKind::Bound, fault: Some(_), .. })), "{error:?}");
     let Some(RunError::NeverStarted { message, stop: StopKind::Bound, fault: Some(fault) }) = error else { unreachable!() };
-    assert!(message.starts_with("case-a was stopped at the bound --within gave this invocation"));
+    assert_eq!(message, cjin_runner::stop_text(StopKind::Bound, "case-a"));
     assert_eq!(fault.fault.reason, "tool-missing");
     assert_eq!(fault.cause, cause);
     assert!((bound..=returned).contains(&fault.met));

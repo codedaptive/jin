@@ -14,6 +14,7 @@ fn a_failed_start_takes_the_seen_moment_and_any_other_outcome_leaves_it() {
     let rows = [
         ("could not start, seen", could_not_start(), Some(at), Some(at), None),
         ("not installed, seen", Outcome::NotInstalled, Some(at), Some(at), None),
+        ("failed wait, seen", Outcome::CouldNotFinish { reason: "wait failed".into(), met: at }, Some(at), None, Some(at)),
         ("exited, seen", Outcome::Exited { code: 0 }, Some(at), None, Some(at)),
         ("told, unseen", Outcome::Told, None, None, None),
     ];
