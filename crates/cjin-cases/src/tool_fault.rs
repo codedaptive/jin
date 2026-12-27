@@ -24,13 +24,6 @@ impl ToolFault {
         Self::new("test-file-missing", "The same command: the next listing drops a deleted file; if it repeats, report it")
     }
 
-    pub fn no_temp_folder(folder: &std::path::Path, error: &std::io::Error) -> (Self, String) {
-        (
-            Self::new(NO_TEMP_FOLDER, "The same command once the temporary folder is one Jin can write"),
-            format!("Jin cannot make a scratch home in the temporary folder {}: {error}", folder.display()),
-        )
-    }
-
     pub fn line(&self) -> String {
         format!("tool fault: {}; slower path: {}", self.reason, self.slower_path)
     }

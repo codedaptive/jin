@@ -41,6 +41,9 @@ mod limits;
 mod limits_deserialize;
 mod listing_settings;
 mod lists;
+mod no_temp_folder;
+#[cfg(test)]
+mod no_temp_folder_tests;
 mod normal_path;
 mod test_module;
 mod test_root;
