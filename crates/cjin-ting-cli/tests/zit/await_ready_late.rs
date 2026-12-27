@@ -27,6 +27,8 @@ fn late_status_waits_within_the_bound() {
     let cases = [
         ("late then full", "late", true, Ok(()), 2, Some(2)),
         ("late through bound", "late", false, Err(NotReady::Incomplete("ccting status did not read in time: pendingChanges, reindexRecommended, filesNeedingReindex".into())), 2, None),
+        ("late index then full", "index_late", true, Ok(()), 2, Some(2)),
+        ("late index through bound", "index_late", false, Err(NotReady::Incomplete("ccting status did not read in time: state, reindexRecommended, filesNeedingReindex".into())), 2, None),
         ("missing field", "missing", false, Err(NotReady::Incomplete("ccting status left out: filesNeedingReindex".into())), 1, Some(1)),
         ("late layer state through bound", "layer_state", false, Err(NotReady::Incomplete("ccting status did not read in time: layerBuild.state".into())), 2, None),
         ("late layer then full", "layer", true, Ok(()), 2, Some(2)),
@@ -45,6 +47,8 @@ if [ "{becomes_full}" = true ] && [ "$(wc -l < "$DIR/calls")" -ge 2 ]; then
     echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"layerBuild":{{"state":"built"}}}}'
 elif [ "{kind}" = late ]; then
     echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","rebuildInProgress":false,"index":{{"state":"complete"}},"notReadInTime":["pendingChanges","reindexRecommended","filesNeedingReindex"]}}'
+elif [ "{kind}" = index_late ]; then
+    echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"reindexRecommended":false,"filesNeedingReindex":0}},"notReadInTime":["index"]}}'
 elif [ "{kind}" = sync_unknown ]; then
     echo '{{"initialized":true,"projectPath":"'"$DIR"'","version":"1.1.6","pendingChanges":{{"added":0,"modified":0,"removed":0}},"rebuildInProgress":false,"index":{{"state":"complete","reindexRecommended":false,"filesNeedingReindex":0}},"indexSync":{{"state":"building"}}}}'
 elif [ "{kind}" = partial_late ]; then

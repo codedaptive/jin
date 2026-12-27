@@ -37,7 +37,7 @@ pub fn parse_reach(text: &str) -> Result<Reach, TingError> {
     let value: serde_json::Value = serde_json::from_str(text)
         .map_err(|_| TingError::NotReady(NotReady::PlainText(preview(text).into())))?;
     let read = ["affectedTests", "testLevels", "uncertainTests", "completeness", "staleFiles"];
-    let late = not_read_in_time(&value, &read).ok_or_else(unknown)?;
+    let late = not_read_in_time(&value, &read.map(|name| (name, name))).ok_or_else(unknown)?;
     let mut report: Report = serde_json::from_value(value).map_err(|_| unknown())?;
     let Completeness { complete, reasons } = report.completeness.unwrap_or_default();
     let mut notes: Vec<_> = reasons.into_iter().map(|r| Note { kind: r.kind, detail: r.detail }).collect();

@@ -74,7 +74,12 @@ fn seen(raw: &Raw) -> Seen {
     if matches!(names, Some(None)) || !matches!(v["version"], Value::String(_) | Value::Null) || !matches!(v["initialized"], Value::Null | Value::Bool(true)) {
         return Seen::Unknown;
     }
-    let is_late = |name: &str| names.flatten().is_some_and(|parts| parts.iter().any(|part| part == name));
+    let is_late = |name: &str| {
+        let indexed = matches!(name, "state" | "reindexRecommended" | "filesNeedingReindex");
+        names.flatten().is_some_and(|parts| parts.iter().filter_map(Value::as_str).any(|part| {
+            part == name || (indexed && (part == "index" || part.strip_prefix("index.") == Some(name)))
+        }))
+    };
     let counts = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
     let (rebuild, recommended, files) = (&v["rebuildInProgress"], &v["index"]["reindexRecommended"], &v["index"]["filesNeedingReindex"]);
     let left_out = [
@@ -124,7 +129,7 @@ fn seen(raw: &Raw) -> Seen {
     if !matches!(state, Some("partial" | "complete")) {
         return Seen::Unknown;
     }
-    let late = names.flatten().is_some_and(|parts| parts.iter().any(|part| READ.iter().any(|name| part == *name)));
+    let late = READ.iter().copied().any(is_late);
     let (needing, recommended) = (files.as_u64(), recommended.as_bool());
     let (Some(needing), Some(recommended), [Some(added), Some(modified), Some(removed)]) = (needing, recommended, counts) else {
         return Seen::Unknown;
@@ -381,6 +386,28 @@ fn summary(verdict: &Verdict) -> String {
         (count, _) => write!(text, "verdict: fail ({count} wrong answers)").unwrap(),
     }
     text
+}
+
+#[test]
+fn a_late_parent_name_is_not_left_out() {
+    let mut failures = Vec::new();
+    for (stdout, expected) in [
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["index"]}"#, Seen::Unknown),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete"},"notReadInTime":["index"]}"#, Seen::Unknown),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["index.state"]}"#, Seen::Unknown),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["indexSync"]}"#, Seen::Unreadable),
+        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["index.reindexRecommended"]}"#, Seen::Unreadable),
+    ] {
+        let raw = Raw { code: Some(0), stdout: stdout.into(), stderr: String::new() };
+        let actual = seen(&raw);
+        if actual != expected {
+            failures.push(format!("{stdout}: expected {expected:?}, got {actual:?}"));
+        }
+        if !ready_fits(actual, &Err(NotReady::Incomplete("x".into()))) {
+            failures.push(format!("{stdout}: {actual:?} did not fit an incomplete answer"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]

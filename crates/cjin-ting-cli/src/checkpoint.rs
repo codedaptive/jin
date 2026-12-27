@@ -19,7 +19,7 @@ pub(crate) fn checkpoint(ting: &CliTing, window: Option<Instant>, lasts: u64) ->
     }
     let value: serde_json::Value = serde_json::from_str(&stdout)
         .map_err(|_| checkpoint_fault(status, &stdout, &stderr))?;
-    let late = not_read_in_time(&value, &["fresh", "pending"]).ok_or_else(|| {
+    let late = not_read_in_time(&value, &[("fresh", "fresh"), ("pending", "pending")]).ok_or_else(|| {
         TingError::NotReady(NotReady::Incomplete(format!(
             "ccting checkpoint gave a state Jin does not know: {}", preview(&stdout)
         )))

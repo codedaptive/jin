@@ -52,7 +52,7 @@ fn state_not_text(status: &Value, names: [&str; 2], stdout: &str) -> Option<(Not
     if !job.is_object() || !job["state"].is_null() {
         return Some((unknown_form(stdout), StatusGap::Unread));
     }
-    let Some(late) = not_read_in_time(status, &names) else {
+    let Some(late) = not_read_in_time(status, &names.map(|key| (key, key))) else {
         return Some((unknown_form(stdout), StatusGap::Unread));
     };
     let gap = if late.is_empty() { StatusGap::Unread } else { StatusGap::Late };

@@ -59,17 +59,19 @@ fn readiness(status: &Value, stdout: &str, gap: &mut StatusGap) -> Result<(), No
     };
     let counts = ["added", "modified", "removed"].map(|key| status["pendingChanges"][key].as_u64());
     let fields = [
-        ("initialized", status["initialized"].is_null()),
-        ("projectPath", status["projectPath"].is_null()),
-        ("version", status["version"].is_null()),
-        ("rebuildInProgress", status["rebuildInProgress"].is_null()),
-        ("state", status["index"]["state"].is_null()),
-        ("pendingChanges", counts.contains(&None)),
-        ("reindexRecommended", status["index"]["reindexRecommended"].is_null()),
-        ("filesNeedingReindex", status["index"]["filesNeedingReindex"].is_null()),
-        ("completeness", false),
+        ("initialized", "initialized", status["initialized"].is_null()),
+        ("projectPath", "projectPath", status["projectPath"].is_null()),
+        ("version", "version", status["version"].is_null()),
+        ("rebuildInProgress", "rebuildInProgress", status["rebuildInProgress"].is_null()),
+        ("state", "index.state", status["index"]["state"].is_null()),
+        ("pendingChanges", "pendingChanges", counts.contains(&None)),
+        ("reindexRecommended", "index.reindexRecommended", status["index"]["reindexRecommended"].is_null()),
+        ("filesNeedingReindex", "index.filesNeedingReindex", status["index"]["filesNeedingReindex"].is_null()),
+        ("completeness", "completeness", false),
     ];
-    let late = late_in_known_form(status, &fields.map(|(name, _)| name)).ok_or_else(|| unknown(StatusGap::Unread))?;
+    let late = late_in_known_form(status, &fields.map(|(name, path, _)| (name, path)))
+        .ok_or_else(|| unknown(StatusGap::Unread))?;
+    let fields = fields.map(|(name, _, absent)| (name, absent));
     let required = required_fields("status", &fields, &late);
     if fields.iter().any(|(name, absent)| *absent && !late.contains(name)) {
         *gap = StatusGap::Unread;
@@ -109,13 +111,10 @@ fn catch_up_first(status: &Value, late: &[&str], answer: NotReady, gap: &mut Sta
     answer
 }
 
-fn late_in_known_form<'a>(status: &Value, read: &[&'a str]) -> Option<Vec<&'a str>> {
-    let known = status.is_object()
-        && matches!(status["version"], Value::Null | Value::String(_))
-        && matches!(status["initialized"], Value::Null | Value::Bool(true));
-    if !known {
-        return None;
-    }
+fn late_in_known_form<'a>(status: &Value, read: &[(&'a str, &str)]) -> Option<Vec<&'a str>> {
+    status.as_object()?;
+    matches!(status["version"], Value::Null | Value::String(_)).then_some(())?;
+    matches!(status["initialized"], Value::Null | Value::Bool(true)).then_some(())?;
     not_read_in_time(status, read)
 }
 

@@ -48,6 +48,7 @@ fn status_keys_in_priority_order() {
         (json!({"layerBuild":{},"indexSync":{},"notReadInTime":["layerBuild"]}), Some((Incomplete("ccting status left out: indexSync.state".into()), Unread))),
         (json!({"layerBuild":{},"indexSync":{},"notReadInTime":["indexSync"]}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
         (json!({"layerBuild":{"state":null},"indexSync":{"state":"running"}}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
+        (json!({"layerBuild":{},"notReadInTime":["state"]}), Some((Incomplete("ccting status left out: layerBuild.state".into()), Unread))),
         (json!({"layerBuild":{},"notReadInTime":["layerBuild"]}), Some((Incomplete("ccting status did not read in time: layerBuild".into()), Late))),
         (json!({"layerBuild":{"state":null},"notReadInTime":["layerBuild.state"]}), Some((Incomplete("ccting status did not read in time: layerBuild.state".into()), Late))),
         (json!({"layerBuild":{},"notReadInTime":5}), Some((Incomplete(r#"ccting status gave a state Jin does not know: {"layerBuild":{},"notReadInTime":5}"#.into()), Unread))),
