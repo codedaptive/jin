@@ -20,6 +20,13 @@ fn look_says_what_is_at_the_path() {
     let made = unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) };
     let socket = UnixListener::bind(dir.join("socket"));
     symlink("loop", dir.join("loop")).unwrap();
+    // SAFETY: geteuid takes no arguments and has no memory safety requirements.
+    let root = unsafe { libc::geteuid() } == 0;
+    let denied = if root {
+        PathKind::Regular { readable: true }
+    } else {
+        PathKind::Regular { readable: false }
+    };
     let rows = [
         ("file", PathKind::Regular { readable: true }),
         ("folder", PathKind::Directory),
@@ -27,7 +34,7 @@ fn look_says_what_is_at_the_path() {
         ("socket", PathKind::Special),
         ("missing", PathKind::Absent),
         ("file/x", PathKind::Absent),
-        ("denied", PathKind::Regular { readable: false }),
+        ("denied", denied),
         ("loop", PathKind::Unreadable),
     ].map(|(name, expected)| (name, look(&dir.join(name)), expected));
     fs::set_permissions(dir.join("denied"), fs::Permissions::from_mode(0o600)).unwrap();

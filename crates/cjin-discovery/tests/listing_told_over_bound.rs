@@ -34,7 +34,7 @@ impl Runner for Fake {
 }
 
 #[test]
-fn told_stop_takes_precedence_over_bound_listing() {
+fn bound_listing_keeps_precedence_over_later_told_stop() {
     let db = Memory::default();
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let fault = MetFault::new("pytest", "collect", "failed", "tool-missing", Instant::now());
@@ -43,9 +43,8 @@ fn told_stop_takes_precedence_over_bound_listing() {
     assert!(result.is_ok(), "expected discovery to preserve the stop, got {result:?}");
     assert_eq!(runner.0.load(Ordering::SeqCst), 1);
     let (_, _, _, refused) = result.unwrap();
-    assert_eq!(refused.stopped, Some(("s:a".into(), cjin_runner::told_to_stop("s:a listing"), StopKind::Ended)));
-    assert!(!refused.stopped.as_ref().unwrap().1.contains("--within"));
+    assert_eq!(refused.stopped, Some(("s:a".into(), "swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into(), StopKind::Bound)));
     assert!(refused.faulted.is_empty());
     assert_eq!(refused.met_faults, vec![fault]);
-    assert_eq!(refused.messages, ["s:a: s:a listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call."]);
+    assert_eq!(refused.messages, ["s:a: swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none."]);
 }

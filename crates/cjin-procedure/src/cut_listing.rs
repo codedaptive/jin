@@ -1,10 +1,9 @@
+use crate::failed_fault::failed_fault;
 use crate::is_ting_wait_line::is_ting_wait_line;
 use crate::listing_cut::ListingCut;
 use crate::prove::Run;
 use crate::select::Selection;
-use crate::ting_fallback::ting_fallback;
 use crate::wide_reason::TING;
-use cjin_cases::{fault_and_cause, ToolFault};
 use cjin_report::{LateFault, Report};
 use cjin_runner::{RunFault, StopKind};
 use std::time::Instant;
@@ -76,12 +75,7 @@ fn sort(met: Instant, error: RunFault, cut: &mut ListingCut) {
         cut.stops.push(error);
         return;
     }
-    let text = error.strip_prefix(TING).unwrap_or(&error);
-    let (fault, cause) = match fault_and_cause(text) {
-        Some(found) => found,
-        None if error.starts_with(TING) => ting_fallback(text),
-        None => (ToolFault::internal(), Some(text.strip_prefix("4:").unwrap_or(text).to_owned())),
-    };
+    let (fault, cause) = failed_fault(&error);
     cut.causes.extend(cause);
     cut.late.push(LateFault { fault, met });
 }

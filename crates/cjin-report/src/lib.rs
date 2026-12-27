@@ -124,6 +124,11 @@ pub use unreadable_kind::UnreadableKind;
 mod unreadable_line;
 #[cfg(test)]
 mod unreadable_line_tests;
+mod shown_findings;
+mod unkept_is_ending;
+mod work_stopped;
+#[cfg(test)]
+mod work_stopped_tests;
 pub use unreadable_line::unreadable_line;
 pub use ending_starts::ENDING_STARTS;
 pub use kept_clause::kept_clause;
@@ -174,7 +179,7 @@ pub struct Report {
     pub feedback: Vec<Feedback>,
     pub receipts: Vec<String>,
     pub disputed_receipt: bool,
-    pub unkept_receipt: bool,
+    pub unkept_line: Option<String>,
     pub held: usize,
     pub not_run: Vec<String>,
     pub planned: Vec<String>,
@@ -225,7 +230,7 @@ impl Report {
         if let Some(refusal) = &self.refusal {
             lines.push(format!("refused: {refusal}"));
         }
-        lines.extend(self.findings.iter().map(|f| format!("finding: {f}")));
+        lines.extend(self.shown_findings().map(|f| format!("finding: {f}")));
         lines.extend(self.feedback.iter().map(|f| f.text()));
         lines.extend(self.check_deadline.iter().map(CheckDeadline::line));
         lines.extend(self.tail(self.summary(skipped.len())));

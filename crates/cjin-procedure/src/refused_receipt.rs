@@ -9,7 +9,7 @@ pub(crate) fn refused_receipt(report: &mut Report, id: &str, level: &str, why: &
             report.real_stop(StopKind::Disputed, line)
         }
         _ if why.ends_with(" no longer holds.") => {
-            report.unkept_receipt = true;
+            report.unkept_line.get_or_insert_with(|| line.clone());
             Some(line)
         }
         _ => {

@@ -25,15 +25,15 @@ fn cleanup(dir: &Path) {
     fs::remove_dir_all(dir).unwrap();
 }
 
-fn require_non_root() {
-    // SAFETY: geteuid takes no arguments and has no memory safety requirements.
-    let uid = unsafe { libc::geteuid() };
-    assert_ne!(uid, 0, "the mode-000 rows need a non-root user: root reads a mode-000 file; run as non-root");
-}
-
 #[test]
 fn shape_look_and_read_regular_agree() {
-    require_non_root();
+    // SAFETY: geteuid takes no arguments and has no memory safety requirements.
+    let root = unsafe { libc::geteuid() } == 0;
+    let (denied_kind, denied_read) = if root {
+        (PathKind::Regular { readable: true }, PathRead::Bytes { bytes: b"secret".to_vec(), executable: false })
+    } else {
+        (PathKind::Regular { readable: false }, PathRead::Unreadable)
+    };
     let dir = scratch("shape_look_read_agreement");
     fs::write(dir.join("file"), b"interface bytes").unwrap();
     fs::set_permissions(dir.join("file"), fs::Permissions::from_mode(0o755)).unwrap();
@@ -43,7 +43,7 @@ fn shape_look_and_read_regular_agree() {
     let made = unsafe { libc::mkfifo(fifo.as_ptr(), 0o600) };
     let rows = [
         ("file", PathShape::Regular, PathKind::Regular { readable: true }, PathRead::Bytes { bytes: b"interface bytes".to_vec(), executable: true }),
-        ("denied", PathShape::Regular, PathKind::Regular { readable: false }, PathRead::Unreadable),
+        ("denied", PathShape::Regular, denied_kind, denied_read),
         ("fifo", PathShape::Special, PathKind::Special, PathRead::Special),
         ("folder", PathShape::Directory, PathKind::Directory, PathRead::Directory),
         ("missing", PathShape::Absent, PathKind::Absent, PathRead::Absent),

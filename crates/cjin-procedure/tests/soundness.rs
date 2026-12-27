@@ -88,7 +88,16 @@ fn a_receipt_the_store_refuses_ends_by_its_reason() {
             let refused = format!("zone:a zut: the store refused its receipt: {text}");
             let last = report.text().lines().last().unwrap().to_owned();
             assert_eq!(last.starts_with("tool fault: "), fault, "{row}: {}", report.text());
-            assert_eq!(last == refused, exit == 1, "{row}: {}", report.text());
+            if exit == 1 {
+                assert_eq!(last, refused, "{row}: {}", report.text());
+            } else if exit == 5 {
+                assert_eq!(last, format!("{refused} Repeat the same command."), "{row}: {}", report.text());
+                let json = report.json();
+                assert!(json.contains(&format!("\"work_stopped\":\"{last}\"")), "{row}: {json}");
+                assert!(json.contains("\"stop_line\":null"), "{row}: {json}");
+            } else {
+                assert_ne!(last, refused, "{row}: {}", report.text());
+            }
             assert_eq!(report.stop_line.as_ref() == Some(&refused), exit == 1, "{row}: {:?}", report.stop_line);
             assert_eq!(report.findings.contains(&refused), exit != 1, "{row}: {:?}", report.findings);
         });

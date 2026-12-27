@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, StopKind, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use std::path::Path;
 use store_memory::Memory;
 
@@ -21,7 +21,7 @@ impl Runner for FaultThenStop {
 }
 
 #[test]
-fn told_stop_preserves_earlier_bounded_fault() {
+fn fatal_after_told_keeps_both_faults() {
     let configs = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None }];
     let (_, _, _, refused) = cjin_discovery::discover_picked(
         &configs, &|_| &FaultThenStop, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false,
@@ -32,6 +32,7 @@ fn told_stop_preserves_earlier_bounded_fault() {
         l31\nl32\nl33\nl34\nl35\nl36\nl37\nl38\nl39\nl40\n\
         l41\nl42\nl43\nl44\nl45\nl46\nl47\nl48\nl49\nl50\n\
         l51\nl52\nl53\nl54\nl55\nl56\nl57\nl58\nl59\nl60\n\
-        tool fault: tool-missing; slower path: install it".to_string())]);
-    assert_eq!(refused.stopped, Some(("py:b".into(), "py:b listing was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.".into(), StopKind::Ended)));
+        tool fault: tool-missing; slower path: install it".to_string()),
+        ("py:b".to_string(), "tool fault: listing-timeout; slower path: run it again".to_string())]);
+    assert_eq!(refused.stopped, None);
 }

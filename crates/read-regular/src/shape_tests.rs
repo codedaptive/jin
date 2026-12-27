@@ -10,9 +10,6 @@ use std::{
 };
 
 fn scratch(test: &str) -> (PathBuf, UnixListener) {
-    // SAFETY: geteuid takes no arguments and has no memory safety requirements.
-    let uid = unsafe { libc::geteuid() };
-    assert_ne!(uid, 0, "the mode-000 rows need a non-root user; run as non-root");
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
     let dir = std::env::temp_dir().join(format!("{test}-{}-{stamp}", std::process::id()));
     fs::create_dir(&dir).unwrap();
