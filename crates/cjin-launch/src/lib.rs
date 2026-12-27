@@ -103,9 +103,8 @@ impl Launch {
             let start = starts[unit];
             let mut completed = Vec::new();
             let mut go_on = true;
-            let unkept = unkept_line::unkept_line(batch.iter().map(|(offset, attempt)| {
-                (cases[start + offset].0.id.as_str(), attempt.as_ref())
-            }));
+            let unkept = unkept_line::unkept_line(batch.iter().map(|(offset, attempt)|
+                (cases[start + offset].0.id.as_str(), attempt.as_ref())));
             for (offset, attempt) in batch {
                 let (case, why) = &cases[start + offset];
                 if !go_on {
@@ -122,7 +121,10 @@ impl Launch {
                     Err(()) => go_on = false,
                 }
             }
-            if let Some(line) = unkept { report.keep_first_unkept_line(&line); }
+            if let Some(line) = unkept {
+                if report.unkept_line.is_none() { report.keep_first_unkept_line(&line); }
+                else { outcome::Left::finding(report, line); }
+            }
             record::record(this, db, platform, report, completed, &mut read_left_out, &latch, &versions);
             go_on && left.result.is_ok()
         });
@@ -135,9 +137,7 @@ impl Launch {
         self.tracer_fault |= left.tracer_fault;
         self.launched += left.launched;
         self.stopped += left.stopped;
-        if let Some(line) = latch.unusable.into_inner().filter(|line| !report.findings.contains(line)) {
-            report.findings.push(line);
-        }
+        if let Some(line) = latch.unusable.into_inner() { outcome::Left::finding(report, line); }
         left.result?;
         if let Some(text) = latch.refused.into_inner() {
             return Err(cjin_runner::RunFault::Failed(text));
