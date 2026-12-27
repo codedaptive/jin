@@ -4,14 +4,15 @@ use crate::{fresh_listing, matching_inventory, MissingStore, Refused, Uncollecte
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row, UNREADABLE, WT};
 use cjin_runner::{Discovery, Runner, Uncollected};
-use cjin_store::Store;
+use cjin_store::{History, Inventories, Store};
+use crate::uncollected_look::UncollectedLook;
 
 pub fn discover_picked<'a>(
     configs: &[RunnerConfig], select: &dyn Fn(&str) -> &'a dyn Runner,
     prebuild: &dyn Fn(&[String]), current: &dyn Fn(&Row) -> String,
     db: &(dyn Store + Sync), picked: &dyn Fn(&str) -> bool,
 ) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
-    let db: &(dyn Store + Sync) = &MissingStore::new(db);
+    let db = &MissingStore::new(db);
     let mut refused = Refused::default();
     let mut tests = Vec::new();
     let mut ignored = std::collections::BTreeSet::new();
@@ -43,6 +44,7 @@ pub fn discover_picked<'a>(
                     (inventory.tests, inventory.ignored)
                 }
                 None => {
+                    let look = UncollectedLook { root: &root.path, runner, source: &source, db, current, picked };
                     let mut named = Vec::new();
                     let list = || match &root.failed {
                         Some(text) => Err(Box::new(cjin_runner::ListingError::Fatal(text.clone()))),
@@ -58,11 +60,11 @@ pub fn discover_picked<'a>(
                         Some(Ok(found)) => found,
                         Some(Err(error)) => {
                             tests.extend(refused.refuse_listing(*error, runner, &root.path, select(&runner.kind),
-                                db, current, picked)?);
+                                look.db, look.current, look.picked)?);
                             continue;
                         }
                     };
-                    if !carry_uncollected(&mut found, named, &mut refused, &root.path, runner, db, current, &source)? {
+                    if !carry_uncollected(&look, &mut found, named, &mut refused)? {
                         db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows,
                             &found.tests, &found.ignored, None)?;
                         relisted.push(source);
@@ -78,15 +80,15 @@ pub fn discover_picked<'a>(
 }
 
 fn carry_uncollected(
-    found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused, root: &str,
-    runner: &RunnerConfig, db: &dyn Store, current: &dyn Fn(&Row) -> String, source: &str,
+    look: &UncollectedLook, found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused,
 ) -> Result<bool, String> {
+    let UncollectedLook { runner, root, db, .. } = *look;
     let carried_readable = named.iter().any(|file| !file.unreadable);
     let mut stranded = std::collections::HashMap::<String, Vec<String>>::new();
     if carried_readable {
-        let mut known = db.inventories_of(source)?;
+        let mut known = db.inventories_of(look.source)?;
         known.extend(crate::enclosing_inventories::enclosing_inventories(db, &runner.name, root)?);
-        for (test, line) in gone_files(current, db, &known) {
+        for (test, line) in gone_files(look.current, db, &known) {
             if let Some(case) = TestCase::parse(&test, runner) {
                 stranded.entry(case.file()).or_default().push(line);
             }

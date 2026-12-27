@@ -82,17 +82,17 @@ fn a_found_failure_in_the_result_exits_1_and_names_it_without_its_tag() {
 }
 
 #[test]
-fn a_failed_save_after_no_progress_says_on_the_refusal_that_what_finished_is_not_kept() {
+fn a_failed_save_after_no_progress_says_in_findings_that_what_finished_is_not_kept() {
     let no_progress = "2 test runs started, and neither a finished test nor the whole listing of a root was saved.";
     let mut report = Report {
-        exit: 4, refusal: Some("the bound passed; tests left: py:a/test_x.py::t1 (1). cut".into()), findings: vec![no_progress.into()],
+        exit: 4, findings: vec!["the bound passed; tests left: py:a/test_x.py::t1 (1). cut".into(), no_progress.into()],
         faults: vec![cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")], ..Report::default()
     };
     assert_eq!(unkept_ending(&mut report, Ok(()), "database unavailable"),
         Err(RunFault::Failed(format!("4:{SAVE}\ntool fault: no-progress; slower path: a longer --within, or none"))));
     assert_eq!(report.exit, 4);
-    assert_eq!(report.refusal.as_deref(), Some("the bound passed; tests left: py:a/test_x.py::t1 (1). cut. What finished is not kept."));
-    assert_eq!(report.findings, [no_progress]);
+    assert_eq!(report.refusal, None);
+    assert_eq!(report.findings, ["the bound passed; tests left: py:a/test_x.py::t1 (1). cut. What finished is not kept.", no_progress]);
 }
 
 #[test]

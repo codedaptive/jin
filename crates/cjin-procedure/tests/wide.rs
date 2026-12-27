@@ -79,14 +79,13 @@ fn stops_do_not_start_a_wide_proof() {
         let ended = result.is_ok() && report.exit == expected && proved.launched == 0;
         let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
         let waited = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-        let bound_refusal = report.refusal.as_deref().unwrap_or("").lines().collect::<Vec<_>>()
-            == [waited.as_str(), "the bound passed before the first test could be launched; how many tests are left is not yet known."]
+        let bound_findings = report.refusal.is_none()
+            && report.findings.windows(2).any(|lines| lines[0] == waited && lines[1] == "the bound passed before the first test could be launched; how many tests are left is not yet known.")
             && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
-            && in_order(&report.text(), &[&waited, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
-            && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"))
+            && in_order(&report.text(), &[&waited, "finding: the bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
             && report.text().matches(&waited).count() == 1;
         if !ended || !report.ran.is_empty() || report.wide.is_some()
-            || (expected == 4 && (!bound_fault || !bound_refusal)) {
+            || (expected == 4 && (!bound_fault || !bound_findings)) {
             failures.push(format!("{expected:?}: {result:?} {}", report.text()));
         }
     }
@@ -105,12 +104,11 @@ fn change_bound_after_git_names_only_changed_zone_roots() {
     assert!(repo.git_reads.lock().unwrap().contains(&"file_states_at"));
     assert!(repo.listed.lock().unwrap().is_empty());
     assert_eq!(proved.launched, 0);
-    let refusal = report.refusal.as_deref().unwrap_or("");
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-    assert_eq!(refusal.lines().collect::<Vec<_>>(), [wait.as_str(), "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."]);
-    assert!(in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert!(report.findings.windows(2).any(|lines| lines[0] == wait && lines[1] == "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."), "{}", report.text());
+    assert!(in_order(&report.text(), &[&wait, "finding: the bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
-    assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());
 }
 
 #[test]
@@ -169,15 +167,15 @@ fn placement_bound_keeps_the_attempt_fault() {
         let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
         let ended = result.is_ok() && proved.launched == 0 && proved.listings_saved == 0;
         let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-        let refusal = report.refusal.as_deref().is_some_and(|text| {
-            text.lines().eq([wait.as_str(), "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."])
-                && in_order(&report.text(), &[&wait, "\nthe bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
-                && report.text().matches(&wait).count() == 1
-                && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
-                && !report.findings.iter().any(|finding| finding.starts_with("the bound passed"))
-        });
+        let bound_findings = report.findings.windows(2).any(|lines| {
+            lines[0] == wait && lines[1] == "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."
+        }) && in_order(&report.text(), &[&wait, "finding: the bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
+            && report.text().matches(&wait).count() == 1
+            && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
+            && !report.refusal.as_deref().unwrap_or("").lines().any(|line| line == wait || line.starts_with("the bound passed"))
+            && (fault || report.refusal.is_none());
         if !ended || report.exit != 4 || report.wide.is_some() || !report.ran.is_empty()
-            || kept != fault || !no_progress || report.faults.len() != if fault { 2 } else { 1 } || !refusal {
+            || kept != fault || !no_progress || report.faults.len() != if fault { 2 } else { 1 } || !bound_findings {
             failures.push(format!("fault={fault}: expected exit 4, got {}; {result:?}; faults {:?}; refusal {:?}; {}", report.exit, report.faults, report.refusal, report.text()));
         }
     }
@@ -201,7 +199,8 @@ macro_rules! placement_cut_case {
             assert_eq!(report.exit, 4, "{}", report.text());
             assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
             assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
-            assert!(report.refusal.as_deref().is_some_and(|line| line.contains("tests left: py:a/test_one.py::test_one")), "{}", report.text());
+            assert!(report.refusal.is_none(), "{}", report.text());
+            assert!(report.findings.iter().any(|line| line.contains("tests left: py:a/test_one.py::test_one")), "{}", report.text());
             ($check)(&report);
         }
     };
@@ -220,11 +219,8 @@ placement_cut_case!(bound_then_git_fault_names_cause_first, Other("gone\ntool fa
 
 placement_cut_case!(bound_then_told_keeps_the_bound_first, Stopped(cjin_ting::StopKind::Told, "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()), |report: &cjin_report::Report| {
     let text = report.text();
-    let wait = text.find("refused: the --within bound passed while Jin waited for Ting to be ready for ").unwrap();
-    let bound = text.find("\nthe bound passed").unwrap();
-    let told = text.find("because Jin was told to stop").unwrap();
-    let fault = text.find("tool fault: no-progress").unwrap();
-    assert!(wait < bound && bound < told && told < fault, "{text}");
+    assert!(in_order(&text, &["finding: the --within bound passed while Jin waited for Ting to be ready for ",
+        "finding: the bound passed", "because Jin was told to stop", "tool fault: no-progress"]), "{text}");
     assert!(report.stop_line.is_none(), "{text}");
 });
 
@@ -255,7 +251,7 @@ fn placement_bound_with_no_work_left_then_told_names_the_stop() {
     assert_eq!(proved.listings_saved, 1, "{text}");
     assert_eq!(proved.launched, 0, "{text}");
     assert!(report.pending.is_empty(), "{text}");
-    assert!(!text.lines().any(|line| line.starts_with("the bound passed") || line.starts_with("refused: the bound passed")), "{text}");
+    assert!(!text.lines().any(|line| line.starts_with("the bound passed") || line.starts_with("finding: the bound passed")), "{text}");
     assert_eq!(text.matches("Jin was told to stop; ").count(), 1, "{text}");
     assert!(text.contains("Jin was told to stop; it ended 1 run and launched nothing more."), "{text}");
     assert!(report.findings.iter().any(|line| line == raw_told), "{text}");
@@ -302,7 +298,7 @@ macro_rules! placement_bound_cached_then_told {
             assert_eq!(proved.launched, 0, "{text}");
             assert!(report.answered.iter().any(|(case, answer)| case.id == placed && answer.outcome == $outcome), "{text}");
             assert!(report.pending.is_empty(), "{text}");
-            assert!(!text.lines().any(|line| line.starts_with("the bound passed") || line.starts_with("refused: the bound passed")), "{text}");
+            assert!(!text.lines().any(|line| line.starts_with("the bound passed") || line.starts_with("finding: the bound passed")), "{text}");
             assert_eq!(report.exit, $exit, "{text}");
             assert_eq!(text.matches("Jin was told to stop; ").count(), 1, "{text}");
             assert!(text.contains(told), "{text}");

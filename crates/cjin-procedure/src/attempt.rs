@@ -13,7 +13,7 @@ pub(crate) fn attempt(
     state.unlisted.clear();
     state.refused.clear();
     let mut touched = None;
-    let opened = Scope::open(world, ask, state.paths.clone(), state.until, no_ting, !no_ting, &mut report.findings, &mut touched);
+    let opened = Scope::open(world, ask, state.paths.clone(), state.until, no_ting, !no_ting, true, &mut report.findings, &mut touched);
     state.call_scope = call_scope(&world.config.zones, ask, touched.as_ref().map(|(zones, root)| (zones.as_slice(), *root)));
     let scope = match opened {
         Err(cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, text)) if !text.starts_with(crate::wide_reason::TING) => {

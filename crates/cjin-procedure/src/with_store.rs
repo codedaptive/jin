@@ -21,7 +21,8 @@ pub(crate) fn with_store(
     let mut result = attempt(report, &mut proved, &mut unlisted);
     loop {
         let launched = proved.launched != 0 || !report.ran.is_empty();
-        let passed_over = matches!(result, Err(RunFault::Stopped(RunStop::PassedOver, _)));
+        let passed_over = matches!(result, Err(RunFault::Stopped(RunStop::PassedOver, _)))
+            || (result.is_ok() && report.passed_over);
         let store_first = passed_over && !launched && missing.unusable_reason().is_some() && !missing.read_budget_passed();
         if store_first {
             report.add_fault(crate::store_not_ready::store_not_ready());

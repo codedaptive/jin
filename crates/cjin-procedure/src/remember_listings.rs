@@ -2,7 +2,9 @@ use crate::prove::Run;
 use cjin_cases::RunnerConfig;
 
 impl Run<'_> {
-    pub(crate) fn remember_listings(&mut self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused) -> Result<(), String> {
+    pub(crate) fn remember_listings(
+        &mut self, configs: &[RunnerConfig], refused: &cjin_discovery::Refused, relisted: &[String],
+    ) -> Result<(), String> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
@@ -16,6 +18,9 @@ impl Run<'_> {
                         self.unkept_listings.insert(source.clone(), refused.listing_why(&source));
                     }
                     self.skipped_listings.insert(source);
+                    continue;
+                }
+                if refused.stopped.is_some() && !failed && !relisted.contains(&source) {
                     continue;
                 }
                 let why = failed.then(|| refused.listing_why(&source));

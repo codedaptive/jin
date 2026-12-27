@@ -63,7 +63,7 @@ impl Run<'_> {
         }
         let runners = world.runners;
         let current = |row: &Row| world.rows.current(row);
-        let (mut tests, _, ignored, refused) = if configs.is_empty() {
+        let (mut tests, relisted, ignored, refused) = if configs.is_empty() {
             (Vec::new(), Vec::new(), Vec::new(), cjin_discovery::Refused::default())
         } else {
             let fault = std::cell::RefCell::new(None);
@@ -95,7 +95,10 @@ impl Run<'_> {
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
         let stopped = refused.stopped.clone();
-        self.remember_listings(&configs, &refused)?;
+        if stopped.is_some() {
+            self.listing_cut.visited = refused.visited.clone();
+        }
+        self.remember_listings(&configs, &refused, &relisted)?;
         crate::record_whole_listings::record_whole_listings(&mut self.listed, &refused);
         self.refused_roots.extend(crate::refused_roots::refused_roots(&refused));
         let named_by_stop: Vec<String> = refused.fatal_source.iter().chain(stopped.iter().map(|(source, _, _)| source)).cloned().collect();
@@ -133,12 +136,16 @@ impl Run<'_> {
         for runner in &configs {
             for root in &runner.roots {
                 let source = format!("{}:{}", runner.name, root.path);
-                if !cut || refused.visited.contains(&source) && !refused.failed.contains(&source) {
+                if !cut || self.listing_cut.visited.contains(&source) && !refused.failed.contains(&source) {
                     self.listed.entry(source).or_default();
                 }
             }
         }
         let classified = self.classify_listed(tests, &configs, &feedback_configs, &without_level, report);
+        self.listing_cut.fatal_source = refused.fatal_source;
+        if !cut {
+            self.listing_cut.visited = refused.visited;
+        }
         self.cut_listing(stopped, gone.as_ref(), classified, selections, report)?;
         report.findings.extend(self.empty_declared());
         Ok(gone)

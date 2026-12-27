@@ -475,6 +475,53 @@ pend_after_listing_cut! {
     early_fault_before_told_and_late_pend_fault: "told", "fault", false, 1, 4, "tool fault: listing-timeout; slower path:",
 }
 
+#[test]
+fn told_stop_before_kept_failed_listing_ends_on_told_line() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:b", "cached",
+        &[Row::new(WT, "b/src.py", "2")], &[stand_ins::id("b/test_b.py")], &[], None).unwrap();
+    cjin_procedure::remember_listing(&repo.store, &cjin_repo::FileStates(repo.states.clone()), "py:b", Some("b cannot be listed")).unwrap();
+    repo.stopping.push("py:a".into());
+
+    let (report, _, result) = repo.prove_carried("rit", None, false, true);
+    let text = report.text();
+    assert_eq!(repo.listed.lock().unwrap().first().map(String::as_str), Some("py:a"), "{result:?}: {text}");
+    assert_eq!(report.exit, 5, "{result:?}: {text}");
+    assert_eq!(text.lines().last(), Some("Jin was told to stop; it ended 0 runs and launched nothing more."), "{text}");
+    assert!(!text.lines().any(|line| line.contains("last listing of py:b failed")), "{text}");
+    assert!(!report.stop_kind.contains(&cjin_report::StopKind::Listing), "{text}");
+}
+
+#[test]
+fn kept_listing_before_fatal_and_told_stop_ends_on_kept_root() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached",
+        &[Row::new(WT, "a/src.py", "2")], &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
+    cjin_procedure::remember_listing(&repo.store, &cjin_repo::FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    repo.broken.push("1:py:b".into());
+    repo.stopping.push("py:top".into());
+
+    let (report, _, result) = repo.prove_carried("rit", None, false, true);
+    let text = report.text();
+    assert_eq!(*repo.listed.lock().unwrap(), ["py:b", "py:top"], "{result:?}: {text}");
+    assert_eq!(report.exit, 1, "{result:?}: {text}");
+    assert!(result.is_ok(), "{result:?}: {text}");
+    let lines: Vec<_> = text.lines().collect();
+    let root = "zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (a cannot be listed). Fix what stopped it, then prove.";
+    assert_eq!(lines.last().copied(), Some(root), "{result:?}: {text}");
+    assert_eq!(text.matches(root).count(), 1, "{text}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "b does not compile").count(), 1, "{text}");
+    assert_eq!(text.matches("b does not compile").count(), 1, "{text}");
+    assert!(!report.findings.iter().any(|line| line.contains("last listing of py:b failed")), "{text}");
+    assert!(lines.iter().position(|line| line.contains("Jin was told to stop; ")).is_some_and(|index| index < lines.len() - 1), "{text}");
+}
+
 macro_rules! earlier_listing_fault {
     ($($name:ident: $told:expr),+ $(,)?) => {
         $(#[test]

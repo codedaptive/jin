@@ -9,7 +9,7 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         ("stop alone", "", 5, None, vec!["py:b"]),
         ("fault before stop", "faulting", 4, Some("py:a: a listing was stopped at the 360 s deadline, with every process it started.\n\
             tool fault: listing-timeout; slower path: a longer [limits] build"), vec!["py:a", "py:b"]),
-        ("pending before stop", "failing", 5, None, vec!["py:a", "py:b"]),
+        ("pending before stop", "failing", 1, None, vec!["py:a", "py:b"]),
     ] {
         let mut repo = Repo::new();
         repo.edit("b/src.py", "2");
@@ -36,6 +36,11 @@ fn a_told_stop_during_a_listing_ends_prove_as_the_stop() {
         if earlier == "failing" {
             assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:a: a cannot be listed").count(), 1, "{name}: {:?}", report.findings);
             assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["py:a/test_old.py::test_old"], "{name}");
+            let text = report.text();
+            let lines: Vec<_> = text.lines().collect();
+            assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Listing, cjin_report::StopKind::Told]), "{name}: {text}");
+            assert_eq!(lines.last().copied(), Some("zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (py:a: a cannot be listed). Fix what stopped it, then prove."), "{name}: {text}");
+            assert!(lines.iter().position(|line| line.contains("Jin was told to stop; ")).is_some_and(|index| index < lines.len() - 1), "{name}: {text}");
         }
     }
     let mut repo = Repo::new();

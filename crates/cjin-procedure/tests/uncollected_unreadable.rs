@@ -67,6 +67,7 @@ fn readable_uncollected_file_is_named_and_its_receipt_is_partial() {
     for (name, picked, full, recorded_read, should_stop, expected_count) in [
         ("not picked", false, false, None, false, 1),
         ("picked", true, false, None, true, 0),
+        ("picked, stale stored pass", true, false, Some("a/src.py"), true, 0),
         ("full run, undeclared", false, true, None, true, 0),
         ("recorded read changed", false, false, Some("a/src.py"), true, 0),
         ("recorded read unchanged", false, false, Some("a/other.py"), false, 1),
@@ -116,6 +117,7 @@ fn readable_uncollected_file_is_named_and_its_receipt_is_partial() {
             assert!(report.ran.iter().any(|run| run.case.id == "py:a/test_one.py::test_one"), "{name}: {}", report.text());
             let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
             assert!(!receipt.complete, "{name}: {receipt:?}");
+            assert!(!receipt.tests.iter().any(|test| test.test.starts_with("py:a/test_broken.py::")), "{name}: {receipt:?}");
         });
         if row.is_err() {
             failed_rows.push(name);

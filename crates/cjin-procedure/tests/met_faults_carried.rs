@@ -113,8 +113,9 @@ fn check_carried(source: Source) {
         repo.base.insert("top/test_loose.py".into(), "1".into());
         repo.edit("top/test_loose.py", "2");
     }
+    let bound = Instant::now();
     if source == Source::FinishAfterBound {
-        cjin_runner::bound_invocation(Instant::now());
+        cjin_runner::bound_invocation(bound);
     }
     let fault = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now());
     let early_fault = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now() - Duration::from_secs(1));
@@ -134,12 +135,17 @@ fn check_carried(source: Source) {
         }
         let fault = runners.fault.lock().unwrap().clone();
         assert!(report.faults.contains(&fault.fault), "{}", report.text());
-        let late = if matches!(source, Source::ListingLate | Source::Feedback | Source::FinishAfterBound | Source::PrepareAfterBound) {
-            vec![LateFault { fault: fault.fault, met: fault.met }]
+        if source == Source::FinishAfterBound {
+            assert_eq!(report.late_faults.iter().map(|late| late.fault.reason.as_str()).collect::<Vec<_>>(), vec!["wait-error"], "{}", report.text());
+            assert!(report.late_faults.iter().all(|late| late.fault == fault.fault && late.met >= bound), "{}", report.text());
         } else {
-            vec![]
-        };
-        assert_eq!(report.late_faults, late, "{}", report.text());
+            let late = if matches!(source, Source::ListingLate | Source::Feedback | Source::PrepareAfterBound) {
+                vec![LateFault { fault: fault.fault, met: fault.met }]
+            } else {
+                vec![]
+            };
+            assert_eq!(report.late_faults, late, "{}", report.text());
+        }
         if source == Source::ListingLateThenEarlyDrain {
             assert!(report.remaining > 0 || report.total_unknown, "{}", report.text());
             assert_eq!(report.faults.iter().filter(|f| f.reason == runners.early_fault.fault.reason).count(), 1, "{}", report.text());

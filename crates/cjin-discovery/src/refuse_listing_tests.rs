@@ -1,5 +1,5 @@
 // codechi:test zit
-use crate::Refused;
+use crate::{MissingStore, Refused};
 use cjin_cases::RunnerConfig;
 use cjin_rows::{Row, ABSENT, WT};
 use cjin_runner::ListingError;
@@ -46,7 +46,7 @@ fn refuse_listing_rows() {
         let runner = Fake { listing_error: None, ..Default::default() };
         let mut refused = Refused::default();
         let result = refused.refuse_listing(
-            error, &config, "a", &runner, &db,
+            error, &config, "a", &runner, &MissingStore::new(&db),
             &|_| if gone { ABSENT.into() } else { "1".into() }, &|test| gone && test == "py:t",
         );
         if let Err(error) = result {

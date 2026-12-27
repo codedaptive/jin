@@ -11,7 +11,7 @@ struct Rows;
 impl RowSource for Rows {
     fn top(&self) -> &Path { Path::new("/") }
     fn private(&self, _: &Path) -> bool { false }
-    fn declared_outside(&self, _: &Path) -> bool { false }
+    fn declared_outside(&self, path: &Path) -> bool { path == Path::new("/moved.toml") || path == Path::new("/still.toml") }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "now") }
     fn current(&self, _: &Row) -> String { "now".into() }
@@ -35,7 +35,8 @@ fn reaches_by_recorded_state() {
         "zone:a".into(), "zut".into(), "code".into(),
         states(&[("a/still.toml", "now"), ("a/edited.toml", "old"),
             ("a/unreadable", "unreadable:3:x"), ("a/to_unreadable", "1"), ("a/to_readable", "unreadable:3:x")]),
-        states(&[("/still.toml", "now"), ("/moved.toml", "old")]),
+        states(&[("/still.toml", "now"), ("/moved.toml", "old"),
+            ("/undeclared.toml", "old"), ("/undeclared-unreadable.toml", "unreadable:3:x")]),
         vec![], vec![],
     ).unwrap();
     let now = FileStates(states(&[("a/still.toml", "now"), ("a/edited.toml", "now"), ("Cargo.toml", "now"),
@@ -51,6 +52,8 @@ fn reaches_by_recorded_state() {
         ("no receipt", None, WT, "a/still.toml", true),
         ("outside recorded, unmoved", Some(&receipt), OUT, "/still.toml", false),
         ("outside recorded, moved", Some(&receipt), OUT, "/moved.toml", true),
+        ("outside undeclared, changed", Some(&receipt), OUT, "/undeclared.toml", false),
+        ("outside undeclared, unreadable hash", Some(&receipt), OUT, "/undeclared-unreadable.toml", false),
         ("outside not in the receipt", Some(&receipt), OUT, "/unknown.toml", true),
         ("another kind", Some(&receipt), STAT, "a/edited.toml", false),
     ] {

@@ -11,10 +11,10 @@ struct Rows;
 impl RowSource for Rows {
     fn top(&self) -> &Path { Path::new("/") }
     fn private(&self, _: &Path) -> bool { false }
-    fn declared_outside(&self, _: &Path) -> bool { false }
+    fn declared_outside(&self, path: &Path) -> bool { path == Path::new("/moved") || path == Path::new("/still") }
     fn forget(&self) {}
     fn now(&self, kind: &str, name: &str) -> Row {
-        Row::new(kind, name, if name == "/moved" { "new" } else { "same" })
+        Row::new(kind, name, if matches!(name, "/moved" | "/undeclared" | "/undeclared-\\xff") { "new" } else { "same" })
     }
     fn current(&self, row: &Row) -> String {
         assert_eq!(row.kind, OUT);
@@ -50,12 +50,16 @@ fn changes_from_receipt_or_base() {
             ("a/deleted".into(), "old".into()), ("a/unreadable".into(), "unreadable:3:x".into()),
             ("a/to_unreadable".into(), "1".into()), ("a/to_readable".into(), "unreadable:3:x".into()),
         ]),
-        BTreeMap::from([("/moved".into(), "old".into()), ("/still".into(), "same".into())]),
+        BTreeMap::from([
+            ("/moved".into(), "old".into()), ("/still".into(), "same".into()),
+            ("/undeclared".into(), "old".into()), ("/undeclared-unreadable".into(), "unreadable:3:x".into()),
+            ("/undeclared-\\xff".into(), "old".into()),
+        ]),
         vec![], vec![],
     ).unwrap();
     let mut failures = Vec::new();
     for (label, prior, files, outside) in [
-        ("receipt", Some(&receipt), vec!["a/deleted", "a/edited", "a/skip", "a/to_readable", "a/to_unreadable", "a/unreadable"], vec!["/moved"]),
+        ("receipt", Some(&receipt), vec!["a/deleted", "a/edited", "a/skip", "a/to_readable", "a/to_unreadable", "a/unreadable"], vec!["/moved", "/undeclared-\\xff"]),
         ("base", None, vec!["a/edited", "a/gone", "a/to_readable", "a/to_unreadable", "a/unreadable"], vec![]),
     ] {
         let (changed, moved) = moved_since(prior, &now, &base, &|f| f.starts_with("a/"), &|f| f != "a/skip", &Rows);

@@ -27,6 +27,8 @@ mod skip;
 pub use skip::skip;
 mod never_equal;
 pub use never_equal::never_equal;
+mod unreadable_name;
+pub use unreadable_name::unreadable_name;
 mod changed_files;
 pub use changed_files::changed_files;
 mod change_margin;

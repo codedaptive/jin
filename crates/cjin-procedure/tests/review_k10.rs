@@ -42,6 +42,90 @@ fn a_changed_outside_build_input_picks_the_tests_built_from_it() {
     assert!(ran(&report).contains(&id("a/test_one.py")), "a test built from a changed outside file did not run: {}", report.text());
 }
 
+#[test]
+fn an_undeclared_outside_build_input_does_not_pick_its_test() {
+    let mut repo = Repo::new();
+    repo.outside.insert("/outside/lib.rs".into(), "1".into());
+    repo.compiled.insert(id("a/test_one.py"), vec!["/outside/lib.rs".into()]);
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&first).contains(&id("a/test_one.py")), "{}", first.text());
+    use cjin_store::Receipts;
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
+    repo.outside.remove("/outside/lib.rs");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    result.unwrap();
+    assert!(!ran(&report).contains(&id("a/test_one.py")), "{}", report.text());
+}
+
+#[test]
+fn a_receipt_compares_only_declared_outside_paths() {
+    use cjin_store::Receipts;
+
+    let path = "/outside/lib.rs";
+    let mut failures = Vec::new();
+    for (label, stored, current, holds) in [
+        ("declaration removed", "1", None, true),
+        ("declaration removed, unreadable hash", "unreadable:3:x", None, true),
+        ("declared, changed", "1", Some("2"), false),
+    ] {
+        let mut repo = Repo::new();
+        repo.outside.insert(path.into(), stored.into());
+        repo.reads.insert(id("a/test_one.py"), vec![path.into()]);
+        let (first, result) = repo.prove("zut", Some("a"), false, true);
+        result.unwrap();
+        let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+        assert_eq!(receipt.outside.get(path).map(String::as_str), Some(stored), "{label}: {}", first.text());
+        match current {
+            Some(hash) => { repo.outside.insert(path.into(), hash.into()); }
+            None => { repo.outside.remove(path); }
+        }
+        let (report, result) = repo.proven("zut", Some("a"));
+        result.unwrap();
+        let held = report.receipts.iter().any(|line| line.starts_with("zone:a zut: receipt"));
+        let changed = report.text().contains("its receipt no longer holds (/outside/lib.rs changed)");
+        if held != holds || changed == holds {
+            failures.push((label, held, changed, report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn an_outside_input_picks_its_reader_only_when_declared_or_its_name_is_unreadable() {
+    use cjin_store::Receipts;
+
+    let mut failures = Vec::new();
+    for (label, path, declared_on_second_run, picked) in [
+        ("readable undeclared", "/outside/lib.rs", false, false),
+        ("replacement character", "/outside/lib\u{FFFD}.rs", false, true),
+        ("escaped ASCII", "/outside/\\x41.rs", false, true),
+        ("escaped byte", "/outside/a\\xffb.rs", false, true),
+        ("uppercase escape", "/outside/\\xFF.rs", false, true),
+        ("lone backslash", "/outside/a\\b.rs", false, true),
+        ("readable declared", "/outside/lib.rs", true, true),
+    ] {
+        let mut repo = Repo::new();
+        repo.outside.insert(path.into(), format!("{}names:x", cjin_rows::UNREADABLE));
+        repo.reads.insert(id("a/test_one.py"), vec![path.into()]);
+        let (first, result) = repo.prove("zut", Some("a"), false, true);
+        result.unwrap();
+        assert!(ran(&first).contains(&id("a/test_one.py")), "{label}: {}", first.text());
+        let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+        assert_eq!(receipt.outside.get(path).map(String::as_str), Some("unreadable:names:x"), "{label}: {}", first.text());
+        if !declared_on_second_run {
+            repo.outside.remove(path);
+        }
+        let (report, result) = repo.prove("zut", Some("a"), false, false);
+        result.unwrap();
+        let actual = ran(&report).contains(&id("a/test_one.py"));
+        if actual != picked {
+            failures.push((label, actual, picked, report.text()));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
 /// Item 7: the stored-failure query reaches the tests of a Cargo package at the top of the repository, whose ids
 /// start `<runner>:/<kind>/`, when a zone inside it is proved.
 #[test]

@@ -35,3 +35,44 @@ launch_stop_rows! {
     passed_over_names_tests_left: RunStop::PassedOver, "the time left did not fit the tests left", true,
     bound_names_tests_left: RunStop::Bound, "the bound passed", false,
 }
+
+#[test]
+fn passed_over_report_with_ok_result_names_tests_left() {
+    let case = |node: &str| TestCase {
+        id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node: node.into() },
+    };
+    let mut report = Report { pending: vec![
+        (case("a/test_one.py::test_one"), vec![]),
+        (case("a/test_two.py::test_two"), vec![]),
+    ], ..Report::default() };
+    report.passed_over = true;
+    launch_stop(&mut report, &Ok(()), 1, &[], true);
+    let text = report.text();
+    let line = report.stop_line.as_deref().unwrap_or("");
+    assert!(line.starts_with("the time left did not fit the tests left"), "{text}");
+    assert!(line.contains("tests left: py:a/test_one.py::test_one, py:a/test_two.py::test_two (2)"), "{text}");
+    assert!(!text.contains("the bound passed"), "{text}");
+    assert!(!report.stop_kind.contains(&StopKind::Told), "{text}");
+    assert!(!report.stop_kind.contains(&StopKind::Bound), "{text}");
+}
+
+#[test]
+fn bound_after_launch_with_nothing_saved() {
+    for (exit, listing, bound) in [(1, true, false), (1, false, false), (0, true, false), (0, false, true)] {
+        let case = TestCase { id: "py:a".into(), runner: "py".into(), kind: TestKind::Pytest { node: "a".into() } };
+        let mut report = Report { exit, pending: vec![(case, vec![])], ..Report::default() };
+        if listing {
+            report.stop_kind.insert(StopKind::Listing);
+        }
+        if listing || exit == 1 {
+            report.stop_line = Some("listing failed".into());
+        }
+        launch_stop(&mut report, &Err(RunFault::Stopped(RunStop::Bound, String::new())), 1, &[], false);
+        assert_eq!(report.stop_kind.contains(&StopKind::Bound), bound, "exit {exit}, listing {listing}");
+        assert_eq!(report.exit, exit);
+        if !bound {
+            assert_eq!(report.stop_line.as_deref(), Some("listing failed"));
+            assert_eq!(report.findings, ["the bound passed; tests left: py:a (1)."]);
+        }
+    }
+}

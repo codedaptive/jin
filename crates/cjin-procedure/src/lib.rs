@@ -34,7 +34,11 @@ mod chain_of;
 mod chain_of_tests;
 mod changed_listing;
 mod changed_product_kept;
+mod changed_readers;
 mod classify_listed;
+mod compared_outside;
+#[cfg(test)]
+mod compared_outside_tests;
 mod default_base;
 mod default_base_line;
 #[cfg(test)]
@@ -361,6 +365,7 @@ mod listing_cut;
 #[cfg(test)]
 mod listing_cut_tests;
 mod cut_listing;
+mod cut_stop;
 mod cut_ending;
 mod failed_root;
 mod failed_root_line;

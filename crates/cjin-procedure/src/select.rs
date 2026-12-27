@@ -1,4 +1,5 @@
 use crate::changed_listing::changed_listing;
+use crate::changed_readers::changed_readers;
 use crate::members::members;
 use crate::scope::{Changed, Scope};
 use crate::selection::Selection;
@@ -6,7 +7,7 @@ use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
-use cjin_rows::{LIST, OUT, STAT, WT};
+use cjin_rows::{LIST, OUT, WT};
 use cjin_ting::Passage;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -61,14 +62,12 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     picked.uncertain.retain(|file, _| !picked.files.contains_key(file));
-    let mut reads = Vec::new();
     let mut above: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
     let mut own: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
     let mut listing_readers = BTreeMap::new();
     for file in &changed.files {
         let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
         own.entry(folder).or_default().push(file);
-        reads.extend([(WT, file.as_str(), file), (STAT, file.as_str(), file), (LIST, folder, file)]);
         let mut ancestor = folder;
         while let Some((parent, _)) = ancestor.rsplit_once('/') {
             above.entry(parent).or_default().push(file);
@@ -76,7 +75,6 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         }
         if folder != "." { above.entry(".").or_default().push(file); }
     }
-    reads.extend(changed.outside.iter().map(|file| (OUT, file.as_str(), file)));
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
     let mut found: Vec<(String, String)> = Vec::new();
     let mut built: Vec<(String, String, String)> = Vec::new();
@@ -88,8 +86,8 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         let regs = world.store.registrations_of(&ids).map_err(|e| format!("4:{e}"))?;
         Ok(members(&world.config.runners, world.runners, &regs, rows, files, &mut asked))
     };
-    for (kind, name, file) in reads {
-        let read = world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
+    for result in changed_readers(world, changed.files.iter(), changed) {
+        let (kind, name, file, read) = result?;
         for (test, _) in &read {
             if kind != OUT && crate::write::file_of(world, test)?.as_deref() == Some(name) {
                 continue;

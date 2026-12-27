@@ -199,6 +199,7 @@ pub struct Report {
     pub set_aside: Option<(std::path::PathBuf, std::path::PathBuf)>,
     pub bound_left: BoundLeft,
     pub bound_left_unknown: bool,
+    pub passed_over: bool,
 }
 
 fn result_id(id: &str) -> Option<&str> {

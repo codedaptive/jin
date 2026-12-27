@@ -1,5 +1,5 @@
 // codechi:test zit
-use crate::Refused;
+use crate::{MissingStore, Refused};
 use cjin_rows::{Row, ABSENT, WT};
 use cjin_store::{Inventories, Observations, SavedRun};
 use store_memory::Memory;
@@ -26,10 +26,10 @@ fn refuse_fatal_rows() {
     let mut failures = Vec::new();
     for (name, error) in rows {
         let db = Memory::default();
-        let (source, inventory) = match name {
-            "build_gone" => ("r:p", Some(("r:p", "p/a.py", "r:t"))),
-            "enclosing" => ("py:a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
-            _ => ("py:a", None),
+        let (runner, root, inventory) = match name {
+            "build_gone" => ("r", "p", Some(("r:p", "p/a.py", "r:t"))),
+            "enclosing" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
+            _ => ("py", "a", None),
         };
         if let Some((folder, path, test)) = inventory {
             let rows = [Row::new(WT, path, "old")];
@@ -40,7 +40,7 @@ fn refuse_fatal_rows() {
             }).unwrap();
         }
         let mut refused = Refused::default();
-        if let Err(error) = refused.refuse_fatal(source.into(), error, &db, &|_| ABSENT.into()) {
+        if let Err(error) = refused.refuse_fatal(runner, root, error, &MissingStore::new(&db), &|_| ABSENT.into()) {
             failures.push(format!("{name}: returned error {error}"));
             continue;
         }

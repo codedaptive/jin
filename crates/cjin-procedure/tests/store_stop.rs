@@ -344,7 +344,8 @@ macro_rules! before_any_launch_stop_rows {
             assert_eq!(report.stop_kept, None, "{}", report.text());
             let text = report.text();
             let line = if $bound {
-                report.refusal.as_deref().unwrap_or("").lines().next().unwrap_or("")
+                assert!(report.refusal.is_none(), "{text}");
+                report.findings.iter().find(|line| line.starts_with("the bound passed")).map(String::as_str).unwrap_or("")
             } else {
                 assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Told]), "{text}");
                 report.stop_line.as_deref().unwrap_or("")

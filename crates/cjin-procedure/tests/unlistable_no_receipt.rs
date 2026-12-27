@@ -96,19 +96,64 @@ fn a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
     repo.listed.lock().unwrap().clear();
     repo.edit("b/src.py", "2");
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    repo.failing = vec!["py:a".into()];
     repo.stopping.push("py:b".into());
 
-    let (report, result) = repo.prove("rit", None, false, false);
+    let (report, proved, result) = repo.prove_carried("rit", None, false, false);
     result.unwrap();
-    assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:b"), "{}", report.text());
+    let listed = repo.listed.lock().unwrap().clone();
+    let at = |root: &str| listed.iter().position(|source| source == root);
+    assert!(at("py:a").is_some_and(|a| at("py:b").is_some_and(|b| a < b)), "{listed:?}: {}", report.text());
+    let prefix = format!("py:a\t{}\t", FileStates(repo.states.clone()).code_hash(&["a".into()]));
+    let notes = repo.store.findings().unwrap();
+    assert!(notes.iter().any(|(kind, message)| kind == "listing"
+        && message.strip_prefix(&prefix).is_some_and(|why| !why.is_empty())), "{notes:?}");
     assert!(report.text().contains("stopped"), "{}", report.text());
     assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ") && line.contains(" holds")), "{}", report.text());
     assert_eq!(report.held, 0, "{}", report.text());
-    assert_eq!(report.exit, 5, "{}", report.text());
-    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Told]), "{}", report.text());
-    assert!(report.json().contains("\"stop_line\":null"), "{}", report.json());
-    assert!(report.text().lines().last().is_some_and(|line| line.starts_with("Jin was told to stop; it ended 1 run and launched nothing more.")), "{}", report.text());
-    assert!(report.findings.iter().any(|f| f.starts_with("zone:a: its tests cannot be known: the last listing of py:a failed")), "{}", report.text());
+    assert_eq!(proved.launched, 0, "{}", report.text());
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Listing, cjin_report::StopKind::Told]), "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert!(report.findings.iter().any(|f| f == "py:a: a cannot be listed"), "{}", report.text());
+    let text = report.text();
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.last().copied(), Some("zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (py:a: a cannot be listed). Fix what stopped it, then prove."), "{text}");
+    assert!(lines.iter().position(|line| line.contains("Jin was told to stop; ")).is_some_and(|index| index < lines.len() - 1), "{text}");
+}
+
+#[test]
+fn a_bounded_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.edit("a/src.py", "2");
+    let (initial, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert_eq!(initial.exit, 0, "{}", initial.text());
+    assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
+    repo.listed.lock().unwrap().clear();
+    repo.edit("b/src.py", "2");
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    repo.failing = vec!["py:a".into()];
+    repo.bounded_listings.push("py:b".into());
+
+    let (report, result) = repo.prove("rit", None, false, false);
+    result.unwrap();
+    let listed = repo.listed.lock().unwrap().clone();
+    let at = |root: &str| listed.iter().position(|source| source == root);
+    assert!(at("py:a").is_some_and(|a| at("py:b").is_some_and(|b| a < b)), "{listed:?}: {}", report.text());
+    assert!(!report.receipts.iter().any(|line| line.starts_with("zone:a ") && line.contains(" holds")), "{}", report.text());
+    assert_eq!(report.held, 0, "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
+    assert_eq!(report.stop_kind, std::collections::BTreeSet::from([cjin_report::StopKind::Listing]), "{}", report.text());
+    assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
+    let text = report.text();
+    assert!(!text.contains("test runs started, and neither a finished test nor the whole listing of a root was saved."), "{text}");
+    let lines: Vec<_> = text.lines().collect();
+    assert_eq!(lines.last().copied(), Some("zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (py:a: a cannot be listed). Fix what stopped it, then prove."), "{text}");
+    let bound = report.findings.iter().find(|line| line.starts_with("the bound passed")).unwrap_or_else(|| panic!("{text}"));
+    assert!(bound.contains("roots not listed: py:b"), "{text}");
+    assert!(lines.iter().position(|line| line.contains(bound.as_str())).is_some_and(|index| index < lines.len() - 1), "{text}");
 }
 
 #[test]

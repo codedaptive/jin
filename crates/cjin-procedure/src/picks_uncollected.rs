@@ -1,7 +1,7 @@
+use crate::changed_readers::changed_readers;
 use crate::prove::Run;
 use crate::selection::Selection;
 use cjin_cases::TestCase;
-use cjin_rows::{LIST, OUT, STAT, WT};
 use cjin_runner::RunFault;
 
 impl Run<'_> {
@@ -22,15 +22,12 @@ impl Run<'_> {
     }
 
     fn read_changed_input(&self, id: &str, level: &str, path: &str) -> Result<bool, RunFault> {
-        let changed = self.scope.changed.get(&(id.to_owned(), level.to_owned()));
-        let local = changed.into_iter().flat_map(|changed| changed.files.iter().chain(&changed.base))
-            .map(String::as_str).filter(|file| *file != path).flat_map(|file| {
-                let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
-                [(WT, file), (STAT, file), (LIST, folder)]
-            });
-        let outside = changed.into_iter().flat_map(|changed| &changed.outside).map(|file| (OUT, file.as_str()));
-        for (kind, name) in local.chain(outside) {
-            let readers = self.world.store.readers(kind, name).map_err(|e| format!("4:{e}"))?;
+        let Some(changed) = self.scope.changed.get(&(id.to_owned(), level.to_owned())) else {
+            return Ok(false);
+        };
+        let files = changed.files.iter().chain(&changed.base).filter(|file| file.as_str() != path);
+        for read in changed_readers(self.world, files, changed) {
+            let (_, _, _, readers) = read?;
             if readers.iter().any(|(test, _)| self.world.config.runners.iter()
                 .find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| case.file() == path)) {
                 return Ok(true);

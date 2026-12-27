@@ -38,7 +38,7 @@ impl Run<'_> {
             sort(met, error, &mut self.listing_cut);
         }
         self.pend_unclassified(selections, report);
-        Err(self.listing_cut.stops.first().cloned().map_or(stop, RunFault::Failed))
+        Err(stop)
     }
 }
 

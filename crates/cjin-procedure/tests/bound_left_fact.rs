@@ -66,7 +66,8 @@ macro_rules! before_listing {
                 assert!(!report.text().contains("roots not listed"), "{}", report.text());
             }
             if $not_yet_known {
-                assert!(report.refusal.as_deref().unwrap_or("").contains("how many tests are left is not yet known"), "{}", report.text());
+                assert!(report.refusal.is_none(), "{}", report.text());
+                assert!(report.findings.iter().any(|line| line.contains("how many tests are left is not yet known")), "{}", report.text());
                 assert_eq!(report.exit, 4, "{}", report.text());
             } else {
                 assert!(!report.text().contains("how many tests are left is not yet known"), "{}", report.text());
@@ -107,9 +108,9 @@ fn git_cut_before_git_names_the_change() {
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
         assert!(result.is_ok(), "{result:?}: {}", report.text());
-        let refusal = report.refusal.as_deref().unwrap_or("");
-        assert!(refusal.contains("how many tests are left is not yet known"), "{}", report.text());
-        assert!(!refusal.contains("roots not listed"), "{}", report.text());
+        assert!(report.refusal.is_none(), "{}", report.text());
+        assert!(report.findings.iter().any(|line| line.contains("how many tests are left is not yet known")), "{}", report.text());
+        assert!(!report.findings.iter().any(|line| line.contains("roots not listed")), "{}", report.text());
         assert_eq!(report.exit, 4, "{}", report.text());
         assert_eq!(report.bound_left, BoundLeft::default(), "{}", report.text());
         assert_eq!(report.late_faults, vec![LateFault { fault: fault.fault.clone(), met: fault.met }], "{}", report.text());
@@ -129,9 +130,8 @@ fn zone_git_cut_names_zone_roots() {
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(report.exit, 4, "{}", report.text());
     assert_eq!(report.bound_left, BoundLeft { roots: vec!["py:a".into(), "rs:a".into()], tests: vec![] }, "{}", report.text());
-    let refusal = report.refusal.as_deref().unwrap_or("");
-    assert!(refusal.contains(cjin_runner::BOUND_STOP), "{}", report.text());
-    assert!(refusal.contains("roots not listed: py:a, rs:a"), "{}", report.text());
+    assert!(report.refusal.is_none(), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.contains(cjin_runner::BOUND_STOP) && line.contains("roots not listed: py:a, rs:a")), "{}", report.text());
     assert!(!report.text().contains("how many tests are left is not yet known"), "{}", report.text());
 }
 
@@ -162,7 +162,7 @@ fn failed_listing_without_bound_leaves_fact_empty() {
 }
 
 #[test]
-fn unfit_batch_ends_as_bound_and_names_its_tests() {
+fn unfit_batch_before_the_bound_ends_passed_over_and_names_its_tests() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into(), "b".into()];
@@ -171,10 +171,16 @@ fn unfit_batch_ends_as_bound_and_names_its_tests() {
     repo.edit("b/src.py", "2");
     repo.budget = Some(1);
     let (report, proved, result) = repo.prove_carried("zut", None, false, true);
-    assert!(result.is_ok(), "{result:?}: {}", report.text());
-    assert_eq!(proved.launched, 1, "{}", report.text());
-    assert_eq!(report.bound_left, BoundLeft { roots: vec![], tests: vec!["py:b/test_b.py::test_b".into()] }, "{}", report.text());
-    assert!(report.stop_kind.contains(&StopKind::Bound), "{}", report.text());
+    let text = report.text();
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert_eq!(proved.launched, 1, "{text}");
+    assert_eq!(report.bound_left, BoundLeft { roots: vec![], tests: vec!["py:b/test_b.py::test_b".into()] }, "{text}");
+    assert!(report.stop_kind.contains(&StopKind::PassedOver), "{text}");
+    assert!(!report.stop_kind.contains(&StopKind::Bound), "{text}");
     let line = report.stop_line.as_deref().unwrap_or("");
-    assert!(line.contains("tests left:") && line.contains("py:b/test_b.py::test_b"), "{}", report.text());
+    assert!(line.starts_with("the time left did not fit the tests left"), "{text}");
+    assert!(line.contains("tests left:") && line.contains("py:b/test_b.py::test_b"), "{text}");
+    assert_eq!(report.exit, 5, "{text}");
+    assert!(text.lines().last().is_some_and(|line| line.starts_with("the time left did not fit the tests left")), "{text}");
+    assert!(!text.contains("the bound passed"), "{text}");
 }

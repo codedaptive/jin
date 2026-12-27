@@ -2,16 +2,17 @@ use crate::{bounded_listing::bounded_listing, gone_files::gone_files, gone_tests
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 use cjin_runner::{ListingError, Runner};
-use cjin_store::Store;
+use cjin_store::Inventories;
+use crate::MissingStore;
 
 impl Refused {
     pub(crate) fn refuse_listing(
         &mut self, error: ListingError, runner: &RunnerConfig, root: &str, tool: &dyn Runner,
-        db: &dyn Store, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
+        db: &MissingStore, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
     ) -> Result<Vec<TestCase>, String> {
         let source = format!("{}:{root}", runner.name);
         match error {
-            ListingError::Fatal(error) => self.refuse_fatal(source, error, db, current)?,
+            ListingError::Fatal(error) => self.refuse_fatal(&runner.name, root, error, db, current)?,
             ListingError::Pending { message, tests, tracer_fault: true, fault, .. } => {
                 self.met_faults.extend(fault);
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));

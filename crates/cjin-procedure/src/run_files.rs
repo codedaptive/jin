@@ -25,6 +25,11 @@ impl Run<'_> {
         if !(world.fits)(launch.least_need(to_run)) {
             report.pending.extend_from_slice(to_run);
             report.remaining = report.pending.len();
+            report.passed_over = match cjin_runner::launch_refused() {
+                Some(cjin_runner::StopKind::Bound) => false,
+                Some(kind) => return Err(RunFault::Stopped(kind, cjin_runner::refused_by_stop("the next test run"))),
+                None => true,
+            };
             report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
             return Ok(Vec::new());
         }

@@ -1,6 +1,19 @@
 // codechi:test zut
+use super::kind_of;
 use crate::PathKind;
 use std::io::{Error, ErrorKind};
+
+#[test]
+fn kind_of_reads_the_raw_invalid_name_code_absent_only_on_windows() {
+    for (kind, code, windows, expected) in [
+        (ErrorKind::InvalidFilename, Some(123), true, PathKind::Absent),
+        (ErrorKind::InvalidFilename, Some(206), true, PathKind::Unreadable),
+        (ErrorKind::InvalidFilename, None, true, PathKind::Unreadable),
+        (ErrorKind::Other, Some(123), false, PathKind::Unreadable),
+    ] {
+        assert_eq!(kind_of(kind, code, windows), expected, "{kind:?} {code:?} windows={windows}");
+    }
+}
 
 #[test]
 fn path_kind_from_error_classifies_errors() {

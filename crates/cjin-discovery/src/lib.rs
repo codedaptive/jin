@@ -39,6 +39,7 @@ mod refuse_listing;
 mod refuse_listing_tests;
 mod refused;
 mod uncollected_file;
+mod uncollected_look;
 mod work_stopped_at;
 pub use discover_picked::discover_picked;
 pub use matching_inventory::matching_inventory;

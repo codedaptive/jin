@@ -205,7 +205,10 @@ impl Run<'_> {
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
-        let gone = self.list(&borrowed, report)?;
+        let gone = match self.list(&borrowed, report) {
+            Err(cut) if self.listing_cut.end.is_some() => return Err(self.cut_stop(&nodes, cut, report)),
+            listed => listed?,
+        };
         let rest = (|| -> Result<(), RunFault> {
             self.report_unlistable(&nodes, report)?;
             report_ignored(self, report)?;

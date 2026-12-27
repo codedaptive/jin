@@ -507,6 +507,32 @@ fn an_undeclared_absent_file_in_a_zone_is_named_once_at_each_level() {
     assert!(!here.listed.lock().unwrap().contains(&"py:a/test_gone.py".to_string()));
 }
 
+#[cfg(unix)]
+#[test]
+fn an_unreadable_picked_test_file_is_not_dropped() {
+    let file = "a/test_three.py";
+    let test = "py:a/test_three.py::test_three";
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.states.insert("a/data.json".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.reads.insert(test.into(), vec!["a/data.json".into()]);
+    repo.materialise();
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
+    result.unwrap();
+    assert!(ran(&first).iter().any(|id| id == test), "{}", first.text());
+    std::fs::remove_file(repo.top().join(file)).unwrap();
+    assert!(std::process::Command::new("mkfifo").arg(repo.top().join(file)).status().unwrap().success());
+    repo.outcomes.remove(test);
+    repo.uncollected.push(("py:a".into(), file.into(), true));
+    repo.edit("a/data.json", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    let text = report.text();
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert!(!report.findings.iter().any(|line| line.starts_with(test) && line.contains("dropped")), "{text}");
+    assert!(report.findings.iter().any(|line| line.starts_with("a/test_three.py is unreadable,")), "{text}");
+}
+
 #[test]
 fn an_ignored_test_file_on_disk_is_not_dropped() {
     let test = "py:a/test_ign.py::test_ign";

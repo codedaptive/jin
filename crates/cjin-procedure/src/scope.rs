@@ -52,13 +52,13 @@ impl Scope {
         let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, None);
         read.map_err(crate::git_fault::git_fault)?;
         let until = cjin_runner::ting_wait_end(None);
-        Self::open(world, ask, paths, until, false, false, &mut Vec::new(), &mut None)
+        Self::open(world, ask, paths, until, false, false, false, &mut Vec::new(), &mut None)
     }
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn open(
         world: &World, ask: &Ask, paths: crate::left_out_paths::LeftOutPaths, until: std::time::Instant, no_ting: bool, query_ting: bool,
-        findings: &mut Vec<String>, touched: &mut Option<(Vec<String>, bool)>,
+        partial_base: bool, findings: &mut Vec<String>, touched: &mut Option<(Vec<String>, bool)>,
     ) -> Result<Scope, RunFault> {
         let levels = &world.config.levels;
         let at = levels.iter().position(|word| *word == ask.level).ok_or_else(|| {
@@ -147,13 +147,13 @@ impl Scope {
         scope.root |= !levels.is_empty() && !unsettled.is_empty();
         for id in scope.zones.clone() {
             for level in scope.zone_levels.clone() {
-                let changed = scope.changed_at(world, &id, &level, &base)?;
+                let changed = scope.changed_at(world, &id, &level, &base, partial_base)?;
                 scope.changed.insert((id.clone(), level), changed);
             }
         }
         if scope.root {
             for level in scope.repo_levels.clone() {
-                let changed = scope.changed_at(world, ROOT, &level, &base)?;
+                let changed = scope.changed_at(world, ROOT, &level, &base, partial_base)?;
                 scope.changed.insert((ROOT.to_string(), level), changed);
             }
         }
@@ -359,8 +359,8 @@ impl Scope {
         Ok(false)
     }
 
-    fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates) -> Result<Changed, RunFault> {
-        let (_, now) = self.code(id);
+    fn changed_at(&self, world: &World, id: &str, level: &str, base: &FileStates, partial_base: bool) -> Result<Changed, RunFault> {
+        let (code, now) = self.code(id);
         let receipt = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))?;
         let node = self.node(id);
         let inside = crate::place_cover::place_cover(id, &node.paths);
@@ -374,10 +374,12 @@ impl Scope {
         let edited = files.iter().map(|f| (f.clone(), stored.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
         let only = self.declaration_only(world, edited, false)?;
         files.retain(|f| !only.contains(f));
-        let (code, _) = self.code(id);
-        let partial = !stored.complete || (!cjin_rows::never_equal(&code)
-            && world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?.is_some_and(|r| !r.complete));
-        let base = if partial { self.unreceipted(world, id, level, &now, moved(None))?.files } else { Vec::new() };
+        let base = if partial_base && (!stored.complete || (!cjin_rows::never_equal(&code)
+            && world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?.is_some_and(|r| !r.complete))) {
+            self.unreceipted(world, id, level, &now, moved(None))?.files
+        } else {
+            Vec::new()
+        };
         Ok(Changed { files, outside, base, receipt })
     }
 
