@@ -11,7 +11,7 @@ fn fresh_listing_rows() {
     ] {
         let mut refused = Refused::default();
         let error = ListingError::Pending {
-            message: "a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.".into(),
+            message: "a/x.py changed while Listing a ran.".into(),
             tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()], stop, fault: None,
             changed: Some("a/x.py".into()),
         };

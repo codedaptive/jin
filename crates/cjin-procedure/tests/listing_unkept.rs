@@ -30,7 +30,7 @@ impl Runner for Changing<'_> {
     fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         if root == "a" && self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
             return Err(ListingError::Pending {
-                message: "a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.".into(),
+                message: "a/x.py changed while Listing a ran.".into(),
                 tracer_fault: false, tests: self.tests.clone(), stop: None, fault: self.fault.clone(),
                 changed: Some("a/x.py".into()),
             });
@@ -68,7 +68,7 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool, unl
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
         let text = report.text();
         assert_eq!(report.exit, if faulted { 4 } else { 5 }, "{name}: {result:?}; {text}");
-        let line = "py:a: a/x.py changed while Listing a ran. Prove again when nothing is editing the tree.";
+        let line = "py:a: a/x.py changed while Listing a ran.";
         assert_eq!(report.unkept_line.as_deref(), Some(line), "{name}: {text}");
         assert!(!report.findings.iter().any(|finding| finding.contains("listing") && finding.contains("failed")), "{name}: {text}");
         assert!(!report.pending.iter().any(|(case, _)| case.id.starts_with("py:a/")), "{name}: {text}");
