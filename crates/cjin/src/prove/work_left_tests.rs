@@ -102,12 +102,15 @@ fn deadline_after_launch() {
     {
         failures.push(format!("{row}: exit={}, faults={:?}, findings={:?}", report.exit, report.faults, report.findings));
     }
-    for (row, total_unknown, bound_left, expected_findings) in [
+    for (row, total_unknown, bound_left, bound_left_unknown, expected_findings) in [
         ("an unlisted root with nothing counted", false,
-            BoundLeft { roots: vec!["py:b".into()], tests: vec![] },
+            BoundLeft { roots: vec!["py:b".into()], tests: vec![] }, false,
+            vec!["git failed"]),
+        ("work left not yet known with nothing counted", false,
+            BoundLeft::default(), true,
             vec!["git failed"]),
     ] {
-        let mut report = Report { remaining: 0, total_unknown, bound_left, ..Report::default() };
+        let mut report = Report { remaining: 0, total_unknown, bound_left, bound_left_unknown, ..Report::default() };
         work_left(&mut report, "git failed".into(), &Bound::new(None, Instant::now()).with_stop(RUNNING), 1);
         if report.exit != 5 || report.findings != expected_findings {
             failures.push(format!("{row}: exit={}, findings={:?}", report.exit, report.findings));
