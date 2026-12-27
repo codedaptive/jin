@@ -45,7 +45,7 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
         };
         let runner = Cargo::new(ctx);
         *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
-        let result = runner.trace_build(Path::new("/repo"), &[], "build-timeout", |_| None);
+        let result = runner.trace_build(Path::new("/repo"), &[], "build-timeout", |_, _| None);
         if result.is_ok() != success {
             failures.push(format!("{label}: expected success={success}, got success={}", result.is_ok()));
         }
