@@ -2,7 +2,7 @@ use super::observed::{cleared, newest_time, output_rows, output_text, reason_of}
 use super::predicates::eq;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow, TypedValue};
 use ccsrv_db::{int_of, text_of, Db, DbError};
-use cjin_store::{classify_outcome, test_kind, RunnerKinds, StoredObservation, StoredOutcome};
+use cjin_store::{classify_outcome, known_outcome, test_kind, RunnerKinds, StoredObservation, StoredOutcome, UNKNOWN_OUTCOME};
 
 pub(super) fn observation_of(store: &dyn RowStore, id: &str, kinds: &RunnerKinds) -> Result<Option<StoredObservation>, DbError> {
     let which = eq("observations", "id", id);
@@ -26,6 +26,7 @@ fn outcome_and_reason(
     kind: Option<&str>, row: &StorageRow, output: Result<&str, String>,
 ) -> Result<(StoredOutcome, Option<cjin_rows::Reason>), String> {
     let Some(TypedValue::Text(outcome)) = row.get("outcome") else { return Err("its outcome cannot be read".into()) };
+    if !known_outcome(outcome) { return Err(UNKNOWN_OUTCOME.into()); }
     let reason = reason_of(row)?;
     let output = output?;
     Ok((classify_outcome(kind, outcome.clone(), &text_of(row, "test"), || Ok::<_, String>([output]))?, reason))

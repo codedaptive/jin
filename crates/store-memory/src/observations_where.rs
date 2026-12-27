@@ -1,5 +1,7 @@
 use super::{selected, Key, Memory, State};
-use cjin_store::{read_outcome, recorded_history, test_kind, DamagedRecord, RecordTime, Recorded, RunnerKinds};
+use cjin_store::{
+    known_outcome, read_outcome, recorded_history, test_kind, DamagedRecord, RecordTime, Recorded, RunnerKinds, UNKNOWN_OUTCOME,
+};
 use std::collections::HashMap;
 
 impl Memory {
@@ -13,6 +15,9 @@ impl Memory {
                 match state.unreadable.get(&obs.id) {
                     Some(reason) => damaged.push(DamagedRecord {
                         time: RecordTime::At(*time), id: obs.id.clone(), reason: reason.clone(),
+                    }),
+                    None if !known_outcome(&obs.outcome) => damaged.push(DamagedRecord {
+                        time: RecordTime::At(*time), id: obs.id.clone(), reason: UNKNOWN_OUTCOME.into(),
                     }),
                     None => {
                         let mut obs = obs.clone();

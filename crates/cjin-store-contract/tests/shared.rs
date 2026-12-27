@@ -204,6 +204,19 @@ fn observation_of_reports_damaged_pass_output() {
 }
 
 #[test]
+fn an_unknown_outcome_reads_as_damaged_on_both_paths() {
+    both(|db| {
+        let id = db.save_run(&run("k", "bogus", &[])).unwrap();
+        let observation = db.observation_of(&id).unwrap().unwrap();
+        assert_eq!(observation.outcome, StoredOutcome::Damaged("unknown outcome".into()), "observation_of");
+        let observations = db.observations_of(&["a".into()]).unwrap();
+        let records = &observations[&("a".into(), "k".into())];
+        assert!(matches!(records.as_slice(), [Recorded::Damaged(d)] if d.id == id && d.reason == "unknown outcome"),
+            "observations_of: {records:?}");
+    });
+}
+
+#[test]
 fn a_late_output_error_rolls_back_the_entire_batch() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();

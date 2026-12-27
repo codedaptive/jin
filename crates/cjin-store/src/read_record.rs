@@ -1,5 +1,4 @@
-use crate::known_outcome::known_outcome;
-use crate::{Observation, RecordTime, UNREADABLE_FORGOTTEN, UNREADABLE_TIME};
+use crate::{known_outcome, Observation, RecordTime, UNKNOWN_OUTCOME, UNREADABLE_FORGOTTEN, UNREADABLE_TIME};
 
 pub fn read_record(
     forgotten: Option<i64>,
@@ -17,7 +16,7 @@ pub fn read_record(
     let time = time.ok_or(UNREADABLE_TIME)?;
     let outcome = outcome.ok_or("unreadable outcome")?;
     if !known_outcome(outcome) {
-        return Err("unknown outcome".into());
+        return Err(UNKNOWN_OUTCOME.into());
     }
     let cjin = build()?;
     let reason = reason()?;

@@ -42,6 +42,7 @@ impl Observations for Memory {
             let kind = test_kind(&self.8, test);
             let (outcome, reason) = match state.unreadable.get(id) {
                 Some(why) => (StoredOutcome::Damaged(why.clone()), None),
+                None if !known_outcome(&obs.outcome) => (StoredOutcome::Damaged(UNKNOWN_OUTCOME.into()), None),
                 None => (classify_outcome(kind, obs.outcome.clone(), test, || Ok::<_, String>([output]))?, obs.reason.clone()),
             };
             Ok(Some(StoredObservation {

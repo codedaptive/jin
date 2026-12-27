@@ -1,6 +1,6 @@
 use crate::SKIPPED;
 
-pub(crate) fn known_outcome(outcome: &str) -> bool {
+pub fn known_outcome(outcome: &str) -> bool {
     matches!(outcome, "pass" | "fail" | "error" | SKIPPED)
 }
 
