@@ -16,6 +16,8 @@ fn untraced_keeps_exit_output_and_wall() {
                 seen: None,
                 start_failed: None,
                 ended_by_jin: false,
+                tracer_fault: None,
+                no_temp_folder: None,
             };
             let run = untraced(
                 OsStr::new("python"), "scratch unavailable", &report, output.into(),

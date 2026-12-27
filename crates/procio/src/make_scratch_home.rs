@@ -15,11 +15,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use crate::note_removal::note_removal;
 use crate::own_start::own_start;
 use crate::sweep_temp::sweep_temp;
+use crate::NoTempFolder;
 
 static NEXT_HOME: AtomicU64 = AtomicU64::new(0);
 static SWEPT: Once = Once::new();
 
-pub(crate) fn make_scratch_home() -> io::Result<PathBuf> {
+pub(crate) fn make_scratch_home() -> Result<PathBuf, NoTempFolder> {
     let parent = std::env::temp_dir();
     SWEPT.call_once(|| sweep_temp(&parent, "jin-home-", 4));
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
@@ -29,10 +30,15 @@ pub(crate) fn make_scratch_home() -> io::Result<PathBuf> {
     let mut builder = DirBuilder::new();
     #[cfg(unix)]
     builder.mode(0o700);
-    builder.create(&home)?;
+    let fault = |error: io::Error| NoTempFolder {
+        folder: parent.clone(),
+        kind: error.kind(),
+        message: error.to_string(),
+    };
+    builder.create(&home).map_err(fault)?;
     if let Err(error) = builder.create(home.join("tmp")) {
         note_removal(&home, fs::remove_dir(&home));
-        return Err(error);
+        return Err(fault(error));
     }
     #[cfg(unix)]
     let home = home.canonicalize().unwrap_or(home);

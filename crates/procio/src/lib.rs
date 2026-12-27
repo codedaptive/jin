@@ -71,6 +71,7 @@ mod macos;
 #[cfg(any(unix, windows))]
 mod make_scratch_home;
 mod measured;
+mod no_temp_folder;
 #[cfg(any(unix, windows))]
 mod not_launched;
 mod outcome;
@@ -265,6 +266,7 @@ pub use holder::Holder;
 pub use read_holders::read_holders;
 pub use kill_requested::kill_requested;
 pub use measured::Measured;
+pub use no_temp_folder::NoTempFolder;
 pub use outcome::Outcome;
 pub use output::Output;
 pub use pipe_grace::PIPE_GRACE;

@@ -9,4 +9,5 @@ pub(crate) const NOT_LAUNCHED: RunReport = RunReport {
     start_failed: None,
     tracer_fault: None,
     ended_by_jin: false,
+    no_temp_folder: None,
 };

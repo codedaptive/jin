@@ -51,6 +51,37 @@ fn run_clean_records_when_a_start_fails() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn run_clean_reports_unusable_temp_folder_without_launching() {
+    let Some(root) = std::env::var_os("PROCIO_BROKEN_TEMP_ROOT") else {
+        let dir = TempDir::new();
+        let file = dir.path("not-a-directory");
+        fs::write(&file, b"").unwrap();
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("PROCIO_BROKEN_TEMP_ROOT", &dir.0)
+            .env("TMPDIR", file)
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        return;
+    };
+    let root = Path::new(&root);
+    let folder = root.join("not-a-directory");
+    let error = fs::create_dir(folder.join("probe")).unwrap_err();
+    let mut cmd = shell(": > launched", "");
+    cmd.cwd = Some(root.to_owned());
+    let report = run_clean(
+        &RunSpec::new(cmd, root.join("output.log")),
+        &CleanRun { keep_env: None, scratch_home: true },
+    );
+    assert_eq!(report.no_temp_folder, Some(procio::NoTempFolder {
+        folder, kind: error.kind(), message: error.to_string(),
+    }));
+    assert!(matches!(report.outcome, Outcome::CouldNotStart { .. }));
+    assert!(!root.join("launched").try_exists().unwrap());
+}
+
 #[test]
 fn run_clean_removes_scratch_home_after_exit_or_limit() {
     let _lock = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
