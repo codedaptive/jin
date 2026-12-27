@@ -44,6 +44,7 @@ mod report;
 mod report_write;
 mod start;
 mod start_child;
+mod thread_name;
 mod traced;
 mod tracer;
 mod wide_call;
@@ -53,6 +54,9 @@ mod write_slot;
 
 use core::ffi::c_void;
 use std::sync::atomic::Ordering;
+use std::sync::OnceLock;
+
+static NAMED_READS: OnceLock<ffi::Proc> = OnceLock::new();
 
 const DLL_PROCESS_DETACH: u32 = 0;
 const DLL_PROCESS_ATTACH: u32 = 1;

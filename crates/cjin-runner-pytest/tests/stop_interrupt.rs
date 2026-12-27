@@ -10,6 +10,7 @@ fn interrupt_selects_the_platform_signal() {
         include_str!("../src/stop.py"),
         r#"
 import sys
+sys.stdout.reconfigure(newline="\r\n" if sys.argv[2] == "crlf" else None)
 calls = []
 pid = os.getpid()
 os.kill = lambda pid, sig: calls.append(f"kill {pid} {int(sig)}")
@@ -21,13 +22,16 @@ print("\n".join(calls))
 "#,
     );
 
-    for (name, expected) in [("nt", "raise 2"), ("posix", "kill {pid} 2")] {
-        let output = Command::new(python).args(["-c", &script, name]).output().unwrap();
-        assert!(output.status.success(), "{name}: {}", String::from_utf8_lossy(&output.stderr));
-        let stdout = String::from_utf8(output.stdout).unwrap();
-        let (pid, calls) = stdout.split_once('\n').unwrap();
-        assert!(pid.parse::<u32>().unwrap() > 0, "{name}: invalid pid {pid}");
-        assert_eq!(calls, format!("{}\n", expected.replace("{pid}", pid)), "{name}");
+    for newline in ["native", "crlf"] {
+        for (name, expected) in [("nt", "raise 2"), ("posix", "kill {pid} 2")] {
+            let output = Command::new(python).args(["-c", &script, name, newline]).output().unwrap();
+            assert!(output.status.success(), "{name}/{newline}: {}", String::from_utf8_lossy(&output.stderr));
+            let stdout = String::from_utf8(output.stdout).unwrap().replace("\r\n", "\n");
+            let (pid, calls) = stdout.split_once('\n').unwrap();
+            assert!(pid.parse::<u32>().unwrap_or_else(|error| panic!("{name}/{newline}: {error}")) > 0,
+                "{name}/{newline}: invalid pid {pid}");
+            assert_eq!(calls, format!("{}\n", expected.replace("{pid}", pid)), "{name}/{newline}");
+        }
     }
 }
 
@@ -39,7 +43,8 @@ fn a_told_marker_on_nt_ends_the_run_early() {
         include_str!("../src/writer.py"),
         include_str!("../src/stop.py"),
         r#"
-import tempfile, time
+import sys, tempfile, time
+sys.stdout.reconfigure(newline="\r\n" if sys.argv[1] == "crlf" else None)
 directory = tempfile.TemporaryDirectory()
 destination = os.path.join(directory.name, "scans")
 active = None
@@ -56,7 +61,9 @@ print(open(destination + ".stop").read())
 print(",".join(calls))
 "#,
     );
-    let output = Command::new(python).args(["-c", &script]).output().unwrap();
-    assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-    assert_eq!(String::from_utf8(output.stdout).unwrap(), "early\ninterrupt\n");
+    for newline in ["native", "crlf"] {
+        let output = Command::new(python).args(["-c", &script, newline]).output().unwrap();
+        assert!(output.status.success(), "{newline}: {}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8(output.stdout).unwrap().replace("\r\n", "\n"), "early\ninterrupt\n", "{newline}");
+    }
 }

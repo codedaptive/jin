@@ -64,6 +64,8 @@ pub struct MemoryBasicInformation {
 extern "system" {
     pub fn GetCurrentProcess() -> *mut c_void;
     pub fn GetCurrentProcessId() -> u32;
+    pub fn GetCurrentThread() -> Handle;
+    pub fn LocalFree(memory: Handle) -> Handle;
     pub fn GetModuleHandleW(name: *const u16) -> *mut c_void;
     pub fn GetModuleHandleExW(flags: u32, name: *const u16, module: *mut Handle) -> i32;
     pub fn GetModuleFileNameW(module: Handle, file_name: *mut u16, size: u32) -> u32;

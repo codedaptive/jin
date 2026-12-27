@@ -29,6 +29,10 @@ mod artifacts;
 mod artifacts_tests;
 mod forget_rebuilt;
 mod call_store;
+mod case_reads;
+#[cfg(test)]
+#[path = "case_reads_tests.rs"]
+mod case_reads_tests;
 mod read_only;
 mod is_read_only;
 mod file;

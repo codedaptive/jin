@@ -45,19 +45,7 @@ impl Cargo<'_> {
             code = trace.code;
             stop = trace.stop;
             if names.len() > 1 {
-                for name in names {
-                    let mut paths = BTreeSet::new();
-                    for (label, reads) in trace.named {
-                        if name == label || (label.len() >= 15 && name.starts_with(label)) {
-                            for path in reads {
-                                if let Ok(local) = cjin_runner::resolved(path).strip_prefix(self.ctx.evaluator.top()) {
-                                    paths.insert(local.to_string_lossy().replace('\\', "/"));
-                                }
-                            }
-                        }
-                    }
-                    named.push(paths);
-                }
+                named = super::case_reads::case_reads(trace.named, names, self.ctx.evaluator.top());
             }
             registration = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())

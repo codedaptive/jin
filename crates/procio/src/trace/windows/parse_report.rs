@@ -16,18 +16,26 @@ pub(crate) fn parse_report(text: &str) -> ProcessReport {
             (Some("cwd"), Some(folder), _) => cwd = Some(folder),
             (Some("child"), Some(pid), Some(image)) => push_process(&mut report.children, pid, image),
             (Some("unseen"), Some(pid), Some(image)) => push_process(&mut report.unseen, pid, image),
+            (Some("named"), Some(thread), path) => {
+                if let Some(path) = path.filter(|p| !p.is_empty()).and_then(|p| read_path(cwd, p)) {
+                    report.named.entry(thread.to_owned()).or_default().insert(path);
+                }
+            }
             (Some(kind), Some(named), _) => {
-                if let Some(kind) = read_kind(kind) {
-                    let path = resolve_against(cwd, named);
-                    if !is_device(&path) {
-                        report.read.entry(path).and_modify(|k| *k = (*k).max(kind)).or_insert(kind);
-                    }
+                let Some(kind) = read_kind(kind) else { continue };
+                if let Some(path) = read_path(cwd, named) {
+                    report.read.entry(path).and_modify(|k| *k = (*k).max(kind)).or_insert(kind);
                 }
             }
             _ => {}
         }
     }
     report
+}
+
+fn read_path(cwd: Option<&str>, named: &str) -> Option<PathBuf> {
+    let path = resolve_against(cwd, named);
+    (!is_device(&path)).then_some(path)
 }
 
 fn read_kind(kind: &str) -> Option<ReadKind> {

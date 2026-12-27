@@ -20,6 +20,7 @@ impl Tracer for Ends {
         cjin_runner::request_stop();
         std::thread::sleep(Duration::from_millis(5));
         reply.seen = Some(Instant::now());
+        cjin_runner::note_run_end();
         reply
     }
 }
