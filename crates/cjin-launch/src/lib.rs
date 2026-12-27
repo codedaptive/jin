@@ -122,8 +122,8 @@ impl Launch {
                 }
             }
             if let Some(line) = unkept {
-                if report.unkept_line.is_none() { report.keep_first_unkept_line(&line); }
-                else { outcome::Left::finding(report, line); }
+                report.keep_first_unkept_line(&line);
+                outcome::Left::finding(report, line);
             }
             record::record(this, db, platform, report, completed, &mut read_left_out, &latch, &versions);
             go_on && left.result.is_ok()
