@@ -1,7 +1,6 @@
-use crate::answering::answering;
 use crate::stored_answer::stored_answer;
 use crate::stored_result::StoredResult;
-use cjin_store::Recorded;
+use cjin_store::{answering, Recorded};
 
 pub(crate) fn observed_answer(
     observed: Option<&[Recorded]>,

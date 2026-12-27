@@ -1,5 +1,4 @@
-use crate::answering::answering;
-use cjin_store::{Observation, Recorded};
+use cjin_store::{answering, Observation, Recorded};
 
 pub(crate) fn read_observations(observed: Option<&[Recorded]>) -> Vec<&Observation> {
     observed.map(|records| answering(records).1).unwrap_or_default()
