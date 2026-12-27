@@ -23,9 +23,6 @@ mod test_tmp_tests;
 mod unseen_entry;
 #[cfg(test)]
 mod unseen_entry_tests;
-mod untraced;
-#[cfg(test)]
-mod untraced_tests;
 
 pub use procio_in::ProcioIn;
 pub use procio::request_stop;

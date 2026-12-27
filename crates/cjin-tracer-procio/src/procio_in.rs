@@ -1,10 +1,10 @@
-use crate::{kept_names, kinds, outcome_traced, test_tmp, untraced};
-use cjin_tracer::{Traced, Tracer};
+use crate::{kept_names, kinds, outcome_traced, test_tmp};
+use cjin_tracer::{NoTempFolder, Traced, Tracer};
 use procio::{CleanRun, Cmd, ReadKind, RunSpec};
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub struct ProcioIn {
     pub scratch: PathBuf,
@@ -52,10 +52,20 @@ impl Tracer for ProcioIn {
             cmd.env.push(("JIN_UNSEEN".into(), cjin_tracer::ACCEPTED_UNSEEN.join(":").into()));
             cmd.env.push(("JIN_TOOLS".into(), tools.as_os_str().to_owned()));
         }
+        let no_temp = |failure: NoTempFolder, wall| Traced {
+            why: format!("{} could not start: {}", program.to_string_lossy(), failure.message),
+            no_temp_folder: Some(failure), wall,
+            ..Default::default()
+        };
         let (n, claimed) = test_tmp::test_tmp(&self.scratch);
-        if let Ok((_, tmp)) = &claimed {
-            cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
-        }
+        let (linked, tmp) = match claimed {
+            Ok(pair) => pair,
+            Err(error) => return no_temp(NoTempFolder {
+                folder: self.scratch.clone(), kind: error.kind(),
+                message: error.to_string(), met: Instant::now(),
+            }, Duration::ZERO),
+        };
+        cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = std::env::temp_dir().join(format!("cjin-run-{}-{n}.log", std::process::id()));
         let spec = RunSpec {
             cmd,
@@ -73,21 +83,16 @@ impl Tracer for ProcioIn {
             keep_env: Some(kept_names::kept_names(cfg!(windows), keep)),
             scratch_home: true,
         };
-        let (linked, tmp) = match claimed {
-            Ok(pair) => pair,
-            Err(error) => {
-                let report = procio::run_clean(&spec, &clean);
-                return untraced::untraced(
-                    program, &format!("could not make the scratch TMPDIR: {error}"),
-                    &report, take_log(&log), limit, quiet,
-                );
-            }
-        };
         let run = procio::run_traced(&spec, &clean);
         let output = take_log(&log);
+        procio::remove_entry(&tmp, true);
+        if let Some(procio::NoTempFolder { folder, kind, message }) = run.report.no_temp_folder {
+            return no_temp(NoTempFolder {
+                folder, kind, message, met: run.report.start_failed.unwrap_or_else(Instant::now),
+            }, run.report.wall);
+        }
         let mut created: BTreeSet<_> = run.kinds.iter()
             .filter(|(_, k)| **k == ReadKind::Create).map(|(p, _)| p.clone()).collect();
-        procio::remove_entry(&tmp, true);
         created.insert(tmp);
         created.insert(linked);
         let outcome = outcome_traced::outcome_traced(

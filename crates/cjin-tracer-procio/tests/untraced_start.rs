@@ -26,5 +26,11 @@ fn scratch_failure_does_not_run_the_command() {
     assert!(run.unseen.is_empty(), "{:?}", run.unseen);
     assert!(run.fault.is_none());
     assert_eq!(run.code, None);
+    assert!(!run.why.is_empty());
+    let expected = std::fs::create_dir(tracer.scratch.join("probe")).unwrap_err();
+    let failure = run.no_temp_folder.unwrap();
+    assert_eq!(failure.folder, tracer.scratch);
+    assert_eq!(failure.kind, expected.kind());
+    assert_eq!(failure.message, expected.to_string());
     cwd.close().unwrap();
 }
