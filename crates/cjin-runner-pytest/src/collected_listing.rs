@@ -39,7 +39,7 @@ impl Pytest<'_> {
             &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
         let _ = std::fs::remove_file(path);
         if let Some(met) = cjin_execution::no_temp_folder(&run) {
-            return Err(judge(&carried, met));
+            return Err(ListingError::Fatal(met.fault.error(&met.cause)));
         }
         if run.refused {
             let kind = cjin_runner::launch_refused().unwrap_or(StopKind::Refused);

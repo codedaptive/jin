@@ -32,13 +32,9 @@ fn pytest_listing_reports_no_temp_folder_instead_of_a_tracer_fault() {
         }]);
         let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
         let cause = "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)";
-        assert_eq!(runner.list(&ctx.config.runners[0], "sample").err(), Some(cjin_runner::ListingError::Pending {
-            message: cause.into(), tracer_fault: false, tests: vec![], stop: None, changed: None,
-            fault: Some(cjin_runner::MetFault {
-                fault: cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write"),
-                cause: cause.into(), met,
-            }),
-        }));
+        assert_eq!(runner.list(&ctx.config.runners[0], "sample").err(), Some(cjin_runner::ListingError::Fatal(
+            cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write").error(cause),
+        )));
         assert!(runner.notes().is_empty());
     });
 }
