@@ -34,10 +34,10 @@ fn refuse_listing_rows() {
         }),
         ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
         ("not kept", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
-            message: "a/x.py changed while Listing a ran.\na second line".into(),
+            message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
             tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()] }),
         ("not kept untraced", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
-            message: "a/x.py changed while Listing a ran.\na second line".into(),
+            message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
             tracer_fault: true, tests: vec!["py:a/test_one.py::test_one".into()] }),
     ];
     let mut failures = Vec::new();
@@ -95,7 +95,7 @@ fn refuse_listing_rows() {
             ],
             "not kept" | "not kept untraced" => vec![
                 ("unkept", refused.unkept == [("py:a".into(),
-                    "py:a: a/x.py changed while Listing a ran.".into(),
+                    "py:a: a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
                     vec![cjin_cases::TestCase::parse("py:a/test_one.py::test_one", &config).unwrap()])]),
                 ("failed", refused.failed.is_empty()),
                 ("pending", refused.pending.is_empty()),

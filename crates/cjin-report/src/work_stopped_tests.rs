@@ -5,7 +5,7 @@ use serde_json::{json, Value};
 
 #[test]
 fn each_exit_5_cause_ends_in_work_stopped() {
-    let run_line = "a/data changed while py:t ran.";
+    let run_line = "a/data changed while py:t ran; tests left: py:t (1).";
     let receipt_line = "zone:a zut: the store refused its receipt: py:t no longer holds.";
     let rows = [
         (
@@ -40,7 +40,7 @@ fn each_exit_5_cause_ends_in_work_stopped() {
                 unkept_line: Some(run_line.into()),
                 ..Report::default()
             },
-            Some("a/data changed while py:t ran. Repeat the same command."),
+            Some("a/data changed while py:t ran; tests left: py:t (1). Repeat the same command."),
             Value::Null,
             json!([]),
         ),
@@ -67,7 +67,7 @@ fn each_exit_5_cause_ends_in_work_stopped() {
             },
             None,
             json!("ran fail py:u"),
-            json!(["a/data changed while py:t ran."]),
+            json!(["a/data changed while py:t ran; tests left: py:t (1)."]),
         ),
         (
             "fault takes precedence",
@@ -80,7 +80,7 @@ fn each_exit_5_cause_ends_in_work_stopped() {
             },
             None,
             Value::Null,
-            json!(["a/data changed while py:t ran."]),
+            json!(["a/data changed while py:t ran; tests left: py:t (1)."]),
         ),
     ];
     let mut failures = Vec::new();
