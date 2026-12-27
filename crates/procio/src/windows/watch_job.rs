@@ -9,7 +9,7 @@ use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
 use crate::first_reached::first_reached;
 use crate::hang_watch::HangWatch;
-use crate::outcome::Outcome;
+use crate::watched::Watched;
 use crate::output_len::output_len;
 use crate::run_spec::RunSpec;
 use crate::stop_cause::StopCause;
@@ -21,7 +21,7 @@ pub(crate) fn watch_job(
     job: &Job,
     start: Instant,
     on_tick: &mut dyn FnMut(),
-) -> (Outcome, Option<Duration>, Option<Instant>) {
+) -> Watched {
     let limit_at = spec.limit.map(|limit| start + limit);
     let program = spec.cmd.program.to_string_lossy();
     let mut watch = HangWatch::new(spec.hang_window);
@@ -68,12 +68,13 @@ pub(crate) fn watch_job(
             copy_log_to_stderr(path, copied_err);
         }
     }
-    if crate::ended_by_jin::ended_by_jin(requested, first) {
+    let ended = crate::ended_by_jin::ended_by_jin(requested, first);
+    if ended {
         crate::note_run_end();
     }
     let outcome = match status {
         Ok(status) => exit_outcome(status.code(), None, stopped, requested, met),
         Err(error) => failed_wait(stopped, requested, format!("could not wait for {program}: {error}"), met),
     };
-    (outcome, job.cpu().or(last_cpu), seen)
+    Watched { outcome, cpu: job.cpu().or(last_cpu), seen, ended_by_jin: ended }
 }

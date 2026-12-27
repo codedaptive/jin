@@ -46,6 +46,7 @@ pub struct Traced {
     pub processes: std::collections::BTreeMap<u32, Process>,
     pub why: String,
     pub told: bool,
+    pub ended_by_jin: bool,
     pub refused: bool,
     pub not_installed: bool,
     pub fault: Option<StartFault>,

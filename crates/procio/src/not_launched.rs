@@ -1,5 +1,11 @@
 use crate::{Outcome, RunReport};
 use std::time::Duration;
 
-pub(crate) const NOT_LAUNCHED: RunReport =
-    RunReport { outcome: Outcome::NotLaunched, wall: Duration::ZERO, cpu: None, seen: None, start_failed: None };
+pub(crate) const NOT_LAUNCHED: RunReport = RunReport {
+    outcome: Outcome::NotLaunched,
+    wall: Duration::ZERO,
+    cpu: None,
+    seen: None,
+    start_failed: None,
+    ended_by_jin: false,
+};

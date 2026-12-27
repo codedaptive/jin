@@ -21,7 +21,7 @@ fn watch_traced_records_a_failed_wait_after_start() {
         root_end: None,
     };
     let before = Instant::now();
-    let (outcome, _, seen) = watch_traced(&spec, &mut tracer, before);
+    let crate::watched::Watched { outcome, seen, .. } = watch_traced(&spec, &mut tracer, before);
     let after = Instant::now();
     match outcome {
         Outcome::CouldNotFinish { reason, met } => {

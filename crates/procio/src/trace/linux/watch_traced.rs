@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
 use crate::first_reached::first_reached;
-use crate::outcome::Outcome;
+use crate::watched::Watched;
 use crate::output_len::output_len;
 use crate::read_process_table::read_process_table;
 use crate::run_spec::RunSpec;
@@ -22,7 +22,7 @@ pub(crate) fn watch_traced(
     spec: &RunSpec,
     tracer: &mut Tracer,
     start: Instant,
-) -> (Outcome, Option<Duration>, Option<Instant>) {
+) -> Watched {
     let limit_at = spec.limit.map(|limit| start + limit);
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick::new(spec.hang_window);
@@ -65,8 +65,9 @@ pub(crate) fn watch_traced(
         Some(WaitEvent::Killed { signal }) => exit_outcome(None, Some(signal), stopped, requested, met),
         _ => failed_wait(stopped, requested, format!("could not wait for {program}"), met),
     };
-    if crate::ended_by_jin::ended_by_jin(requested, first) {
+    let ended = crate::ended_by_jin::ended_by_jin(requested, first);
+    if ended {
         crate::note_run_end();
     }
-    (outcome, cpu, seen)
+    Watched { outcome, cpu, seen, ended_by_jin: ended }
 }

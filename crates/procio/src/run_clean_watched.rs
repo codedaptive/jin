@@ -1,5 +1,5 @@
 use std::process::Child;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::clean_run::CleanRun;
 use crate::kept_env::kept_env;
@@ -13,12 +13,13 @@ use crate::run_report::RunReport;
 use crate::scratch_env::scratch_env;
 use crate::spawn_logged::spawn_logged;
 use crate::start_moment::start_moment;
+use crate::watched::Watched;
 use crate::RunSpec;
 
 pub(crate) fn run_clean_watched(
     spec: &RunSpec,
     clean: &CleanRun,
-    watch: impl FnOnce(&RunSpec, &mut Child, Instant) -> (Outcome, Option<Duration>, Option<Instant>),
+    watch: impl FnOnce(&RunSpec, &mut Child, Instant) -> Watched,
 ) -> Measured<RunReport> {
     let start = Instant::now();
     let before = read_machine_cpu();
@@ -29,7 +30,9 @@ pub(crate) fn run_clean_watched(
                 let start_failed = Some(Instant::now());
                 let reason = format!("could not make the scratch home: {error}");
                 let outcome = Outcome::CouldNotStart { reason };
-                let run = RunReport { outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed };
+                let run = RunReport {
+                    outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed, ended_by_jin: false,
+                };
                 return Measured { run, other_load: None };
             }
         }
@@ -39,16 +42,17 @@ pub(crate) fn run_clean_watched(
     let kept = clean.keep_env.as_ref().map(|keep| kept_env(keep, std::env::vars_os(), cfg!(windows)));
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
     let start_failed;
-    let (outcome, cpu, seen) = match spawn_logged(&spec.cmd, &spec.log, spec.stderr_log.as_deref(), kept.as_deref(), &extra)
-    {
+    let Watched { outcome, cpu, seen, ended_by_jin } = match spawn_logged(
+        &spec.cmd, &spec.log, spec.stderr_log.as_deref(), kept.as_deref(), &extra,
+    ) {
         Ok(mut child) => {
-            let (outcome, cpu, mut seen) = watch(spec, &mut child, start);
-            start_failed = start_moment(&outcome, &mut seen);
-            (outcome, cpu, seen)
+            let mut watched = watch(spec, &mut child, start);
+            start_failed = start_moment(&watched.outcome, &mut watched.seen);
+            watched
         }
         Err(outcome) => {
             start_failed = Some(Instant::now());
-            (outcome, None, None)
+            Watched { outcome, cpu: None, seen: None, ended_by_jin: false }
         }
     };
     if let Some(home) = home {
@@ -57,5 +61,5 @@ pub(crate) fn run_clean_watched(
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: RunReport { outcome, wall, cpu, seen, start_failed }, other_load }
+    Measured { run: RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin }, other_load }
 }

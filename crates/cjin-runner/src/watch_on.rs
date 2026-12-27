@@ -44,15 +44,15 @@ fn finish_watch(
     child: &mut impl crate::wait_stoppable::Waitable,
     end: Instant, reaped: bool, told: bool, cut: bool,
 ) {
-    let (_, stop_first) = procio::first_reached(
-        Some(end), crate::deadline(), crate::stop_requested_at(), Instant::now(),
-    );
+    let stop_at = crate::stop_requested_at();
+    let now = Instant::now();
+    let (_, stop_first) = procio::first_reached(Some(end), crate::deadline(), stop_at, now);
     if !reaped {
         child.stop_tree();
     } else if cut || told {
         child.end_family();
     }
-    if cut && stop_first {
+    if cut && procio::ended_by_jin(stop_at.is_some_and(|at| at <= now), !stop_first) {
         crate::note_run_end();
     }
 }

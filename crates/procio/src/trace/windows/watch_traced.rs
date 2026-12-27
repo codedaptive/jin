@@ -7,9 +7,9 @@
 use std::os::windows::io::AsRawHandle;
 use std::path::PathBuf;
 use std::process::Child;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use crate::outcome::Outcome;
+use crate::watched::Watched;
 use crate::run_spec::RunSpec;
 use crate::trace::windows::inject::inject;
 use crate::unseen::Unseen;
@@ -34,7 +34,7 @@ pub(crate) fn watch_traced(
     library: &[u16],
     joined: &mut Vec<(u32, Option<PathBuf>)>,
     unseen: &mut Vec<Unseen>,
-) -> (Outcome, Option<Duration>, Option<Instant>) {
+) -> Watched {
     let job = match Job::assign(child) {
         Ok(job) => job,
         Err(error) => return not_started(spec, child, &error),

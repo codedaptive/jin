@@ -2,7 +2,7 @@ use std::io::{self, Read};
 
 use crate::reap::Reap;
 
-pub(crate) fn read_refusal(reader: &mut impl Read, child: &mut impl Reap, run_ended: impl FnOnce()) -> io::Result<bool> {
+pub(crate) fn read_refusal(reader: &mut impl Read, child: &mut impl Reap) -> io::Result<bool> {
     let mut byte = [0u8; 1];
     loop {
         match reader.read(&mut byte) {
@@ -12,7 +12,6 @@ pub(crate) fn read_refusal(reader: &mut impl Read, child: &mut impl Reap, run_en
             Err(error) => {
                 child.kill();
                 child.wait();
-                run_ended();
                 return Err(error);
             }
         }

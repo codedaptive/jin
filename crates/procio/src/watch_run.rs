@@ -2,12 +2,12 @@ use std::collections::{HashMap, hash_map::Entry};
 use std::os::unix::process::ExitStatusExt;
 use std::process::Child;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use crate::exit_outcome::exit_outcome;
 use crate::failed_wait::failed_wait;
 use crate::first_reached::first_reached;
-use crate::outcome::Outcome;
+use crate::watched::Watched;
 use crate::read_process_table::read_process_table;
 use crate::root_state::RootState;
 use crate::run_spec::RunSpec;
@@ -20,7 +20,7 @@ pub(crate) fn watch_run(
     child: &mut Child,
     start: Instant,
     traced: &dyn Fn() -> Vec<u32>,
-) -> (Outcome, Option<Duration>, Option<Instant>) {
+) -> Watched {
     let limit_at = spec.limit.map(|limit| start + limit);
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick::new(spec.hang_window);
@@ -43,14 +43,15 @@ pub(crate) fn watch_run(
     };
     let met = Instant::now();
     let cpu = tick.finish(spec);
-    if crate::ended_by_jin::ended_by_jin(requested, first) {
+    let ended = crate::ended_by_jin::ended_by_jin(requested, first);
+    if ended {
         crate::note_run_end();
     }
     let outcome = match status {
         Ok(status) => exit_outcome(status.code(), status.signal(), stopped, requested, met),
         Err(error) => failed_wait(stopped, requested, format!("could not wait for {program}: {error}"), met),
     };
-    (outcome, cpu, seen)
+    Watched { outcome, cpu, seen, ended_by_jin: ended }
 }
 
 type Observation = (

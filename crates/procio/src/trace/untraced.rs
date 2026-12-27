@@ -18,6 +18,7 @@ pub(crate) fn failed(spec: &RunSpec, error: std::io::Error) -> Measured<TracedRu
     let reason = format!("could not prepare the trace folder: {error}");
     let run = crate::RunReport {
         outcome: crate::Outcome::CouldNotStart { reason }, wall: Default::default(), cpu: None, seen: None, start_failed,
+        ended_by_jin: false,
     };
     unavailable(spec, Measured { run, other_load: None })
 }

@@ -42,18 +42,18 @@ fn read_refusal_reaps_and_reports_only_a_read_failure() {
             "read failure",
             vec![Err(ErrorKind::BrokenPipe.into())],
             Err(ErrorKind::BrokenPipe),
-            &["kill", "wait", "run ended"],
+            &["kill", "wait"],
         ),
         (
             "interrupted then read failure",
             vec![Err(ErrorKind::Interrupted.into()), Err(ErrorKind::InvalidData.into())],
             Err(ErrorKind::InvalidData),
-            &["kill", "wait", "run ended"],
+            &["kill", "wait"],
         ),
     ];
     for (name, reads, expected, events) in rows {
         let seen = RefCell::new(Vec::new());
-        let result = read_refusal(&mut Reads(reads.into()), &mut Child(&seen), || seen.borrow_mut().push("run ended"));
+        let result = read_refusal(&mut Reads(reads.into()), &mut Child(&seen));
         assert_eq!(result.map_err(|error| error.kind()), expected, "{name}");
         assert_eq!(seen.into_inner(), events, "{name}");
     }

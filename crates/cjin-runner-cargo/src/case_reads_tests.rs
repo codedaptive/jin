@@ -7,6 +7,8 @@ use crate::case_reads::case_reads;
 fn case_reads_matches_labels_and_preserves_name_order() {
     let top = std::env::temp_dir().join("case_reads_contract_top");
     let named: BTreeMap<_, BTreeSet<_>> = [
+        ("abcdefghijklmn", vec![top.join("src").join("fourteen.rs")]),
+        ("abcdefghijklmé", vec![top.join("src").join("accented.rs")]),
         ("abcdefghijklmno", vec![top.join("src").join("prefix.rs")]),
         ("abcdefghijklmno_case", vec![top.join("src").join("exact.rs")]),
         ("exact", vec![top.join("src").join("one.rs"), std::env::temp_dir().join("case_reads_outside.rs")]),
@@ -14,7 +16,9 @@ fn case_reads_matches_labels_and_preserves_name_order() {
     ].into_iter().map(|(label, paths)| (label.to_owned(), paths.into_iter().collect())).collect();
     let cases: &[(&str, &[&str], &[&[&str]])] = &[
         ("exact", &["exact"], &[&["src/one.rs"]]),
-        ("15-character prefix and exact union", &["abcdefghijklmno_case"], &[&["src/exact.rs", "src/prefix.rs"]]),
+        ("14-byte prefix does not match", &["abcdefghijklmn_case"], &[&[]]),
+        ("14-character 15-byte prefix matches", &["abcdefghijklmé_case"], &[&["src/accented.rs"]]),
+        ("15-byte prefix and exact union", &["abcdefghijklmno_case"], &[&["src/exact.rs", "src/prefix.rs"]]),
         ("short prefix does not match", &["short_case"], &[&[]]),
         ("no matching label", &["missing"], &[&[]]),
         ("name order", &["missing", "exact", "abcdefghijklmno_case"], &[&[], &["src/one.rs"], &["src/exact.rs", "src/prefix.rs"]]),

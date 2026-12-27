@@ -60,6 +60,20 @@ fn real_process_reports_ownership_of_the_read() {
 
 #[cfg(unix)]
 #[test]
+fn a_run_with_no_stop_is_not_ended_by_jin() {
+    let tmp = tempfile::tempdir().unwrap();
+    let fake = tracer_fake::Fake::new([Traced { code: Some(0), ..Default::default() }]);
+    let args = ["-c".into(), "exit 0".into()];
+    let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+    for tracer in [&fake as &dyn Tracer, &Procio] {
+        let run = tracer.trace(OsStr::new("bash"), &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
+        assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
+        assert!(!run.ended_by_jin);
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn a_live_child_does_not_change_the_exit_code() {
     let tmp = tempfile::tempdir().unwrap();
     let fake = tracer_fake::Fake::new([Traced { code: Some(0), ..Default::default() }]);

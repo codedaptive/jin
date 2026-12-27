@@ -5,7 +5,6 @@ use std::os::unix::process::CommandExt;
 use std::ptr::null_mut;
 
 use crate::logged_command::logged_command;
-use crate::note_run_end;
 use crate::outcome::Outcome;
 use crate::read_refusal::read_refusal;
 use crate::spawn_error_outcome::spawn_error_outcome;
@@ -13,14 +12,6 @@ use crate::trace::linux::sys::{ptrace, write, PTRACE_TRACEME};
 use crate::trace::linux::traced_start::TracedStart;
 use crate::RunSpec;
 
-/// Starts `spec`'s program as `logged_command` builds it (the log, the stderr log, `kept` and `extra` as it says),
-/// asking in the child, between fork and exec, to be traced by this process (`PTRACE_TRACEME`). After its exec
-/// succeeds the kernel stops it with SIGTRAP, before its loader runs; the caller's `Tracer::start` waits for that
-/// stop and sets the tracing options there.
-///
-/// The child does not stop itself before the exec (with a SIGSTOP of its own) to have the options set earlier:
-/// `Command::spawn` waits, in this thread, for the child's exec to close its close-on-exec pipe, so a child stopped
-/// before its exec would never let `spawn` return. Nothing it runs before the exec needs tracing.
 pub(crate) fn spawn_traced(
     spec: &RunSpec,
     kept: Option<&[(OsString, OsString)]>,
@@ -48,7 +39,7 @@ pub(crate) fn spawn_traced(
     drop(command);
     drop(writer);
     let mut child = spawned.map_err(|error| spawn_error_outcome(&spec.cmd, &error))?;
-    match read_refusal(&mut reader, &mut child, note_run_end) {
+    match read_refusal(&mut reader, &mut child) {
         Ok(false) => Ok(TracedStart::Traced(child)),
         Ok(true) => Ok(TracedStart::Forbidden(child)),
         Err(error) => Err(could_not("read the tracer's pipe", error)),

@@ -26,6 +26,7 @@ mod test_tmp_tests;
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use cjin_tracer::{Traced, Tracer};
+pub use procio::request_stop;
 use procio::{CleanRun, Cmd, ReadKind, RunSpec};
 use std::path::Path;
 use std::time::Duration;
@@ -133,6 +134,7 @@ impl Tracer for Procio {
             output,
             wall: run.report.wall,
             seen: run.report.seen,
+            ended_by_jin: run.report.ended_by_jin,
             reads: run.read,
             created,
             writes: run.kinds.iter().filter(|(_, kind)| **kind >= ReadKind::Write).map(|(path, _)| path.clone()).collect(),

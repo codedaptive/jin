@@ -7,15 +7,15 @@
 //! `tests/run_logged_windows.rs`.
 
 use std::process::Child;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-use crate::outcome::Outcome;
+use crate::watched::Watched;
 use crate::run_spec::RunSpec;
 use crate::windows::job::Job;
 use crate::windows::not_started::not_started;
 use crate::windows::watch_job::watch_job;
 
-pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> (Outcome, Option<Duration>, Option<Instant>) {
+pub(crate) fn watch_run(spec: &RunSpec, child: &mut Child, start: Instant) -> Watched {
     let job = match Job::start(child) {
         Ok(job) => job,
         Err(error) => return not_started(spec, child, &error),

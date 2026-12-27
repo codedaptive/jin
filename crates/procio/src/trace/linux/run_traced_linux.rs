@@ -58,6 +58,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     use crate::trace::linux::tracer::Tracer;
     use crate::trace::linux::watch_traced::watch_traced;
     use crate::watch_run::watch_run;
+    use crate::watched::Watched;
 
     let start = Instant::now();
     let before = read_machine_cpu();
@@ -72,7 +73,9 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                 let start_failed = Some(Instant::now());
                 let reason = format!("could not make the scratch home: {error}");
                 let outcome = Outcome::CouldNotStart { reason };
-                let report = RunReport { outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed };
+                let report = RunReport {
+                    outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed, ended_by_jin: false,
+                };
                 return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unseen }, other_load: None };
             }
         }
@@ -83,10 +86,10 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let extra = home.as_deref().map(scratch_env).unwrap_or_default();
     let untraced = |why: UnseenWhy| Unseen { program: PathBuf::from(&spec.cmd.program), why };
     let mut start_failed = None;
-    let (outcome, cpu, mut seen) = match spawn_traced(spec, kept.as_deref(), &extra) {
+    let Watched { outcome, cpu, mut seen, ended_by_jin } = match spawn_traced(spec, kept.as_deref(), &extra) {
         Err(outcome) => {
             start_failed = Some(Instant::now());
-            (outcome, None, None)
+            Watched { outcome, cpu: None, seen: None, ended_by_jin: false }
         }
         Ok(TracedStart::Forbidden(mut child)) => {
             unseen.push(untraced(UnseenWhy::TraceForbidden));
@@ -117,6 +120,6 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    let report = RunReport { outcome, wall, cpu, seen, start_failed };
+    let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin };
     Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
 }

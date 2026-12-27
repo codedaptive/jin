@@ -243,6 +243,8 @@ mod wait_deadline;
 // The unix watch loop reads the process table and signals the tree; on Windows the job serves `windows::watch_run`.
 #[cfg(unix)]
 mod watch_run;
+#[cfg(any(unix, windows))]
+mod watched;
 mod which;
 mod which_for;
 mod which_in;
@@ -258,6 +260,7 @@ pub use clean_run::CleanRun;
 pub use cmd::Cmd;
 pub use command_for::command_for;
 pub use drain_pipes::drain_pipes;
+pub use ended_by_jin::ended_by_jin;
 pub use failed_wait::failed_wait;
 pub use first_reached::first_reached;
 pub use held_open_line_by::held_open_line_by;
