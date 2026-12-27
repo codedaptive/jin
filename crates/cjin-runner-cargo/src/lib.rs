@@ -81,6 +81,7 @@ mod artifacts_written;
 mod unit_writes;
 mod rebuild;
 mod trace_build;
+mod check_build_stop;
 mod fault_key;
 mod pass_fault;
 mod carry_meta_fault;
