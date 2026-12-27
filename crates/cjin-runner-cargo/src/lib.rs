@@ -80,6 +80,7 @@ mod save_units;
 mod artifacts_written;
 mod unit_writes;
 mod rebuild;
+mod trace_build;
 mod fault_key;
 mod pass_fault;
 mod carry_meta_fault;
