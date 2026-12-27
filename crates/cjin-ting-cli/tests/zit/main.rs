@@ -41,5 +41,6 @@ mod old_ting_wait;
 mod reindex_silence_asks_again;
 mod status_other_folder;
 mod sync_deadline;
+mod tests_in_flight;
 mod tests_stale;
 mod within_cut;

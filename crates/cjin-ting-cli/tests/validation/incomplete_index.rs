@@ -346,10 +346,70 @@ fn incomplete_idle_index_after_new_folder_and_base_move() {
         std::fs::write(&file, &log).unwrap();
         eprintln!("{log}record: {}", file.display());
     }
-    for scenario in ["new folder", "base move"] {
-        if !observed.contains(scenario) {
-            failures.push(format!("not observed: no incomplete idle index was sampled after the {scenario} (records in {})", records.display()));
-        }
+    let verdict = verdict(failures, &observed, &["new folder", "base move"]);
+    let summary = summary(&verdict);
+    std::fs::write(records.join("summary.txt"), &summary).unwrap();
+    eprintln!("{summary}");
+    assert!(verdict.failures.is_empty(), "{summary}\nrecords: {}", records.display());
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Verdict {
+    failures: Vec<String>,
+    inconclusive: Vec<&'static str>,
+}
+
+fn verdict(failures: Vec<String>, observed: &BTreeSet<&'static str>, scenarios: &[&'static str]) -> Verdict {
+    Verdict {
+        failures,
+        inconclusive: scenarios.iter().copied().filter(|scenario| !observed.contains(scenario)).collect(),
     }
-    assert!(failures.is_empty(), "{}\nrecords: {}", failures.join("\n"), records.display());
+}
+
+fn summary(verdict: &Verdict) -> String {
+    let mut text = String::new();
+    for scenario in &verdict.inconclusive {
+        writeln!(text, "inconclusive: no incomplete idle index was sampled after the {scenario}").unwrap();
+    }
+    for failure in &verdict.failures {
+        writeln!(text, "failure: {failure}").unwrap();
+    }
+    match (verdict.failures.len(), verdict.inconclusive.as_slice()) {
+        (0, []) => text.push_str("verdict: pass"),
+        (0, missing) => write!(text, "verdict: pass, inconclusive: {}", missing.join(", ")).unwrap(),
+        (1, _) => text.push_str("verdict: fail (1 wrong answer)"),
+        (count, _) => write!(text, "verdict: fail ({count} wrong answers)").unwrap(),
+    }
+    text
+}
+
+#[test]
+fn inconclusive_scenarios_pass_and_wrong_answers_fail() {
+    for (observed, failures, expected, text) in [
+        (
+            BTreeSet::new(),
+            vec![],
+            Verdict { failures: vec![], inconclusive: vec!["new folder", "base move"] },
+            "inconclusive: no incomplete idle index was sampled after the new folder\ninconclusive: no incomplete idle index was sampled after the base move\nverdict: pass, inconclusive: new folder, base move",
+        ),
+        (
+            BTreeSet::from(["new folder", "base move"]),
+            vec![],
+            Verdict { failures: vec![], inconclusive: vec![] },
+            "verdict: pass",
+        ),
+        (
+            BTreeSet::from(["base move"]),
+            vec!["base move: ready answered Ok(())".to_owned()],
+            Verdict {
+                failures: vec!["base move: ready answered Ok(())".to_owned()],
+                inconclusive: vec!["new folder"],
+            },
+            "inconclusive: no incomplete idle index was sampled after the new folder\nfailure: base move: ready answered Ok(())\nverdict: fail (1 wrong answer)",
+        ),
+    ] {
+        let actual = verdict(failures, &observed, &["new folder", "base move"]);
+        assert_eq!(actual, expected, "observed: {observed:?}");
+        assert_eq!(summary(&actual), text, "observed: {observed:?}");
+    }
 }
