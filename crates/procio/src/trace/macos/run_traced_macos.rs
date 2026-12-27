@@ -30,7 +30,7 @@ use crate::trace::macos::system_protects::system_protects;
 use crate::trace::macos::trace_env::{trace_env, INTACT, LIBRARY, REPORTS};
 use crate::trace::macos::traced_result::traced_result;
 use crate::trace::macos::tracer_library::TRACER_LIBRARY;
-use crate::trace::untraced::failed;
+use crate::trace::untraced::untraced;
 use crate::traced_run::TracedRun;
 use crate::{RunSpec, Unseen, UnseenWhy};
 
@@ -40,7 +40,7 @@ static SWEPT: Once = Once::new();
 pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let folder = match make_trace_folder() {
         Ok(folder) => folder,
-        Err(error) => return failed(spec, error),
+        Err(_) => return untraced(spec, clean),
     };
     let reports = folder.join(REPORTS);
     let mut traced = spec.clone();
