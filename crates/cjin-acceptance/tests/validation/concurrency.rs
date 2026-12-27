@@ -68,7 +68,7 @@ both!(conflicting_writers_leave_a_dispute, |lang| {
     assert_eq!(row["outcome"], "disputed", "{report}");
     assert_eq!(row["answered"], true, "{report}");
     let proven = repo.json(&["proven"], 1);
-    assert!(proven["findings"].to_string().contains("not proven"), "{proven}");
+    assert!(proven["stop_line"].as_str().is_some_and(|line| line.contains("not proven")), "{proven}");
     let forget = repo.cjin(&["forget", &lang.id("race"), "--because", "a dispute between two writers"]).output().unwrap();
     assert_eq!(forget.status.code(), Some(0), "the store holds the dispute: {forget:?}");
 });

@@ -75,7 +75,7 @@ both!(an_editor_of_its_input_runs_again_until_the_input_is_fixed, |lang| {
     let peer = report::test(&first, &lang.id("z"));
     assert_eq!(peer["outcome"], "pass");
     assert_eq!(report::test(&first, &editor)["outcome"], "unproven");
-    assert!(report::said(&first, &["data changed while", &editor]), "{first}");
+    assert!(report::stopped(&first, "data changed while", &editor), "{first}");
     assert_eq!(fs::read_to_string(repo.root.join("data")).unwrap(), "edit!");
     let second = repo.full(5);
     assert_eq!(second["ran"], 0, "{second}");
@@ -85,7 +85,7 @@ both!(an_editor_of_its_input_runs_again_until_the_input_is_fixed, |lang| {
     let retry = report::test(&second, &editor);
     assert_eq!(retry["answered"], false);
     assert_eq!(retry["outcome"], "unproven");
-    assert!(report::said(&second, &["data changed while", &editor]), "{second}");
+    assert!(report::stopped(&second, "data changed while", &editor), "{second}");
     assert_eq!(fs::read_to_string(repo.root.join("data")).unwrap(), "edit!!");
     repo.json(&["proven"], 1);
     repo.write("data", "fixed");
@@ -115,7 +115,8 @@ fn python_bytecode_creation_and_replacement_keep_the_package_proven() {
     repo.write("lib/dan/pool.py", "VALUE = 1");
     Python.add(&repo, "cache", "", r#"import os, sys, py_compile
     assert sys.pycache_prefix == os.environ['PYTHONPYCACHEPREFIX']
-    assert sys.pycache_prefix.endswith('/state/' + os.path.basename(os.path.dirname(sys.pycache_prefix)) + '/pycache')
+    p = os.path.normpath(sys.pycache_prefix)
+    assert p.endswith(os.sep + os.path.join('state',os.path.basename(os.path.dirname(p)), 'pycache'))
     assert 'pool.py' in os.listdir('lib/dan')
     py_compile.compile('lib/dan/pool.py', cfile='lib/dan/__pycache__/pool.pyc', doraise=True)"#);
     repo.record(1);

@@ -13,6 +13,9 @@ mod dependent_tests;
 #[cfg(test)]
 mod dependent_tests_tests;
 mod dispatch;
+mod ending_last;
+#[cfg(test)]
+mod ending_last_tests;
 mod error_told;
 #[cfg(test)]
 mod error_told_tests;
@@ -63,6 +66,9 @@ mod init_readers_tests;
 mod init_unreadable;
 #[cfg(test)]
 mod init_unreadable_tests;
+mod init_replace;
+#[cfg(test)]
+mod init_replace_tests;
 mod init_zoned;
 #[cfg(test)]
 mod init_added_tests;
@@ -95,6 +101,9 @@ mod listed;
 mod listed_files;
 #[cfg(test)]
 mod listed_files_tests;
+mod listing_failed_line;
+#[cfg(test)]
+mod listing_failed_line_tests;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
@@ -144,6 +153,9 @@ mod shown_id_tests;
 mod sole_holder;
 #[cfg(test)]
 mod sole_holder_tests;
+mod stop_ending;
+#[cfg(test)]
+mod stop_ending_tests;
 mod stop_outranked;
 #[cfg(test)]
 mod stop_outranked_tests;

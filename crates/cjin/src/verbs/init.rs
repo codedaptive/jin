@@ -333,18 +333,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     }
     survey.notes.extend(notes);
     if let Some(text) = &pending {
-        replace(&path, text)?;
+        super::init_replace::init_replace(&path, text, &cjin_runner::stop_requested)?;
     }
     Ok(report(&survey))
-}
-
-fn replace(path: &std::path::Path, text: &str) -> Result<(), String> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-    let beside = path.with_file_name(format!(".{name}.cjin-init-{}", std::process::id()));
-    let error = |e: std::io::Error| format!("4:{}: {e}", path.display());
-    std::fs::write(&beside, text).map_err(error)?;
-    std::fs::rename(&beside, path).map_err(|e| {
-        let _ = std::fs::remove_file(&beside);
-        error(e)
-    })
 }

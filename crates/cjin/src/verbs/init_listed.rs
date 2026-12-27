@@ -1,6 +1,8 @@
+use super::ending_last::ending_last;
 use super::init_kept::init_kept;
 use super::listed::Listed;
 use super::listed_files::listed_files;
+use super::listing_failed_line::listing_failed_line;
 use super::listing_stop::listing_stop;
 use super::stop_outranked::stop_outranked;
 use crate::context::{open_context_with, Context, FailedRoots};
@@ -15,7 +17,7 @@ use cjin_report::Report;
 use cjin_runner::RunFault;
 use cjin_store::CallKind;
 use cjin_ting::Ting;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Option<String>)>>;
 
@@ -29,7 +31,10 @@ pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<Strin
 
 fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, feedback: &mut Vec<String>)
     -> Result<Listed, RunFault> {
+    use cjin_repo::Repository as _;
     ctx.evaluator.set_up()?;
+    let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault);
+    let head = cjin_repo_git::Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
     let call = StoreCall::new();
     let store = store_memory::Memory::default().with_deadline(call.deadline());
     let events = |_| (Default::default(), false);
@@ -40,29 +45,29 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
-    remember(&ctx, &refused, &call, &runners, feedback)?;
+    let pruned = match remember(
+        &ctx, &refused, &call, &runners, (states, head), &|| cjin_runner::launch_refused().is_some(), feedback,
+    ) {
+        Ok(()) => None,
+        Err(stop @ RunFault::Stopped(..)) => Some(stop),
+        Err(error) => return Err(error),
+    };
     feedback.extend(refused.uncollected.iter()
         .map(|file| cjin_report::uncollected_line(&file.root, &file.tool, &file.path, &file.output)));
     let line = |source: &String| {
         let name = source.split(':').next().unwrap_or(source);
         let kind = ctx.config.runner(name).map_or(name, |r| r.kind.as_str());
-        let prefix = format!("{source}: ");
-        let why = refused.faulted.iter().find(|(s, _)| s == source).map(|(_, reason)| format!("{prefix}{reason}"))
-            .or_else(|| refused.messages.iter().find(|m| m.starts_with(&prefix)).cloned())
-            .unwrap_or_else(|| source.clone());
-        format!("the {kind} runner's listing failed: {why}")
+        listing_failed_line(kind, source, &refused.listing_why(source))
     };
-    if let Some(stop) = listing_stop(&refused) {
+    if let Some(stop) = listing_stop(&refused, pruned) {
         return Err(stop_outranked(&refused, stop, &line, feedback));
     }
-    if let Some(fatal) = &refused.fatal {
-        if fatal.starts_with("1:") {
-            return Err(fatal.clone().into());
-        }
-        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new(), BTreeMap::new(), BTreeSet::new()));
+    if let Some(source) = refused.fatal.as_ref().and(refused.fatal_source.as_ref()) {
+        let lines: Vec<String> = ending_last(&refused.failed, source).into_iter().map(line).collect();
+        return Err(format!("1:{}", lines.join("\n")).into());
     }
     if let Some((first, _)) = refused.faulted.first() {
-        let lines: Vec<String> = refused.failed.iter().filter(|s| *s != first).chain([first]).map(line).collect();
+        let lines: Vec<String> = ending_last(&refused.failed, first).into_iter().map(line).collect();
         return Err(format!("4:{}", lines.join("\n")).into());
     }
     let file_of = |case: &TestCase| {
@@ -83,23 +88,27 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
 
 fn remember(
     ctx: &Context, refused: &cjin_discovery::Refused, call: &StoreCall, runners: &dyn cjin_procedure::Runners,
-    feedback: &mut Vec<String>,
+    reads: (Result<cjin_repo::FileStates, RunFault>, Result<Option<String>, RunFault>),
+    launch_refused: &dyn Fn() -> bool, feedback: &mut Vec<String>,
 ) -> Result<(), RunFault> {
-    use cjin_repo::Repository as _;
+    let (states, head) = reads;
     let kept = init_kept(&ctx.config.runners, refused);
     if kept.is_empty() {
         return Ok(());
     }
-    let states = cjin_repo_git::Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
+    let states = states?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
-        let head = || cjin_repo_git::Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
-        let (result, lines) = with_call(db, Some(CallKind::Init), &ctx.repo.top, head, || {
+        let (result, lines) = with_call(db, Some(CallKind::Init), &ctx.repo.top, || head.clone(), || {
             for (source, why) in &kept {
                 cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
             }
-            let mut said = Report::default();
-            with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, &mut said))?;
-            feedback.extend(said.findings);
+            if refused.stopped.is_none() && !launch_refused() {
+                let mut said = Report::default();
+                match with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, &mut said)) {
+                    Ok(()) => feedback.extend(said.findings),
+                    Err(error) => return Err(error),
+                }
+            }
             Ok(())
         });
         feedback.extend(lines);

@@ -133,7 +133,7 @@ fn external_edit_leaves_only_the_reader_to_run_between_two_passing_tests() {
     });
     assert!(marker.is_file());
     let reader = Python.id("reader");
-    assert!(report::said(&first, &["input changed while", &reader]), "{first}");
+    assert!(report::stopped(&first, "input changed while", &reader), "{first}");
     assert_eq!(first["ran"], 2, "{first}");
     assert_eq!(first["remaining"], 1);
     let pending = report::test(&first, &reader);

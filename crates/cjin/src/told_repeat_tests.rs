@@ -33,3 +33,36 @@ fn a_told_exit_5_line_says_repeat_once_at_its_end() {
         assert_eq!(report.exit, exit, "{row}");
     }
 }
+
+#[test]
+fn a_told_finding_beside_an_unkept_receipt_says_repeat_once() {
+    let told = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.";
+    let receipt = "zone:a zut: the store refused its receipt: py:t no longer holds.";
+    let expected = "zone:a zut: the store refused its receipt: py:t no longer holds. Repeat the same command.";
+    let rows = [
+        ("told finding and receipt", 5, vec![told, receipt], Some(receipt)),
+        ("refused receipt", 5, vec![receipt], Some(receipt)),
+    ];
+    let mut failures = Vec::new();
+    for (row, exit, findings, unkept_line) in rows {
+        let result = std::panic::catch_unwind(|| {
+            let mut report = Report {
+                exit,
+                findings: findings.iter().map(|line| (*line).to_owned()).collect(),
+                unkept_line: unkept_line.map(str::to_owned),
+                ..Report::default()
+            };
+            told_repeat(&mut report);
+            assert_eq!(report.findings, findings, "{row}");
+            let stopped = report.work_stopped();
+            assert_eq!(stopped.as_deref(), Some(expected), "{row}");
+            let count: usize = report.findings.iter().chain(stopped.iter())
+                .map(|line| line.matches("Repeat the same command.").count()).sum();
+            assert_eq!(count, 1, "{row}");
+        });
+        if result.is_err() {
+            failures.push(row);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}

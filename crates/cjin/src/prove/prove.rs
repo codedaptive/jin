@@ -86,7 +86,7 @@ fn prove_with(
     args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, Option<String>, DefaultBase),
     report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved,
 ) -> Result<(), RunFault> {
-    let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?;
+    let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?.tracking(&ctx.tracked);
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
     let mut watch = notify::recommended_watcher(changes.clone()).map_err(error)?;
     if !args.plan {

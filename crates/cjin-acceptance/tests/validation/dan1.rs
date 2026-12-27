@@ -2,13 +2,12 @@
 //! Dan trial 1 (TRIAL-DAN-1.md), ruling 91: the selected tests of one test file run in one process for every runner,
 //! under `--within` too, and a stopped run still makes progress and leaves nothing running (rulings 87 and 88).
 
+#[cfg(unix)]
 use super::left_running::left_running;
 use super::report::test;
 use super::*;
 use std::time::{Duration, Instant};
 
-/// A test file `name` of `lang` with one test per body, each using the production value; `rust` and `python` give each
-/// test's body, `{n}` standing for its place.
 fn tests(lang: Language, repo: &Repo, name: &str, bodies: &[(&str, &str)]) {
     match lang {
         Rust => {
@@ -26,12 +25,10 @@ fn tests(lang: Language, repo: &Repo, name: &str, bodies: &[(&str, &str)]) {
     }
 }
 
-/// The name of the test at place `n` of a file.
 fn id(n: usize) -> String {
     format!("test_{}", (b'a' + n as u8) as char)
 }
 
-/// The id of test `n` of file `name`.
 fn case(lang: Language, name: &str, n: usize) -> String {
     match lang {
         Rust => format!("rs:suite/test/{name}::{}", id(n)),
@@ -39,7 +36,6 @@ fn case(lang: Language, name: &str, n: usize) -> String {
     }
 }
 
-/// One `prove --level zut --within <within> --json`: its report, exit and how long it took.
 fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
     let started = Instant::now();
     let out = repo.cjin(&["prove", "--level", "zut", "--within", within, "--json"]).output().unwrap();
@@ -49,7 +45,6 @@ fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
     (report, out.status.code().unwrap_or(-1), took)
 }
 
-/// How many test runs the call says it started.
 fn runs(report: &serde_json::Value) -> usize {
     let findings = report["findings"].to_string();
     let at = findings.find(" test runs started").unwrap_or_else(|| panic!("no count of runs: {report}"));
@@ -58,9 +53,6 @@ fn runs(report: &serde_json::Value) -> usize {
 
 const FAST: (&str, &str) = ("", "pass");
 
-// After a full run of fast versions, edited test files: a file of five fast tests runs in one process; in a file of three whose second passes its own 30 s limit, the
-// first is kept, the second is stored as its error and the third runs again alone: three runs in all, where Dan's
-// trial ran eight. Nothing is left running, and the next call launches nothing.
 both!(r91_a_files_tests_run_in_one_process_and_a_slow_one_is_its_error, |lang| {
     let repo = lang.repo();
     lang.value(&repo, 1);
@@ -71,7 +63,9 @@ both!(r91_a_files_tests_run_in_one_process_and_a_slow_one_is_its_error, |lang| {
     tests(lang, &repo, "slow", &[FAST, ("std::thread::sleep(std::time::Duration::from_secs(45));", "time.sleep(45)"), FAST]);
     lang.value(&repo, 2);
     let (one, exit, took) = bounded(&repo, "150s");
+    #[cfg(unix)]
     let left = left_running(&repo);
+    #[cfg(unix)]
     assert!(left.is_empty(), "processes the stopped test started outlived cjin: {left:?}");
     assert_eq!(exit, 1, "{one}");
     assert!(took < Duration::from_secs(120), "the call took {took:?}: {one}");
@@ -87,8 +81,6 @@ both!(r91_a_files_tests_run_in_one_process_and_a_slow_one_is_its_error, |lang| {
     assert_eq!(two["ran"], 0, "{two}");
 });
 
-// After a full run of fast versions, a file of ten tests of 5 s each, whose run the bound stops: each call launches the file once, keeps every test that
-// ended, and the calls together run each test once, with nothing left running.
 both!(r91_a_file_run_the_bound_stops_keeps_what_ended, |lang| {
     let repo = lang.repo();
     lang.value(&repo, 1);
@@ -99,7 +91,9 @@ both!(r91_a_file_run_the_bound_stops_keeps_what_ended, |lang| {
     let mut ran = 0;
     for call in 1..=6 {
         let (report, exit, took) = bounded(&repo, "40s");
+        #[cfg(unix)]
         let left = left_running(&repo);
+        #[cfg(unix)]
         assert!(left.is_empty(), "call {call}: processes the stopped run started outlived cjin: {left:?}");
         assert!(took < Duration::from_secs(55), "call {call} took {took:?} under a 40 s bound: {report}");
         assert!([0, 5].contains(&exit), "call {call}: exit {exit}: {report}");

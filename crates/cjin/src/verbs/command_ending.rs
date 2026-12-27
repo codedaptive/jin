@@ -1,5 +1,4 @@
 use crate::fault_ending::fault_ending;
-use cjin_report::repeat_said;
 
 pub(super) fn command_ending(exit: i32, message: &str, stop: Option<String>, held: Option<String>) -> String {
     match (exit, stop) {
@@ -10,7 +9,7 @@ pub(super) fn command_ending(exit: i32, message: &str, stop: Option<String>, hel
             .join("\n"),
         (5, stop) => held.into_iter()
             .chain([format!("cjin: {message}")])
-            .chain(stop.map(|line| repeat_said(&line)))
+            .chain(stop.and_then(super::stop_ending::stop_ending))
             .collect::<Vec<_>>()
             .join("\n"),
         (_, Some(line)) => fault_ending(held, &format!("{line}\n{message}")),

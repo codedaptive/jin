@@ -1,3 +1,4 @@
+#![cfg(unix)]
 use super::fixture::Repo;
 use std::process::Command;
 

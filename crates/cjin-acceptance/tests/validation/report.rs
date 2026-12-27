@@ -55,10 +55,11 @@ pub(super) fn counts(report: &Value, ran: usize) {
     assert_eq!(report["remaining"], 0, "{report}");
 }
 
-pub(super) fn said(report: &Value, words: &[&str]) -> bool {
-    report["findings"].as_array().unwrap().iter()
-        .filter_map(Value::as_str)
-        .any(|line| words.iter().all(|word| line.contains(*word)))
+pub(super) fn stopped(report: &Value, start: &str, holds: &str) -> bool {
+    const REPEAT: &str = "Repeat the same command.";
+    report["work_stopped"].as_str().is_some_and(|line| {
+        line.starts_with(start) && line.contains(holds) && line.ends_with(REPEAT) && line.matches(REPEAT).count() == 1
+    })
 }
 
 pub(super) fn test<'a>(report: &'a Value, id: &str) -> &'a Value {

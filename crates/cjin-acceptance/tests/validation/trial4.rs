@@ -3,6 +3,7 @@
 //! kind, with what rulings 86 to 90 say must happen instead.
 
 use super::fixture::{checked, Repo};
+#[cfg(unix)]
 use super::left_running::left_running;
 use super::on_path::on_path;
 use super::report::test;
@@ -64,7 +65,6 @@ fn slow_package() -> Repo {
     repo
 }
 
-/// The package's manifest, with `more` targets after CoreTests.
 fn manifest(more: &str) -> String {
     format!("// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"Slow\",\n    targets: [\n        \
         .target(name: \"Core\"),\n        .testTarget(name: \"CoreTests\", dependencies: [\"Core\"]),\n{more}    ]\n)\n")
@@ -82,7 +82,6 @@ fn add_slow_tests(repo: &Repo) {
 const SLOW_A: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowA()";
 const SLOW_B: &str = "sw:Tests/SlowTests/WaitTests.swift::SlowTests.slowB()";
 
-/// One `prove --level zut --within <within>` with its JSON report, exit and how long it took.
 fn bounded(repo: &Repo, within: &str) -> (serde_json::Value, i32, Duration) {
     let started = Instant::now();
     let out = repo.cjin(&["prove", "--level", "zut", "--within", within, "--json"]).output().unwrap();
@@ -98,14 +97,18 @@ fn items_2_and_3_slow_swift_tests_under_within_make_progress_and_leave_nothing_r
     repo.full(0);
     add_slow_tests(&repo);
     let (one, exit, took) = bounded(&repo, "90s");
+    #[cfg(unix)]
     let left = left_running(&repo);
+    #[cfg(unix)]
     assert!(left.is_empty(), "processes the stopped tests started outlived cjin: {left:?}");
     assert!(took < Duration::from_secs(105), "the call took {took:?} under a 90 s bound: {one}");
     assert!(!one.to_string().contains("Nothing was launched"), "{one}");
     assert_eq!(test(&one, SLOW_A)["outcome"], "error", "the test past its own limit was not stored as its error: {one}");
     assert!([1, 5].contains(&exit), "exit {exit}: {one}");
     let (two, _, took) = bounded(&repo, "90s");
+    #[cfg(unix)]
     let left = left_running(&repo);
+    #[cfg(unix)]
     assert!(left.is_empty(), "processes the stopped tests started outlived cjin: {left:?}");
     assert!(took < Duration::from_secs(105), "the call took {took:?} under a 90 s bound: {two}");
     assert_eq!(test(&two, SLOW_A)["answered"], true, "the stored error was launched again: {two}");

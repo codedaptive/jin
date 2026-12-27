@@ -86,9 +86,29 @@ fn item_2_a_cargo_compile_failure_met_by_init_is_recorded() {
     repo.index();
     let init = repo.cjin(&["init"]).output().unwrap();
     let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
-    assert!(said.contains("listing failed"), "{said}");
+    assert_eq!(init.status.code(), Some(1), "{said}");
+    assert!(said.contains("the cargo runner's listing failed: rs:crates/a: ") && said.contains("could not compile `a`"), "{said}");
     let plan = checked(repo.cjin(&["prove", "--plan", "--base", "HEAD"]).output().unwrap(), 0);
-    assert!(plan.contains("its tests cannot be known: the last listing of rs:crates/a failed"), "{plan}\ninit said: {said}");
+    assert!(plan.contains("no current stored listing covers") && plan.contains("crates/a/tests/one.rs"), "{plan}\ninit said: {said}");
+    assert!(!plan.contains("the last listing of rs:crates/a failed"), "{plan}\ninit said: {said}");
+}
+
+#[test]
+fn item_2_init_names_every_failed_root_before_the_build_failure() {
+    let repo = crate_a();
+    raw(&repo, "jin.toml", "levels=['zut','zit','rit']\ncaller_env=['RUSTC_WRAPPER','CARGO_NET_OFFLINE','CARGO_TARGET_DIR','CARGO_PROFILE_TEST_DEBUG','CARGO_INCREMENTAL']\n[[runner]]\nname='rs'\nkind='cargo'\nroots=['crates/a']\n[[runner]]\nname='py'\nkind='pytest'\nprogram='cjin-intentionally-missing-python'\nroots=['tests']\n[feedback]\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n");
+    raw(&repo, "tests/test_a.py", "def test_a():\n    assert True\n");
+    repo.commit();
+    raw(&repo, "crates/a/src/lib.rs", "pub fn one() -> i32 {\n    \"one\"\n}\n");
+    repo.index();
+    let init = repo.cjin(&["init"]).output().unwrap();
+    let said = format!("{}{}", String::from_utf8_lossy(&init.stdout), String::from_utf8_lossy(&init.stderr));
+    assert_eq!(init.status.code(), Some(1), "{said}");
+    let pytest = "the pytest runner's listing failed: py:tests: ";
+    let cargo = "the cargo runner's listing failed: rs:crates/a: ";
+    assert!(said.contains(pytest), "{said}");
+    assert!(said.contains(cargo), "{said}");
+    assert!(said.find(pytest).unwrap() < said.find(cargo).unwrap(), "{said}");
 }
 
 /// Item 4: a declaration moved to a level that has no receipt yet moves its test: the lower level's receipt drops it

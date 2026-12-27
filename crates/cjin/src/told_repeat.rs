@@ -1,7 +1,7 @@
 use cjin_report::{repeat_said, Report, ENDING_STARTS};
 
 pub(crate) fn told_repeat(report: &mut Report) {
-    if report.exit != 5 {
+    if report.exit != 5 || (report.stop_line.is_none() && report.work_stopped().is_some()) {
         return;
     }
     for text in report.stop_line.iter_mut().chain(report.findings.iter_mut().rev()) {

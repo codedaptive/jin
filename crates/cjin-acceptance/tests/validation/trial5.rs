@@ -2,6 +2,7 @@
 //! Trial 5 (TRIAL-5.md): each defect the tester met, done again on a small repository of the same kind.
 
 use super::fixture::{checked, Repo};
+#[cfg(unix)]
 use super::left_running::left_running;
 use super::on_path::on_path;
 use std::fs;
@@ -12,8 +13,6 @@ fn raw(repo: &Repo, file: &str, text: &str) {
     fs::write(path, text).unwrap();
 }
 
-/// Item 1: moot-semantics' zit call under `--within`, where k15 ran each of a file's 76 tests in a `swift test` of its
-/// own. A file's new tests, with no stored duration, run in one process, and nothing is left running.
 #[test]
 fn item_1_a_swift_files_tests_run_in_one_process_under_within() {
     let repo = Repo::new("[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n\n[[zone]]\nname = \"core\"\npaths = [\"Sources/Core\", \"Tests\"]\n");
@@ -33,7 +32,9 @@ fn item_1_a_swift_files_tests_run_in_one_process_under_within() {
     let out = checked(repo.cjin(&["prove", "--level", "zut", "--within", "90s", "--base", "HEAD"]).output().unwrap(), 0);
     assert_eq!(out.lines().filter(|l| l.starts_with("ran pass")).count(), 4, "{out}");
     assert!(out.contains("; 1 test runs started in this invocation"), "the file's tests ran in more than one process: {out}");
+    #[cfg(unix)]
     let left = left_running(&repo);
+    #[cfg(unix)]
     assert!(left.is_empty(), "{left:?}");
 }
 

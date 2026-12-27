@@ -173,7 +173,12 @@ fn items_3_and_8_tests_across_zones_are_named_not_merged_and_what_a_test_is_buil
     repo.write("crates/a/src/lib.rs", "pub fn one() -> i32 {\n    2 - 1\n}\n");
     let plan = repo.text(&["prove", "--level", "zut", "--plan"], 0);
     assert!(!plan.contains("0 tests"), "{plan}");
-    assert!(plan.trim_end().ends_with("exit 0") && plan.contains("plan: nothing was listed, run or written"), "{plan}");
+    let head = "no upstream and no develop: taken against HEAD; give --base <rev> to prove committed work";
+    let last: Vec<&str> = plan.trim_end().lines().rev().take(2).collect();
+    assert_eq!(last[0], head, "{plan}");
+    assert!(last[1].ends_with("exit 0") && plan.contains("plan: nothing was listed, run or written"), "{plan}");
+    let pinned = repo.text(&["prove", "--level", "zut", "--plan", "--base", "HEAD"], 0);
+    assert!(pinned.trim_end().ends_with("exit 0") && !pinned.lines().any(|line| line.starts_with("no upstream")), "{pinned}");
     let proved = repo.text(&["prove", "--level", "zut"], 0);
     assert!(!proved.contains("but reads"), "what a test is built from was reported as a read: {proved}");
 }

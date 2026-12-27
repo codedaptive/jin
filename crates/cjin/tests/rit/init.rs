@@ -404,6 +404,173 @@ fn init_told_to_stop_during_pytest_listing_says_finished_is_saved() {
 
 #[cfg(unix)]
 #[test]
+fn init_told_to_stop_after_one_root_listed_keeps_that_listing_and_exits_5() {
+    use std::fs::{File, OpenOptions};
+    use std::process::Stdio;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Duration;
+
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let pipes = tempfile::tempdir().unwrap();
+    let started = pipes.path().join("started");
+    let hold = pipes.path().join("hold");
+    assert!(Command::new("mkfifo").args([&started, &hold]).status().unwrap().success());
+    let ting = ScratchTing::stand_in();
+    ready_ting::ready_ting(&ting);
+    write(top, "jin.toml", "levels = ['zut', 'zit', 'rit']\n[[runner]]\nname = 'py'\nkind = 'pytest'\nroots = ['a', 'b']\n");
+    write(top, "a/test_a.py", "# codechi:test zut\ndef test_a():\n    assert True\n");
+    write(top, "b/test_b.py", "# codechi:test zut\ndef test_b():\n    assert True\n");
+    write(top, "b/conftest.py", &format!(
+        "with open({:?}, 'w') as started:\n    started.write('listing b\\n')\nwith open({:?}, 'r') as hold:\n    hold.read()\n",
+        started.to_str().unwrap(), hold.to_str().unwrap(),
+    ));
+    commit_all(top);
+
+    let mut child = init_command(top, &ting).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let pid = child.id();
+    let (send, ready) = mpsc::channel();
+    let reader = started.clone();
+    thread::spawn(move || {
+        let _ = send.send(File::open(reader).and_then(std::io::read_to_string));
+    });
+    let timeout = Duration::from_secs(120);
+    let output_text = |out: &Output| format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    if !matches!(ready.recv_timeout(timeout), Ok(Ok(line)) if line == "listing b\n") {
+        let _ = child.kill();
+        let out = child.wait_with_output().unwrap();
+        let _ = OpenOptions::new().read(true).write(true).open(&started);
+        panic!("pytest listing b did not start: {}", output_text(&out));
+    }
+    assert!(Command::new("kill").args(["-TERM", &pid.to_string()]).status().unwrap().success());
+    let (send, ended) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = send.send(child.wait_with_output());
+    });
+    let out = ended.recv_timeout(timeout).unwrap_or_else(|_| {
+        let _ = Command::new("kill").args(["-KILL", &pid.to_string()]).status();
+        panic!("cjin did not end after the stop");
+    }).unwrap();
+    let text = output_text(&out);
+    assert_eq!(out.status.code(), Some(5), "{text}");
+    let told: Vec<_> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
+    let expected = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.";
+    assert_eq!(told, [expected], "{text}");
+    assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(expected), "{text}");
+    assert!(!text.lines().any(|line| line.starts_with("4:")), "{text}");
+    assert!(!text.contains("tool fault:") && !text.contains("not kept"), "{text}");
+    assert!(!text.contains("was not started, because Jin was told to stop"), "{text}");
+
+    let id = cjin_repo_git::open_repo(top).unwrap().id;
+    let db = cjin_store_db::open_store(
+        &ting.jin_state(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write,
+    ).unwrap();
+    let findings = cjin_store::History::findings(&db).unwrap();
+    let sources: Vec<_> = findings.iter().filter(|(kind, _)| kind == "listing")
+        .map(|(_, message)| message.split_once('\t').unwrap().0).collect();
+    assert_eq!(sources, vec!["py:a"], "{text}");
+}
+
+#[cfg(unix)]
+fn init_stopped_during_prune(top: &Path, ting: &ScratchTing, bin: &Path, marker: &Path) -> Output {
+    use std::os::unix::fs::PermissionsExt;
+
+    let git = Command::new("sh").args(["-c", "command -v git"]).output().unwrap();
+    assert!(git.status.success(), "{git:?}");
+    let git = std::fs::canonicalize(String::from_utf8(git.stdout).unwrap().trim()).unwrap();
+    let script = bin.join("git");
+    std::fs::write(&script, r#"#!/bin/sh
+if [ -f "$CJIN_TEST_AFTER_PRUNE" ]; then
+  printf '%s\n' "$*" >> "$CJIN_TEST_AFTER_PRUNE"
+fi
+worktree=0
+list=0
+for arg in "$@"; do
+  case "$arg" in
+    worktree) worktree=1 ;;
+    list) list=1 ;;
+  esac
+done
+if [ "$worktree" = 1 ] && [ "$list" = 1 ]; then
+  : >> "$CJIN_TEST_AFTER_PRUNE"
+  kill -TERM "$PPID"
+  exec sleep 5
+fi
+exec "$CJIN_TEST_REAL_GIT" "$@"
+"#).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let path = std::env::join_paths(std::iter::once(bin.to_path_buf()).chain(std::env::split_paths(&path))).unwrap();
+    init_command(top, ting).env("PATH", path).env("CJIN_TEST_REAL_GIT", git)
+        .env("CJIN_TEST_AFTER_PRUNE", marker).output().unwrap()
+}
+
+#[cfg(unix)]
+#[test]
+fn init_told_to_stop_during_the_prune_after_a_listing_fault_exits_4_naming_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::stand_in();
+    ready_ting::ready_ting(&ting);
+    write(top, "jin.toml", "[[runner]]\nname = 'py'\nkind = 'pytest'\nroots = ['a']\n\n\
+        [[runner]]\nname = 'bad'\nkind = 'pytest'\nprogram = 'cjin-intentionally-missing-python'\nroots = ['b']\n");
+    write(top, "a/test_a.py", "# codechi:test zut\ndef test_a():\n    assert True\n");
+    write(top, "b/test_b.py", "# codechi:test zut\ndef test_b():\n    assert True\n");
+    commit_all(top);
+    let config = top.join("jin.toml");
+    let before = std::fs::read(&config).unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let marker = bin.path().join("after-prune");
+    let out = init_stopped_during_prune(top, &ting, bin.path(), &marker);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let text = format!("{}{stderr}", String::from_utf8_lossy(&out.stdout));
+    assert!(marker.is_file(), "{text}");
+    assert_eq!(out.status.code(), Some(4), "{text}");
+    assert!(text.contains("the pytest runner's listing failed: bad:b: "), "{text}");
+    assert!(stderr.lines().rfind(|line| !line.trim().is_empty())
+        .is_some_and(|line| line.starts_with("cjin: tool fault: tool-missing;")), "{text}");
+    assert_eq!(text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).count(), 1, "{text}");
+    assert_eq!(std::fs::read(config).unwrap(), before, "{text}");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_told_to_stop_during_the_prune_exits_5_keeps_the_listing_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::stand_in();
+    ready_ting::ready_ting(&ting);
+    write(top, "jin.toml", "[[runner]]\nname = 'py'\nkind = 'pytest'\nroots = ['a']\n");
+    write(top, "a/test_a.py", "# codechi:test zut\ndef test_a():\n    assert True\n");
+    commit_all(top);
+    let config = top.join("jin.toml");
+    let before = std::fs::read(&config).unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let marker = bin.path().join("after-prune");
+    let out = init_stopped_during_prune(top, &ting, bin.path(), &marker);
+    let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    assert_eq!(out.status.code(), Some(5), "{text}");
+    let told: Vec<_> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
+    assert_eq!(told.len(), 1, "{text}");
+    assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(told[0]), "{text}");
+    assert!(!text.lines().any(|line| line.starts_with("4:")), "{text}");
+    assert!(!text.contains("tool fault:") && !text.contains("not kept"), "{text}");
+    assert!(!text.contains("was not started, because Jin was told to stop"), "{text}");
+    assert!(!text.contains("was not written, because Jin was told to stop"), "{text}");
+    assert_eq!(std::fs::read_to_string(marker).unwrap(), "", "{text}");
+    assert_eq!(std::fs::read(config).unwrap(), before, "{text}");
+
+    let id = cjin_repo_git::open_repo(top).unwrap().id;
+    let db = cjin_store_db::open_store(
+        &ting.jin_state(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write,
+    ).unwrap();
+    let findings = cjin_store::History::findings(&db).unwrap();
+    assert!(findings.iter().any(|(kind, message)| kind == "listing" && message.starts_with("py:a\t")), "{findings:?}");
+}
+
+#[cfg(unix)]
+#[test]
 fn init_told_to_stop_while_it_waits_for_ting_exits_5_with_the_told_line() {
     use std::time::{Duration, Instant};
 

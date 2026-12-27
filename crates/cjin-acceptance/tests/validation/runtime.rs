@@ -1,5 +1,5 @@
 // codechi:test validation
-use super::report::{said, test};
+use super::report::{stopped, test};
 use super::*;
 use std::fs;
 
@@ -31,7 +31,7 @@ both!(editing_an_input_during_the_run_keeps_no_result, |lang| {
     repo.commit();
     let report = repo.full(5);
     assert!(report["refusal"].is_null(), "{report}");
-    assert!(said(&report, &["data.txt changed while", &lang.id("edit")]), "{report}");
+    assert!(stopped(&report, "data.txt changed while", &lang.id("edit")), "{report}");
     assert_eq!(report["ran"], 0);
     assert_eq!(report["remaining"], 1);
     assert_eq!(test(&report, &lang.id("edit"))["outcome"], "unproven");
