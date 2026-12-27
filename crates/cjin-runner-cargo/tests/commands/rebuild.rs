@@ -39,8 +39,8 @@ esac"#));
         (Some(lost), false, None, true, &protected[..]),
         (Some("/x/tool (TraceForbidden)"), true, None, false, &forbidden[..]),
         (None, false, None, false, &protected[..]),
-        (Some(lost), true, Some(StopKind::Ended), false, &protected[..]),
-        (Some(lost), true, Some(StopKind::Refused), false, &protected[..]),
+        (Some(lost), true, Some(StopKind::Ended), true, &protected[..]),
+        (Some(lost), true, Some(StopKind::Refused), true, &protected[..]),
     ] {
         let store = Memory::default();
         let mut rebuilt = if let Some(kind) = stop {
@@ -74,7 +74,7 @@ esac"#));
                 StopKind::Bound | StopKind::PassedOver => unreachable!("no bound row"),
             };
             assert_eq!(message, expected);
-            assert!(runner.notes().is_empty(), "{:?}", runner.notes());
+            assert_eq!(runner.notes().iter().any(|note| note.contains(lost)), named, "{:?}", runner.notes());
         } else {
             let Err(RunError { ending: Ending::Learned(keys), .. }) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
             assert_eq!(runner.protected(), protected, "{unseen:?} {compiler_seen}");
