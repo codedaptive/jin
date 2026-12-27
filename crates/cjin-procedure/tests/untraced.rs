@@ -75,12 +75,14 @@ impl Runner for Faulting<'_> {
     }
 }
 
-fn no_temp_folder_report(tracer_fault: bool, message: &str) -> Report {
+fn no_temp_folder_case(files: &[&str]) {
     let mut repo = Repo::new();
-    repo.errors.insert(id("a/test_one.py"), RunError::from(Ending::Pending {
-        message: message.into(), fault: None, tracer_fault, changed: None,
-        retry_on_change: None, reads: vec![],
-    }));
+    for file in files {
+        repo.errors.insert(id(file), RunError::from(Ending::Pending {
+            message: "run pending".into(), fault: None, tracer_fault: false, changed: None,
+            retry_on_change: None, reads: vec![],
+        }));
+    }
     let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
         std::path::Path::new("/tmp/x"), &std::io::Error::other("Not a directory"));
     let fault = cjin_runner::MetFault { fault, cause, met: Instant::now() };
@@ -91,40 +93,33 @@ fn no_temp_folder_report(tracer_fault: bool, message: &str) -> Report {
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
         result.unwrap();
-        assert!(report.pending.iter().any(|(case, _)| case.id == id("a/test_one.py")));
-        assert_eq!(report.exit, 4);
+        for file in files {
+            assert!(report.pending.iter().any(|(case, _)| case.id == id(file)), "{file}");
+        }
+        assert_eq!(report.exit, 4, "{files:?}");
         assert_eq!(report.faults, vec![cjin_cases::ToolFault::new(
-            "no-temp-folder", "The same command once the temporary folder is one Jin can write")]);
-        assert!(report.late_faults.is_empty());
-        assert_eq!(report.text().lines().last(), Some(
+            "no-temp-folder", "The same command once the temporary folder is one Jin can write")], "{files:?}");
+        assert!(report.late_faults.is_empty(), "{files:?}");
+        assert!(report.slower_paths.is_empty(), "{files:?}");
+        let cause = "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory";
+        assert_eq!(report.findings.iter().filter(|line| line.as_str() == cause).count(), 1, "{:?}", report.findings);
+        assert_eq!(report.findings.last().map(String::as_str), Some(cause), "{:?}", report.findings);
+        let text = report.text();
+        assert!(!text.lines().any(|line| line.contains("tracer")), "{text}");
+        assert_eq!(text.lines().last(), Some(
             "tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write"));
-        report
-    })
+    });
 }
 
-#[test]
-fn tracer_fault_then_no_temp_folder_both_named() {
-    let report = no_temp_folder_report(true, "the tracer could not start: /tmp/x: Not a directory");
-    assert_eq!(report.slower_paths, vec![SlowerPath {
-        reason: SlowerReason::Untraced, met: Duration::from_secs(23),
-    }]);
-    assert!(report.findings.ends_with(&[
-        "the tracer could not start: /tmp/x: Not a directory".to_string(),
-        "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory".to_string(),
-    ]), "{:?}", report.findings);
-    let text = report.text();
-    let tracer = text.lines().position(|line| line.contains("the tracer could not start: /tmp/x: Not a directory"));
-    let scratch = text.lines().position(|line| line.contains("Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory"));
-    assert!(tracer.is_some() && scratch.is_some() && tracer < scratch);
+macro_rules! no_temp_folder_rows {
+    ($($name:ident: $files:expr),+ $(,)?) => {
+        $(#[test] fn $name() { no_temp_folder_case($files); })+
+    };
 }
 
-#[test]
-fn no_temp_folder_alone_when_the_tracer_was_never_reached() {
-    let report = no_temp_folder_report(false, "run pending");
-    assert!(report.slower_paths.is_empty());
-    assert_eq!(report.findings.last().map(String::as_str),
-        Some("Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory"));
-    assert!(!report.text().lines().any(|line| line.contains("tracer")));
+no_temp_folder_rows! {
+    no_temp_folder_alone_when_the_tracer_was_never_reached: &["a/test_one.py"],
+    no_temp_folder_names_no_tracer_fault_when_no_test_started: &["a/test_one.py", "a/test_three.py"],
 }
 
 struct ListingPending;
