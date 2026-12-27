@@ -160,6 +160,8 @@ fn held_prior_after(lock_gone: bool, compiled_dep: &[bool], untracked: &[&str]) 
         tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         cargo.prebuild_cargo(&["sample/app".into()]);
         let found = cargo.list(config, "sample/app").unwrap();
+        assert!(found.tests.iter().any(|t| t == "r:sample/app/unit/app::t"), "{:?}", found.tests);
+        assert!(found.uncollected.is_empty(), "{:?}", found.uncollected);
         let app = TestCase::parse("r:sample/app/unit/app::t", config).unwrap();
         let run = cargo.run(&app).unwrap();
         assert_passed(&run);
@@ -168,12 +170,17 @@ fn held_prior_after(lock_gone: bool, compiled_dep: &[bool], untracked: &[&str]) 
         named.sort();
         assert_eq!(named.iter().map(String::as_str).collect::<Vec<_>>(), untracked);
         assert!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/dep/local"), "{:?}", found.rows);
+        if lock_gone {
+            assert!(found.rows.iter().any(|row| row.kind == WT && row.name == "sample/Package.resolved" && row.hash == cjin_rows::ABSENT), "{:?}", found.rows);
+        }
 
         if lock_gone {
             write(top, "sample/Package.resolved", "pin");
             tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
             cargo.prebuild_cargo(&["sample/app".into()]);
-            cargo.list(config, "sample/app").unwrap();
+            let found = cargo.list(config, "sample/app").unwrap();
+            assert!(found.tests.iter().any(|t| t == "r:sample/app/unit/app::t"), "{:?}", found.tests);
+            assert!(found.uncollected.is_empty(), "{:?}", found.uncollected);
             let run = cargo.run(&app).unwrap();
             assert_passed(&run);
             assert_eq!(*builds.compiled_dep.lock().unwrap(), [true, false, true, false, true]);
