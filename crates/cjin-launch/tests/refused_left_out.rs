@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_launch::{Launch, Ready};
 use cjin_report::Report;
 use cjin_rows::{Row, LIST, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Ending, RunError, TestRun};
 use cjin_store::{History, Observations};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -15,10 +15,10 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         id: format!("p:pair.py::{name}"), runner: "p".into(),
         kind: TestKind::Pytest { node: format!("pair.py::{name}") },
     });
-    let pending = |kind, path, retry_on_change| RunError::Pending {
+    let pending = |kind, path, retry_on_change| RunError::from(Ending::Pending {
         message: "refused".into(), fault: None, tracer_fault: false, tree_changed: false,
         retry_on_change, reads: vec![Row::new(kind, path, "hash")],
-    };
+    });
     for (label, cases, folders, error, expected_left_out, expected_pending, expected_calls, expected_findings) in [
         ("pending file", vec![a.clone(), b.clone()], BTreeSet::new(),
             pending(WT, "left/out.rs", None),
@@ -27,7 +27,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
             pending(LIST, "left", None),
             vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, vec![]),
         ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
-            RunError::Partial(vec![Some(TestRun {
+            RunError::from(Ending::Partial).with_kept(vec![Some(TestRun {
                 reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
                 output: "failed".into(), duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,

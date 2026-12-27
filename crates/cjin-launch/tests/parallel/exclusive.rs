@@ -56,11 +56,11 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         Launch::default().run(&db, "host", &cases(), &mut report, jobs, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
             let case = unit[0];
             if case.id == "p:2" {
-                return Err(RunError::Pending {
+                return Err(RunError::from(Ending::Pending {
                     message: message.into(), fault: Some(message.into()), tree_changed: false, tracer_fault: false,
                     retry_on_change: Some(vec![Row::new(WT, "input", "unchanged")]),
                     reads: Vec::new(),
-                });
+                }));
             }
             response(case).map(|run| vec![run])
         }).unwrap();

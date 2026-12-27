@@ -3,7 +3,7 @@ use crate::outcome::Left;
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::Report;
 use cjin_rows::Reason;
-use cjin_runner::{told_to_stop, RunError, StopKind, TestRun};
+use cjin_runner::{told_to_stop, Ending, RunError, StopKind, TestRun};
 use crate::Latch;
 use store_memory::Memory;
 
@@ -13,10 +13,10 @@ fn take_pending_records_recognized_tool_faults(fault: &str, expected: Vec<ToolFa
     let mut left = Left::default();
     let db = Memory::default();
     let latch = Latch::default();
-    let error = RunError::Pending {
+    let error = RunError::from(Ending::Pending {
         message: "not run".into(), fault: Some(fault.into()), tracer_fault: false,
         tree_changed: false, retry_on_change: None, reads: Vec::new(),
-    };
+    });
     let result = left.take(&db, &case, &[], Some(Err(error)), &mut report, &latch);
     assert_eq!(result, Ok(None));
     assert!(left.result.is_ok());
@@ -57,10 +57,10 @@ fn take_marks_a_run_not_kept_with_its_first_line() {
         let db = Memory::default();
         let latch = Latch::default();
         for message in messages {
-            let error = RunError::Pending {
+            let error = RunError::from(Ending::Pending {
                 message: message.into(), fault: fault.map(str::to_owned), tracer_fault: false,
                 tree_changed, retry_on_change: retry.clone(), reads: Vec::new(),
-            };
+            });
             let result = left.take(&db, &case, &[], Some(Err(error)), &mut report, &latch);
             if result != Ok(None) {
                 failures.push(format!("{label}: unexpected result {result:?}"));
@@ -108,10 +108,10 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
         (RunError::no_result("p:t", Reason::Exit(3), "line a\nline b\n"),
             unknown(Reason::Exit(3)).map(|run| TestRun { output: "line a\nline b".into(), ..run }), vec!["unknown test p:t"]),
         (RunError::no_result("p:t", Reason::Signal("SIGKILL".into()), ""), unknown(Reason::Signal("SIGKILL".into())), vec!["unknown test p:t"]),
-        (RunError::Partial(vec![]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
-        (RunError::Partial(vec![kept("boom"), kept("bang")]), kept("boom"), vec![]),
-        (RunError::Partial(vec![pass(), None, kept("bang")]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
-        (RunError::Partial(vec![pass(), pass()]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
+        (RunError::from(Ending::Partial).with_kept(vec![]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
+        (RunError::from(Ending::Partial).with_kept(vec![kept("boom"), kept("bang")]), kept("boom"), vec![]),
+        (RunError::from(Ending::Partial).with_kept(vec![pass(), None, kept("bang")]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
+        (RunError::from(Ending::Partial).with_kept(vec![pass(), pass()]), unknown(Reason::Unclear), vec!["unknown test p:t"]),
         (RunError::gone("p:t"), None, vec![gone]),
     ] {
         let mut report = Report::default();
@@ -138,8 +138,8 @@ fn take_ranks_failed_wait_faults_and_leaves_unreported_cases_pending() {
         untracked: vec![], fault: Some(fault.clone()),
     };
     for (label, attempt, has_run, has_fault) in [
-        ("unfinished with fault", Err(RunError::Unfinished { message: message.into(), kept: vec![], fault: Some(fault.clone()) }), false, true),
-        ("unfinished without fault", Err(RunError::Unfinished { message: message.into(), kept: vec![], fault: None }), false, false),
+        ("unfinished with fault", Err(RunError::from(Ending::Unfinished { message: message.into() }).with_kept(vec![]).with_fault(Some(fault.clone()))), false, true),
+        ("unfinished without fault", Err(RunError::from(Ending::Unfinished { message: message.into() }).with_kept(vec![])), false, false),
         ("reported with fault", Ok(run.clone()), true, true),
     ] {
         let mut report = Report::default();
@@ -168,7 +168,7 @@ fn take_faults_a_missing_file_and_stores_nothing() {
     let db = Memory::default();
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t.py".into() } };
     let mut report = Report { findings: vec!["existing".into()], ..Report::default() };
-    let error = RunError::FileNotFound { file: "t.py".into(), message: "t.py not found".into() };
+    let error = RunError::from(Ending::FileNotFound { file: "t.py".into(), message: "t.py not found".into() });
     let result = Left::default().take(&db, &case, &[], Some(Err(error)), &mut report, &Latch::default());
     assert_eq!(result, Ok(None));
     assert_eq!(report.pending, vec![(case, vec!["t.py not found".into()])]);
@@ -187,16 +187,16 @@ fn take_counts_a_run_ended_by_a_stop_and_keeps_no_result() {
     let met = std::time::Instant::now();
     let late = cjin_runner::MetFault::new("python3", "pytest", "not installed", "tool-missing", met);
     for (label, error, kind, ended, failed, expected_late) in [
-        ("a test run the stop ended", RunError::Bounded { message: stopped.clone(), stop: StopKind::Ended, kept: vec![None], fault: None }, Some(StopKind::Ended), 1, false, vec![]),
-        ("a start the bound cut counts no run", RunError::NeverStarted { message: stopped.clone(), stop: StopKind::Bound, fault: Some(late.clone()) },
+        ("a test run the stop ended", RunError::from(Ending::Bounded { message: stopped.clone(), stop: StopKind::Ended }).with_kept(vec![None]), Some(StopKind::Ended), 1, false, vec![]),
+        ("a start the bound cut counts no run", RunError::from(Ending::NeverStarted { message: stopped.clone(), stop: StopKind::Bound }).with_fault(Some(late.clone())),
             Some(StopKind::Bound), 0, false, vec![cjin_report::LateFault { fault: late.fault.clone(), met }]),
-        ("told before start counts no run", RunError::NeverStarted { message: stopped.clone(), stop: StopKind::Refused, fault: None },
+        ("told before start counts no run", RunError::from(Ending::NeverStarted { message: stopped.clone(), stop: StopKind::Refused }),
             Some(StopKind::Refused), 0, false, vec![]),
-        ("a build the stop ended", RunError::NeverStarted { message: stopped.clone(), stop: StopKind::Ended, fault: None },
+        ("a build the stop ended", RunError::from(Ending::NeverStarted { message: stopped.clone(), stop: StopKind::Ended }),
             Some(StopKind::Ended), 0, false, vec![]),
-        ("a build that failed", RunError::Fatal("cargo build exited with exit status: 101".into()), None, 0, true, vec![]),
-        ("a build quoting a stop", RunError::Fatal(format!("Cargo build failed: {stopped}")), None, 0, true, vec![]),
-        ("a fatal matching a stop exactly", RunError::Fatal(stopped.clone()), None, 0, true, vec![]),
+        ("a build that failed", RunError::from(Ending::Fatal("cargo build exited with exit status: 101".into())), None, 0, true, vec![]),
+        ("a build quoting a stop", RunError::from(Ending::Fatal(format!("Cargo build failed: {stopped}"))), None, 0, true, vec![]),
+        ("a fatal matching a stop exactly", RunError::from(Ending::Fatal(stopped.clone())), None, 0, true, vec![]),
     ] {
         let mut left = Left::default();
         let mut report = Report::default();

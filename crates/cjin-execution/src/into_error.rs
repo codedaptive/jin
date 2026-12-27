@@ -1,9 +1,9 @@
 use crate::Refused;
-use cjin_runner::RunError;
+use cjin_runner::{Ending, RunError};
 
 impl Refused {
     pub fn into_error(mut self) -> RunError {
-        if let RunError::Pending { reads, .. } = &mut self.error {
+        if let Ending::Pending { reads, .. } = &mut self.error.ending {
             *reads = self.inputs;
         }
         self.error

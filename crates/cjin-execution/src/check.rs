@@ -1,4 +1,4 @@
-use cjin_runner::RunError;
+use cjin_runner::{Ending, RunError};
 
 pub(super) fn observations(
     id: &str,
@@ -25,9 +25,9 @@ pub(super) fn observations(
         (Some(file), _) => Some(cjin_rows::changed_while(file, id)),
         (None, refusal) => refusal,
     };
-    let held = message.map(|message| RunError::Pending {
+    let held = message.map(|message| RunError::from(Ending::Pending {
         message, fault: None, tracer_fault: false, tree_changed: edited.is_some(), retry_on_change: None, reads: Vec::new(),
-    });
+    }));
     (untraced, held)
 }
 

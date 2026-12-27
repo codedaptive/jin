@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::{schedule, Ready, StopMet};
 use cjin_cases::{TestCase, TestKind};
-use cjin_runner::{MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering::SeqCst}, Mutex};
 use std::time::{Duration, Instant};
@@ -69,9 +69,9 @@ fn schedule_passes_over_a_later_launch_that_no_longer_fits() {
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
     };
     let rows = [
-        ("learn round", Err(RunError::Learned(vec!["x".into()])),
+        ("learn round", Err(RunError::from(Ending::Learned(vec!["x".into()]))),
             vec![(0, vec![None, None]), (1, vec![Some("pass".to_string())])]),
-        ("later part", Err(RunError::Partial(vec![Some(pass()), None])),
+        ("later part", Err(RunError::from(Ending::Partial).with_kept(vec![Some(pass()), None])),
             vec![(0, vec![Some("pass".to_string())]), (0, vec![None]),
                 (1, vec![Some("pass".to_string())])]),
     ];
@@ -119,9 +119,9 @@ fn schedule_publishes_a_kept_run_with_its_late_fault_once() {
         output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None };
     let mut published = Vec::new();
     schedule(&[vec![&case]], 1, &BTreeSet::new(), |_| Duration::ZERO, |_| Ready::Yes,
-        None, || None, || false, &StopMet::default(), |_| Err(RunError::Bounded {
-            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(pass.clone())], fault: Some(met.clone()),
-        }), |_, _| {}, 0, |index, batch, late| {
+        None, || None, || false, &StopMet::default(), |_| Err(RunError::from(Ending::Bounded {
+            message: "time".into(), stop: StopKind::Bound,
+        }).with_kept(vec![Some(pass.clone())]).with_fault(Some(met.clone()))), |_, _| {}, 0, |index, batch, late| {
             published.push((index, batch, late));
             true
         });
@@ -141,7 +141,7 @@ fn schedule_counts_only_processes_that_started() {
     let started = schedule(&units, 1, &BTreeSet::new(), |_| Duration::ZERO, |_| Ready::Yes,
         None, || None, || false, &StopMet::default(), |unit| {
             if unit[0].id == "refused" {
-                return Err(RunError::NeverStarted { message: "time".into(), stop: StopKind::Bound, fault: None });
+                return Err(RunError::from(Ending::NeverStarted { message: "time".into(), stop: StopKind::Bound }));
             }
             Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
                 output: String::new(), duration_ms: 1, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None }])
@@ -152,7 +152,7 @@ fn schedule_counts_only_processes_that_started() {
     assert_eq!(started, (1, None));
     assert_eq!(published.len(), 2);
     assert!(matches!(&published[0].1[0].1, Some(Ok(run)) if run.outcome == "pass"));
-    assert!(matches!(&published[1].1[0].1, Some(Err(RunError::NeverStarted { stop: StopKind::Bound, .. }))));
+    assert!(matches!(&published[1].1[0].1, Some(Err(RunError { ending: Ending::NeverStarted { stop: StopKind::Bound, .. }, .. }))));
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn schedule_names_the_stop_that_kept_a_unit_from_launching() {
                 answer
             },
             deadline, || told.filter(|_| stopped.load(SeqCst)), || false, &StopMet::default(),
-            |_| Err(RunError::Fatal("launched".into())), |_, _| {}, 0, |_, _, _| true);
+            |_| Err(RunError::from(Ending::Fatal("launched".into()))), |_, _| {}, 0, |_, _, _| true);
         if started != expected { failed.push((label, started)); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");

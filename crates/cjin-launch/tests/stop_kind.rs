@@ -2,7 +2,7 @@
 use cjin_cases::{TestCase, TestKind};
 use cjin_launch::{Launch, Ready};
 use cjin_report::{LateFault, Report};
-use cjin_runner::{MetFault, RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, RunFault, StopKind, TestRun};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Barrier, Mutex};
 use std::time::Instant;
@@ -81,13 +81,13 @@ fn bounded_kept_runs_preserve_late_fault() {
         reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: vec![], fault: None,
     };
-    let bounded = |kept| Err(RunError::Bounded {
-        message: "time".into(), stop: StopKind::Bound, kept, fault: Some(fault.clone()),
-    });
+    let bounded = |kept| Err(RunError::from(Ending::Bounded {
+        message: "time".into(), stop: StopKind::Bound,
+    }).with_kept(kept).with_fault(Some(fault.clone())));
     let mut failed = Vec::new();
     for (label, script, expected_ran) in [
         ("all kept", vec![bounded(vec![Some(run("pass")), Some(run("pass"))])], 2),
-        ("retry kept", vec![Err(RunError::Partial(vec![Some(run("fail")), None])),
+        ("retry kept", vec![Err(RunError::from(Ending::Partial).with_kept(vec![Some(run("fail")), None])),
             bounded(vec![Some(run("pass"))])], 2),
     ] {
         let result = std::panic::catch_unwind(|| {
@@ -117,7 +117,7 @@ rows! {
     },
     bounded_runner => Row {
         count: 1, jobs: 1, ready: Ready::Yes,
-        errors: vec![("first", RunError::Bounded { message: "bound message".into(), stop: StopKind::Bound, kept: vec![None], fault: None })],
+        errors: vec![("first", RunError::from(Ending::Bounded { message: "bound message".into(), stop: StopKind::Bound }).with_kept(vec![None]))],
         expected: Expected::Exact(RunFault::Stopped(StopKind::Bound, "bound message".into())),
         ran: &[], pending: &["first"], stopped: Some(1), absent_finding: Some("bound message"),
     },
@@ -128,26 +128,26 @@ rows! {
     },
     readiness_no_is_passed_over => Row {
         count: 2, jobs: 1, ready: Ready::No,
-        errors: vec![("first", RunError::Learned(vec!["app/bin/tool".into()]))],
+        errors: vec![("first", RunError::from(Ending::Learned(vec!["app/bin/tool".into()])))],
         expected: Expected::Exact(RunFault::Stopped(StopKind::PassedOver, "the time left did not fit the tests left".into())),
         ran: &[], pending: &["first", "second"], stopped: Some(0), absent_finding: None,
     },
     told_outranks_bound => Row {
         count: 2, jobs: 1, ready: Ready::No,
-        errors: vec![("first", RunError::Bounded { message: "told to stop".into(), stop: StopKind::Ended, kept: vec![None], fault: None }),
-                     ("second", RunError::Bounded { message: "told to stop".into(), stop: StopKind::Ended, kept: vec![None], fault: None })],
+        errors: vec![("first", RunError::from(Ending::Bounded { message: "told to stop".into(), stop: StopKind::Ended }).with_kept(vec![None])),
+                     ("second", RunError::from(Ending::Bounded { message: "told to stop".into(), stop: StopKind::Ended }).with_kept(vec![None]))],
         expected: Expected::Stopped(StopKind::Ended),
         ran: &[], pending: &["first", "second"], stopped: None, absent_finding: None,
     },
     fatal_runner => Row {
-        count: 1, jobs: 1, ready: Ready::Yes, errors: vec![("first", RunError::Fatal("boom".into()))],
+        count: 1, jobs: 1, ready: Ready::Yes, errors: vec![("first", RunError::from(Ending::Fatal("boom".into())))],
         expected: Expected::Exact(RunFault::Failed("boom".into())),
         ran: &[], pending: &["first"], stopped: None, absent_finding: None,
     },
     fault_outranks_bound => Row {
         count: 2, jobs: 2, ready: Ready::Yes,
-        errors: vec![("first", RunError::Bounded { message: "bound message".into(), stop: StopKind::Bound, kept: vec![None], fault: None }),
-                     ("second", RunError::Fatal("boom".into()))],
+        errors: vec![("first", RunError::from(Ending::Bounded { message: "bound message".into(), stop: StopKind::Bound }).with_kept(vec![None])),
+                     ("second", RunError::from(Ending::Fatal("boom".into())))],
         expected: Expected::Exact(RunFault::Failed("boom".into())),
         ran: &[], pending: &["first", "second"], stopped: Some(1), absent_finding: None,
     },

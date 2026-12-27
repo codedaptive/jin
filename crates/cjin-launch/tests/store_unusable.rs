@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_launch::{Launch, Ready};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
 use cjin_store::*;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
@@ -252,13 +252,13 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Re
         if unit[0].id == "py:tests/test_a.py::test_a" {
             let learned = mode == "learn_always" || (mode == "learn_program" && first_attempt.swap(false, SeqCst));
             if learned {
-                return Err(RunError::Learned(vec!["app/bin/tool".into()]));
+                return Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()])));
             }
             if mode == "save_pending" {
-                return Err(RunError::Pending {
+                return Err(RunError::from(Ending::Pending {
                     retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
                     message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None, reads: Vec::new(),
-                });
+                }));
             }
         }
         Ok(unit.iter().map(|case| {
@@ -442,12 +442,12 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
                     std::thread::yield_now();
                 }
                 if method == "save_pending" {
-                    return Err(RunError::Pending {
+                    return Err(RunError::from(Ending::Pending {
                         retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
                         message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None, reads: Vec::new(),
-                    });
+                    }));
                 }
-                if is_a { Ok(vec![passed()]) } else { Err(RunError::Learned(vec!["app/bin/tool".into()])) }
+                if is_a { Ok(vec![passed()]) } else { Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()]))) }
             });
             assert_eq!(result, Err(RunFault::Failed(refusal)), "{label}: result");
             let ran_ids: Vec<_> = report.ran.iter().map(|item| item.case.id.as_str()).collect();

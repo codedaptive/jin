@@ -5,7 +5,7 @@ mod told_during;
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
-use cjin_runner::{RunError, StopKind};
+use cjin_runner::{Ending, RunError, StopKind};
 use cjin_tracer::Traced;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -31,8 +31,8 @@ fn a_stop_told_during_a_single_case_ends_it() {
         untracked: vec![], rewrites: None };
     let result = execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
         .map_err(|refused| refused.error);
-    assert_eq!(result, Err(RunError::Bounded {
-        message: cjin_runner::told_to_stop("p:test"), stop: StopKind::Ended, kept: vec![None], fault: None,
-    }));
+    assert_eq!(result, Err(RunError::from(Ending::Bounded {
+        message: cjin_runner::told_to_stop("p:test"), stop: StopKind::Ended,
+    }).with_kept(vec![None])));
     assert_eq!(tracer.reports.calls.lock().unwrap().len(), 1);
 }

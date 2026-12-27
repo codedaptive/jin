@@ -1,7 +1,7 @@
 // codechi:test zut
 use crate::Launch;
 use cjin_rows::Row;
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Ending, RunError, TestRun};
 use std::collections::BTreeSet;
 
 #[test]
@@ -16,12 +16,11 @@ fn refused_partial_names_a_left_out_group_member() {
     };
     let fault = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", std::time::Instant::now());
     for error in [
-        RunError::Partial(vec![None, Some(kept.clone())]),
-        RunError::Unfinished {
+        RunError::from(Ending::Partial).with_kept(vec![None, Some(kept.clone())]),
+        RunError::from(Ending::Unfinished {
             message: "pytest: pytest: wait failed: no result; the next call runs it".into(),
-            kept: vec![None, Some(kept.clone())], fault: Some(fault.clone()),
-        },
+        }).with_kept(vec![None, Some(kept.clone())]).with_fault(Some(fault.clone())),
     ] {
-        assert_eq!(crate::refused::refused(&launch, Err(error)), Err(RunError::LeftOut("src/hidden.rs".into())));
+        assert_eq!(crate::refused::refused(&launch, Err(error)), Err(RunError::from(Ending::LeftOut("src/hidden.rs".into()))));
     }
 }

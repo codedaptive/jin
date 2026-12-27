@@ -4,7 +4,7 @@ mod tests;
 
 use crate::{launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
 use cjin_cases::TestCase;
-use cjin_runner::{MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Mutex};
@@ -32,7 +32,7 @@ pub(super) fn schedule(
     let started = std::sync::atomic::AtomicUsize::new(0);
     let run = |unit: &[&TestCase]| {
         let outcome = run(unit);
-        if !matches!(outcome, Err(RunError::NeverStarted { .. })) { started.fetch_add(1, Ordering::Relaxed); }
+        if !matches!(&outcome, Err(error) if !error.started) { started.fetch_add(1, Ordering::Relaxed); }
         outcome
     };
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
@@ -56,7 +56,7 @@ pub(super) fn schedule(
         let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
             let mut outcome = run(unit);
             for _ in 0..rounds {
-                let Err(RunError::Learned(programs)) = &outcome else { break };
+                let Err(RunError { ending: Ending::Learned(programs), .. }) = &outcome else { break };
                 learn(unit, programs);
                 if !gate() {
                     stop();

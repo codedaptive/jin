@@ -4,7 +4,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_launch::{Launch, Ready};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{run_bounded, told_to_stop, RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{run_bounded, told_to_stop, Ending, RunError, RunFault, StopKind, TestRun};
 use cjin_store::{Observations, RegistrationIndex};
 use std::{fs, process::Command, sync::Mutex, thread, time::{Duration, Instant}};
 use store_memory::Memory;
@@ -49,7 +49,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
             }).unwrap();
             if let Some(stop) = ended.stop {
                 assert_eq!(stop, StopKind::Ended);
-                return Err(RunError::Bounded { message: told_to_stop(id), stop, kept: vec![None], fault: None });
+                return Err(RunError::from(Ending::Bounded { message: told_to_stop(id), stop }).with_kept(vec![None]));
             }
         }
         Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),

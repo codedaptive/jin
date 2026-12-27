@@ -2,7 +2,7 @@
 use super::{execute, Command, Execution, RunError, TestCase};
 use cjin_cases::TestKind;
 use cjin_rows::{ReadRows, Row, RowSource, ABSENT, LIST, OUT, WT};
-use cjin_runner::StopKind;
+use cjin_runner::{Ending, StopKind};
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -84,7 +84,8 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
             let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
             match result {
                 Err(refused) => match refused.error {
-                    RunError::NeverStarted { message, stop, fault: Some(fault) } => {
+                    RunError { ending: Ending::NeverStarted { message, stop }, faults, .. } if !faults.is_empty() => {
+                        let fault = &faults[0];
                         assert_eq!(Some(stop), expected_stop, "{label}");
                         assert_eq!(message, cjin_runner::stop_text(stop, "c:test"), "{label}");
                         assert_eq!(fault.met, met, "{label}");
@@ -197,7 +198,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
     assert_eq!(stop, Some(crate::Stop::Cut(StopKind::Ended)));
     assert_eq!(ended, Some(StopKind::Ended));
     if let Err(refused) = result {
-        assert!(matches!(refused.error, RunError::Bounded { stop: StopKind::Ended, .. }));
+        assert!(matches!(refused.error, RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, .. }));
     }
 }
 
@@ -300,7 +301,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) if pending => {
-                assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }),
+                assert!(matches!(refused.error, RunError { ending: Ending::Pending { tree_changed: true, retry_on_change: None, .. }, .. }),
                     "{label}: {:?}", refused.error);
             }
             Ok(_) if !pending => {}
@@ -375,7 +376,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
             match result {
                 Ok(_) if accepted => {}
                 Err(refused) if !accepted => match refused.error {
-                    RunError::Pending { message, .. } => assert!(message.contains(NAME), "{label}: {message}"),
+                    RunError { ending: Ending::Pending { message, .. }, .. } => assert!(message.contains(NAME), "{label}: {message}"),
                     error => panic!("{label}: {error:?}"),
                 },
                 Ok(_) => panic!("{label}: expected refusal"),
@@ -429,7 +430,7 @@ fn execute_dates_an_own_lock_by_its_record() {
             match execute(&ctx, &case, at(10), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
                 Ok(_) => assert!(accepted, "{label}: expected refusal"),
                 Err(refused) => match refused.error {
-                    RunError::Pending { message, .. } => {
+                    RunError { ending: Ending::Pending { message, .. }, .. } => {
                         assert!(!accepted && message.starts_with(&format!("{name} changed while ")), "{label}: {message}");
                     }
                     error => panic!("{label}: {error:?}"),
@@ -492,7 +493,7 @@ fn a_held_batch_keeps_the_stop_kind_and_reports_untraced_reads() {
         Err("lost trace".into())
     });
     let refused = result.unwrap_err();
-    assert!(matches!(refused.error, RunError::Bounded { stop: StopKind::Ended, ref kept, .. } if kept == &[None, None]));
+    assert!(matches!(refused.error, RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, ref kept, .. } if kept == &[None, None]));
     assert_eq!(faults.len(), 1);
 }
 
@@ -688,7 +689,7 @@ fn execute_keeps_results_without_a_trace() {
             &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
             &|fault| faulted.borrow_mut().push(fault.to_owned()));
         let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
-            RunError::Pending { .. } => "Pending",
+            RunError { ending: Ending::Pending { .. }, .. } => "Pending",
             other => panic!("{other:?}"),
         });
         assert_eq!(actual, expected, "{unseen}");
@@ -725,9 +726,9 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         assert!(named.is_empty(), "{reason}: {named:?}");
         let refused = result.unwrap_err();
         assert!(match (expected, &refused.error) {
-            ("file", RunError::FileNotFound { file, .. }) => file == "test.py",
-            ("gone", RunError::Gone { .. }) => true,
-            ("told", RunError::Bounded { stop: StopKind::Ended, .. }) => true,
+            ("file", RunError { ending: Ending::FileNotFound { file, .. }, .. }) => file == "test.py",
+            ("gone", RunError { ending: Ending::Gone { .. }, .. }) => true,
+            ("told", RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, .. }) => true,
             _ => false,
         }, "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");
@@ -773,9 +774,9 @@ fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_re
             match hold {
                 Some(why) => {
                     let message = if why == "edited" { cjin_rows::changed_while("src/x.py", "p:test") } else { why.to_owned() };
-                    assert!(matches!(result, Err(RunError::Pending {
+                    assert!(matches!(result, Err(RunError { ending: Ending::Pending {
                         fault: None, tracer_fault: false, retry_on_change: None, message: held, tree_changed, ..
-                    }) if held == &message && *tree_changed == (why == "edited")), "{label}: {result:?}");
+                    }, .. }) if held == &message && *tree_changed == (why == "edited")), "{label}: {result:?}");
                 }
                 None => {
                     let run = result.unwrap();

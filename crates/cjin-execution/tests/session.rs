@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, RowSource, GROUP, LIST, OUT, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Ending, RunError, TestRun};
 use cjin_tracer::Traced;
 use std::{collections::BTreeSet, path::Path};
 use tracer_fake::Fake;
@@ -48,7 +48,7 @@ fn run(
 }
 
 fn pending(result: Result<(TestRun, Vec<String>), RunError>, changed: bool) -> String {
-    let RunError::Pending { message, tracer_fault, tree_changed, fault, retry_on_change, .. } = result.unwrap_err() else { panic!("fatal error") };
+    let Ending::Pending { message, tracer_fault, tree_changed, fault, retry_on_change, .. } = result.unwrap_err().ending else { panic!("fatal error") };
     assert_eq!(fault, None);
     assert_eq!(retry_on_change, None, "{message}");
     assert_eq!((tracer_fault, tree_changed), (false, changed), "{message}");

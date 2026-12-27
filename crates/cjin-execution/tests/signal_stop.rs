@@ -5,7 +5,7 @@ mod told_during;
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution, Stop};
-use cjin_runner::{RunError, StopKind};
+use cjin_runner::{Ending, RunError, StopKind};
 use cjin_tracer::Traced;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -42,9 +42,9 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
             Ok(())
         }, &|_| {}, &|_| {}, &|_| {}).map(|run| run.outcome).map_err(|refused| refused.error);
         match (was_refused, cases) {
-            (true, _) => assert!(matches!(&result, Err(RunError::NeverStarted { stop, fault: None, .. }) if *stop == expected),
+            (true, _) => assert!(matches!(&result, Err(RunError { ending: Ending::NeverStarted { stop, .. }, faults, .. }) if faults.is_empty() && *stop == expected),
                 "{cases} cases, refused: {result:?}"),
-            (false, 1) => assert!(matches!(&result, Err(RunError::Bounded { stop, fault: None, .. }) if *stop == expected),
+            (false, 1) => assert!(matches!(&result, Err(RunError { ending: Ending::Bounded { stop, .. }, faults, .. }) if faults.is_empty() && *stop == expected),
                 "1 case, cut: {result:?}"),
             (false, _) => {
                 assert_eq!(result, Ok("error".to_owned()), "{cases} cases, cut by {expected:?}");
@@ -55,9 +55,9 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
     for cases in [1, 2] {
         let refused = execute(&ctx, &case, begin(&ctx), command(cases), |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
             .map_err(|refused| refused.error);
-        assert_eq!(refused, Err(RunError::NeverStarted {
-            message: cjin_runner::refused_by_stop("p:test"), stop: StopKind::Refused, fault: None,
-        }));
+        assert_eq!(refused, Err(RunError::from(Ending::NeverStarted {
+            message: cjin_runner::refused_by_stop("p:test"), stop: StopKind::Refused,
+        })));
     }
     assert_eq!(tracer.reports.calls.lock().unwrap().len(), rows.len(), "a program was launched after the stop");
 }
