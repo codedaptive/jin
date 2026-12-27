@@ -38,6 +38,9 @@ impl Pytest<'_> {
         let mut run = ctx.tracer.trace(OsStr::new(&python), &args, ctx.evaluator.top(),
             &session::inherited(&ctx.config.caller_env, true), &env, limit, ctx.tools);
         let _ = std::fs::remove_file(path);
+        if let Some(met) = cjin_execution::no_temp_folder(&run) {
+            return Err(judge(&carried, met));
+        }
         if run.refused {
             let kind = cjin_runner::launch_refused().unwrap_or(StopKind::Refused);
             return Err(stopped_fault(kind, &format!("Listing {root}")).into());

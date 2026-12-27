@@ -24,6 +24,32 @@ impl RowSource for Repo {
 }
 
 #[test]
+fn trace_build_reports_no_temp_folder_instead_of_a_tracer_fault() {
+    let met = std::time::Instant::now();
+    let tracer = tracer_fake::Fake::new([Traced {
+        no_temp_folder: Some(cjin_tracer::NoTempFolder {
+            folder: "/tmp/x".into(), kind: std::io::ErrorKind::NotADirectory,
+            message: "Not a directory (os error 20)".into(), met,
+        }),
+        unseen: vec!["cargo (TracerCannotStart: x)".into()],
+        ..Default::default()
+    }]);
+    let ctx = Execution {
+        config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Repo,
+        state: Path::new("/repo/state"), tracer: &tracer, tools: None, events: None,
+    };
+    let runner = Cargo::new(ctx);
+    *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
+    let result = runner.trace_build(Path::new("/repo"), &[], "build-timeout", |_, _| None);
+    assert_eq!(result.err(), Some(cjin_runner::StepFault::Tool(cjin_runner::MetFault {
+        fault: cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write"),
+        cause: "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)".into(),
+        met,
+    })));
+    assert!(runner.notes().is_empty());
+}
+
+#[test]
 fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
     let mut failures = Vec::new();
     for (label, code, over_limit, told, refused, success) in [

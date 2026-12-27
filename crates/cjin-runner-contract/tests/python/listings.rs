@@ -18,6 +18,31 @@ fn a_listing_the_tracer_could_not_start_for_is_kept_and_names_the_fault_once() {
     });
 }
 
+#[test]
+fn pytest_listing_reports_no_temp_folder_instead_of_a_tracer_fault() {
+    fixture("pytest", &[], |ctx| {
+        let met = std::time::Instant::now();
+        let tracer = Fake::new([Traced {
+            no_temp_folder: Some(cjin_tracer::NoTempFolder {
+                folder: "/tmp/x".into(), kind: std::io::ErrorKind::NotADirectory,
+                message: "Not a directory (os error 20)".into(), met,
+            }),
+            unseen: vec!["python3 (TracerCannotStart: x)".into()],
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        let cause = "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)";
+        assert_eq!(runner.list(&ctx.config.runners[0], "sample").err(), Some(cjin_runner::ListingError::Pending {
+            message: cause.into(), tracer_fault: false, tests: vec![], stop: None, changed: None,
+            fault: Some(cjin_runner::MetFault {
+                fault: cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write"),
+                cause: cause.into(), met,
+            }),
+        }));
+        assert!(runner.notes().is_empty());
+    });
+}
+
 fn with_listing(id: &str, check: impl FnOnce(&[Row], &dyn cjin_rows::RowSource)) {
     let tracked = ["sample/test_other.py", "value.py", "pytest.ini", "sample/test_a.py"];
     fixture("pytest", &tracked, |ctx| {
