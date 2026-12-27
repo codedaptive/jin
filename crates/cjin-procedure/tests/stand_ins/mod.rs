@@ -474,12 +474,13 @@ impl Repo {
         };
         let mut seen = self.states.clone();
         seen.retain(|file, _| !self.ignored_files.contains(file));
+        let tracked: BTreeSet<String> = seen.keys().cloned().collect();
         let repo = SparseRepo {
             bound_on_left_out: self.bound_on_left_out,
             git_reads: &self.git_reads,
             requested_blobs: &self.requested_blobs,
             inner: repo_fake::Fake(
-                Files { tracked: seen.keys().cloned().collect(), ..Files::default() },
+                Files { tracked: tracked.clone(), ..Files::default() },
                 FileStates(seen), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
@@ -519,7 +520,7 @@ impl Repo {
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(
             disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(),
-            &self.current_rows, self.env.clone(), &self.undeclared_outside,
+            &self.current_rows, self.env.clone(), &self.undeclared_outside, tracked,
         );
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
@@ -1181,7 +1182,7 @@ impl Runner for Fakes<'_> {
 
 struct States<'a>(
     BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>,
-    &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a BTreeSet<String>,
+    &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a BTreeSet<String>, BTreeSet<String>,
 );
 
 impl RowSource for States<'_> {
@@ -1212,7 +1213,7 @@ impl RowSource for States<'_> {
     }
     fn current(&self, row: &Row) -> String {
         self.4.lock().unwrap().push(row.clone());
-        if row.kind == cjin_rows::DECL || cjin_rows::pinned(row, &self.0.keys().cloned().collect()) {
+        if row.kind == cjin_rows::DECL || cjin_rows::pinned(row, &self.7) {
             if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
                 clock.fetch_add(61, Ordering::SeqCst);
             }
