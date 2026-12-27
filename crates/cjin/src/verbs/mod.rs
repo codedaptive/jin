@@ -185,9 +185,9 @@ mod told_on_error_tests;
 mod unlisted_line;
 #[cfg(test)]
 mod unlisted_line_tests;
-mod unreadable_line;
+mod unreadable_kind_of;
 #[cfg(test)]
-mod unreadable_line_tests;
+mod unreadable_kind_of_tests;
 mod unreadable_tests;
 #[cfg(test)]
 mod unreadable_tests_tests;

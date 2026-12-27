@@ -18,7 +18,8 @@ impl Run<'_> {
                 continue;
             }
             for file in changed.files.iter().filter(|file| self.scope.owns(id, level, file)) {
-                if !judged.insert(file) || self.scope.states.file(file) == ABSENT || listed.contains(file.as_str()) || held(file) {
+                if !judged.insert(file) || self.unreadable_files.contains(file) || self.scope.states.file(file) == ABSENT
+                    || listed.contains(file.as_str()) || held(file) {
                     continue;
                 }
                 let holding: Vec<&String> = self.wants.get(&(id.clone(), level.clone())).into_iter().flatten()

@@ -98,6 +98,7 @@ impl Run<'_> {
         name_messages(refused.messages, &named_by_stop, &mut report.findings);
         self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _, _)| root != *source)).cloned());
         report.findings.extend(refused.findings);
+        self.unreadable_files.extend(refused.unreadable);
         name_stopped_root(gone.as_deref(), stopped.as_ref(), &mut report.findings);
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);

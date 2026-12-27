@@ -5,7 +5,7 @@ Interface. The shared suite in `cjin-runner-contract/tests/` covers `cjin-runner
 | Public operation | Condition | Test |
 |---|---|---|
 | `Runner::ting_not_ready` | The first Ting error a runner met in this invocation, or none; the default is none (SPEC-jin 7.7). | `cjin-runner-cargo: place_keeps_answers_stops_and_returns_first_ting_error`, `cjin-runner-swift: place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole` |
-| `ting_ask_end` | The end of a Ting call: the invocation's `--within` bound when one is set, else the ask plus 300 s. | `ting_ask_end_is_the_bound_else_ask_plus_300_s` |
+| `ting_wait_end` | The call's one Ting wait end: the first caller's anchor (else that call's now) plus 300 s, the same for every later caller; not capped at `--within` (the waiter caps it) (SPEC-jin 7.7, 10.13). | `ting_wait_end_is_fixed_by_the_first_call`, `ting_wait_end_at_uses_anchor_or_now` |
 | `Runner::list, run` | An offline library runs one validated binary and a doctest through Procio. Compiled inputs are registered, ignored names excluded and unknown names rejected. | `cargo_lists_and_runs_one_case` |
 | `Runner::run` | Checks the validated copy, arguments, environment and working directory for a binary and a doctest. An unseen program refuses both. | `cargo_lists_and_runs_one_case` |
 | `Runner::list, run` | Python collects and runs a real node. Checks commands, version, unknown node and unseen program. | `pytest_lists_and_runs_one_node` |

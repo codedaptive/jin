@@ -39,6 +39,31 @@ fn names_unreadable_file_and_dependent_tests() {
 }
 
 #[test]
+fn names_uncollected_file_and_dependent_tests() {
+    let mut failed = Vec::new();
+    for (label, ids, expected) in [
+        (
+            "no tests",
+            vec![],
+            "a/test_x.py is unreadable, so its tests are unknown and none of them run; no test Jin knows depends on it.",
+        ),
+        (
+            "two tests",
+            vec!["py:a/test_x.py::b", "py:a/test_x.py::a"],
+            "a/test_x.py is unreadable, so its tests are unknown and none of them run; the tests that depend on it: py:a/test_x.py::a, py:a/test_x.py::b.",
+        ),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let tests = ids.into_iter().map(String::from).collect();
+            let line = unreadable_line(&UnreadableKind::Uncollected, "a/test_x.py", &tests);
+            assert_eq!(line, expected, "{label}");
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn names_unreadable_product_file_and_reading_tests() {
     let mut failed = Vec::new();
     for (label, ids, expected) in [

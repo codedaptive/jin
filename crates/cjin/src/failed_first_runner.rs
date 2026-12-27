@@ -21,6 +21,11 @@ impl<R: Runner> Runner for FailedFirst<R> {
     ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
         self.listed(runner, root, |inner| inner.list_collected(runner, root))
     }
+    fn list_naming_unreadable(
+        &self, runner: &RunnerConfig, root: &str,
+    ) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        self.listed(runner, root, |inner| inner.list_naming_unreadable(runner, root))
+    }
     fn run(&self, case: &TestCase) -> Result<TestRun, RunError> {
         self.inner().run(case)
     }

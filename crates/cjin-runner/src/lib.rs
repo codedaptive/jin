@@ -88,7 +88,8 @@ mod held_spawn;
 mod run_reason;
 mod in_force;
 mod limits;
-mod ting_ask_end;
+mod ting_wait_end;
+mod ting_wait_end_at;
 mod ting_passed_over;
 mod ting_failed_name;
 mod left_out_folder;
@@ -143,7 +144,8 @@ pub use self::{
     run_folder::RunFolder, run_judged::run_judged, run_listing::run_listing, run_reason::run_reason, runner::Runner,
     scripted_wait::ScriptedWait, set_limits::set_limits, signal_name::signal_name, slow_test::slow_test,
     spawn_failed::spawn_failed, stopped_text::stopped_text, sweep_dead::sweep_dead, sweep_unplaced::sweep_unplaced,
-    take_held_open_line::take_held_open_line, test_deadline::test_deadline, test_run::TestRun, ting_ask_end::ting_ask_end,
+    take_held_open_line::take_held_open_line, test_deadline::test_deadline, test_run::TestRun,
+    ting_wait_end::ting_wait_end,
     ting_failed_name::ting_failed_name, ting_passed_over::ting_passed_over, told_to_stop::told_to_stop,
     uncollected::Uncollected, version_question::version_question, wait_end::WaitEnd,
 };

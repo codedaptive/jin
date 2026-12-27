@@ -5,13 +5,11 @@ use cjin_store::Receipts;
 use cjin_ting::{NotReady, Note, TingError};
 use stand_ins::{id, ran, Question::{Files, Fresh, Passage, Reach}, Repo};
 
-fn awaited_once(repo: &Repo, started: std::time::Instant) {
+fn awaited_once(repo: &Repo) {
     assert_eq!(*repo.awaited_left_out.lock().unwrap(), [std::collections::BTreeSet::new()]);
     let awaited = repo.awaited.lock().unwrap();
     assert_eq!(awaited.len(), 1, "{awaited:?}");
-    let wait = awaited[0].saturating_duration_since(started);
-    assert!(wait <= std::time::Duration::from_secs(301), "{wait:?}");
-    assert!(wait >= std::time::Duration::from_secs(290), "{wait:?}");
+    assert_eq!(awaited[0], cjin_runner::ting_wait_end(None), "{awaited:?}");
 }
 
 #[test]
@@ -19,12 +17,11 @@ fn stale_ting_is_synced_then_answers_narrow() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.syncs = Some(NotReady::Stale("pending changes: 0 added, 1 modified".into()));
-    let started = std::time::Instant::now();
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
     assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
-    awaited_once(&repo, started);
+    awaited_once(&repo);
 }
 
 macro_rules! waited_stop {
@@ -35,13 +32,12 @@ macro_rules! waited_stop {
             repo.edit("a/src.py", "2");
             repo.ting_fails = Some((Fresh, TingError::NotReady($error)));
             repo.unusable = Some("the database was written by a newer Jin".into());
-            let started = std::time::Instant::now();
             let (report, result) = repo.prove("zut", Some("a"), false, false);
             assert!(report.ran.is_empty(), "{}", report.text());
             assert!(report.wide.is_none(), "{}", report.text());
             assert!(report.slower_paths.iter().all(|path| path.reason != cjin_report::SlowerReason::TingNotReady), "{}", report.text());
             assert_eq!(stand_ins::failed(result), format!("4:Ting not ready, nothing run: {}\ntool fault: ting-not-ready; slower path: The same command once Ting is ready", $reason));
-            awaited_once(&repo, started);
+            awaited_once(&repo);
         }
     };
 }
@@ -110,7 +106,6 @@ fn full_run_without_ting_is_a_full_run() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.ting_fails = Some((Fresh, TingError::NotReady(NotReady::Missing)));
-    let started = std::time::Instant::now();
     let (report, result) = repo.prove("zut", Some("a"), false, true);
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(report.exit, 0, "{}", report.text());
@@ -118,7 +113,7 @@ fn full_run_without_ting_is_a_full_run() {
     assert!(report.wide.is_none(), "{}", report.text());
     assert!(report.size.as_deref().is_some_and(|line| line.contains(" full run: asked.") && !line.contains("full set, Ting not installed")), "{}", report.text());
     assert_eq!(report.text().matches("Ting is not installed: put ccting on PATH or set CJIN_CCTING to its path").count(), 1, "{}", report.text());
-    awaited_once(&repo, started);
+    awaited_once(&repo);
 }
 
 macro_rules! ting_not_ready_rows {
@@ -237,7 +232,6 @@ fn missing_ting_runs_the_touched_zone_wide() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");
     repo.ting_fails = Some((Fresh, TingError::NotReady(NotReady::Missing)));
-    let started = std::time::Instant::now();
     let (report, result) = repo.prove("zut", Some("a"), false, false);
     assert!(result.is_ok(), "{result:?} {}", report.text());
     assert_eq!(ran(&report), [id("a/test_one.py"), id("a/test_three.py")]);
@@ -246,5 +240,5 @@ fn missing_ting_runs_the_touched_zone_wide() {
     assert!(!report.size.as_deref().unwrap_or("").contains("Ting not used"));
     assert_eq!(report.text().lines().last(), Some("2 tests: 0 answered, 2 ran, 0 remaining. full set, Ting not installed. exit 0"));
     assert!(report.json().contains("\"wide\":\"full set, Ting not installed\""), "{}", report.json());
-    awaited_once(&repo, started);
+    awaited_once(&repo);
 }

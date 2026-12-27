@@ -35,7 +35,12 @@ clean:
 	w="$$(dirname "$$(dirname "$$c")")"; \
 	req=0; case "$$(basename "$$w")|$$(basename "$$(dirname "$$w")")" in "wo|team-"*) req=1;; esac; \
 	t="$${CARGO_TARGET_DIR:-$(CURDIR)/target}"; \
-	case "$$t" in /*) ;; *) t="$(CURDIR)/$$t";; esac; \
+	case "$$t" in \
+	  [A-Za-z]:[/\\]*) t="$$(printf '%s' "$$t" | tr '\\' /)"; \
+	    case "$(CURDIR)" in /*) if command -v cygpath >/dev/null 2>&1; then t="$$(cygpath -u "$$t")"; fi;; esac;; \
+	  /*) ;; \
+	  *) t="$(CURDIR)/$$t";; \
+	esac; \
 	case "$$t" in "$(CURDIR)/cargo-target"|"$(CURDIR)/cargo-target/"*) tr=cargo-target;; *) tr=target;; esac; \
 	set -- "$$t|$$tr" "$(CURDIR)/crates/cjin-acceptance/target|crates/cjin-acceptance/target"; \
 	if [ "$$req" = 1 ] && [ "$$tr" = target ]; then set -- "$$@" "$(CURDIR)/cargo-target|cargo-target"; fi; \

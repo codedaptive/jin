@@ -122,14 +122,14 @@ fn place_listed_keeps_first_ting_error_and_lists_unanswered_targets_whole() {
     let built_from = |name: &str| ["Test.swift", "Extra.swift", "Asset.swift", "Helper.c"].map(|f| format!("Tests/{name}/{f}")).to_vec();
     let holders = BTreeMap::from([(whole[0].to_string(), built_from("A")), (whole[1].to_string(), built_from("B"))]);
     let record = |ting: Recording, folders: &[&str], left_out: &dyn Fn(&str) -> bool| {
-        let before = Instant::now();
         let result = place_listed(Some(&ting), "r", "Tests", &targets, &ours, &Mutex::default(), left_out);
         let after = Instant::now();
-        let window = before + Duration::from_secs(300)..=after + Duration::from_secs(300);
+        let expected = cjin_runner::ting_wait_end(None);
+        assert!(expected <= after + Duration::from_secs(300));
         let asked = ting.asked.into_inner();
         assert_eq!(asked.iter().map(|(folder, _)| folder.as_str()).collect::<Vec<_>>(), folders);
         for (folder, end) in asked {
-            assert!(window.contains(&end), "{folder}: {end:?} outside {window:?}");
+            assert_eq!(end, expected, "{folder}");
         }
         result
     };

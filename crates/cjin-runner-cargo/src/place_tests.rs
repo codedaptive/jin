@@ -30,11 +30,11 @@ impl RowSource for Source {
 
 type Question = (String, Vec<String>, String, Instant);
 
-fn check_ends(name: &str, calls: &[Question], before: Instant, after: Instant) {
-    let budget = Duration::from_secs(300);
-    let range = before + budget..=after + budget;
+fn check_ends(name: &str, calls: &[Question], after: Instant) {
+    let expected = cjin_runner::ting_wait_end(None);
+    assert!(expected <= after + Duration::from_secs(300));
     for (kind, _, under, end) in calls {
-        assert!(range.contains(end), "{name}: {kind} under {under}: {end:?} outside {range:?}");
+        assert_eq!(*end, expected, "{name}: {kind} under {under}");
     }
 }
 
@@ -243,7 +243,6 @@ fn place_stops_on_nothing_indexed_unless_folder_is_left_out() {
             let ids = vec!["r:a/unit/a::t1".into(), "r:a/unit/a::t2".into()];
             let harnesses = [("unit/a".into(), tracked.clone())].into();
 
-            let before = Instant::now();
             assert!(cargo.place(&runner, &ids, &harnesses).is_ok(), "{name}: place should succeed");
             let after = Instant::now();
             let placed = cargo.placed.lock().unwrap();
@@ -252,7 +251,7 @@ fn place_stops_on_nothing_indexed_unless_folder_is_left_out() {
             drop(placed);
             assert_eq!(cargo.ting_not_ready(), expected_error, "{name}: placement error");
             let calls = fake.calls.lock().unwrap();
-            check_ends(name, &calls, before, after);
+            check_ends(name, &calls, after);
             let asked = |method| calls.iter().any(|(kind, _, under, _)| kind == method && under == unindexed);
             assert!(asked("declared"), "{name}: missing declaration query");
             if expected_error.is_none() {
@@ -393,7 +392,6 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
             let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into()];
             let harnesses = [("unit/a".into(), tracked.clone())].into();
 
-            let before = Instant::now();
             let result = cargo.place(&runner, &ids, &harnesses);
             let after = Instant::now();
             assert!(result.is_ok(), "{name}: place should succeed, got {result:?}");
@@ -409,7 +407,7 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
                 assert_eq!(cargo.ting_not_ready(), error, "{name}: first error retained");
             }
             let calls = fake.calls.lock().unwrap();
-            check_ends(name, &calls, before, after);
+            check_ends(name, &calls, after);
             let questions: Vec<_> = calls.iter().map(|(kind, names, under, _)| (kind.as_str(), names.as_slice(), under.as_str())).collect();
             assert_eq!(questions, vec![
                 ("declared", &["t1".to_string(), "t2".to_string()][..], "a"),

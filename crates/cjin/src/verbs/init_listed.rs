@@ -57,7 +57,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
         if fatal.starts_with("1:") {
             return Err(fatal.clone().into());
         }
-        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new(), BTreeMap::new()));
+        return Ok((BTreeSet::new(), vec![format!("a runner's listing failed: {fatal}")], Unplaced::new(), BTreeMap::new(), BTreeSet::new()));
     }
     if let Some((first, _)) = refused.faulted.first() {
         let lines: Vec<String> = refused.failed.iter().filter(|s| *s != first).chain([first]).map(line).collect();
@@ -76,7 +76,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
         ctx.config.runner(&case.runner).and_then(|config| runners.runner(&config.kind).holder_of(case))
     };
     let (files, unplaced, held) = listed_files(tests, known, &file_of, &holder_of)?;
-    Ok((files, refused.failed.iter().map(line).collect(), unplaced, held))
+    Ok((files, refused.failed.iter().map(line).collect(), unplaced, held, refused.unreadable.iter().cloned().collect()))
 }
 
 fn remember(

@@ -16,6 +16,7 @@ impl Run<'_> {
             Err(reason) => (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() }),
         };
         crate::add_met_faults::add_met_faults(report, refused.met_faults, cjin_discovery::work_stopped_at(true));
+        self.unreadable_files.extend(refused.unreadable);
         let mut missing = Vec::new();
         for runner in configs {
             for root in &runner.roots {

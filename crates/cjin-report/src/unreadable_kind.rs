@@ -2,4 +2,5 @@
 pub enum UnreadableKind {
     TestFile,
     Product,
+    Uncollected,
 }

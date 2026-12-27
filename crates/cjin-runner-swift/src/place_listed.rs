@@ -17,7 +17,7 @@ pub(crate) fn place_listed(
                 continue;
             }
             match crate::once::once(placed, (target.folder.clone(), names.clone()), || {
-                ting.declared_all(&names.into_iter().collect::<Vec<_>>(), &target.folder, cjin_runner::ting_ask_end())
+                ting.declared_all(&names.into_iter().collect::<Vec<_>>(), &target.folder, cjin_runner::ting_wait_end(None))
                     .and_then(|answer| cjin_runner::ting_failed_name(&answer).map_or(Ok(answer), Err))
             }) {
                 Ok(answer) => {

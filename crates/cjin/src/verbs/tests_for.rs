@@ -91,7 +91,7 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         for path in &unreadable {
             let tests = super::unreadable_tests::unreadable_tests(db, &config.runners,
                 &|test| super::stored_placement::stored_placement(&config.runners, &runners, test), &known, path)?;
-            eprintln!("{}", super::unreadable_line::unreadable_line(path, &tests));
+            eprintln!("{}", cjin_report::unreadable_line(&super::unreadable_kind_of::unreadable_kind_of(path, &BTreeSet::new()), path, &tests));
         }
         for (path, declaration) in declarations {
             match declaration {

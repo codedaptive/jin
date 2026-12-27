@@ -53,7 +53,7 @@ impl Scope {
     pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, RunFault> {
         let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, None);
         read.map_err(crate::git_fault::git_fault)?;
-        let until = crate::ting_until::ting_until(std::time::Instant::now(), std::time::Duration::ZERO);
+        let until = cjin_runner::ting_wait_end(None);
         Self::open(world, ask, paths, until, false, false, &mut Vec::new(), &mut None)
     }
 

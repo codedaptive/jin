@@ -8,7 +8,7 @@ use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun};
+use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -113,6 +113,7 @@ pub struct Repo {
     pub inline: BTreeMap<String, String>,
     pub uncertain: Vec<String>,
     pub failing: Vec<String>,
+    pub uncollected: Vec<(String, String)>,
     pub broken: Vec<String>,
     pub faulting: Vec<String>,
     pub untagged_faulting: Vec<String>,
@@ -215,6 +216,7 @@ impl Repo {
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             damaged: Vec::new(),
+            uncollected: Vec::new(),
             newest_unusable: Vec::new(),
             reads_window: ReadWindow::default(),
             newest_unusable_with_rows: Vec::new(),
@@ -458,6 +460,7 @@ impl Repo {
             bound_at_placement: self.bound_at_placement,
             bound_at_run_end: self.bound_at_run_end,
             ignored: &self.ignored, bounded: &self.bounded,
+            uncollected: self.uncollected.clone(),
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
@@ -811,6 +814,10 @@ impl Runner for PlacementRunner<'_> {
         self.inner.list(runner, root)
     }
 
+    fn list_naming_unreadable(&self, runner: &RunnerConfig, root: &str) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        self.inner.list_naming_unreadable(runner, root)
+    }
+
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         self.inner.run_file(cases)
     }
@@ -843,6 +850,7 @@ struct Fakes<'a> {
     chains: BTreeMap<String, Chain>,
     inline: BTreeMap<String, String>,
     failing: Vec<String>,
+    uncollected: Vec<(String, String)>,
     broken: Vec<String>,
     faulting: Vec<String>,
     untagged_faulting: Vec<String>,
@@ -957,6 +965,14 @@ impl Runner for Fakes<'_> {
         rows.dedup();
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
         Ok(Discovery { ignored, rows, tests })
+    }
+
+    fn list_naming_unreadable(&self, runner: &RunnerConfig, root: &str) -> Result<(Discovery, Vec<Uncollected>), ListingError> {
+        let discovery = self.list(runner, root)?;
+        let source = format!("{}:{root}", runner.name);
+        let uncollected = self.uncollected.iter().filter(|(key, _)| key == &source)
+            .map(|(_, path)| Uncollected { path: path.clone(), output: "ImportError".into() }).collect();
+        Ok((discovery, uncollected))
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

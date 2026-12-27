@@ -9,7 +9,7 @@ impl Run<'_> {
         let test_files = self.files_of().into_values().map(str::to_string).collect();
         let mut held: BTreeMap<usize, Vec<String>> = BTreeMap::new();
         let mut unheld = Vec::new();
-        for (path, line) in unreadable_lines(&report.ran, &test_files, &mut self.unreadable_named, |_| true) {
+        for (path, line) in unreadable_lines(&report.ran, &test_files, &self.unreadable_files, &mut self.unreadable_named, |_| true) {
             let zone = self.scope.zone_of(&path);
             let holder = zone.as_deref().unwrap_or(ROOT);
             let at = self.unreadable_holders.iter().find(|(id, _)| id == holder)

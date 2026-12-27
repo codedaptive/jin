@@ -54,6 +54,7 @@ pub(crate) struct Run<'a> {
     pub refused_roots: BTreeSet<String>,
     pub unreadable_named: BTreeSet<String>,
     pub unreadable_holders: Vec<(String, String)>,
+    pub unreadable_files: BTreeSet<String>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {
@@ -82,7 +83,8 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let mut unlistable = false;
     let mut names = BTreeSet::new();
     let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, cjin_runner::deadline());
-    let until = crate::ting_until::ting_until(std::time::Instant::now(), bound.elapsed());
+    let asked = Instant::now();
+    let until = cjin_runner::ting_wait_end(Some(asked.checked_sub(bound.elapsed()).unwrap_or(asked)));
     let waited = read.map(|()| world.ting.await_ready(until, &paths.left_out));
     let (proved, result) = crate::with_store::with_store(world, &missing, ask, bound, report, |report, proved, unlisted| {
         let mut state = crate::attempt_state::AttemptState {

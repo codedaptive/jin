@@ -33,7 +33,7 @@ pub(crate) fn attempt(
         no_receipt: BTreeSet::new(),
         spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(), listing_cut: Default::default(), wait_cut: None,
         told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(), unreadable_named: BTreeSet::new(),
-        unreadable_holders: Vec::new(),
+        unreadable_holders: Vec::new(), unreadable_files: BTreeSet::new(),
     };
     let walked = run.walk(report);
     run.name_unsaid(report);

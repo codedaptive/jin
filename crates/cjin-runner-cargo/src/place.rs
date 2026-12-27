@@ -99,7 +99,7 @@ impl Cargo<'_> {
             for (guess, cases) in doubtful {
                 let names: Vec<String> = cases.iter().filter_map(|case| segment(case, 1)).collect::<BTreeSet<_>>().into_iter().collect();
                 let there = if self.ting_failed.get().is_some() { None } else {
-                    match ting.mentioned_all(&names, &guess, cjin_runner::ting_ask_end())
+                    match ting.mentioned_all(&names, &guess, cjin_runner::ting_wait_end(None))
                         .and_then(|found| cjin_runner::ting_failed_name(&found).map_or(Ok(found), Err)) {
                         Ok(found) => Some(found),
                         Err(error) if cjin_runner::ting_passed_over(&error, left_out) => None,

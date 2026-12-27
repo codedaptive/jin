@@ -29,7 +29,7 @@ macro_rules! bound_wait_case {
             assert!(report.ran.is_empty(), "{}", report.text());
             let awaited = repo.awaited.lock().unwrap();
             assert_eq!(awaited.len(), 1);
-            assert!(awaited[0] > end, "{awaited:?}");
+            assert!(awaited[0] >= end + std::time::Duration::from_secs(300), "{awaited:?}");
             assert_eq!(*repo.git_reads.lock().unwrap(), $reads);
             assert_eq!(*repo.git_reads_at_wait.lock().unwrap(), [$reads.to_vec()]);
             assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());

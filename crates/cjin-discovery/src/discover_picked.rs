@@ -1,0 +1,82 @@
+use crate::{fresh_listing, matching_inventory, MissingStore, Refused};
+use cjin_cases::{RunnerConfig, TestCase};
+use cjin_rows::{registration_key, Row, UNREADABLE, WT};
+use cjin_runner::{Discovery, Runner, Uncollected};
+use cjin_store::Store;
+
+pub fn discover_picked<'a>(
+    configs: &[RunnerConfig], select: &dyn Fn(&str) -> &'a dyn Runner,
+    prebuild: &dyn Fn(&[String]), current: &dyn Fn(&Row) -> String,
+    db: &(dyn Store + Sync), picked: &dyn Fn(&str) -> bool,
+) -> Result<(Vec<TestCase>, Vec<String>, Vec<String>, Refused), String> {
+    let db: &(dyn Store + Sync) = &MissingStore::new(db);
+    let mut refused = Refused::default();
+    let mut tests = Vec::new();
+    let mut ignored = std::collections::BTreeSet::new();
+    let mut relisted = Vec::new();
+    let mut found_stored = std::collections::HashMap::new();
+    let mut to_build = Vec::new();
+    for runner in configs {
+        for root in &runner.roots {
+            let source = format!("{}:{}", runner.name, root.path);
+            if root.failed.is_some() {
+                found_stored.insert(source, None);
+                continue;
+            }
+            let matching = matching_inventory(db, &source, current)?;
+            if matching.is_none() && runner.kind == "cargo" {
+                to_build.push(root.path.clone());
+            }
+            found_stored.insert(source, matching);
+        }
+    }
+    prebuild(&to_build);
+    'walk: for runner in configs {
+        for root in &runner.roots {
+            let source = format!("{}:{}", runner.name, root.path);
+            refused.visited.push(source.clone());
+            let (ids, excluded) = match found_stored.remove(&source).flatten() {
+                Some(inventory) => {
+                    db.hold_answered(&[], &[], &[(source, inventory.key)])?;
+                    (inventory.tests, inventory.ignored)
+                }
+                None => {
+                    let mut named = Vec::new();
+                    let list = || match &root.failed {
+                        Some(text) => Err(Box::new(cjin_runner::ListingError::Fatal(text.clone()))),
+                        None => select(&runner.kind).list_naming_unreadable(runner, &root.path)
+                            .map(|(found, uncollected)| {
+                                named = uncollected;
+                                found
+                            })
+                            .map_err(Box::new),
+                    };
+                    let mut found = match fresh_listing::fresh_listing(&mut refused, &source, list) {
+                        None => break 'walk,
+                        Some(Ok(found)) => found,
+                        Some(Err(error)) => {
+                            tests.extend(refused.refuse_listing(*error, runner, &root.path, select(&runner.kind),
+                                db, current, picked)?);
+                            continue;
+                        }
+                    };
+                    carry_unreadable(&mut found, named, &mut refused);
+                    db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows, &found.tests, &found.ignored, None)?;
+                    relisted.push(source);
+                    (found.tests, found.ignored)
+                }
+            };
+            ignored.extend(excluded);
+            tests.extend(ids.iter().filter_map(|id| TestCase::parse(id, runner)));
+        }
+    }
+    Ok((tests, relisted, ignored.into_iter().collect(), refused))
+}
+
+fn carry_unreadable(found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused) {
+    for file in named {
+        found.rows.retain(|row| row.kind != WT || row.name != file.path);
+        found.rows.push(Row::new(WT, file.path.clone(), UNREADABLE));
+        refused.unreadable.push(file.path);
+    }
+}

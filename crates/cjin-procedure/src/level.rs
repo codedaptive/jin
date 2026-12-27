@@ -77,8 +77,10 @@ impl Run<'_> {
         let unknown = |refusal: &Option<String>| refusal.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("unknown test ")).count();
         let silent = unknown(&report.refusal).saturating_sub(unknown(&refusal));
         let unlisted = self.unlisted_in(id)?;
-        if failed > 0 || left > 0 || unlisted > 0 || report.refusal != refusal {
+        let unreadable = self.unreadable_in(id);
+        if failed > 0 || left > 0 || unlisted > 0 || report.refusal != refusal || unreadable {
             let mut why = Vec::new();
+            if unreadable { why.push("a file it holds is unreadable".to_string()); }
             if unlisted > 0 { why.push(format!("{unlisted} could not be listed")); }
             if failed > 0 { why.push(format!("{failed} did not pass")); }
             if silent > 0 { why.push(format!("{silent} got no result from the runner, an error and never a pass")); }
