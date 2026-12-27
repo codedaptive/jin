@@ -39,6 +39,12 @@ mod unreadable_name;
 pub use unreadable_name::unreadable_name;
 mod changed_files;
 pub use changed_files::changed_files;
+mod tests_left;
+pub use tests_left::tests_left;
+#[cfg(test)]
+mod tests_left_tests;
+mod ran;
+pub use ran::Ran;
 mod changed_while;
 pub use changed_while::changed_while;
 #[cfg(test)]

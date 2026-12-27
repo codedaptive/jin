@@ -8,7 +8,7 @@ pub(crate) fn bound_line(head: &str, reason: &str, launched: usize, says_none_st
         parts.push("how many tests are left is not yet known".to_owned());
     }
     if !tests.is_empty() {
-        parts.push(format!("tests left: {} ({})", tests.join(", "), tests.len()));
+        parts.push(cjin_rows::tests_left(tests));
     }
     if !roots.is_empty() {
         parts.push(format!("roots not listed: {}", roots.join(", ")));
