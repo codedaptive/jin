@@ -1051,7 +1051,7 @@ impl Runner for Fakes<'_> {
             listed.iter().filter(|entry| *entry == &key).count() == 1
         };
         if listing_matches(&self.failing, &key) {
-            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new(), stop: None, fault: None });
+            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new(), stop: None, fault: None, changed: None });
         }
         if self.broken.contains(&format!("4:{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
@@ -1082,7 +1082,7 @@ impl Runner for Fakes<'_> {
             }
             cjin_runner::note_run_end();
             return Err(ListingError::Pending {
-                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None,
+                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None, changed: None,
             });
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
@@ -1094,7 +1094,7 @@ impl Runner for Fakes<'_> {
             })
         }).cloned().collect();
         if first && self.untraced_once.contains(&key) {
-            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests, stop: None, fault: None });
+            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests, stop: None, fault: None, changed: None });
         }
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();

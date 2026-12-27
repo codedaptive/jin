@@ -19,6 +19,7 @@ impl Runner for Fake {
             tracer_fault: false,
             tests: vec![],
             stop: Some(StopKind::Bound),
+            changed: None,
         })
     }
 

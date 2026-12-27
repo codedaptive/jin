@@ -33,6 +33,7 @@ impl Runner for ToldListing<'_> {
         cjin_runner::note_run_end();
         Err(ListingError::Pending {
             message: cjin_runner::told_to_stop("py:b listing"), tracer_fault: false, tests: vec![], stop: Some(StopKind::Ended), fault: None,
+            changed: None,
         })
     }
 

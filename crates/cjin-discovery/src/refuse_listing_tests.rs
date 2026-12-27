@@ -22,14 +22,17 @@ fn refuse_listing_rows() {
     let rows = [
         ("pending finding", ListingError::Pending { fault: None, stop: None,
             message: format!("1:{diagnosis}"), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
+            changed: None,
         }),
         ("pending message", ListingError::Pending { fault: Some(fault.clone()), stop: None,
             message: diagnosis.clone(), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
+            changed: None,
         }),
         ("tracer fault", ListingError::Pending {
             fault: Some(fault.clone()), stop: None, message: diagnosis.clone(), tracer_fault: true, tests: vec![],
+            changed: None,
         }),
-        ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![] }),
+        ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {

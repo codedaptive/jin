@@ -68,6 +68,7 @@ impl Runner for Faulting<'_> {
             return Err(ListingError::Pending {
                 message: format!("py:{root} listing was stopped at the bound --within gave this invocation"),
                 tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound), fault: Some(self.fault.lock().unwrap().clone()),
+                changed: None,
             });
         }
         self.inner.runner(&config.kind).list(config, root)

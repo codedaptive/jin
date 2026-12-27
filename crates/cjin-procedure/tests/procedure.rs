@@ -292,7 +292,7 @@ fn a_run_whose_input_changed_is_one_finding_and_runs_at_the_next_call() {
     let test = id("a/test_one.py");
     let message = "a/data changed while it ran";
     repo.errors.insert(test.clone(), RunError::from(Ending::Pending {
-        message: message.into(), fault: None, tracer_fault: false, tree_changed: false,
+        message: message.into(), fault: None, tracer_fault: false, changed: None,
         retry_on_change: Some(vec![cjin_rows::Row::new(cjin_rows::WT, "a/data", "1")]), reads: vec![],
     }));
     let (report, proved) = repo.prove("zut", None, false, false);

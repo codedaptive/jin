@@ -19,6 +19,7 @@ impl Runner for Stop {
             tracer_fault: false,
             tests: vec![],
             fault: None,
+            changed: None,
         })
     }
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }

@@ -169,6 +169,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
             tracer_fault: false,
             tests: vec![],
             stop: Some(cjin_runner::StopKind::Ended),
+            changed: None,
         }),
         ..Default::default()
     };
@@ -194,6 +195,7 @@ fn a_trace_fault_runs_listed_tests_without_pending_or_saving_inventory() {
     db.save_inventory_needing("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[], None).unwrap();
     let error = cjin_runner::ListingError::Pending { fault: None, stop: None,
         message: "trace lost".into(), tracer_fault: true, tests: vec!["r:a/test_sample.py::test_listed".into()],
+        changed: None,
     };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
     let (tests, listed, _, refused) = discover_picked(&[config], &|_| &runner, &|_| {}, &|_| "now".into(), &db, &|_| false).unwrap();
@@ -220,6 +222,7 @@ fn discovery_reports_when_a_listing_lost_its_trace() {
             let runner = Fake {
                 listing_error: fault.map(|tracer_fault| cjin_runner::ListingError::Pending { fault: None, stop: None,
                     message: "listing incomplete".into(), tracer_fault, tests: vec![],
+                    changed: None,
                 }),
                 ..Default::default()
             };
