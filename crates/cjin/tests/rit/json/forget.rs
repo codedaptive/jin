@@ -244,15 +244,13 @@ fn forget_told_to_stop_while_pruning_says_what_it_forgot_then_one_stop_line() {
         .args([test, "--because", "flaky machine"]).output().unwrap();
     assert_eq!(out.status.code(), Some(5), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.lines().any(|line| line == "forgot 1 observation of p:tests/test_forget.py::test_error."), "{out:?}");
-    let last = stdout.lines().rfind(|line| !line.trim().is_empty()).unwrap();
     let told = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.";
-    assert_eq!(last, told, "{out:?}");
-    let told_index = stdout.lines().position(|line| line.starts_with("Jin was told to stop; ")).unwrap();
-    let run_index = stdout.lines().position(|line| line.contains("because Jin was told to stop")
-        && !line.starts_with("Jin was told to stop; "));
-    assert!(matches!(run_index, Some(index) if index < told_index), "{out:?}");
-    assert_eq!(stdout.lines().filter(|line| line.starts_with("Jin was told to stop; ")).count(), 1, "{out:?}");
+    assert_eq!(stdout.lines().collect::<Vec<_>>(), ["forgot 1 observation of p:tests/test_forget.py::test_error.", told], "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let lines = stdout.lines().chain(stderr.lines());
+    assert!(!lines.clone().any(|line| line.contains("git worktree list")), "{out:?}");
+    assert!(!lines.clone().any(|line| line != told && line.contains("because Jin was told to stop")), "{out:?}");
+    assert_eq!(lines.filter(|line| line.starts_with("Jin was told to stop; ")).count(), 1, "{out:?}");
     assert!(fixture.store(&id).observations_of(&[test.to_string()]).unwrap().is_empty());
 
     let repeat = forget(&fixture, repo.path(), test);

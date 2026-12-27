@@ -25,7 +25,7 @@ pub(crate) fn problem_report(
     let late = unsaid_faults(&report, &[error.message(), report.refusal.as_deref().unwrap_or_default()]);
     let (exit, message) = error_exit(error, allow_finding, report.faults_outrank());
     let (exit, message, earlier) = match (exit, report.refusal.take()) {
-        (5, Some(fault)) => (4, error_exit(&RunFault::Failed(fault), false, false).1, Some(message)),
+        (5, Some(fault)) => (4, error_exit(&RunFault::Failed(fault), false, false).1, Some(message).filter(|s| !s.is_empty())),
         (exit, earlier) => (exit, message, earlier),
     };
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
@@ -53,23 +53,25 @@ pub(crate) fn problem_report(
         if json {
             report.findings.extend(late);
         }
-        let call_exit = report.exit;
-        if call_exit != 1 {
-            report.findings.push(message);
-            super::told_on_error::told_on_error(&mut report, call_exit, stop);
-        } else {
-            super::told_on_error::told_on_error(&mut report, call_exit, stop);
-            if exit == 1 {
-                stop_findings(&mut report, message);
-            } else {
-                report.findings.push(message);
-            }
-        }
+        record_ending(&mut report, exit, message, stop);
     }
     crate::named_fault::named_fault(&mut report);
     ending(&mut report);
     crate::told_repeat::told_repeat(&mut report);
     Ok(report)
+}
+
+fn record_ending(report: &mut Report, exit: i32, message: String, stop: Option<String>) {
+    let mut message = Some(message).filter(|s| !s.is_empty());
+    if report.exit != 1 {
+        report.findings.extend(message.take());
+    }
+    super::told_on_error::told_on_error(report, report.exit, stop);
+    match message {
+        Some(text) if exit == 1 => stop_findings(report, text),
+        Some(text) => report.findings.push(text),
+        None => {}
+    }
 }
 
 fn outranking(report: &Report) -> Vec<ToolFault> {

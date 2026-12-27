@@ -35,6 +35,9 @@ mod protected_note;
 #[cfg(test)]
 mod protected_note_tests;
 mod prove;
+mod prune_ended;
+#[cfg(test)]
+mod prune_ended_tests;
 mod prune_saved;
 #[cfg(test)]
 mod prune_saved_tests;

@@ -18,6 +18,7 @@ fn told(text: &str) -> RunFault {
 #[test]
 fn reports_faults_met_before_and_after_the_stop() {
     for (row, error, late, expected, reason) in [
+        ("unnamed prune stop after a fault", told(""), false, vec!["cjin: tool fault: git; slower path: g"], "git"),
         (
             "told stop with saved work and an early git fault", told(PYTEST_STOPPED), false,
             vec!["pytest was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", "cjin: tool fault: git; slower path: g"], "git",
@@ -74,6 +75,7 @@ fn errors_respect_findings_stops_and_failed_runs() {
         (stopped.clone(), false, false, None, false, false, false, Ok(5), PYTEST_STOPPED),
         (stopped.clone(), false, false, None, true, false, false, Ok(5), PYTEST_STOPPED),
         (stopped.clone(), false, false, Some("refused"), false, false, false, Err(()), "refused"),
+        (told(""), false, false, Some("4:tool fault: git; slower path: g"), false, false, true, Ok(4), "tool fault: git; slower path: g"),
         (unsaved.clone(), false, false, None, false, false, false, Err(()), "cjin: tool fault: store-not-ready; slower path: p"),
         (failed("4:fault"), true, true, None, false, false, false, Ok(1), "fault"),
         (stopped.clone(), false, false, None, false, true, true, Ok(4), PYTEST_STOPPED),
@@ -140,6 +142,7 @@ fn errors_respect_findings_stops_and_failed_runs() {
                 assert_eq!(message.lines().last(), Some(ending), "{row}");
             }
             Ok(_) if pending_fault => (),
+            Ok(report) if earlier.is_some() => assert_eq!(report.refusal.as_deref(), Some(token), "{row}"),
             Ok(report) if run_failed => assert_eq!(
                 report.refusal.as_deref().and_then(|s| s.lines().next()), Some(token), "{row}"
             ),

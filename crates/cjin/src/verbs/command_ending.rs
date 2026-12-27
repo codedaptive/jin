@@ -8,7 +8,7 @@ pub(super) fn command_ending(exit: i32, message: &str, stop: Option<String>, hel
             .collect::<Vec<_>>()
             .join("\n"),
         (5, stop) => held.into_iter()
-            .chain([format!("cjin: {message}")])
+            .chain((!message.is_empty()).then(|| format!("cjin: {message}")))
             .chain(stop.and_then(super::stop_ending::stop_ending))
             .collect::<Vec<_>>()
             .join("\n"),

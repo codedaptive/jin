@@ -18,7 +18,7 @@ pub(super) fn stop_outranked(
         said.extend(failed.into_iter().chain(late));
         return stop;
     };
-    let lines: Vec<String> = [stop.message().to_owned()].into_iter()
+    let lines: Vec<String> = std::iter::once(stop.message()).filter(|s| !s.is_empty()).map(str::to_owned)
         .chain(failed).chain(faults).chain(late).chain([first]).collect();
     RunFault::Failed(format!("4:{}", lines.join("\n")))
 }

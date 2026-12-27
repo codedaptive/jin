@@ -1,4 +1,4 @@
-use super::{bound::Bound, prune_bound::prune_bound, ProveArgs};
+use super::{bound::Bound, ProveArgs};
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::{ending_kept::ending_kept, store_call::StoreCall, tool_fault::tool_fault, with_call::with_call};
 use crate::{with_joined_runners::with_joined_runners, with_prune_context::with_prune_context, with_store::with_store};
@@ -107,9 +107,8 @@ fn prove_with(
             plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
             include_ignored: args.include_ignored, default_base,
         };
-        let prune = |report: &mut Report| {
-            with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report))
-        };
+        let prune = |report: &mut Report| with_prune_context(ctx, Some(runners),
+            |prune| crate::prune_saved::prune_saved(prune, db, call, report));
         let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, bounded);
         let stored = ended.as_ref().err().and_then(|error| {
             super::store_failed::store_failed(
@@ -125,17 +124,17 @@ fn prove_with(
                 let Proved { launched, stopped, listings_saved, ref faults } = *proved;
                 let copy = Proved { launched, stopped, listings_saved, faults: faults.clone() };
                 if super::finish_proof::finish_proof(args, bound, report, ctx, db, call, (copy, None, None, true)) {
-                    prune_bound(prune(report), report, bound, proved, true).ok();
+                    prune(report).ok();
                 }
                 return Err(error);
             }
             (Err(error), None) => {
-                if !args.plan && !report.ran.is_empty() { prune_bound(prune(report), report, bound, proved, true).ok(); }
+                if !args.plan && !report.ran.is_empty() { prune(report).ok(); }
                 return Err(error);
             }
         };
         if !super::finish_proof::finish_proof(args, bound, report, ctx, db, call, proof) { return Ok(()); }
-        prune_bound(prune(report), report, bound, proved, false)
+        super::proof_pruned::proof_pruned(prune(report), report, bound, proved)
     })
 }
 

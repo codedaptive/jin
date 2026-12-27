@@ -231,9 +231,13 @@ mod spare;
 mod spareable;
 mod split;
 mod prune_context;
+mod prune_cut;
 mod prune_request;
 #[cfg(test)]
 mod prune_request_tests;
+mod saving_prune;
+#[cfg(test)]
+mod saving_prune_tests;
 mod read_window;
 #[cfg(test)]
 mod read_window_tests;
@@ -485,7 +489,9 @@ pub use present_roots::present_roots;
 pub use git_fault::git_fault;
 pub use proved::Proved;
 pub use prune_context::PruneContext;
+pub use prune_cut::PruneCut;
 pub use prune_request::prune_request;
+pub use saving_prune::saving_prune;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;

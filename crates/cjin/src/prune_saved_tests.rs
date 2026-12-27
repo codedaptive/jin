@@ -1,7 +1,7 @@
 // codechi:test zut
 use crate::{prune_saved::prune_saved, store_call::StoreCall};
 use cjin_cases::prune_not_done;
-use cjin_procedure::{PruneContext, Runners};
+use cjin_procedure::{PruneContext, PruneCut, Runners};
 use cjin_repo::{CommitAnswer, FileStates, Files, LiveSet, Repository};
 use cjin_report::Report;
 use cjin_runner::{RunFault, StopKind};
@@ -70,8 +70,8 @@ fn prune_saved_prunes_only_with_a_live_set_and_a_usable_store() {
         ("unusable", live, true, Ok(()), vec![], vec![], vec![], Ok(())),
         ("no answer", Ok(None), false, Ok(()), vec![], vec![], vec![], Ok(())),
         ("git error", Err(RunFault::Failed("git: unavailable".into())), false, Ok(()), vec![], vec![], vec![], Ok(())),
-        ("stop", Err(stop.clone()), false, Ok(()), vec![], vec![], vec![], Err(stop)),
-        ("bound", Err(bound.clone()), false, Ok(()), vec![], vec![], vec![], Err(bound)),
+        ("stop", Err(stop), false, Ok(()), vec![], vec![], vec![], Err(PruneCut::Told)),
+        ("bound", Err(bound), false, Ok(()), vec![], vec![], vec![], Err(PruneCut::Bound)),
     ] {
         let call = StoreCall::saying(|_| {});
         if missing {

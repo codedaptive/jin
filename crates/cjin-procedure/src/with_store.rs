@@ -94,7 +94,7 @@ fn prune_slow_store(world: &World, missing: &MissingStore, ask: &Ask, report: &m
     if ask.plan || !missing.read_budget_passed() {
         return;
     }
-    if let Ok(prune) = crate::prune_request(&PruneContext {
+    if let Ok(prune) = crate::saving_prune(&PruneContext {
         top: world.top, config: world.config, repo: world.repo, runners: world.runners,
     }) {
         if let Err(reason) = missing.prune_after_stop(&prune) {

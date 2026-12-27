@@ -31,6 +31,9 @@ mod late_fault_tests;
 mod nothing_left;
 #[cfg(test)]
 mod nothing_left_tests;
+mod proof_pruned;
+#[cfg(test)]
+mod proof_pruned_tests;
 mod prove;
 mod prove_args;
 #[cfg(test)]
@@ -38,9 +41,6 @@ mod prove_args_tests;
 mod prove_call_kind;
 #[cfg(test)]
 mod prove_call_kind_tests;
-mod prune_bound;
-#[cfg(test)]
-mod prune_bound_tests;
 mod repeat_line;
 #[cfg(test)]
 mod repeat_line_tests;

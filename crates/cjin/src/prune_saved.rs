@@ -1,16 +1,15 @@
 use crate::store_call::StoreCall;
-use cjin_procedure::{prune_request, PruneContext};
+use cjin_procedure::{saving_prune, PruneContext, PruneCut};
 use cjin_report::Report;
-use cjin_runner::RunFault;
 use cjin_store::History;
 
 pub(crate) fn prune_saved<H: History + ?Sized>(
     prune: &PruneContext<'_>, db: &H, call: &StoreCall, report: &mut Report,
-) -> Result<(), RunFault> {
+) -> Result<(), PruneCut> {
     if call.unusable() {
         return Ok(());
     }
-    let prune = prune_request(prune)?;
+    let prune = saving_prune(prune)?;
     if prune.live.is_none() {
         return Ok(());
     }

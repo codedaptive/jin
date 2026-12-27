@@ -49,3 +49,19 @@ fn stop_is_outranked_by_faults_met_before_it() {
     }
     assert!(failures.is_empty(), "failed cases: {failures:?}");
 }
+
+#[test]
+fn a_fault_before_an_unnamed_stop_starts_on_the_first_line() {
+    let met = Instant::now();
+    let refused = Refused {
+        stopped: Some(("py:b".into(), String::new(), StopKind::Ended)),
+        stopped_at: Some(met + Duration::from_secs(1)),
+        met_faults: vec![MetFault::new("python", "python -m pytest", "not installed", "tool-missing", met)],
+        ..Default::default()
+    };
+    let stop = RunFault::Stopped(StopKind::Ended, String::new());
+    let mut said = Vec::new();
+    let actual = super::stop_outranked::stop_outranked(&refused, stop, &|s| format!("named {s}"), &mut said);
+    assert_eq!(actual, RunFault::Failed("4:python: python -m pytest: not installed\ntool fault: tool-missing; slower path: python installed, then the same command".into()));
+    assert!(said.is_empty());
+}

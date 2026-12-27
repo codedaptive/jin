@@ -104,10 +104,10 @@ fn remember(
             }
             if refused.stopped.is_none() && !launch_refused() {
                 let mut said = Report::default();
-                match with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, &mut said)) {
-                    Ok(()) => feedback.extend(said.findings),
-                    Err(error) => return Err(error),
-                }
+                with_prune_context(ctx, Some(runners), |prune| {
+                    crate::prune_ended::prune_ended(crate::prune_saved::prune_saved(prune, db, call, &mut said))
+                })?;
+                feedback.extend(said.findings);
             }
             Ok(())
         });

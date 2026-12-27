@@ -531,6 +531,7 @@ fn init_told_to_stop_during_the_prune_after_a_listing_fault_exits_4_naming_it() 
     assert!(stderr.lines().rfind(|line| !line.trim().is_empty())
         .is_some_and(|line| line.starts_with("cjin: tool fault: tool-missing;")), "{text}");
     assert_eq!(text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).count(), 1, "{text}");
+    assert!(!text.contains("git worktree list"), "{text}");
     assert_eq!(std::fs::read(config).unwrap(), before, "{text}");
 }
 
@@ -559,6 +560,7 @@ fn init_told_to_stop_during_the_prune_exits_5_keeps_the_listing_and_writes_nothi
     assert!(!text.contains("was not started, because Jin was told to stop"), "{text}");
     assert!(!text.contains("was not written, because Jin was told to stop"), "{text}");
     assert_eq!(std::fs::read_to_string(marker).unwrap(), "", "{text}");
+    assert!(!text.contains("git worktree list"), "{text}");
     assert_eq!(std::fs::read(config).unwrap(), before, "{text}");
 
     let id = cjin_repo_git::open_repo(top).unwrap().id;

@@ -16,6 +16,7 @@ fn names_each_fault_once_the_first_met_last() {
     let missing_not_ready = [ToolFault::test_file_missing(), ToolFault::new("ting-not-ready", "The same command once Ting is ready")];
     for (row, message, faults, expected) in [
         ("no fault met", "x".to_owned(), &[][..], vec!["x"]),
+        ("empty message, git met first", String::new(), &met[..], vec![missing, git]),
         ("a told stop, git met first", stopped.to_owned(), &met[..], vec![stopped, missing, git]),
         ("the message holds git", format!("{stopped}\n{git}"), &file_missing[..], vec![stopped, git, missing]),
         ("a failed save, git met first", format!("x\nstore not ready, results not kept: r\n{store}"), &met[..],

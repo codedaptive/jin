@@ -37,6 +37,7 @@ mod conditions;
 mod left_out;
 mod limits;
 mod new_test;
+mod prove_prune;
 mod scripts;
 mod init;
 mod within;

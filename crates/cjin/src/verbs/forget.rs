@@ -49,7 +49,11 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 .and_then(super::stop_ending::stop_ending)
                 .map(|line| line + "\n")
                 .unwrap_or_default();
-            crate::answer::answer(&format!("{text}{message}\n{told}"), 5)
+            if !message.is_empty() {
+                text.push_str(&message);
+                text.push('\n');
+            }
+            crate::answer::answer(&(text + &told), 5)
         }
         Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, true, &|_| {}),
     }
@@ -111,7 +115,9 @@ fn forget_in(
             })?;
             let mut said = Report::default();
             let pruned = join(&mut |runners| {
-                with_prune_context(&ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, &call, &mut said))
+                with_prune_context(&ctx, Some(runners), |prune| {
+                    crate::prune_ended::prune_ended(crate::prune_saved::prune_saved(prune, db, &call, &mut said))
+                })
             });
             feedback.extend(said.findings);
             crate::removal_findings::removal_findings(feedback);
