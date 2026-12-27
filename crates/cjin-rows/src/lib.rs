@@ -25,6 +25,8 @@ mod skip;
 pub use skip::skip;
 mod never_equal;
 pub use never_equal::never_equal;
+mod changed_files;
+pub use changed_files::changed_files;
 mod change_margin;
 pub use change_margin::change_margin;
 mod whole_second;

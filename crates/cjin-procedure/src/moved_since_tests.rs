@@ -34,26 +34,34 @@ impl RowSource for Rows {
 fn changes_from_receipt_or_base() {
     let now = BTreeMap::from([
         ("a/edited".into(), "new".into()), ("a/skip".into(), "new".into()), ("a/still".into(), "same".into()),
+        ("a/unreadable".into(), "unreadable:3:x".into()),
+        ("a/to_unreadable".into(), "unreadable:3:x".into()), ("a/to_readable".into(), "1".into()),
     ]);
     let base = FileStates(BTreeMap::from([
         ("a/edited".into(), "old".into()), ("a/skip".into(), "old".into()), ("a/still".into(), "same".into()),
         ("a/gone".into(), "old".into()), ("b/gone".into(), "old".into()),
+        ("a/unreadable".into(), "unreadable:3:x".into()),
+        ("a/to_unreadable".into(), "1".into()), ("a/to_readable".into(), "unreadable:3:x".into()),
     ]));
     let receipt = Receipt::new(
         "zone:a".into(), "zut".into(), "code".into(),
         BTreeMap::from([
             ("a/edited".into(), "old".into()), ("a/skip".into(), "old".into()), ("a/still".into(), "same".into()),
-            ("a/deleted".into(), "old".into()),
+            ("a/deleted".into(), "old".into()), ("a/unreadable".into(), "unreadable:3:x".into()),
+            ("a/to_unreadable".into(), "1".into()), ("a/to_readable".into(), "unreadable:3:x".into()),
         ]),
         BTreeMap::from([("/moved".into(), "old".into()), ("/still".into(), "same".into())]),
         vec![], vec![],
     ).unwrap();
+    let mut failures = Vec::new();
     for (label, prior, files, outside) in [
-        ("receipt", Some(&receipt), vec!["a/deleted", "a/edited", "a/skip"], vec!["/moved"]),
-        ("base", None, vec!["a/edited", "a/gone"], vec![]),
+        ("receipt", Some(&receipt), vec!["a/deleted", "a/edited", "a/skip", "a/to_readable", "a/to_unreadable", "a/unreadable"], vec!["/moved"]),
+        ("base", None, vec!["a/edited", "a/gone", "a/to_readable", "a/to_unreadable", "a/unreadable"], vec![]),
     ] {
         let (changed, moved) = moved_since(prior, &now, &base, &|f| f.starts_with("a/"), &|f| f != "a/skip", &Rows);
-        assert_eq!(changed, files, "{label}");
-        assert_eq!(moved, outside, "{label}");
+        if changed != files || moved != outside {
+            failures.push((label, changed, moved, files, outside));
+        }
     }
+    assert!(failures.is_empty(), "{failures:?}");
 }

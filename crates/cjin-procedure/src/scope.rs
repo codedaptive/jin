@@ -114,8 +114,8 @@ impl Scope {
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
         scope.declared_only = scope.declaration_edits(world, edited)?;
-        scope.moved = scope.states.0.iter().filter(|(f, s)| base.0.get(*f) != Some(*s) && scope.declared_only.get(*f) != Some(&false))
-            .map(|(f, _)| f.clone()).chain(base.0.keys().filter(|f| !scope.states.0.contains_key(*f)).cloned()).collect();
+        scope.moved = cjin_rows::changed_files(&base.0, &scope.states.0).into_iter()
+            .filter(|f| scope.declared_only.get(f) != Some(&false)).collect();
         let ignored = if ask.include_ignored {
             Self::stored_cases(world, &crate::ignored::stored_ignored(world)?)
         } else {
@@ -345,9 +345,8 @@ impl Scope {
         let (_, now) = self.code(id);
         for level in levels {
             if let Some(stored) = world.store.latest_states(id, level).map_err(|e| format!("4:{e}"))? {
-                let edited = now.iter().any(|(path, state)| stored.files.get(path) != Some(state));
-                let gone = stored.files.keys().any(|path| !now.contains_key(path));
-                if edited || gone || stored.outside.iter().any(|(path, hash)| outside_moved(world.rows, path, hash)) {
+                if !cjin_rows::changed_files(&stored.files, &now).is_empty()
+                    || stored.outside.iter().any(|(path, hash)| outside_moved(world.rows, path, hash)) {
                     return Ok(true);
                 }
             }

@@ -2,7 +2,7 @@ use crate::outside_moved::outside_moved;
 use cjin_repo::FileStates;
 use cjin_rows::RowSource;
 use cjin_store::Receipt;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub(crate) fn moved_since(
     receipt: Option<&Receipt>,
@@ -18,9 +18,7 @@ pub(crate) fn moved_since(
             .map(|(path, _)| path.clone()).collect();
         return (receipt.changed(now), outside);
     }
-    let mut files: BTreeSet<String> = now.iter()
-        .filter(|(file, state)| base.0.get(*file) != Some(*state) && keep(file))
-        .map(|(file, _)| file.clone()).collect();
-    files.extend(base.0.keys().filter(|file| inside(file) && !now.contains_key(*file)).cloned());
-    (files.into_iter().collect(), Vec::new())
+    let mut files = cjin_rows::changed_files(&base.0, now);
+    files.retain(|file| if now.contains_key(file) { keep(file) } else { inside(file) });
+    (files, Vec::new())
 }

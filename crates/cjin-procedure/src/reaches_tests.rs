@@ -33,15 +33,20 @@ fn states(files: &[(&str, &str)]) -> BTreeMap<String, String> {
 fn reaches_by_recorded_state() {
     let receipt = Receipt::new(
         "zone:a".into(), "zut".into(), "code".into(),
-        states(&[("a/still.toml", "now"), ("a/edited.toml", "old")]),
+        states(&[("a/still.toml", "now"), ("a/edited.toml", "old"),
+            ("a/unreadable", "unreadable:3:x"), ("a/to_unreadable", "1"), ("a/to_readable", "unreadable:3:x")]),
         states(&[("/still.toml", "now"), ("/moved.toml", "old")]),
         vec![], vec![],
     ).unwrap();
-    let now = FileStates(states(&[("a/still.toml", "now"), ("a/edited.toml", "now"), ("Cargo.toml", "now")]));
+    let now = FileStates(states(&[("a/still.toml", "now"), ("a/edited.toml", "now"), ("Cargo.toml", "now"),
+        ("a/unreadable", "unreadable:3:x"), ("a/to_unreadable", "unreadable:3:x"), ("a/to_readable", "1")]));
     let mut failures = Vec::new();
     for (label, receipt, kind, name, expected) in [
         ("recorded, unchanged", Some(&receipt), WT, "a/still.toml", false),
         ("recorded, changed", Some(&receipt), WT, "a/edited.toml", true),
+        ("same unreadable", Some(&receipt), WT, "a/unreadable", true),
+        ("readable to unreadable", Some(&receipt), WT, "a/to_unreadable", true),
+        ("unreadable to readable", Some(&receipt), WT, "a/to_readable", true),
         ("not in the receipt", Some(&receipt), WT, "Cargo.toml", true),
         ("no receipt", None, WT, "a/still.toml", true),
         ("outside recorded, unmoved", Some(&receipt), OUT, "/still.toml", false),

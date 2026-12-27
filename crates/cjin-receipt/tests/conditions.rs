@@ -63,4 +63,19 @@ fn a_receipt_names_the_files_changed_since_it() {
         BTreeMap::new(), vec![], vec![]).unwrap();
     assert_eq!(receipt.changed(&files(&[("a", "1"), ("b", "9"), ("d", "4")])), ["b", "c", "d"]);
     assert!(receipt.changed(&receipt.files).is_empty());
+    let mut failures = Vec::new();
+    for (label, before, now, expected) in [
+        ("same unreadable", "unreadable:3:x", "unreadable:3:x", vec!["a"]),
+        ("same readable", "1", "1", vec![]),
+        ("readable to unreadable", "1", "unreadable:3:x", vec!["a"]),
+        ("unreadable to readable", "unreadable:3:x", "1", vec!["a"]),
+    ] {
+        let receipt = Receipt::new("zone:z".into(), "zut".into(), "h".into(), files(&[("a", before)]),
+            BTreeMap::new(), vec![], vec![]).unwrap();
+        let actual = receipt.changed(&files(&[("a", now)]));
+        if actual != expected {
+            failures.push((label, actual, expected));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
 }
