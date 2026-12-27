@@ -24,7 +24,7 @@ pub(crate) fn run_traced_linux(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     }
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
-        crate::trace::untraced::untraced(spec, clean)
+        crate::trace::untraced::untraced(spec, clean, None)
     }
 }
 
@@ -103,7 +103,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                 watched
             }
             None => {
-                unseen.push(untraced(UnseenWhy::TracerCannotStart));
+                unseen.push(untraced(UnseenWhy::TracerCannotStart(None)));
                 watch_run(spec, &mut child, start, &|| vec![])
             }
         },

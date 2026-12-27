@@ -160,8 +160,7 @@ fn a_bad_trace_directory_runs_the_command_untraced() {
         let output = Command::new(env::current_exe().unwrap())
             .args(["--exact", std::thread::current().name().unwrap()])
             .env("JIN_START_FIXTURE", &dir.0)
-            .env("TMPDIR", file)
-            .output().unwrap();
+            .env("TMPDIR", file).output().unwrap();
         assert!(output.status.success(), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"));
         assert!(dir.path("ran").exists());
@@ -172,5 +171,6 @@ fn a_bad_trace_directory_runs_the_command_untraced() {
     let run = run_traced(&procio::RunSpec::new(cmd, dir.join("log")), &CleanRun::default());
     assert_eq!(run.report.outcome, Outcome::Exited { code: 0 });
     assert!(dir.join("ran").exists());
-    assert!(run.unseen.iter().any(|e| e.why == UnseenWhy::TracerCannotStart));
+    assert!(run.unseen.iter().any(|e| matches!(&e.why, UnseenWhy::TracerCannotStart(Some(reason))
+        if reason.starts_with("could not make the trace folder"))));
 }

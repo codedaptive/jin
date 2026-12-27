@@ -23,5 +23,5 @@ pub fn run_traced_measured(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedR
     #[cfg(windows)]
     return crate::trace::windows::run_traced_windows::run_traced_windows(spec, clean);
     #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
-    return crate::trace::untraced::untraced(spec, clean);
+    return crate::trace::untraced::untraced(spec, clean, None);
 }

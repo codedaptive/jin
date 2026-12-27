@@ -40,7 +40,7 @@ static SWEPT: Once = Once::new();
 pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let folder = match make_trace_folder() {
         Ok(folder) => folder,
-        Err(_) => return untraced(spec, clean),
+        Err(error) => return untraced(spec, clean, Some(format!("could not make the trace folder: {error}"))),
     };
     let reports = folder.join(REPORTS);
     let mut traced = spec.clone();

@@ -30,6 +30,7 @@ pub use procio::request_stop;
 use cjin_tracer::{Traced, Tracer};
 use std::ffi::OsStr;
 use std::path::Path;
+use std::sync::Once;
 use std::time::Duration;
 
 pub struct Procio;
@@ -58,7 +59,10 @@ impl Tracer for Procio {
         quiet: Option<Duration>,
         tools: Option<&Path>,
     ) -> Traced {
-        ProcioIn { scratch: std::env::temp_dir() }
+        static SWEPT: Once = Once::new();
+        let base = std::env::temp_dir();
+        SWEPT.call_once(|| procio::sweep_temp(&base, "cj-", 3));
+        ProcioIn { scratch: base }
             .trace_quiet(program, args, cwd, keep, env, limit, quiet, tools)
     }
 }

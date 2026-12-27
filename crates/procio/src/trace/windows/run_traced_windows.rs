@@ -28,11 +28,11 @@ use crate::unseen_why::UnseenWhy;
 pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let program = Path::new(&spec.cmd.program);
     let Ok(folder) = make_scratch_home() else {
-        return untraced(spec, clean);
+        return untraced(spec, clean, None);
     };
     let Ok(library) = write_tracelib(&folder) else {
         remove_entry(&folder, true);
-        return untraced(spec, clean);
+        return untraced(spec, clean, None);
     };
     let library: Vec<u16> = library.as_os_str().encode_wide().chain([0]).collect();
     let mut root = None;
