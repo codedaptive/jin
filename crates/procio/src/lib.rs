@@ -157,6 +157,8 @@ mod run_clean;
 #[cfg(any(unix, windows))]
 mod run_clean_measured;
 #[cfg(any(unix, windows))]
+mod run_clean_measured_with;
+#[cfg(any(unix, windows))]
 mod run_clean_watched;
 mod run_fault;
 #[cfg(any(unix, windows))]

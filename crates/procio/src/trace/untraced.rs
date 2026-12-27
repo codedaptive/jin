@@ -1,16 +1,18 @@
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use crate::measured::Measured;
-use crate::outcome::Outcome;
+use crate::run_clean_measured_with::run_clean_measured_with;
 use crate::traced_run::TracedRun;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 use crate::RunSpec;
 
 pub(crate) fn untraced(spec: &RunSpec, clean: &crate::CleanRun, reason: Option<String>) -> Measured<TracedRun> {
-    let Measured { run: report, other_load } = crate::run_clean_measured::run_clean_measured(spec, clean);
-    let unseen = if report.no_temp_folder.is_none() && !matches!(report.outcome, Outcome::NotLaunched) {
+    let started = Cell::new(false);
+    let Measured { run: report, other_load } = run_clean_measured_with(spec, clean, &started);
+    let unseen = if started.get() {
         vec![Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart(reason) }]
     } else {
         Vec::new()
@@ -20,3 +22,7 @@ pub(crate) fn untraced(spec: &RunSpec, clean: &crate::CleanRun, reason: Option<S
         tool_copies: Default::default(),
         report, processes: Default::default(), read: BTreeSet::new(), kinds: Default::default(), unseen }, other_load }
 }
+
+#[cfg(test)]
+#[path = "untraced_tests.rs"]
+mod tests;
