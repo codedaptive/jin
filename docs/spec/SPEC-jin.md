@@ -511,9 +511,28 @@ before any test launches (rule 15.2), so a verb that never matches reads never m
 - **While a run runs, it is no change.** A path that stays unreadable from the start of a run to its end is not a file
   that changed while the run ran (rule 12.2), so the run is kept: a failure stands (rule 4.21), and a pass is saved but
   holds at no later call, as above. A path that becomes readable or unreadable during the run has changed.
-- **It is never a fault, and is said once.** Each call names each unreadable path once, with the tests that depend on
-  it. An unreadable test file is named on its rule 3.5 line, with those tests, in that one line. The `jin.toml` every
-  verb reads is not such a path: one Jin cannot read is the tool fault `bad-config` (rule 2.8). [answer]
+- **It is never a fault, and is said once.** Each call names each unreadable path it meets once, with the tests that
+  depend on it, as below, and such a path never makes a call exit 1 or 4. The `jin.toml` every verb reads is not such
+  a path: one Jin cannot read is the tool fault `bad-config` (rule 2.8).
+
+How Jin names an unreadable path:
+
+- **The paths a call meets.** A call meets a path when it reads the path, or asks what it is, for its own work, and
+  finds it unreadable. It names no path it never reads: `init` reads only test files (rule 3.4), so it names no
+  product file, while `tests-for`, asked about that file, names it. A test file is met in one of two ways: Jin's own
+  read of it (rule 3.5), or a runner that could not collect it when Jin's look then finds it unreadable (rule 11.6).
+- **One line per path, in one of three kinds.** A test file only Jin's own read met says Jin cannot tell whether it
+  declares a level, and that its tests run as undeclared tests (rule 3.5). A test file the runner could not collect
+  says its tests are unknown and none of them run. A product file says Jin cannot tell whether it changed. A test file
+  met both ways is named once, on the second kind's line. Every line ends the same way:
+  `; no test Jin knows depends on it.` when no test does, else `; the tests that depend on it: <tests>.`, the tests
+  sorted and joined by `, `.
+- **The tests that depend on it.** For a test file, the tests it holds, through a file or a folder placement, and,
+  where the call has the store open, the tests recorded as reading it. For a product file, the tests recorded as
+  reading it. Two verbs that name the same path name the same tests.
+- **Where it is named.** On the line of the node that holds the path: its zone, else the repository node; a declared
+  `outside` path on the repository node. A path whose node prints no line in the call is named among the call's own
+  lines, never dropped. [answer]
 
 ## 5. The procedure
 
@@ -953,7 +972,9 @@ run (rule 5.5).
   nothing after that read, so that line then says what finished is not kept, though no save failed. A line about one
   run the call ended (a test run, a listing, a build, or a call to Ting or git) is not that line: it keeps its own
   words and says neither. Such a call never exits 0: a proof with no receipt is not proven, and a failed save is never
-  silent.
+  silent. A save of what finished is a result or a receipt. Writing the history of repeated faults (rule 13.2) after
+  the work stopped is bookkeeping, not such a save: a failed write of it is a fault met once the work had stopped,
+  named, and the bound or the signal decides how the call ends (rule 9.1). A prune is never a fault (rule 13.1).
 - **A store with no results yet is not one that cannot be used.** A first `prove` picks by the change as rule 6.7
   says.
 - **Only the full run runs everything.** `prove --full --because <reason>` (rule 5.5) is the one call that runs every
@@ -1138,11 +1159,15 @@ leaves two meanings besides success: a stop, and a tool fault with its reason. I
 | `4` | A tool fault: something Jin could not go around that says nothing about the code. The last line names the reason and the slower path (rule 13.1). Ting not ready with nothing run is the tool fault `ting-not-ready` (rule 7.7). |
 | `5` | The work stopped before it was done: `prove --within` reached its bound (rule 10.3), Jin was told to stop (rule 10.10), a run was not kept because a file it read or is built from changed while it ran (rule 12.2), or a receipt was not written because the code it would cover changed before it was saved, so it no longer holds. Repeat the same command. |
 
-9.1 A stop outranks a tool fault, and both outrank exit 5. The stop here is exit 1's (a test failed, a build
-failed); being told to stop (rule 10.10), or a bound that leaves work (rule 10.3), is exit 5, so a tool fault outranks
+9.1 A stop outranks a tool fault, and both outrank exit 5. The stop here, and wherever this rule says a call stopped,
+is exit 1's (a test failed, a build failed); being told to stop (rule 10.10), or a bound that leaves work (rule 10.3),
+is exit 5, so a tool fault outranks
 it only when met strictly before the work stopped: before the signal or the bound, whichever came first. One met at
 that moment or after does not. A save of what finished that fails after the signal or the bound still outranks exit
-5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Every call
+5: it is no run Jin ended (rule 10.10), and nothing went around it, since what it would have kept is lost. Bookkeeping
+is no such save (rule 7.8). The line that says the bound passed or Jin was told to stop never stands in for a fault's
+line: when a fault decides how the call ends, that line is named before the fault lines and the fault's line is last.
+Every call
 names each tool fault it met, whatever it exits with. On exit 5 these are the faults it went around and those met
 once the work had stopped; they are named before the last line, which still says the work stopped before it was
 done (exit 5, not a stop). That last line ends with `Repeat the same command.`, whatever stopped the work: the bound,
@@ -1151,7 +1176,8 @@ line alone: never on a line that says the bound passed or Jin was told to stop w
 another ending, and never on exit 1 or 4. In `--json` it is part of `work_stopped` (rule 9.6). A call that ends in a
 stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
 or listing failed, with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a
-call nothing stopped ends on the first fault met. Faults met at the same moment count as met in the order Jin
+call no failing test or build stopped ends on the first fault met, a call told to stop or bounded included when the
+fault came strictly before. Faults met at the same moment count as met in the order Jin
 added them, so the same call names them, and ends on one, the same way every time. A root `proven` cannot list is
 the reason its node does not hold (rule 9.7), not a fault met.
 
@@ -1652,7 +1678,8 @@ wall deadline. `prove` runs every selected test to the end. [r47, Bob]
 test run, and listing, Ting calls and builds are stopped, with every process they started. A test run is given its own limit (rule 10.6) or the time
 the bound leaves, whichever is less, so the bound is overrun only by the time it takes to end what is running. A test
 the bound stopped is not an error: it is left to run, and the next call runs it again. When work is left, `prove`
-exits 5 with the same command to repeat. `--within` is allowed with `--full`. [r49, r61, r88]
+exits 5 with the same command to repeat; a cut that left no work ends nothing (rule 10.5). `--within` is allowed with
+`--full`. [r49, r61, r88]
 
 The git reads a call needs before its Ting wait (the files a sparse folder leaves out, then the tracked files) are
 made once, before that wait, and what the call says after the bound comes from them. After the bound has passed,
@@ -1711,7 +1738,9 @@ or a store that cannot take a result (rule 7.8) ends every launch. [r61, r72, r8
 
 10.5 A call under `--within` either makes progress or says truthfully why not. A call makes progress when it saves a
 finished test or the whole listing of a root. Reading a kept listing is no progress, since an earlier call did that
-work. What a call saves, it saves before it ends. When the bound ends a call that saved neither, `prove` says so,
+work. What a call saves, it saves before it ends. The bound ends a call only when its cut left work: tests left or
+roots not listed, as the bound line below names them; a cut that left none ends nothing, and the call ends as its
+finished work decides. When the bound ends a call that saved neither, `prove` says so,
 names how many runs started, and ends as the tool fault `no-progress` instead of asking to be repeated. Its slower
 path is a longer `--within`, or none. It never says nothing was launched when something was. [r49, r88, Bob]
 
@@ -1732,6 +1761,9 @@ path is a longer `--within`, or none. It never says nothing was launched when so
   names what ended each test run, build, listing or git call the two cut: the bound when it passed first or at the
   same moment, the stop only when Jin was told to stop strictly before, so no part says it was stopped by one end
   when the other came first. [answer]
+- **A launch passed over before the bound.** A call that ends having passed over a launch that no longer fit the time
+  left (rule 10.4), while the bound had not passed, has no moment the work stopped: every fault it met counts as met
+  before, ranks as rule 9.1 says, and outranks exit 5. The tests passed over are still tests left on the bound line.
 - **The bound line.** The line that says the bound passed is printed when the cut left any work (tests left, roots
   not listed), before any stop or fault lines, on exit 1, 4 or 5 alike, except where it is the line that ends the
   call: on exit 5 with the bound first, it is the last line, which says the work stopped before it was done, so the
@@ -2162,7 +2194,10 @@ never absent.
   and the rest of the root is listed and runs. The file's tests are unknown, so its node's receipt is partial (rule
   4.6). When the call would pick the file (it is new or changed, Ting reaches it from a changed file, or a wide run
   covers its zone; rules 6.4 and 7.8), its tests cannot be built: the call ends as for a test in error (exit 1), with
-  what the tool printed. Otherwise the file is left out, and the exit code does not change.
+  what the tool printed. Otherwise the file is left out, and the exit code does not change. This is a file Jin can
+  read. When the tool names a file it could not collect and Jin's look finds that file unreadable, it is no listing
+  fault and never makes the call exit 1, picked or not: it is named once as unreadable, with no tool output (rule
+  4.25), its tests are unknown, its node does not hold, and the rest of the root's listing stands.
 - **A failed listing names the files that are gone.** When a root cannot be listed, Jin looks through the listings
   it keeps for that root for files that are no longer there. It names each test those listings list that is
   recorded, at its newest code, as reading one (with the listings of enclosing folders on the gone path), ignored
@@ -3242,7 +3277,11 @@ per call answers whether a test process may start now, as rules 7.8, 10.3 and 10
   moments on one clock (rule 15.4), and no other part decides this. The guard's no says only that the checks of rule
   7.8 have not passed, and names no end.
 - **What counts.** A yes is never given back. A run counts as started only when its test process started: a yes
-  followed by a process that could not start counts no run, and is the tool fault `tool-failed` (rule 13.1). A
+  followed by a process that could not start counts no run, and is the tool fault `tool-failed`, or `tool-missing`
+  when the program is the runner's own test tool and it is not installed (rule 13.1). A build or listing cut before
+  its test process started is no run started either; its tests are work left (rule 10.5). These are the test runs
+  started that rule 10.5 counts. The runs Jin ended that rule 10.10 counts are wider: they take in builds, listings
+  and calls to git and Ting, so a build the stop ended counts there and not here. A
   process that started stays started, whatever happens after: a wait on it that fails never makes it one that could
   not start. When Jin stopped it, for its own limit, a hang, the bound or a stop, why Jin stopped it decides how it
   ended, and the failed wait adds nothing (rules 10.3 and 10.10). When Jin did not stop it, Jin cannot read how it
@@ -3339,6 +3378,11 @@ from a copy:
   reading its bytes and without waiting, even when the path turns into a special kind while it looks, and, for a
   regular file, whether Jin may read its bytes. A caller that asks only whether a path is there takes the kind; a
   caller that asks whether a read would be denied takes the second answer.
+- **The kind alone.** For a caller that needs only what a path is, a second look gives the kind (a regular file, a
+  folder, a special kind, absent or unreadable) without ever opening the path, and says nothing of whether its bytes
+  may be read. A caller that needs readability takes the look above.
 - **The read.** It gives a regular file's bytes, and otherwise what the path is, the same way. A caller that needs the
   bytes asks for the read, never the look and then a read of its own.
-- **One mapping.** Absent only where rule 4.25 says absent; every other error is unreadable. [answer]
+- **One mapping.** Absent only where rule 4.25 says absent; every other error is unreadable. A link followed to what
+  it reaches is absent when it reaches nothing, to both looks and the read. A runner that must judge a file it could
+  not collect (rule 11.6) asks the look, never a read of its own. [answer]

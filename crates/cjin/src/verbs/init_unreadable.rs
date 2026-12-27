@@ -19,5 +19,8 @@ pub(crate) fn init_unreadable(
     }
     let ctx = open()?;
     let readers = with_store(&ctx, OpenMode::ReadOnly, &StoreCall::new(), &mut |db| init_readers(db, files).map_err(RunFault::from))?;
-    Ok(files.iter().map(|file| (file.clone(), held_tests(file, held, unplaced, &readers))).collect())
+    Ok(files.iter().map(|file| {
+        let readers = readers.get(file).into_iter().flatten().cloned();
+        (file.clone(), super::dependent_tests::dependent_tests(readers, held_tests(file, held, unplaced)))
+    }).collect())
 }

@@ -4,23 +4,22 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
+#[path = "stand_in.rs"]
+mod stand_in;
+
 pub struct ScratchTing {
     dir: scratch_procs::StateTemp,
+    stand_in: bool,
 }
 
 impl ScratchTing {
     #[allow(dead_code)]
     pub fn new() -> Self {
-        Self::with_script(false)
+        Self::with_script()
     }
 
-    #[allow(dead_code)]
-    pub fn marking() -> Self {
-        Self::with_script(true)
-    }
-
-    fn with_script(marking: bool) -> Self {
-        let scratch = Self { dir: scratch_procs::StateTemp::new(tempfile::tempdir().unwrap()) };
+    fn with_script() -> Self {
+        let scratch = Self { dir: scratch_procs::StateTemp::new(tempfile::tempdir().unwrap()), stand_in: false };
         for folder in ["home", "jin", "bin"] {
             fs::create_dir(scratch.dir.path().join(folder)).unwrap();
         }
@@ -34,9 +33,6 @@ impl ScratchTing {
         scratch.write_wrapper(&format!(
             "#!/bin/sh\nHOME='{root}/home' CCTING_STATE_DIR='{root}/ting' CCTING_DAEMON_RETRY_MS=0 exec '{real}' \"$@\"\n"
         ), &windows);
-        if marking {
-            scratch.mark();
-        }
         scratch
     }
 
@@ -144,6 +140,8 @@ fn keep_toolchains(command: &mut Command) {
 
 impl Drop for ScratchTing {
     fn drop(&mut self) {
-        scratch_procs::stop_daemon(|| self.ting(), &self.dir.state_dir());
+        if !self.stand_in {
+            scratch_procs::stop_daemon(|| self.ting(), &self.dir.state_dir());
+        }
     }
 }

@@ -36,3 +36,42 @@ fn carry() {
         assert_eq!(report.findings, findings, "{expected:?} skip={skip}");
     }
 }
+
+struct Refusing;
+
+impl History for Refusing {
+    fn update_faults(&self, _: &[&str], _: &Faults) -> Result<Faults, String> {
+        Err("4:database error: lost\ntool fault: store-not-ready; slower path: retry".into())
+    }
+    fn pending_of(&self, _: &[String]) -> Result<cjin_store::PendingTests, String> { unreachable!() }
+    fn save_pending(&self, _: &str, _: &str, _: &[cjin_rows::Row]) -> Result<(), String> { unreachable!() }
+    fn clear_pending(&self, _: &[&str]) -> Result<(), String> { unreachable!() }
+    fn save_findings(&self, _: &[cjin_store::Finding]) -> Result<(), String> { unreachable!() }
+    fn save_invocation(&self, _: &cjin_store::Invocation) -> Result<(), String> { unreachable!() }
+    fn findings(&self) -> Result<Vec<(String, String)>, String> { unreachable!() }
+    fn start_call(&self, _: &cjin_store::CallStart) -> Result<(), String> { unreachable!() }
+    fn close_call(&self, _: Option<&cjin_store::Holder>) -> Result<(), String> { unreachable!() }
+    fn hold_answered(&self, _: &[String], _: &[String], _: &[(String, String)]) -> Result<(), String> { unreachable!() }
+    fn prune(&self, _: &cjin_store::Prune) -> Result<(), String> { unreachable!() }
+    fn prune_all(&self, _: &cjin_store::Prune) -> Result<cjin_store::Pruned, String> { unreachable!() }
+    fn read_budget_passed(&self) -> bool { unreachable!() }
+    fn read_window(&self, _: std::time::Duration) -> bool { unreachable!() }
+    fn prune_after_stop(&self, _: &cjin_store::Prune) -> Result<(), String> { unreachable!() }
+    fn unclosed_calls(&self) -> Result<Vec<cjin_store::OpenCall>, String> { unreachable!() }
+    fn unread_calls(&self) -> Vec<cjin_store::Unread> { unreachable!() }
+}
+
+#[test]
+fn carry_keeps_the_ending_and_names_a_failed_repeats_save_late() {
+    let told = "Jin was told to stop.";
+    for ended in [Err(Stopped(cjin_runner::StopKind::Ended, told.into())), Err(Failed("4:x".into()))] {
+        let mut report = Report::default();
+        let mut proved = Proved::default();
+        let attempted = Proved { faults: Faults::from([("t".into(), "m".into())]), ..Proved::default() };
+        let result = super::carry::carry(&mut proved, attempted, ended.clone(), false, &Refusing, &StoreCall::new(), &mut report);
+        assert_eq!(result.map(|_| ()), ended, "{ended:?}");
+        let late: Vec<_> = report.late_faults.iter().map(|late| late.fault.reason.as_str()).collect();
+        assert_eq!(late, vec!["store-not-ready"], "{ended:?}");
+        assert_eq!(report.findings, vec!["database error: lost"], "{ended:?}");
+    }
+}

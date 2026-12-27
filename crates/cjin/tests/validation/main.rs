@@ -2,9 +2,9 @@
 #![cfg(unix)]
 #[path = "../support/cjin_under_test.rs"]
 mod cjin_under_test;
-#[path = "../json/fixture.rs"]
+#[path = "../support/fixture.rs"]
 mod fixture;
-#[path = "../json/throwaway_repo.rs"]
+#[path = "../support/throwaway_repo.rs"]
 mod throwaway_repo;
 mod ting_not_read_in_time;
 #[path = "../support/scratch_ting.rs"]
@@ -29,17 +29,18 @@ fn a_pytest_run_the_bound_cuts_is_work_left_beside_a_saved_pass() {
     let top = dir.path();
     let ting = ScratchTing::new();
     write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n\n\
-        [[zone]]\nname = \"z\"\npaths = [\"z\"]\n");
+        [[zone]]\nname = \"z\"\npaths = [\"z\"]\n\n[limits]\ntest = \"3m\"\n");
     write(top, "z/__init__.py", "");
     write(top, ".gitignore", ".ccting/\n__pycache__/\n");
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
     write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert True\n");
-    write(top, "z/test_b.py", "# codechi:test zut\nimport time\n\n\ndef test_b():\n    time.sleep(120)\n");
+    write(top, "z/test_b.py", "# codechi:test zut\nimport time\n\n\ndef test_b():\n    time.sleep(600)\n");
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let (out, bounded) = prove(top, &ting, &["--within", "20s", "--jobs", "2"]);
+    let (out, bounded) = prove(top, &ting, &["--within", "120s", "--jobs", "2"]);
+    assert_ne!(bounded["fault"]["reason"], "git", "the run ended with a git tool fault, not the bound's result: {bounded}");
     assert_eq!(out.status.code(), Some(5), "{bounded}");
     assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64(), bounded["remaining"].as_i64()), (Some(5), Some(1), Some(1)), "{bounded}");
     assert!(bounded["fault"].is_null(), "{bounded}");
@@ -57,7 +58,7 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     let dir = tempfile::tempdir().unwrap();
     let tools = tempfile::tempdir().unwrap();
     let top = dir.path();
-    let ting = ScratchTing::new();
+    let ting = ScratchTing::stand_in();
     write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n\n\
         [[zone]]\nname = \"z\"\npaths = [\"z\"]\n");
     write(top, "z/__init__.py", "");
@@ -91,7 +92,7 @@ fn the_bound_holds_while_the_roots_are_found() {
     let dir = tempfile::tempdir().unwrap();
     let tools = tempfile::tempdir().unwrap();
     let top = dir.path();
-    let ting = ScratchTing::new();
+    let ting = ScratchTing::stand_in();
     ready_ting(&ting);
     write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates\"]\n");
     write(top, "Cargo.toml", "[workspace]\nmembers = [\"crates/a\"]\n");

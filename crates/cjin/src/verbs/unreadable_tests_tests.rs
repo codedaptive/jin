@@ -10,14 +10,14 @@ use store_memory::Memory;
 fn unreadable_tests_combines_listed_readers_and_known() {
     let mut failed = Vec::new();
     for (label, placement_fails, expected) in [
-        ("listed, reader and known", false, Ok(vec!["r:tests/test_a.py::listed_only", "r:tests/test_b.py::reader", "r:tests/test_a.py::known"])),
+        ("listed, reader and known", false, Ok(vec!["r:tests/test_a.py::listed_only", "r:tests/test_b.py::reader", "r:tests/test_a.py::known", "r:tests/::folder_held"])),
         ("placement error", true, Err("placement error")),
     ] {
         let row = std::panic::catch_unwind(|| {
             let db = Memory::default();
             db.save_inventory_needing(
                 "r:tests", "key", &[],
-                &["r:tests/test_a.py::listed_only".into(), "r:tests/test_c.py::other".into()],
+                &["r:tests/test_a.py::listed_only".into(), "r:tests/test_c.py::other".into(), "r:tests/::folder_held".into()],
                 &[], None,
             ).unwrap();
             let rows = [Row::new(WT, "tests/test_a.py", "hash")];
@@ -30,8 +30,9 @@ fn unreadable_tests_combines_listed_readers_and_known() {
             let place = |id: &str| {
                 if placement_fails { return Err("placement error".into()); }
                 Ok(match id {
-                    "r:tests/test_a.py::listed_only" => Some("tests/test_a.py".into()),
-                    "r:tests/test_c.py::other" => Some("tests/test_c.py".into()),
+                    "r:tests/test_a.py::listed_only" => Some(("tests/test_a.py".into(), None)),
+                    "r:tests/test_c.py::other" => Some(("tests/test_c.py".into(), None)),
+                    "r:tests/::folder_held" => Some(("tests/".into(), Some("tests/test_a.py".into()))),
                     _ => None,
                 })
             };

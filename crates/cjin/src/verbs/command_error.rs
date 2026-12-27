@@ -1,5 +1,4 @@
-use super::command_ending::command_ending;
-use super::error_told::error_told;
+use super::told_ending::told_ending;
 use crate::call_elapsed::call_elapsed;
 use crate::error_exit::error_exit;
 use crate::stop_said::stop_said;
@@ -10,9 +9,9 @@ use std::sync::atomic::Ordering;
 pub(super) fn command_error(error: &RunFault) -> i32 {
     let (exit, message) = error_exit(error, false, false);
     meet_said(&FAULTS_MET, &message, call_elapsed());
-    let held = cjin_runner::take_held_open_line();
-    let ended = usize::try_from(cjin_runner::runs_ended()).unwrap_or(usize::MAX);
-    let stop = error_told(error.message(), crate::SAVE_LOST.load(Ordering::SeqCst), ended, &stop_said);
-    eprintln!("{}", command_ending(exit, &message, stop, held));
+    eprintln!("{}", told_ending(
+        error, exit, &message, cjin_runner::take_held_open_line(), cjin_runner::runs_ended(),
+        crate::SAVE_LOST.load(Ordering::SeqCst), &stop_said,
+    ));
     exit
 }

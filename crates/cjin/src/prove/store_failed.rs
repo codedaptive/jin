@@ -5,13 +5,19 @@ use cjin_runner::RunFault;
 pub(super) fn store_failed(
     error: &RunFault, launched: usize, stopped: usize, listings_saved: usize,
 ) -> Option<(Proved, String)> {
-    let RunFault::Failed(text) = error else { return None };
+    let text = match error {
+        RunFault::Failed(text) => text,
+        RunFault::Stopped(_, text) if crate::save_failed::save_failed(text) => text,
+        RunFault::Stopped(..) => return None,
+    };
+    let split = cjin_cases::fault_and_cause(text);
     if !crate::save_failed::save_failed(text)
-        && !ToolFault::from_text(text).is_some_and(|fault| fault.reason == STORE_NOT_READY)
+        && split.as_ref().is_none_or(|(fault, _)| fault.reason != STORE_NOT_READY)
     {
         return None;
     }
-    Some((Proved { launched, stopped, listings_saved, ..Default::default() }, ToolFault::cause(text)?))
+    let cause = split.map_or_else(|| ToolFault::cause(text), |(_, cause)| cause)?;
+    Some((Proved { launched, stopped, listings_saved, ..Default::default() }, cause))
 }
 
 #[cfg(test)]

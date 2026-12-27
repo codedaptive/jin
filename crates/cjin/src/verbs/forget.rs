@@ -44,8 +44,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
                 return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false);
             }
             let lost = crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst);
-            let ended = usize::try_from(cjin_runner::runs_ended()).unwrap_or(usize::MAX);
-            let told = super::error_told::error_told(e.message(), lost, ended, &crate::stop_said::stop_said)
+            let told = super::error_told::error_told(e.message(), lost, cjin_runner::runs_ended(), &crate::stop_said::stop_said)
                 .map(|line| cjin_report::repeat_said(&line) + "\n")
                 .unwrap_or_default();
             crate::answer::answer(&format!("{text}{message}\n{told}"), 5)

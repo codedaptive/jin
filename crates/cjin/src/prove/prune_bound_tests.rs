@@ -37,9 +37,9 @@ fn a_bound_stop_of_the_prune_is_work_left() {
         ("bound with a fault line that does not parse", Err(unnamed_fault), false, 0, 2, vec![], Ok(()), 4, vec![cut], vec![ToolFault::internal()], RUNNING, 0, 0, None, None, vec![]),
         ("told to stop", Err(told.clone()), false, 0, 2, vec![], Err(told.clone()), 0, vec![], vec![], RUNNING, 0, 0, None, None, vec![]),
         ("failed", Err(locked.clone()), false, 0, 2, vec![], Err(locked), 0, vec![], vec![], RUNNING, 0, 0, None, None, vec![]),
-        ("error path, exit 1", Err(bound_stop.clone()), true, 1, 0, vec![], Ok(()), 1, vec![cut], vec![], RUNNING, 0, 0, None, None, vec![]),
+        ("error path, exit 1", Err(bound_stop.clone()), true, 1, 0, vec![], Ok(()), 1, vec![], vec![], RUNNING, 0, 0, None, None, vec![]),
         ("error path, exit 4", Err(bound_stop.clone()), true, 4, 2, vec![], Ok(()), 4, vec![cut], vec![], RUNNING, 0, 0, None, None, vec![]),
-        ("error path, bound with a tool fault", Err(with_fault), true, 4, 2, vec![], Ok(()), 4, vec![cut], vec![ToolFault::new("git", "g")], RUNNING, 0, 0, None, None, vec![]),
+        ("error path, bound with a tool fault", Err(with_fault.clone()), true, 4, 2, vec![], Ok(()), 4, vec![cut], vec![ToolFault::new("git", "g")], RUNNING, 0, 0, None, None, vec![]),
         ("error path, repeat line kept", Err(bound_stop), true, 4, 2, vec![repeat], Ok(()), 4, vec![repeat, cut], vec![], RUNNING, 0, 0, None, None, vec![]),
         ("error path, told stop ignored", Err(told.clone()), true, 4, 2, vec![], Err(told), 4, vec![], vec![], RUNNING, 0, 0, None, None, vec![]),
     ] {
@@ -67,4 +67,20 @@ fn a_bound_stop_of_the_prune_is_work_left() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+
+    let unknown_repeat = "how many tests are left to run is not yet known; repeat: cjin prove --level zut";
+    for (row, pruned, expected_exit, expected_findings, expected_faults) in [
+        ("unknown total", Err(RunFault::Stopped(StopKind::Bound, cut.into())), 5, vec![unknown_repeat], vec![]),
+        ("unknown total with tool fault", Err(with_fault), 4, vec![], vec![ToolFault::new("git", "g")]),
+    ] {
+        let mut report = Report {
+            exit: 5, remaining: 0, total_unknown: true, findings: vec![unknown_repeat.into()], ..Default::default()
+        };
+        let bound = Bound::new(None, Instant::now()).with_stop(RUNNING);
+        let ended = prune_bound(pruned, &mut report, &args, &bound, &Proved::default(), false);
+        assert_eq!(ended, Ok(()), "{row}");
+        assert_eq!(report.exit, expected_exit, "{row}");
+        assert_eq!(report.findings, expected_findings, "{row}");
+        assert_eq!(report.faults, expected_faults, "{row}");
+    }
 }

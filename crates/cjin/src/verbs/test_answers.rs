@@ -1,11 +1,11 @@
+use super::live_reads::live_reads;
 use super::missing_newest::missing_newest;
 use super::missing_unread::missing_unread;
-use super::newest_reads::newest_reads;
 use super::tests_for_missing::tests_for_missing;
 use super::unread_reasons::unread_reasons;
-use cjin_procedure::{answer_of, recorded_parts};
+use cjin_procedure::answer_of;
 use cjin_rows::Reason;
-use cjin_store::{counted, timed_unread, Counted, RecordTime, Recorded, Registrations, StoredObservation};
+use cjin_store::{counted, recorded_parts, timed_unread, Counted, RecordTime, Recorded, Registrations, StoredObservation};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 fn missing_answer(
@@ -38,11 +38,11 @@ pub(super) fn test_answers<'k>(
         let joined = if key.is_empty() { keyless_pairs } else { &[] };
         let parts = observations.get(&(test.to_owned(), key.to_string())).map(|records| {
             let (readable, damaged) = recorded_parts(records);
-            (newest_reads(records, readable.clone()), readable, damaged)
+            (live_reads(records), readable, damaged)
         });
         let (latest, found) = match parts {
             Some((Some(live), readable, damaged)) => {
-                let (latest, mut pairs) = match counted(&live, &output)? {
+                let (latest, mut pairs) = match counted(live.iter().copied(), &output)? {
                     Counted::Kept { kept, unread } => {
                         let latest = kept.last().zip(answer_of(&kept))
                             .map(|(row, answer)| (row.time, answer.result_id, answer.outcome, answer.reason));
@@ -55,7 +55,8 @@ pub(super) fn test_answers<'k>(
                     }
                 };
                 pairs.extend_from_slice(joined);
-                (latest, tests_for_missing(&regs, test, key, pairs, &live, &output, &observation_of)?)
+                let rows: Vec<_> = live.into_iter().cloned().collect();
+                (latest, tests_for_missing(&regs, test, key, pairs, &rows, &output, &observation_of)?)
             }
             Some((None, readable, damaged)) => {
                 let mut found = missing_newest(test, key, &damaged, &readable, &regs, &output, &observation_of)?;

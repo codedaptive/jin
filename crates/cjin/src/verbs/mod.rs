@@ -98,6 +98,9 @@ mod listed_files_tests;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
+mod live_reads;
+#[cfg(test)]
+mod live_reads_tests;
 mod lost_reason;
 #[cfg(test)]
 mod lost_reason_tests;
@@ -109,6 +112,7 @@ mod own_uses;
 mod panic_fault;
 #[cfg(test)]
 mod panic_fault_tests;
+mod placement;
 mod problem;
 mod problem_report;
 #[cfg(test)]
@@ -128,9 +132,6 @@ mod missing_newest_tests;
 mod missing_unread;
 #[cfg(test)]
 mod missing_unread_tests;
-mod newest_reads;
-#[cfg(test)]
-mod newest_reads_tests;
 mod observation_read;
 mod show;
 mod show_result;
@@ -143,6 +144,9 @@ mod shown_id_tests;
 mod sole_holder;
 #[cfg(test)]
 mod sole_holder_tests;
+mod stop_outranked;
+#[cfg(test)]
+mod stop_outranked_tests;
 mod stored_held;
 #[cfg(test)]
 mod stored_held_tests;
@@ -153,6 +157,9 @@ mod split_uses;
 #[cfg(test)]
 mod split_uses_tests;
 mod stored_place;
+mod stored_placement;
+#[cfg(test)]
+mod stored_placement_tests;
 mod test_answers;
 #[cfg(test)]
 mod test_answers_tests;
@@ -166,6 +173,9 @@ mod tests_for_missing_tests;
 mod ting_fault;
 #[cfg(test)]
 mod ting_fault_tests;
+mod told_ending;
+#[cfg(test)]
+mod told_ending_tests;
 mod told_kept;
 #[cfg(test)]
 mod told_kept_tests;

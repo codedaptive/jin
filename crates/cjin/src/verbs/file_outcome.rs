@@ -1,5 +1,5 @@
 use cjin_rows::Reason;
-use cjin_store::{RecordTime, SKIPPED};
+use cjin_store::{reason_kept, RecordTime, SKIPPED};
 
 pub(super) fn file_outcome<'a>(
     newest: impl IntoIterator<Item = &'a Option<(RecordTime, String, String, Option<Reason>)>>,
@@ -10,5 +10,5 @@ pub(super) fn file_outcome<'a>(
         .filter(|row| row.2 != "pass" || skip.is_none_or(|skip| row.0 > skip.0))
         .max_by_key(|row| row.0)
         .or(skip)
-        .map(|(_, id, outcome, reason)| (id.clone(), outcome.clone(), reason.clone().filter(|_| !matches!(outcome.as_str(), "disputed" | SKIPPED))))
+        .map(|(_, id, outcome, reason)| (id.clone(), outcome.clone(), reason_kept(outcome, "", reason.as_ref()).filter(|_| outcome != "disputed").cloned()))
 }

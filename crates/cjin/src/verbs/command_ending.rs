@@ -3,7 +3,8 @@ use cjin_report::repeat_said;
 
 pub(super) fn command_ending(exit: i32, message: &str, stop: Option<String>, held: Option<String>) -> String {
     match (exit, stop) {
-        (1, _) => held.into_iter()
+        (1, stop) => held.into_iter()
+            .chain(stop)
             .chain([format!("cjin: {message}")])
             .collect::<Vec<_>>()
             .join("\n"),

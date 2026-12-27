@@ -18,10 +18,19 @@ mod carry;
 #[cfg(test)]
 mod carry_tests;
 mod close_finding;
+mod count_line;
+#[cfg(test)]
+mod count_line_tests;
 mod default_base;
 mod feedback_of;
 mod finish;
 mod finish_proof;
+mod late_fault;
+#[cfg(test)]
+mod late_fault_tests;
+mod nothing_left;
+#[cfg(test)]
+mod nothing_left_tests;
 mod prove;
 mod prove_args;
 #[cfg(test)]

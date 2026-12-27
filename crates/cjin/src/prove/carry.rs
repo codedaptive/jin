@@ -18,7 +18,8 @@ pub(super) fn carry(
     proved.listings_saved += attempted.listings_saved;
     proved.faults = attempted.faults;
     if ended.is_err() && !skip_repeats {
-        call.or_missing(|| super::finish::repeats(db, &proved.faults, report))?;
+        let repeated = call.or_missing(|| super::finish::repeats(db, &proved.faults, report));
+        super::late_fault::late_fault(repeated.map_err(RunFault::Failed), report);
     }
     ended.map(|()| Proved {
         launched: proved.launched, stopped: proved.stopped, listings_saved: proved.listings_saved, faults: proved.faults.clone(),

@@ -52,11 +52,7 @@ impl Bound {
             let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
             report.findings.insert(at, first_launch(*first, launched, counted));
         }
-        if report.exit == 5 {
-            if let Some(line) = super::repeat_line::repeat_line(args, report) {
-                report.findings.push(line);
-            }
-        }
+        super::count_line::count_line(args, report);
     }
 
     fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) -> bool {

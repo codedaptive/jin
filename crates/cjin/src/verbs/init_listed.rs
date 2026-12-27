@@ -2,6 +2,7 @@ use super::init_kept::init_kept;
 use super::listed::Listed;
 use super::listed_files::listed_files;
 use super::listing_stop::listing_stop;
+use super::stop_outranked::stop_outranked;
 use crate::context::{open_context_with, Context, FailedRoots};
 use crate::store_call::StoreCall;
 use crate::with_call::with_call;
@@ -40,9 +41,6 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     runners.finish();
     let (tests, _, _, refused) = found?;
     remember(&ctx, &refused, &call, &runners, feedback)?;
-    if let Some(stop) = listing_stop(&refused) {
-        return Err(stop);
-    }
     let line = |source: &String| {
         let name = source.split(':').next().unwrap_or(source);
         let kind = ctx.config.runner(name).map_or(name, |r| r.kind.as_str());
@@ -52,6 +50,9 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
             .unwrap_or_else(|| source.clone());
         format!("the {kind} runner's listing failed: {why}")
     };
+    if let Some(stop) = listing_stop(&refused) {
+        return Err(stop_outranked(&refused, stop, &line, feedback));
+    }
     if let Some(fatal) = &refused.fatal {
         if fatal.starts_with("1:") {
             return Err(fatal.clone().into());

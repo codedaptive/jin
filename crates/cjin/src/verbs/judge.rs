@@ -1,10 +1,9 @@
 use super::judged::Judged;
+use super::live_reads::live_reads;
 use super::lost_reason::lost_reason;
 use super::missing_unread::missing_unread;
-use super::newest_reads::newest_reads;
 use super::unread_reasons::unread_reasons;
-use cjin_procedure::recorded_parts;
-use cjin_store::{counted, Counted, Observation, Recorded, Registrations, StoredObservation};
+use cjin_store::{counted, recorded_parts, Counted, Observation, Recorded, Registrations, StoredObservation};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 fn record(
@@ -26,7 +25,7 @@ fn live_unread<'a>(
     judged: &mut Judged<'a>,
     key: &str,
     records: &'a [Recorded],
-    live: &[Observation],
+    live: &[&Observation],
     damaged: &[(String, String)],
     holding: bool,
     output: impl Fn(&str) -> Result<Option<String>, String>,
@@ -68,7 +67,7 @@ pub(super) fn judge<'a>(
     let mut histories = BTreeMap::new();
     for (key, records) in ours {
         let (readable, damaged) = recorded_parts(records);
-        let live = newest_reads(records, readable.clone());
+        let live = live_reads(records);
         let unread = match &live {
             Some(live) => live_unread(&mut judged, key, records, live, &damaged, holding.contains(key), &output)?,
             None => missing_unread(&damaged, &readable, &output)?,

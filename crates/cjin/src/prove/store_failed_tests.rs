@@ -9,9 +9,11 @@ fn recovers_store_errors_before_and_after_launch() {
     for (error, launched, stopped, listings, expected) in [
         (Failed("4:git failed".into()), 0, 0, 2, None),
         (Stopped(Bound, busy.into()), 0, 0, 2, None),
-        (Stopped(Ended, lost.into()), 4, 3, 2, None),
+        (Stopped(Ended, lost.into()), 4, 3, 2, Some((4, 3, 2, "Stopped. What finished is not kept.\nstore not ready, results not kept: busy"))),
+        (Stopped(Bound, lost.into()), 4, 3, 2, Some((4, 3, 2, "Stopped. What finished is not kept.\nstore not ready, results not kept: busy"))),
         (Failed(busy.into()), 0, 0, 2, Some((0, 0, 2, "store not ready, nothing run: busy"))),
         (Failed(lost.into()), 4, 3, 2, Some((4, 3, 2, "Stopped. What finished is not kept.\nstore not ready, results not kept: busy"))),
+        (Failed("4:Stopped. What finished is not kept.\nstore not ready, results not kept: busy".into()), 4, 3, 2, Some((4, 3, 2, "Stopped. What finished is not kept."))),
     ] {
         let result = store_failed(&error, launched, stopped, listings);
         assert_eq!(result.as_ref().map(|(p, cause)| (p.launched, p.stopped, p.listings_saved, cause.as_str())), expected, "{error:?}");

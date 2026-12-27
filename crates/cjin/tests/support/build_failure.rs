@@ -34,7 +34,7 @@ impl BuildFailure {
         let earlier = cjin_store::Invocation { caller: "cjin", kind: "show", reason: "", picked: 0, answered: 0, ran: 0, refused: 0, seconds: 0 };
         cjin_store::History::save_invocation(&db, &earlier).unwrap();
         drop(db);
-        Self { repo, state, id, ting: ScratchTing::new() }
+        Self { repo, state, id, ting: ScratchTing::stand_in() }
     }
 
     pub fn run(&self, damage: bool, args: &[&str]) -> Output {
