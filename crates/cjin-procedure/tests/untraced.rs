@@ -122,7 +122,7 @@ no_temp_folder_rows! {
     no_temp_folder_names_no_tracer_fault_when_no_test_started: &["a/test_one.py", "a/test_three.py"],
 }
 
-struct ListingPending;
+struct ListingPending(Vec<String>);
 
 impl Runners for ListingPending {
     fn runner(&self, _: &str) -> &dyn Runner { self }
@@ -131,9 +131,14 @@ impl Runners for ListingPending {
 impl Runner for ListingPending {
     fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
-        Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests: vec![], stop: None, fault: None, changed: None })
+        Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests: self.0.clone(), stop: None, fault: None, changed: None })
     }
-    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
+    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        Err(RunError::from(Ending::Pending {
+            message: "run pending".into(), fault: None, tracer_fault: false, changed: None,
+            retry_on_change: None, reads: vec![],
+        }))
+    }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
@@ -156,7 +161,7 @@ fn untraced_slower_path_survives_a_placement_restart() {
 fn slower_path_untraced_listing() {
     let repo = Repo::new();
     repo.with_world(|world| {
-        let world = World { runners: &ListingPending, ..*world };
+        let world = World { runners: &ListingPending(vec![]), ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
@@ -166,5 +171,32 @@ fn slower_path_untraced_listing() {
         assert_eq!(report.slower_paths, [SlowerPath {
             reason: SlowerReason::Untraced, met: Duration::from_secs(29),
         }], "untraced listing");
+    });
+}
+
+#[test]
+fn no_temp_folder_keeps_the_tracer_fault_of_a_listing_that_handed_back_tests() {
+    let repo = Repo::new();
+    let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
+        std::path::Path::new("/tmp/x"), &std::io::Error::other("Not a directory"));
+    let fault = cjin_runner::MetFault { fault, cause, met: Instant::now() };
+    repo.with_world(|world| {
+        let listing = ListingPending(vec![id("a/test_one.py")]);
+        let runners = Faulting { inner: &listing, fault: Mutex::new(Some(fault)) };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
+        result.unwrap();
+        let text = report.text();
+        assert_eq!(report.exit, 4, "{text}");
+        assert_eq!(report.faults, vec![cjin_cases::ToolFault::new(
+            "no-temp-folder", "The same command once the temporary folder is one Jin can write")], "{text}");
+        assert_eq!(report.slower_paths, [SlowerPath {
+            reason: SlowerReason::Untraced, met: Duration::from_secs(29),
+        }], "{text}");
+        assert!(text.lines().any(|line| line.contains("py:a: listing pending")), "{text}");
+        assert_eq!(text.lines().last(), Some(
+            "tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write"), "{text}");
     });
 }
