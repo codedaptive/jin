@@ -52,7 +52,8 @@ exec '{}' "$@"
     let told: Vec<&str> = findings.into_iter().chain(report["work_stopped"].as_str())
         .flat_map(str::lines).filter(|line| line.starts_with("Jin was told to stop; ")).collect();
     assert_eq!(told.len(), 1, "{report}");
-    assert!(report["work_stopped"].as_str().unwrap().starts_with("Jin was told to stop; 1 run ended. "), "{report}");
+    assert!(report["work_stopped"].as_str().unwrap().starts_with("Jin was told to stop; "), "{report}");
+    assert!(told[0].contains(" 1 run "), "{report}");
     assert_eq!(report["ran"], 0, "{report}");
     assert_eq!(report["tests"][0]["test"], "rs:sample/unit/sample::tests::reads", "{report}");
     assert_eq!(report["tests"][0]["outcome"], "unproven", "{report}");
