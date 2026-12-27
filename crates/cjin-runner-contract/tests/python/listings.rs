@@ -2,6 +2,29 @@
 use super::*;
 use cjin_rows::{LIST, STAT, WT};
 
+#[test]
+fn a_listing_the_tracer_could_not_start_for_runs_untraced_and_is_not_kept() {
+    fixture("pytest", &[], |ctx| {
+        let tracer = Fake::new([Traced {
+            code: Some(0),
+            output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            unseen: vec!["python3 (TracerCannotStart: could not make the scratch TMPDIR: x)".into(), LOST.into()],
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        let listing = runner.list(&ctx.config.runners[0], "sample");
+        assert!(matches!(&listing, Err(cjin_runner::ListingError::Pending { tracer_fault: true, .. })));
+        if let Err(cjin_runner::ListingError::Pending { tests, message, .. }) = listing {
+            assert_eq!(tests, [ID]);
+            assert!(message.contains("python3"), "{message}");
+            assert!(message.contains("could not make the scratch TMPDIR: x"), "{message}");
+        }
+        let notes = runner.notes();
+        assert_fault_note(&notes, "sample", LOST);
+        assert!(!notes.iter().any(|note| note.contains("TracerCannotStart")), "{notes:?}");
+    });
+}
+
 fn with_listing(id: &str, check: impl FnOnce(&[Row], &dyn cjin_rows::RowSource)) {
     let tracked = ["sample/test_other.py", "value.py", "pytest.ini", "sample/test_a.py"];
     fixture("pytest", &tracked, |ctx| {
