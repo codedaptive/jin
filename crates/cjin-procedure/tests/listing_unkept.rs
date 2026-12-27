@@ -49,7 +49,7 @@ impl Runner for Changing<'_> {
     }
 }
 
-fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool) {
+fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool, unlisted: usize, blocked: &str) {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into()];
@@ -62,7 +62,7 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool) {
             fault,
         };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+        let ask = Ask { level: "zit".into(), zone: Some("a".into()), base: "HEAD".into(),
             full: false, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
@@ -73,6 +73,10 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool) {
         assert!(!report.findings.iter().any(|finding| finding.contains("listing") && finding.contains("failed")), "{name}: {text}");
         assert!(!report.pending.iter().any(|(case, _)| case.id.starts_with("py:a/")), "{name}: {text}");
         assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none(), "{name}: {text}");
+        if !faulted {
+            assert!(report.not_run.iter().any(|line| line.contains(blocked)), "{name}: {text}");
+            assert_eq!(report.not_run.iter().filter(|line| line.contains("1 could not be listed")).count(), unlisted, "{name}: {text}");
+        }
         if faulted {
             let unkept = report.findings.iter().position(|finding| finding == line).unwrap();
             let cause = report.findings.iter().position(|finding| finding == "pytest: list: wait failed").unwrap();
@@ -88,14 +92,14 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool) {
 }
 
 macro_rules! rows {
-    ($($name:ident: ($known:expr, $retry:expr, $faulted:expr)),+ $(,)?) => {
-        $(#[test] fn $name() { check_listing_unkept(stringify!($name), $known, $retry, $faulted); })+
+    ($($name:ident: ($known:expr, $retry:expr, $faulted:expr, $unlisted:expr, $blocked:expr)),+ $(,)?) => {
+        $(#[test] fn $name() { check_listing_unkept(stringify!($name), $known, $retry, $faulted, $unlisted, $blocked); })+
     };
 }
 
 rows! {
-    known_test: (true, false, false),
-    empty_without_inventory: (false, false, false),
-    relisted_on_next_prove: (true, true, false),
-    earlier_fault_outranks_change: (true, false, true),
+    known_test: (true, false, false, 1, "zut did not hold in zone:a (1 could not be listed)"),
+    empty_without_inventory: (false, false, false, 0, "zut did not hold in zone:a (the listing of py:a was not kept)"),
+    relisted_on_next_prove: (true, true, false, 1, "zut did not hold in zone:a (1 could not be listed)"),
+    earlier_fault_outranks_change: (true, false, true, 1, "zut did not hold in zone:a (1 could not be listed)"),
 }
