@@ -18,6 +18,7 @@
 #[path = "idle_pause_tests.rs"] mod idle_pause_tests;
 #[path = "in_flight_tests.rs"] mod in_flight_tests;
 #[path = "incomplete_index_tests.rs"] mod incomplete_index_tests;
+#[path = "incomplete_seen_tests.rs"] mod incomplete_seen_tests;
 #[path = "index_of_top_tests.rs"] mod index_of_top_tests;
 #[path = "index_state_tests.rs"] mod index_state_tests;
 #[path = "kept_on_no_answer_tests.rs"] mod kept_on_no_answer_tests;

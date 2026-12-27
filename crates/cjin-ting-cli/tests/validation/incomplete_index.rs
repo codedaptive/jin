@@ -1,6 +1,7 @@
 // codechi:test validation
 #![cfg(unix)]
 
+use crate::incomplete_seen::{ready_fits, seen, Raw, Seen};
 use crate::real_ccting::{git, outside_any_index, private_ccting, ScratchDaemon};
 use cjin_ting::{NotReady, Ting, TingError};
 use cjin_ting_cli::CliTing;
@@ -14,27 +15,6 @@ use std::time::{Duration, Instant};
 const CAP: Duration = Duration::from_secs(90);
 const PAUSE: Duration = Duration::from_millis(250);
 const FILES_PER_COMMIT: usize = 150;
-const READ: [&str; 8] =
-    ["initialized", "version", "rebuildInProgress", "state", "pendingChanges", "reindexRecommended", "filesNeedingReindex", "completeness"];
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Seen {
-    NoIndex,
-    Unreadable,
-    Building,
-    Stale,
-    StaleIncomplete,
-    IncompleteIdle,
-    Failed,
-    Complete,
-    Unknown,
-}
-
-struct Raw {
-    code: Option<i32>,
-    stdout: String,
-    stderr: String,
-}
 
 enum Event {
     NewFolder(&'static str),
@@ -58,97 +38,6 @@ fn tests(wrapper: &Path, top: &Path) -> Raw {
     ask(wrapper, &["tests", "--json", "-p"], top)
 }
 
-fn seen(raw: &Raw) -> Seen {
-    if raw.stderr.contains("Ting not initialized in ") {
-        return Seen::NoIndex;
-    }
-    let Ok(v) = serde_json::from_str::<Value>(&raw.stdout) else { return Seen::Unknown };
-    if raw.code != Some(0) || !v.is_object() {
-        return Seen::Unknown;
-    }
-    if v["initialized"] == false {
-        return Seen::NoIndex;
-    }
-    let layer = v["layerBuild"]["state"].as_str();
-    let names = v.get("notReadInTime").filter(|parts| !parts.is_null()).map(|parts| parts.as_array().filter(|parts| parts.iter().all(Value::is_string)));
-    if matches!(names, Some(None)) || !matches!(v["version"], Value::String(_) | Value::Null) || !matches!(v["initialized"], Value::Null | Value::Bool(true)) {
-        return Seen::Unknown;
-    }
-    let is_late = |name: &str| {
-        let indexed = matches!(name, "state" | "reindexRecommended" | "filesNeedingReindex");
-        names.flatten().is_some_and(|parts| parts.iter().filter_map(Value::as_str).any(|part| {
-            part == name || (indexed && (part == "index" || part.strip_prefix("index.") == Some(name)))
-        }))
-    };
-    let counts = ["added", "modified", "removed"].map(|key| v["pendingChanges"][key].as_u64());
-    let (rebuild, recommended, files) = (&v["rebuildInProgress"], &v["index"]["reindexRecommended"], &v["index"]["filesNeedingReindex"]);
-    let left_out = [
-        ("initialized", v["initialized"].is_null()),
-        ("version", v["version"].is_null()),
-        ("rebuildInProgress", rebuild.is_null()),
-        ("state", v["index"]["state"].is_null()),
-        ("pendingChanges", counts.contains(&None)),
-        ("reindexRecommended", recommended.is_null()),
-        ("filesNeedingReindex", files.is_null()),
-    ];
-    if left_out.iter().any(|(name, absent)| *absent && !is_late(name)) {
-        return Seen::Unreadable;
-    }
-    let job_form_unread = |job: &str| {
-        !v[job].is_null() && (v[job]["state"].as_str().is_none() || (!v[job]["queuePlace"].is_null() && v[job]["queuePlace"].as_u64().is_none()))
-    };
-    if job_form_unread("layerBuild") || job_form_unread("indexSync") {
-        return Seen::Unreadable;
-    }
-    let state = v["index"]["state"].as_str();
-    if !v["index"]["state"].is_null() && state.is_none() {
-        return Seen::Unknown;
-    }
-    if matches!(v["indexSync"]["state"].as_str(), Some("queued" | "running"))
-        || v["indexJob"] == "rebuildingOrRemoving"
-        || matches!(layer, Some("queued" | "running"))
-        || (!is_late("rebuildInProgress") && v["rebuildInProgress"] == true)
-        || (!is_late("state") && state == Some("indexing"))
-    {
-        return Seen::Building;
-    }
-    if layer.is_some_and(|layer| !matches!(layer, "built" | "partial")) {
-        let pending = !is_late("pendingChanges") && counts.iter().flatten().any(|n| *n > 0);
-        let formed = (is_late("rebuildInProgress") || rebuild.is_boolean())
-            && (is_late("reindexRecommended") || recommended.is_boolean())
-            && (is_late("filesNeedingReindex") || files.is_u64());
-        let reindex = formed
-            && ((!is_late("filesNeedingReindex") && files.as_u64().is_some_and(|n| n > 0))
-                || (!is_late("reindexRecommended") && *recommended == true));
-        return match (pending || reindex, layer) {
-            (true, _) => Seen::Stale,
-            (false, Some("failed")) => Seen::Failed,
-            (false, _) => Seen::Building,
-        };
-    }
-    if !matches!(state, Some("partial" | "complete")) {
-        return Seen::Unknown;
-    }
-    let late = READ.iter().copied().any(is_late);
-    let (needing, recommended) = (files.as_u64(), recommended.as_bool());
-    let (Some(needing), Some(recommended), [Some(added), Some(modified), Some(removed)]) = (needing, recommended, counts) else {
-        return Seen::Unknown;
-    };
-    if late || v["rebuildInProgress"].is_null() || v["initialized"].is_null() || !v["version"].is_string() {
-        return Seen::Unknown;
-    }
-    let stale = added + modified + removed > 0 || needing > 0 || recommended;
-    let incomplete = state == Some("partial")
-        || layer == Some("partial")
-        || v.get("completeness").is_some_and(|c| c["complete"] != true);
-    match (stale, incomplete) {
-        (true, true) => Seen::StaleIncomplete,
-        (true, false) => Seen::Stale,
-        (false, true) => Seen::IncompleteIdle,
-        (false, false) => Seen::Complete,
-    }
-}
-
 fn tests_incomplete_index(raw: &Raw) -> bool {
     let Ok(v) = serde_json::from_str::<Value>(&raw.stdout) else { return false };
     raw.code == Some(0)
@@ -162,21 +51,6 @@ fn tests_complete(raw: &Raw) -> bool {
     raw.code == Some(0)
         && v["tests"].is_array()
         && (*complete == true || (complete.is_null() && (reasons.is_null() || reasons.as_array().is_some_and(Vec::is_empty))))
-}
-
-fn ready_fits(seen: Seen, answer: &Result<(), NotReady>) -> bool {
-    matches!(
-        (seen, answer),
-        (Seen::Unknown, Err(_))
-            | (Seen::NoIndex, Err(NotReady::NoIndex))
-            | (Seen::Unreadable, Err(NotReady::Incomplete(_)))
-            | (Seen::Building, Err(NotReady::NotYet(_)))
-            | (Seen::Stale, Err(NotReady::Stale(_)))
-            | (Seen::StaleIncomplete, Err(NotReady::Stale(_) | NotReady::Incomplete(_)))
-            | (Seen::IncompleteIdle, Err(NotReady::Incomplete(_)))
-            | (Seen::Failed, Err(NotReady::Failed(_)))
-            | (Seen::Complete, Ok(()))
-    )
 }
 
 fn brief(raw: &Raw) -> String {
@@ -386,28 +260,6 @@ fn summary(verdict: &Verdict) -> String {
         (count, _) => write!(text, "verdict: fail ({count} wrong answers)").unwrap(),
     }
     text
-}
-
-#[test]
-fn a_late_parent_name_is_not_left_out() {
-    let mut failures = Vec::new();
-    for (stdout, expected) in [
-        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["index"]}"#, Seen::Unknown),
-        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"state":"complete"},"notReadInTime":["index"]}"#, Seen::Unknown),
-        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["index.state"]}"#, Seen::Unknown),
-        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["indexSync"]}"#, Seen::Unreadable),
-        (r#"{"initialized":true,"version":"1.1.6","rebuildInProgress":false,"pendingChanges":{"added":0,"modified":0,"removed":0},"index":{"reindexRecommended":false,"filesNeedingReindex":0},"notReadInTime":["index.reindexRecommended"]}"#, Seen::Unreadable),
-    ] {
-        let raw = Raw { code: Some(0), stdout: stdout.into(), stderr: String::new() };
-        let actual = seen(&raw);
-        if actual != expected {
-            failures.push(format!("{stdout}: expected {expected:?}, got {actual:?}"));
-        }
-        if !ready_fits(actual, &Err(NotReady::Incomplete("x".into()))) {
-            failures.push(format!("{stdout}: {actual:?} did not fit an incomplete answer"));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
