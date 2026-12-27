@@ -47,7 +47,7 @@ fn git_calls_report_held_output() {
     let path = std::env::var_os("PATH").unwrap();
     std::env::set_var("PATH", std::env::join_paths(std::iter::once(shim).chain(std::env::split_paths(&path))).unwrap());
 
-    assert_eq!(cjin_runner::commit_of(&repo, "HEAD"), Ok(sha.clone()));
+    assert_eq!(cjin_runner::commit_met(&repo, "HEAD"), Ok(sha.clone()));
     assert_eq!(cjin_runner::is_ancestor(&repo, &sha, &sha), Ok(true));
     let mut pids: Vec<u32> = fs::read_to_string(&pidfile).unwrap().lines().map(|p| p.parse().unwrap()).collect();
     pids.sort_unstable();
