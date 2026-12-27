@@ -126,6 +126,9 @@ mod unreadable_line;
 mod unreadable_line_tests;
 mod shown_findings;
 mod unkept_is_ending;
+mod keep_first_unkept_line;
+#[cfg(test)]
+mod keep_first_unkept_line_tests;
 mod work_stopped;
 #[cfg(test)]
 mod work_stopped_tests;
