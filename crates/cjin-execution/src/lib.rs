@@ -20,6 +20,9 @@ mod late_start_tests;
 mod missing_file;
 mod missing_test;
 mod named_by_events;
+mod no_temp_folder;
+#[cfg(test)]
+mod no_temp_folder_tests;
 mod own_write;
 mod own_write_unchanged;
 mod rank_change;
@@ -57,6 +60,7 @@ use cjin_tracer::Tracer;
 pub use begin::begin;
 pub use command::Command;
 pub use execute::execute;
+pub use no_temp_folder::no_temp_folder;
 pub use own_write::OwnWrite;
 pub use own_write_unchanged::own_write_unchanged;
 pub use rank_change::rank_change;

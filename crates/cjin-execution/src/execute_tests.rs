@@ -50,6 +50,44 @@ impl RowSource for Source {
 }
 
 #[test]
+fn execute_refuses_no_temp_folder_before_classification() {
+    let met = std::time::Instant::now();
+    let tracer = Fake::new([Traced {
+        code: None,
+        no_temp_folder: Some(cjin_tracer::NoTempFolder {
+            folder: "/tmp/x".into(), kind: std::io::ErrorKind::NotADirectory,
+            message: "Not a directory (os error 20)".into(), met,
+        }),
+        ..Default::default()
+    }]);
+    let ctx = Execution {
+        config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source::default(),
+        state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+    };
+    let case = TestCase {
+        id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+    };
+    let command = Command {
+        program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
+        args: vec![], cwd: "/repo".into(), env: vec![], rows: vec![], graph: None, quiet: None,
+        grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+    };
+    let refused = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| panic!("classify"),
+        &|_| panic!("protected"), &|_| panic!("inputs_not_known"), &|_| panic!("faulted")).unwrap_err();
+    let line = "4:Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)\n\
+        tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write";
+    assert_eq!(refused.error.ending, Ending::Fatal(line.into()));
+    assert_eq!(refused.error.faults, vec![cjin_runner::MetFault {
+        fault: cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write"),
+        cause: "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)".into(), met,
+    }]);
+    assert!(!refused.error.started);
+    assert!(refused.error.kept.is_empty());
+    assert!(refused.inputs.is_empty());
+    assert_eq!(refused.error.fatal_line().as_deref(), Some(line));
+}
+
+#[test]
 fn execute_carries_start_faults_met_at_or_after_the_bound() {
     cjin_runner::bound_invocation(std::time::Instant::now() + Duration::from_secs(3600));
     let deadline = cjin_runner::deadline().unwrap();

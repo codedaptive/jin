@@ -1,7 +1,7 @@
 use super::{Command, Execution, Refused, Stop};
 use cjin_cases::TestCase;
 use cjin_rows::{session, Row, DECL, ENV};
-use cjin_runner::{RunError, StopKind, TestRun};
+use cjin_runner::{Ending, RunError, StopKind, TestRun};
 
 pub fn execute(
     ctx: &Execution<'_>,
@@ -25,6 +25,11 @@ pub fn execute(
     let quiet = quiet.filter(|_| cases > 1);
     let begun = std::time::Instant::now();
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
+    if let Some(met) = super::no_temp_folder::no_temp_folder(&run) {
+        let mut error = RunError::from(Ending::Fatal(met.fault.error(&met.cause))).with_fault(Some(met));
+        error.started = false;
+        return Err(Box::new(Refused { error, inputs: Vec::new() }));
+    }
     let (launched, line) = (program.to_string_lossy(), [&[program.to_string_lossy().into_owned()], args.as_slice()].concat().join(" "));
     let (fault, bound_hit) = super::unfinished_fault::unfinished_fault(
         &mut run, (!by_bound).then(|| begun + limit), cjin_runner::deadline(), cjin_runner::stop_requested_at(), &launched, &line,
@@ -79,20 +84,17 @@ pub fn execute(
     inputs.extend(read.untracked.iter().map(|file| ctx.evaluator.now(cjin_rows::WT, file)));
     let edited = changed.or_else(|| super::changes::edited(ctx, &inputs, &read.outputs, &run, started, rewrites.as_ref()));
     let scan_error = super::scan_error::scan_error(&run, scans);
-    if !stopped || stop.is_some() {
-        let (untraced, held) =
-            super::check::observations(&case.id, &program.to_string_lossy(), &causes, scan_error, edited.as_deref(), refusal);
-        if let Some(untraced) = untraced {
-            faulted(&untraced);
-        }
-        if let Some(error) = held {
-            let error = cut.map_or(error, |stop| super::stop_error::stop_error(&case.id, limit, stop, cases, false, None));
-            return Err(Box::new(Refused { error, inputs }));
-        }
-        for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()).iter()
-            .filter(|program| !interpreters.contains(std::path::Path::new(program))) {
-            protected(program);
-        }
+    let (untraced, held) = super::check::observations(&case.id, &ids, &launched, &causes, scan_error, edited.as_deref(), refusal);
+    if let Some(untraced) = untraced {
+        faulted(&untraced);
+    }
+    for program in super::take_protected(&mut causes.into_iter().map(String::from).collect()).iter()
+        .filter(|program| !interpreters.contains(std::path::Path::new(program))) {
+        protected(program);
+    }
+    if let Some(error) = held.filter(|_| !stopped || stop.is_some()) {
+        let error = cut.map_or(error, |stop| super::stop_error::stop_error(&case.id, limit, stop, cases, false, None));
+        return Err(Box::new(Refused { error, inputs }));
     }
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)

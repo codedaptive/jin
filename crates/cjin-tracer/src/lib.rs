@@ -20,6 +20,8 @@ mod interpreter;
 #[cfg(test)]
 mod interpreter_tests;
 pub use interpreter::interpreter;
+mod no_temp_folder;
+pub use no_temp_folder::NoTempFolder;
 mod protected_program;
 #[cfg(test)]
 mod protected_program_tests;
@@ -62,6 +64,7 @@ pub struct Traced {
     pub refused: bool,
     pub not_installed: bool,
     pub fault: Option<StartFault>,
+    pub no_temp_folder: Option<NoTempFolder>,
     pub unfinished: Option<Unfinished>,
     pub over_limit: bool,
     pub quiet: bool,

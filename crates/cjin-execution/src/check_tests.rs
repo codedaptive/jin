@@ -4,20 +4,21 @@ use super::*;
 #[test]
 fn observations_hand_up_the_untraced_program_and_hold_only_on_edit_or_refusal() {
     let id = "p:test";
+    let ids = ["p:a".into(), "p:b".into()];
     let lost = "child (ReadLost)";
     let unannounced = "/opt/helper (NotInjected)";
     assert_eq!(cjin_tracer::accepted_unseen(lost), None);
     for (label, entries, scan, edited, refusal, named, held) in [
         ("nothing", vec![], None, None, None, vec![], None),
         ("edited", vec![], None, Some("src/x.py"), None, vec![], Some(cjin_rows::changed_while("src/x.py", id))),
-        ("unseen program", vec![lost], None, None, None, vec![lost], None),
+        ("unseen program", vec![lost], None, None, None, vec![lost, "p:a, p:b"], None),
         ("unannounced child", vec![unannounced], None, None, None, vec![unannounced, "did not announce its start"], None),
         ("scan error", vec![], Some("bad line 3"), None, None, vec!["the trace of python could not be read: bad line 3"], None),
         ("edited and unseen", vec![lost], None, Some("src/x.py"), None, vec![lost], Some(cjin_rows::changed_while("src/x.py", id))),
         ("refused and unseen", vec![lost], None, None, Some("r".to_owned()), vec![lost], Some("r".to_owned())),
         ("refused and scan error", vec![], Some("bad line 3"), None, Some("r".to_owned()), vec!["bad line 3"], Some("r".to_owned())),
     ] {
-        let (untraced, pending) = observations(id, "python", &entries, scan.map(str::to_owned), edited, refusal);
+        let (untraced, pending) = observations(id, &ids, "python", &entries, scan.map(str::to_owned), edited, refusal);
         match untraced {
             Some(line) => {
                 assert!(line.starts_with("p:test: "), "{label}: {line}");
