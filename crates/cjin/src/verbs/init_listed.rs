@@ -67,10 +67,6 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
         let lines: Vec<String> = ending_last(&refused.failed, source).into_iter().map(line).collect();
         return Err(format!("1:{}", lines.join("\n")).into());
     }
-    if let Some((first, _)) = refused.faulted.first() {
-        let lines: Vec<String> = ending_last(&refused.failed, first).into_iter().map(line).collect();
-        return Err(format!("4:{}", lines.join("\n")).into());
-    }
     if let Some(ending) = met_fault_ending(&refused, &line) {
         return Err(ending);
     }
