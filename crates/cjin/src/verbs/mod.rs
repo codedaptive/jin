@@ -113,6 +113,9 @@ mod live_reads_tests;
 mod lost_reason;
 #[cfg(test)]
 mod lost_reason_tests;
+mod met_fault_ending;
+#[cfg(test)]
+mod met_fault_ending_tests;
 mod needs_declaring;
 #[cfg(test)]
 mod needs_declaring_tests;
