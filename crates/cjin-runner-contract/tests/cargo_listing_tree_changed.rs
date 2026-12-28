@@ -285,7 +285,7 @@ static FAIL: extern "C" fn() = { extern "C" fn fail() { let _ = include_str!("..
         let sample: Vec<_> = keys.iter().filter(|(unit, _)| unit.contains("linked-unit:") && unit.contains("sample/src/lib.rs")).collect();
         assert!(!sample.is_empty(), "{case}: no sample unit lookup: {keys:?}");
         let rows: Vec<_> = sample.iter().filter_map(|(unit, artifact)| store.memory.build_reads(unit, artifact).unwrap()).collect();
-        if changed || untracked_fault {
+        if changed || listing_fault {
             assert!(rows.is_empty(), "{case}: failed listing stored unit reads: {rows:?}");
         } else {
             assert!(rows.iter().flatten().any(|row| row.kind == cjin_rows::WT && row.name == "sample/src/lib.rs"),

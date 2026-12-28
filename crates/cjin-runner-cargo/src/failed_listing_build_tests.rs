@@ -129,7 +129,7 @@ fn failed_listing_case(case: &str) {
             assert!(cargo.store.build_reads(&mem, "u", "a").is_some());
             assert!(mem.build_reads("u", "a").unwrap().is_some());
         }
-        "untracked" => {
+        "untracked" | "no_reads" | "different_fault" | "second_failure" => {
             assert!(cargo.store.build_reads(&mem, "u", "a").is_none());
             assert!(mem.build_reads("u", "a").unwrap().is_none());
         }
@@ -146,7 +146,7 @@ macro_rules! failed_listing_rows {
 failed_listing_rows! {
     tracked_reads => "tracked",
     untracked_read => "untracked",
-    no_reads_is_fatal => "no_reads",
+    no_reads_is_fatal_and_not_kept => "no_reads",
     edited_read => "edited",
     deadline_with_saved_reads => "deadline",
     no_exit_code_with_saved_reads => "no_status",

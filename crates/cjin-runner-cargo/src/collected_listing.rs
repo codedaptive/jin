@@ -36,9 +36,12 @@ impl Cargo<'_> {
         let since = self.listing_since(root, now);
         let build = build.map_err(|e| self.failed_listing_build(root, started, since, e))?;
         let untracked: Vec<String> = build.untracked.iter().cloned().collect();
-        let list_failure = |e, tests: &[String]| match harness_failure(e, tests) {
-            ListingError::Fatal(message) if !untracked.is_empty() => self.untracked_failure(root, &message, &untracked),
-            other => other,
+        let list_failure = |e, tests: &[String]| {
+            self.failed_lists.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_owned());
+            match harness_failure(e, tests) {
+                ListingError::Fatal(message) if !untracked.is_empty() => self.untracked_failure(root, &message, &untracked),
+                other => other,
+            }
         };
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests, stop: None, fault: None, changed: None };

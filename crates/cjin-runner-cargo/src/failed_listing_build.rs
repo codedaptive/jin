@@ -10,6 +10,9 @@ impl Cargo<'_> {
             StepFault::Run(RunFault::Stopped(..)) => self.bound_faults.attach_listing(root, failure.into()),
             other => plan_fault(self.store.read_only, other),
         });
+        if matches!(error, ListingError::Fatal(_)) {
+            self.unread_builds.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_owned());
+        }
         if let Some((_, file)) = changed {
             return cjin_execution::rank_change(since, error, changed_pending(root, file));
         }
