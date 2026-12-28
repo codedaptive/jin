@@ -20,6 +20,8 @@ mod forget_command;
 #[cfg(unix)]
 #[path = "../support/forget_repo.rs"]
 mod forget_repo;
+#[path = "../support/git_out.rs"]
+mod git_out;
 #[path = "../support/init_command.rs"]
 mod init_command;
 #[path = "../support/interpreter.rs"]
@@ -41,6 +43,7 @@ mod throwaway_repo;
 #[path = "../support/write.rs"]
 mod write;
 
+mod bad_base;
 mod batch_path;
 mod build_failure_stop;
 mod damaged_calls_named;
