@@ -35,20 +35,29 @@ fn a_store_met_at_or_after_the_end_is_named_once_as_a_late_fault() {
     }
 }
 
-#[test]
-fn saved_at_bound_without_work_left_has_no_bound_ending() {
-    assert_eq!(cjin_runner::deadline(), cjin_discovery::work_stopped_at(true));
-    let start = Instant::now();
-    let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
-    let clock = || Duration::from_secs(7);
-    let missing = MissingStore::on_clock(&memory, &clock);
-    missing.findings().unwrap();
-    let mut report = Report::default();
-    assert!(late_store(&missing, clock(), Some(start), Some((true, &[], 0)), &mut report));
-    assert_eq!(report.bound_left, BoundLeft::default());
-    assert!(!report.bound_left_unknown);
-    let text = report.text();
-    assert!(!text.lines().any(|line| line.starts_with("the bound passed")), "{text}");
-    assert!(!report.stop_kind.contains(&StopKind::Bound), "{text}");
-    assert_eq!(report.stop_line, None, "{text}");
+macro_rules! saved_without_work_left_rows {
+    ($($name:ident: $bound_first:expr, $stop:expr, $line:expr),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let start = Instant::now();
+            let memory = Memory::default().with_deadline(Deadline::new(Duration::ZERO));
+            let clock = || Duration::from_secs(7);
+            let missing = MissingStore::on_clock(&memory, &clock);
+            missing.findings().unwrap();
+            let mut report = Report::default();
+            assert!(late_store(&missing, clock(), Some(start), Some(($bound_first, true, &[], 0)), &mut report));
+            assert_eq!(report.bound_left, BoundLeft::default());
+            assert!(!report.bound_left_unknown);
+            let text = report.text();
+            assert!(!text.lines().any(|line| line.starts_with("the bound passed")), "{text}");
+            assert!(!report.stop_kind.contains(&StopKind::Bound), "{text}");
+            assert_eq!(report.stop_kind.contains(&StopKind::Told), $stop, "{text}");
+            assert_eq!(report.stop_line.as_deref(), $line, "{text}");
+        })+
+    };
+}
+
+saved_without_work_left_rows! {
+    saved_at_bound_without_work_left_has_no_bound_ending: true, false, None,
+    saved_at_told_without_work_left_keeps_told_ending: false, true, Some("Jin was told to stop; it ended 0 runs and launched nothing more."),
 }

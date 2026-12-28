@@ -24,7 +24,7 @@ fn check_unread(newest: Newest, histories: Vec<(&str, Vec<Recorded>)>, expected:
         .map(|(key, history)| (("t".into(), key.into()), history)).collect();
     let actual = unread_of("t", &regs, &observations, &output, record).unwrap().map(|unread| {
         let line = unread_line(&unread);
-        let failed = [("t".into(), Failure { outcome: "unreadable".into(), holds: false, result_id: None })];
+        let failed = [("t".into(), Failure { outcome: "unreadable".into(), result_id: None })];
         (line, missing_record_lines("node", &failed, &[unread]))
     });
     let expected = expected.map(|(line, groups)| (line.to_string(), groups.into_iter().map(String::from).collect::<Vec<String>>()));

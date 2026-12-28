@@ -8,21 +8,20 @@ use std::time::{Duration, Instant};
 const AFTER_STOP: &str = "The store was first found not ready after the stop.";
 
 pub(crate) fn late_store(
-    missing: &MissingStore, now: Duration, end: Option<Instant>, cut: Option<(bool, &[String], usize)>, report: &mut Report,
+    missing: &MissingStore, now: Duration, end: Option<Instant>, cut: Option<(bool, bool, &[String], usize)>, report: &mut Report,
 ) -> bool {
     if missing.save_failed() {
         return false;
     }
     let Some(met) = missing.unusable_at().and_then(|latched| store_met_late(latched, now, Instant::now(), end)) else { return false };
-    if let Some((saved, roots, ended)) = cut {
-        end_on_first_stop(saved, roots, ended, report);
+    if let Some((bound_first, saved, roots, ended)) = cut {
+        end_on_first_stop(bound_first, saved, roots, ended, report);
     }
     record_late_store(missing, met, report);
     true
 }
 
-fn end_on_first_stop(saved: bool, roots: &[String], ended: usize, report: &mut Report) {
-    let bound_first = cjin_runner::deadline() == cjin_discovery::work_stopped_at(true);
+fn end_on_first_stop(bound_first: bool, saved: bool, roots: &[String], ended: usize, report: &mut Report) {
     let kind = if bound_first { StopKind::Bound } else { StopKind::Told };
     stop_ending(kind, AFTER_STOP, roots, 0, ended, saved, report);
 }

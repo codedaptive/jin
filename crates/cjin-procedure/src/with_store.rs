@@ -44,7 +44,7 @@ pub(crate) fn with_store(
         }
         let (now, end) = (bound.now(), cjin_discovery::work_stopped_at(true));
         let cut = (!stopped && store_only(&result)).then(|| {
-            (saved_work(proved.listings_saved, &report.ran), unlisted.as_slice(), crate::runs_ended_since::runs_ended_since(runs_from))
+            (cjin_runner::deadline() == end, saved_work(proved.listings_saved, &report.ran), unlisted.as_slice(), crate::runs_ended_since::runs_ended_since(runs_from))
         });
         let leaves_ending = !store_first && if stopped && !retried {
             store_leaves_ending(missing, now, end, report)

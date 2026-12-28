@@ -25,7 +25,7 @@ impl Run<'_> {
                 _ => unrun.push(test.clone()),
             }
         }
-        self.hold_results(&passes)?;
+        self.hold_results(&passes, &[])?;
         Ok(unrun)
     }
 }

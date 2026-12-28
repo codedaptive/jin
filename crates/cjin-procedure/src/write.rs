@@ -74,9 +74,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, mut hel
     receipt.complete = complete;
     match world.store.save_receipt_with_config(&receipt, &caller_env_now(world), &config_digest_now(world)) {
         Ok(saved) => {
-            if !kept.is_empty() {
-                world.store.hold_answered(&[], &kept, &[]).map_err(|e| format!("4:{e}"))?;
-            }
+            run.hold_results(&[], &kept)?;
             Ok(Ok(saved))
         }
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
@@ -100,7 +98,7 @@ fn kept_children(run: &Run) -> Result<Vec<String>, cjin_runner::RunFault> {
             let (failed, _) = failing(world, scope, &zone.id, level, &changed, &unsettled)?;
             if !failed.is_empty() {
                 let ids: Vec<_> = failed.into_iter().filter_map(|(_, f)| f.result_id).collect();
-                run.hold_results(&ids)?;
+                run.hold_results(&ids, &[])?;
                 continue 'zones;
             }
         }

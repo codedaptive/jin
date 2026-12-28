@@ -51,6 +51,33 @@ fn bound_after_a_saved_listing_reports_work_left() {
     assert!(report.ran.is_empty(), "{}", report.text());
 }
 
+#[test]
+fn told_after_bound_with_saved_listing_keeps_bound_line_last() {
+    if ran_in_child("told_after_bound_with_saved_listing_keeps_bound_line_last") {
+        return;
+    }
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into(), "a/other".into()];
+    repo.edit("a/src.py", "2");
+    repo.store.save_inventory_needing("py:a/other", "cached", &[Row::new(WT, "a/src.py", "2")], &[], &[], None).unwrap();
+    repo.placement_errors.insert("pytest".into(), stand_ins::ting_cut());
+    repo.placement_errors.insert("cargo".into(), cjin_ting::TingError::Stopped(cjin_ting::StopKind::Told, "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.".into()));
+    let (report, proved, result) = repo.prove_carried("zut", Some("a"), false, false);
+    let text = report.text();
+    assert!(result.is_ok(), "{result:?}: {text}");
+    assert_eq!(*repo.listed.lock().unwrap(), ["py:a"], "{text}");
+    assert_eq!(proved.listings_saved, 1, "{text}");
+    assert_eq!(proved.launched, 0, "{text}");
+    assert_eq!(report.exit, 5, "{text}");
+    assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Bound, cjin_report::StopKind::Told]), "{text}");
+    let bound = report.stop_line.as_deref().unwrap_or("");
+    assert!(bound.starts_with("the bound passed") && bound.contains("roots not listed: py:a/other"), "{text}");
+    let told = "Jin was told to stop; it ended 0 runs and launched nothing more.";
+    assert!(stand_ins::in_order(&text, &[told, bound]), "{text}");
+    assert_eq!(text.lines().last(), Some(bound), "{text}");
+}
+
 macro_rules! placement_bound_rows {
     ($($name:ident: $saved_widened:expr, $placed_outcome:expr),+ $(,)?) => {
         $(#[test]

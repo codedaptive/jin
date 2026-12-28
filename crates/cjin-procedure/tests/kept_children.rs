@@ -5,6 +5,26 @@ use cjin_store::{Observations, Receipts, SavedRun};
 use stand_ins::{id, Repo};
 
 #[test]
+fn refused_kept_child_hold_ends_store_not_ready() {
+    let mut repo = Repo::new();
+    let (first, proved) = repo.prove("zit", Some("b"), false, true);
+    proved.unwrap();
+    assert_eq!(first.exit, 0, "{}", first.text());
+    let mut zone = repo.store.latest_receipt("zone:b", "zit").unwrap().unwrap();
+    zone.tests.clear();
+    zone.children.clear();
+    repo.save_receipt_now(&zone);
+    assert_eq!(repo.store.receipt_for("zone:b", "zit", &zone.code).unwrap().map(|receipt| receipt.id()), Some(zone.id()));
+    repo.reads_window.hold_fails = Some((zone.id(), "disk I/O error".into()));
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("rit", None, false, false);
+    assert!(!report.findings.iter().any(|line| line.starts_with("repo rit holds") && line.contains("receipt")), "{}", report.text());
+    assert!(!report.receipts.iter().any(|line| line.starts_with("repo rit:")), "{}", report.text());
+    assert!(matches!(&result, Err(cjin_runner::RunFault::Failed(text)) if text.contains("disk I/O error") && text.contains("tool fault: store-not-ready")), "{result:?}: {}", report.text());
+    assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{}", report.text());
+}
+
+#[test]
 fn root_does_not_keep_an_unsound_out_of_scope_zone() {
     let mut failures = Vec::new();
     for (name, fault, kept) in [("sound", 0, true), ("newer failure", 1, false), ("broken child", 2, false), ("unreadable child", 3, false)] {

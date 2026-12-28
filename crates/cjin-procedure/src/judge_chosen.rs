@@ -57,7 +57,7 @@ impl Run<'_> {
         let first = self.changed_first_ids(&judged.to_run, &files, &changed.files);
         crate::changed_tests_first::changed_tests_first(&mut judged.to_run, &mut judged.estimates, &first);
         let answering: Vec<String> = judged.answered.iter().chain(&judged.spared).map(|(_, answer)| answer.result_id.clone()).collect();
-        self.hold_results(&answering)?;
+        self.hold_results(&answering, &[])?;
         Ok(judged)
     }
 }
