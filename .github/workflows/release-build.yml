@@ -48,9 +48,8 @@ jobs:
           if [[ "$PLATFORM" == macos ]]; then
             test -x "../$binary"
             file "../$binary" | grep -E "Mach-O.*$ARCH"
-          else
-            "../$binary" --version
           fi
+          "../$binary" --version
           echo "BINARY=$binary" >> "$GITHUB_ENV"
 
       - name: Upload unsigned binary for signing
