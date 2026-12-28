@@ -130,6 +130,41 @@ fn a_folder_test_whose_holder_declares_no_level_is_not_spared_with_its_folder() 
 }
 
 #[test]
+fn a_stored_failure_of_an_undeclared_swift_holder_is_picked_at_zone_and_root() {
+    let folder = "a/Tests/ShopTests/";
+    let holder = "a/Tests/ShopTests/CartTests.swift";
+    let test = "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal";
+    let mut repo = Repo::new();
+    repo.swift_roots = vec!["a".into()];
+    repo.states.insert(holder.into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.undeclared.push(holder.into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.inline.insert(test.into(), folder.into());
+    repo.holders.insert(test.into(), holder.into());
+    let (first, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
+    assert_eq!(first.exit, 0, "{}", first.text());
+    for (node, level) in [("zone:a", "zut"), (ROOT, "rit")] {
+        let mut receipt = repo.store.latest_receipt(node, level).unwrap().unwrap();
+        receipt.tests.clear();
+        receipt.children.clear();
+        repo.save_receipt_now(&receipt);
+    }
+    let rows = [Row::new(WT, holder, "1")];
+    repo.store.save_run(&SavedRun {
+        test, key: "failure", rows: &rows, duration_ms: 1, platform: "test", outcome: "fail", output: "",
+        caller: "prove", group: None, reason: None,
+    }).unwrap();
+    let (report, _) = repo.prove("rit", None, false, false);
+    let text = report.text();
+    for prefix in ["zone:a zut: receipt ", "repo rit: receipt "] {
+        assert!(report.findings.iter().any(|line| line.starts_with(prefix)
+            && line.contains(test) && line.contains("has a stored fail")), "{prefix}: {text}");
+    }
+}
+
+#[test]
 fn a_changed_undeclared_holder_in_no_zone_with_no_level_above_the_zones_is_named_and_left_out() {
     let holder = "loose/tests/suite/main.rs";
     let test = "rs:loose/test/suite::lost";
