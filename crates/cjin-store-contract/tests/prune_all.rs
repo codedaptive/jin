@@ -14,6 +14,36 @@ fn receipt(code: &str, tests: Vec<HeldTest>) -> Receipt {
     Receipt::new("node".into(), "zut".into(), code.into(), Default::default(), Default::default(), tests, vec![]).unwrap()
 }
 
+fn receipt_with_children(node: &str, code: &str, children: &[&str]) -> Receipt {
+    Receipt::new(
+        node.into(), "zut".into(), code.into(), Default::default(), Default::default(), vec![],
+        children.iter().map(|c| (c.to_string(), "pass".to_string())).collect(),
+    ).unwrap()
+}
+
+#[test]
+fn a_resaved_child_and_its_own_child_are_kept_while_their_parent_is_kept() {
+    both(|store| {
+        let y = store.save_receipt(&receipt_with_children("y", "c0", &[])).unwrap();
+        let child = receipt_with_children("c", "c0", &[&y]);
+        let c = store.save_receipt(&child).unwrap();
+        let p = store.save_receipt(&receipt_with_children("p", "c0", &[&c])).unwrap();
+        for code in ["c1", "c2"] {
+            store.save_receipt(&receipt_with_children("y", code, &[])).unwrap();
+        }
+        assert_eq!(store.save_receipt(&child).unwrap(), c);
+        for code in ["c1", "c2"] {
+            store.save_receipt(&receipt_with_children("c", code, &[])).unwrap();
+        }
+        for _ in 0..2 {
+            assert_eq!(store.prune_all(&prune()).unwrap().receipts, 0);
+            for id in [&y, &c, &p] {
+                assert!(store.receipt(id).unwrap().is_some());
+            }
+        }
+    });
+}
+
 #[test]
 fn prune_all_removes_unkept_records_and_reports_counts() {
     let check = |store: &dyn Store, database| {

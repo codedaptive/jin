@@ -124,9 +124,9 @@ fn receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes() {
         let next = db.save_receipt(&newest).unwrap();
         assert_ne!(next, id);
         assert_eq!(db.save_receipt(&first).unwrap(), id);
-        assert_eq!(db.receipt(&id).unwrap(), Some(first));
+        assert_eq!(db.receipt(&id).unwrap().as_ref(), Some(&first));
         assert_eq!(db.receipt(&next).unwrap().as_ref(), Some(&newest));
-        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&newest));
+        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&first));
         let other = proof("three", "other");
         db.save_receipt(&other).unwrap();
         let latest = db.latest_receipt("repo", "zut").unwrap().unwrap();
@@ -134,6 +134,25 @@ fn receipts_keep_the_newest_exact_match_with_their_file_and_outside_hashes() {
         assert_eq!(latest.files["a.rs"], "other");
         assert_eq!(latest.outside["/data/x"], "9");
         assert_eq!(db.latest_receipt("repo", "zit").unwrap(), None);
+    });
+}
+
+#[test]
+fn a_resaved_receipt_is_the_newest_for_its_node_level_and_code() {
+    both(|db| {
+        let first = proof("one", "hash");
+        let second = proof("two", "hash");
+        let other = proof("three", "other");
+        db.save_receipt(&first).unwrap();
+        db.save_receipt(&second).unwrap();
+        db.save_receipt(&other).unwrap();
+        assert_eq!(db.latest_receipt("repo", "zut").unwrap().as_ref(), Some(&other));
+        assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&second));
+        for _ in 0..2 {
+            assert_eq!(db.save_receipt(&first).unwrap(), first.id());
+            assert_eq!(db.latest_receipt("repo", "zut").unwrap().as_ref(), Some(&first));
+            assert_eq!(db.receipt_for("repo", "zut", "hash").unwrap().as_ref(), Some(&first));
+        }
     });
 }
 
