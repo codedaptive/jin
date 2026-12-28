@@ -8,6 +8,8 @@ fn named_by_events_matches_only_the_row_or_a_listing_child() {
     for (kind, name, event, expected) in [
         (WT, "src/a.rs", "src/a.rs", true),
         (LIST, "src", "src/a.rs", true),
+        (LIST, ".", "a.rs", true),
+        (LIST, ".", "src/a.rs", false),
         (WT, "src", "src/a.rs", false),
         (WT, "src/a.rs", "other/b.rs", false),
         (ENV, "CI", "CI", false),

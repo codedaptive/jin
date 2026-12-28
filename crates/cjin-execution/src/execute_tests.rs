@@ -17,6 +17,8 @@ pub(crate) struct Source {
     reads: Vec<Row>,
     env: BTreeMap<String, String>,
     files: BTreeMap<String, String>,
+    stats: BTreeMap<String, String>,
+    outputs: BTreeSet<String>,
     changed: BTreeSet<String>,
 }
 
@@ -29,6 +31,7 @@ impl RowSource for Source {
         let hash = match kind {
             cjin_rows::ENV => self.env.get(name).map_or("fixed", String::as_str),
             WT => self.files.get(name).map_or("fixed", String::as_str),
+            cjin_rows::STAT => self.stats.get(name).map_or("fixed", String::as_str),
             _ => "fixed",
         };
         Row::new(kind, name, hash)
@@ -41,7 +44,7 @@ impl RowSource for Source {
         ReadRows {
             rows: self.reads.clone(),
             untracked: self.untracked.clone(),
-            outputs: BTreeSet::new(),
+            outputs: self.outputs.clone(),
         }
     }
     fn changed_since(&self, rows: &[Row], _: SystemTime) -> Option<String> {
@@ -480,6 +483,59 @@ fn execute_dates_an_own_lock_by_its_record() {
     assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
+#[test]
+fn execute_keeps_a_top_level_write_only_when_the_run_made_it() {
+    const NAME: &str = "out.txt";
+    let path = PathBuf::from("/repo").join(NAME);
+    let mut failed = Vec::new();
+    for (label, outputs, trace, names_changed, kept) in [
+        ("made by a traced run", vec![NAME],
+            Traced { created: [path.clone()].into(), writes: [path.clone()].into(), ..Default::default() }, true, true),
+        ("there at the start, written again", vec![],
+            Traced { writes: [path.clone()].into(), ..Default::default() }, false, false),
+        ("made by an untraced run", vec![],
+            Traced { unseen: vec!["python (TracerCannotStart)".into()], ..Default::default() }, true, false),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let source = Source {
+                top: "/repo".into(), outputs: outputs.into_iter().map(str::to_owned).collect(),
+                stats: [(".".to_owned(), cjin_rows::DIRECTORY.to_owned())].into(),
+                changed: if names_changed { [".".to_owned()].into() } else { BTreeSet::new() },
+                ..Default::default()
+            };
+            let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..trace }]);
+            let events = |_| ([NAME.to_owned()].into(), false);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
+            };
+            let case = TestCase {
+                id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+            };
+            let command = Command {
+                program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
+                args: vec![], cwd: "/repo".into(), env: vec![], rows: vec![], graph: None, quiet: None,
+                grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+            };
+            let classify = |inputs: crate::TraceInputs<'_>| {
+                inputs.inputs_not_known.push("/repo/prog (inputs not known): p:test".into());
+                Ok(())
+            };
+            match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, classify, &|_| {}, &|_| {}, &|_| {}) {
+                Ok(run) => assert!(kept && run.outcome == "pass", "{label}: kept {}", run.outcome),
+                Err(refused) => match refused.error {
+                    RunError { ending: Ending::Pending { changed, .. }, .. } => {
+                        assert!(!kept && changed.as_deref() == Some("."), "{label}: {changed:?}");
+                    }
+                    error => panic!("{label}: {error:?}"),
+                },
+            }
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
 fn classify_run(
     cases: usize, code: Option<i32>, output: &str, untracked: Vec<String>, trace: Traced,
     classify: impl FnOnce(crate::TraceInputs<'_>) -> Result<(), String>,
@@ -555,7 +611,7 @@ fn unknown_inputs_keep_the_result_and_cover_every_tracked_file() {
         assert_eq!(named, notes, "{cases}: {output}");
         let run = result.map_err(|r| r.error).unwrap();
         for (kind, file) in [
-            (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+            (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, "."), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
         ] {
             let row = Row::new(kind, file, "fixed");
             assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), unknown, "{file}: {output}");
@@ -837,7 +893,7 @@ fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_re
                     let run = result.unwrap();
                     assert_eq!(run.outcome, expected, "{label}");
                     for (kind, file) in [
-                        (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, ""), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+                        (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, "."), (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
                     ] {
                         let row = Row::new(kind, file, "fixed");
                         assert!(!run.group.iter().any(|(_, _, rows)| rows.contains(&row)), "{label}: {row:?}");

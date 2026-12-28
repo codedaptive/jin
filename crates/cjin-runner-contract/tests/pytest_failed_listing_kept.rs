@@ -40,6 +40,12 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
             ("failed exit with unreadable uncollected", Traced {
                 output: "CJIN_UNCOLLECTED not-json\ncollection failed\n".into(), ..exit()
             }, false, Kept("1:Listing sample failed (exit 1): collection failed\nCJIN_UNCOLLECTED not-json\ncollection failed")),
+            ("failed exit with unreadable env", Traced {
+                output: "CJIN_ENV not-json\ncollection failed\n".into(), ..exit()
+            }, false, Fatal("1:Listing sample failed (exit 1): collection failed\nCJIN_ENV not-json\ncollection failed")),
+            ("failed exit with unreadable env shows pytest's errors", Traced {
+                output: "CJIN_ENV not-json\nE   ModuleNotFoundError: No module named 'missing'\nERROR sample/test_a.py\n1 error in 0.01s\n".into(), ..exit()
+            }, false, Fatal("1:Listing sample failed (exit 1): 1 error in 0.01s\nCJIN_ENV not-json\nE   ModuleNotFoundError: No module named 'missing'\nERROR sample/test_a.py\n1 error in 0.01s")),
             ("exit 2 with unreadable uncollected", Traced {
                 code: Some(2), output: "CJIN_UNCOLLECTED not-json\ncollection failed\n".into(), ..exit()
             }, false, Kept("1:Listing sample failed (exit 2): collection failed\nCJIN_UNCOLLECTED not-json\ncollection failed")),

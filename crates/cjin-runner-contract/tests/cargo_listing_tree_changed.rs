@@ -259,8 +259,8 @@ fn listing_judges_changes_before_keeping_unit_reads_or_returning_refusal() {
             assert!(matches!(&result, Err(ListingError::Pending { changed: Some(file), stop: None, .. })
                 if file == "sample/src/lib.rs"), "{case}: {:?}", result.as_ref().err());
         } else if listing_fault {
-            assert!(matches!(&result, Err(ListingError::Pending { stop: None, fault: None, changed: None, tracer_fault: false, tests, .. })
-                if tests.iter().any(|id| id == "r:sample/test/a_first::first")), "{case}: {:?}", result.as_ref().err());
+            assert!(matches!(&result, Err(ListingError::Fatal(message))
+                if message.starts_with("1:") && message.contains("z_fail")), "{case}: {:?}", result.as_ref().err());
         } else {
             assert!(result.is_ok(), "{case}: {:?}", result.as_ref().err());
         }
@@ -272,7 +272,7 @@ fn listing_judges_changes_before_keeping_unit_reads_or_returning_refusal() {
             assert!(rows.is_empty(), "{case}: changed listing stored unit reads: {rows:?}");
         } else {
             assert!(rows.iter().flatten().any(|row| row.kind == cjin_rows::WT && row.name == "sample/src/lib.rs"),
-                "{case}: unchanged listing did not store sample unit reads: {rows:?}");
+                "{case}: kept listing did not store sample unit reads: {rows:?}");
         }
     });
 }

@@ -98,7 +98,7 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
         let notes = runner.notes();
         assert_eq!(notes.iter().filter(|n| n.contains("(inputs not known)")).count(), 1);
         let evaluator = super::Evaluator::new(&top).set_up().unwrap();
-        for dir in ["", "sdk/include"] {
+        for dir in [".", "sdk/include"] {
             let listing = wide.group.as_ref().unwrap().2.iter().find(|r| r.kind == LIST && r.name == dir).unwrap();
             assert_eq!(evaluator.current(listing), listing.hash);
             std::fs::write(top.join(dir).join("new.h"), "added").unwrap();
