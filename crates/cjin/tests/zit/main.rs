@@ -20,6 +20,8 @@ mod forget_command;
 #[cfg(unix)]
 #[path = "../support/forget_repo.rs"]
 mod forget_repo;
+#[path = "../support/file_bytes.rs"]
+mod file_bytes;
 #[path = "../support/git_out.rs"]
 mod git_out;
 #[path = "../support/init_command.rs"]

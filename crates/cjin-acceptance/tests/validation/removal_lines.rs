@@ -31,10 +31,17 @@ def hold():
 
     fn check<'a>(&self, lines: impl Iterator<Item = &'a str>, prefix: &str) {
         let files = fs::read_to_string(&self.0).unwrap();
-        let home = Path::new(files.lines().last().unwrap()).parent().unwrap().parent().unwrap();
         let reason = std::io::Error::from_raw_os_error(1);
-        let removals: Vec<_> = lines.filter(|line| line.contains("could not remove ")).collect();
-        assert_eq!(removals, [format!("{prefix}could not remove {}: {reason}", home.display())]);
+        let mut expected: Vec<_> = files
+            .lines()
+            .map(|f| Path::new(f).parent().unwrap().parent().unwrap())
+            .map(|home| format!("{prefix}could not remove {}: {reason}", home.display()))
+            .collect();
+        expected.sort();
+        expected.dedup();
+        let mut removals: Vec<_> = lines.filter(|line| line.contains("could not remove ")).collect();
+        removals.sort();
+        assert_eq!(removals, expected);
     }
 }
 

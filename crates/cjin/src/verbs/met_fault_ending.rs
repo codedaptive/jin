@@ -1,14 +1,13 @@
+use super::at_init::at_init;
 use super::by_moment::by_moment;
+use super::ending_fault::ending_fault;
 use super::root_moment::root_moment;
-use cjin_cases::ToolFault;
 use cjin_discovery::Refused;
 use cjin_runner::{MetFault, RunFault};
 
 pub(super) fn met_fault_ending(refused: &Refused, named: &dyn Fn(&String) -> String) -> Option<RunFault> {
     let met = cjin_runner::met_in_order(&refused.met_faults);
-    let ending = met.first().copied().filter(|first| {
-        refused.faulted.is_empty() || refused.temp_met.is_none_or(|temp| first.met < temp)
-    });
+    let ending = ending_fault(&met, if refused.faulted.is_empty() { None } else { refused.temp_met });
     let root_for = |fault: &MetFault| {
         refused.failed.iter().find(|source| refused.listing_why(source).contains(&fault.cause))
     };
@@ -18,7 +17,10 @@ pub(super) fn met_fault_ending(refused: &Refused, named: &dyn Fn(&String) -> Str
     };
     let mut entries: Vec<_> = refused.failed.iter().filter(|source| Some(*source) != root)
         .map(|source| (root_moment(refused, source), named(source))).collect();
-    for fault in met.into_iter().skip(usize::from(ending.is_some())) {
+    for fault in met {
+        if ending.is_some_and(|e| std::ptr::eq(e, fault)) {
+            continue;
+        }
         if root_for(fault).is_none() {
             entries.push((Some(fault.met), fault.cause.clone()));
         }
@@ -33,11 +35,4 @@ pub(super) fn met_fault_ending(refused: &Refused, named: &dyn Fn(&String) -> Str
         lines.push(first.cause.clone());
     }
     Some(RunFault::Failed(at_init(&first.fault).error(&lines.join("\n"))))
-}
-
-fn at_init(fault: &ToolFault) -> ToolFault {
-    if fault.reason != ToolFault::listing_incomplete().reason {
-        return fault.clone();
-    }
-    ToolFault { paths: fault.paths.clone(), ..ToolFault::listing_incomplete_at_init() }
 }

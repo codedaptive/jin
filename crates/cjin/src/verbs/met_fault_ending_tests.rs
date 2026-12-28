@@ -39,6 +39,16 @@ fn met_fault_ending_names_the_earliest_fault_last() {
             Some(&*format!("4:named py:a\n{at_init}\nnamed py:b\ntool fault: tool-missing; slower path: python installed, then the same command")),
         ),
         (
+            "short count before tool missing ends with tool missing",
+            vec!["py:a".into(), "py:b".into()], vec![incomplete.into(), missing_b.into()], vec![short(t), b(later)], vec![], None,
+            Some(&*format!("4:named py:a\n{at_init}\nnamed py:b\ntool fault: tool-missing; slower path: python installed, then the same command")),
+        ),
+        (
+            "short count before no temp ends with no temp",
+            vec!["py:t".into(), "py:a".into()], vec![incomplete.into()], vec![short(t)], faulted_t.clone(), Some(later),
+            Some(&*format!("4:named py:a\n{at_init}\nnamed py:t")),
+        ),
+        (
             "untimed faulted root and met fault", vec!["py:t".into()], vec![], vec![a(t)],
             vec![("py:t".into(), "x\ntool fault: tool-missing; slower path: p".into())], None,
             Some("4:named py:t\npython: python --collect-only a: not installed\ntool fault: tool-missing; slower path: python installed, then the same command"),

@@ -1,4 +1,7 @@
 mod answers_for;
+mod at_init;
+#[cfg(test)]
+mod at_init_tests;
 mod by_moment;
 #[cfg(test)]
 mod by_moment_tests;
@@ -16,6 +19,9 @@ mod dependent_tests;
 #[cfg(test)]
 mod dependent_tests_tests;
 mod dispatch;
+mod ending_fault;
+#[cfg(test)]
+mod ending_fault_tests;
 mod ending_last;
 #[cfg(test)]
 mod ending_last_tests;

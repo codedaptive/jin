@@ -106,6 +106,27 @@ fn stop_is_outranked_by_faults_met_before_it() {
     }
     for (case, met_faults, whole, failed, expected, expected_said) in [
         (
+            "short count before tool missing, both before stop",
+            &[(-2_i64, "python", "python --collect-only a", "short count", "listing-incomplete"), (-1, "python", "python -m pytest", "not installed", "tool-missing")][..],
+            &[][..], &[][..],
+            Some("4:<stop text>\npython: python --collect-only a: short count\ntool fault: listing-incomplete; slower path: The same command once the runner lists its tests whole, or the declarations written by hand\npython: python -m pytest: not installed\ntool fault: tool-missing; slower path: python installed, then the same command"),
+            &[] as &[&str],
+        ),
+        (
+            "short count before stop and tool missing after stop",
+            &[(-2, "python", "python --collect-only a", "short count", "listing-incomplete"), (1, "python", "python -m pytest", "not installed", "tool-missing")],
+            &[], &[],
+            Some("4:<stop text>\npython: python -m pytest: not installed\ntool fault: tool-missing; slower path: python installed, then the same command\npython: python --collect-only a: short count\ntool fault: listing-incomplete; slower path: The same command once the runner lists its tests whole, or the declarations written by hand"),
+            &[],
+        ),
+        (
+            "tool missing before stop and short count after stop",
+            &[(-1, "python", "python -m pytest", "not installed", "tool-missing"), (1, "python", "python --collect-only a", "short count", "listing-incomplete")],
+            &[], &[],
+            Some("4:<stop text>\npython: python --collect-only a: short count\ntool fault: listing-incomplete; slower path: The same command once the runner lists its tests whole, or the declarations written by hand\npython: python -m pytest: not installed\ntool fault: tool-missing; slower path: python installed, then the same command"),
+            &[],
+        ),
+        (
             "a failed root met after an early fault",
             &[(-1_i64, "third", "third list", "failed", "tool-failed"), (-3, "first", "first list", "failed", "tool-failed"), (-2, "second", "second list", "failed", "tool-failed")][..],
             &["py:c: third: third list: failed"][..],
@@ -148,7 +169,15 @@ fn stop_is_outranked_by_faults_met_before_it() {
                 met_faults: met_faults.iter().map(|&(offset, tool, command, cause, reason)| {
                     let distance = Duration::from_secs(offset.unsigned_abs());
                     let met = if offset < 0 { t - distance } else { t + distance };
-                    MetFault::new(tool, command, cause, reason, met)
+                    if reason == "listing-incomplete" {
+                        MetFault {
+                            fault: cjin_cases::ToolFault::listing_incomplete(),
+                            cause: format!("{tool}: {command}: {cause}"),
+                            met,
+                        }
+                    } else {
+                        MetFault::new(tool, command, cause, reason, met)
+                    }
                 }).collect(),
                 ..Default::default()
             };

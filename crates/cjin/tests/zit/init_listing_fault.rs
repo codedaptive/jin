@@ -1,6 +1,7 @@
 // codechi:test zit
 
 use crate::commit_all::commit_all;
+use crate::file_bytes::file_bytes;
 use crate::init_command::init_command;
 use crate::scratch_ting::ScratchTing;
 use crate::write::write;
@@ -61,7 +62,50 @@ fn init_lists_every_fault_with_first_fault_last_and_its_reason() {
 
 #[cfg(unix)]
 #[test]
-fn init_ends_with_listing_incomplete_when_no_tool_fault_was_met() {
+fn init_ends_as_a_failed_listing_when_a_failed_collection_writes_an_unreadable_env_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "src/shop.py", "def value():\n    return 1\n");
+    write(top, "tests/a/test_a.py", "def test_a():\n    assert True\n");
+    write(top, "tests/a/conftest.py", "print('CJIN_ENV not-json')\nraise RuntimeError('cjin-conftest-boom')\n");
+    write(top, ".gitignore", ".ccting/\n__pycache__/\n");
+    write(top, "jin.toml", &format!(
+        "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"tests/a\"]\n\n[[zone]]\nname = \"shop\"\npaths = [\"src\"]\n",
+        serde_json::to_string(&crate::interpreter::interpreter()).unwrap()
+    ));
+    commit_all(top);
+    let indexed = ting.call("init", top);
+    assert!(indexed.status.success(), "stdout={}\nstderr={}",
+        String::from_utf8_lossy(&indexed.stdout), String::from_utf8_lossy(&indexed.stderr));
+    let before = file_bytes(top, &[".git", ".ccting"]);
+    let out = init_command(top, &ting).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert_eq!(out.status.code(), Some(1), "stdout={stdout}\nstderr={stderr}");
+    let lines: Vec<&str> = stderr.lines().filter(|line| !line.trim().is_empty()).collect();
+    let ending = lines.iter().position(|line| line.starts_with("the pytest runner's listing failed: "))
+        .map_or(&[][..], |at| &lines[at..]);
+    let expected: [(&str, &str); 7] = [
+        ("the pytest runner's listing failed: py:tests/a: Listing tests/a failed (exit 4): CJIN_ENV [", "]"),
+        ("ImportError while loading conftest '", "/tests/a/conftest.py'."),
+        ("tests/a/conftest.py:2: in <module>", "tests/a/conftest.py:2: in <module>"),
+        ("    raise RuntimeError('cjin-conftest-boom')", "    raise RuntimeError('cjin-conftest-boom')"),
+        ("E   RuntimeError: cjin-conftest-boom", "E   RuntimeError: cjin-conftest-boom"),
+        ("CJIN_ENV not-json", "CJIN_ENV not-json"),
+        ("CJIN_ENV [", "]"),
+    ];
+    assert_eq!(ending.len(), expected.len(), "stdout={stdout}\nstderr={stderr}");
+    for (line, (starts, ends)) in ending.iter().zip(expected) {
+        assert!(line.starts_with(starts) && line.ends_with(ends), "{line:?}\nstdout={stdout}\nstderr={stderr}");
+    }
+    assert_eq!(file_bytes(top, &[".git", ".ccting"]), before, "stdout={stdout}\nstderr={stderr}");
+    assert_eq!(file_bytes(&ting.jin_state(), &["pycache"]), Default::default(), "stdout={stdout}\nstderr={stderr}");
+}
+
+#[cfg(unix)]
+#[test]
+fn init_ends_a_short_count_with_its_init_slower_path() {
     use std::os::unix::fs::PermissionsExt;
 
     let dir = tempfile::tempdir().unwrap();
