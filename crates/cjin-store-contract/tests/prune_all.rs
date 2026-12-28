@@ -31,12 +31,14 @@ fn a_resaved_child_and_its_own_child_are_kept_while_their_parent_is_kept() {
         for code in ["c1", "c2"] {
             store.save_receipt(&receipt_with_children("y", code, &[])).unwrap();
         }
+        let older = store.save_receipt(&receipt_with_children("c", "c1", &[])).unwrap();
         assert_eq!(store.save_receipt(&child).unwrap(), c);
-        for code in ["c1", "c2"] {
+        for code in ["c2", "c3"] {
             store.save_receipt(&receipt_with_children("c", code, &[])).unwrap();
         }
-        for _ in 0..2 {
-            assert_eq!(store.prune_all(&prune()).unwrap().receipts, 0);
+        for removed in [1, 0] {
+            assert_eq!(store.prune_all(&prune()).unwrap().receipts, removed);
+            assert!(store.receipt(&older).unwrap().is_none());
             for id in [&y, &c, &p] {
                 assert!(store.receipt(id).unwrap().is_some());
             }
