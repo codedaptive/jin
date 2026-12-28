@@ -29,6 +29,10 @@ impl RowSource for Evaluator {
         self.walk_outside()
     }
 
+    fn outside_files(&self) -> Vec<String> {
+        self.outside_files.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     fn passed_over(&self, rel: &str) -> bool {
         self.path_passed_over(rel)
     }

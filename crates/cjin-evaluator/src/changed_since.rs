@@ -45,7 +45,7 @@ fn folder_row(r: &Row) -> bool {
 
 fn names_changed(evaluator: &Evaluator, r: &Row, path: &Path) -> bool {
     let (now, denied) = if r.kind == OUT {
-        let now = evaluator.outside_walk(path);
+        let now = evaluator.outside_walk(path).0;
         let denied = now.starts_with(UNREADABLE);
         (now, denied)
     } else {

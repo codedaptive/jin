@@ -163,7 +163,7 @@ fn a_real_file_added_in_a_listed_folder_is_a_change() {
 }
 
 #[test]
-fn a_tool_cache_written_in_a_declared_outside_folder_keeps_the_run() {
+fn a_tool_cache_written_in_a_declared_outside_folder_is_a_change() {
     let tmp = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
@@ -176,7 +176,7 @@ fn a_tool_cache_written_in_a_declared_outside_folder_keeps_the_run() {
     let started = SystemTime::now();
     make_folders_with_files(&ext, &["__pycache__", ".pytest_cache"]);
     let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default()).rows;
-    assert_eq!(evaluator.changed_since(&rows, started), None);
+    assert_eq!(evaluator.changed_since(&rows, started), Some(ext.to_string_lossy().into_owned()));
 }
 
 #[test]

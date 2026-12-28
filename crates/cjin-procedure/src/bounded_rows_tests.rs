@@ -37,6 +37,10 @@ impl RowSource for Rows {
         self.walks.fetch_add(1, Ordering::SeqCst);
     }
 
+    fn outside_files(&self) -> Vec<String> {
+        vec!["/outside/a".into(), "/outside/b".into()]
+    }
+
     fn now(&self, kind: &str, name: &str) -> Row {
         Row::new(kind, name, "hash")
     }
@@ -89,6 +93,14 @@ fn walk_outside_again_is_forwarded_to_the_source() {
     let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
     bounded.walk_outside_again();
     assert_eq!(rows.walks.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn outside_files_is_forwarded_to_the_source() {
+    let rows = Rows::default();
+    let clock = || Duration::ZERO;
+    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+    assert_eq!(bounded.outside_files(), vec!["/outside/a".to_string(), "/outside/b".to_string()]);
 }
 
 #[test]

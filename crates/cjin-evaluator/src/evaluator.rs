@@ -14,8 +14,10 @@ pub struct Evaluator {
     pub(super) tracked: BTreeSet<String>,
     pub(super) commit: Option<cjin_tree::CommitTree>,
     pub(super) visible: Option<cjin_tree::CommitTree>,
+    pub(super) entries: Vec<PathBuf>,
     pub(super) outside: Vec<PathBuf>,
     pub(super) walks: Mutex<BTreeMap<PathBuf, String>>,
+    pub(super) outside_files: Mutex<Vec<String>>,
     pub(super) left_out: BTreeSet<String>,
     pub(super) ignored: BTreeSet<String>,
     pub(super) real: super::real_paths::RealPaths,
@@ -39,7 +41,8 @@ impl Evaluator {
     }
 
     pub fn with_outside(mut self, entries: &[String]) -> Self {
-        self.outside = super::stored::resolve(&self.top, entries);
+        self.entries = super::declared_entries::declared_entries(&self.top, entries);
+        self.outside = super::stored::resolve(&self.entries);
         self.walk_outside();
         self
     }

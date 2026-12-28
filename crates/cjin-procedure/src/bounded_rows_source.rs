@@ -33,6 +33,10 @@ impl RowSource for BoundedRows<'_> {
         self.rows.walk_outside_again()
     }
 
+    fn outside_files(&self) -> Vec<String> {
+        self.rows.outside_files()
+    }
+
     fn passed_over(&self, rel: &str) -> bool {
         self.rows.passed_over(rel)
     }

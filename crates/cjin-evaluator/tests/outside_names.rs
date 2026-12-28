@@ -27,11 +27,11 @@ fn a_name_added_at_any_depth_under_a_declared_folder_is_a_change() {
         ("add a nested folder", "add_folder", true),
         ("remove a nested file", "remove_file", true),
         ("rewrite file bytes", "rewrite", false),
-        ("dot folder", "a/.cache/x", false),
-        ("target folder", "target/x", false),
-        ("python cache", "a/__pycache__/x", false),
-        ("git folder", ".git/x", false),
-        ("pytest cache", "a/.pytest_cache/x", false),
+        ("dot folder", "a/.cache/x", true),
+        ("target folder", "target/x", true),
+        ("python cache", "a/__pycache__/x", true),
+        ("git folder", ".git/x", true),
+        ("pytest cache", "a/.pytest_cache/x", true),
     ];
     for (label, action, changed) in cases {
         let tmp = tempfile::tempdir().unwrap();

@@ -25,6 +25,9 @@ pub trait RowSource {
     fn declared_outside(&self, path: &Path) -> bool;
     fn forget(&self);
     fn walk_outside_again(&self) {}
+    fn outside_files(&self) -> Vec<String> {
+        Vec::new()
+    }
     fn passed_over(&self, _rel: &str) -> bool {
         false
     }
