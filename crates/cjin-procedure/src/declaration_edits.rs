@@ -5,13 +5,16 @@ use std::collections::BTreeMap;
 pub(crate) fn declaration_edits(
     repo: &dyn cjin_repo::Repository,
     top: &std::path::Path,
+    runners: &[cjin_cases::RunnerConfig],
     edits: &[(String, String, String)],
 ) -> Result<BTreeMap<String, bool>, cjin_runner::RunFault> {
-    let edits: Vec<(&String, &str, &str)> = edits.iter().filter_map(|(file, before, now)| {
-        let (old_id, old_mark) = split(before);
-        let (new_id, new_mark) = split(now);
-        (!old_id.is_empty() && !new_id.is_empty() && old_mark == new_mark && old_id != new_id).then_some((file, old_id, new_id))
-    }).collect();
+    let edits: Vec<(&String, &str, &str)> = edits.iter()
+        .filter(|(file, _, _)| runners.iter().any(|runner| runner.lists(file)))
+        .filter_map(|(file, before, now)| {
+            let (old_id, old_mark) = split(before);
+            let (new_id, new_mark) = split(now);
+            (!old_id.is_empty() && !new_id.is_empty() && old_mark == new_mark && old_id != new_id).then_some((file, old_id, new_id))
+        }).collect();
     if edits.is_empty() {
         return Ok(BTreeMap::new());
     }

@@ -83,7 +83,7 @@ impl Scope {
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
-        scope.declared_only = scope.declaration_edits(world, edited)?;
+        scope.declared_only = declaration_edits(world.repo, world.top, &world.config.runners, &edited)?;
         scope.moved = cjin_rows::changed_files(&base.0, &scope.states.0).into_iter()
             .filter(|f| scope.declared_only.get(f) != Some(&false)).collect();
         let ignored = if ask.include_ignored {
@@ -411,15 +411,6 @@ impl Scope {
         let stale = Reach { stale: listing.stale, ..Reach::default() };
         (!stale.stale.is_empty() && stale.not_ready(&self.left_out).is_none()).then_some(listing.files)
             .ok_or_else(|| ting_error(original, world.top))
-    }
-
-    pub(crate) fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, RunFault> {
-        if edited.is_empty() {
-            return Ok(BTreeMap::new());
-        }
-        let paths = self.test_files(world)?;
-        let tests: Vec<(String, String, String)> = edited.into_iter().filter(|(f, _, _)| paths.contains(f)).collect();
-        declaration_edits(world.repo, world.top, &tests)
     }
 
     pub(crate) fn runs_undeclared(&self, id: &str, level: &str, file: &str) -> bool {

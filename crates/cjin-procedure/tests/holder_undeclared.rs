@@ -406,6 +406,76 @@ fn a_product_file_named_as_holder_keeps_the_product_path() {
 }
 
 #[test]
+fn declaration_only_edits_are_exempt_only_in_runner_listed_files() {
+    let mut failures = Vec::new();
+    for (row, file, ting_lists, own, reads_file, holds, picked) in [
+        ("Ting lists a non-runner file", "a/product.txt", true, false, true, false, true),
+        ("runner lists a file Ting does not", HOLDER, false, true, true, true, false),
+        ("product file is the test's own file", "a/product.txt", false, true, true, false, true),
+        ("product file changes the zone claim", "a/product.txt", false, false, false, false, true),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = holder_repo(None);
+            if own {
+                repo.undeclared.clear();
+                repo.inline.insert(LOST.into(), file.into());
+                repo.holders.insert(LOST.into(), file.into());
+            } else {
+                repo.inline.insert(LOST.into(), HOLDER.into());
+            }
+            if !reads_file {
+                repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(cjin_ting::NotReady::Missing)));
+            }
+            if ting_lists {
+                repo.declared.push((file.into(), "zut".into()));
+            }
+            repo.blobs.insert("c0de01".into(), "# codechi:test zut\npass\n".into());
+            repo.states.insert(file.into(), "c0de01".into());
+            repo.base = repo.states.clone();
+            repo.reads.insert(LOST.into(), if reads_file { vec![file.into()] } else { vec![HOLDER.into()] });
+            repo.reaches.insert(file.into(), vec![if own { file.into() } else { HOLDER.into() }]);
+            repo.materialise();
+            let (first, proved) = repo.prove("rit", None, false, true);
+            proved.unwrap_or_else(|e| panic!("{row}: {e:?} {}", first.text()));
+            let run = first.ran.iter().find(|r| r.case.id == LOST).unwrap_or_else(|| panic!("{row}: {}", first.text()));
+            if !reads_file {
+                assert!(run.rows.iter().any(|r| r.kind == cjin_rows::NODE && r.name == "zone:a"), "{row}");
+            }
+            assert_eq!(run.rows.iter().any(|r| r.kind == WT && r.name == file), reads_file, "{row}");
+            assert!(held_at(&repo, "zone:a", "zut", LOST), "{row}: {}", first.text());
+            let before = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap()
+                .tests.into_iter().find(|t| t.test == LOST).unwrap().result;
+            let registrations = repo.store.registrations_of(&[LOST.into()]).unwrap();
+            let stored: Vec<String> = registrations.by_test[LOST].keys().cloned().collect();
+            assert_eq!(stored.len(), 1, "{row}: {stored:?}");
+            let text = "# codechi:test  zut\npass\n";
+            repo.blobs.insert("c0de02".into(), text.into());
+            repo.texts.insert(file.into(), text.into());
+            repo.edit(file, "c0de02");
+            std::fs::write(repo.top().join(file), text).unwrap();
+            let states = FileStates(repo.states.clone());
+            let keys = repo.with_world(|world| cjin_procedure::holding_keys(
+                world.config, world.top, world.repo, &states, world.rows, world.runners, world.store, LOST,
+            )).unwrap();
+            let (report, proved) = repo.prove("rit", None, false, false);
+            proved.unwrap_or_else(|e| panic!("{row}: {e:?} {}", report.text()));
+            assert_eq!((keys, ran(&report).contains(&LOST.to_string())),
+                (if holds { stored } else { Vec::new() }, picked), "{row}: {}", report.text());
+            if holds {
+                assert!(ran(&report).is_empty(), "{row}: {}", report.text());
+                let after = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap()
+                    .tests.into_iter().find(|t| t.test == LOST).unwrap().result;
+                assert_eq!(after, before, "{row}: {}", report.text());
+            }
+        });
+        if result.is_err() {
+            failures.push(row);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
 fn a_kept_rit_holder_missing_from_tings_list_runs_at_rit() {
     let test = "rs:a/test/suite::works";
     let holder = "a/tests/suite/main.rs";

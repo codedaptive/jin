@@ -10,15 +10,15 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 pub(crate) fn own_kept(
-    repo: &dyn Repository, top: &Path, levels: &[String], tree: &Tree,
+    repo: &dyn Repository, top: &Path, config: &cjin_cases::JinConfig, tree: &Tree,
     (file, then, now): (&str, &str, &str), places: &[(String, String)],
 ) -> Result<bool, RunFault> {
-    match declaration_edits(repo, top, &[(file.to_owned(), then.to_owned(), now.to_owned())])?.get(file) {
+    match declaration_edits(repo, top, &config.runners, &[(file.to_owned(), then.to_owned(), now.to_owned())])?.get(file) {
         None => Ok(false),
         Some(false) => Ok(true),
         Some(true) => {
-            let before = declared_levels(repo, top, levels, &BTreeMap::from([(file.to_owned(), then.to_owned())]))?;
-            let after = current_declared(repo, top, levels, &BTreeMap::from([(file.to_owned(), now.to_owned())]))?;
+            let before = declared_levels(repo, top, &config.levels, &BTreeMap::from([(file.to_owned(), then.to_owned())]))?;
+            let after = current_declared(repo, top, &config.levels, &BTreeMap::from([(file.to_owned(), now.to_owned())]))?;
             let placed = |declared: &BTreeMap<String, Declared>, place: (&str, &str)| {
                 placed_at(tree, file, declared.get(file).unwrap_or(&Declared::Undeclared), place)
             };

@@ -1,6 +1,6 @@
 // codechi:test zit
 use super::own_kept;
-use cjin_cases::ZoneConfig;
+use cjin_cases::{JinConfig, RunnerConfig, ZoneConfig};
 use cjin_nodes::Tree;
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_runner::RunFault;
@@ -30,9 +30,13 @@ impl Repository for Repo {
 fn relevel_drops_only_newly_gained_placements() {
     let top = Path::new("/nonexistent/jin-own-kept");
     let file = "a/x.rs";
-    let levels = ["zut", "zit", "rit"].map(String::from);
-    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }];
-    let tree = Tree::build(&levels, &zones, &[file.into()]);
+    let config = JinConfig {
+        levels: vec!["zut".into(), "zit".into(), "rit".into()],
+        zones: vec![ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }],
+        runners: vec![RunnerConfig { name: "cargo".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None }],
+        ..JinConfig::default()
+    };
+    let tree = Tree::build(&config.levels, &config.zones, &[file.into()]);
     let zone = ("zone:a", "zut");
     let root = ("repo", "rit");
     for (label, then, now, places, expected) in [
@@ -45,6 +49,6 @@ fn relevel_drops_only_newly_gained_placements() {
         ("absent then", "-", "a3", vec![zone], false),
     ] {
         let places: Vec<_> = places.into_iter().map(|(node, level)| (node.to_owned(), level.to_owned())).collect();
-        assert_eq!(own_kept(&Repo, top, &levels, &tree, (file, then, now), &places), Ok(expected), "{label}");
+        assert_eq!(own_kept(&Repo, top, &config, &tree, (file, then, now), &places), Ok(expected), "{label}");
     }
 }

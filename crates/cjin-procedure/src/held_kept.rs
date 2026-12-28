@@ -30,12 +30,12 @@ pub(crate) fn held_kept(
     let own_now = states.file(&own);
     declaration_only(
         rows, (&own, own_now),
-        &mut |then| own_kept(repo, top, &config.levels, tree, (&own, then, own_now), places),
+        &mut |then| own_kept(repo, top, config, tree, (&own, then, own_now), places),
         &zone_now,
         &mut |id, code| {
             let Some(node) = zone(id) else { return Ok(Vec::new()) };
             zone_edits(store, &config.levels, id, code, &node_files(node, states))
         },
-        &mut |e| declaration_edits(repo, top, &e),
+        &mut |e| declaration_edits(repo, top, &config.runners, &e),
     )
 }
