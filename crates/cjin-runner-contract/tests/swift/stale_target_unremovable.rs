@@ -1,4 +1,5 @@
 // codechi:test zit
+#[cfg(target_os = "macos")]
 use super::*;
 
 #[cfg(target_os = "macos")]
@@ -34,28 +35,6 @@ impl Drop for UnlockCopies {
     fn drop(&mut self) { self.unlock(); }
 }
 
-#[test]
-fn a_base_git_cannot_resolve_is_the_git_tool_fault() {
-    fixture("swift", &["sample/Package.swift"], |ctx| {
-        fs::write(ctx.evaluator.top().join("sample/Package.swift"), "// swift-tools-version:5.9\n").unwrap();
-        tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
-        let config = ctx.config.runners[0].clone();
-        let ting = ting();
-        let before = std::time::Instant::now();
-        let runner = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
-        let resolved = std::time::Instant::now();
-        let Err(ListingError::Pending { fault: Some(met), stop: None, message, .. }) = runner.list(&config, "sample") else {
-            panic!("a base git cannot resolve was not the git tool fault")
-        };
-        assert!((before..=resolved).contains(&met.met));
-        assert_eq!(met.fault.reason, "git");
-        assert_eq!(met.fault.slower_path, "the same command once git answers");
-        assert!(met.cause.starts_with("git rev-parse --verify --end-of-options HEAD^{commit}: exited with "), "{}", met.cause);
-        assert!(!met.cause.contains("tool fault:"), "{}", met.cause);
-        assert_eq!(message, met.cause);
-    });
-}
-
 #[cfg(target_os = "macos")]
 #[test]
 fn a_stale_swift_target_that_cannot_be_removed_is_an_internal_fault() {
@@ -80,15 +59,15 @@ fn a_stale_swift_target_that_cannot_be_removed_is_an_internal_fault() {
     let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let first = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
+    let first = Swift::new(ctx, Some(&ting)).with_base(Some(commit.clone()));
     first.list(&runner_config, "app").unwrap();
     drop(first);
-    let cached = state.join("swift/cache/app").join(commit).join("arch/debug/ATests.build/object");
+    let cached = state.join("swift/cache/app").join(&commit).join("arch/debug/ATests.build/object");
     assert!(cached.is_file());
     fs::write(top.join(source), "changed test A\n").unwrap();
     ctx.evaluator.forget();
     tracer_fake::settle(&top, Some(state.as_path()));
-    let second = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
+    let second = Swift::new(ctx, Some(&ting)).with_base(Some(commit.clone()));
     let unlock = UnlockCopies { cached, working: top.join(".git/ccjin") };
     let locked = Command::new("/usr/bin/chflags").arg("uchg").arg(&unlock.cached).status();
     let result = second.list(&runner_config, "app");

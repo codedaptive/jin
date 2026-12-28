@@ -54,7 +54,9 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
         None => super::default_base::default_base(&repo.top)?,
     };
     report.default_base = default.line(&base);
-    let commit = super::base_commit::base_commit(args.plan, report, || cjin_runner::commit_met(&repo.top, &base))?;
+    let commit = super::base_commit::base_commit(args.plan, args.base.is_some(), report, || {
+        super::found::found(cjin_repo::Repository::commit_of(&Git, &repo.top, &base), &base, args.base.is_some(), Instant::now())
+    })?;
     let expanded = package_roots(&Git, &repo.top, config)?;
     prove_in(open_context_with(!args.plan, Some(expanded))?, args, bound, (base, commit, default), report, proved)
 }

@@ -23,7 +23,7 @@ mod git_args;
 mod git_call; mod git_call_met; mod render_git_fault; mod git_fault; mod git_run; mod git_until;
 #[cfg(test)] mod render_git_fault_tests;
 mod exit_detail; mod exit_fault;
-mod commit_exists; mod commit_met;
+mod commit_exists;
 mod is_ancestor;
 mod evicted;
 mod origin_mark;
@@ -118,7 +118,7 @@ pub use self::{
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited, Watch}, build_prefix::build_prefix,
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
     clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists,
-    commit_met::commit_met, cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, ending::Ending,
+    cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, ending::Ending,
     evicted::evicted, exit_fault::exit_fault, exit_signal::exit_signal, family::Family, fault_on_first::fault_on_first,
     fault::{passes_through, tool_fault}, fed::Fed, fill_marked::fill_marked,
     filling_mark::FILLING, git_call::git_call, git_call_met::git_call_met, git_run::GitRun, held_lock::HeldLock, held_open_by::held_open_by,

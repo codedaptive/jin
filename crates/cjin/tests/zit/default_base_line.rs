@@ -1,20 +1,8 @@
 // codechi:test zit
 
+use crate::git_out::git_out;
 use crate::ready_ting::ready_ting;
 use crate::scratch_ting::ScratchTing;
-use std::path::Path;
-use std::process::Command;
-
-fn git(top: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .current_dir(top)
-        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
-        .args(args)
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
-    String::from_utf8(out.stdout).unwrap().trim().to_owned()
-}
 
 #[test]
 fn prove_reports_default_base() {
@@ -32,17 +20,17 @@ fn prove_reports_default_base() {
             ready_ting(&ting);
             std::fs::write(top.join("jin.toml"), "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
             std::fs::create_dir(top.join("z")).unwrap();
-            git(top, &["init", "-q", "-b", "develop"]);
-            git(top, &["add", "-A"]);
-            git(top, &["commit", "-qm", "one"]);
-            git(top, &["checkout", "-qb", "feature"]);
+            git_out(top, &["init", "-q", "-b", "develop"]);
+            git_out(top, &["add", "-A"]);
+            git_out(top, &["commit", "-qm", "one"]);
+            git_out(top, &["checkout", "-qb", "feature"]);
             std::fs::write(top.join("z/test_a.py"), "def test_a():\n    pass\n").unwrap();
-            git(top, &["add", "-A"]);
-            git(top, &["commit", "-qm", "feature"]);
+            git_out(top, &["add", "-A"]);
+            git_out(top, &["commit", "-qm", "feature"]);
             if upstream {
-                git(top, &["branch", "-q", "--set-upstream-to=develop"]);
+                git_out(top, &["branch", "-q", "--set-upstream-to=develop"]);
             }
-            let commit = git(top, &["merge-base", "HEAD", "develop"]);
+            let commit = git_out(top, &["merge-base", "HEAD", "develop"]);
             let sentence = format!("no upstream: taken against the fork point from develop ({commit}); give --base <rev> to take another");
             let run = |as_json: bool| {
                 let mut command = ting.cjin();

@@ -25,6 +25,9 @@ mod default_base;
 mod feedback_of;
 mod finish;
 mod finish_proof;
+mod found;
+#[cfg(test)]
+mod found_tests;
 mod late_fault;
 #[cfg(test)]
 mod late_fault_tests;
