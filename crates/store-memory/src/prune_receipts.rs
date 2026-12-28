@@ -22,3 +22,7 @@ pub(super) fn prune_receipts(state: &mut State, live: &BTreeSet<String>) -> u64 
     }
     state.delete_receipts(&removed)
 }
+
+#[cfg(test)]
+#[path = "prune_receipts_tests.rs"]
+mod tests;
