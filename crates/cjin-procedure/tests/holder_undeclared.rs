@@ -134,16 +134,16 @@ fn a_stored_failure_of_an_undeclared_test_is_picked_where_its_file_belongs() {
     let rows = [
         ("swift folder test, holder in zone a", "a/Tests/ShopTests/CartTests.swift",
          "sw:a/Tests/ShopTests/::ShopTests.CartTests/testTotal", Some("a/Tests/ShopTests/"), "swift",
-         &[("zone:a", "zut", "zone:a zut: receipt "), (ROOT, "rit", "repo rit: receipt ")][..]),
+         &[("zone:a", "zut", "zone:a zut: receipt "), (ROOT, "rit", "repo rit: receipt ")][..], "has a stored disputed"),
         ("file-placed test in an undeclared file in zone a", "a/test_loose.py",
          "py:a/test_loose.py::test_loose", None, "pytest",
-         &[("zone:a", "zut", "zone:a zut: receipt "), (ROOT, "rit", "repo rit: receipt ")][..]),
+         &[("zone:a", "zut", "zone:a zut: receipt "), (ROOT, "rit", "repo rit: receipt ")][..], "has a stored disputed"),
         ("folder test whose undeclared holder is in no zone", "loose/tests/suite/main.rs",
          "rs:loose/test/suite::lost", Some("loose/tests/suite/"), "cargo",
-         &[(ROOT, "rit", "repo rit: receipt ")][..]),
+         &[(ROOT, "rit", "repo rit: receipt ")][..], "has a stored fail not shown to hold"),
     ];
     let mut failures = Vec::new();
-    for (row, holder, test, folder, runner, nodes) in rows {
+    for (row, holder, test, folder, runner, nodes, finding) in rows {
         let result = std::panic::catch_unwind(|| {
             let mut repo = Repo::new();
             match runner {
@@ -179,7 +179,7 @@ fn a_stored_failure_of_an_undeclared_test_is_picked_where_its_file_belongs() {
             proved.unwrap_or_else(|e| panic!("{row}: {e:?} {text}"));
             for (_, _, prefix) in nodes {
                 assert!(report.findings.iter().any(|line| line.starts_with(*prefix)
-                    && line.contains(test) && line.contains("has a stored disputed")), "{row} {prefix}: {text}");
+                    && line.contains(test) && line.contains(finding)), "{row} {prefix}: {text}");
             }
         });
         if result.is_err() {
