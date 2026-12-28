@@ -27,7 +27,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         ("claim", sparse.clone(), BTreeSet::new(), CLAIM, "left/out.rs", "pass", false, 2, &vec![], "", None, None, "pass"),
         ("group member", sparse, BTreeSet::new(), WT, "left/out.rs", "pass", true, 0, &dropped, "", None, None, "pass"),
         ("full checkout", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "fail", false, 2, &vec![], "", Some(Reason::Exit(1)), Some(Reason::Exit(1)), "fail"),
-        ("skip beside pass", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "skipped", false, 1, &vec![], "", Some(Reason::Reported), None, "skipped"),
+        ("skip beside pass", BTreeSet::new(), BTreeSet::new(), WT, "left/out.rs", "skipped", false, 2, &vec![], "", Some(Reason::Reported), None, "skipped"),
     ] {
         let launch = Launch { left_out, left_out_folders, ..Launch::default() };
         let db = Memory::default();
@@ -57,14 +57,15 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
             assert_eq!(ran.outcome, reported_outcome, "{label}: reported outcome");
         }
         if outcome == "skipped" {
-            assert!(db.observations_of(&ids[..1]).unwrap().is_empty());
+            assert_eq!(db.observations_of(&ids[..1]).unwrap().len(), 1);
             assert_eq!(db.observations_of(&ids[1..]).unwrap().len(), 1);
             assert_eq!(report.ran.len(), 2);
-            let pass = &report.ran[0];
-            let skip = &report.ran[1];
+            let skip = &report.ran[0];
+            let pass = &report.ran[1];
+            assert_eq!((&skip.case, skip.outcome.as_str()), (&a, "skipped"));
+            assert!(!skip.result_id.is_empty());
             assert_eq!((&pass.case, pass.outcome.as_str()), (&b, "pass"));
             assert!(!pass.result_id.is_empty());
-            assert_eq!((&skip.case, skip.outcome.as_str(), skip.result_id.as_str()), (&a, "skipped", ""));
         } else {
             assert_eq!(report.ran.len(), saved, "{label}");
         }
@@ -72,6 +73,38 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
         assert!(report.findings.is_empty(), "{label}");
         assert_eq!(&omitted, expected, "{label}");
     }
+}
+
+#[test]
+fn record_stores_a_skip_as_the_newest_record_over_a_pass_on_the_same_code() {
+    let case = TestCase {
+        id: "p:pair.py::A".into(), runner: "p".into(),
+        kind: TestKind::Pytest { node: "pair.py::A".into() },
+    };
+    let db = Memory::default();
+    let launch = Launch::default();
+    let mut report = Report::default();
+    let mut omitted = Vec::new();
+    for outcome in ["pass", "skipped"] {
+        let run = TestRun {
+            reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
+            leftovers: vec![], duration_ms: 1, rows: vec![Row::new(WT, "pair.py", "hash")],
+            group: None, untracked: Vec::new(), fault: None,
+        };
+        record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
+            &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+    }
+    let observations = db.observations_of(std::slice::from_ref(&case.id)).unwrap();
+    assert_eq!(observations.len(), 1);
+    let ((test, _), history) = observations.iter().next().unwrap();
+    assert_eq!(test, &case.id);
+    assert_eq!(history.len(), 2);
+    let Some(cjin_store::Recorded::Read(newest)) = history.last() else { panic!("newest record not readable") };
+    assert_eq!(newest.outcome, "skipped");
+    assert_eq!(report.ran.len(), 2);
+    assert!(!report.ran[0].result_id.is_empty());
+    assert!(!report.ran[1].result_id.is_empty());
+    assert_ne!(report.ran[0].result_id, report.ran[1].result_id);
 }
 
 #[test]

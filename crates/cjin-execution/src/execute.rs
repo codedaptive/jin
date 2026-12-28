@@ -62,7 +62,7 @@ pub fn execute(
     causes.dedup();
     let (outcome, why, reason) = super::verdict::verdict(case, &run, stopped, stop, limit, cases < 2);
     let missing = super::missing_test::missing_test(case, &run, &outcome);
-    let lost = super::missing_file::missing_file(case, &run, &outcome);
+    let lost = super::missing_file::missing_file(case, &file, &run, &outcome);
     ctx.evaluator.forget();
     let (mut shared, mut derived, mut built) = (std::collections::BTreeSet::new(), Vec::new(), Vec::new());
     let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());

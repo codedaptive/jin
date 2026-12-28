@@ -40,18 +40,6 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn record(
-    launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch, versions: &Versions<'_>,
-) {
-    let (skipped, results): (Vec<_>, _) = runs.into_iter().partition(|done| done.run.outcome == "skipped");
-    record_results(launch, db, platform, report, results, read_left_out, latch, versions);
-    for done in skipped {
-        done.report(launch, report, String::new());
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn record_results(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
     read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch, versions: &Versions<'_>,
 ) {
@@ -79,6 +67,9 @@ mod completed_report;
 
 #[path = "untracked_runs.rs"]
 mod untracked_runs;
+
+#[path = "error_finding.rs"]
+mod error_finding;
 
 fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed],
     latch: &Latch, versions: &Versions<'_>) -> Vec<String> {
@@ -116,11 +107,7 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
             let message = format!("{file} is a per-case candidate. At least one case used {} fewer inputs than the file union. To require this on every machine, set [feedback] per_case = [{file:?}].", run.input_gap);
             findings.push(Finding::Feedback { kind: "per_case", tests: std::slice::from_ref(&case.id), message });
         }
-        if run.outcome == "error" {
-            findings.push(Finding::Event {
-                kind: "error", test: &case.id, files: vec![case.file()], message: format!("{}: {}", case.id, run.why),
-            });
-        }
+        findings.extend(error_finding::error_finding(launch, case, run));
         findings.extend(leftover);
     }
     if !findings.is_empty() && latch.can_write() {

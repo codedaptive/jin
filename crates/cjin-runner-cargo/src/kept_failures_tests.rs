@@ -14,11 +14,13 @@ after_learning_rows! {
     after_learning_faulted_keeps_finished => 0,
     after_learning_unfaulted_keeps_failures => 1,
     after_learning_bounded_keeps_fault_on_first_reported => 2,
-    after_learning_fatal_is_unchanged => 3,
+    after_learning_fatal_keeps_finished_with_run_fault_on_first => 3,
     after_learning_unfaulted_bounded_keeps_failures => 4,
     after_learning_never_started_carries_wait_fault => 5,
     after_learning_never_started_existing_fault_wins => 6,
     after_learning_never_started_unfaulted_keeps_failures => 7,
+    after_learning_tool_fault_keeps_reported_failures => 8,
+    after_learning_fatal_merges_kept_it_holds => 9,
 }
 
 fn after_learning_row(row: u8) {
@@ -46,7 +48,10 @@ fn after_learning_row(row: u8) {
         2 => (Some(fault.clone()), Err(bounded()), bounded().with_kept(vec![
             Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None,
         ])),
-        3 => (Some(fault.clone()), Err(RunError::from(Ending::Fatal("lost".into()))), RunError::from(Ending::Fatal("lost".into()))),
+        3 => (Some(fault.clone()), Err(RunError::from(Ending::Fatal("lost".into()))),
+            RunError::from(Ending::Fatal("lost".into())).with_kept(vec![
+                Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None,
+            ])),
         4 => (None, Err(bounded()), bounded().with_kept(vec![None, Some(fail(None)), None])),
         5 => (Some(fault.clone()), Err(RunError::from(Ending::NeverStarted {
             message: "never".into(), stop: StopKind::Bound,
@@ -64,6 +69,14 @@ fn after_learning_row(row: u8) {
         })), RunError::from(Ending::Bounded {
             message: "never".into(), stop: StopKind::Bound,
         }).with_kept(vec![None, Some(fail(None)), None])),
+        8 => (None, Err(RunError::from(cjin_runner::StepFault::Tool(other.clone()))),
+            RunError::from(Ending::Fatal("cargo: cargo test: other".into())).with_fault(Some(other.clone()))
+                .with_kept(vec![None, Some(fail(None)), None])),
+        9 => (Some(fault.clone()), Err(RunError::from(Ending::Fatal("lost".into()))
+                .with_kept(vec![Some(reported("fail", "held", None)), None, None])),
+            RunError::from(Ending::Fatal("lost".into())).with_kept(vec![
+                Some(reported("fail", "held", None)), Some(fail(Some(fault.clone()))), None,
+            ])),
         _ => unreachable!(),
     };
     assert_eq!(Cargo::after_learning(&run, input_fault, preparation, &["a", "b", "c"], failures), expected);

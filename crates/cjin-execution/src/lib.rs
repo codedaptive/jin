@@ -34,6 +34,7 @@ mod record_with;
 mod record_written;
 mod refuse_launch;
 mod refused;
+mod repository_reads;
 mod rewrites;
 mod same_bytes;
 mod scan_error;
@@ -118,10 +119,8 @@ impl Execution<'_> {
         });
     }
 
-    /// A program row describes the original that supplied the image. Reopening its path
-    /// here could register a replacement instead. Keep the verified hash even for a probe.
     pub fn read_rows(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {
-        let mut read = self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked, &run.created);
+        let mut read = self.repository_reads(run);
         for (path, hash) in &run.programs {
             if self.evaluator.is_output(path, &run.created, self.tracked) {
                 continue;

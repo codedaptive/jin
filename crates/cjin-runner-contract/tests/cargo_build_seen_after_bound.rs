@@ -69,7 +69,7 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         let error = before.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracers[0].reply.lock().unwrap().is_none(), "seen before the bound: the build never ran");
         match error {
-            ListingError::Failed { message, .. } => {
+            ListingError::Fatal(message) => {
                 assert!(message.starts_with("1:"), "{message}");
             }
             other => panic!("seen before the bound: {other:?}"),
@@ -137,7 +137,7 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         });
         assert!(tracers[2].reply.lock().unwrap().is_none(), "seen before, returned after: the build never ran");
         match delayed_error {
-            ListingError::Failed { message, .. } => {
+            ListingError::Fatal(message) => {
                 assert!(message.starts_with("1:"), "{message}");
             }
             other => panic!("seen before, returned after: {other:?}"),
