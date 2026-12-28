@@ -112,12 +112,13 @@ fn unkept_before_told_stop() {
     if !stand_ins::told_row_in_child("unkept_before_told_stop", "unkept_before_told_stop") { return; }
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
-    repo.roots = vec!["a".into()];
+    repo.roots = vec!["a".into(), "b".into()];
     repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
     repo.with_world(|world| {
         let runners = Changing { inner: world.runners, calls: AtomicUsize::new(0), tests: vec![], fault: None, told: true };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zit".into(), zone: Some("a".into()), base: "HEAD".into(), jobs: 1, ..Default::default() };
+        let ask = Ask { level: "zut".into(), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
         let text = report.text();
@@ -128,6 +129,7 @@ fn unkept_before_told_stop() {
         assert!(text.lines().any(|line| line == format!("finding: {unkept}")), "{text}");
         let last = text.lines().last().unwrap_or("");
         assert!(last.starts_with("Jin was told to stop"), "{text}");
+        assert_eq!(report.stop_line.as_deref(), Some(last), "{text}");
         assert!(stand_ins::in_order(&text, &[unkept, last]), "{text}");
     });
 }

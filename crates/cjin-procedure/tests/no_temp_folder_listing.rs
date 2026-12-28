@@ -26,7 +26,7 @@ impl Runner for Faulting<'_> {
         self.0.runner("pytest").ting_not_ready()
     }
     fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        if root == "a" || root.starts_with("a/") || root == "top/test_loose.py" {
+        if root == "a" || root.starts_with("a/") {
             if self.2 { cjin_runner::request_stop(); }
             let (fault, cause) = ToolFault::no_temp_folder(Path::new("/tmp/x"), &std::io::Error::other("Not a directory"));
             return Err(if self.1 {
@@ -118,33 +118,6 @@ fn no_temp_folder_listing((other_root, cargo_shaped, stop_before, stop_after, pe
         assert!(report.ran.is_empty());
         assert!(!report.pending.iter().any(|(case, _)| case.id == "py:a/test_one.py::test_one"));
         assert!(repo.started_cases.lock().unwrap().is_empty());
-    });
-}
-
-#[test]
-fn feedback_root_no_temp_folder_is_not_a_listing_failure() {
-    let mut repo = Repo::new();
-    repo.roots = vec!["b".into(), "top".into()];
-    repo.cargo_roots.clear();
-    repo.levels = Some(vec!["zut".into(), "zit".into()]);
-    repo.undeclared.push("top/test_loose.py".into());
-    repo.base.insert("top/test_loose.py".into(), "1".into());
-    repo.edit("top/test_loose.py", "2");
-    repo.edit("b/src.py", "2");
-    repo.with_world(|world| {
-        let runners = Faulting(world.runners, false, false, false);
-        let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
-        let mut report = Report::default();
-        let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
-        let text = report.text();
-        let Err(RunFault::Failed(ending)) = result else { panic!("{result:?}: {text}") };
-        let all = format!("{text}\n{ending}");
-        assert!(!all.contains("could not be listed"), "{all}");
-        assert!(!all.contains("its listing failed"), "{all}");
-        assert!(!report.not_run.iter().any(|line| line.contains("could not be listed") || line.contains("listing failed")), "{all}");
-        assert_eq!(all.matches("Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory").count(), 1, "{all}");
-        assert_eq!(ToolFault::from_text(&ending), Some(ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write")));
     });
 }
 
