@@ -2,7 +2,6 @@
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_runner::{request_stop, RunFault, StopKind};
-use std::collections::BTreeSet;
 mod common;
 use common::git;
 
@@ -25,15 +24,10 @@ fn commit_of_answers_a_commit_no_commit_a_fault_or_the_stop() {
         repo_fake::Fake(Files::default(), FileStates::default(), Default::default()),
         current.clone(),
     );
-    let ancestors = repo_fake::Ancestors(
-        repo_fake::Fake(Files::default(), FileStates::default(), Default::default()),
-        BTreeSet::new(),
-    );
-    let repos: [(&str, &dyn Repository); 4] = [
+    let repos: [(&str, &dyn Repository); 3] = [
         ("Git", &Git),
         ("Fake", &fake),
         ("Headed", &headed),
-        ("Ancestors", &ancestors),
     ];
     for (row, repo, rev, expected) in [
         ("Git HEAD", &Git as &dyn Repository, "HEAD", &current),
@@ -58,13 +52,7 @@ fn commit_of_answers_a_commit_no_commit_a_fault_or_the_stop() {
     const FAULT: &str = "git rev-parse --verify --quiet --end-of-options HEAD^{commit}: fatal: not a git repository (or any of the parent directories): .git";
     let fault = RunFault::Failed(FAULT.to_owned());
     let failed = repo_fake::Fake::failed_read(fault.clone());
-    let failed_ancestors = repo_fake::Ancestors(repo_fake::Fake::failed_read(fault.clone()), BTreeSet::new());
-    for (name, repo) in [
-        ("Fake failed read", &failed as &dyn Repository),
-        ("Ancestors failed read", &failed_ancestors as &dyn Repository),
-    ] {
-        assert_eq!(repo.commit_of(&top, "HEAD"), CommitAnswer::Fault(fault.clone()), "{name}");
-    }
+    assert_eq!(failed.commit_of(&top, "HEAD"), CommitAnswer::Fault(fault), "Fake failed read");
     request_stop();
     for (name, repo) in repos {
         let answer = repo.commit_of(&top, "HEAD");

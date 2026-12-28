@@ -2,7 +2,6 @@
 use cjin_repo::{FileStates, Files, Repository};
 use cjin_repo_git::Git;
 use cjin_runner::RunFault;
-use std::collections::BTreeSet;
 mod common;
 use common::git;
 
@@ -58,11 +57,9 @@ fn head_read_that_git_fails_is_an_error_naming_git() {
     let dir = tempfile::tempdir().unwrap();
     let fault = RunFault::Failed(FAULT.to_owned());
     let failed = repo_fake::Fake::failed_read(fault.clone());
-    let ancestors = repo_fake::Ancestors(repo_fake::Fake::failed_read(fault.clone()), BTreeSet::new());
     for (name, repo, folder) in [
         ("Git plain", &Git as &dyn Repository, dir.path()),
         ("Fake failed read", &failed, dir.path()),
-        ("Ancestors failed read", &ancestors, dir.path()),
     ] {
         let error = repo.head(folder).expect_err(name);
         assert!(matches!(&error, RunFault::Failed(text) if text.starts_with("git rev-parse")), "{name}: {error:?}");

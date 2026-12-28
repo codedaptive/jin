@@ -1,6 +1,7 @@
 // codechi:test zit
 use cjin_repo_git::{git_lines, open_repo, read_tree, worktree_top};
 use cjin_runner::RunFault;
+type Case<'a> = (&'a str, &'a [&'a [&'a str]], Option<(&'a str, bool)>);
 #[test]
 fn rejects_non_worktree_and_unknown_tree() {
     let tmp = tempfile::tempdir().unwrap();
@@ -37,7 +38,7 @@ fn a_shallow_clone_gives_its_worktree_top_but_faults_on_the_id() {
 
 #[test]
 fn open_repo_gives_no_id_only_for_an_unborn_head() {
-    let cases: [(&str, &[&[&str]], Option<(&str, bool)>); 5] = [
+    let cases: [Case<'_>; 5] = [
         ("fresh init", &[&["init", "-q"]], None),
         (
             "orphan branch",

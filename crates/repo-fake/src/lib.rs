@@ -1,9 +1,7 @@
-mod ancestors;
 mod before_read;
 mod failed_read;
 mod headed;
 mod repo_data;
-pub use ancestors::Ancestors;
 pub use headed::Headed;
 pub use repo_data::RepoData;
 

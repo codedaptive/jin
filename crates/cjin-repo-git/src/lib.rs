@@ -51,7 +51,6 @@ const READ_OPTIONS: [&str; 4] = ["-c", "diff.autoRefreshIndex=false", "--no-opti
 use cjin_repo::{CommitAnswer, FileStates, Files, Repo, Repository};
 use cjin_repo::LiveSet;
 mod head;
-mod is_ancestor;
 mod live_folders;
 mod live_set;
 use cjin_tree::CommitTree;
@@ -66,9 +65,6 @@ impl Repository for Git {
     }
     fn commit_of(&self, top: &Path, rev: &str) -> CommitAnswer {
         commit_of::commit_of(top, rev)
-    }
-    fn is_ancestor(&self, top: &Path, commit: &str) -> Result<bool, RunFault> {
-        is_ancestor::is_ancestor(top, commit)
     }
     fn live_set(&self, top: &Path) -> Result<Option<LiveSet>, RunFault> {
         live_set::live_set(top)
@@ -119,7 +115,7 @@ pub fn open_repo(dir: &Path) -> Result<Repo, RunFault> {
 
 pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, RunFault> {
     let mut tree = CommitTree { states: BTreeMap::new(), members: BTreeMap::new() };
-    tree.members.insert(".".to_string(), BTreeSet::new());
+    tree.members.insert(cjin_rows::written_name("").to_string(), BTreeSet::new());
     for line in git_records(top, &["ls-tree", "-r", "-t", "-z", "--full-tree", commit])? {
         let Some((meta, path)) = line.split_once('\t') else { continue };
         let fields: Vec<&str> = meta.split(' ').collect();
@@ -129,7 +125,7 @@ pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, RunFault> {
             _ => state_of_mode(mode, oid),
         };
         tree.states.insert(path.to_string(), state);
-        let (parent, name) = path.rsplit_once('/').unwrap_or((".", path));
+        let (parent, name) = path.rsplit_once('/').unwrap_or((cjin_rows::written_name(""), path));
         tree.members.entry(parent.to_string()).or_default().insert(name.to_string());
     }
     Ok(tree)

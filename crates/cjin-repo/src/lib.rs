@@ -26,9 +26,6 @@ pub struct Files {
 pub trait Repository {
     fn head(&self, top: &std::path::Path) -> Result<Option<String>, procio::RunFault>;
     fn commit_of(&self, top: &std::path::Path, rev: &str) -> CommitAnswer;
-    fn is_ancestor(&self, _top: &std::path::Path, _commit: &str) -> Result<bool, procio::RunFault> {
-        Ok(false)
-    }
     fn live_set(&self, _top: &std::path::Path) -> Result<Option<LiveSet>, procio::RunFault> {
         Ok(None)
     }
