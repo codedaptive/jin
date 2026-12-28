@@ -20,9 +20,15 @@ pub(crate) fn receipt_scope<'a>(
         nodes.push(ROOT.to_string());
     }
     let (present, _) = crate::split_roots::split_roots(&world.config.runners, &scope.left_out, &scope.left_out_folders);
+    let overlaps = |id: &str, root: &str| scope.overlaps(id, root);
+    let parts = |id: &str, runner: &cjin_cases::RunnerConfig, root: &str| crate::node_parts::node_parts(&scope.tree, id, runner, root);
     let failures = crate::unlistable_nodes::unlistable_nodes(
-        world.store, &scope.states, &scope.left_out, &scope.left_out_folders, &present,
-        nodes.iter().map(String::as_str), &|id, root| scope.overlaps(id, root), &Default::default(),
+        world.store, &scope.states, &world.config.runners, &present,
+        nodes.iter().map(String::as_str), &overlaps, &parts, &Default::default(),
     )?;
-    Ok(Walk { world, scope, base, bounded, store, unsettled, nodes, failures })
+    let unkept = crate::unkept_roots::unkept_roots(
+        world.store, &scope.states, &world.config.runners, &present,
+        nodes.iter().map(String::as_str), &overlaps, &parts,
+    )?;
+    Ok(Walk { world, scope, base, bounded, store, unsettled, nodes, failures, unkept })
 }

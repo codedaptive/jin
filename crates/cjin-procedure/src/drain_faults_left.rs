@@ -31,9 +31,7 @@ fn finish_faults(
         false
     });
     crate::add_met_faults::add_met_faults(report, remaining, stopped_at);
-    if report.exit != 1 {
-        report.exit = cjin_report::finish::exit_code(report);
-    }
+    report.exit = if crate::ends_failed::ends_failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
     result
 }
 

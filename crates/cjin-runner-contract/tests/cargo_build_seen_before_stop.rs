@@ -41,7 +41,7 @@ fn a_build_seen_before_the_stop_is_kept_and_not_counted() {
         let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracer.reply.lock().unwrap().is_none(), "the build never ran");
         match error {
-            ListingError::Fatal(message) => assert!(message.starts_with("1:"), "{message}"),
+            ListingError::Failed { message, .. } => assert!(message.starts_with("1:"), "{message}"),
             other => panic!("{other:?}"),
         }
         assert_eq!(cjin_runner::runs_ended(), before);

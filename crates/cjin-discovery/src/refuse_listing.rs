@@ -34,6 +34,10 @@ impl Refused {
                 return Ok(Vec::new());
             }
             ListingError::Fatal(error) => self.refuse_fatal(&runner.name, root, error, db, current)?,
+            ListingError::Failed { message, .. } => {
+                self.seen.push(source.clone());
+                self.refuse_fatal(&runner.name, root, message, db, current)?
+            }
             ListingError::Pending { message, tests, tracer_fault: true, fault, .. } => {
                 self.met_faults.extend(fault);
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));

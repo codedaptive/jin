@@ -17,4 +17,4 @@ so it is the one that ranks first.
 
 ## What it costs
 
-None. Init's ending already lets a no-temp-folder fault win a tie (crates/cjin/src/verbs/met_fault_ending.rs).
+None. Init's ending already lets a no-temp-folder fault win a tie.

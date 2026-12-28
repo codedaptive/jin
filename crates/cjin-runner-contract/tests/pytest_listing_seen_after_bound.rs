@@ -62,7 +62,7 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
                     assert!(returned > bound, "{name}: returned before the bound");
                     assert!(pytest.faults_left().is_empty(), "{name}: fault carried as a cut");
                     let (message, stop) = match &error {
-                        ListingError::Fatal(message) => (message, None),
+                        ListingError::Fatal(message) | ListingError::Failed { message, .. } => (message, None),
                         ListingError::Pending { message, stop, .. } => (message, *stop),
                     };
                     assert_ne!(stop, Some(cjin_runner::StopKind::Bound), "{name}: {message}");

@@ -10,11 +10,11 @@ fn an_unlistable_root_leaves_its_node_without_a_receipt() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into()];
-    repo.failing = repo.roots.iter().map(|root| format!("py:{root}")).collect();
+    repo.seen_failing = repo.roots.iter().map(|root| format!("py:{root}")).collect();
     repo.edit("a/src.py", "2");
     let (initial, result) = repo.prove("zut", Some("a"), false, true);
-    result.unwrap();
-    assert_eq!(initial.exit, 1, "{}", initial.text());
+    assert!(stand_ins::failed(result).starts_with("1:a does not compile"), "{}", initial.text());
+    repo.failing = std::mem::take(&mut repo.seen_failing);
 
     repo.edit("Makefile", "2");
     let states = FileStates(repo.states.clone());
@@ -64,7 +64,7 @@ fn a_receipt_is_not_answered_for_a_node_whose_listing_failed() {
 }
 
 #[test]
-fn an_uncut_walk_names_a_shared_failed_root_once_and_blocks_each_zone() {
+fn an_uncut_walk_names_a_shared_failed_root_once_on_the_repository_and_its_zone_parts_hold() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into()];
@@ -86,11 +86,12 @@ fn an_uncut_walk_names_a_shared_failed_root_once_and_blocks_each_zone() {
         .filter(|line| line.contains("the last listing of py:a failed for the files it holds now ("))
         .collect();
     assert_eq!(reasons.len(), 1, "{}", report.text());
-    assert!(reasons[0].starts_with("zone:one:"), "{}", report.text());
+    assert!(reasons[0].starts_with("repo:"), "{}", report.text());
     assert_eq!(reasons[0].matches("a cannot be listed").count(), 1, "{}", report.text());
+    assert_eq!(report.exit, 1, "{}", report.text());
     for id in ["zone:one", "zone:two"] {
-        let marker = format!("zut did not hold in {id} (the listing of py:a failed)");
-        assert!(report.not_run.iter().any(|line| line.contains(&marker) && !line.contains("a cannot be listed")), "{}", report.text());
+        assert!(report.receipts.iter().any(|line| line.contains(&format!("{id} zut")) && line.contains("holds")), "{}", report.text());
+        assert!(!report.not_run.iter().any(|line| line.contains(&format!("did not hold in {id}"))), "{}", report.text());
     }
 }
 

@@ -45,3 +45,23 @@ fn scratch_faults_left_are_carried_once_or_ranked_against_the_stop() {
         }
     }
 }
+
+#[test]
+fn a_stop_ending_exits_one_over_a_tool_fault_and_unknown_work() {
+    let fault = "4:a is missing\ntool fault: tool-missing; slower path: install it";
+    for (name, result, stop, met, expected) in [
+        ("build stop", Err(RunFault::Failed("1:a does not compile".into())), None, false, 1),
+        ("tool fault", Err(RunFault::Failed(fault.into())), None, true, 4),
+        ("listing stop before a tool fault", Err(RunFault::Failed(fault.into())), Some(StopKind::Listing), true, 1),
+        ("no error", Ok(()), None, false, 5),
+    ] {
+        let mut report = Report { total_unknown: true, ..Report::default() };
+        report.stop_kind.extend(stop);
+        if met {
+            report.add_fault(ToolFault::from_text(fault).unwrap());
+        }
+        let ended = finish_faults(&mut report, result.clone(), std::iter::empty(), None, false);
+        assert_eq!(ended, result, "{name}");
+        assert_eq!(report.exit, expected, "{name}");
+    }
+}

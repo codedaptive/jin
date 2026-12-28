@@ -20,6 +20,8 @@ fn refuse_listing_rows() {
         l41\nl42\nl43\nl44\nl45\nl46\nl47\nl48\nl49\nl50\n\
         l51\nl52\nl53\nl54\nl55\nl56\nl57\nl58\nl59\nl60";
     let rows = [
+        ("fatal", ListingError::Fatal(diagnosis.clone())),
+        ("failed", ListingError::Failed { message: diagnosis.clone(), reads: vec![Row::new(WT, "a/x.py", "1")] }),
         ("pending finding", ListingError::Pending { fault: None, stop: None,
             message: format!("1:{diagnosis}"), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
             changed: None,
@@ -74,6 +76,12 @@ fn refuse_listing_rows() {
         let message = format!("py:a: {bounded}");
         let whole = format!("py:a: {diagnosis}");
         let checks = match name {
+            "fatal" | "failed" => vec![
+                ("seen", if name == "failed" { refused.seen == ["py:a"] } else { refused.seen.is_empty() }),
+                ("failed", refused.failed == ["py:a"]),
+                ("messages", refused.messages == [message]),
+                ("whole", refused.whole == [whole]),
+            ],
             "pending finding" => vec![
                 ("findings", refused.findings.is_empty()),
                 ("messages", refused.messages == [message.clone()]),

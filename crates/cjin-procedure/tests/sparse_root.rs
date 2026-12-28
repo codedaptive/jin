@@ -205,12 +205,42 @@ fn a_sparse_no_zone_undeclared_test_is_not_listed_or_named() {
 }
 
 #[test]
+fn plan_names_the_root_holding_a_failed_sub_target_listing() {
+    let mut repo = repo(&[], &[]);
+    repo.seen_failing = vec!["py:a/v2".into()];
+    repo.roots.retain(|root| root != "a/v2");
+    repo.zones.push(("v".into(), vec!["a/v2".into()]));
+    let (first, result) = repo.prove("zut", Some("v"), false, true);
+    assert!(stand_ins::failed(result).starts_with("1:a/v2 does not compile"), "{}", first.text());
+    assert_eq!(first.exit, 1, "{}", first.text());
+    let (plan, _) = repo.prove("zut", Some("v"), true, true);
+    let text = plan.text();
+    assert!(text.contains("its tests cannot be known: the last listing of py:a failed"), "{text}");
+    assert!(!text.contains("the last listing of py:a/v2"), "{text}");
+}
+
+#[test]
+fn plan_does_not_apply_a_failed_root_listing_to_its_sub_target() {
+    let mut repo = repo(&[], &[]);
+    repo.seen_failing = vec!["py:a".into()];
+    repo.roots.retain(|root| root != "a/v2");
+    repo.zones.push(("v".into(), vec!["a/v2".into()]));
+    let (first, result) = repo.prove("zut", Some("a"), false, true);
+    assert!(stand_ins::failed(result).starts_with("1:a does not compile"), "{}", first.text());
+    assert_eq!(first.exit, 1, "{}", first.text());
+    let (plan, _) = repo.prove("zut", Some("v"), true, true);
+    let text = plan.text();
+    assert!(!text.contains("the last listing of py:a failed"), "{text}");
+}
+
+#[test]
 fn a_failed_listing_of_a_present_sub_target_still_makes_the_root_holding_it_unlistable() {
-    let mut repo = repo(&[], &["py:a/v2"]);
+    let mut repo = repo(&[], &[]);
+    repo.seen_failing = vec!["py:a/v2".into()];
     repo.roots.retain(|root| root != "a/v2");
     repo.zones.push(("v".into(), vec!["a/v2".into()]));
     let (first, _) = repo.prove("zut", Some("v"), false, true);
-    assert!(first.text().contains("a/v2 cannot be listed"), "{}", first.text());
+    assert!(first.text().contains("a/v2 does not compile"), "{}", first.text());
     let (checked, _) = repo.proven("zut", Some("a"));
     let text = checked.text();
     assert!(text.contains("the last listing of py:a failed"), "{text}");

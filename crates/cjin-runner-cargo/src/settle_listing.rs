@@ -3,11 +3,12 @@ use cjin_runner::{Discovery, ListingError};
 
 impl Cargo<'_> {
     pub(super) fn settle_listing(&self, root: &str, result: &Result<Discovery, ListingError>, refused: bool) {
+        let untracked = self.untracked_failed.lock().unwrap_or_else(|e| e.into_inner()).remove(root);
         let Some(store) = self.reads else { return };
         let kept = !refused && match result {
-            Ok(_) => true,
+            Ok(_) | Err(ListingError::Failed { .. }) => true,
             Err(ListingError::Pending { stop: None, fault: None, changed: None, tracer_fault: false, .. }) => true,
-            Err(ListingError::Fatal(_)) => true,
+            Err(ListingError::Fatal(_)) => !untracked,
             _ => false,
         };
         let finished: Vec<_> = self.listing_builds.lock().unwrap_or_else(|e| e.into_inner())

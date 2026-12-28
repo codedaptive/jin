@@ -8,9 +8,10 @@ impl Run<'_> {
     ) -> Result<BTreeMap<String, Vec<(String, String)>>, String> {
         let ids: Vec<&str> = nodes.into_iter().collect();
         let mut failures = unlistable_nodes(
-            self.world.store, &self.scope.states, &self.scope.left_out, &self.scope.left_out_folders,
+            self.world.store, &self.scope.states, &self.world.config.runners,
             &crate::split_roots::split_roots(&self.world.config.runners, &self.scope.left_out, &self.scope.left_out_folders).0,
-            ids.iter().copied(), &|id, root| self.scope.overlaps(id, root), &self.skipped_listings,
+            ids.iter().copied(), &|id, root| self.scope.overlaps(id, root),
+            &|id, runner, root| crate::node_parts::node_parts(&self.scope.tree, id, runner, root), &self.skipped_listings,
         )?;
         for id in ids {
             for (source, why) in &self.unkept_listings {

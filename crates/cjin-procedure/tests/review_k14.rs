@@ -7,7 +7,7 @@ use stand_ins::Repo;
 #[test]
 fn item_2_every_root_a_failed_build_stops_is_recorded_and_none_unvisited_is_cleared() {
     let mut repo = Repo::new();
-    repo.broken = vec!["py:a".into(), "py:b".into()];
+    repo.seen_failing = vec!["py:a".into(), "py:b".into()];
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     let (report, proved) = repo.prove("zut", None, false, false);

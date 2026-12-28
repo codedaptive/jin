@@ -70,6 +70,8 @@ impl Runner for Cargo<'_> {
     fn faults_left(&self) -> Vec<MetFault> {
         self.build_started.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.build_changes.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.failed_reads.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.untracked_failed.lock().unwrap_or_else(|e| e.into_inner()).clear();
         for batch in self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
             self.store.drop_build_reads(batch.reads);
         }

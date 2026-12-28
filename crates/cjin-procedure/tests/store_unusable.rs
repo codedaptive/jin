@@ -79,7 +79,11 @@ fn proven_ends_store_not_ready_when_the_store_fails_mid_read() {
     assert_eq!(report.slower_paths, [cjin_report::SlowerPath {
         reason: cjin_report::SlowerReason::StoreUnusable, met: std::time::Duration::from_secs(9),
     }]);
-    assert!(report.stop_line.is_none() && report.findings.is_empty(), "{}", report.text());
+    assert!(report.stop_line.is_none(), "{}", report.text());
+    assert_eq!(report.findings, [
+        "the tests of py:a are not known because no listing is kept for this code.",
+        "the tests of rs:a are not known because no listing is kept for this code.",
+    ], "{}", report.text());
 }
 
 #[test]
@@ -95,7 +99,12 @@ fn proven_keeps_a_miss_met_before_the_store_fails() {
     assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "the second receipt_for was not read: {}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
     assert_eq!(report.stop_line.as_deref(), Some("not proven: zone:a zut has no receipt for its code. prove --level zut proves it."), "{}", report.text());
-    assert_eq!(report.findings, ["store not ready, nothing run: disk I/O error"], "{}", report.text());
+    assert_eq!(report.findings, [
+        "the tests of py:a are not known because no listing is kept for this code.",
+        "the tests of rs:a are not known because no listing is kept for this code.",
+        "the tests of py:b are not known because no listing is kept for this code.",
+        "store not ready, nothing run: disk I/O error",
+    ], "{}", report.text());
     assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
     let text = report.text();
     let named = text.find("finding: store not ready, nothing run: disk I/O error").unwrap_or_else(|| panic!("{text}"));

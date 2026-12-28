@@ -597,8 +597,8 @@ ends as `store-not-ready` unless a failure already found exits 1. [design, r28, 
 
 5.7 A full run trusts only a complete receipt (rule 4.6). [r34]
 
-5.8 A level with no tests holds, and the output says so. It never holds while a changed file in it is covered by no
-runner: that file is named, and the call is a tool fault (rule 11.9). [r34, creator, Bob]
+5.8 A level with no tests holds, and the output says so. It never holds while a changed file in it (rule 6.3) is
+covered by no runner: that file is named, and the call is a tool fault (rule 11.9). [r34, creator, Bob]
 
 5.9 A selected test for which the runner gives no result is an error, never a pass. [r34]
 
@@ -637,11 +637,11 @@ for gives no result for it (rule 5.9).
 up to L, and the repository node's tests when L is above the zones. Whatever Ting reaches outside that is ignored:
 not run, not refused, not read. Declaration checks, receipt reads and outside-file hashes happen only inside the
 scope. Outside the scope Jin still reads the declaration of each changed test file that lies in no zone, so rule 3.10
-can name one the asked level cannot run. With the repository node in scope, it also reads the declaration of each
-test file in a zone the change does not touch that holds a test whose newest stored result is, or may be, a failure,
-error or dispute (rule 6.7), even when that zone's receipt answers (rule 4.8): such a file that declares no level, or
-a level above the zones, holds tests of the repository node (rule 3.5), and rule 6.7 picks them there. A test file
-with no such result is not read. It reads nothing else there. [r30, answer]
+can name one the asked level cannot run. With the repository node in scope, the declaration of every test file the
+runners list is inside the scope, in a zone the change does not touch as well, even when that zone's receipt answers
+(rule 4.8): a file that declares no level, or a level above the zones, holds tests of the repository node (rule 3.5),
+and only its declaration tells. So section 6 picks there what it picks for the repository node: what Ting reaches,
+and a stored failure, error or dispute (rule 6.7). It reads nothing else there. [r30, answer]
 
 6.2 Only zones the change touches are visited: each zone holding a changed file, each zone holding a test whose
 declared `outside` file (rule 8.3) or named `caller_env` value (rule 8.6) changed, and each zone holding a test that
@@ -1429,14 +1429,21 @@ cjin proven --level <word> [--zone <name>] [--json]
 0 when every node asked for holds by a receipt that matches its code, and 1 when one does not. A store it cannot
 read ends it as the tool fault `store-not-ready` (exit 4, rules 7.8 and 12.3). If it has already found a node that
 does not hold, it still exits 1 and names the fault before its last line (rule 9.1). Told to stop, it exits 5 and ends
-on rule 10.10's line, which counts the runs it ended (none, since it runs nothing). It takes no `--within`, so it never
+on rule 10.10's line, which counts the runs it ended: none, since it starts no test (the git calls it makes to read
+the repository are no runs). It takes no `--within`, so it never
 prints the bound line. A fault it meets at or after the signal is named before that line. A node it found not holding,
 or a fault it met, before the signal still decides: exit 1 or 4 (rule 9.1). [r11, answer]
 
 A node whose tests lie in a root that cannot be listed does not hold, so it is exit 1 whatever the cause. `proven`
 lists and builds nothing (rule 11.6), so a failed build, a missing tool or a listing past its deadline is never a tool
 fault of its own. Where a kept listing says why the root cannot be listed, `proven` says so. For a partial receipt,
-`proven` names how many tests it holds, says the rest are not proven, and exits 1. [answer]
+`proven` names how many tests it holds, says the rest are not proven, and exits 1. `proven` takes no base: it
+compares no change, and a node with no receipt does not hold. The one commit it works from is `HEAD`, which picks
+each zone's receipt (rule 6.3); the program resolves it once (rule 15.13). Nor does `proven` name a file no runner
+covers (rule 11.9): a node holding such a changed file never has a receipt written, and a change to it after a
+receipt was written breaks that receipt's match, so the receipt already answers. In a repository with no commit
+yet, `HEAD` names none, which is no fault (rule 12.6). No receipt can then be a zone's (rule 6.3), so every node asked
+for does not hold, and `proven` names each and exits 1 without reading the store. [answer]
 
 `proven` walks the zones in the order `jin.toml` declares them, as `prove` does, and meets a root it cannot list when
 the walk reaches it (rule 9.1). Such a node is named once, by that listing's line: no holds or not-proven line is
@@ -1809,7 +1816,8 @@ nothing is taken from its exit, so it names no fault. [answer]
 while another file that can run and fits is waiting. A test with no stored duration adds nothing: Jin never assumes
 30 seconds for it.
 
-When no such file fits, the first launch of the call is still made if time remains. Otherwise work is left for the
+When no such file fits, the first launch of the call is still made if time remains, to the first file not yet run in
+the launch order below, whatever it needs. Otherwise work is left for the
 next call (rules 9.1, 10.3 and 10.5). A launch is the start of a test process. The call's first launch is spent by
 the launch permit's first yes (rule 15.3), whether or not its process then started; launches and runs started still
 count only processes that started. A build is none, its kept answer
@@ -1832,8 +1840,11 @@ line too long for the platform (rule 10.9). A test is run alone only when its fi
 or the file is listed in `[feedback] per_case`. Such a later launch of a file's tests (a test run alone, or a further
 round of the same file) is a launch like any other under the bound: when it no longer fits the time left, it is
 passed over and its tests are left for the next call, while other files go on. Only the bound having passed, being
-told to stop (rule 10.10) or a store that cannot take a result (rule 7.8) ends every launch. A failed build ends its
-own root (rule 11.6), and launches elsewhere go on. [r61, r72, r88, r91, Bob]
+told to stop (rule 10.10), a store that cannot take a result (rule 7.8) or a tool fault no launch can go around,
+such as `no-temp-folder` (rule 8.6), ends every launch. A failed build ends its own root (rule 11.6), and launches
+elsewhere go on. In the same way, a tool fault met at a launch of one runner, such as its test tool missing or
+failing to start, ends that runner's launches, which would meet it again, and the other runners' launches go on: a
+stop they find still outranks the fault (rule 9.1). [r61, r72, r88, r91, Bob]
 
 10.5 A call under `--within` either makes progress or says truthfully why not. A call makes progress when it saves a
 finished test or the whole listing of a root. Reading a kept listing is no progress, since an earlier call did that
@@ -2336,7 +2347,11 @@ never absent.
   it keeps for that root for files that are no longer there. That root is the configured root that could not be
   listed, never the folder a walk was in. Every listing Jin keeps, a failed one included, answers for its own root
   alone: a root nested in it, or one it is nested in, is a root of its own, whose kept listings never answer for it,
-  and this look never reads them. A root that lists with files the tool could not collect
+  and this look never reads them. A listing's own root is the deepest configured root of its runner that holds the
+  path it listed: a listing of a folder inside a root that is no configured root of its own, such as one zone's part
+  of the root, is that root's listing. Within its root it answers only for the folder it listed. A failed one answers
+  for any later listing of that root that would hold that folder, the whole root or another zone's part around it,
+  and for no folder it did not list: another zone's part beside it is listed on its own. A root that lists with files the tool could not collect
   (above) gets the same look for the tests of those files, since a source that is gone is one reason a file cannot
   be collected (rule 6.8): each such test is named as below, beside its file's own line, and the exit is what that
   file decides. It names each test those listings list that is
@@ -2347,14 +2362,21 @@ never absent.
   of the check before the first launch, whose 60 seconds never leave a gone file unnamed (rule 10.13): what it
   finds can decide why the root cannot be listed, and so the exit.
 - **A failed listing is kept only with the reads Jin saw it make.** A failed listing whose reads Jin did not see, or
-  that ended in a tool fault (a tool that is not installed, a listing past its deadline), is used for its own call
+  that ended in a tool fault (a tool that is not installed, a listing past its deadline), or that a signal Jin did not
+  send ended, a build it needs included (a stop with `signal <name>` as its cause, as above), is used for its own call
   and never kept. In its own call it outranks any listing Jin keeps for that root: the kept one never answers for a
   root this call could not list. What made it fail can lie outside every file Jin could compare, so no file being the same shows that
   it still holds: kept, it would go on answering after the tool was installed.
-  - **A Cargo build that fails is kept,** in `prove` and in listing. `init` builds Cargo untraced and keeps nothing.
+  - **A Cargo build that fails is kept,** in `prove` and in listing, unless a signal Jin did not send ended it, it
+    read a file git does not track (below), or Jin saw it read no file: with no read to compare, nothing could ever
+    show it stale. Each way it is still a failed build: a stop, named with its errors.
+    `init` builds Cargo untraced and keeps nothing.
     Jin traces Cargo's builds (rule 11.8), so it saw what the failed build read,
     and the listing is kept with those reads. A compiler that changes later never makes it stale, as with any result
     (rule 8.1).
+  - **A pytest listing that fails is kept the same way,** in `prove`, in listing and in `init`, with the same three
+    exceptions. Jin traces pytest's collection, so it saw what the failed listing read. A trace that lost reads or
+    missed a program keeps it out, as for any listing (below).
   - **A Swift build that fails is never kept.** SwiftPM builds untraced (rule 11.5), so Jin did not see its reads.
 - **A listing answers only where what it read is the same.** A listing Jin keeps, failed or not, answers in a folder
   only where every file it was seen to read is the same there, as a stored result does. Otherwise its root is listed
@@ -2679,6 +2701,15 @@ A shallow clone does not hold the repository's first commit, so Jin cannot tell 
 state folder are the repository's: its database and the folder of its test builds (rule 11.10). A call that needs them
 ends as a tool fault, `shallow-clone` (rule 13.1). This is not a store Jin cannot use (rule 12.3): Jin cannot
 tell which store is its own. A call that needs neither, such as `new-test`, goes on. [answer]
+
+A repository with no commit yet has no first commit to name its store or its folder, so it has neither, and Jin
+makes neither. No commit yet means `HEAD` names a branch that does not exist yet. A `HEAD` that names an object git
+does not hold, or an object that is no commit (such as a tree), is not that: its history cannot be read, so Jin cannot find the first commit, and opening the
+repository ends as the tool fault `git`. A call that would write to the store or build in that folder, or that resolves a base, ends as the
+tool fault `no-commit`, met when Jin opens the repository, before it resolves a base or writes anything: `prove`,
+with or without `--plan`, and `init`. A call that only reads the store finds nothing stored and goes on: `forget`
+has nothing to clear (rule 9.27), and `proven` holds no node (rule 9.7). The first commit names the store, and
+nothing from before it is carried. [answer]
 
 12.2 Results are saved as each run of a test file ends, before a retry of any of its tests (rule 5.10) and before the
 next part of a Cargo file split under rule 10.9.
@@ -3125,10 +3156,8 @@ every record of inputs that no kept result still uses.
 that record when the call ends, including when the caller stops it. Rule 12.3 applies.
 
 Each reads the commit `HEAD` names before that first write, so the record can name it (rule 12.5). A git call that
-fails there is the tool fault `git` (rule 13.1), met before anything is written. A repository with no commit yet, or
-whose `HEAD` names a commit git does not hold, has none to name: the record names no commit. Such a record is never
-one made at that commit (rule 12.5), not even beside another record that names none; it matches by its folder alone,
-and it is never a branch's newest call. [answer]
+fails there is the tool fault `git` (rule 13.1), met before anything is written. A repository with no commit yet
+writes no record, since it has no store (rule 12.1). [answer]
 
 A close that fails is feedback (rule 13.2): the call says so in one line, `call not closed: <reason>`, with the
 reason as the store gave it, among the findings in the text report and in `--json`, and its exit does not change. No answer rests on the close, and the record ages out one hour after the call's last write, as an unclosed
@@ -3234,6 +3263,7 @@ The tool faults, by their reason word:
 | `git` | A call to git that failed or passed its deadline. Not the question for the live folders and branches: in `prune` a failed answer is `store-not-ready` (rule 9.29), and in the prune a saving call makes it prunes nothing and is never a fault (rule 12.5) | The same command once git answers | 10.13 |
 | `output-blocked` | An answer that its reader did not take within the deadline: the reader keeps its end open and reads nothing | The same command, with its standard output read as it comes or sent to a file; the saved results answer it without running the tests again | 10.13 |
 | `shallow-clone` | A shallow clone, on a call that needs the repository's folder of the state folder | `git fetch --unshallow`, then the same command | 12.1 |
+| `no-commit` | A repository with no commit yet, on a call that needs its store, its folder of the state folder or a base | The repository's first commit, then the same command | 12.1 |
 | `no-progress` | `prove --within` that made no progress | A longer `--within`, or none | 10.5 |
 | `ting-not-ready` | `prove` with an installed Ting not ready after its one wait, so nothing ran; or `init` with Ting not ready | The same command once Ting is ready; for `init`, or a `jin.toml` written by hand | 7.7, 7.8 |
 | `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first | 7.8, 12.3 |
@@ -3623,7 +3653,20 @@ could not remove or a cache it did not place (rule 11.10), is given to the call 
 the call's findings (rule 13.2): never twice, never dropped, and never a fault. A line that names a path names it in
 its key form (rule 15.8), so two names for one folder are one line. [answer]
 
-15.13 **The base commit (the program) to the runners.** The program resolves the call's base (rule 9.2) to one
-commit, once per call, and gives that commit to every runner that keys a cache by it (rule 11.10). A runner never
-resolves a revision itself, so every runner in a call works from the same commit. A base that names no commit is
+15.13 **The base commit (the program) to the procedure and the runners.** The program resolves the call's base
+(rules 9.2 and 9.3) to one commit, once per call, `--plan` included, since resolving reads and writes nothing (rule
+9.5). It gives that commit to the procedure, whose scope takes the change against it (rule 6.3), and to every runner
+that keys a cache by it (rule 11.10). Neither the procedure nor a runner resolves a revision itself, so the whole
+call works from the same commit. A base that names no commit is
 said once, by the program, as rule 13.1 says: a given `--base` as `usage`, a default base as `git`. [answer]
+
+15.14 **What a fault at a launch ends (runners) to every launcher and the procedure.** Runners gives one answer, for
+a failed build or a tool fault met at a launch, of what it ends, as rule 10.4 says. There are three answers:
+
+- **Its root.** A failed build ends its own root's launches (rule 11.6).
+- **Every launch.** A tool fault no launch can go around ends every launch: `no-temp-folder`, and a store that
+  cannot take a result (rule 7.8).
+- **Its runner.** Any other tool fault ends that runner's launches.
+
+Every launcher and the procedure take what a fault ends from this one answer, and no other part decides it. A fault
+added to rule 13.1 that no launch can go around is added here in the same change. [answer]

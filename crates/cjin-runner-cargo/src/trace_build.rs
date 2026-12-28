@@ -1,10 +1,10 @@
-use super::{cargo, Cargo};
-use cjin_runner::{stopped_fault, StepFault};
+use super::{cargo, failed_reads::FailedReads, Cargo};
+use cjin_runner::{stopped_fault, RunFault, StepFault};
 use cjin_tracer::Traced;
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn trace_build(&self, workspace: &Path, args: &[String], reason: &str,
+    pub(super) fn trace_build(&self, workspace: &Path, listing_roots: (&[String], bool), args: &[String], reason: &str,
         classify: impl FnOnce(&str, std::time::Instant) -> Option<StepFault>) -> Result<(Traced, bool), StepFault> {
         let (limit, bounded) = cjin_runner::build_limit();
         if let Some(kind) = cjin_runner::launch_refused() {
@@ -15,6 +15,7 @@ impl Cargo<'_> {
         keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
             "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
         let env = self.workspace_env(workspace)?;
+        let started = std::time::SystemTime::now();
         let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
         if let Some(met) = cjin_execution::no_temp_folder(&trace) {
             return Err(met.into());
@@ -30,7 +31,16 @@ impl Cargo<'_> {
         let seen = trace.seen.unwrap_or_else(std::time::Instant::now);
         self.check_build_stop(&trace, workspace, limit, bounded, reason, seen)?;
         if trace.code != Some(0) {
-            return Err(failed_build(trace, seen, classify));
+            let (roots, for_listing) = listing_roots;
+            let observed = trace.code.filter(|_| for_listing && !unseen)
+                .map(|_| (trace.reads.clone(), trace.kinds.clone(), trace.created.clone()));
+            let fault = failed_build(trace, seen, classify);
+            if let (Some((reads, kinds, created)), StepFault::Run(RunFault::Failed(_))) = (observed, &fault) {
+                let saved = FailedReads { fault: fault.clone(), started, reads, kinds, created };
+                self.failed_reads.lock().unwrap_or_else(|e| e.into_inner())
+                    .extend(roots.iter().cloned().zip(std::iter::repeat_n(saved, roots.len())));
+            }
+            return Err(fault);
         }
         Ok((trace, unseen))
     }

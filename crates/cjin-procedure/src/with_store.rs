@@ -1,5 +1,5 @@
 use crate::{
-    exit_one::exit_one, found_failure::found_failure, is_ting_wait_line::is_ting_wait_line,
+    ends_failed::ends_failed, found_failure::found_failure, is_ting_wait_line::is_ting_wait_line,
     late_store::late_store, launch_stop::launch_stop, no_progress_met::no_progress_met,
     probe_store::probe_store, restart_report::restart_report, result_stop::result_stop, saved_work::saved_work,
     stop_kept::stop_kept, store_leaves_ending::store_leaves_ending, store_ready::store_ready,
@@ -59,7 +59,7 @@ pub(crate) fn with_store(
                 store_ready_fault(missing, report).map_err(RunFault::Failed)
             });
         }
-        report.exit = if failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
+        report.exit = if ends_failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
         stop_kept(report, !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY));
         return (proved, if cut.is_some() { Ok(()) } else { result });
     }
@@ -107,7 +107,7 @@ fn open_window(missing: &MissingStore, bound: &BoundedRows) -> bool {
 
 fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &str) -> Result<(), RunFault> {
     report.add_fault(crate::store_not_ready::store_not_ready());
-    let failed = failed(report, &result);
+    let failed = ends_failed(report, &result);
     let store_only = store_only(&result);
     if !store_only {
         if let Some(cause) = ToolFault::cause(error) {
@@ -141,8 +141,3 @@ fn store_only(result: &Result<(), RunFault>) -> bool {
     }
 }
 
-fn failed(report: &Report, result: &Result<(), RunFault>) -> bool {
-    exit_one(report)
-        || report.stop_kind.iter().any(|kind| kind.is_real())
-        || found_failure(result).is_some()
-}

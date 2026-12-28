@@ -162,7 +162,8 @@ esac"#));
                     assert_eq!(met.cause, message);
                     assert_eq!(met.fault, cjin_cases::ToolFault::new("left-out", "prove in a folder that holds it: absent/Cargo.toml"));
                 }
-                Err(cjin_runner::ListingError::Fatal(message)) if prefix == "1:" => {
+                Err(cjin_runner::ListingError::Fatal(message))
+                    if matches!(name, "listing traced exit 101" | "listing traced exit 101 with an untracked read") => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
                 }
                 Err(other) => panic!("{name}: expected a fatal listing error, got {other:?}"),

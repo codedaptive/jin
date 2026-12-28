@@ -148,6 +148,9 @@ mod ignored_owner;
 mod is_ting_wait_line;
 #[cfg(test)]
 mod is_ting_wait_line_tests;
+mod kept_listings;
+#[cfg(test)]
+mod kept_listings_tests;
 mod keys_judged;
 mod known;
 mod late_ending;
@@ -197,6 +200,15 @@ mod name_stopped_root_tests;
 mod name_uncollected;
 #[cfg(test)]
 mod name_uncollected_tests;
+mod ends_failed;
+#[cfg(test)]
+mod ends_failed_tests;
+mod node_overlaps;
+#[cfg(test)]
+mod node_overlaps_tests;
+mod node_parts;
+#[cfg(test)]
+mod node_parts_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
@@ -273,6 +285,9 @@ mod saved_work_tests;
 mod scope;
 mod outside_moved;
 mod own_folder_picks;
+mod own_root;
+#[cfg(test)]
+mod own_root_tests;
 mod owner_of;
 #[cfg(test)]
 mod owner_of_tests;
@@ -352,6 +367,9 @@ mod result_stop_tests;
 mod unkept_ending;
 #[cfg(test)]
 mod unkept_ending_tests;
+mod unkept_roots;
+#[cfg(test)]
+mod unkept_roots_tests;
 mod bound_line;
 #[cfg(test)]
 mod bound_line_tests;

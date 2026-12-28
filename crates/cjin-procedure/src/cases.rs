@@ -174,8 +174,7 @@ impl Run<'_> {
 
     pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
         crate::listing_failed::listing_failed(
-            self.world.store, &self.scope.states, &self.scope.left_out, &self.scope.left_out_folders, source,
-            &self.skipped_listings,
+            self.world.store, &self.scope.states, &self.world.config.runners, source, &self.skipped_listings,
         )
     }
 
@@ -258,11 +257,7 @@ fn reach(scope: &Scope, id: &str, runner: &RunnerConfig, root: &str, picked: &Se
             None => (f.ends_with(source) && scope.states.file(&f) != cjin_rows::ABSENT).then_some(f),
         }).collect::<BTreeSet<_>>().into_iter().collect();
     }
-    let paths = &scope.node(id).paths;
-    if id != ROOT && matches!(runner.kind.as_str(), "pytest" | "swift") && !within(paths, root) {
-        return paths.iter().filter(|path| inside(path)).cloned().collect();
-    }
-    vec![root.to_string()]
+    crate::node_parts::node_parts(&scope.tree, id, runner, root)
 }
 
 pub(crate) fn id_path(case: &TestCase) -> String {

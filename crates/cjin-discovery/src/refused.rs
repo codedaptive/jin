@@ -4,6 +4,7 @@ use cjin_runner::StopKind;
 #[derive(Default, Debug)]
 pub struct Refused {
     pub failed: Vec<String>,
+    pub seen: Vec<String>,
     pub faulted: Vec<(String, String)>,
     pub temp_met: Option<std::time::Instant>,
     pub pending: Vec<(TestCase, Vec<String>)>,

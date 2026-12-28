@@ -13,4 +13,5 @@ pub(crate) struct Walk<'a> {
     pub(crate) unsettled: BTreeSet<String>,
     pub(crate) nodes: Vec<String>,
     pub(crate) failures: BTreeMap<String, Vec<(String, String)>>,
+    pub(crate) unkept: BTreeMap<String, Vec<String>>,
 }

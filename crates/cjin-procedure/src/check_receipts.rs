@@ -10,6 +10,7 @@ use cjin_discovery::MissingStore;
 use cjin_nodes::ROOT;
 use cjin_report::Report;
 use cjin_runner::RunFault;
+use std::collections::BTreeSet;
 
 pub(crate) fn check_receipts(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report, base: std::time::Instant,
@@ -17,9 +18,11 @@ pub(crate) fn check_receipts(
 ) -> Result<(), RunFault> {
     let walk = receipt_scope(world, level, zone, base, bounded, store)?;
     let mut pending = Vec::new();
+    let mut named = BTreeSet::new();
     report.exit = 0;
     for id in &walk.nodes {
         if cjin_runner::stop_requested() || store.unusable() { break; }
+        name_unkept(&walk, report, id, &mut named);
         if let Some(entries) = walk.failures.get(id) {
             for (source, why) in entries {
                 crate::listing_stop::listing_stop(report, crate::unlistable_finding::unlistable_finding(id, source, why));
@@ -37,6 +40,16 @@ pub(crate) fn check_receipts(
         }
     }
     finish_faults(report, pending, store.unusable())
+}
+
+fn name_unkept<'w>(walk: &'w Walk, report: &mut Report, id: &str, named: &mut BTreeSet<&'w str>) {
+    let failed = walk.failures.get(id);
+    let unnamed = walk.unkept.get(id).into_iter().flatten()
+        .filter(|source| !failed.into_iter().flatten().any(|(at, _)| at == *source))
+        .filter(|source| named.insert(source.as_str()));
+    report.findings.extend(unnamed.map(|source| {
+        format!("the tests of {source} are not known because no listing is kept for this code.")
+    }));
 }
 
 type Pending = Vec<(String, String)>;

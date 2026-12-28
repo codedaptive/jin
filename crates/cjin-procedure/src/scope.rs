@@ -248,11 +248,8 @@ impl Scope {
         self.root || self.zones.iter().any(|zone| self.near(zone, case))
     }
 
-    /// Whether runner root `root` and node `id` share files: the root lies in the node, or encloses a path the node
-    /// is declared with (every root shares the repository node's).
     pub(crate) fn overlaps(&self, id: &str, root: &str) -> bool {
-        id == ROOT || root.is_empty() || within(&self.node(id).paths, root)
-            || self.node(id).paths.iter().any(|p| within(&[root.to_string()], p))
+        crate::node_overlaps::node_overlaps(&self.tree, id, root)
     }
 
     /// Whether the test `case`, told from its id alone, may belong to node `id`: its file (pytest) or its package's

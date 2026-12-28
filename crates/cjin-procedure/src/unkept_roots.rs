@@ -1,0 +1,40 @@
+use crate::kept_listings::kept_listings;
+use crate::own_root::own_root;
+use crate::path_of::path_of;
+use cjin_cases::{path_within, RunnerConfig};
+use cjin_repo::FileStates;
+use cjin_store::Store;
+use std::collections::BTreeMap;
+
+pub(crate) fn unkept_roots<'a>(
+    store: &dyn Store, states: &FileStates, configured: &[RunnerConfig], runners: &[RunnerConfig],
+    nodes: impl IntoIterator<Item = &'a str>, overlaps: &dyn Fn(&str, &str) -> bool,
+    parts: &dyn Fn(&str, &RunnerConfig, &str) -> Vec<String>,
+) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let mut last = BTreeMap::new();
+    for (source, code, why) in kept_listings(store)? {
+        last.insert(source, (code, why.is_empty()));
+    }
+    let mut current = BTreeMap::<_, Vec<_>>::new();
+    for (source, (code, clean)) in &last {
+        let at = path_of(source);
+        if *code == states.code_hash(&[at.to_owned()]) {
+            current.entry(own_root(configured, source)).or_default().push((at, *clean));
+        }
+    }
+    let answered = |runner: &RunnerConfig, part: &str| {
+        current.get(&own_root(configured, &format!("{}:{part}", runner.name))).into_iter().flatten()
+            .any(|&(at, clean)| if clean { path_within(at, part) } else { path_within(part, at) })
+    };
+    let mut unkept = BTreeMap::new();
+    for id in nodes {
+        for runner in runners {
+            for root in runner.roots.iter().filter(|root| overlaps(id, &root.path)) {
+                if parts(id, runner, &root.path).iter().any(|part| !answered(runner, part)) {
+                    unkept.entry(id.to_owned()).or_insert_with(Vec::new).push(format!("{}:{}", runner.name, root.path));
+                }
+            }
+        }
+    }
+    Ok(unkept)
+}

@@ -1,6 +1,10 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ListingError {
     Fatal(String),
+    Failed {
+        message: String,
+        reads: Vec<cjin_rows::Row>,
+    },
     Pending {
         message: String,
         tracer_fault: bool,

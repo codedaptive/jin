@@ -14,7 +14,8 @@ impl Run<'_> {
                 }
                 let failed = refused.failed.contains(&source);
                 let faulted = refused.faulted.iter().any(|(root, _)| root == &source);
-                if faulted || refused.tracer_faulted.contains(&source) || failed && runner.kind == "swift" {
+                if faulted || refused.tracer_faulted.contains(&source)
+                    || failed && (runner.kind == "swift" || !refused.seen.contains(&source)) {
                     if failed && !faulted {
                         self.unkept_listings.insert(source.clone(), refused.listing_why(&source));
                     }

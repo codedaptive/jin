@@ -40,7 +40,7 @@ fn trace_build_reports_no_temp_folder_instead_of_a_tracer_fault() {
     };
     let runner = Cargo::new(ctx);
     *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
-    let result = runner.trace_build(Path::new("/repo"), &[], "build-timeout", |_, _| None);
+    let result = runner.trace_build(Path::new("/repo"), (&["r".into()], true), &[], "build-timeout", |_, _| None);
     assert_eq!(result.err(), Some(cjin_runner::StepFault::Tool(cjin_runner::MetFault {
         fault: cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write"),
         cause: "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)".into(),
@@ -71,7 +71,7 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
         };
         let runner = Cargo::new(ctx);
         *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
-        let result = runner.trace_build(Path::new("/repo"), &[], "build-timeout", |_, _| None);
+        let result = runner.trace_build(Path::new("/repo"), (&["r".into()], true), &[], "build-timeout", |_, _| None);
         if result.is_ok() != success {
             failures.push(format!("{label}: expected success={success}, got success={}", result.is_ok()));
         }
@@ -81,4 +81,75 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
         }
     }
     assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool, for_listing: bool, unseen: bool, kept: bool) {
+    use cjin_runner::{MetFault, RunFault, StepFault};
+    let reads: BTreeSet<PathBuf> = ["/repo/src/lib.rs".into()].into();
+    let kinds: BTreeMap<PathBuf, &'static str> = [("/repo/src/lib.rs".into(), "wt")].into();
+    let created: BTreeSet<PathBuf> = ["/repo/target/output".into()].into();
+    let tracer = tracer_fake::Fake::new([Traced {
+        code, signal, reads: reads.clone(), kinds: kinds.clone(), created: created.clone(),
+        why: "build exit".into(), output: "compile error".into(),
+        unseen: if unseen { vec!["child (ReadLost)".into()] } else { vec![] }, ..Default::default()
+    }]);
+    let config = JinConfig::default();
+    let tracked = BTreeSet::new();
+    let ctx = Execution {
+        config: &config, tracked: &tracked, evaluator: &Repo,
+        state: Path::new("/repo/state"), tracer: &tracer, tools: None, events: None,
+    };
+    let runner = Cargo::new(ctx);
+    *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
+    let before = SystemTime::now();
+    let result = runner.trace_build(Path::new("/repo"), (&["r".into(), "s".into()], for_listing), &[], "listing-timeout", |_, seen| {
+        classify_tool.then(|| StepFault::Tool(MetFault {
+            met: seen, fault: cjin_cases::ToolFault::internal(), cause: "classified".into(),
+        }))
+    });
+    let after = SystemTime::now();
+    let stash = runner.failed_reads.lock().unwrap();
+    if code == Some(101) && !classify_tool {
+        assert_eq!(result.as_ref().err(), Some(&StepFault::Run(RunFault::Failed(
+            "1:Cargo build failed build exit: compile error".into(),
+        ))));
+    }
+    if kept {
+        let fault = result.err().unwrap();
+        assert!(matches!(&fault, StepFault::Run(RunFault::Failed(message)) if message.starts_with("1:")));
+        assert_eq!(stash.len(), 2);
+        for root in ["r", "s"] {
+            let saved = stash.get(root).unwrap();
+            assert_eq!(saved.fault, fault);
+            assert_eq!(saved.reads, reads);
+            assert_eq!(saved.kinds, kinds);
+            assert_eq!(saved.created, created);
+            assert!((before..=after).contains(&saved.started));
+        }
+    } else {
+        assert!(stash.is_empty());
+        if code == Some(0) {
+            assert!(result.is_ok());
+        } else if classify_tool || (code.is_none() && signal.is_none()) {
+            assert!(matches!(result, Err(StepFault::Tool(_))));
+        } else {
+            assert!(matches!(result, Err(StepFault::Run(RunFault::Failed(_)))));
+        }
+    }
+}
+
+macro_rules! trace_build_rows {
+    ($($name:ident => ($code:expr, $signal:expr, $classify:expr, $for_listing:expr, $unseen:expr, $kept:expr)),+ $(,)?) => {$ (
+        #[test]
+        fn $name() { trace_build_case($code, $signal, $classify, $for_listing, $unseen, $kept); }
+    )+};
+}
+trace_build_rows! {
+    failed_exit_keeps_each_root => (Some(101), None, false, true, false, true),
+    failed_listing_with_lost_read_is_not_kept => (Some(101), None, false, true, true, false),
+    failed_prove_exit_is_not_kept => (Some(101), None, false, false, false, false),
+    signal_without_exit_is_not_kept => (None, Some(9), false, true, false, false),
+    no_exit_or_signal_is_not_kept => (None, None, false, true, false, false),
+    classified_tool_fault_is_not_kept => (Some(101), None, true, true, false, false),
+    success_is_not_kept => (Some(0), None, false, true, false, false),
 }

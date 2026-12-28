@@ -24,11 +24,11 @@ fn a_stored_failure_is_checked_when_moving_the_base_leaves_no_difference_and_no_
 fn a_listing_failure_is_kept_per_target() {
     let mut repo = Repo::new();
     repo.roots = vec![String::new()];
-    repo.failing = vec!["py:b".into()];
+    repo.seen_failing = vec!["py:b".into()];
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
-    let (first, _) = repo.prove("zut", None, false, false);
-    assert!(first.findings.iter().any(|f| f.contains("b cannot be listed")), "{}", first.text());
+    let (first, result) = repo.prove("zut", None, false, false);
+    assert!(stand_ins::failed(result).contains("b does not compile"), "{}", first.text());
     repo.edit("a/src.py", "3");
     repo.prove("zut", Some("a"), false, false).1.unwrap();
     let (plan, _) = repo.prove("zut", Some("b"), true, false);

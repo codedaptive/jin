@@ -89,25 +89,53 @@ fn a_plan_does_not_trust_an_unreadable_inventory_row() {
     assert!(text.lines().any(|l| l.starts_with("plan zone:a zut: not yet known") && l.contains("a/src.py")), "{text}");
 }
 
-#[test]
-fn item_2_a_listing_that_fails_for_good_is_recorded() {
-    let mut repo = Repo::new();
-    repo.broken = vec!["py:a".into()];
-    repo.edit("a/src.py", "2");
-    let (report, proved) = repo.prove("zut", Some("a"), false, false);
-    let error = stand_ins::failed(proved);
-    assert!(error.contains("a does not compile"), "{error} {}", report.text());
-    let (plan, _) = repo.prove("zut", Some("a"), true, false);
-    assert!(plan.refusal.is_none(), "{}", plan.text());
-    assert_eq!(plan.findings.iter().filter(|f| {
-        f.contains("zone:a zut: its tests cannot be known: the last listing of py:a failed") && f.contains("a does not compile")
-    }).count(), 1, "{}", plan.text());
-    assert_eq!(plan.exit, 0, "{}", plan.text());
-    let (proven, _) = repo.proven("zut", Some("a"));
-    assert_eq!(proven.exit, 1, "{}", proven.text());
-    assert!(proven.refusal.is_none(), "{}", proven.text());
-    assert!(proven.stop_line.as_deref().is_some_and(|s| s.contains("the last listing of py:a failed")), "{}", proven.text());
-    assert!(!proven.findings.iter().any(|f| f.contains("the last listing of py:a failed")), "{}", proven.text());
+macro_rules! listing_retention {
+    ($($name:ident: ($kind:literal, $kept:literal)),+ $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            use cjin_store::History;
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.roots = vec!["a".into()];
+            match $kind {
+                "seen" => repo.seen_failing.push("py:a".into()),
+                "fatal" => repo.broken.push("py:a".into()),
+                _ => repo.failing.push("py:a".into()),
+            }
+            repo.edit("a/src.py", "2");
+            let (report, result) = repo.prove("zut", Some("a"), false, false);
+            if $kind == "pending" {
+                result.unwrap();
+                assert_eq!(report.exit, 1, "{}", report.text());
+            } else {
+                assert!(stand_ins::failed(result).contains("a does not compile"), "{}", report.text());
+            }
+            let notes = repo.store.findings().unwrap();
+            let failed_note = notes.iter().any(|(kind, note)| kind == cjin_procedure::LISTING
+                && note.strip_prefix("py:a\t").and_then(|s| s.split_once('\t')).is_some_and(|(_, why)| !why.is_empty()));
+            assert_eq!(failed_note, $kept, "{notes:?}");
+            let (plan, _) = repo.prove("zut", Some("a"), true, false);
+            assert!(plan.refusal.is_none(), "{}", plan.text());
+            assert_eq!(plan.exit, 0, "{}", plan.text());
+            let line = "the last listing of py:a failed";
+            if $kept {
+                assert_eq!(plan.findings.iter().filter(|f| f.contains("its tests cannot be known") && f.contains(line) && f.contains("a does not compile")).count(), 1, "{}", plan.text());
+            } else {
+                assert!(!plan.findings.iter().any(|f| f.contains(line)), "{}", plan.text());
+            }
+            let (proven, result) = repo.proven("zut", Some("a"));
+            result.unwrap();
+            assert!(proven.refusal.is_none(), "{}", proven.text());
+            assert_eq!(proven.exit, 1, "{}", proven.text());
+            assert_eq!(proven.stop_line.as_deref().is_some_and(|s| s.contains(line)), $kept, "{}", proven.text());
+        }
+    )+};
+}
+
+listing_retention! {
+    listing_with_seen_reads_is_kept: ("seen", true),
+    fatal_listing_without_reads_is_not_kept: ("fatal", false),
+    pending_listing_without_reads_is_not_kept: ("pending", false),
 }
 
 fn package() -> (Repo, String) {

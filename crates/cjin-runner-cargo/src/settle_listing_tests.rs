@@ -7,6 +7,8 @@ fn settlement_drops_unkept_reads_and_keeps_failed_listings_regardless_of_prefix(
         (ListingError::Fatal("failed".into()), false, true),
         (ListingError::Fatal("1:failed".into()), false, true),
         (ListingError::Fatal("1:failed".into()), true, false),
+        (ListingError::Failed { message: "1:failed".into(), reads: vec![] }, false, true),
+        (ListingError::Failed { message: "1:failed".into(), reads: vec![] }, true, false),
         (ListingError::Pending { message: "missing harness".into(), tracer_fault: true, tests: vec![],
             changed: None, fault: None, stop: None }, false, false),
     ] {

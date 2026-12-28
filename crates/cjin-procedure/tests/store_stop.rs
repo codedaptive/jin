@@ -280,7 +280,7 @@ fn store_not_ready_before_launch_is_named_with_an_earlier_listing_stop() {
     repo.cargo_roots.clear();
     repo.roots = vec!["a".into()];
     repo.edit("a/src.py", "2");
-    repo.broken.push("py:a".into());
+    repo.seen_failing.push("py:a".into());
     repo.save_fails = Some("disk I/O error".into());
     let (report, result) = repo.prove("zut", Some("a"), false, true);
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a"], "{}", report.text());

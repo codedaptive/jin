@@ -13,7 +13,8 @@ pub(crate) fn init_kept(
             if !refused.visited.contains(&source) || refused.faulted.iter().any(|(root, _)| root == &source)
                 || refused.stopped.as_ref().is_some_and(|(stopped, _, _)| stopped == &source)
                 || refused.unkept.iter().any(|(unkept, _, _)| unkept == &source)
-                || refused.tracer_faulted.contains(&source) || failed && runner.kind == "swift" {
+                || refused.tracer_faulted.contains(&source)
+                || failed && (runner.kind == "swift" || !refused.seen.contains(&source)) {
                 continue;
             }
             let why = failed.then(|| refused.listing_why(&source));

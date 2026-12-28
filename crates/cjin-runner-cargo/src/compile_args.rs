@@ -23,7 +23,7 @@ impl Cargo<'_> {
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, &args, reason,
+            let (mut trace, unseen) = self.trace_build(workspace, listing_roots, &args, reason,
                 |error, seen| crate::workspace_fault::workspace_fault(top, locked, error, seen))?;
             let ended = SystemTime::now();
             let written = cjin_execution::record_written(
