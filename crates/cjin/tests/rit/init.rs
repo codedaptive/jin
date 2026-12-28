@@ -462,7 +462,7 @@ fn init_told_to_stop_after_one_root_listed_keeps_that_listing_and_exits_5() {
     assert!(!text.contains("tool fault:") && !text.contains("not kept"), "{text}");
     assert!(!text.contains("was not started, because Jin was told to stop"), "{text}");
 
-    let id = cjin_repo_git::open_repo(top).unwrap().id;
+    let id = cjin_repo_git::open_repo(top).unwrap().id.expect("fixture repository has a commit");
     let db = cjin_store_db::open_store(
         &ting.jin_state(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write,
     ).unwrap();
@@ -563,7 +563,7 @@ fn init_told_to_stop_during_the_prune_exits_5_keeps_the_listing_and_writes_nothi
     assert!(!text.contains("git worktree list"), "{text}");
     assert_eq!(std::fs::read(config).unwrap(), before, "{text}");
 
-    let id = cjin_repo_git::open_repo(top).unwrap().id;
+    let id = cjin_repo_git::open_repo(top).unwrap().id.expect("fixture repository has a commit");
     let db = cjin_store_db::open_store(
         &ting.jin_state(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write,
     ).unwrap();

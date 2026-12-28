@@ -531,7 +531,7 @@ fn doc_test_repo() -> (Fixture, tempfile::TempDir, String) {
         ("b/src.rs", "source"),
         ("b/notes.txt", "before"),
     ]);
-    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
     (fixture, repo, id)
 }
 

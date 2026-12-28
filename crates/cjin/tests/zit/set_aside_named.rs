@@ -32,7 +32,7 @@ case "$1" in
 esac
 "##).unwrap();
         fs::set_permissions(&ting, fs::Permissions::from_mode(0o700)).unwrap();
-        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
         let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
         let old = cjin_store_db::store_path(state.path(), name);
         let new = state.path().join(format!("{name}.2.db"));
@@ -102,7 +102,7 @@ fn read_only_show_reads_the_live_numbered_store_without_the_first_store() {
     use cjin_store::{Observations, SavedRun};
 
     let f = Fixture::new();
-    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id.expect("fixture repository has a commit");
     let db = cjin_store_db::open_store(f.state.path(), &id, &id, ccsrv_db::OpenMode::Write).unwrap();
     let result = db.save_run(&SavedRun {
         test: "p:z/test_example.py::test_example", key: "key", rows: &[], duration_ms: 1,

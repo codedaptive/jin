@@ -30,6 +30,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     };
     let mut feedback = Vec::new();
     let done = open_context(true).and_then(|ctx| {
+        if ctx.repo.id.is_none() { return Ok((None, None)); }
         let states = Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
         forget_in(ctx, &states, test, because, &mut feedback)
     });

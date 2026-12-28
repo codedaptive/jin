@@ -47,7 +47,7 @@ esac
     assert_eq!(initial.status.code(), Some(0), "stdout={}\nstderr={}", String::from_utf8_lossy(&initial.stdout), String::from_utf8_lossy(&initial.stderr));
     assert!(marker.exists(), "stdout={}\nstderr={}", String::from_utf8_lossy(&initial.stdout), String::from_utf8_lossy(&initial.stderr));
     fs::remove_file(&marker).unwrap();
-    let id = cjin_repo_git::open_repo(top).unwrap().id;
+    let id = cjin_repo_git::open_repo(top).unwrap().id.expect("fixture repository has a commit");
     let store = cjin_store_db::store_path(state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)));
     assert!(store.exists(), "{}", store.display());
     fs::write(&test, format!("{body}\n")).unwrap();

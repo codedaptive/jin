@@ -53,7 +53,7 @@ macro_rules! stopped_slow_store_rows {
             repo.unusable_at = Some(("receipt_for", "read budget passed".into()));
             let (report, proved, result) = repo.with_world(|world| {
                 let ask = cjin_procedure::Ask {
-                    level: "rit".into(), base: "HEAD".into(), full: true,
+                    level: "rit".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true,
                     because: "asked".into(), jobs: 1, ..Default::default()
                 };
                 let mut report = cjin_report::Report::default();

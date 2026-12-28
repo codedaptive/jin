@@ -53,25 +53,39 @@ fn proven_in(ctx: Context, level: String, zone: Option<String>, report: &mut Rep
         return Err(tool_fault("usage", "cjin proven --help", &format!("jin.toml declares no zone {name}.")).into());
     }
     ctx.evaluator.set_up()?;
+    let head = cjin_repo::Repository::head(&Git, &ctx.repo.top).map_err(cjin_procedure::git_fault)?;
     let call = StoreCall::new();
-    with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
-        *report = Report::default();
-        let reads = MissingReads::new(store, &call, OpenMode::ReadOnly);
-        let events = |_| (Default::default(), false);
-        let ting = CliTing::from_env(&ctx.repo.top);
-        let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, Some(&ting), true);
-        let platform = cjin_evaluator::platform();
-        let say = |line: &str| {
-            call.heard(line);
-        };
-        let world = World {
-            top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
-            rows: &ctx.evaluator, platform: &platform, ready: &|_| false, fits: &|_| false, say: &say,
-        };
-        cjin_procedure::proven(&world, &level, zone.as_deref(), report)?;
-        crate::refusal_fault::refusal_fault(report);
-        Ok(())
-    })
+    let zone = zone.as_deref();
+    match head.as_deref() {
+        Some(commit) => with_store(&ctx, OpenMode::ReadOnly, &call, &mut |store| {
+            proven_with(&ctx, store, &call, &level, zone, Some(commit), report)
+        }),
+        None => proven_with(
+            &ctx, &store_memory::Memory::default().with_deadline(call.deadline()), &call, &level, zone, None, report,
+        ),
+    }
+}
+
+fn proven_with(
+    ctx: &Context, store: &(dyn cjin_store::Store + Sync), call: &StoreCall,
+    level: &str, zone: Option<&str>, commit: Option<&str>, report: &mut Report,
+) -> Result<(), RunFault> {
+    *report = Report::default();
+    let reads = MissingReads::new(store, call, OpenMode::ReadOnly);
+    let events = |_| (Default::default(), false);
+    let ting = CliTing::from_env(&ctx.repo.top);
+    let runners = crate::runners::Runners::new(ctx, &ctx.evaluator, &reads, &events, Some(&ting), true);
+    let platform = cjin_evaluator::platform();
+    let say = |line: &str| {
+        call.heard(line);
+    };
+    let world = World {
+        top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
+        rows: &ctx.evaluator, platform: &platform, ready: &|_| false, fits: &|_| false, say: &say,
+    };
+    cjin_procedure::proven(&world, level, zone, commit, report)?;
+    crate::refusal_fault::refusal_fault(report);
+    Ok(())
 }
 
 #[cfg(test)]

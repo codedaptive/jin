@@ -29,7 +29,7 @@ impl BuildFailure {
             (".gitignore", "target/\n"),
         ]);
         let state = tempfile::tempdir().unwrap();
-        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
         let db = cjin_store_db::open_store(state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         let earlier = cjin_store::Invocation { caller: "cjin", kind: "show", reason: "", picked: 0, answered: 0, ran: 0, refused: 0, seconds: 0 };
         cjin_store::History::save_invocation(&db, &earlier).unwrap();

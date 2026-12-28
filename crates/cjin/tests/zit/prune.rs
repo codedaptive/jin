@@ -19,7 +19,7 @@ impl PruneFixture {
         let ting = scratch_ting::ScratchTing::stand_in();
         let repo = throwaway_repo::throwaway_repo(&[("jin.toml", "levels=['zut','zit','rit']\n")]);
         let state = tempfile::tempdir().unwrap();
-        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
         Self { ting, repo, state, id }
     }
 

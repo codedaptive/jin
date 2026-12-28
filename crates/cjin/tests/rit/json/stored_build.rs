@@ -16,7 +16,7 @@ fn prove_stores_the_cjin_build_on_each_observation() {
     let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(value["exit"], 0);
 
-    let repo_id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let repo_id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
     let observed = open_store(&fixture.0, cjin_store_db::repo_folder_name(&repo_id, cfg!(windows)), &repo_id, ccsrv_db::OpenMode::ReadOnly).unwrap()
         .observations_of(&["py:z/test_a.py::test_a".into()]).unwrap();
     assert!(!observed.is_empty(), "{observed:?}");

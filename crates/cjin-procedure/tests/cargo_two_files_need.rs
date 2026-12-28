@@ -32,7 +32,7 @@ fn later_cargo_launch_fits_each_runner_file() {
         let fits = |need| need <= Duration::from_millis(10);
         let world = World { ready: &fits, fits: &fits, ..*world };
         let ask = Ask {
-            level: "zut".into(), zone: None, base: "HEAD".into(),
+            level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(),
             full: true, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();

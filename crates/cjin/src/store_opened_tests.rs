@@ -26,7 +26,10 @@ fn saves_swift_skip_output_by_configured_runner_kind() {
                 runner, "root", &[("tool".into(), "1".into())],
             ).unwrap();
             drop(db);
-            let plain = open_store(&ctx.state_folder, &ctx.name, &ctx.repo.id, OpenMode::Write).unwrap();
+            let plain = open_store(
+                &ctx.state_folder, ctx.name.as_deref().expect("fixture repository has a commit"),
+                ctx.repo.id.as_deref().expect("fixture repository has a commit"), OpenMode::Write,
+            ).unwrap();
             let seen = plain.observations_of(std::slice::from_ref(&test)).unwrap();
             let records = &seen[&(test, "k".into())];
             assert!(matches!(records.as_slice(), [Recorded::Read(record)] if record.outcome == expected), "{runner}: {records:?}");

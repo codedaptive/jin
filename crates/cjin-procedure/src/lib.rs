@@ -5,6 +5,7 @@ mod add_met_faults;
 mod add_met_faults_tests;
 mod answer_of;
 mod ask;
+mod asked_nodes;
 mod attempt;
 mod attempt_state;
 mod block_listings;
@@ -209,6 +210,10 @@ mod node_overlaps_tests;
 mod node_parts;
 #[cfg(test)]
 mod node_parts_tests;
+mod no_receipt;
+mod not_proven;
+#[cfg(test)]
+mod not_proven_tests;
 mod not_shown;
 #[cfg(test)]
 mod not_shown_tests;
@@ -245,6 +250,7 @@ mod proved;
 #[macro_use]
 mod ting_text;
 mod prove;
+mod prove_next;
 mod proven;
 mod proven_fault;
 mod quiet_owners;
@@ -254,6 +260,7 @@ mod ran_left_out_tests;
 mod reaches;
 #[cfg(test)]
 mod reaches_tests;
+mod read_asked_nodes;
 mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
@@ -538,6 +545,7 @@ mod unlisted_configs;
 mod unplaced_left_out;
 #[cfg(test)]
 mod unplaced_left_out_tests;
+mod unproven_without_commit;
 mod unread_lines;
 mod unread_records;
 mod unreadable_hold;

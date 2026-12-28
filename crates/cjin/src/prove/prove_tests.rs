@@ -13,7 +13,8 @@ fn prove_in_stops_before_launch_for_an_unresolved_worktree() {
         let mut report = Report::default();
         let mut proved = Proved::default();
         let result = super::prove_in(
-            unresolved(temp.path()), &args, &bound, ("main".into(), None, DefaultBase::None), &mut report, &mut proved,
+            unresolved(temp.path()), &args, &bound,
+            ("main".into(), "0123456789abcdef0123456789abcdef01234567".into(), DefaultBase::None), &mut report, &mut proved,
         );
         assert_eq!(result, Err(cjin_runner::RunFault::Failed(unresolved_fault())), "{case}");
         assert_eq!(proved.launched, 0, "{case}");

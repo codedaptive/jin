@@ -28,7 +28,9 @@ pub(super) fn prune(args: &[String]) -> i32 {
 }
 
 fn prune_store(json: bool, call: &StoreCall, findings: &mut Vec<String>) -> Result<String, RunFault> {
-    prune_in(crate::context::open_context(true)?, json, call, findings)
+    let ctx = crate::context::open_context(true)?;
+    crate::first_commit::first_commit(&ctx.repo)?;
+    prune_in(ctx, json, call, findings)
 }
 
 fn prune_in(

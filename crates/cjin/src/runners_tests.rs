@@ -51,7 +51,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         let tracked = BTreeSet::new();
         let visible = BTreeSet::new();
         let ctx = Context {
-            repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
+            repo: cjin_repo::Repo { top: top.into(), id: Some("test".into()) },
             config: cjin_cases::JinConfig::default(),
             failed: Default::default(),
             evaluator: crate::context::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
@@ -60,8 +60,8 @@ fn runner_listing_spends_the_stored_result_check_budget() {
             tracked,
             left_out: BTreeSet::new(),
             state_folder: top.join("state"),
-            name: "test".into(),
-            state: top.join("state/test"),
+            name: Some("test".into()),
+            state: Some(top.join("state/test")),
             tools: None,
         };
         let store = store_memory::Memory::default();

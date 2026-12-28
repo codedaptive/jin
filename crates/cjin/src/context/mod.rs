@@ -61,8 +61,8 @@ pub(crate) struct Context {
     pub left_out: BTreeSet<String>,
     pub evaluator: RowsOnce,
     pub state_folder: PathBuf,
-    pub name: String,
-    pub state: PathBuf,
+    pub name: Option<String>,
+    pub state: Option<PathBuf>,
     pub tools: Option<PathBuf>,
 }
 pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
@@ -95,17 +95,18 @@ pub(crate) fn open_context_with(write: bool, config: Option<(JinConfig, FailedRo
     let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(cjin_procedure::git_fault)?;
     let left_out = Git.left_out_files(&repo.top).map_err(cjin_procedure::git_fault)?;
     let state_folder = state_folder()?;
-    let name = repo_name(&state_folder, &repo.id);
-    let state = state_folder.join(&name);
-    if write {
-        std::fs::create_dir_all(&state).map_err(|e| format!("4:{}: {e}", state.display()))?;
+    let name = repo.id.as_deref().map(|id| repo_name(&state_folder, id));
+    let state = name.as_deref().map(|name| state_folder.join(name));
+    let writable = state.as_deref().filter(|_| write);
+    if let Some(dir) = writable {
+        std::fs::create_dir_all(dir).map_err(|e| format!("4:{}: {e}", dir.display()))?;
     }
     let private = state_folder.canonicalize().unwrap_or_else(|_| state_folder.clone());
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked)
         .excluding(private)
         .with_left_out(&left_out);
-    let tools = if write { tool_copies::tool_copies(&state) } else { None };
+    let tools = writable.and_then(tool_copies::tool_copies);
     let evaluator = RowsOnce::new(environments(&config, evaluator));
     Ok(Context { repo, config, failed, tracked, left_out, evaluator, state_folder, name, state, tools })
 }

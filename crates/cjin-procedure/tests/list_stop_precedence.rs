@@ -89,7 +89,7 @@ fn told_listing_then_cut_reach_names_bound_work_before_told_line() {
         let fits = |_: Duration| !runners.stopped.load(Ordering::SeqCst);
         let ting = BoundReach { inner: world.ting, stopped: &runners.stopped };
         let world = World { runners: &runners, ting: &ting, ready: &fits, fits: &fits, ..*world };
-        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), include_ignored: false,
+        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
@@ -425,7 +425,7 @@ macro_rules! pend_after_listing_cut {
             repo.file_of_error_clock = Some((clock.clone(), $time));
             let (report, result) = repo.with_world(|world| {
                 let ask = cjin_procedure::Ask {
-                    level: "rit".into(), zone: None, base: "HEAD".into(), include_ignored: false,
+                    level: "rit".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
                     plan: false, full: false, because: "asked".into(), jobs: 1,
                     default_base: cjin_procedure::DefaultBase::None,
                 };

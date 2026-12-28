@@ -66,7 +66,7 @@ fn prove_says_no_hold_when_the_walk_stops_before_coverage() {
     let (report, result) = repo.with_world(|world| {
         let world = cjin_procedure::World { store: &store, ..*world };
         let ask = cjin_procedure::Ask {
-            level: "zit".into(), zone: Some("b".into()), base: "HEAD".into(), jobs: 1,
+            level: "zit".into(), zone: Some("b".into()), base: "HEAD".into(), commit: "HEAD".into(), jobs: 1,
             ..Default::default()
         };
         let mut report = cjin_report::Report::default();

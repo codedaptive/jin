@@ -127,7 +127,7 @@ fn check_carried(source: Source) {
         };
         let fits = |_: Duration| !runners.stopped.load(Ordering::SeqCst);
         let world = World { runners: &runners, ready: &fits, fits: &fits, ..*world };
-        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), include_ignored: false,
+        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);

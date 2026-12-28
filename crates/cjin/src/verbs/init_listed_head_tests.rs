@@ -16,7 +16,7 @@ fn remember_ends_on_a_failed_read_only_when_a_listing_is_kept() {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
-            let (mut ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path(), "named");
+            let (mut ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path());
             ctx.config.runners.push(cjin_cases::RunnerConfig {
                 name: "python".into(), kind: "pytest".into(), roots: vec![".".into()], program: None,
             });
@@ -26,7 +26,7 @@ fn remember_ends_on_a_failed_read_only_when_a_listing_is_kept() {
             let events = |_| (Default::default(), false);
             let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
             let (states, head) = match read {
-                "states" => (Err(RunFault::Failed("4:states".into())), Ok(commit)),
+                "states" => (Err(RunFault::Failed("4:states".into())), Ok(Some(commit))),
                 _ => (Ok(cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap()), Err(RunFault::Failed("4:head".into()))),
             };
             let result = super::remember(
@@ -69,7 +69,7 @@ fn remember_skips_the_prune_after_a_stop_the_listing_met() {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
-            let (mut ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path(), "named");
+            let (mut ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path());
             ctx.config.runners.push(cjin_cases::RunnerConfig {
                 name: "python".into(), kind: "pytest".into(), program: None,
                 roots: vec![cjin_cases::TestRoot { path: ".".into(), failed: None }, "b".into()],
@@ -86,7 +86,7 @@ fn remember_skips_the_prune_after_a_stop_the_listing_met() {
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
             let result = super::remember(
                 &ctx, &refused, &crate::store_call::StoreCall::new(), &runners,
-                (Ok(states), Ok(commit)), &|| launch_refused, &mut Vec::new(),
+                (Ok(states), Ok(Some(commit))), &|| launch_refused, &mut Vec::new(),
             );
             assert_eq!(result, Ok(()), "{label}");
             let calls: i64 = sql.query_row("SELECT count(*) FROM test_started_calls", [], |row| row.get(0)).unwrap();
@@ -101,11 +101,11 @@ fn remember_skips_the_prune_after_a_stop_the_listing_met() {
 #[test]
 fn remember_starts_the_call_with_the_head_it_is_given() {
     let mut failed = Vec::new();
-    for head in ["named", "unborn"] {
+    for head in ["named"] {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
-            let (mut ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path(), head);
+            let (mut ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path());
             ctx.config.runners.push(cjin_cases::RunnerConfig {
                 name: "python".into(), kind: "pytest".into(), roots: vec![".".into()], program: None,
             });
@@ -123,7 +123,7 @@ fn remember_starts_the_call_with_the_head_it_is_given() {
             assert_eq!(result, Ok(()), "{head}");
             let captured: Vec<(String, Option<String>)> = sql.prepare("SELECT kind, head FROM test_started_calls").unwrap()
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
-            assert_eq!(captured, vec![("init".into(), commit)], "{head}");
+            assert_eq!(captured, vec![("init".into(), Some(commit))], "{head}");
         });
         if row.is_err() { failed.push(head); }
     }

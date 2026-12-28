@@ -59,6 +59,7 @@ mod init_unread_product;
 mod json_closed_reader;
 mod json_whole;
 mod metadata_stop;
+mod no_commit;
 mod prove_left_out_root;
 mod prove_prunes;
 mod prune;

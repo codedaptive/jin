@@ -7,11 +7,11 @@ use cjin_report::Report;
 #[test]
 fn prove_in_starts_with_the_repository_head() {
     let mut failed = Vec::new();
-    for head in ["named", "unborn", "commit missing", "git fails"] {
+    for head in ["named", "commit missing", "git fails"] {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
-            let (ctx, commit) = git_context(top.path(), state.path(), if head == "unborn" { "unborn" } else { "named" });
+            let (ctx, commit) = git_context(top.path(), state.path());
             match head {
                 "git fails" => corrupt_head(top.path()),
                 "commit missing" => missing_head(top.path()),
@@ -22,7 +22,10 @@ fn prove_in_starts_with_the_repository_head() {
             let bound = Bound::new(args.within, std::time::Instant::now());
             let mut report = Report::default();
             let mut proved = Proved::default();
-            let result = super::prove_in(ctx, &args, &bound, ("main".into(), None, DefaultBase::None), &mut report, &mut proved);
+            let result = super::prove_in(
+                ctx, &args, &bound,
+                ("main".into(), "0123456789abcdef0123456789abcdef01234567".into(), DefaultBase::None), &mut report, &mut proved,
+            );
             let captured: Vec<(String, Option<String>)> = sql.prepare("SELECT kind, head FROM test_started_calls").unwrap()
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
             if head == "git fails" {
@@ -35,7 +38,7 @@ fn prove_in_starts_with_the_repository_head() {
             } else if head == "commit missing" {
                 assert_eq!(captured.first(), Some(&("prove".to_string(), None)), "{head}");
             } else {
-                assert_eq!(captured.first(), Some(&("prove".to_string(), commit.clone())), "{head}");
+                assert_eq!(captured.first(), Some(&("prove".to_string(), Some(commit.clone()))), "{head}");
             }
         });
         if row.is_err() { failed.push(head); }

@@ -98,7 +98,7 @@ fn prove_within_shares_one_bound_with_the_runners() {
         let bound = BoundedRows::new(world.rows, &clock, CHECK_BUDGET);
         bound.list_rows("a");
         let ask = Ask {
-            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             include_ignored: false, plan: false, full: true, because: "asked".into(), jobs: 1,
             default_base: DefaultBase::None,
         };

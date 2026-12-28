@@ -65,7 +65,7 @@ esac
         for args in [&["add", "-A"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"]] {
             assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
         }
-        let id = cjin_repo_git::open_repo(top).unwrap().id;
+        let id = cjin_repo_git::open_repo(top).unwrap().id.expect("fixture repository has a commit");
         let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
         let store = cjin_store_db::store_path(state.path(), name);
         drop(cjin_store_db::open_store(state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap());
@@ -132,7 +132,7 @@ fn failed_forget_write_leaves_observations_unchanged() {
     let f = Fixture::new();
     f.write_test("a", "def test_a():\n    pass");
     f.commit();
-    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id.expect("fixture repository has a commit");
     let db = cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:z/test_a.py::test_a";
     let result = db.save_run(&SavedRun {
@@ -294,7 +294,7 @@ fn good_save_after_bound_says_finished_work_is_saved() {
     assert_eq!(said.len(), 1, "stdout={stdout}\nstderr={stderr}");
     assert_eq!(said[0], "the bound passed; tests left: py:z/test_b.py::test_b (1). What finished is saved. Repeat the same command.", "{stdout}");
     assert_eq!(stdout.lines().last(), Some(said[0]), "{stdout}");
-    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id.expect("fixture repository has a commit");
     let db = cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let observations = db.observations_of(&["py:z/test_a.py::test_a".to_string()]).unwrap();
     assert!(observations.values().flat_map(|records| {

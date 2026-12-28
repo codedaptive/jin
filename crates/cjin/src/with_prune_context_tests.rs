@@ -8,7 +8,7 @@ fn prune_borrows_the_context_and_any_supplied_runners() {
     let top = temp.path();
     let tracked = BTreeSet::new();
     let ctx = crate::context::Context {
-        repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
+        repo: cjin_repo::Repo { top: top.into(), id: Some("test".into()) },
         config: Default::default(),
         failed: Default::default(),
         evaluator: crate::context::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
@@ -17,8 +17,8 @@ fn prune_borrows_the_context_and_any_supplied_runners() {
         tracked,
         left_out: BTreeSet::new(),
         state_folder: top.join("state"),
-        name: "test".into(),
-        state: top.join("state/test"),
+        name: Some("test".into()),
+        state: Some(top.join("state/test")),
         tools: None,
     };
     let events = |_| (Default::default(), false);

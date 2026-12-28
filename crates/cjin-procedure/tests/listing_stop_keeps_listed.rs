@@ -110,7 +110,7 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         let cut = CutTing { inner: world.ting, stopped: &runners.stopped };
         let ting: &dyn Ting = if case == Case::CutReach { &cut } else { world.ting };
         let world = World { runners: &runners, ting, ready: &fits, fits: &fits, ..*world };
-        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), include_ignored: false,
+        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: case != Case::CutPickedId, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
         let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);

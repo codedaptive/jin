@@ -179,7 +179,7 @@ fn two_worktrees_on_one_store_answer_as_one_at_a_time() {
     let mut failures = Vec::new();
     for (name, schedule) in [("one after the other", Schedule::Serial), ("lockstep", Schedule::Lockstep), ("inside an open call", Schedule::OpenCall)] {
         let state = tempfile::tempdir().unwrap();
-        let found = match answers(state.path(), &first.id, &folders, schedule) {
+        let found = match answers(state.path(), first.id.as_deref().expect("the repository has a commit, so open_repo gives an id"), &folders, schedule) {
             Ok(found) => found,
             Err(e) => { failures.push(format!("{name}: {e}")); continue; }
         };

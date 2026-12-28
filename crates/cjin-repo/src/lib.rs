@@ -8,11 +8,12 @@ pub use live_set::LiveSet;
 use std::path::PathBuf;
 
 /// The worktree's top folder and the repository's id: the hash of its root commit (the lowest when there are
-/// several), so every clone, worktree and workspace on the machine shares one database.
+/// several), so every clone, worktree and workspace on the machine shares one database. The id is None for a
+/// repository with no commit yet: it has no store.
 #[derive(Debug, Clone)]
 pub struct Repo {
     pub top: PathBuf,
-    pub id: String,
+    pub id: Option<String>,
 }
 
 #[derive(Default, Clone, Debug)]

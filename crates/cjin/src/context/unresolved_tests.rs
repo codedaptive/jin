@@ -7,7 +7,7 @@ pub(crate) fn unresolved(state: &Path) -> Context {
     let top = Path::new("/no-such-top/jin");
     let tracked = BTreeSet::new();
     Context {
-        repo: cjin_repo::Repo { top: top.into(), id: "test".into() },
+        repo: cjin_repo::Repo { top: top.into(), id: Some("test".into()) },
         config: Default::default(),
         failed: Default::default(),
         evaluator: super::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
@@ -16,23 +16,19 @@ pub(crate) fn unresolved(state: &Path) -> Context {
         tracked,
         left_out: BTreeSet::new(),
         state_folder: state.into(),
-        name: "test".into(),
-        state: state.join("test"),
+        name: Some("test".into()),
+        state: Some(state.join("test")),
         tools: None,
     }
 }
 
-pub(crate) fn git_context(top: &Path, state: &Path, head: &str) -> (Context, Option<String>) {
+pub(crate) fn git_context(top: &Path, state: &Path) -> (Context, String) {
     let git = |args: &[&str]| std::process::Command::new("git").current_dir(top).args(args).output().unwrap();
     assert!(git(&["init", "-q"]).status.success());
-    let commit = if head == "unborn" {
-        None
-    } else {
-        assert!(git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "initial"]).status.success());
-        let output = git(&["rev-parse", "HEAD"]);
-        assert!(output.status.success());
-        Some(String::from_utf8(output.stdout).unwrap().trim().to_string())
-    };
+    assert!(git(&["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "initial"]).status.success());
+    let output = git(&["rev-parse", "HEAD"]);
+    assert!(output.status.success());
+    let commit = String::from_utf8(output.stdout).unwrap().trim().to_string();
     let mut ctx = unresolved(state);
     ctx.repo.top = top.into();
     ctx.evaluator = super::RowsOnce::new(cjin_evaluator::Evaluator::with_visible(
@@ -76,9 +72,11 @@ pub(crate) fn missing_head(top: &Path) {
 }
 
 pub(crate) fn watch_calls(ctx: &Context) -> rusqlite::Connection {
-    let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.name, &ctx.repo.id, ccsrv_db::OpenMode::Write).unwrap();
+    let name = ctx.name.as_deref().expect("fixture repository has a commit");
+    let id = ctx.repo.id.as_deref().expect("fixture repository has a commit");
+    let db = cjin_store_db::open_store(&ctx.state_folder, name, id, ccsrv_db::OpenMode::Write).unwrap();
     drop(db);
-    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&ctx.state_folder, &ctx.name)).unwrap();
+    let sql = rusqlite::Connection::open(cjin_store_db::store_path(&ctx.state_folder, name)).unwrap();
     sql.execute_batch("CREATE TABLE test_started_calls (kind TEXT, head TEXT); CREATE TRIGGER test_capture_call AFTER INSERT ON calls BEGIN INSERT INTO test_started_calls VALUES (new.kind, new.head); END;").unwrap();
     sql
 }

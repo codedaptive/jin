@@ -36,8 +36,8 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
 }
 
 fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mut Proved) -> Result<(), RunFault> {
-    let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
-    let repo = open_repo(&cwd)?;
+    let repo = open_repo(&std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?)?;
+    crate::first_commit::first_commit(&repo)?;
     let config = load_config(&repo.top)?;
     if !config.levels.iter().any(|word| word == &args.level) {
         return Err(crate::context::unknown_level(&config, &args.level).into());
@@ -54,7 +54,7 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
         None => super::default_base::default_base(&repo.top)?,
     };
     report.default_base = default.line(&base);
-    let commit = super::base_commit::base_commit(args.plan, args.base.is_some(), report, || {
+    let commit = super::base_commit::base_commit(report, || {
         super::found::found(cjin_repo::Repository::commit_of(&Git, &repo.top, &base), &base, args.base.is_some(), Instant::now())
     })?;
     let expanded = package_roots(&Git, &repo.top, config)?;
@@ -62,7 +62,7 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
 }
 
 fn prove_in(
-    ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit, default): (String, Option<String>, DefaultBase),
+    ctx: Context, args: &ProveArgs, bound: &Bound, (base, commit, default): (String, String, DefaultBase),
     report: &mut Report, proved: &mut Proved,
 ) -> Result<(), RunFault> {
     ctx.evaluator.set_up()?;
@@ -83,7 +83,7 @@ fn prove_in(
 }
 
 fn prove_with(
-    args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, Option<String>, DefaultBase),
+    args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase),
     report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved,
 ) -> Result<(), RunFault> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?.tracking(&ctx.tracked);
@@ -96,7 +96,7 @@ fn prove_with(
     let ting = CliTing::from_env(&ctx.repo.top).with_deadline(args.within.map(|within| bound.started + within));
     let clock = move || bound.started.elapsed();
     let launch = || bound.launched();
-    with_joined_runners(ctx, db, call, &events, Some(&ting), &clock, args.plan, commit, Some(&launch), |runners, bounded| {
+    with_joined_runners(ctx, db, call, &events, Some(&ting), &clock, args.plan, Some(commit.clone()), Some(&launch), |runners, bounded| {
         let world = World {
             top: &ctx.repo.top, config: &ctx.config, store: db, ting: &ting, repo: &Git, runners,
             rows: &ctx.evaluator, platform: &cjin_evaluator::platform(),
@@ -104,7 +104,7 @@ fn prove_with(
             say: &|line| if !call.heard(line) { eprintln!("{line}"); },
         };
         let ask = Ask {
-            level: args.level.clone(), zone: args.zone.clone(), base,
+            level: args.level.clone(), zone: args.zone.clone(), base, commit,
             plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
             include_ignored: args.include_ignored, default_base,
         };

@@ -7,6 +7,6 @@ pub(super) fn forget_repo() -> (Fixture, tempfile::TempDir, String) {
         ("crates/cjin/Cargo.toml", "[package]\nname = 'cjin'\nversion = '0.1.0'\n"),
         ("crates/cjin-procedure/Cargo.toml", "[package]\nname = 'cjin-procedure'\nversion = '0.1.0'\n"),
     ]);
-    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
     (Fixture::new(), repo, id)
 }

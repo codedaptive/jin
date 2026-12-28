@@ -1,6 +1,6 @@
 use crate::walk::Walk;
 use crate::walk_step::WalkStep;
-use cjin_report::{Report, StopKind};
+use cjin_report::Report;
 
 impl Walk<'_> {
     pub(crate) fn report_word(
@@ -19,10 +19,7 @@ impl Walk<'_> {
             ),
             (_, why) => why.unwrap_or_default(),
         };
-        let line = format!("not proven: {id} {word}{why}. prove --level {word} proves it.");
-        if let Some(line) = report.real_stop(StopKind::NotProven, line) {
-            report.findings.push(line);
-        }
+        crate::not_proven::not_proven(report, id, word, &why, &crate::prove_next::prove_next(word));
         WalkStep::Miss
     }
 }

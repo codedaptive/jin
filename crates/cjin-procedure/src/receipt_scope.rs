@@ -7,10 +7,10 @@ use cjin_nodes::ROOT;
 use cjin_runner::RunFault;
 
 pub(crate) fn receipt_scope<'a>(
-    world: &'a World<'a>, level: &str, zone: Option<&str>, base: std::time::Instant,
+    world: &'a World<'a>, level: &str, zone: Option<&str>, commit: &str, base: std::time::Instant,
     bounded: &'a BoundedRows<'a>, store: &'a MissingStore<'a>,
 ) -> Result<Walk<'a>, RunFault> {
-    let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), full: true, ..Ask::default() };
+    let ask = Ask { level: level.to_string(), zone: zone.map(String::from), base: "HEAD".into(), commit: commit.into(), full: true, ..Ask::default() };
     let mut scope = Scope::for_receipts(world, store, &ask)?;
     let ignored = crate::ignored::stored_ignored(world)?;
     let mut unsettled = crate::failing::unsettled(world, &mut scope)?;

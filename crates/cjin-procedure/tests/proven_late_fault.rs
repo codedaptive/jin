@@ -105,7 +105,7 @@ fn proven_fault_met_after_signal_is_late() {
         let runners = SignalOnFault { inner: world.runners };
         let world = World { runners: &runners, ..*world };
         let mut report = Report::default();
-        let result = cjin_procedure::proven(&world, "zut", Some("a"), &mut report);
+        let result = cjin_procedure::proven(&world, "zut", Some("a"), Some("HEAD"), &mut report);
         (report, result)
     });
     let text = report.text();
@@ -136,7 +136,7 @@ fn proven_told_in_the_last_check_keeps_the_walks_answer() {
         let rows = SignalOnEnv { inner: world.rows };
         let world = World { rows: &rows, ..*world };
         let mut report = Report::default();
-        let result = cjin_procedure::proven(&world, "zut", Some("a"), &mut report);
+        let result = cjin_procedure::proven(&world, "zut", Some("a"), Some("HEAD"), &mut report);
         (report, result)
     });
     let text = report.text();
@@ -168,7 +168,7 @@ fn proven_missing_before_later_signal_remains_not_proven() {
         let runners = SignalOnFault { inner: world.runners };
         let world = World { runners: &runners, ..*world };
         let mut report = Report::default();
-        let result = cjin_procedure::proven(&world, "zut", None, &mut report);
+        let result = cjin_procedure::proven(&world, "zut", None, Some("HEAD"), &mut report);
         (report, result)
     });
     let text = report.text();

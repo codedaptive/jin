@@ -6,7 +6,7 @@ use cjin_store_db::open_store;
 
 fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::TempDir, String) {
     let (fixture, repo) = python_repo();
-    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
     let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     for (test, key, rows) in tests {
         db.save_run(&SavedRun {
@@ -221,7 +221,7 @@ fn tests_for_selects_one_result_across_keys_on_the_same_content() {
         (("skipped", 20), ("fail", 10), "fail"),
     ] {
         let (fixture, repo) = python_repo();
-        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
         let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
         let [id1, id2] = [("k1", k1), ("k2", k2)].map(|(key, outcome)| db.save_run(&SavedRun {
             test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
@@ -246,7 +246,7 @@ fn tests_for_selects_one_result_across_keys_on_the_same_content() {
 
 fn older_then_newer(outcomes: [&str; 2], change_newer: Option<&str>) -> ([String; 2], serde_json::Value, Vec<String>) {
     let (fixture, repo) = python_repo();
-    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let [older, newer] = outcomes.map(|outcome| db.save_run(&SavedRun {
@@ -296,7 +296,7 @@ fn tests_for_json_gives_each_stored_results_reason_or_null() {
             Some("the runner did not run exactly one test: 1 skipped"), "skipped", serde_json::Value::Null),
     ];
     let (fixture, repo) = python_repo();
-    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
     let rows = [Row::new(WT, "z/test_a.py", blob_id(PY_TEST.as_bytes()))];
     let db = open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let mut rewrites = Vec::new();

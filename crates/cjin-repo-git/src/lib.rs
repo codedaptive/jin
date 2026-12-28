@@ -33,6 +33,10 @@ mod stop_kind_now;
 mod stop_kind_now_tests;
 mod tracked;
 mod tracked_files;
+mod unborn;
+mod unborn_answer;
+#[cfg(test)]
+mod unborn_answer_tests;
 mod untracked_files;
 mod worktree_top;
 pub use git_lines::git_lines;
@@ -101,10 +105,16 @@ pub fn open_repo(dir: &Path) -> Result<Repo, RunFault> {
             tool fault: shallow-clone; slower path: git fetch --unshallow, then the same command"
             .to_string()));
     }
+    if unborn::unborn(&top)? {
+        return Ok(Repo { top, id: None });
+    }
     let roots = git_lines(&top, &["rev-list", "--max-parents=0", "HEAD"]).map_err(roots_error::roots_error)?;
-    let id = roots.into_iter().min()
-        .ok_or_else(|| RunFault::Failed("The repository has no commit. Commit once before proving.".into()))?;
-    Ok(Repo { top, id })
+    let Some(id) = roots.into_iter().min() else {
+        return Err(roots_error::roots_error(RunFault::Failed(
+            "git rev-list --max-parents=0 HEAD named no commit".to_string(),
+        )));
+    };
+    Ok(Repo { top, id: Some(id) })
 }
 
 pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, RunFault> {

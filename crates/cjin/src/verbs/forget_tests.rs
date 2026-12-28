@@ -7,14 +7,15 @@ use cjin_store::{Observations, RegistrationIndex, SavedRun};
 fn forget_in_starts_with_the_repository_head() {
     use cjin_repo::Repository as _;
     let mut failed = Vec::new();
-    for head in ["named", "unborn", "commit missing", "git fails"] {
+    for head in ["named", "commit missing", "git fails"] {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
-            let (ctx, commit) = crate::context::unresolved_tests::git_context(
-                top.path(), state.path(), if head == "unborn" { "unborn" } else { "named" },
-            );
-            let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.name, &ctx.repo.id, OpenMode::Write).unwrap();
+            let (ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path());
+            let db = cjin_store_db::open_store(
+                &ctx.state_folder, ctx.name.as_deref().expect("fixture repository has a commit"),
+                ctx.repo.id.as_deref().expect("fixture repository has a commit"), OpenMode::Write,
+            ).unwrap();
             db.save_run(&SavedRun {
                 test: "example", key: "key", rows: &[cjin_rows::Row::new("wt", "example.rs", "hash")],
                 duration_ms: 1, platform: "test", outcome: "error", reason: None, output: "error", caller: "test", group: None,
@@ -42,7 +43,7 @@ fn forget_in_starts_with_the_repository_head() {
                 assert_eq!(captured.first(), Some(&("forget".to_string(), None)), "{head}");
             } else {
                 assert_eq!(result, Ok((Some(1), None)), "{head}");
-                assert_eq!(captured, vec![("forget".into(), commit)], "{head}");
+                assert_eq!(captured, vec![("forget".into(), Some(commit))], "{head}");
             }
         });
         if row.is_err() { failed.push(head); }
@@ -63,7 +64,8 @@ fn forget_in_sets_up_rows_only_for_stored_registrations() {
         ctx.repo.top = unborn.path().into();
         let test = String::from("example");
         if stored {
-            let db = cjin_store_db::open_store(&ctx.state_folder, &ctx.repo.id, &ctx.repo.id, OpenMode::Write).unwrap();
+            let id = ctx.repo.id.as_deref().expect("fixture repository has a commit");
+            let db = cjin_store_db::open_store(&ctx.state_folder, id, id, OpenMode::Write).unwrap();
             db.save_run(&SavedRun {
                 test: &test, key: "key", rows: &[cjin_rows::Row::new("wt", "example.rs", "hash")],
                 duration_ms: 1, platform: "test", outcome: "error", reason: None, output: "error", caller: "test", group: None,

@@ -25,6 +25,9 @@ mod fault_ending;
 mod fault_line;
 #[cfg(test)]
 mod fault_line_tests;
+mod first_commit;
+#[cfg(test)]
+mod first_commit_tests;
 mod internal_path;
 mod launches;
 mod launches_runner;

@@ -168,7 +168,7 @@ fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
     let mut report = Report::default();
     let result = repo.with_world(|world| {
         let world = World { store: &store, ..*world };
-        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             because: "asked".into(), jobs: 1, ..Ask::default() };
         cjin_procedure::prove(&world, &ask, &mut report).1
     });

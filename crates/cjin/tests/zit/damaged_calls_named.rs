@@ -27,7 +27,7 @@ impl Fixture {
             ("z/__init__.py", ""),
             ("z/test_pass.py", "# codechi:test zut\ndef test_pass():\n    assert True\n"),
         ]);
-        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id;
+        let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
         let state = tempfile::tempdir().unwrap();
         let ting = scratch_ting::ScratchTing::stand_in();
         ting.write_wrapper(r##"#!/bin/sh

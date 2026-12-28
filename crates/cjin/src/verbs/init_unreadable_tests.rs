@@ -16,7 +16,7 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
             let top = tempfile::tempdir().unwrap();
             let state = tempfile::tempdir().unwrap();
             let context = if matches!(label, "no store" | "stored reader" | "folder held" | "unreadable store") {
-                let (ctx, _) = crate::context::unresolved_tests::git_context(top.path(), state.path(), "named");
+                let (ctx, _) = crate::context::unresolved_tests::git_context(top.path(), state.path());
                 if label == "stored reader" {
                     crate::with_store::with_store(&ctx, OpenMode::Write, &crate::store_call::StoreCall::new(), &mut |db| {
                         db.save_runs(&[SavedRun {
@@ -26,7 +26,7 @@ fn init_unreadable_names_held_tests_and_stored_readers() {
                     }).unwrap();
                 }
                 if label == "unreadable store" {
-                    std::fs::write(cjin_store_db::store_path(&ctx.state_folder, &ctx.name), b"not a database").unwrap();
+                    std::fs::write(cjin_store_db::store_path(&ctx.state_folder, ctx.name.as_deref().expect("fixture repository has a commit")), b"not a database").unwrap();
                 }
                 Some(ctx)
             } else {

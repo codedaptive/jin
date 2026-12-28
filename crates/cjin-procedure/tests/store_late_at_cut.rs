@@ -90,7 +90,7 @@ fn prove_at_cut(repo: &Repo) -> (Report, cjin_procedure::Proved, Result<(), RunF
         let clock = AtomicU64::new(0);
         let runners = BoundAtPlacement { inner: world.runners, clock: &clock };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             include_ignored: false, plan: false, full: false, because: "asked".into(), jobs: 1,
             default_base: DefaultBase::None };
         let mut report = Report::default();

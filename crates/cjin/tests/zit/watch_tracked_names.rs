@@ -38,7 +38,7 @@ esac
         assert!(out.status.success(), "{label}: stdout={}\nstderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         let fixture = Self { repo, state, label };
         fixture.commit();
-        let id = cjin_repo_git::open_repo(fixture.repo.path()).unwrap().id;
+        let id = cjin_repo_git::open_repo(fixture.repo.path()).unwrap().id.expect("fixture repository has a commit");
         let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
         drop(cjin_store_db::open_store(fixture.state.path(), name, &id, ccsrv_db::OpenMode::Write).unwrap());
         fixture
@@ -78,7 +78,7 @@ fn a_name_added_in_a_tracked_folder_during_a_run_is_not_kept() {
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{label}: stdout={stdout}\nstderr={stderr}");
-    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id;
+    let id = cjin_repo_git::open_repo(f.repo.path()).unwrap().id.expect("fixture repository has a commit");
     let open = || cjin_store_db::open_store(f.state.path(), cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
     let test = "py:z/test_a.py::test_a";
     let passes = |db: &cjin_store_db::Database| -> Vec<(String, String)> {

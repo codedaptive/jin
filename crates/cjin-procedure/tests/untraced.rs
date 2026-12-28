@@ -94,7 +94,7 @@ fn no_temp_folder_case(files: &[&str], result_came_back: bool, two_faults: bool)
     repo.with_world(|world| {
         let runners = Faulting { inner: world.runners, fault: Mutex::new(faults) };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
         for file in files {
@@ -178,7 +178,7 @@ fn slower_path_untraced_listing() {
     let repo = Repo::new();
     repo.with_world(|world| {
         let world = World { runners: &ListingPending(vec![]), ..*world };
-        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
         result.unwrap();
@@ -200,7 +200,7 @@ fn a_faults_left_no_temp_folder_during_a_listing_is_the_carried_ending() {
         let listing = ListingPending(vec![id("a/test_one.py")]);
         let runners = Faulting { inner: &listing, fault: Mutex::new(vec![fault]) };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
         let Err(RunFault::Failed(fault_text)) = result else { panic!("result: {result:?}; {}", report.text()) };

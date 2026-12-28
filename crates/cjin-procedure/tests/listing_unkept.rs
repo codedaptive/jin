@@ -68,7 +68,7 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool, unl
             fault, told: false,
         };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zit".into(), zone: Some("a".into()), base: "HEAD".into(),
+        let ask = Ask { level: "zit".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             full: false, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
@@ -118,7 +118,7 @@ fn unkept_before_told_stop() {
     repo.with_world(|world| {
         let runners = Changing { inner: world.runners, calls: AtomicUsize::new(0), tests: vec![], fault: None, told: true };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
         let text = report.text();

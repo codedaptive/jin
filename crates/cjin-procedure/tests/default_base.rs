@@ -25,7 +25,7 @@ fn prove_reports_default_base() {
             let say = |line: &str| said.lock().unwrap().push(line.to_owned());
             let world = World { say: &say, ..*world };
             let ask = Ask {
-                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
                 include_ignored: false, plan, full: !early, because: "asked".into(), jobs: 1,
                 default_base: kind,
             };

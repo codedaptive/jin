@@ -6,7 +6,10 @@ use cjin_store::OpenError;
 use cjin_store_db::{open_store, Database};
 
 pub(crate) fn store_opened(ctx: &Context, mode: OpenMode, call: &StoreCall) -> Result<Database, OpenError> {
-    let opened = open_store(&ctx.state_folder, &ctx.name, &ctx.repo.id, mode);
+    let (Some(name), Some(id)) = (ctx.name.as_deref(), ctx.repo.id.as_deref()) else {
+        return Err(OpenError::Missing(ctx.state_folder.clone()));
+    };
+    let opened = open_store(&ctx.state_folder, name, id, mode);
     call.opened(&opened);
     opened.map(|db| {
         db.with_deadline(call.deadline())

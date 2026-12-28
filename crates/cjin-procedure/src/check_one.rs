@@ -1,5 +1,6 @@
 use crate::failing::failing;
 use crate::holds::broken;
+use crate::no_receipt::NO_RECEIPT;
 use crate::scope::Scope;
 use crate::World;
 use cjin_discovery::MissingStore;
@@ -10,7 +11,7 @@ pub(crate) fn check_one(
     now: &std::collections::BTreeMap<String, String>, unsettled: &std::collections::BTreeSet<String>,
 ) -> Result<(Option<String>, Vec<String>), RunFault> {
     let Some(receipt) = receipt else {
-        return Ok((Some(" has no receipt for its code".into()), Vec::new()));
+        return Ok((Some(NO_RECEIPT.into()), Vec::new()));
     };
     if let Some(why) = broken(world, missing, receipt)?.or_else(|| {
         let left = crate::left_by::left_by(receipt, now);

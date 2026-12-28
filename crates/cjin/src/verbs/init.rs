@@ -30,6 +30,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     };
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = cjin_repo_git::open_repo(&cwd)?;
+    let id = crate::first_commit::first_commit(&repo)?;
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| repo.top.join("jin.toml"), std::path::PathBuf::from);
     let mut done = Vec::new();
     let mut pending: Option<String> = None;
@@ -99,7 +100,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
             }
             "swift" => {
                 let state_folder = crate::context::state_folder()?;
-                let scratch = state_folder.join(crate::context::repo_name(&state_folder, &repo.id)).join("swift-init");
+                let scratch = state_folder.join(crate::context::repo_name(&state_folder, id)).join("swift-init");
                 for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref(), &scratch).map_err(tagged)? {
                     survey.units.push((folder.clone(), Some(deps.clone())));
                     if !test {

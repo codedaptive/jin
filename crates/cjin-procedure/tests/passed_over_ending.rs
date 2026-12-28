@@ -16,7 +16,7 @@ fn unusable_store_after_a_run_names_one_pass_over() {
     let (report, proved, _result) = repo.with_world(|world| {
         let world = World { ready: &|_| true, fits: &|_| true, ..*world };
         let ask = Ask {
-            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
             full: true, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
@@ -62,7 +62,7 @@ macro_rules! passed_over_after_unkept_run_rows {
                 };
                 let world = World { ready: &ready, fits: &|_| true, ..*world };
                 let ask = Ask {
-                    level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                    level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
                     full: true, because: "asked".into(), jobs: 1, ..Ask::default()
                 };
                 let mut report = Report::default();
@@ -122,7 +122,7 @@ macro_rules! first_launch_made_when_nothing_fits_rows {
             let (report, proved, result) = repo.with_world(|world| {
                 let world = World { ready: &|_| false, fits: &|_| false, ..*world };
                 let ask = Ask {
-                    level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(),
+                    level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
                     full: true, because: "asked".into(), jobs: 1, ..Ask::default()
                 };
                 let mut report = Report::default();
@@ -179,7 +179,7 @@ fn passed_over_batch_remains_named_after_a_later_batch_runs() {
         };
         let world = World { ready: &|_| true, fits: &fits, ..*world };
         let ask = Ask {
-            level: "zut".into(), zone: None, base: "HEAD".into(),
+            level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(),
             full: false, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();

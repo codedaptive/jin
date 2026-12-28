@@ -102,7 +102,7 @@ fn git_cut_before_git_names_the_change() {
         let runners = Faulting { inner: world.runners, fault: fault.clone() };
         let world = World { runners: &runners, ..*world };
         let ask = Ask {
-            level: "zut".into(), zone: None, base: "HEAD".into(), full: false, plan: false,
+            level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), full: false, plan: false,
             jobs: 1, include_ignored: false, default_base: DefaultBase::None, because: "".into(),
         };
         let mut report = Report::default();

@@ -15,7 +15,7 @@ fn show_and_proven_read_a_b4bba42e_store_without_migration() {
     let config = dir.path().join("jin.toml");
     std::fs::write(&config, "levels=['zut','zit','rit']\n[[runner]]\nname='p'\nkind='pytest'\nroots=['sample']").unwrap();
     let repo = cjin_repo_git::open_repo(&std::env::current_dir().unwrap()).unwrap();
-    let id = &repo.id;
+    let id = repo.id.as_deref().expect("Jin's own repository has a commit, so open_repo gives an id");
     let db = open_store(dir.path(), id, id, ccsrv_db::OpenMode::Write).unwrap();
     let hash = cjin_rows::blob_id(&std::fs::read(repo.top.join("Cargo.toml")).unwrap());
     let rows = [Row::new(WT, "Cargo.toml", hash)];

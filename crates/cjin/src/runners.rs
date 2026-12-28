@@ -66,7 +66,7 @@ fn execution<'a>(
         config: &ctx.config,
         tracked: &ctx.tracked,
         evaluator: rows,
-        state: &ctx.state,
+        state: ctx.state.as_deref().unwrap_or(&ctx.state_folder),
         tools: ctx.tools.as_deref(),
         tracer: &cjin_tracer_procio::Procio,
         events: Some(events),

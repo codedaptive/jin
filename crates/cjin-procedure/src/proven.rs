@@ -5,20 +5,23 @@ use crate::World;
 use cjin_report::Report;
 use cjin_runner::{RunFault, StopKind as RunStop};
 
-pub fn proven(world: &World, level: &str, zone: Option<&str>, report: &mut Report) -> Result<(), RunFault> {
+pub fn proven(world: &World, level: &str, zone: Option<&str>, commit: Option<&str>, report: &mut Report) -> Result<(), RunFault> {
     let started = std::time::Instant::now();
-    proven_on_clock(world, level, zone, report, started, &move || started.elapsed())
+    proven_on_clock(world, level, zone, commit, report, started, &move || started.elapsed())
 }
 
 pub fn proven_on_clock(
-    world: &World, level: &str, zone: Option<&str>, report: &mut Report,
+    world: &World, level: &str, zone: Option<&str>, commit: Option<&str>, report: &mut Report,
     base: std::time::Instant, clock: &(dyn Fn() -> std::time::Duration + Sync),
 ) -> Result<(), RunFault> {
     cjin_runner::set_limits(world.config.limits.test, world.config.limits.build);
+    let Some(commit) = commit else {
+        return crate::unproven_without_commit::unproven_without_commit(world, level, zone, report);
+    };
     let missing = MissingStore::on_clock(world.store, clock);
     let bounded = BoundedRows::new(world.rows, clock, CHECK_BUDGET);
     let world = &World { store: &missing, rows: &bounded, ..*world };
-    let result = crate::check_receipts::check_receipts(world, level, zone, report, base, &bounded, &missing);
+    let result = crate::check_receipts::check_receipts(world, level, zone, commit, report, base, &bounded, &missing);
     let unproven = report.exit == 1;
     let cut = !unproven && matches!(result, Err(RunFault::Stopped(RunStop::Ended | RunStop::Refused, _)));
     report.told |= cut || cjin_runner::stop_requested();

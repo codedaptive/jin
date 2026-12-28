@@ -78,7 +78,7 @@ fn no_temp_folder_listing((other_root, pending, stop_before, stop_after, pending
             stop: None, changed: None,
         };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
         if build_stop {
@@ -167,7 +167,7 @@ fn feedback_root_no_temp_folder((stop, changed): (Option<StopKind>, bool)) {
             pending_tests: false, stop, changed: changed.then(|| "top/test_loose.py".into()),
         };
         let world = World { runners: &runners, ..*world };
-        let ask = Ask { level: "zut".into(), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let ask = Ask { level: "zut".into(), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
         let missing = report.findings.iter().find(|line| line.contains("could not be named"));

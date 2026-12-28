@@ -44,7 +44,7 @@ fn told_after_a_holding_receipt_leaves_the_next_listing_unnamed() {
     repo.clock_jump = Some(("/external/one".into(), checked.clone()));
     let mut report = cjin_report::Report::default();
     let result = repo.with_world(|world| {
-        cjin_procedure::proven_on_clock(world, "zut", None, &mut report, Instant::now(), &|| {
+        cjin_procedure::proven_on_clock(world, "zut", None, Some("HEAD"), &mut report, Instant::now(), &|| {
             if checked.swap(0, Ordering::SeqCst) != 0 {
                 cjin_runner::request_stop();
             }

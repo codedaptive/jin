@@ -87,6 +87,7 @@ pub struct Repo {
     pub blobs: BTreeMap<String, String>,
     pub states: BTreeMap<String, String>,
     pub base: BTreeMap<String, String>,
+    pub revisions: BTreeMap<String, BTreeMap<String, String>>,
     pub undeclared: Vec<String>,
     pub declared: Vec<(String, String)>,
     pub reaches: BTreeMap<String, Vec<String>>,
@@ -201,6 +202,7 @@ pub struct Repo {
     pub stop_at_await: bool,
     pub other_ends_at_await: Vec<&'static str>,
     pub git_reads: Mutex<Vec<&'static str>>,
+    pub revisions_read: Mutex<Vec<String>>,
     pub git_reads_at_wait: Mutex<Vec<Vec<&'static str>>>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
     pub current_rows: Mutex<Vec<Row>>,
@@ -246,7 +248,7 @@ impl Repo {
             later_calls: AtomicUsize::new(0),
             ting_fails: None, syncs: None, awaited: Mutex::default(), awaited_left_out: Mutex::default(), ting_after_launch: None, ting_questions_after_launch: AtomicUsize::new(0), incomplete_reach: false, blobs: BTreeMap::new(),
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
-            base: states.clone(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
+            base: states.clone(), revisions: BTreeMap::new(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             fresh_reach_limit: None, fresh_reaches: AtomicUsize::new(0), fresh_again: false, fresh_checks: Mutex::default(), fresh_until: Mutex::default(), fresh_error: None,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), untracked_reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), seen_failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
@@ -277,6 +279,7 @@ impl Repo {
             stop_at_await: false,
             other_ends_at_await: Vec::new(),
             git_reads: Mutex::default(),
+            revisions_read: Mutex::default(),
             git_reads_at_wait: Mutex::default(),
             clock_jump: None,
             current_rows: Mutex::default(),
@@ -357,7 +360,7 @@ impl Repo {
     fn ask(&self, level: &str, zone: Option<&str>, plan: bool, full: bool) -> Ask {
         Ask {
             include_ignored: self.include_ignored,
-            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(),
+            level: level.into(), zone: zone.map(String::from), base: "HEAD".into(), commit: "HEAD".into(),
             plan, full, because: "asked".into(), jobs: self.jobs, default_base: DefaultBase::None,
         }
     }
@@ -395,7 +398,7 @@ impl Repo {
 
     fn proven_with(&self, store: &(dyn cjin_store::Store + Sync), level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
-        let result = self.with_store(store, |world| cjin_procedure::proven(world, level, zone, &mut report));
+        let result = self.with_store(store, |world| cjin_procedure::proven(world, level, zone, Some("HEAD"), &mut report));
         (report, result)
     }
 
@@ -403,7 +406,7 @@ impl Repo {
     pub fn proven_on_clock(&self, level: &str, zone: Option<&str>, clock: &AtomicU64) -> (Report, Result<(), RunFault>) {
         self.with_world(|world| {
             let mut report = Report::default();
-            let result = cjin_procedure::proven_on_clock(world, level, zone, &mut report, std::time::Instant::now(), &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
+            let result = cjin_procedure::proven_on_clock(world, level, zone, Some("HEAD"), &mut report, std::time::Instant::now(), &|| Duration::from_secs(clock.load(Ordering::SeqCst)));
             (report, result)
         })
     }
@@ -492,13 +495,17 @@ impl Repo {
         let mut seen = self.states.clone();
         seen.retain(|file, _| !self.ignored_files.contains(file));
         let tracked: BTreeSet<String> = seen.keys().cloned().collect();
+        let mut revisions: BTreeMap<String, FileStates> = self.revisions.iter()
+            .map(|(revision, states)| (revision.clone(), FileStates(states.clone()))).collect();
+        revisions.insert("HEAD".to_string(), FileStates(self.base.clone()));
         let repo = SparseRepo {
             bound_on_left_out: self.bound_on_left_out,
             git_reads: &self.git_reads,
+            revisions_read: &self.revisions_read,
             requested_blobs: &self.requested_blobs,
             inner: repo_fake::Fake(
                 Files { tracked: tracked.clone(), ..Files::default() },
-                FileStates(seen), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
+                FileStates(seen), revisions.into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
             blobs: self.blobs.clone(),
@@ -825,6 +832,7 @@ impl cjin_ting::Ting for TestTing<'_> {
 struct SparseRepo<'a> {
     bound_on_left_out: Option<std::time::Instant>,
     git_reads: &'a Mutex<Vec<&'static str>>,
+    revisions_read: &'a Mutex<Vec<String>>,
     requested_blobs: &'a Mutex<Vec<String>>,
     inner: repo_fake::Fake,
     sparse: BTreeSet<String>,
@@ -870,6 +878,7 @@ impl Repository for SparseRepo<'_> {
     }
 
     fn file_states_at(&self, top: &Path, rev: &str) -> Result<FileStates, RunFault> {
+        self.revisions_read.lock().unwrap().push(rev.to_string());
         self.fail("file_states_at")?;
         self.inner.file_states_at(top, rev)
     }

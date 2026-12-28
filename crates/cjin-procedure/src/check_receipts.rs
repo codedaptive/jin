@@ -13,10 +13,10 @@ use cjin_runner::RunFault;
 use std::collections::BTreeSet;
 
 pub(crate) fn check_receipts(
-    world: &World, level: &str, zone: Option<&str>, report: &mut Report, base: std::time::Instant,
+    world: &World, level: &str, zone: Option<&str>, commit: &str, report: &mut Report, base: std::time::Instant,
     bounded: &BoundedRows<'_>, store: &MissingStore,
 ) -> Result<(), RunFault> {
-    let walk = receipt_scope(world, level, zone, base, bounded, store)?;
+    let walk = receipt_scope(world, level, zone, commit, base, bounded, store)?;
     let mut pending = Vec::new();
     let mut named = BTreeSet::new();
     report.exit = 0;
