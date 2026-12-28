@@ -693,7 +693,12 @@ receipt lists it (rule 9.27).
 
 Such a test is picked wherever its node is in scope (rule 6.1), whether or not the change reaches it, and its run
 replaces what was stored. Until it has a result Jin can read and that holds, no receipt is written for its node (rule
-4.7). So a failure stops answering only when a run of its test replaces it, or `forget` clears it (rule 9.27). [answer]
+4.7). So a failure stops answering only when a run of its test replaces it, or `forget` clears it (rule 9.27). Its
+node is the one whose files the listing that answers for this code places it in now, never the one its stored result
+was recorded under: a test that listing places only in files another node owns at the asked level is not picked
+here, and this node's receipt does not wait on it. A test in an undeclared test file belongs to the nodes and levels
+rule 3.5 gives that file, and to no other zone. A test no such listing places stays with the node its stored result
+names. [answer]
 
 6.8 A test picked by its own id (rules 6.5 and 6.6) may be gone: no listing names it now, though its file is there,
 changed or not. Its id was made when the tests were collected (a generated parameter), or the test was removed. A run
@@ -1172,9 +1177,14 @@ without them"). Undeclared variables never count, as with undeclared outside fil
   value is not what the test sees. A name Jin sets or clears only for its builds (rule 11.10), such as
   `CARGO_TARGET_DIR` or `RUSTC_WRAPPER`, is not refused: the test runs with the caller's value.
 - **Where the tools are.** A test runs with a scratch home folder of its own, made in the temporary folder (`TMPDIR`,
-  or the system's when that is unset). When Jin cannot make it there, no test can start: the call ends as the tool
-  fault `no-temp-folder`, met once, when the first test would start, with no run started (rule 15.3), and alone: no
-  fault in the tracer is named for it, since no program ran (rule 11.5). The caller's other variables are
+  or the system's when that is unset), and so does every listing Jin runs. When Jin cannot make it there, no program
+  that needs it can start: the call ends as the tool fault `no-temp-folder`, naming the folder and the system's error.
+  It is met once, at the moment the first program Jin runs for the call would start, a listing or a test (rule 15.1),
+  with no run started (rule 15.3), and alone: no fault in the tracer is named for it, since no program ran (rule
+  11.5). The root whose listing met it is not listed, and its tests are not known, even those a listing handed back.
+  It ranks by that moment (rule 9.1): a stop still outranks it, and it outranks being told to stop or the bound only
+  when met strictly before. A call that runs no such program, such as `--plan` (rule 9.4) or one answered wholly
+  from stored results, never meets it and says nothing of the temporary folder. The caller's other variables are
   not passed to it unless `caller_env` names them. But the test still finds the same tools the caller's own build
   finds. `PATH` is kept, and so is where a runner's toolchain lives: under Cargo, `CARGO_HOME` and `RUSTUP_HOME`, with
   the caller's values, or where they lie under the caller's own home folder when the caller sets none. On Windows the
@@ -1235,11 +1245,12 @@ being told to stop, a run not kept (rule 12.2) or a receipt that no longer held.
 line alone: never on a line that says the bound passed or Jin was told to stop when that line is named before
 another ending, and never on exit 1 or 4. In `--json` it is part of `work_stopped` (rule 9.6). A call that ends in a
 stop ends on the line of the first stop it met; the other stops it met and the faults it met are named before it,
-first met first. Each is met at its own moment: a failing test when its run ended; a root whose build or listing
-failed when its build or listing ended; a kept failed listing that answers for this call, refused without running,
-when the walk reaches its root; a picked file its tool could not collect (rule 11.6) when the walk reaches the root
-whose listing named it; a receipt the store refused when the save answered. So the listing stops rank in walk order,
-whether or not a bound cut the walk. Each failed root names its own line (rule 11.6). A tool fault is one per tool
+first met first. Each is met at its own moment (rule 15.1): a failing test when its run ended; a root whose build or
+listing failed when its build or listing ended; a kept failed listing that answers for this call, refused without
+running, when the walk reaches its root; a picked file its tool could not collect (rule 11.6) when the walk reaches
+the root whose listing named it; a receipt the store refused when the save answered. So the listing stops rank by
+those moments, never by the walk's order alone, whether or not a bound cut the walk: two listings that ran at once
+rank by which ended first. Each failed root names its own line (rule 11.6). A tool fault is one per tool
 and reason: it is named once, at the earliest moment the call met it, with that meeting's text (rule 15.1). Only a
 call no failing test or build stopped ends on the first fault met, a call told to stop or bounded included when the
 fault came strictly before. Faults met at the same moment count as met in the order Jin
@@ -1419,6 +1430,12 @@ A node whose tests lie in a root that cannot be listed does not hold, so it is e
 lists and builds nothing (rule 11.6), so a failed build, a missing tool or a listing past its deadline is never a tool
 fault of its own. Where a kept listing says why the root cannot be listed, `proven` says so. For a partial receipt,
 `proven` names how many tests it holds, says the rest are not proven, and exits 1. [answer]
+
+`proven` walks the zones in the order `jin.toml` declares them, as `prove` does, and meets a root it cannot list when
+the walk reaches it (rule 9.1). Such a node is named once, by that listing's line: no holds or not-proven line is
+printed for any of its roots. A fault that leaves the walk able to go on does not end it: a node found not holding
+later still exits 1, with the fault named before it (rule 9.1). A store it cannot read, or being told to stop, ends
+the walk, and a node the walk had not reached is not named. [answer]
 
 `proven` never judges which runner covers a file (rule 11.9), so it asks Ting nothing (rule 7.7). It needs no such
 judgement: a node holding a changed file that no runner covers got no receipt from `prove` (rules 11.9 and 4.3), and a
@@ -3139,7 +3156,11 @@ it says nothing about the code, and a caller never treats it as a stop. [design,
 
 It is printed whatever the call's exit, a tool fault included. In the text, each line of it comes first, in the order
 `--json` gives its findings; then the lines that end the call, each in the place its own rule gives it; then the last
-line, which on exit 4 is the tool fault's (rule 13.1). A call that ends as a tool fault never drops a finding. [answer]
+line, which on exit 4 is the tool fault's (rule 13.1). A call that ends as a tool fault never drops a finding. In the
+text, each of the call's findings, and each line that ends the call named before the last (rule 9.1), is printed as
+`finding: ` and then the line. The last line never is, and `--json` gives every line without it: in `findings`,
+`stop_line` and `work_stopped` alike. Where this specification quotes such a line, it quotes the line without
+`finding: `. [answer]
 
 13.3 Output says only what is known, and only about this run. A count not yet known is printed as "not yet known",
 never as 0. Feedback about costly tests (slow, reading another zone, written inside a product file) names only tests
@@ -3309,7 +3330,8 @@ line, met when the store first failed for the call. [answer]
 - **How.** Jin makes the log's folder when it is missing and appends the line in one write, under an exclusive lock on
   the file of the kind Dan's writer takes (`flock` where the system has it). A log Jin makes is readable by its owner
   only. Jin waits at most 2 seconds for the lock, then appends without it.
-- **When it cannot.** A log Jin cannot write is said once in the call's output (rule 13.2) and changes nothing else:
+- **When it cannot.** A log Jin cannot write is said once in the call's output, as a finding (rule 13.2), and changes
+  nothing else:
   not the exit code, and no line about the log is written.
 - **Only facts.** The line names a tool and a reason, never an owner (rule 1.4). What follows from it, such as an
   alert when the same reason comes twice in an hour, is the caller's.
@@ -3397,8 +3419,10 @@ met again in any attempt, so the program writes the fault log from it (rule 13.5
 kind apart from its text: work cut by the bound, a signal or a limit, with which one; a stop, a failing test or build
 (rule 9.1); or a tool fault, with its reason and slower path. The program decides the exit and the last line from
 that kind, never from the text, and prints the text as given. Each stop it hands back also carries the moment the
-call met it (rule 9.1), on the same clock. Each moment, a fault's or a stop's, is taken where the thing was met,
-never by a later handler. Each failed root is handed back with its own line and its moment, and one whose listing
+call met it (rule 9.1), on the same clock. A call has one clock and one start: every moment, a fault's, a stop's or
+a cut's, and the bound's deadline, which is that start plus `--within`, is measured from it. Each moment is taken
+where the thing was met, in whichever zone met it, never by a later handler, and every zone hands it back with what
+it met across its interface. Each failed root is handed back with its own line and its moment, and one whose listing
 ended as a tool fault with that fault too. Core gives the program the one placement of a failed listing's stop among
 the lines, and the program places none of its own; that stop still exits 1. [answer]
 
@@ -3591,3 +3615,8 @@ rule 11.6 says:
 could not remove or a cache it did not place (rule 11.10), is given to the call once, in the order it was noted, for
 the call's findings (rule 13.2): never twice, never dropped, and never a fault. A line that names a path names it in
 its key form (rule 15.8), so two names for one folder are one line. [answer]
+
+15.13 **The base commit (the program) to the runners.** The program resolves the call's base (rule 9.2) to one
+commit, once per call, and gives that commit to every runner that keys a cache by it (rule 11.10). A runner never
+resolves a revision itself, so every runner in a call works from the same commit. A base that names no commit is
+said once, by the program, as rule 13.1 says: a given `--base` as `usage`, a default base as `git`. [answer]
