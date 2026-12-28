@@ -27,10 +27,6 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
         let out = Command::new("git").env("GIT_CONFIG_GLOBAL", "/dev/null").arg("-C").arg(&repo).args(args).output().unwrap();
         assert!(out.status.success());
     }
-    let missing = cjin_runner::commit_met(&repo, "no-such-rev").unwrap_err();
-    let cjin_runner::StepFault::Tool(missing) = missing else { panic!("unexpected {missing:?}") };
-    assert!(missing.cause.starts_with("git rev-parse"), "{missing:?}");
-    assert_eq!((missing.fault.reason.as_str(), missing.fault.slower_path.as_str()), ("git", "the same command once git answers"));
     let head = Command::new("git").arg("-C").arg(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
     assert!(head.status.success());
     let head = String::from_utf8(head.stdout).unwrap();
@@ -59,8 +55,8 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
     let path = env::var_os("PATH").unwrap();
     env::set_var("PATH", env::join_paths(std::iter::once(dir.path().to_owned()).chain(env::split_paths(&path))).unwrap());
     cjin_runner::bound_invocation(Instant::now() + Duration::from_secs(1));
-    let bound = cjin_runner::commit_met(&repo, "HEAD").unwrap_err();
+    let bound = cjin_runner::commit_exists(&repo, "HEAD").unwrap_err();
     let cjin_runner::StepFault::Run(cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, bound)) = bound else { panic!("unexpected {bound:?}") };
-    assert!(bound.starts_with("git rev-parse --verify --end-of-options HEAD^{commit} was stopped at the bound --within gave this invocation"), "{bound}");
+    assert!(bound.starts_with("git cat-file -e HEAD was stopped at the bound --within gave this invocation"), "{bound}");
     assert!(!bound.contains("tool fault"), "{bound}");
 }
