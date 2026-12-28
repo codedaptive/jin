@@ -1,16 +1,15 @@
 use super::origin::Origin;
 use super::place_copy::place_copy;
 use super::Cargo;
-use cjin_runner::{caches, commit_met, evicted};
+use cjin_runner::{caches, evicted};
 use std::{fs, path::Path};
 
 impl Cargo<'_> {
     pub(super) fn place_cache(&self, workspace: &Path, target: &Path) -> Result<(), cjin_runner::StepFault> {
-        let Some(base) = &self.base else { return Ok(()) };
+        let Some(commit) = &self.base else { return Ok(()) };
         let top = self.ctx.evaluator.top();
-        let commit = commit_met(top, base)?;
         let dir = self.cache_dir(workspace);
-        let dest = dir.join(&commit);
+        let dest = dir.join(commit);
         if dir.starts_with(target) {
             return Ok(());
         }
@@ -18,7 +17,7 @@ impl Cargo<'_> {
         if dest.exists() || fs::create_dir_all(&dir).is_err() {
             return Ok(());
         }
-        let origin = Origin { commit, top: top.into(), target: target.into() };
+        let origin = Origin { commit: commit.clone(), top: top.into(), target: target.into() };
         if !place_copy(&dir, &origin, &dest) {
             return Ok(());
         }
