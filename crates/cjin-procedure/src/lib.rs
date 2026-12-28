@@ -111,6 +111,9 @@ mod finish_left_out;
 mod first_attempt;
 #[cfg(test)]
 mod finish_left_out_tests;
+mod first_file_per_id;
+#[cfg(test)]
+mod first_file_per_id_tests;
 mod folder_reason;
 #[cfg(test)]
 mod folder_reason_tests;

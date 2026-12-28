@@ -235,7 +235,7 @@ impl Run<'_> {
     }
 
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {
-        self.listed.values().flatten().map(|l| (l.case.id.as_str(), l.file.as_str())).collect()
+        crate::first_file_per_id::first_file_per_id(self.listed.values().flatten())
     }
 }
 
