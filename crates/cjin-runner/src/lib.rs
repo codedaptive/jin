@@ -30,6 +30,7 @@ mod origin_mark;
 mod filling_mark;
 mod clear_except;
 mod fill_marked;
+mod discovery;
 mod drained;
 mod drain_fed;
 mod fed;
@@ -113,6 +114,7 @@ mod run_error;
 mod before_start;
 mod listing_error;
 mod untracked_detail;
+pub use self::discovery::Discovery;
 pub use self::ended_after_stop::ended_after_stop;
 pub use self::{
     before_start::before_start, own_limit_fault::own_limit_fault, step_fault::StepFault,
@@ -145,12 +147,3 @@ pub use self::{
     uncollected::Uncollected, uncollected_build::UncollectedBuild, untracked_detail::untracked_detail, version_question::version_question, wait_end::WaitEnd,
 };
 pub use procio::{first_reached, take_removals as take_removal_lines, Holder, RunFault, StopCause, StopKind};
-use cjin_rows::Row;
-
-#[derive(Default)]
-pub struct Discovery {
-    pub rows: Vec<Row>,
-    pub tests: Vec<String>,
-    pub ignored: Vec<String>,
-    pub uncollected: Vec<Uncollected>,
-}

@@ -75,6 +75,6 @@ impl Runner for Cargo<'_> {
         for batch in self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
             self.store.drop_build_reads(batch.reads);
         }
-        self.bound_faults.drain()
+        cjin_runner::BoundFaults::drain_together(&[&self.bound_faults])
     }
 }

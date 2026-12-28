@@ -4,7 +4,7 @@ use std::{fs, path::Path, time::SystemTime};
 
 impl TestBuilds {
     pub fn place(&self, root: &str, now: &Record) {
-        let Some(commit) = &self.base else { return };
+        let Some(commit) = &self.commit else { return };
         let dir = self.cache(root);
         cjin_runner::sweep_unplaced(&dir);
         let destination = dir.join(commit);

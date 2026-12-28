@@ -44,6 +44,6 @@ impl Runner for Fake {
         Chain::NoChain
     }
     fn faults_left(&self) -> Vec<cjin_runner::MetFault> {
-        self.bound_faults.drain()
+        cjin_runner::BoundFaults::drain_together(&[&self.bound_faults])
     }
 }

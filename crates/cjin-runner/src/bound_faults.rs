@@ -7,7 +7,6 @@ pub struct BoundFaults(pub(crate) Mutex<BTreeMap<String, Vec<(u64, MetFault)>>>)
 
 mod attach_listing;
 mod attach_run;
-mod drain;
 mod drain_together;
 mod keep;
 mod move_to;

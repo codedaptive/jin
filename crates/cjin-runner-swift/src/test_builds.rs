@@ -37,16 +37,16 @@ struct Slot {
 pub struct TestBuilds {
     state: PathBuf,
     top: PathBuf,
-    base: Option<String>,
+    commit: Option<String>,
     slots: Mutex<BTreeMap<String, Slot>>,
     pub(crate) fallback: OnceLock<String>,
     pub(crate) bound_faults: cjin_runner::BoundFaults,
 }
 
 impl TestBuilds {
-    pub fn new(state: &Path, top: &Path, base: Option<String>) -> Self {
+    pub fn new(state: &Path, top: &Path, commit: Option<String>) -> Self {
         Self {
-            state: state.join("swift"), top: top.into(), base,
+            state: state.join("swift"), top: top.into(), commit,
             slots: Mutex::default(), fallback: OnceLock::new(), bound_faults: cjin_runner::BoundFaults::default(),
         }
     }

@@ -106,11 +106,13 @@ impl Pytest<'_> {
         let pending = |message, tests| ListingError::Pending {
             message, stop: None, tracer_fault: false, tests, fault: None, changed: None,
         };
-        let read = ctx.read_rows(&run);
+        let repository = ctx.repository_reads(&run);
+        let (no_reads, untracked) = (repository.rows.is_empty(), repository.untracked.clone());
+        let read = ctx.with_programs(&run, repository);
         let reports = reports.map_err(|()| {
             let signal = run.signal.map(|n| format!("signal {}", cjin_runner::signal_name(n)));
             let message = listing_failed(root, run.code, signal.as_deref().unwrap_or(&run.why), &run.output);
-            (format!("1:{message}"), read.untracked.clone(), ctx.repository_reads(&run).rows.is_empty())
+            (format!("1:{message}"), untracked, no_reads)
         });
         rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));

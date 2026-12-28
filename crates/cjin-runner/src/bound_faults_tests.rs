@@ -38,19 +38,19 @@ fn drain_empties_every_key_in_the_order_the_faults_were_met() {
     for (key, cause, seconds) in [("a", "third", 9), ("b", "second", 5), ("a", "first", 2), ("b", "first", 2)] {
         faults.record(key, fault(cause, start + Duration::from_secs(seconds)));
     }
-    let drained: Vec<_> = faults.drain().into_iter().map(|fault| fault.cause).collect();
+    let drained: Vec<_> = BoundFaults::drain_together(&[&faults]).into_iter().map(|fault| fault.cause).collect();
     assert_eq!(drained, ["x: x: first", "x: x: second", "x: x: third"]);
     assert_eq!((faults.take("a"), faults.take("b")), (None, None));
-    assert_eq!(faults.drain(), Vec::new());
+    assert_eq!(BoundFaults::drain_together(&[&faults]), Vec::new());
     for (key, cause) in [("a", "copy"), ("a", "other"), ("b", "copy")] {
         faults.record(key, fault(cause, start));
     }
-    let drained: Vec<_> = faults.drain().into_iter().map(|fault| fault.cause).collect();
+    let drained: Vec<_> = BoundFaults::drain_together(&[&faults]).into_iter().map(|fault| fault.cause).collect();
     assert_eq!(drained, ["x: x: copy", "x: x: other"]);
     for (key, cause, seconds) in [("a", "boom", 9), ("b", "boom", 2), ("a", "other", 5)] {
         faults.record(key, fault(cause, start + Duration::from_secs(seconds)));
     }
-    let drained: Vec<_> = faults.drain().into_iter().map(|fault| (fault.cause, fault.met)).collect();
+    let drained: Vec<_> = BoundFaults::drain_together(&[&faults]).into_iter().map(|fault| (fault.cause, fault.met)).collect();
     assert_eq!(drained, [
         ("x: x: boom".to_owned(), start + Duration::from_secs(2)),
         ("x: x: other".to_owned(), start + Duration::from_secs(5)),
@@ -58,7 +58,7 @@ fn drain_empties_every_key_in_the_order_the_faults_were_met() {
     for (key, cause) in [("b", "second-key-first"), ("a", "first-key-second")] {
         faults.record(key, fault(cause, start));
     }
-    let drained: Vec<_> = faults.drain().into_iter().map(|fault| fault.cause).collect();
+    let drained: Vec<_> = BoundFaults::drain_together(&[&faults]).into_iter().map(|fault| fault.cause).collect();
     assert_eq!(drained, ["x: x: second-key-first", "x: x: first-key-second"]);
 }
 
@@ -74,8 +74,8 @@ fn drain_together_empties_stores_in_met_and_record_order() {
     let drained: Vec<_> = BoundFaults::drain_together(&[&one, &two])
         .into_iter().map(|fault| fault.cause).collect();
     assert_eq!(drained, ["x: x: early", "x: x: one", "x: x: two", "x: x: three"]);
-    assert_eq!(one.drain(), Vec::new());
-    assert_eq!(two.drain(), Vec::new());
+    assert_eq!(BoundFaults::drain_together(&[&one]), Vec::new());
+    assert_eq!(BoundFaults::drain_together(&[&two]), Vec::new());
 }
 
 #[test]

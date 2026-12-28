@@ -49,6 +49,7 @@ mod stop_message;
 mod unfinished_fault;
 mod verdict;
 mod widest_cover;
+mod with_programs;
 mod written;
 pub mod homebrew;
 mod take_protected;
@@ -120,13 +121,6 @@ impl Execution<'_> {
     }
 
     pub fn read_rows(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {
-        let mut read = self.repository_reads(run);
-        for (path, hash) in &run.programs {
-            if self.evaluator.is_output(path, &run.created, self.tracked) {
-                continue;
-            }
-            read.rows.push(cjin_rows::Row::new(cjin_rows::PROGRAM, path.to_string_lossy(), format!("{hash}+x")));
-        }
-        read
+        self.with_programs(run, self.repository_reads(run))
     }
 }

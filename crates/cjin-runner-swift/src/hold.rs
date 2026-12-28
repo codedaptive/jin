@@ -9,7 +9,7 @@ impl TestBuilds {
         let folder = working_place(&self.top, &self.state, &self.fallback, &self.bound_faults)?;
         let path = folder.path().to_owned();
         let origin = self.fill(root, &path)?;
-        let started = started_line(shown(root), self.base.as_deref(), origin.as_ref().map(|r| r.commit.as_str()));
+        let started = started_line(shown(root), self.commit.as_deref(), origin.as_ref().map(|r| r.commit.as_str()));
         slots.insert(root.into(), Slot { path: path.clone(), _folder: folder, started, origin, pending: None });
         Ok(path)
     }

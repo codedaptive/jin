@@ -134,3 +134,45 @@ fn record_reports_skip_text_only_under_the_cases_runner_kind() {
         assert_eq!(report.ran[0].reason, reason, "{kind}: reason");
     }
 }
+
+#[test]
+fn record_leaves_out_a_skip_that_read_a_left_out_path() {
+    let case = TestCase {
+        id: "p:pair.py::A".into(), runner: "p".into(),
+        kind: TestKind::Pytest { node: "pair.py::A".into() },
+    };
+    let db = Memory::default();
+    let launch = Launch::default();
+    let mut report = Report::default();
+    let mut omitted = Vec::new();
+    let run = TestRun {
+        reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+        leftovers: vec![], duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+        group: None, untracked: Vec::new(), fault: None,
+    };
+    record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
+        &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+
+    let launch = Launch { left_out: BTreeSet::from(["left/out.rs".to_string()]), ..Launch::default() };
+    let mut report = Report::default();
+    let mut omitted = Vec::new();
+    let run = TestRun {
+        reason: Some(Reason::Reported), input_gap: 0, outcome: "skipped".into(), why: String::new(), output: String::new(),
+        leftovers: vec![], duration_ms: 1, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+        group: None, untracked: Vec::new(), fault: None,
+    };
+    record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
+        &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+
+    assert_eq!(omitted, vec![(case.clone(), "left/out.rs".to_string())]);
+    assert!(report.ran.is_empty());
+    assert!(report.pending.is_empty());
+    assert!(report.findings.is_empty());
+    let observations = db.observations_of(std::slice::from_ref(&case.id)).unwrap();
+    assert_eq!(observations.len(), 1);
+    let ((test, _), history) = observations.iter().next().unwrap();
+    assert_eq!(test, &case.id);
+    assert_eq!(history.len(), 1);
+    let Some(cjin_store::Recorded::Read(newest)) = history.last() else { panic!("newest record not readable") };
+    assert_eq!(newest.outcome, "pass");
+}
