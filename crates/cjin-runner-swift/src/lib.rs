@@ -103,7 +103,6 @@ pub struct Swift<'a> {
     versions: Mutex<BTreeMap<(String, String), Result<String, StepFault>>>,
     builds: TestBuilds,
     bound_faults: cjin_runner::BoundFaults,
-    base_fault: Option<StepFault>,
     notes: Mutex<BTreeSet<String>>,
     driver: OnceLock<String>,
     unplaced_holders: Mutex<BTreeMap<String, Vec<String>>>,
@@ -118,7 +117,7 @@ pub const UNTRACED: &str = "swift: SwiftPM starts its own sandbox, which Jin doe
 impl<'a> Swift<'a> {
     pub fn new(ctx: Execution<'a>, ting: Option<&'a (dyn Ting + Sync)>) -> Self {
         Swift {
-            builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None), base_fault: None,
+            builds: TestBuilds::new(ctx.state, ctx.evaluator.top(), None),
             ctx, ting, left_out: BTreeSet::new(), ting_failed: OnceLock::new(), packages: Mutex::default(),
             listings: Mutex::default(), covers: Mutex::default(), placed: Mutex::default(),
             built: Mutex::default(), versions: Mutex::default(), bound_faults: cjin_runner::BoundFaults::default(),
@@ -138,7 +137,6 @@ impl<'a> Swift<'a> {
     pub fn planning(mut self) -> Self {
         self.planning = true;
         self.builds = TestBuilds::new(self.ctx.state, self.ctx.evaluator.top(), None);
-        self.base_fault = None;
         self
     }
 

@@ -1,5 +1,4 @@
 // codechi:test rit
-mod base_fault;
 mod build_fails;
 mod build_folders;
 mod cache_path;
@@ -15,6 +14,7 @@ mod list_fails;
 mod listing_fails;
 mod planning;
 mod rebuild;
+mod stale_target_unremovable;
 mod untraced_run;
 mod versions;
 use super::*;
