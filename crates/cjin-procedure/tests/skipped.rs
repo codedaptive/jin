@@ -93,7 +93,7 @@ macro_rules! cargo_ignored_line {
 }
 
 cargo_ignored_line! {
-    cargo_own_ignored: ("test m::t ... ignored", "skipped", 0, false),
+    cargo_own_ignored: ("test m::t ... ignored", "skipped", 0, true),
     cargo_other_ignored: ("test other::u ... ignored\ntest m::t ... FAILED", "error", 1, true),
 }
 

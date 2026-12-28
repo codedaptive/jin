@@ -2325,6 +2325,12 @@ never absent.
 - **The tool is missing.** That is the tool fault `tool-missing`, naming the tool. The slower path is the tool
   installed, then the same command.
 - **The listing passed its deadline.** That is the tool fault `listing-timeout` (rule 10.13).
+- **The listing ends well but not whole.** A listing the tool says ended well, yet that lists fewer tests than the
+  tool counted, or that Jin cannot read whole, is the tool fault `listing-incomplete`, in every verb (rule 9.13 for
+  `init`). Jin cannot read it whole when the count is missing or is no number, or when a line Jin's own listing
+  writes cannot be read, such as a file the tool could not collect: then Jin cannot tell its tests are all there. No test or build failed,
+  so it is never a stop (rule 13.1), and like any listing that ended in a tool fault it is never kept. It is never
+  exit 5 either, since the same command would list the same way.
 - **The listing fails for a reason Jin cannot name.** That counts as its build failing: a stop (exit 1), with what
   the tool printed, bounded as rule 10.11 bounds a test's output. It is never exit 5, since the same command would
   fail the same way. A listing the bound cut is no failure either: its root is not listed (rule 10.6), and the call
@@ -3271,7 +3277,7 @@ The tool faults, by their reason word:
 | `store-not-ready` | Jin's store could not be read or written within its deadline, or cannot be used at all (it cannot be opened, a newer Jin wrote it, or it failed), before tests launched or after; the reason says which | The same command once the store is ready; if it stays slow, `cjin prune` first | 7.8, 12.3 |
 | `left-out` | A picked test whose inputs the sparse folder does not hold, so its node is not proven, the output naming each root or path the folder lacks (4.9); or a changed test file the asked level cannot run (3.10) | Prove in a folder that holds it; or add its path to a zone, or declare a higher level | 4.9, 3.10 |
 | `no-ting` | `init` with Ting unable to answer at all | The command that makes Ting answer, or a `jin.toml` written by hand | 7.7 |
-| `listing-incomplete` | `init` with a runner's listing incomplete | The same command once the runner lists its tests whole, or the declarations written by hand | 9.13 |
+| `listing-incomplete` | A runner's listing that ended well but did not list its tests whole, such as fewer tests than the tool counted, or that Jin cannot read whole (rule 11.6); in `init`, also any listing incomplete as rule 9.13 says | The same command once the runner lists its tests whole; for `init`, or the declarations written by hand | 9.13, 11.6 |
 | `ceiling` | `init` with a pass that would go past its ceiling | A `jin.toml` written by hand | 9.18 |
 | `file-exists` | `new-test` on an existing file | The declaration line added to that file by hand | 9.23 |
 | `unknown-level` | A verb given a level (`--level`, or `new-test`'s level) that `levels` does not list. A test file that declares such a level is not this: it runs at every level and is named (rule 3.6) | A listed level, or the word added to `levels` | 9.23, 3.6 |
@@ -3667,7 +3673,9 @@ a failed build or a tool fault met at a launch, of what it ends, as rule 10.4 sa
 
 - **Its root.** A failed build ends its own root's launches (rule 11.6).
 - **Every launch.** A tool fault no launch can go around ends every launch: `no-temp-folder`, and a store that
-  cannot take a result (rule 7.8).
+  cannot take a result. That store is one that cannot be used (rule 7.8), or one that refused a write because Jin
+  opened it read-only, whose reason is `internal` (rules 9.5 and 9.8). Every later save would meet the same refusal, so it
+  also ends every later save in the call.
 - **Its runner.** Any other tool fault ends that runner's launches.
 
 Every launcher and the procedure take what a fault ends from this one answer, and no other part decides it. A fault
