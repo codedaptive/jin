@@ -5,8 +5,8 @@ use cjin_nodes::{Tree, ROOT};
 fn tree() -> Tree {
     let levels = ["zut", "zit", "rit"].map(String::from);
     let zones = [
-        ZoneConfig { name: "store".into(), paths: vec!["crates/store".into(), "crates/store-db/".into()] },
-        ZoneConfig { name: "cli".into(), paths: vec!["crates/cli".into()] },
+        ZoneConfig { name: "store".into(), paths: vec!["crates/store".into(), "crates/store-db/".into()], shared: false },
+        ZoneConfig { name: "cli".into(), paths: vec!["crates/cli".into()], shared: false },
     ];
     let files = ["crates/store/src/lib.rs", "crates/store-db/src/lib.rs", "crates/store-db/tests/db.rs", "crates/cli/src/main.rs",
         "crates/clients/x.rs", "Makefile", "tests/whole.rs", "crates/store/src/lib.rs"].map(String::from);
@@ -65,7 +65,7 @@ fn a_test_belongs_to_its_zone_at_a_zone_level_and_to_the_repository_above_it() {
 #[test]
 fn levels_past_the_top_tier_belong_to_the_repository() {
     let levels = ["a", "b", "c", "d"].map(String::from);
-    let zones = [ZoneConfig { name: "z".into(), paths: vec!["z".into()] }];
+    let zones = [ZoneConfig { name: "z".into(), paths: vec!["z".into()], shared: false }];
     let tree = Tree::build(&levels, &zones, &["z/f.rs".to_string()]);
     assert_eq!(tree.owner("z/f.rs", "d").unwrap().id, ROOT);
     assert_eq!(tree.owner("z/f.rs", "a").unwrap().id, "zone:z");
@@ -85,7 +85,7 @@ fn tiers_come_from_the_structure() {
     let none = Tree::build(&levels, &[], &["a.rs".to_string()]);
     assert_eq!(none.root().tier, 1);
     assert_eq!(none.owner("a.rs", "zut").unwrap().id, ROOT);
-    let empty = [ZoneConfig { name: "z".into(), paths: vec!["z".into()] }];
+    let empty = [ZoneConfig { name: "z".into(), paths: vec!["z".into()], shared: false }];
     let tree = Tree::build(&levels, &empty, &["a.rs".to_string()]);
     assert_eq!((tree.root().tier, tree.node("zone:z").unwrap().tier), (2, 1));
     assert_eq!(tree.at_tier(1).iter().map(|n| n.id.as_str()).collect::<Vec<_>>(), ["zone:z"]);

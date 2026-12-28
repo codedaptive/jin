@@ -4,7 +4,7 @@ use cjin_cases::ZoneConfig;
 use cjin_zonemap::{advice, draft, reaches, report, zone_tables, Survey};
 
 fn zone(name: &str, path: &str) -> ZoneConfig {
-    ZoneConfig { name: name.into(), paths: vec![path.into()] }
+    ZoneConfig { name: name.into(), paths: vec![path.into()], shared: false }
 }
 
 /// Zones a and b, cargo packages where a depends on b; a's source and its zut test use b, and Ting also reports b's

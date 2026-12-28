@@ -637,7 +637,11 @@ for gives no result for it (rule 5.9).
 up to L, and the repository node's tests when L is above the zones. Whatever Ting reaches outside that is ignored:
 not run, not refused, not read. Declaration checks, receipt reads and outside-file hashes happen only inside the
 scope. Outside the scope Jin still reads the declaration of each changed test file that lies in no zone, so rule 3.10
-can name one the asked level cannot run. It reads nothing else there. [r30, answer]
+can name one the asked level cannot run. With the repository node in scope, it also reads the declaration of each
+test file in a zone the change does not touch that holds a test whose newest stored result is, or may be, a failure,
+error or dispute (rule 6.7), even when that zone's receipt answers (rule 4.8): such a file that declares no level, or
+a level above the zones, holds tests of the repository node (rule 3.5), and rule 6.7 picks them there. A test file
+with no such result is not read. It reads nothing else there. [r30, answer]
 
 6.2 Only zones the change touches are visited: each zone holding a changed file, each zone holding a test whose
 declared `outside` file (rule 8.3) or named `caller_env` value (rule 8.6) changed, and each zone holding a test that
@@ -716,8 +720,10 @@ A picked id whose test file is not in this folder is not such a gone test, and n
 may never have been here (another folder that shares the store recorded it), or it may have been deleted here. Either
 way the folder holds no code for that test, and a stored failure, error or dispute answers only for the same code
 (rule 4.18). The id is dropped, nothing is stored for it, nothing is picked in its place, and the output names it
-once with its missing file. Deleting a test removes it. A test whose own file is still there but whose source is
-gone is different: its build fails, and rule 11.6 names it. [answer]
+once with its missing file. Deleting a test removes it. Such an id is looked for only where the change names its
+file gone: a changed file of a node in scope (rule 6.3). A file deleted before what now answers for its node is no
+changed file, so a stored result of its tests is not looked at and not named. A test whose own file is still there
+but whose source is gone is different: its build fails, and rule 11.6 names it. [answer]
 
 A run that cannot find its own test file, though the file was picked, is neither: Jin drops such an id before any
 run, so the file went during the call or the run was pointed wrong. Its tests stay pending, nothing is stored, and the
@@ -1253,8 +1259,9 @@ those moments, never by the walk's order alone, whether or not a bound cut the w
 rank by which ended first. Each failed root names its own line (rule 11.6). A tool fault is one per tool
 and reason: it is named once, at the earliest moment the call met it, with that meeting's text (rule 15.1). Only a
 call no failing test or build stopped ends on the first fault met, a call told to stop or bounded included when the
-fault came strictly before. Faults met at the same moment count as met in the order Jin
-added them, so the same call names them, and ends on one, the same way every time. A root `proven` cannot list is
+fault came strictly before. Of faults met at the same moment, `no-temp-folder` counts as met first, since it kept
+every test from starting (rule 8.6); the others count as met in the order Jin added them. So the same call names
+them, and ends on one, the same way every time. A root `proven` cannot list is
 the reason its node does not hold (rule 9.7), not a fault met.
 
 A test the call picked that neither ran, answered from a stored result, stayed pending, was left out, nor is gone

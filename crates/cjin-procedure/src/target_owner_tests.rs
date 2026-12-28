@@ -4,7 +4,7 @@ use cjin_nodes::{Tree, ROOT};
 
 #[test]
 fn target_owner_uses_a_file_in_the_folder_at_the_chosen_level() {
-    let zones = ["a", "b"].map(|name| ZoneConfig { name: name.into(), paths: vec![name.into()] });
+    let zones = ["a", "b"].map(|name| ZoneConfig { name: name.into(), paths: vec![name.into()], shared: false });
     let files = ["a/src/lib.rs", "b/src/lib.rs"].map(String::from);
     let tree = Tree::build(&["zut", "zit", "rit"].map(String::from), &zones, &files);
     for (folder, level, expected) in [

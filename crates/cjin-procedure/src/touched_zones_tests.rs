@@ -5,7 +5,7 @@ use cjin_repo::FileStates;
 
 #[test]
 fn touched_zones_are_the_zones_holding_a_file_that_differs_from_the_base() {
-    let zone = |name: &str, paths: &[&str]| ZoneConfig { name: name.into(), paths: paths.iter().map(|p| p.to_string()).collect() };
+    let zone = |name: &str, paths: &[&str]| ZoneConfig { name: name.into(), paths: paths.iter().map(|p| p.to_string()).collect(), shared: false };
     let zones = [zone("a", &["a", "lib/a"]), zone("b", &["b"]), zone("c", &["c"])];
     let states = |files: &[(&str, &str)]| FileStates(files.iter().map(|(f, s)| (f.to_string(), s.to_string())).collect());
     let base = states(&[("a/x", "1"), ("b/x", "1"), ("c/x", "1"), ("Makefile", "1")]);

@@ -9,6 +9,10 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use store_memory::Memory;
 
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
+
 #[test]
 fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
     let [a, b] = ["A", "B"].map(|name| TestCase {
@@ -48,6 +52,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         let calls = AtomicUsize::new(0);
         let ids: Vec<_> = cases.iter().map(|case| case.id.clone()).collect();
         let units: Vec<_> = cases.into_iter().map(|case| (case, vec![])).collect();
+        launch.files = files_of(&units);
         launch.run(&db, "host", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| {
             calls.fetch_add(1, Ordering::SeqCst);
             Err(error.clone())

@@ -6,6 +6,10 @@ use cjin_runner::{Ending, RunError, TestRun};
 use std::sync::Mutex;
 use store_memory::Memory;
 
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
+
 #[test]
 fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
     for (label, nodes, changed, fault, retry_on_change, expected_calls, expected, changed_findings) in [
@@ -64,7 +68,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
         )).collect();
         let calls = Mutex::new(Vec::new());
         let mut report = Report::default();
-        Launch::default().run(
+        Launch { files: files_of(&cases), ..Launch::default() }.run(
             &Memory::default(), "host", &cases, &mut report, 1, |_| Ready::Yes,
             |_| (".".to_string(), None),
             |unit| {

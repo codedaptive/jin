@@ -8,6 +8,10 @@ use std::sync::{Barrier, Mutex};
 use std::time::Instant;
 use store_memory::Memory;
 
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
+
 struct Row {
     count: usize,
     jobs: usize,
@@ -35,6 +39,7 @@ fn launch_run(row: Row) {
     let asked = AtomicBool::new(false);
     let barrier = (row.jobs == 2).then(|| Barrier::new(2));
     let ready = |_| if asked.swap(true, Ordering::Relaxed) { row.ready } else { Ready::Yes };
+    launch.files = files_of(&cases);
     let result = launch.run(&Memory::default(), "test", &cases, &mut report, row.jobs, ready, |_| (".".to_string(), None), |group| {
         if let Some(barrier) = &barrier { barrier.wait(); }
         if let Some((_, error)) = row.errors.iter().find(|(id, _)| *id == group[0].id) {
@@ -97,7 +102,7 @@ fn bounded_kept_runs_preserve_late_fault() {
             }).collect();
             let script = Mutex::new(script.into_iter());
             let mut report = Report::default();
-            let _ = Launch::default().run(&Memory::default(), "test", &cases, &mut report, 1,
+            let _ = Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1,
                 |_| Ready::Yes, |_| (".".to_string(), None), |_| script.lock().unwrap().next().unwrap());
             assert_eq!(report.ran.len(), expected_ran, "{label}: saved runs");
             assert_eq!(report.late_faults.len(), 1, "{label}: late fault count");

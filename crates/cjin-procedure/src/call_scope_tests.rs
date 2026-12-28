@@ -5,7 +5,7 @@ use cjin_cases::ZoneConfig;
 
 #[test]
 fn call_scope_is_the_paths_of_the_zones_the_call_visits() {
-    let zone = |name: &str, paths: &[&str]| ZoneConfig { name: name.into(), paths: paths.iter().map(|p| p.to_string()).collect() };
+    let zone = |name: &str, paths: &[&str]| ZoneConfig { name: name.into(), paths: paths.iter().map(|p| p.to_string()).collect(), shared: false };
     let zones = [zone("a", &["a", "lib/a"]), zone("b", &["b"]), zone("c", &["c"])];
     let asked = |zone: Option<&str>, full: bool| Ask {
         level: "zut".into(), zone: zone.map(String::from), base: "HEAD".into(), include_ignored: false,

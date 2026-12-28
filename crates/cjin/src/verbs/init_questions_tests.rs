@@ -8,9 +8,9 @@ use std::collections::BTreeSet;
 fn each_question_lists_other_zones_in_order_then_loose_folders() {
     let mut survey = Survey {
         zones: vec![
-            ZoneConfig { name: "web".into(), paths: vec!["src/web".into(), "assets".into()] },
-            ZoneConfig { name: "core".into(), paths: vec!["src/core".into()] },
-            ZoneConfig { name: "api".into(), paths: vec!["api".into()] },
+            ZoneConfig { name: "web".into(), paths: vec!["src/web".into(), "assets".into()], shared: false },
+            ZoneConfig { name: "core".into(), paths: vec!["src/core".into()], shared: false },
+            ZoneConfig { name: "api".into(), paths: vec!["api".into()], shared: false },
         ],
         files: vec!["src/web/app.py".into(), "src/core/lib.py".into(), "api/server.py".into()],
         ..Survey::default()

@@ -6,6 +6,10 @@ use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
 use std::sync::Mutex;
 use store_memory::Memory;
 
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
+
 fn case(file: &str, index: usize) -> (TestCase, Vec<String>) {
     let node = format!("{file}::test_{index}");
     (TestCase { id: format!("p:{node}"), runner: "p".into(), kind: TestKind::Pytest { node } }, vec![])
@@ -18,6 +22,7 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
     let units = [case("pair.py", 1), case("pair.py", 2), case("solo.py", 1), case("solo.py", 2)];
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
+    launch.files = files_of(&units);
     launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.len());
         if group.len() > 1 { return Err(RunError::unknown(&group[0].id)); }
@@ -41,7 +46,7 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
     let mut report = Report::default();
     let permits = std::sync::atomic::AtomicI32::new(3);
     let both = std::sync::Barrier::new(2);
-    let result = Launch::default().run(&Memory::default(), "host", &cases, &mut report, 2, |_| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "host", &cases, &mut report, 2, |_| {
         if permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0 { Ready::Yes } else { Ready::No }
     }, |_| (".".to_string(), None), |group| {
         if group.len() == 2 {
@@ -70,6 +75,7 @@ fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     let mut report = Report::default();
     let mut launch = Launch::default();
     let calls = Mutex::new(Vec::new());
+    launch.files = files_of(&cases);
     launch.run(&db, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
@@ -110,11 +116,12 @@ fn r61_a_launch_needs_its_stored_durations_and_a_file_with_none_needs_no_time() 
     launch.durations = units[..2].iter().map(|(c, _)| (c.id.clone(), 10)).collect();
     let mut report = Report::default();
     let asked = Mutex::new(Vec::new());
+    launch.files = files_of(&units);
     launch.run(&Memory::default(), "test", &units, &mut report, 1, |need| {
         asked.lock().unwrap().push(need);
         Ready::Yes
     }, |_| (".".to_string(), None), |group| Ok(group.iter().map(|_| passed()).collect())).unwrap();
-    assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::ZERO, std::time::Duration::from_millis(20)]);
+    assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::from_millis(20), std::time::Duration::ZERO]);
 }
 
 #[test]
@@ -123,6 +130,7 @@ fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one
     let units = [case("pair.py", 1), case("pair.py", 2)];
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
+    launch.files = files_of(&units);
     launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
         if group.len() > 1 {
@@ -146,6 +154,7 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
     } else {
         Ready::No
     };
+    launch.files = files_of(&units);
     let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, ready, |_| (".".to_string(), None), |group| {
         launches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if group.len() > 1 {
@@ -164,6 +173,7 @@ fn a_reported_failure_is_kept_after_a_fatal_retry_before_it() {
     let units = [case("g.py", 1), case("g.py", 2)];
     let mut launch = Launch::default();
     let mut report = Report::default();
+    launch.files = files_of(&units);
     let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         if group.len() > 1 {
             return Err(RunError::from(Ending::Partial).with_kept(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() })]));

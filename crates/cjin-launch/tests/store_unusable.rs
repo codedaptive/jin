@@ -10,6 +10,10 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::time::{Duration, Instant};
 use store_memory::Memory;
 
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
+
 struct FailingStore {
     memory: Memory,
     failure: &'static str,
@@ -247,7 +251,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Re
     let mut report = Report::default();
     let first_attempt = AtomicBool::new(true);
     let launches = AtomicUsize::new(0);
-    let result = Launch::default().run(store, "test", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(store, "test", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         launches.fetch_add(1, SeqCst);
         if unit[0].id == "py:tests/test_a.py::test_a" {
             let learned = mode == "learn_always" || (mode == "learn_program" && first_attempt.swap(false, SeqCst));
@@ -285,6 +289,7 @@ fn read_only_refusal_outranks_later_ended_run() {
     let mut launch = Launch::default();
     let mut report = Report::default();
     let b_started = AtomicBool::new(false);
+    launch.files = files_of(&cases);
     let result = launch.run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let is_b = unit[0].id == "py:tests/test_b.py::test_b";
         if is_b { b_started.store(true, SeqCst); }
@@ -391,7 +396,7 @@ fn run_finishes_tests_already_running_after_read_only_refusal() {
     let b_started = AtomicBool::new(false);
     let launches = AtomicUsize::new(0);
     let mut report = Report::default();
-    let result = Launch::default().run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         launches.fetch_add(1, SeqCst);
         let is_a = unit[0].id == "py:tests/test_a.py::test_a";
         if !is_a { b_started.store(true, SeqCst); }
@@ -435,7 +440,7 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
             let b_runs = AtomicUsize::new(0);
             let launches = AtomicUsize::new(0);
             let mut report = Report::default();
-            let result = Launch::default().run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+            let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
                 launches.fetch_add(1, SeqCst);
                 let is_a = unit[0].id == a;
                 if !is_a && (method == "save_pending" || b_runs.fetch_add(1, SeqCst) + 2 == learned_launches) {
@@ -481,7 +486,7 @@ fn failed_versioned_save_keeps_earlier_ids_and_stops_later_groups() {
         (TestCase { id: id.into(), runner: "py".into(), kind }, vec![])
     });
     let mut report = Report::default();
-    Launch::default().run(&store, "test", &cases, &mut report, 1, |_| Ready::Yes,
+    Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| Ready::Yes,
         |case| (if case.id == "first" { ".".to_string() } else { case.id.clone() }, None),
         |unit| Ok(unit.iter().map(|_| passed()).collect()),
     ).unwrap();

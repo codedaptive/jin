@@ -7,7 +7,7 @@ mod without_level {
     #[test]
     fn candidates() {
         let levels = ["zut".into(), "zit".into(), "rit".into()];
-        let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()] }];
+        let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }];
         let files = ["a/test.py", "top/x.py", "top/y.py", "top/known.py", "top/cold.py", "top/missing.py",
             "top/sparse/test.py", "top/x.txt"].map(String::from);
         let runners = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["top".into(), "a".into()], program: None }];

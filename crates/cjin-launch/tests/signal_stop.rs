@@ -12,6 +12,9 @@ use store_memory::Memory;
 #[path = "support/newest_read.rs"]
 mod newest_read;
 use newest_read::newest_read;
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
 
 #[test]
 fn launch_keeps_finished_results_and_stops_the_running_tree() {
@@ -38,6 +41,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     let mut report = Report::default();
     let mut launch = Launch::default();
     let launched = Mutex::new(Vec::new());
+    launch.files = files_of(&cases);
     let result = launch.run(&db, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let id = &unit[0].id;
         launched.lock().unwrap().push(id.clone());

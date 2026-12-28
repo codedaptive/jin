@@ -4,7 +4,7 @@ use cjin_cases::ZoneConfig;
 
 #[test]
 fn places_by_declaration() {
-    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()] }];
+    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }];
     let files = ["a/x.rs".into(), "b/y.rs".into()];
     let levels = ["zut", "zit", "rit"].map(String::from);
     let zone = Some("zone:a");

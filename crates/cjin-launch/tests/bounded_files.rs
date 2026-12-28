@@ -7,6 +7,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use store_memory::Memory;
 
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
+
 fn swift(name: &str) -> (TestCase, Vec<String>) {
     let node = format!("Tests/CoreTests/MathTests.swift::CoreTests/{name}()");
     (TestCase { id: format!("sw:{node}"), runner: "sw".into(), kind: TestKind::Swift { node } }, vec![])
@@ -34,7 +38,7 @@ fn r91_under_a_bound_a_files_untimed_tests_run_together_for_every_runner() {
     ] {
         let mut report = Report::default();
         let sizes = Mutex::new(Vec::new());
-        Launch::default().run(&Memory::default(), "test", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+        Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
             sizes.lock().unwrap().push(group.len());
             Ok(group.iter().map(|_| passed()).collect())
         }).unwrap();

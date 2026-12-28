@@ -38,8 +38,8 @@ fn wider_placement_keeps_the_use_outside_the_original_folder() -> Result<(), cji
     let tests = BTreeSet::from([String::from("lib/test_top.py"), String::from("lib/tests/test_x.py")]);
     let mut survey = Survey {
         zones: vec![
-            ZoneConfig { name: "core".into(), paths: vec!["core".into()] },
-            ZoneConfig { name: "web".into(), paths: vec!["web".into()] },
+            ZoneConfig { name: "core".into(), paths: vec!["core".into()], shared: false },
+            ZoneConfig { name: "web".into(), paths: vec!["web".into()], shared: false },
         ],
         files: vec!["core/a.py".into(), "web/b.py".into()],
         ..Survey::default()

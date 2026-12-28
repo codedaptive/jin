@@ -5,7 +5,7 @@ use cjin_nodes::Tree;
 
 #[test]
 fn places_are_the_nodes_and_levels_prove_runs_a_file_at() {
-    let zones = ["a", "b"].map(|name| ZoneConfig { name: name.into(), paths: vec![name.into()] });
+    let zones = ["a", "b"].map(|name| ZoneConfig { name: name.into(), paths: vec![name.into()], shared: false });
     let files = ["a/x.rs", "b/y.rs", "c/z.rs"].map(String::from);
     let tree = Tree::build(&["zut", "zit", "rit"].map(String::from), &zones, &files);
     let listed = |word: &str| Declared::Listed(word.into());

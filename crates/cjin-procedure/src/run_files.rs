@@ -23,6 +23,18 @@ impl Run<'_> {
         if to_run.is_empty() {
             return Ok(Vec::new());
         }
+        let prepare_stop = |fault: &RunFault, report: &mut Report| {
+            let RunFault::Stopped(kind, _) = fault else { return };
+            report.pending.extend_from_slice(to_run);
+            report.remaining = report.pending.len();
+            if *kind == cjin_runner::StopKind::Bound {
+                report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
+            }
+        };
+        for (case, _) in to_run {
+            let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
+            launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case).inspect_err(|fault| prepare_stop(fault, report))?);
+        }
         let refused = if self.proved.launched == 0 {
             cjin_runner::launch_refused().is_some()
         } else {
@@ -39,21 +51,9 @@ impl Run<'_> {
             report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
             return Ok(Vec::new());
         }
-        let prepared = world.runners.prepare(to_run, self.ask.jobs.max(1))
-            .map_err(|error| crate::prepare_error::prepare_error(error, report));
-        let mut prepare_stop = |fault: &RunFault| {
-            let RunFault::Stopped(kind, _) = fault else { return };
-            report.pending.extend_from_slice(to_run);
-            report.remaining = report.pending.len();
-            if *kind == cjin_runner::StopKind::Bound {
-                report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
-            }
-        };
-        launch.exclusive = prepared.inspect_err(&mut prepare_stop)?;
-        for (case, _) in to_run {
-            let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
-            launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case).inspect_err(&mut prepare_stop)?);
-        }
+        launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))
+            .map_err(|error| crate::prepare_error::prepare_error(error, report))
+            .inspect_err(|fault| prepare_stop(fault, report))?;
         let (runners, config, ready) = (world.runners, world.config, world.ready);
         let ignored = self.ignored.clone();
         let bound = self.bound;

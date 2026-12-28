@@ -6,7 +6,7 @@ use cjin_nodes::Tree;
 #[test]
 fn chooses_levels_for_a_file() {
     let levels = ["zut", "zit", "rit"].map(String::from);
-    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()] }];
+    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }];
     let tree = Tree::build(&levels, &zones, &["a/x.rs".into()]);
     let mut failed = Vec::new();
     for (label, product, lowest, expected) in [

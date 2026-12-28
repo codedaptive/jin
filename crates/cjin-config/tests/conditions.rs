@@ -95,6 +95,9 @@ fn zones_are_named_and_hold_distinct_plain_paths() {
     let config = config_from_text(good, "jin.toml".as_ref()).unwrap();
     assert_eq!(config.zones.iter().map(|z| z.name.as_str()).collect::<Vec<_>>(), ["store", "cli"]);
     assert_eq!(config.zones[0].paths, ["crates/store", "crates/store-db"], "a zone path is kept as normal_path writes it");
+    assert_eq!(config.zones.iter().map(|z| z.shared).collect::<Vec<_>>(), [false, false]);
+    let shared = config_from_text("[[zone]]\nname='kit'\npaths=['kit']\nshared=true\n[[zone]]\nname='app'\npaths=['app']", "jin.toml".as_ref()).unwrap();
+    assert_eq!(shared.zones.iter().map(|z| z.shared).collect::<Vec<_>>(), [true, false]);
     for (text, needle) in [
         ("[[zone]]\nname='a'\npaths=[]", "holds no path"),
         ("[[zone]]\nname='a'\npaths=['x']\n[[zone]]\nname='a'\npaths=['y']", "declared twice"),

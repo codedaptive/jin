@@ -28,9 +28,7 @@ impl Run<'_> {
         report.size = Some(size);
         let mut tops = Vec::new();
         let mut blocked = Vec::new();
-        let changed = if self.scope.no_ting { self.scope.zones_of(&self.scope.moved.iter().cloned().collect::<Vec<_>>()) } else { Vec::new() };
-        let (first, rest): (Vec<_>, Vec<_>) = nodes.iter().filter(|(id, _)| id != ROOT).partition(|(id, _)| changed.contains(id));
-        for (id, levels) in first.into_iter().chain(rest) {
+        for (id, levels) in self.ordered_zones(nodes) {
             match self.climb(id, levels, Vec::new(), report)? {
                 Ok(top) => tops.extend(top),
                 Err(why) => blocked.push(why),
@@ -46,6 +44,22 @@ impl Run<'_> {
             self.climb(ROOT, levels, tops, report)?.ok();
         }
         Ok(())
+    }
+
+    fn ordered_zones<'a>(&self, nodes: &'a [(String, Vec<String>)]) -> Vec<&'a (String, Vec<String>)> {
+        let changed = self.scope.zones_of(&self.scope.moved.iter().cloned().collect::<Vec<_>>());
+        let mut positions = std::collections::BTreeMap::new();
+        let mut shared_changed = false;
+        for (position, zone) in self.world.config.zones.iter().enumerate() {
+            let id = format!("zone:{}", zone.name);
+            shared_changed |= zone.shared && changed.contains(&id);
+            positions.insert(id, position);
+        }
+        let mut zones: Vec<_> = nodes.iter().filter(|(id, _)| id != ROOT).collect();
+        zones.sort_by_cached_key(|(id, _)| {
+            (!shared_changed && !changed.contains(id), positions.get(id).copied().unwrap_or(positions.len()))
+        });
+        zones
     }
 
     fn share_zone_runs(&mut self) {

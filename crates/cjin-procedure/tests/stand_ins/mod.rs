@@ -163,6 +163,7 @@ pub struct Repo {
     pub sparse: Vec<String>,
     pub ignored_files: Vec<String>,
     pub default_zones: Vec<String>,
+    pub shared_zones: Vec<String>,
     pub zones: Vec<(String, Vec<String>)>,
     pub levels: Option<Vec<String>>,
     pub roots: Vec<String>,
@@ -248,6 +249,7 @@ impl Repo {
             file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             undeclared_outside: BTreeSet::new(), bound_at: None,
             default_zones: ["a", "b"].map(String::from).to_vec(),
+            shared_zones: Vec::new(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
@@ -548,11 +550,11 @@ impl Repo {
         let mut config = JinConfig {
             levels: self.levels.clone().unwrap_or_else(|| ["zut", "zit", "rit"].map(String::from).to_vec()),
             caller_env: self.caller_env.clone(),
-            zones: self.default_zones.iter().map(|z| ZoneConfig { name: z.clone(), paths: vec![z.clone()] }).collect(),
+            zones: self.default_zones.iter().map(|z| ZoneConfig { name: z.clone(), paths: vec![z.clone()], shared: self.shared_zones.contains(z) }).collect(),
             limits: self.limits.unwrap_or_default(),
             ..JinConfig::default()
         };
-        config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone() }));
+        config.zones.extend(self.zones.iter().map(|(name, paths)| ZoneConfig { name: name.clone(), paths: paths.clone(), shared: self.shared_zones.contains(name) }));
         let roots = self.roots.iter().map(|r| r.as_str().into()).collect();
         config.runners.push(RunnerConfig { name: "py".into(), kind: "pytest".into(), roots, program: None });
         let cargo_roots = self.cargo_roots.iter().map(|r| r.as_str().into()).collect();

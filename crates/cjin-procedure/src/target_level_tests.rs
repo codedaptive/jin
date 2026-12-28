@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 #[test]
 fn target_level_uses_tree_order_among_declarations_in_the_folder() {
-    let zones = ["a", "b"].map(|name| ZoneConfig { name: name.into(), paths: vec![name.into()] });
+    let zones = ["a", "b"].map(|name| ZoneConfig { name: name.into(), paths: vec![name.into()], shared: false });
     let files = ["a/src/f.rs", "a/src/sub/g.rs", "a/src_extra/h.rs", "b/src/lib.rs"].map(String::from);
     let tree = Tree::build(&["zut", "zit", "rit"].map(String::from), &zones, &files);
     let declared = BTreeMap::from([

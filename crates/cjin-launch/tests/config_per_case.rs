@@ -7,6 +7,10 @@ use cjin_runner::TestRun;
 use std::{path::Path, sync::Mutex};
 use store_memory::Memory;
 
+#[path = "support/files_of.rs"]
+mod files_of;
+use files_of::files_of;
+
 fn case(file: &str, name: &str) -> (TestCase, Vec<String>) {
     let node = format!("{file}::{name}");
     (TestCase { id: format!("p:{node}"), runner: "p".into(), kind: TestKind::Pytest { node } }, vec![])
@@ -57,6 +61,7 @@ fn config_from_text_per_case_controls_launch_run_grouping_for_plain_files() {
             case("tests/pair.py", "one"), case("tests/pair.py", "two")];
         let calls = Mutex::new(Vec::new());
         let mut report = Report::default();
+        launch.files = files_of(&cases);
         launch.run(&Memory::default(), "rit", &cases, &mut report, 1, |_| Ready::Yes,
             |_| (".".into(), None), |group| {
                 calls.lock().unwrap().push(group.iter().map(|case| case.id.clone()).collect::<Vec<_>>());

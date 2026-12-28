@@ -55,7 +55,7 @@ fn incomplete_index_is_a_tool_fault() {
         ..Counting::default()
     };
     let mut survey = Survey::default();
-    survey.zones.push(ZoneConfig { name: "pkg".into(), paths: vec!["pkg".into()] });
+    survey.zones.push(ZoneConfig { name: "pkg".into(), paths: vec!["pkg".into()], shared: false });
     survey.files.push("pkg/mod_a.py".into());
     let fault = TingFault { top: Path::new("/r"), command: "cjin init --undeclared", left_out: &Default::default() };
     let error = Progress::around(|progress| {
@@ -73,7 +73,7 @@ fn placing_individual_pytest_files_keeps_both_passes_within_the_stated_budget() 
     for n in 0..12 {
         let name = format!("pkg{n:02}");
         survey.units.push((name.clone(), None));
-        survey.zones.push(ZoneConfig { name: name.clone(), paths: vec![name.clone()] });
+        survey.zones.push(ZoneConfig { name: name.clone(), paths: vec![name.clone()], shared: false });
         survey.files.extend([format!("{name}/mod_a.py"), format!("{name}/mod_b.py")]);
         let users: Vec<String> = (0..110)
             .map(|i| format!("tests/test_{name}_{}_{i:04}.py", "x".repeat(40)))
@@ -117,8 +117,8 @@ fn swift_target_dependencies_place_tests_but_name_only_uses_do_not() -> Result<(
         let tests: std::collections::BTreeSet<_> = stub.name_only.iter().cloned().collect();
         let mut survey = Survey {
             zones: vec![
-                ZoneConfig { name: "Core".into(), paths: vec!["Sources/Core".into()] },
-                ZoneConfig { name: "Shop".into(), paths: vec!["Sources/Shop".into()] },
+                ZoneConfig { name: "Core".into(), paths: vec!["Sources/Core".into()], shared: false },
+                ZoneConfig { name: "Shop".into(), paths: vec!["Sources/Shop".into()], shared: false },
             ],
             files: ["Sources/Core/Price.swift", "Sources/Shop/Cart.swift", price, cart, checkout].map(String::from).into(),
             units: vec![

@@ -8,6 +8,7 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
     let pair = Barrier::new(2);
     let completed = AtomicUsize::new(0);
     let mut report = Report::default();
+    launch.files = files_of(&cases());
     launch.run(&Memory::default(), "host", &cases(), &mut report, 4, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         match case.id.as_str() {
@@ -37,6 +38,7 @@ fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
     let launched = std::sync::Mutex::new(Vec::new());
     let mut report = Report::default();
     let ready = |_| if granted.swap(true, SeqCst) { Ready::No } else { Ready::Yes };
+    launch.files = files_of(&cases());
     let result = launch.run(&Memory::default(), "host", &cases(), &mut report, 2, ready, |_| (".".to_string(), None), |unit| {
         launched.lock().unwrap().push(unit[0].id.clone());
         response(unit[0]).map(|run| vec![run])
@@ -53,7 +55,7 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         let db = Memory::default();
         let mut report = Report::default();
         let message = "xcodebuild (NotInjected)";
-        Launch::default().run(&db, "host", &cases(), &mut report, jobs, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+        Launch { files: files_of(&cases()), ..Launch::default() }.run(&db, "host", &cases(), &mut report, jobs, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
             let case = unit[0];
             if case.id == "p:2" {
                 return Err(RunError::from(Ending::Pending {

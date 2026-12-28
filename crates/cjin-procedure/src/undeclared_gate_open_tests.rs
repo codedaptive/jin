@@ -5,7 +5,7 @@ use cjin_nodes::Tree;
 
 #[test]
 fn the_gate_is_open_only_with_no_zone_asked_and_no_level_above_the_zones() {
-    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()] }];
+    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }];
     let files = ["a/tests/x.rs", "c/tests/z.rs"].map(String::from);
     let levels = ["zut", "zit", "rit"].map(String::from);
     for (label, depth, zone_asked, expected) in [

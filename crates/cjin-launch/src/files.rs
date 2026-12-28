@@ -8,7 +8,7 @@ mod tests;
 
 impl Launch {
     pub(super) fn file(&self, case: &TestCase) -> String {
-        self.files.get(&case.id).cloned().unwrap_or_else(|| case.file())
+        self.files.get(&case.id).cloned().unwrap_or_default()
     }
 
     fn unit(&self, case: &TestCase) -> (String, String, String) {
@@ -33,18 +33,11 @@ impl Launch {
             units.push((start, chunk.iter().map(|(case, _)| case).collect::<Vec<_>>()));
             start += chunk.len();
         }
-        if let Some((first, _)) = units.iter().enumerate().min_by_key(|(_, (_, unit))| self.need(unit)) {
-            units[..=first].rotate_right(1);
-        }
         units
     }
 
     pub(super) fn need(&self, unit: &[&TestCase]) -> Duration {
         let ms: i64 = unit.iter().filter_map(|case| self.durations.get(&case.id)).sum();
         Duration::from_millis(ms.max(0) as u64)
-    }
-
-    pub fn first_need(&self, cases: &[(TestCase, Vec<String>)]) -> Duration {
-        self.least_need(cases)
     }
 }

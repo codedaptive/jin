@@ -5,7 +5,7 @@ use cjin_nodes::Tree;
 
 #[test]
 fn runs_at_requires_a_listed_level_that_places_the_file() {
-    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()] }];
+    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }];
     let files = ["a/x.rs", "top/y.rs"].map(String::from);
     let tree = Tree::build(&["zut", "zit", "rit"].map(String::from), &zones, &files);
     for (file, declared, expected) in [
