@@ -303,6 +303,24 @@ fn a_revisions_paths_are_read_as_git_stores_them() {
 }
 
 #[test]
+fn a_revisions_top_folder_members_are_keyed_dot() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    std::fs::create_dir_all(top.join("zone/sub")).unwrap();
+    for name in ["top", "zone/file", "zone/sub/deep"] {
+        std::fs::write(top.join(name), "data").unwrap();
+    }
+    git(top, &["init", "-q"]);
+    git(top, &["add", "."]);
+    git(top, &["commit", "-q", "-m", "one"]);
+    let tree = cjin_repo_git::read_tree(top, "HEAD").unwrap();
+    assert_eq!(tree.members.get("."), Some(&["top".into(), "zone".into()].into()));
+    assert!(!tree.members.contains_key(""));
+    assert_eq!(tree.members.get("zone"), Some(&["file".into(), "sub".into()].into()));
+    assert_eq!(tree.members.get("zone/sub"), Some(&["deep".into()].into()));
+}
+
+#[test]
 fn blobs_answer_ok_with_the_blobs_held_and_an_unreadable_repository_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();

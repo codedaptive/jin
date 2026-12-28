@@ -119,7 +119,7 @@ pub fn open_repo(dir: &Path) -> Result<Repo, RunFault> {
 
 pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, RunFault> {
     let mut tree = CommitTree { states: BTreeMap::new(), members: BTreeMap::new() };
-    tree.members.insert(String::new(), BTreeSet::new());
+    tree.members.insert(".".to_string(), BTreeSet::new());
     for line in git_records(top, &["ls-tree", "-r", "-t", "-z", "--full-tree", commit])? {
         let Some((meta, path)) = line.split_once('\t') else { continue };
         let fields: Vec<&str> = meta.split(' ').collect();
@@ -129,7 +129,7 @@ pub fn read_tree(top: &Path, commit: &str) -> Result<CommitTree, RunFault> {
             _ => state_of_mode(mode, oid),
         };
         tree.states.insert(path.to_string(), state);
-        let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
+        let (parent, name) = path.rsplit_once('/').unwrap_or((".", path));
         tree.members.entry(parent.to_string()).or_default().insert(name.to_string());
     }
     Ok(tree)
