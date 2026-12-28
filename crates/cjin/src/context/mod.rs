@@ -21,6 +21,8 @@ mod rows_once_source;
 #[cfg(test)]
 mod rows_once_source_tests;
 #[cfg(test)]
+mod rows_once_source_walk_tests;
+#[cfg(test)]
 mod rows_once_tests;
 mod setup_failed;
 mod tool_copies;

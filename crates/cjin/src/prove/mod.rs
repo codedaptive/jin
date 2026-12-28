@@ -57,5 +57,7 @@ mod store_feedback;
 mod work_left;
 #[cfg(test)]
 mod work_left_tests;
+#[cfg(test)]
+pub(crate) use full_reason::full_reason;
 pub(crate) use prove::prove;
 pub(crate) use prove_args::ProveArgs;

@@ -37,6 +37,18 @@ impl RowSource for RowsOnce {
         rows(self).forget()
     }
 
+    fn walk_outside_again(&self) {
+        rows(self).walk_outside_again()
+    }
+
+    fn outside_files(&self) -> Vec<String> {
+        rows(self).outside_files()
+    }
+
+    fn passed_over(&self, rel: &str) -> bool {
+        rows(self).passed_over(rel)
+    }
+
     fn now(&self, kind: &str, name: &str) -> Row {
         rows(self).now(kind, name)
     }

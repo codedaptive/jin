@@ -67,6 +67,28 @@ fn exit_4_text_lists_findings_in_json_order_before_the_ending() {
 }
 
 #[test]
+fn full_run_reason_is_said_once_in_text_and_json() {
+    let words: Vec<String> = ["--level", "zut", "--full", "--because", "reason here"].map(String::from).into();
+    let args = crate::prove::ProveArgs::parse(&words).unwrap();
+    let report = || {
+        let mut report = Report { findings: vec!["plain finding".into()], ..Report::default() };
+        crate::prove::full_reason(&args, &mut report);
+        report
+    };
+    let error = failed("4:tool fault: git; slower path: g");
+    let text = problem_report(report(), &error, false, false, 0, &|_| None, &|| None, &|_| None, &|_| {}).err().unwrap();
+    let lines: Vec<_> = text.lines().collect();
+    let said: Vec<_> = lines.iter().enumerate().filter(|(_, line)| **line == "finding: full run: reason here").map(|(at, _)| at).collect();
+    assert_eq!(said.len(), 1, "{text}");
+    assert!(said[0] < lines.len() - 1, "{text}");
+    assert_eq!(lines.last(), Some(&"cjin: tool fault: git; slower path: g"), "{text}");
+    let json_report = problem_report(report(), &error, true, false, 0, &|_| None, &|| None, &|_| None, &|_| {}).ok().unwrap();
+    let json: serde_json::Value = serde_json::from_str(&json_report.json()).unwrap();
+    let findings = json["findings"].as_array().unwrap();
+    assert_eq!(findings.iter().filter(|v| *v == "full run: reason here").count(), 1, "{json}");
+}
+
+#[test]
 fn reports_faults_met_before_and_after_the_stop() {
     for (row, error, late, expected, reason, late_finding, same_as_no_fault) in [
         ("unnamed prune stop after a fault", told(""), false, vec!["cjin: tool fault: git; slower path: g"], "git", false, false),
