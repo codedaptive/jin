@@ -5,10 +5,9 @@ use crate::held::Held;
 use crate::holds::broken;
 use crate::owner_file::owner_file;
 use crate::prove::Run;
-use crate::scope::{Changed, Scope};
+use crate::scope::Changed;
 use crate::World;
 use cjin_cases::TestCase;
-use cjin_discovery::MissingStore;
 use cjin_nodes::ROOT;
 use cjin_rows::OUT;
 use cjin_store::{HeldTest, Receipt, REFUSED_RECEIPT};
@@ -68,7 +67,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, mut hel
         *hash = world.rows.now(OUT, path).hash;
     }
     let mut below: BTreeSet<String> = held.children.into_iter().collect();
-    let kept = if id == ROOT { kept_children(world, run.missing, scope, &run.ignored)? } else { Vec::new() };
+    let kept = if id == ROOT { kept_children(run)? } else { Vec::new() };
     below.extend(kept.iter().cloned());
     let children = below.into_iter().map(|child| (child, "pass".to_string())).collect();
     let mut receipt = Receipt::new(id.into(), level.into(), code, node_files, outside, tests.into_values().collect(), children)?;
@@ -85,7 +84,8 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, mut hel
     }
 }
 
-fn kept_children(world: &World, missing: &MissingStore, scope: &Scope, ignored: &BTreeSet<String>) -> Result<Vec<String>, cjin_runner::RunFault> {
+fn kept_children(run: &Run) -> Result<Vec<String>, cjin_runner::RunFault> {
+    let (world, missing, scope, ignored) = (run.world, run.missing, &run.scope, &run.ignored);
     let error = |e: String| format!("4:{e}");
     let Some(top) = scope.zone_levels.last() else { return Ok(Vec::new()) };
     let mut kept = Vec::new();
@@ -97,7 +97,12 @@ fn kept_children(world: &World, missing: &MissingStore, scope: &Scope, ignored: 
         unsettled.retain(|test| !ignored.contains(test));
         for level in &scope.zone_levels {
             let changed = scope.changed.get(&(zone.id.clone(), level.clone())).cloned().unwrap_or_default();
-            if !failing(world, scope, &zone.id, level, &changed, &unsettled)?.0.is_empty() { continue 'zones; }
+            let (failed, _) = failing(world, scope, &zone.id, level, &changed, &unsettled)?;
+            if !failed.is_empty() {
+                let ids: Vec<_> = failed.into_iter().filter_map(|(_, f)| f.result_id).collect();
+                run.hold_results(&ids)?;
+                continue 'zones;
+            }
         }
         kept.push(receipt.id());
     }

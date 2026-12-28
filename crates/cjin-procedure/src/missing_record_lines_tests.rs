@@ -16,7 +16,7 @@ fn only_a_missing_tests_records_are_named_one_line_each() {
         ("another test missing", vec![("other", "unreadable")], vec![vec!["A", "B"], vec!["C"]], vec![]),
     ] {
         let failed: Vec<_> = failed.into_iter()
-            .map(|(test, outcome)| (test.to_string(), Failure { outcome: outcome.into(), holds: false })).collect();
+            .map(|(test, outcome)| (test.to_string(), Failure { outcome: outcome.into(), holds: false, result_id: None })).collect();
         let unread = [Unread { test: "t".into(), records: records.into_iter().map(|reasons| reasons.into_iter().map(String::from).collect()).collect() }];
         assert_eq!(missing_record_lines("zone:a", &failed, &unread), expected, "{case}");
     }

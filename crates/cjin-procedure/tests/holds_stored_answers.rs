@@ -104,6 +104,93 @@ fn prove_holds_answers_from_stored_records() {
 }
 
 #[test]
+fn prove_holds_stored_answers_outside_judging() {
+    let mut failures = Vec::new();
+    for name in ["refused failure hold before listing", "ignored pass", "outside zone failure", "plan ignored pass", "plan failure"] {
+        let outcome = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.listing_rows = true;
+            let ignored = name.contains("ignored");
+            let outside = name == "outside zone failure";
+            let plan = name.starts_with("plan ");
+            let test = id(if outside { "b/test_b.py" } else { "a/test_one.py" });
+            if ignored {
+                repo.ignored.push(test.clone());
+                repo.edit("a/src.py", "2");
+                repo.prove("zut", Some("a"), false, true).1.unwrap();
+                repo.include_ignored = true;
+            } else if outside {
+                repo.cargo_roots.push("a".into());
+                repo.listing_rows = false;
+                let (first, result) = repo.prove("zit", Some("b"), false, true);
+                result.unwrap();
+                assert_eq!(first.exit, 0, "{name}: {}", first.text());
+                let mut child = repo.store.latest_receipt("zone:b", "zit").unwrap().unwrap();
+                child.tests.clear();
+                child.children.clear();
+                repo.save_receipt_now(&child);
+                repo.edit("a/src.py", "2");
+            } else {
+                repo.edit("a/src.py", "2");
+            }
+            let source = if outside { "b/src.py" } else { "a/src.py" };
+            let state = if outside { "1" } else { "2" };
+            let mut rows = vec![Row::new(WT, source, state)];
+            if outside {
+                rows.push(Row::new(WT, "b/test_b.py", &repo.states["b/test_b.py"]));
+            }
+            let expected = repo.store.save_run(&SavedRun {
+                test: &test, key: "stored", rows: &rows, duration_ms: 1,
+                platform: "test", outcome: if ignored { "pass" } else { "fail" },
+                output: "", caller: "prove", reason: None, group: None,
+            }).unwrap();
+            if name == "refused failure hold before listing" {
+                repo.reads_window.hold_fails = Some((expected.clone(), "disk I/O error".into()));
+                let (report, result) = repo.prove("zut", Some("a"), false, false);
+                let text = stand_ins::failed(result);
+                assert!(text.starts_with("4:store not ready, nothing run: disk I/O error"), "{name}: {text}");
+                assert!(!repo.listed.lock().unwrap().contains(&"py:a".to_string()), "{name}: {}", report.text());
+                assert!(report.ran.is_empty(), "{name}: {}", report.text());
+                return;
+            }
+            let (level, zone) = if outside { ("rit", None) } else { ("zut", Some("a")) };
+            if plan {
+                let (report, result, writes) = repo.counted_prove(level, zone, true);
+                result.unwrap();
+                if !ignored {
+                    assert_eq!(report.last_results.get(&test).map(String::as_str), Some("fail"), "{name}: {}", report.text());
+                }
+                assert!(!writes.iter().any(|write| write == "hold_answered"), "{name}: {writes:?}");
+            } else {
+                let (report, result, holds) = repo.prove_holds(level, zone);
+                result.unwrap();
+                if ignored {
+                    assert!(report.ran.iter().all(|run| run.case.id != test), "{name}: {}", report.text());
+                    assert!(report.answered.iter().all(|(case, _)| case.id != test), "{name}: {}", report.text());
+                    assert!(!report.receipts.is_empty(), "{name}: {}", report.text());
+                } else {
+                    assert!(report.answered.iter().all(|(case, _)| case.id != test), "{name}: {}", report.text());
+                    let root = repo.store.latest_receipt("repo", "rit").unwrap().unwrap();
+                    let child = repo.store.latest_receipt("zone:b", "zit").unwrap().unwrap().id();
+                    assert!(!root.children.contains(&child), "{name}: {}", report.text());
+                }
+                assert!(holds.iter().any(|(results, receipts, listings)| results.contains(&expected) && receipts.is_empty() && listings.is_empty()),
+                    "{name}: expected {expected}, holds {holds:?}; {}", report.text());
+            }
+        });
+        match outcome {
+            Ok(()) => eprintln!("{name}: passed"),
+            Err(_) => {
+                eprintln!("{name}: failed");
+                failures.push(name);
+            }
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
 fn placement_cut_holds_stored_answers() {
     let placed = id("a/test_one.py");
     let widened = id("a/test_three.py");

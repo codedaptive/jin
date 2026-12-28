@@ -1,6 +1,3 @@
-//! A row's hash now.
-
-use super::folder_form::folder_form;
 use super::{path_state::path_state, platform};
 use cjin_rows::{session, Row, DECL, ENV, LIST, OUT, STAT, WT};
 use read_regular::PathShape;
@@ -79,7 +76,7 @@ impl Evaluator {
 
     pub(super) fn machine(&self, row: &Row) -> String {
         match row.kind.as_str() {
-            WT => folder_form(path_state(&self.top.join(&row.name)), || self.names_now(&row.name)),
+            WT => path_state(&self.top.join(&row.name)),
             OUT => {
                 let path = Path::new(&row.name);
                 let hash = self.walks.lock().unwrap_or_else(|e| e.into_inner()).get(path).cloned();

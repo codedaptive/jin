@@ -8,7 +8,6 @@ mod error_state;
 mod evaluator;
 mod evaluator_new;
 mod evaluator_set_up;
-mod folder_form;
 mod folder_hash;
 mod folder_rows;
 mod has_tracked;

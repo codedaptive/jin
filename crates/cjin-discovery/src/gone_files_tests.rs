@@ -43,6 +43,19 @@ fn gone_files_rows() {
             failures.push(format!("LIST {folder}: got {actual:?}"));
         }
     }
+    for (folder, expected) in [(".", true), ("other", false)] {
+        let db = Memory::default();
+        db.save_inventory_needing("r:top", "k", &[Row::new(WT, "src.py", "old")], &["r:t".into()], &[], None).unwrap();
+        db.save_run(&SavedRun {
+            test: "r:t", key: "k", rows: &[Row::new(LIST, folder, "names:old")], duration_ms: 1, platform: "p",
+            outcome: "pass", output: "", caller: "test", group: None, reason: None,
+        }).unwrap();
+        let actual = gone_files(&|_| ABSENT.into(), &MissingStore::new(&db), &db.inventories_of("r:top").unwrap());
+        let wanted = if expected { vec![("r:t".to_string(), "r:t tests src.py, which no longer exists. Delete the test or point it at the new file.".to_string())] } else { vec![] };
+        if actual != wanted {
+            failures.push(format!("top LIST {folder}: expected {wanted:?}, got {actual:?}"));
+        }
+    }
     let cases = [
         ("newest code", vec![("r:t", "old", true), ("r:t", "new", false)], false, vec![]),
         ("own root", vec![("r:t", "new", true), ("r:u", "new", true)], false, vec![

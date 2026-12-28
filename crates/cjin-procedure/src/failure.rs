@@ -3,6 +3,7 @@ use std::fmt;
 pub(crate) struct Failure {
     pub outcome: String,
     pub holds: bool,
+    pub result_id: Option<String>,
 }
 
 impl fmt::Display for Failure {

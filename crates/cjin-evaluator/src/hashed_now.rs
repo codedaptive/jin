@@ -9,9 +9,6 @@ impl Evaluator {
             }
         }
         match (row.kind.as_str(), &self.commit) {
-            (WT, Some(tree)) if tree.state(&row.name) == DIRECTORY => {
-                self.hashed_now(&Row::new(LIST, &row.name, ""))
-            }
             (WT, Some(tree)) => tree.state(&row.name),
             (STAT, Some(tree)) => match tree.state(&row.name).as_str() {
                 "-" => "-".into(),

@@ -19,4 +19,10 @@ fn list_filters_children_by_relative_path_and_shape() {
         assert_eq!(hash, expected, "{dir}");
         assert_eq!(seen.into_inner(), children.into_iter().map(|(r, f)| (r.to_owned(), f)).collect::<Vec<_>>(), "{dir}");
     }
+    let empty = CommitTree::from_paths([].iter());
+    let listings: Vec<_> = [".", ""].into_iter().map(|dir| empty.list(dir, |_, _| false)).collect();
+    assert_eq!(
+        (tree.members.get(".").cloned(), tree.members.contains_key(""), listings),
+        (Some(["d".to_string()].into()), false, vec!["names:e3b0c44298fc1c149afbf4c8".to_string(), "-".to_string()])
+    );
 }
