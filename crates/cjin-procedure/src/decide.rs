@@ -32,6 +32,7 @@ impl Run<'_> {
             world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?
         };
         let mut unheld = Selection::default();
+        let mut unstored = Vec::new();
         if let Some(receipt) = &stored_receipt {
             if !receipt.complete {
                 unheld = crate::unheld_files::unheld_files(self, id, level, &changed, receipt)?;
@@ -72,7 +73,10 @@ impl Run<'_> {
                     });
                 }
                 Some(_) if self.missing.unusable() => {}
-                Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
+                Some(why) => {
+                    report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12]));
+                    unstored = crate::unstored_results::unstored_results(self.missing, receipt).unwrap_or_default();
+                }
             }
         }
         let full = self.ask.full.then_some(self.ask.because.as_str());
@@ -84,6 +88,9 @@ impl Run<'_> {
         }
         for test in unrun {
             Selection::add(&mut picked.ids, &test, "ignored, with no stored pass (--include-ignored)".into());
+        }
+        for (test, _) in unstored.into_iter().filter(|(_, gone)| *gone) {
+            Selection::add(&mut picked.ids, &test, "the result its receipt holds is no longer stored".into());
         }
         for (test, failure) in failing {
             Selection::add(&mut picked.ids, &test, format!("{}{failure} for the code now", crate::failing::STORED));

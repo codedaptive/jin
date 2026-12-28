@@ -1,9 +1,11 @@
 use crate::current_declared::current_declared;
 use crate::ting_error::ting_error;
 use crate::declaration_edits::declaration_edits;
+use crate::lost_result::lost_result;
 use crate::outside_moved::outside_moved;
 use crate::product_place::product_place;
 use crate::{Ask, Declared, World};
+use cjin_discovery::MissingStore;
 use cjin_nodes::{Node, Tree, ROOT};
 use cjin_repo::FileStates;
 use cjin_cases::ToolFault;
@@ -35,6 +37,7 @@ pub(crate) struct Scope {
     pub root: bool,
     pub changed: BTreeMap<(String, String), Changed>,
     pub declared: BTreeMap<String, String>,
+    pub elsewhere: BTreeSet<String>,
     pub guessed: BTreeSet<String>,
     pub unread: BTreeMap<String, String>,
     pub undeclared: BTreeSet<String>,
@@ -48,16 +51,16 @@ pub(crate) struct Scope {
 }
 
 impl Scope {
-    pub(crate) fn for_receipts(world: &World, ask: &Ask) -> Result<Scope, RunFault> {
+    pub(crate) fn for_receipts(world: &World, missing: &MissingStore, ask: &Ask) -> Result<Scope, RunFault> {
         let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, None);
         read.map_err(crate::git_fault::git_fault)?;
         let until = cjin_runner::ting_wait_end(None);
-        Self::open(world, ask, paths, until, false, false, false, &mut Vec::new(), &mut None)
+        Self::open(world, missing, ask, paths, until, false, false, false, &mut Vec::new(), &mut None)
     }
 
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn open(
-        world: &World, ask: &Ask, paths: crate::left_out_paths::LeftOutPaths, until: std::time::Instant, no_ting: bool, query_ting: bool,
+        world: &World, missing: &MissingStore, ask: &Ask, paths: crate::left_out_paths::LeftOutPaths, until: std::time::Instant, no_ting: bool, query_ting: bool,
         partial_base: bool, findings: &mut Vec<String>, touched: &mut Option<(Vec<String>, bool)>,
     ) -> Result<Scope, RunFault> {
         let levels = &world.config.levels;
@@ -105,7 +108,7 @@ impl Scope {
         let mut scope = Scope {
             no_ting, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
-            unread: BTreeMap::new(), undeclared: BTreeSet::new(),
+            unread: BTreeMap::new(), undeclared: BTreeSet::new(), elsewhere: BTreeSet::new(),
             declared: BTreeMap::new(), guessed: BTreeSet::new(), reach: BTreeMap::new(), moved: BTreeSet::new(),
             declared_only: BTreeMap::new(), per_file: RefCell::default(), whole_zone: RefCell::default(), test_paths: RefCell::new(test_paths), until,
         };
@@ -120,19 +123,27 @@ impl Scope {
             Vec::new()
         };
         let mut quiet = Vec::new();
+        let mut lost = 0usize;
         for id in &candidates {
             let paths = scope.node(id).paths.clone();
             let levels = scope.zone_levels.clone();
             if ask.full || scope.moved.iter().any(|file| within(&paths, file))
                 || scope.moved_since_receipt(world, id, &levels)? || ignored.iter().any(|case| scope.near(id, case)) {
                 scope.zones.push(id.clone());
+            } else if lost_result(world, missing, id, &levels)? {
+                lost += 1;
+                scope.zones.push(id.clone());
             } else {
                 quiet.push(id.clone());
             }
         }
+        if lost > 0 {
+            findings.push(format!("{lost} zones with no changed file hold a receipt resting on a result that is no longer stored; they are visited."));
+        }
         let levels = scope.repo_levels.clone();
         scope.root = !levels.is_empty() && (ask.full || !scope.moved.is_empty()
-            || scope.moved_since_receipt(world, ROOT, &levels)? || !ignored.is_empty());
+            || scope.moved_since_receipt(world, ROOT, &levels)? || !ignored.is_empty()
+            || lost_result(world, missing, ROOT, &levels)?);
         let nothing = scope.zones.is_empty() && !scope.root;
         let unsettled = if nothing { scope.unsettled_in(world, &quiet, !levels.is_empty())? } else { Vec::new() };
         let failing: Vec<String> = quiet.iter().filter(|zone| unsettled.iter().any(|case| scope.near(zone, case))).cloned().collect();
@@ -448,7 +459,7 @@ impl Scope {
     }
 
     pub(crate) fn runs_undeclared(&self, id: &str, level: &str, file: &str) -> bool {
-        !self.declared.contains_key(file) && self.admits(file, None)
+        !self.declared.contains_key(file) && !self.elsewhere.contains(file) && self.admits(file, Some(level))
             && crate::places::places(&self.tree, file, &Declared::Undeclared)
                 .iter().any(|(node, word)| node == id && word == level)
     }
@@ -484,25 +495,16 @@ impl Scope {
                 _ => None,
             };
             if !self.admits(&path, level) {
+                if level.is_some() {
+                    self.elsewhere.insert(path);
+                }
                 continue;
             }
-            let runs = crate::runs_at::runs_at(&self.tree, &path, &declared);
-            match declared {
-                Declared::Undeclared if query_ting => { self.guessed.insert(path); }
-                Declared::Undeclared => {}
-                Declared::Unlisted(word) => {
-                    let line = crate::unknown_level::unknown_level(&path, &word, levels);
-                    self.unread.insert(path, line);
-                }
-                Declared::Listed(word) if runs => { self.declared.insert(path, word); }
-                Declared::Listed(word) => {
-                    let line = crate::unzoned_level::unzoned_level(&path, &word, above);
-                    self.unread.insert(path, line);
-                }
-            }
+            self.record_declaration(path, declared, levels, above, query_ting);
         }
         if self.changed.is_empty() {
             self.declared.clear();
+            self.elsewhere.clear();
             self.guessed.clear();
             self.unread.clear();
         }
@@ -510,6 +512,24 @@ impl Scope {
             self.collect_reach(world, findings)?;
         }
         Ok(())
+    }
+
+    fn record_declaration(&mut self, path: String, declared: Declared, levels: &[String], above: Option<&str>, query_ting: bool) {
+        match declared {
+            Declared::Undeclared if query_ting => { self.guessed.insert(path); }
+            Declared::Undeclared => {}
+            Declared::Unlisted(word) => {
+                let line = crate::unknown_level::unknown_level(&path, &word, levels);
+                self.unread.insert(path, line);
+            }
+            Declared::Listed(word) if crate::runs_at::runs_at(&self.tree, &path, &declared) => {
+                self.declared.insert(path, word);
+            }
+            Declared::Listed(word) => {
+                let line = crate::unzoned_level::unzoned_level(&path, &word, above);
+                self.unread.insert(path, line);
+            }
+        }
     }
 }
 

@@ -5,29 +5,41 @@ use crate::unread::Unread;
 use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
+use cjin_nodes::ROOT;
+use cjin_rows::ABSENT;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>, String> {
-    let found = crate::unsettled_among::unsettled_among(world, &prefixes(world, scope))?;
-    Ok(found.into_iter().filter(|test| {
+pub(crate) fn unsettled(world: &World, scope: &mut Scope) -> Result<BTreeSet<String>, cjin_runner::RunFault> {
+    let mut found = crate::unsettled_among::unsettled_among(world, &prefixes(world, scope))?;
+    found.retain(|test| {
         world.config.runners.iter().find_map(|runner| TestCase::parse(test, runner)).is_some_and(|case| scope.may_hold(&case))
-    }).collect())
+    });
+    if scope.root {
+        return scope.read_quiet_owners(world, found);
+    }
+    Ok(found)
 }
 
 pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
-    let lowest = world.config.levels.first();
-    let everything = scope.root && lowest.is_some_and(|l| scope.repo_levels.contains(l));
-    let unzoned: Vec<String> = if scope.root {
-        scope.tree.unzoned().into_iter().filter(|file| !scope.declared.contains_key(*file)).map(String::from).collect()
-    } else {
-        Vec::new()
-    };
-    let mut paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
-    if scope.root {
-        paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
-        paths.extend(unzoned.iter());
+    if !scope.root {
+        let paths: Vec<_> = scope.zones.iter().flat_map(|zone| &scope.node(zone).paths).collect();
+        return prefixes_of(world, &paths, false);
     }
-    prefixes_of(world, &paths, everything)
+    if world.config.levels.first().is_some_and(|level| scope.repo_levels.contains(level)) {
+        return prefixes_of(world, &[], true);
+    }
+    let mut files: BTreeSet<String> = scope.tree.unzoned().into_iter().map(String::from).collect();
+    files.extend(scope.changed.values().flat_map(|change| &change.files)
+        .filter(|file| scope.states.file(file) == ABSENT).cloned());
+    let mut paths: Vec<_> = scope.tree.children(ROOT).into_iter().flat_map(|zone| &zone.paths).collect();
+    paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
+    let folders = crate::folder_prefixes::folder_prefixes(&world.config.runners, &files.iter().collect::<Vec<_>>());
+    paths.extend(&files);
+    let mut out = prefixes_of(world, &paths, false);
+    out.extend(folders);
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) -> Vec<String> {

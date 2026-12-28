@@ -140,17 +140,45 @@ fn the_stored_failure_query_covers_a_top_level_cargo_package() {
     assert!(asked.iter().any(|prefix| top.starts_with(prefix.as_str())), "a top-level package's tests were not asked for: {asked:?} {}", report.text());
 }
 
-/// Item 7: with the repository node in scope, the stored-failure query asks only for the tests the scope may hold:
-/// those of the zones proved and those declared above the zones, never every test of a runner.
 #[test]
-fn the_stored_failure_query_keeps_to_the_scope_with_the_repository_node() {
+fn the_stored_failure_query_reaches_quiet_zones_and_picks_only_their_undeclared_tests() {
+    use cjin_rows::{Row, WT};
+    use cjin_store::{Observations, Receipts, SavedRun};
+
     let mut repo = Repo::new();
-    repo.edit("a/src.py", "2");
-    let (report, _) = repo.prove("rit", None, false, false);
+    let loose = "py:b/test_loose_b.py::test_loose_b";
+    let declared = "py:b/test_b.py::test_b";
+    repo.states.insert("b/test_loose_b.py".into(), "1".into());
+    repo.base = repo.states.clone();
+    repo.undeclared.push("b/test_loose_b.py".into());
+    repo.outcomes.insert(loose.into(), "pass".into());
+    let (first, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap_or_else(|e| panic!("{e:?} {}", first.text()));
+    assert!(ran(&first).contains(&loose.to_string()), "{}", first.text());
+    let mut receipt = repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap().unwrap();
+    receipt.tests.clear();
+    receipt.children.clear();
+    repo.save_receipt_now(&receipt);
+    for (test, file, state) in [
+        (declared, "b/test_b.py", repo.states["b/test_b.py"].as_str()),
+        (loose, "b/test_loose_b.py", "1"),
+    ] {
+        repo.store.save_run(&SavedRun {
+            test, key: "failure", rows: &[Row::new(WT, file, state)], duration_ms: 1, platform: "test",
+            outcome: "fail", output: "", caller: "prove", group: None, reason: None,
+        }).unwrap();
+    }
+    repo.asked.lock().unwrap().clear();
+    repo.edit("Makefile", "2");
+    let (report, proved) = repo.prove("rit", None, false, false);
+    let text = report.text();
+    proved.unwrap_or_else(|e| panic!("{e:?} {text}"));
     let asked = repo.asked.lock().unwrap().clone();
-    assert!(!asked.is_empty(), "{}", report.text());
-    assert!(!asked.iter().any(|prefix| id("b/test_b.py").starts_with(prefix.as_str())), "zone b's tests were asked for: {asked:?}");
     assert!(asked.iter().any(|prefix| id("top/test_all.py").starts_with(prefix.as_str())), "{asked:?}");
+    assert!(!ran(&report).contains(&declared.to_string()), "{text}");
+    assert!(!report.findings.iter().any(|line| line.starts_with("repo rit:") && line.contains(declared)), "{text}");
+    assert!(!report.answered.iter().any(|(case, _)| case.id == declared), "{text}");
+    assert!(text.lines().any(|line| line.starts_with(&format!("answered disputed {loose} "))), "{text}");
 }
 
 #[test]

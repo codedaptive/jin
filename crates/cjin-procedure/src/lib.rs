@@ -116,6 +116,9 @@ mod finish_left_out_tests;
 mod first_per_id;
 #[cfg(test)]
 mod first_per_id_tests;
+mod folder_prefixes;
+#[cfg(test)]
+mod folder_prefixes_tests;
 mod folder_reason;
 #[cfg(test)]
 mod folder_reason_tests;
@@ -128,9 +131,13 @@ mod clearable_keys;
 mod held_here;
 mod holding_keys;
 mod holds;
+mod lost_result;
 mod missing_result;
 #[cfg(test)]
 mod missing_result_tests;
+mod unstored_results;
+#[cfg(test)]
+mod unstored_results_tests;
 mod judge;
 mod judged;
 mod ignored;
@@ -228,6 +235,7 @@ mod ting_text;
 mod prove;
 mod proven;
 mod proven_fault;
+mod quiet_owners;
 mod ran_left_out;
 #[cfg(test)]
 mod ran_left_out_tests;

@@ -89,6 +89,7 @@ fn proven_says_no_hold_for_an_uncovered_node() {
             let (mut repo, _) = covered_receipt(covered);
             if !covered {
                 repo.reaches.remove("b/lib.rs");
+                repo.edit("b/lib.rs", "3");
             }
             repo.ting_forbidden = true;
             let (report, result) = repo.proven("zut", Some("b"));
@@ -99,11 +100,24 @@ fn proven_says_no_hold_for_an_uncovered_node() {
             if !covered {
                 assert_eq!(report.held, 0, "{name}: {}", report.text());
                 assert!(report.stop_line.iter().chain(&report.findings).any(|line| line.contains("not proven: zone:b zut")), "{name}: {}", report.text());
-                assert!(report.findings.iter().any(|line| line.contains("b/lib.rs") && line.contains("no runner lists tests for it")), "{name}: {}", report.text());
             }
         }).is_err() {
             failed.push(name);
         }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn proven_names_no_uncovered_file_after_a_store_cut() {
+    let mut repo = Repo::new();
+    repo.roots.retain(|root| root != "b");
+    repo.roots.push("b/tests".into());
+    repo.edit("b/lib.rs", "2");
+    repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
+    let (report, result) = repo.proven("zut", None);
+    let text = report.text();
+    assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{result:?}; {text}");
+    assert!(!text.contains("no runner lists tests"), "{result:?}; {text}");
+    assert!(!text.contains("b/lib.rs"), "{result:?}; {text}");
 }

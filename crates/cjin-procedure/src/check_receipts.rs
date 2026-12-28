@@ -15,7 +15,7 @@ pub(crate) fn check_receipts(
     world: &World, level: &str, zone: Option<&str>, report: &mut Report, base: std::time::Instant,
     bounded: &BoundedRows<'_>, store: &MissingStore,
 ) -> Result<(), RunFault> {
-    let walk = receipt_scope(world, level, zone, report, base, bounded, store)?;
+    let walk = receipt_scope(world, level, zone, base, bounded, store)?;
     let mut pending = Vec::new();
     report.exit = 0;
     for id in &walk.nodes {

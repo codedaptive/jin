@@ -141,6 +141,15 @@ fn a_stored_failure_of_an_undeclared_test_is_picked_where_its_file_belongs() {
         ("folder test whose undeclared holder is in no zone", "loose/tests/suite/main.rs",
          "rs:loose/test/suite::lost", Some("loose/tests/suite/"), "cargo",
          &[(ROOT, "rit", "repo rit: receipt ")][..], "has a stored fail not shown to hold"),
+        ("swift folder test, holder in no zone", "loose/Tests/LooseTests/LooseTests.swift",
+         "sw:loose/Tests/LooseTests/::LooseTests.LooseTests/testLoose", Some("loose/Tests/LooseTests/"), "swift-loose",
+         &[(ROOT, "rit", "repo rit: receipt ")][..], "has a stored disputed"),
+        ("swift folder test, holder declaring rit in no zone", "loose/Tests/KeptTests/KeptTests.swift",
+         "sw:loose/Tests/KeptTests/::KeptTests.KeptTests/testKept", Some("loose/Tests/KeptTests/"), "swift-declared",
+         &[(ROOT, "rit", "repo rit: receipt ")][..], "has a stored disputed"),
+        ("file-placed test in a quiet zone", "a/test_loose.py",
+         "py:a/test_loose.py::test_loose", None, "quiet",
+         &[(ROOT, "rit", "repo rit: receipt ")][..], "has a stored disputed"),
     ];
     let mut failures = Vec::new();
     for (row, holder, test, folder, runner, nodes, finding) in rows {
@@ -148,12 +157,17 @@ fn a_stored_failure_of_an_undeclared_test_is_picked_where_its_file_belongs() {
             let mut repo = Repo::new();
             match runner {
                 "swift" => repo.swift_roots = vec!["a".into()],
+                "swift-loose" | "swift-declared" => repo.swift_roots.push("loose".into()),
                 "cargo" => repo.cargo_roots.push("loose".into()),
                 _ => {}
             }
             repo.states.insert(holder.into(), "1".into());
             repo.base = repo.states.clone();
-            repo.undeclared.push(holder.into());
+            if runner == "swift-declared" {
+                repo.declared.push((holder.into(), "rit".into()));
+            } else {
+                repo.undeclared.push(holder.into());
+            }
             repo.outcomes.insert(test.into(), "pass".into());
             if let Some(folder) = folder {
                 repo.inline.insert(test.into(), folder.into());
@@ -169,6 +183,10 @@ fn a_stored_failure_of_an_undeclared_test_is_picked_where_its_file_belongs() {
                 receipt.children.clear();
                 repo.save_receipt_now(&receipt);
             }
+            if runner == "quiet" {
+                assert!(held_at(&repo, "zone:a", "zut", test), "{row}: {}", first.text());
+                repo.edit("Makefile", "2");
+            }
             let rows = [Row::new(WT, holder, "1")];
             repo.store.save_run(&SavedRun {
                 test, key: "failure", rows: &rows, duration_ms: 1, platform: "test", outcome: "fail", output: "",
@@ -177,6 +195,11 @@ fn a_stored_failure_of_an_undeclared_test_is_picked_where_its_file_belongs() {
             let (report, proved) = repo.prove("rit", None, false, false);
             let text = report.text();
             proved.unwrap_or_else(|e| panic!("{row}: {e:?} {text}"));
+            if runner == "quiet" {
+                assert!(report.findings.iter().any(|line| line == "2 zones have no changed file and were not visited."), "{row}: {text}");
+                assert!(text.lines().any(|line| line.starts_with(&format!("answered disputed {test} "))), "{row}: {text}");
+                return;
+            }
             for (_, _, prefix) in nodes {
                 assert!(report.findings.iter().any(|line| line.starts_with(*prefix)
                     && line.contains(test) && line.contains(finding)), "{row} {prefix}: {text}");

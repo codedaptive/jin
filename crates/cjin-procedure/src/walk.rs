@@ -11,7 +11,6 @@ pub(crate) struct Walk<'a> {
     pub(crate) bounded: &'a BoundedRows<'a>,
     pub(crate) store: &'a MissingStore<'a>,
     pub(crate) unsettled: BTreeSet<String>,
-    pub(crate) uncovered: BTreeSet<String>,
     pub(crate) nodes: Vec<String>,
     pub(crate) failures: BTreeMap<String, Vec<(String, String)>>,
 }

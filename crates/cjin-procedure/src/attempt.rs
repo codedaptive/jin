@@ -14,9 +14,9 @@ pub(crate) fn attempt(
     state.unlisted.clear();
     state.refused.clear();
     let mut touched = None;
-    let opened = Scope::open(world, ask, state.paths.clone(), state.until, no_ting, !no_ting, true, &mut report.findings, &mut touched);
+    let opened = Scope::open(world, missing, ask, state.paths.clone(), state.until, no_ting, !no_ting, true, &mut report.findings, &mut touched);
     state.call_scope = call_scope(&world.config.zones, ask, touched.as_ref().map(|(zones, root)| (zones.as_slice(), *root)));
-    let scope = match opened {
+    let mut scope = match opened {
         Err(cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, text)) if !text.starts_with(crate::wide_reason::TING) => {
             crate::bound_stop::bound_stop(world, state, &text, 0, false, report);
             return Ok(());
@@ -25,7 +25,7 @@ pub(crate) fn attempt(
     };
     state.call_scope = call_scope(&world.config.zones, ask, Some((scope.zones.as_slice(), scope.root)));
     let ignored = crate::ignored::stored_ignored(world)?;
-    let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &scope)? };
+    let mut unsettled = if scope.changed.is_empty() { BTreeSet::new() } else { crate::failing::unsettled(world, &mut scope)? };
     if !ask.include_ignored {
         unsettled.retain(|test| !ignored.contains(test));
     }
