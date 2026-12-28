@@ -1,18 +1,17 @@
+use crate::add_readable::add_readable;
 use crate::builds_from_once::BuildsFromOnce;
 use crate::scope::{Changed, Scope};
 use crate::{chain_of::chain_of, judge::Judge, older::Older, passed::passed, unbuilt::unbuilt, World};
 use crate::{read_observations::read_observations, stored_answer::stored_answer};
 use crate::{any_live::any_live, keys_judged::keys_judged, outside_reads::outside_reads, time_ordered::time_ordered};
 use crate::{judged::Judged, stored_result::StoredResult, unread_of::unread_of};
+use crate::{held_kept::held_kept, kept_claims::kept_claims};
 use cjin_cases::{TestCase, TestKind};
 use cjin_nodes::ROOT;
 use cjin_rows::{Row, CLAIM, NODE, WT};
 use cjin_runner::Chain;
-use cjin_store::{groups_for, Newest, Recorded, CARGO_EVIDENCE};
-use std::collections::hash_map::Entry;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
-
-type Histories = HashMap<(String, String), Vec<Recorded>>;
+use cjin_store::{groups_for, Newest, CARGO_EVIDENCE};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, cjin_runner::RunFault> {
@@ -42,7 +41,8 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         };
         let latest_key = regs.latest_key.get(&case.id);
         let latest = latest_key.and_then(Newest::usable);
-        let newest = latest.and_then(|key| regs.by_test.get(&case.id)?.get(key));
+        let keys = regs.by_test.get(&case.id);
+        let newest = latest.and_then(|key| keys?.get(key));
         let mut latest_holds = false;
         let newest_rows = newest.map(|rows| cjin_diff::expand_groups(rows, &groups)).unwrap_or_default();
         let claimed = crate::claimed_files::claimed_files(reaching, &newest_rows, &changed.files,
@@ -75,14 +75,22 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         }
         let mut foreign = BTreeSet::new();
         let unusable = matches!(latest_key, Some(Newest::Unusable(_)));
-        let chain = if regs.by_test.contains_key(&case.id) { chain_of(world.config, world.runners, &case) } else { Chain::NoChain };
-        for (key, rows) in regs.by_test.get(&case.id).filter(|_| !unchecked && !unusable).into_iter().flatten() {
-            if cargo && !key.starts_with(CARGO_EVIDENCE) {
-                continue;
-            }
+        let chain = if keys.is_some() { chain_of(world.config, world.runners, &case) } else { Chain::NoChain };
+        let judged: Vec<_> = keys.into_iter().flatten()
+            .filter(|(key, _)| !unchecked && !unusable && (!cargo || key.starts_with(CARGO_EVIDENCE))).collect();
+        let kept = held_kept(
+            world.config, world.top, world.repo, &scope.states, world.runners, world.store,
+            (&scope.tree, &[(id.to_string(), level.to_string())]), &case.id,
+            &judged.iter().flat_map(|(_, rows)| cjin_diff::expand_groups(rows, &groups)).collect::<Vec<_>>(),
+        )?;
+        for (key, rows) in judged {
             let seen_here = observations.get(&(case.id.clone(), key.clone())).map(Vec::as_slice);
             let older = Older { chain: &chain, passed: &|| passed(&case.id, seen_here, output), reaches: &reaches };
-            if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(&once, scope, changed, &case, r, observed), &older)? {
+            let expanded = cjin_diff::expand_groups(rows, &groups);
+            let required = kept_claims(&claims, &expanded, &kept);
+            if !judge.holds(rows, &groups, &required, &|r, observed| {
+                kept.contains(r) || unbuilt(&once, scope, changed, &case, r, observed)
+            }, &older)? {
                 continue;
             }
             if latest == Some(key) {
@@ -133,15 +141,4 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         }
     }
     Ok(out)
-}
-
-fn add_readable(
-    histories: &mut Histories, observations: &Histories, pair: (String, String),
-    output: impl Fn(&str) -> Result<Option<String>, String>,
-) {
-    if let Entry::Vacant(slot) = histories.entry(pair) {
-        let readable = read_observations(observations.get(slot.key()).map(Vec::as_slice)).into_iter()
-            .filter(|row| output(&row.id).is_ok()).cloned().map(Recorded::Read).collect();
-        slot.insert(readable);
-    }
 }

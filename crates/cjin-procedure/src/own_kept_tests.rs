@@ -1,0 +1,50 @@
+// codechi:test zit
+use super::own_kept;
+use cjin_cases::ZoneConfig;
+use cjin_nodes::Tree;
+use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
+use cjin_runner::RunFault;
+use std::collections::BTreeMap;
+use std::path::Path;
+
+struct Repo;
+
+impl Repository for Repo {
+    fn head(&self, _: &Path) -> Result<Option<String>, RunFault> { unreachable!() }
+    fn commit_of(&self, _: &Path, _: &str) -> CommitAnswer { unreachable!() }
+    fn files(&self, _: &Path) -> Result<Files, RunFault> { unreachable!() }
+    fn file_states(&self, _: &Path) -> Result<FileStates, RunFault> { unreachable!() }
+    fn file_states_at(&self, _: &Path, _: &str) -> Result<FileStates, RunFault> { unreachable!() }
+    fn blobs(&self, _: &Path, ids: &[String]) -> Result<BTreeMap<String, Vec<u8>>, RunFault> {
+        Ok([
+            ("a0", "// codechi:test zut\nfn x() {}\n"),
+            ("a1", "// codechi:test   zut\nfn x() {}\n"),
+            ("a2", "// codechi:test zut\nfn y() {}\n"),
+            ("a3", "fn x() {}\n"),
+        ].into_iter().filter(|(id, _)| ids.iter().any(|asked| asked == id))
+            .map(|(id, text)| (id.to_owned(), text.as_bytes().to_vec())).collect())
+    }
+}
+
+#[test]
+fn relevel_drops_only_newly_gained_placements() {
+    let top = Path::new("/nonexistent/jin-own-kept");
+    let file = "a/x.rs";
+    let levels = ["zut", "zit", "rit"].map(String::from);
+    let zones = [ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false }];
+    let tree = Tree::build(&levels, &zones, &[file.into()]);
+    let zone = ("zone:a", "zut");
+    let root = ("repo", "rit");
+    for (label, then, now, places, expected) in [
+        ("spacing only", "a0", "a1", vec![root], true),
+        ("body changed", "a0", "a2", vec![zone], false),
+        ("undeclared, placed there before", "a0", "a3", vec![zone], true),
+        ("undeclared, newly placed there", "a0", "a3", vec![root], false),
+        ("undeclared, one place of two new", "a0", "a3", vec![zone, root], false),
+        ("undeclared, placed there neither then nor now", "a0", "a3", vec![("zone:a", "zit")], true),
+        ("absent then", "-", "a3", vec![zone], false),
+    ] {
+        let places: Vec<_> = places.into_iter().map(|(node, level)| (node.to_owned(), level.to_owned())).collect();
+        assert_eq!(own_kept(&Repo, top, &levels, &tree, (file, then, now), &places), Ok(expected), "{label}");
+    }
+}

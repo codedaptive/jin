@@ -2,7 +2,7 @@ use crate::{observed_answer::observed_answer, stored_result::StoredResult};
 use cjin_store::Recorded;
 use std::collections::{BTreeMap, HashMap};
 
-type Histories = HashMap<(String, String), Vec<Recorded>>;
+pub(crate) type Histories = HashMap<(String, String), Vec<Recorded>>;
 
 pub(crate) fn keys_judged<'a>(
     test: &str,

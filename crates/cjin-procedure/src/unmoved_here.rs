@@ -1,6 +1,6 @@
 use crate::current_declared::current_declared;
 use crate::declared_levels::declared_levels;
-use crate::places::places;
+use crate::placed_at::placed_at;
 use crate::scope::Scope;
 use crate::{Declared, World};
 use std::collections::{BTreeMap, BTreeSet};
@@ -20,7 +20,7 @@ impl Scope {
         let now = current_declared(world.repo, world.top, &world.config.levels,
             &moved.iter().map(|f| ((*f).clone(), states[*f].1.clone())).collect())?;
         let here = |file: &str, declared: Option<&Declared>| {
-            places(&self.tree, file, declared.unwrap_or(&Declared::Undeclared)).iter().any(|(node, word)| node == id && word == level)
+            placed_at(&self.tree, file, declared.unwrap_or(&Declared::Undeclared), (id, level))
         };
         same.extend(moved.into_iter().filter(|f| here(f, then.get(*f)) || !here(f, now.get(*f))).cloned());
         Ok(same)

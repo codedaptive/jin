@@ -1,8 +1,9 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_nodes::ROOT;
+use cjin_repo::FileStates;
 use cjin_rows::{Row, WT};
-use cjin_store::{Inventories, Observations, Receipts, SavedRun};
+use cjin_store::{Inventories, Observations, Receipts, RegistrationIndex, SavedRun};
 use stand_ins::{ran, Repo};
 
 const LOST: &str = "py:a/sub/::lost";
@@ -46,6 +47,95 @@ fn a_test_whose_holder_declares_no_level_runs_at_the_undeclared_levels() {
         }
         assert_eq!(report.findings.iter().filter(|f| f.contains(NAMED)).count(), 1, "{row}: {text}");
     }
+}
+
+#[test]
+fn prove_holds_own_zone_result_after_declaration_only_edit() {
+    let mut outcomes = Vec::new();
+    for (row, edit_body, runs_again) in [
+        ("declaration only", false, false),
+        ("declaration plus another file's body", true, true),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            let test = "py:a/test_gone.py::test_gone";
+            repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(cjin_ting::NotReady::Missing)));
+            repo.declared.push((HOLDER.into(), "zut".into()));
+            repo.outcomes.insert(test.into(), "pass".into());
+            repo.reads.insert(test.into(), vec![HOLDER.into()]);
+            repo.blobs.insert("c0de01".into(), "# codechi:test zut\npass\n".into());
+            repo.states.insert(HOLDER.into(), "c0de01".into());
+            repo.base = repo.states.clone();
+            repo.materialise();
+            let (first, proved) = repo.prove("zut", Some("a"), false, true);
+            proved.unwrap_or_else(|e| panic!("{row}: {e:?} {}", first.text()));
+            assert!(ran(&first).contains(&test.to_string()), "{row}: {}", first.text());
+            assert!(first.ran.iter().find(|r| r.case.id == test).unwrap().rows.iter()
+                .any(|r| r.kind == cjin_rows::NODE && r.name == "zone:a"), "{row}: {}", first.text());
+            assert!(held_at(&repo, "zone:a", "zut", test), "{row}: {}", first.text());
+            let before = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+            let text = "# codechi:test  zut\npass\n";
+            repo.blobs.insert("c0de02".into(), text.into());
+            repo.texts.insert(HOLDER.into(), text.into());
+            repo.edit(HOLDER, "c0de02");
+            std::fs::write(repo.top().join(HOLDER), text).unwrap();
+            if edit_body {
+                repo.edit("a/src.py", "body02");
+                std::fs::write(repo.top().join("a/src.py"), "changed body\n").unwrap();
+            }
+            let (report, proved) = repo.prove("zut", Some("a"), false, false);
+            proved.unwrap_or_else(|e| panic!("{row}: {e:?} {}", report.text()));
+            assert_eq!(ran(&report).contains(&test.to_string()), runs_again, "{row}: {}", report.text());
+            if !runs_again {
+                assert!(ran(&report).is_empty(), "{row}: {}", report.text());
+            }
+            assert!(held_at(&repo, "zone:a", "zut", test), "{row}: {}", report.text());
+            let after = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+            assert_ne!(before.code, after.code, "{row}");
+            assert_eq!(after.code, FileStates(repo.states.clone()).code_hash(&["a".into()]), "{row}");
+            assert_eq!(after.files.get(HOLDER).map(String::as_str), Some("c0de02"), "{row}");
+        });
+        outcomes.push((row, result.is_ok()));
+    }
+    assert!(outcomes.iter().all(|(_, passed)| *passed), "rows: {outcomes:?}");
+}
+
+#[test]
+fn holding_keys_keeps_a_result_after_its_own_declaration_edit() {
+    let mut outcomes = Vec::new();
+    for (row, text, holds) in [
+        ("declaration only", "# codechi:test  zut\npass\n", true),
+        ("declaration and body", "# codechi:test  zut\npass\nx = 1\n", false),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = holder_repo(None);
+            repo.undeclared.clear();
+            repo.declared.push((HOLDER.into(), "zut".into()));
+            repo.inline.insert(LOST.into(), HOLDER.into());
+            repo.blobs.insert("c0de01".into(), "# codechi:test zut\npass\n".into());
+            repo.states.insert(HOLDER.into(), "c0de01".into());
+            repo.base = repo.states.clone();
+            repo.reads.insert(LOST.into(), vec![HOLDER.into(), "a/src.py".into()]);
+            repo.materialise();
+            let (first, proved) = repo.prove("rit", None, false, true);
+            proved.unwrap_or_else(|e| panic!("{row}: {e:?} {}", first.text()));
+            assert!(ran(&first).contains(&LOST.to_string()), "{row}: {}", first.text());
+            let registrations = repo.store.registrations_of(&[LOST.into()]).unwrap();
+            let stored: Vec<String> = registrations.by_test[LOST].keys().cloned().collect();
+            assert_eq!(stored.len(), 1, "{row}: {stored:?}");
+            repo.blobs.insert("c0de02".into(), text.into());
+            repo.texts.insert(HOLDER.into(), text.into());
+            repo.edit(HOLDER, "c0de02");
+            std::fs::write(repo.top().join(HOLDER), text).unwrap();
+            let states = FileStates(repo.states.clone());
+            let keys = repo.with_world(|world| cjin_procedure::holding_keys(
+                world.config, world.top, world.repo, &states, world.rows, world.runners, world.store, LOST,
+            )).unwrap();
+            assert_eq!(keys, if holds { stored } else { Vec::new() }, "{row}");
+        });
+        outcomes.push((row, result.is_ok()));
+    }
+    assert!(outcomes.iter().all(|(_, passed)| *passed), "rows: {outcomes:?}");
 }
 
 fn removed_line_repo() -> Repo {
@@ -263,6 +353,38 @@ fn removing_only_the_holders_line_picks_its_tests_where_they_newly_belong() {
     assert!(held_at(&repo, "zone:a", "zut", LOST), "{text}");
     let root = repo.store.latest_receipt(ROOT, "rit").unwrap().unwrap();
     assert!(root.complete && root.tests.iter().any(|t| t.test == LOST), "{text}");
+}
+
+#[test]
+fn removing_the_holders_line_with_a_stale_input_runs_at_the_kept_level() {
+    let mut failures = Vec::new();
+    for (row, body, change_read) in [
+        ("holder body changed", "pass\nx = 1\n", false),
+        ("another read changed", "pass\n", true),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let mut repo = removed_line_repo();
+            let old = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap()
+                .tests.into_iter().find(|test| test.test == LOST).unwrap().result;
+            repo.texts.insert(HOLDER.into(), body.into());
+            if change_read {
+                repo.edit("a/src.py", "2");
+            }
+            let (report, proved) = repo.prove("rit", None, false, false);
+            let text = report.text();
+            proved.unwrap_or_else(|e| panic!("{row}: {e:?} {text}"));
+            assert_eq!(report.exit, 0, "{row}: {text}");
+            assert!(ran(&report).contains(&LOST.to_string()), "{row}: {text}");
+            let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap();
+            let held = receipt.tests.iter().find(|test| test.test == LOST)
+                .unwrap_or_else(|| panic!("{row}: no result held at zone:a zut: {text}"));
+            assert_ne!(held.result, old, "{row}: held the old result at zone:a zut: {text}");
+        });
+        if result.is_err() {
+            failures.push(row);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
 }
 
 #[test]

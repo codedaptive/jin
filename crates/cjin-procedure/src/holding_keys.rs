@@ -2,7 +2,9 @@ use crate::chain_of::chain_of;
 use crate::claimed::file_checked;
 use crate::claimed_files::claimed_files;
 use crate::current_declared::current_declared;
+use crate::held_kept::held_kept;
 use crate::judge::Judge;
+use crate::kept_claims::kept_claims;
 use crate::listed_as::listed_as;
 use crate::older::Older;
 use crate::owner_of::owner_of;
@@ -65,14 +67,21 @@ pub fn holding_keys(
         .map(|node| place_cover(&node.id, &node.paths)).collect();
     let judges: Vec<Judge> = covers.iter()
         .map(|inside| Judge { caller_env: &config.caller_env, states, rows, zone: &zone, inside }).collect();
-    let observations = store.observations_of(&[test.to_owned()]).map_err(|e| format!("4:{e}"))?;
     let cargo = matches!(case.kind, TestKind::Cargo { .. });
-    keys.iter().filter(|(key, _)| !cargo || key.starts_with(CARGO_EVIDENCE)).filter_map(|(key, stored)| {
+    let judged: Vec<_> = keys.iter().filter(|(key, _)| !cargo || key.starts_with(CARGO_EVIDENCE)).collect();
+    let kept = held_kept(
+        config, top, repo, states, runners, store, (&tree, &locations), test,
+        &judged.iter().flat_map(|(_, stored)| cjin_diff::expand_groups(stored, &groups)).collect::<Vec<_>>(),
+    )?;
+    let observations = store.observations_of(&[test.to_owned()]).map_err(|e| format!("4:{e}"))?;
+    judged.into_iter().filter_map(|(key, stored)| {
         let seen = observations.get(&(test.to_owned(), key.clone())).map(Vec::as_slice);
         let passed = || passed(test, seen, |id| store.output_for(id));
         let older = Older { chain: &chain, passed: &passed, reaches: &reaches };
-        holds_everywhere(&judges, stored, &groups, &claims, &older).map_err(cjin_runner::RunFault::Failed)
-            .map(|holds| holds.then(|| key.clone())).transpose()
+        let expanded = cjin_diff::expand_groups(stored, &groups);
+        let required = kept_claims(&claims, &expanded, &kept);
+        holds_everywhere(&judges, stored, &groups, &required, &|r, _| kept.contains(r), &older)
+            .map_err(cjin_runner::RunFault::Failed).map(|holds| holds.then(|| key.clone())).transpose()
     }).collect()
 }
 
@@ -91,10 +100,11 @@ fn changed_inputs(chain: &Chain, reaches: &dyn Fn(&Row) -> bool) -> Vec<String> 
 }
 
 fn holds_everywhere(
-    judges: &[Judge], stored: &[Row], groups: &HashMap<(String, String), Vec<Row>>, claims: &[Row], older: &Older,
+    judges: &[Judge], stored: &[Row], groups: &HashMap<(String, String), Vec<Row>>, claims: &[Row],
+    exempt: &dyn Fn(&Row, &[Row]) -> bool, older: &Older,
 ) -> Result<bool, String> {
     for judge in judges {
-        if !judge.holds(stored, groups, claims, &|_, _| false, older)? {
+        if !judge.holds(stored, groups, claims, exempt, older)? {
             return Ok(false);
         }
     }

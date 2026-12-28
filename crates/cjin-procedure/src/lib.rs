@@ -405,6 +405,14 @@ mod no_progress_met_tests;
 mod stop_kept;
 #[cfg(test)]
 mod stop_kept_tests;
+mod add_readable;
+mod declaration_only;
+mod node_files;
+mod own_kept;
+mod placed_at;
+mod zone_edits;
+mod held_kept;
+mod kept_claims;
 mod stored;
 mod unbuilt;
 mod target_answer;

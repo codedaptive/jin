@@ -250,12 +250,10 @@ impl Scope {
             && product_place(&self.tree, file).is_some_and(|(owner, lowest)| owner == id && lowest == level)
     }
 
-    /// The code hash of the node with `id`, and its files with their states.
     pub(crate) fn code(&self, id: &str) -> (String, BTreeMap<String, String>) {
         let node = self.node(id);
         let paths = if id == ROOT { vec![String::new()] } else { node.paths.clone() };
-        let files = node.files.iter().map(|f| (f.clone(), self.states.file(f).to_string())).collect();
-        (self.states.code_hash(&paths), files)
+        (self.states.code_hash(&paths), crate::node_files::node_files(node, &self.states))
     }
 
     fn ask_reach(&self, world: &World, files: &[String]) -> Result<Reach, RunFault> {
@@ -426,8 +424,7 @@ impl Scope {
 
     pub(crate) fn runs_undeclared(&self, id: &str, level: &str, file: &str) -> bool {
         !self.declared.contains_key(file) && !self.elsewhere.contains(file) && self.admits(file, Some(level))
-            && crate::places::places(&self.tree, file, &Declared::Undeclared)
-                .iter().any(|(node, word)| node == id && word == level)
+            && crate::placed_at::placed_at(&self.tree, file, &Declared::Undeclared, (id, level))
     }
 
     pub(crate) fn level_line(&self, top: &std::path::Path, file: &str, levels: &[String]) -> String {
