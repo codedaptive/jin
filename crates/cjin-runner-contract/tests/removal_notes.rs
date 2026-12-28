@@ -14,7 +14,7 @@ fn runner_notes_drain_removal_failures() {
     let tracer = tracer_fake::Fake::new([]);
     let state = dir.path().join("state");
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator,
-        state: &state, tracer: &tracer, tools: None, events: None };
+        state: &state, tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let cargo = Cargo::new(ctx);
     let swift = Swift::new(ctx, None);
     let cargo_notes = || cargo.notes();

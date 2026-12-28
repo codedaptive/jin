@@ -62,7 +62,14 @@ mod default_base;
 mod default_base_line;
 #[cfg(test)]
 mod default_base_line_tests;
+mod end_runner;
+mod ends_runner_only;
+#[cfg(test)]
+mod ends_runner_only_tests;
+mod failed_build_step;
+mod hold_ended;
 mod env_changed;
+mod launch_roots;
 mod has_stored_result;
 #[cfg(test)]
 mod has_stored_result_tests;
@@ -339,13 +346,13 @@ mod late_store_tests;
 mod store_met_late;
 #[cfg(test)]
 mod store_met_late_tests;
-mod store_not_ready;
 mod store_ready;
 #[cfg(test)]
 mod store_ready_tests;
 mod store_ready_fault;
 #[cfg(test)]
 mod store_ready_fault_tests;
+mod store_write_fault;
 mod ting_not_ready;
 mod ting_not_ready_nothing_run;
 mod ting_result;
@@ -387,6 +394,9 @@ mod bound_line_tests;
 mod bound_call_line;
 mod check_one;
 mod check_placement;
+mod launch_look;
+#[cfg(test)]
+mod launch_look_tests;
 mod launch_stop;
 #[cfg(test)]
 mod bound_call_line_tests;
@@ -413,6 +423,9 @@ mod placed_at;
 mod zone_edits;
 mod held_kept;
 mod kept_claims;
+mod results_kept;
+#[cfg(test)]
+mod results_kept_tests;
 mod stored;
 mod unbuilt;
 mod target_answer;

@@ -59,6 +59,7 @@ impl Paths for WriteFails {
 impl Inventories for WriteFails {
     fn inventories_of(&self, _: &str) -> Result<Vec<StoredInventory>, String> { unreachable!() }
     fn save_inventory_needing(&self, _: &str, _: &str, _: &[Row], _: &[String], _: &[String], _: Option<&BTreeMap<String, String>>) -> Result<(), String> { unreachable!() }
+    fn save_failed_inventory(&self, _: &str, _: &str, _: &[Row], _: &str) -> Result<(), String> { unreachable!() }
 }
 impl History for WriteFails {
     fn save_findings(&self, _: &[Finding]) -> Result<(), String> { Err("disk gone".into()) }
@@ -117,7 +118,6 @@ fn ended_feedback() {
         let checked = std::panic::catch_unwind(|| {
         let args = ProveArgs::parse(&words.into_iter().map(String::from).collect::<Vec<_>>()).unwrap();
         let bound = Bound::new(None, Instant::now()).with_stop(|| false);
-        if first { bound.launched(); }
         let call = StoreCall::new();
         if unusable { call.missing("disk unavailable"); }
         let db = Memory::default();
@@ -127,7 +127,7 @@ fn ended_feedback() {
         let selected: &dyn Store = if row == "write fails" || row == "empty write on a failing store" { &WriteFails } else { &db };
         let mut ctx = unresolved(Path::new("/no-such-state/jin"));
         ctx.config.feedback.recommendations = false;
-        super::ended_feedback(&args, &bound, &mut report, &ctx, selected, &call,
+        super::ended_feedback(&args, &bound, first.then_some(bound.started), &mut report, &ctx, selected, &call,
             &Proved { launched: if first { 2 } else { 0 }, ..Proved::default() }, &error);
         assert_eq!(!report.feedback.is_empty(), feedback, "{row}");
         assert_eq!(report.findings.iter().filter(|line| *line == "full run: reason here").count(), reasons, "{row}");

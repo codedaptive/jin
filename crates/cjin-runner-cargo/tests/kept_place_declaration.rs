@@ -63,7 +63,7 @@ fn stored_file_accepts_declaration_only_edits() {
         let tracer = tracer_fake::Fake::new([]);
         let state = dir.path().join("state");
         let ctx = Execution { config: &config, tracked: &tracked, evaluator: &source, state: &state,
-            tracer: &tracer, tools: None, events: None };
+            tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let test = TestCase::parse(id, &config.runners[0]).unwrap();
         assert_eq!(runner.stored_file_of(&test).unwrap().as_deref(), expected, "{case}");

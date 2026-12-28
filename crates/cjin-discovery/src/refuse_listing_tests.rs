@@ -8,6 +8,47 @@ use runner_fake::Fake;
 use store_memory::Memory;
 
 #[test]
+fn refuse_listing_keeps_a_failed_listing() {
+    let fault = cjin_cases::ToolFault::internal().error("x");
+    assert!(cjin_cases::ToolFault::from_text(&fault).is_some());
+    let reads = vec![Row::new(WT, "a/x.py", "1")];
+    let mut failures = Vec::new();
+    for (name, kind, message, rows, kept) in [
+        ("py", "pytest", "1:collection failed", reads.clone(), true),
+        ("rs", "cargo", "1:collection failed", reads.clone(), true),
+        ("py", "pytest", "1:collection failed", vec![], false),
+        ("swift", "swift", "1:collection failed", reads.clone(), false),
+        ("py", "pytest", fault.as_str(), reads.clone(), false),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let db = Memory::default();
+            let config = RunnerConfig { name: name.into(), kind: kind.into(), roots: vec!["a".into()], program: None };
+            let mut refused = Refused::default();
+            refused.refuse_listing(
+                ListingError::Failed { message: message.into(), reads: rows.clone() },
+                &config, "a", &Fake::default(), &MissingStore::new(&db), &|_| "1".into(), &|_| false,
+            ).unwrap();
+            let source = format!("{name}:a");
+            assert!(refused.failed.contains(&source));
+            let inventories = db.inventories_of(&source).unwrap();
+            assert_eq!(inventories.len(), usize::from(kept));
+            if kept {
+                let inventory = &inventories[0];
+                assert_eq!(inventory.failure.as_deref(), Some("1:collection failed"));
+                assert_eq!(inventory.rows, rows);
+                assert_eq!(inventory.key, cjin_rows::registration_key(&rows));
+                assert!(inventory.tests.is_empty());
+                assert!(inventory.ignored.is_empty());
+            }
+        });
+        if result.is_err() {
+            failures.push(format!("{name}/{kind}, {message}, {} reads", rows.len()));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
 fn refuse_listing_rows() {
     let config = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
     let met = std::time::Instant::now();

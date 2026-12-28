@@ -60,9 +60,13 @@ impl Run<'_> {
                 report.pending.extend(stored.to_run);
                 return Err(RunFault::Failed(text.clone()));
             }
+            world.checks_passed.store(true, std::sync::atomic::Ordering::SeqCst);
         }
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report);
         report.first_stop(answered_before, ran);
+        if let Some(step) = crate::failed_build_step::failed_build_step(&read, report, level, id) {
+            return Ok(step);
+        }
         let read = read?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {

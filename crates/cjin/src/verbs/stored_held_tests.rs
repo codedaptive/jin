@@ -41,3 +41,50 @@ fn stored_held_collects_listed_tests_placed_in_path() {
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
+
+struct PresetInventories(BTreeMap<String, Vec<cjin_store::StoredInventory>>);
+
+impl Inventories for PresetInventories {
+    fn inventories_of(&self, source: &str) -> Result<Vec<cjin_store::StoredInventory>, String> {
+        Ok(self.0.get(source).cloned().unwrap_or_default())
+    }
+
+    fn save_inventory_needing(
+        &self, _source: &str, _key: &str, _rows: &[cjin_rows::Row], _tests: &[String], _ignored: &[String],
+        _needs_features: Option<&BTreeMap<String, String>>,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn save_failed_inventory(
+        &self, _source: &str, _key: &str, _rows: &[cjin_rows::Row], _failure: &str,
+    ) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+#[test]
+fn stored_held_names_no_test_from_a_failed_listing() {
+    let mut failed = Vec::new();
+    for (label, listings, expected) in [
+        ("failed listing names none of its tests", vec![("k1", "t1", Some("collection failed"))], vec![]),
+        ("good listing beside a failed one still names its tests", vec![("k1", "t1", Some("collection failed")), ("k2", "t2", None)], vec!["t2"]),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let inventories = listings.into_iter().map(|(key, test, failure)| cjin_store::StoredInventory {
+                key: key.into(), rows: vec![], tests: vec![test.into()], ignored: vec![],
+                needs_features: None, failure: failure.map(String::from),
+            }).collect();
+            let db = PresetInventories(BTreeMap::from([("r:tests".into(), inventories)]));
+            let runners = [RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["tests".into()], program: None }];
+            let place = |id: &str| Ok(match id {
+                "t1" | "t2" => Some(("tests/a/b.rs".into(), None)),
+                _ => None,
+            });
+            let expected: BTreeSet<String> = expected.into_iter().map(String::from).collect();
+            assert_eq!(stored_held(&db, &runners, &place, &BTreeMap::new(), "tests/a/b.rs"), Ok(expected), "{label}");
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}

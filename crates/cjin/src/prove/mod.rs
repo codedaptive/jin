@@ -5,6 +5,9 @@ mod base_commit;
 #[cfg(test)]
 mod base_commit_tests;
 mod bound;
+mod bound_budget;
+#[cfg(test)]
+mod bound_budget_tests;
 mod bound_cut;
 mod bound_first;
 mod bound_lines;
@@ -15,6 +18,10 @@ mod bound_tests;
 mod bound_told;
 #[cfg(test)]
 mod bound_with_stop;
+mod build_stop;
+#[cfg(test)]
+mod build_stop_tests;
+use build_stop::build_stop;
 mod carry;
 #[cfg(test)]
 mod carry_tests;

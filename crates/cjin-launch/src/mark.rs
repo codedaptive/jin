@@ -1,7 +1,8 @@
 use cjin_store::{ReadOnlyRefusal, Unusable};
 use crate::Latch;
 
-pub(super) fn mark(latch: &Latch, call: &str, error: String) {
+pub(super) fn mark(latch: &Latch, permit: &dyn cjin_runner::Permit, call: &str, error: String) {
+    permit.shut(std::time::Instant::now());
     if ReadOnlyRefusal::of(&error).is_some() {
         latch.refused.get_or_init(|| error);
         return;

@@ -37,7 +37,7 @@ impl Cargo<'_> {
         }
         let mut members = self.harness_graph(&build, root, kind, target).map_err(before_start)?;
         members.extend(build_level_rows(ctx, root));
-        let (program, runs, cwd, env) = if kind == "doc" {
+        let (program, runs, cwd, env, missing) = if kind == "doc" {
             let manifest = ctx.evaluator.top().join(root).join("Cargo.toml").to_string_lossy().into_owned();
             let mut args = ["test", "--doc", "--manifest-path", &manifest].map(String::from).to_vec();
             if self.locked(&build.workspace) {
@@ -46,7 +46,7 @@ impl Cargo<'_> {
             args.push("--".into());
             args.extend(doctest::selector(&build.doc_names(self, root).map_err(before_start)?, name)?);
             (cargo(), vec![LibtestRun { cases: 0..1, args }], ctx.evaluator.top().to_owned(),
-                doctest::environment(self, &build).map_err(before_start)?)
+                doctest::environment(self, &build).map_err(before_start)?, None)
         } else {
             let copy = self.outputs.lock().unwrap_or_else(|e| e.into_inner())
                 .launch(self, &build, case, &mut rows, &mut members).map_err(before_start)?;
@@ -62,9 +62,10 @@ impl Cargo<'_> {
                     Err(stop) => return Err(before_start(stop)),
                 }
             }
+            let missing = Some((copy.clone(), build.binary(root, kind, target).map_err(before_start)?.to_path_buf()));
             let program = copy.into_os_string();
             let runs = self.plan_runs(case, names, listed.as_deref(), &program, &env).map_err(before_start)?;
-            (program, runs, dir, env)
+            (program, runs, dir, env, missing)
         };
         self.mark_outside(&case.id, &known);
         super::mark_absent_members::mark_absent_members(&mut members, &build.untracked, |name| {
@@ -89,7 +90,14 @@ impl Cargo<'_> {
                 stamp: Box::new(cjin_execution::read_written),
             }),
         };
-        let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])?;
+        ctx.permit.start(&cases[range.clone()])?;
+        let results = self.run_part(shared, &cases[range.clone()], started, command, known, &names[range.clone()])
+            .map_err(|error| match missing {
+                Some((copy, binary)) if tool_missing(&error) && !copy.exists() => {
+                    super::artifacts::Artifacts::build_output_missing(&binary, &build.target_dir)
+                }
+                _ => error,
+            })?;
         if range.end == cases.len() && !self.parallel.load(std::sync::atomic::Ordering::Relaxed) {
             self.outputs.lock().unwrap_or_else(|e| e.into_inner()).locks
                 .retain(|_, last_use| last_use.as_ref() != Some(&cases[cases.len() - 1].id));
@@ -97,3 +105,12 @@ impl Cargo<'_> {
         Ok(results)
     }
 }
+
+fn tool_missing(error: &RunError) -> bool {
+    matches!(error.ending, cjin_runner::Ending::Fatal(_))
+        && error.faults.first().is_some_and(|met| met.fault.reason == "tool-missing")
+}
+
+#[cfg(test)]
+#[path = "file_tests.rs"]
+mod tests;

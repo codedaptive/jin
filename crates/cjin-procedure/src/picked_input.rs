@@ -19,7 +19,7 @@ impl Run<'_> {
             return Ok(listed.iter().any(|l| l.file.ends_with('/') && built_from_pick(&l.case)));
         }
         let now = |row: &cjin_rows::Row| self.world.rows.current(row);
-        let Some(inventory) = cjin_discovery::matching_inventory(self.world.store, &source, &now)? else {
+        let Some(inventory) = cjin_discovery::matching_listing(self.world.store, &source, &now)? else {
             return Ok(true);
         };
         for case in inventory.tests.iter().filter_map(|test| TestCase::parse(test, runner)) {

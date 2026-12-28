@@ -76,7 +76,7 @@ fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
         memory.save_build_writes(&producer(saved_for).unit, &[saved.into()]).unwrap();
         let ctx = Execution {
             config: &config, tracked: &tracked, evaluator: &Disk, state: Path::new("/work/state"),
-            tracer: &tracer, tools: None, events: None,
+            tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let cargo = Cargo::new(ctx);
         let cargo = if reads { cargo.with_build_reads(&memory) } else { cargo };
@@ -126,7 +126,7 @@ fn each_call_reads_the_saved_outputs_bytes_again() {
     let source = Changing(AtomicUsize::new(0));
     let ctx = Execution {
         config: &config, tracked: &tracked, evaluator: &source, state: Path::new("/work/state"),
-        tracer: &tracer, tools: None, events: None,
+        tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let cargo = Cargo::new(ctx).with_build_reads(&memory);
     let first = artifacts.written(&cargo, &binary);

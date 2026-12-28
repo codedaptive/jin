@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{TestCase, TestKind};
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
 use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
@@ -178,6 +178,9 @@ impl Inventories for FailingStore {
     ) -> Result<(), String> {
         self.check("save_inventory_needing", true)?; self.memory.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
     }
+    fn save_failed_inventory(&self, source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String> {
+        self.check("save_failed_inventory", true)?; self.memory.save_failed_inventory(source, key, rows, failure)
+    }
 }
 
 impl History for FailingStore {
@@ -243,6 +246,38 @@ fn passed() -> TestRun {
     }
 }
 
+#[test]
+fn a_runner_that_shuts_the_permit_mid_batch_leaves_later_units_pending_and_names_the_store_fault() {
+    use cjin_runner::Permit;
+    let store = Memory::default();
+    let cases: Vec<_> = ["a", "b"].into_iter().map(|name| {
+        let node = format!("tests/test_{name}.py::test_{name}");
+        (TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+    }).collect();
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let mut report = Report::default();
+    let calls = AtomicUsize::new(0);
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(
+        &store, "test", &cases, &mut report, 1, &permit, |_| (".".into(), None), |unit| {
+            calls.fetch_add(1, SeqCst);
+            permit.start(unit)?;
+            permit.started();
+            let now = Instant::now();
+            permit.shut(now);
+            let cause = "store unusable for this call: read failed";
+            let fault = cjin_cases::ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, cjin prune first");
+            Err(RunError::from(Ending::Fatal(cause.into())).with_fault(Some(cjin_runner::MetFault {
+                fault, cause: cause.into(), met: now,
+            })).with_kept(vec![Some(passed())]))
+        },
+    );
+    assert_eq!(calls.load(SeqCst), 1);
+    assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["py:tests/test_b.py::test_b"]);
+    assert_eq!(report.ran.iter().map(|ran| ran.case.id.as_str()).collect::<Vec<_>>(), ["py:tests/test_a.py::test_a"]);
+    assert!(store.observations_of(&["py:tests/test_a.py::test_a".into()]).unwrap().is_empty());
+    assert!(matches!(result, Err(RunFault::Failed(ref line)) if line.contains("store-not-ready") && line.contains("store unusable for this call: read failed")));
+}
+
 fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Report, usize) {
     let cases: Vec<_> = ["a", "b"].into_iter().map(|name| {
         let node = format!("tests/test_{name}.py::test_{name}");
@@ -251,7 +286,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Re
     let mut report = Report::default();
     let first_attempt = AtomicBool::new(true);
     let launches = AtomicUsize::new(0);
-    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(store, "test", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(store, "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         launches.fetch_add(1, SeqCst);
         if unit[0].id == "py:tests/test_a.py::test_a" {
             let learned = mode == "learn_always" || (mode == "learn_program" && first_attempt.swap(false, SeqCst));
@@ -290,7 +325,7 @@ fn read_only_refusal_outranks_later_ended_run() {
     let mut report = Report::default();
     let b_started = AtomicBool::new(false);
     launch.files = files_of(&cases);
-    let result = launch.run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    let result = launch.run(&store, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let is_b = unit[0].id == "py:tests/test_b.py::test_b";
         if is_b { b_started.store(true, SeqCst); }
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -305,7 +340,80 @@ fn read_only_refusal_outranks_later_ended_run() {
     });
     assert_eq!(result, Err(RunFault::Failed("store opened read-only, write refused: save_runs_made_with".into())));
     assert_eq!(launch.stopped, 1);
-    assert!(report.faults.is_empty());
+    assert_eq!(report.faults, vec![cjin_cases::ToolFault::new("internal", "the tests run by their own tool, without Jin")]);
+}
+
+#[test]
+fn a_store_that_failed_in_one_level_keeps_every_later_level_from_launching() {
+    use cjin_runner::Permit;
+    let store = FailingStore::new("save_runs_made_with", ReadOnlyRefusal::new("save_runs_made_with").to_string());
+    let case = |name: &str| {
+        let node = format!("tests/test_{name}.py::test_{name}");
+        (TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+    };
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let launched = std::sync::Mutex::new(Vec::new());
+    let run = |unit: &[&TestCase]| {
+        permit.start(unit)?;
+        permit.started();
+        launched.lock().unwrap().push(unit[0].id.clone());
+        Ok(vec![passed()])
+    };
+    let first = [case("a")];
+    let mut report = Report::default();
+    let result = Launch { files: files_of(&first), ..Launch::default() }
+        .run(&store, "test", &first, &mut report, 1, &permit, |_| (".".into(), None), run);
+    assert_eq!(result, Err(RunFault::Failed(ReadOnlyRefusal::new("save_runs_made_with").to_string())));
+    let shut = permit.shut_at().expect("the failed write shut the permit");
+    let second = [case("b")];
+    let mut report = Report::default();
+    let result = Launch { files: files_of(&second), ..Launch::default() }
+        .run(&store, "test", &second, &mut report, 1, &permit, |_| (".".into(), None), run);
+    assert_eq!(result, Ok(()));
+    assert_eq!(*launched.lock().unwrap(), ["py:tests/test_a.py::test_a"]);
+    assert_eq!(permit.count(), 1);
+    assert_eq!(permit.shut_at(), Some(shut));
+    assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["py:tests/test_b.py::test_b"]);
+}
+
+#[test]
+fn write_refusal_before_bound_keeps_the_later_bound() {
+    if std::env::var_os("CJIN_TEST_WRITE_REFUSAL_BOUND_CHILD").is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "write_refusal_before_bound_keeps_the_later_bound", "--nocapture"])
+            .env("CJIN_TEST_WRITE_REFUSAL_BOUND_CHILD", "1")
+            .status().unwrap();
+        assert!(status.success(), "isolated bound case failed");
+        return;
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    cjin_runner::bound_invocation(deadline);
+    let store = FailingStore::new("save_runs_made_with", ReadOnlyRefusal::new("save_runs_made_with").to_string());
+    let cases: Vec<_> = ["a", "b"].into_iter().map(|name| {
+        let node = format!("tests/test_{name}.py::test_{name}");
+        (TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+    }).collect();
+    let mut launch = Launch { files: files_of(&cases), ..Launch::default() };
+    let mut report = Report::default();
+    let b_started = AtomicBool::new(false);
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let result = launch.run(&store, "test", &cases, &mut report, 2, &permit, |_| (".".into(), None), |unit| {
+        let is_b = unit[0].id == "py:tests/test_b.py::test_b";
+        if is_b { b_started.store(true, SeqCst); }
+        while if is_b { cjin_runner::Permit::shut_at(&permit).is_none() } else { !b_started.load(SeqCst) } {
+            assert!(Instant::now() < deadline, "refusal was not met before the bound");
+            std::thread::yield_now();
+        }
+        if is_b {
+            std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+        }
+        Ok(vec![passed()])
+    });
+    let refused_at = cjin_runner::Permit::shut_at(&permit).unwrap();
+    assert!(refused_at < deadline);
+    assert!(Instant::now() >= deadline);
+    assert_eq!(result, Err(RunFault::Failed("store opened read-only, write refused: save_runs_made_with".into())));
+    assert!(matches!(launch.end, Some(RunFault::Stopped(StopKind::Bound, _))));
 }
 
 #[test]
@@ -396,7 +504,7 @@ fn run_finishes_tests_already_running_after_read_only_refusal() {
     let b_started = AtomicBool::new(false);
     let launches = AtomicUsize::new(0);
     let mut report = Report::default();
-    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         launches.fetch_add(1, SeqCst);
         let is_a = unit[0].id == "py:tests/test_a.py::test_a";
         if !is_a { b_started.store(true, SeqCst); }
@@ -440,7 +548,7 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
             let b_runs = AtomicUsize::new(0);
             let launches = AtomicUsize::new(0);
             let mut report = Report::default();
-            let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+            let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
                 launches.fetch_add(1, SeqCst);
                 let is_a = unit[0].id == a;
                 if !is_a && (method == "save_pending" || b_runs.fetch_add(1, SeqCst) + 2 == learned_launches) {
@@ -486,7 +594,7 @@ fn failed_versioned_save_keeps_earlier_ids_and_stops_later_groups() {
         (TestCase { id: id.into(), runner: "py".into(), kind }, vec![])
     });
     let mut report = Report::default();
-    Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, |_| Ready::Yes,
+    Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         |case| (if case.id == "first" { ".".to_string() } else { case.id.clone() }, None),
         |unit| Ok(unit.iter().map(|_| passed()).collect()),
     ).unwrap();

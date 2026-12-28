@@ -22,7 +22,7 @@ fn prune_requires_the_live_folders_and_branches() {
             None => {
                 let error = result.unwrap_err();
                 assert!(error.contains("store not ready, nothing removed: git did not name the live folders and branches"), "{error}");
-                assert_eq!(error.lines().next_back(), Some("tool fault: store-not-ready; slower path: the same command once the store is ready"));
+                assert_eq!(error.lines().next_back(), Some("tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
             }
             Some(set) => assert_eq!(result.unwrap().live, Some(set)),
         }

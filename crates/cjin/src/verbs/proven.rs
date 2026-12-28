@@ -74,14 +74,16 @@ fn proven_with(
     let reads = MissingReads::new(store, call, OpenMode::ReadOnly);
     let events = |_| (Default::default(), false);
     let ting = CliTing::from_env(&ctx.repo.top);
-    let runners = crate::runners::Runners::new(ctx, &ctx.evaluator, &reads, &events, Some(&ting), true);
+    let checks_passed = AtomicBool::new(false);
+    let permit = crate::look_permit::look_permit();
+    let runners = crate::runners::Runners::new(ctx, &ctx.evaluator, &reads, &events, Some(&ting), true, permit);
     let platform = cjin_evaluator::platform();
     let say = |line: &str| {
         call.heard(line);
     };
     let world = World {
         top: &ctx.repo.top, config: &ctx.config, store, ting: &ting, repo: &Git, runners: &runners,
-        rows: &ctx.evaluator, platform: &platform, ready: &|_| false, fits: &|_| false, say: &say,
+        rows: &ctx.evaluator, platform: &platform, permit, checks_passed: &checks_passed, say: &say,
     };
     cjin_procedure::proven(&world, level, zone, commit, report)?;
     crate::refusal_fault::refusal_fault(report);

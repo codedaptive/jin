@@ -1,7 +1,8 @@
+use super::compiler_tool::{compiler_tool, IN_PLACE};
 use super::{Command, Execution, Refused, Stop};
 use cjin_cases::TestCase;
 use cjin_rows::{session, Row, DECL, ENV};
-use cjin_runner::{Ending, RunError, StopKind, TestRun};
+use cjin_runner::{MetFault, RunError, StopKind, TestRun};
 
 pub fn execute(
     ctx: &Execution<'_>,
@@ -26,9 +27,11 @@ pub fn execute(
     let begun = std::time::Instant::now();
     let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
     if let Some(met) = super::no_temp_folder::no_temp_folder(&run) {
-        let mut error = RunError::from(Ending::Fatal(met.fault.error(&met.cause))).with_fault(Some(met));
-        error.started = false;
-        return Err(Box::new(Refused { error, inputs: Vec::new() }));
+        return Err(super::not_started_fault::not_started_fault(met));
+    }
+    let not_started = run.fault.clone().filter(|_| run.code.is_none());
+    if not_started.is_none() && !run.refused {
+        ctx.permit.started();
     }
     let (launched, line) = (program.to_string_lossy(), [&[program.to_string_lossy().into_owned()], args.as_slice()].concat().join(" "));
     let (fault, bound_hit) = super::unfinished_fault::unfinished_fault(
@@ -37,7 +40,10 @@ pub fn execute(
     let ended = super::ended_kind::ended_kind(&run, by_bound).or(bound_hit.then_some(StopKind::Bound));
     let stopped = (run.over_limit || run.told || bound_hit) && run.code.is_none();
     let cut = ended.filter(|_| stopped && (by_bound || run.told || bound_hit));
-    let late = super::late_start::late_start(run.fault.as_ref(), cjin_runner::deadline(), &launched, &line);
+    let late = super::late_start::late_start(not_started.as_ref(), cjin_runner::deadline(), &launched, &line);
+    if let Some(start) = not_started.filter(|_| late.is_none() && !run.told) {
+        return Err(super::not_started_fault::not_started_fault(MetFault::new(&launched, &line, &start.cause, &start.reason, start.met)));
+    }
     if let Some(stop) = late.as_ref().map(|_| ended.unwrap_or(cjin_runner::StopKind::Bound)).or(cut.filter(|_| cases < 2 || run.refused)) {
         let error = super::stop_error::stop_error(&case.id, limit, stop, cases, run.refused, late);
         return Err(Box::new(Refused { error, inputs: ctx.read_rows(&run).rows }));
@@ -134,14 +140,6 @@ pub fn execute(
     untracked.sort();
     untracked.dedup();
     Ok(TestRun { reason, fault, input_gap: 0, leftovers, outcome, why, output: run.output, duration_ms: run.wall.as_millis() as i64, rows, group, untracked })
-}
-
-const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
-
-fn compiler_tool(unseen: &str) -> Option<&str> {
-    let program = unseen.strip_suffix(" (Protected)")?;
-    let name = std::path::Path::new(program).file_name()?.to_str()?;
-    IN_PLACE.contains(&name).then_some(program)
 }
 
 #[cfg(test)]

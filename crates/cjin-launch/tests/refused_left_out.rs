@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{TestCase, TestKind};
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_rows::{Row, LIST, WT};
 use cjin_runner::{Ending, RunError, TestRun};
@@ -53,7 +53,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         let ids: Vec<_> = cases.iter().map(|case| case.id.clone()).collect();
         let units: Vec<_> = cases.into_iter().map(|case| (case, vec![])).collect();
         launch.files = files_of(&units);
-        launch.run(&db, "host", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| {
+        launch.run(&db, "host", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| {
             calls.fetch_add(1, Ordering::SeqCst);
             Err(error.clone())
         }).unwrap();

@@ -60,6 +60,7 @@ pub(crate) struct Run<'a> {
     pub unreadable_files: BTreeSet<String>,
     pub uncollected_files: BTreeSet<String>,
     pub picked_uncollected: BTreeSet<String>,
+    pub ended_runners: BTreeSet<String>,
 }
 
 pub fn prove(world: &World, ask: &Ask, report: &mut Report) -> (Proved, Result<(), RunFault>) {
@@ -80,12 +81,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     let missing = MissingStore::on_clock(world.store, &now);
     let node = ask.zone.as_ref().map_or_else(|| ROOT.to_string(), |z| format!("zone:{z}"));
     bound.at(&node, &ask.level);
-    let outer_ready = world.ready;
-    let ready = |need| {
-        bound.disarm();
-        !missing.unusable() && outer_ready(need)
-    };
-    let world = &World { store: &missing, rows: bound, ready: &ready, ..*world };
+    let world = &World { store: &missing, rows: bound, ..*world };
     let mut unlistable = false;
     let mut names = BTreeSet::new();
     let (paths, read) = crate::sparse_paths::sparse_paths(world.repo, world.top, cjin_runner::deadline());
@@ -121,7 +117,10 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         report.total_unknown = true;
         report.exit = 1;
     }
-    let result = crate::drain_faults_left::drain_faults_left(world, report, result, ask.plan);
+    if crate::exit_one::exit_one(report) {
+        report.exit = 1;
+    }
+    let result = crate::drain_faults_left::drain_faults_left(world, report, result, ask.plan, proved.launched != 0);
     report.told = cjin_runner::stop_requested();
     (proved, result)
 }

@@ -59,7 +59,7 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     let tracer = BuildTracer::new([build].into_iter().chain(runs));
     let tracked = ["tools/helper/Cargo.toml".into(), "tools/helper/src/main.rs".into()].into();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-        tracked: &tracked, events: None, tools: None };
+        tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);

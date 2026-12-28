@@ -1,6 +1,6 @@
 use crate::prove::Run;
 use cjin_cases::TestCase;
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_runner::RunFault;
 use cjin_report::Report;
 use cjin_rows::{skip, Row};
@@ -13,35 +13,39 @@ impl Run<'_> {
         use std::time::Duration;
 
         let world = self.world;
+        let missing = self.missing;
+        let (to_run, durations) = self.hold_ended(to_run, durations, report);
         let mut launch = Launch {
+            roots: crate::launch_roots::launch_roots(world.config, &to_run),
             per_case: world.config.feedback.per_case.iter().cloned().collect(), candidates, left_out: self.scope.left_out.clone(),
             left_out_folders: self.scope.left_out_folders.clone(),
             kinds: cjin_cases::runner_kinds(&world.config.runners),
             ..Launch::default()
         };
-        launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), (*ms)?))).collect();
+        launch.durations = to_run.iter().zip(durations).filter_map(|((case, _), ms)| Some((case.id.clone(), ms?))).collect();
         if to_run.is_empty() {
             return Ok(Vec::new());
         }
         let prepare_stop = |fault: &RunFault, report: &mut Report| {
             let RunFault::Stopped(kind, _) = fault else { return };
-            report.pending.extend_from_slice(to_run);
+            report.pending.extend_from_slice(&to_run);
             report.remaining = report.pending.len();
             if *kind == cjin_runner::StopKind::Bound {
                 report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
             }
         };
-        for (case, _) in to_run {
+        for (case, _) in &to_run {
             let kind = world.config.runner(&case.runner).map_or("", |r| r.kind.as_str());
             launch.files.insert(case.id.clone(), world.runners.runner(kind).file_of(case).inspect_err(|fault| prepare_stop(fault, report))?);
         }
-        let refused = if self.proved.launched == 0 {
-            cjin_runner::launch_refused().is_some()
-        } else {
-            !(world.fits)(launch.least_need(to_run))
-        };
-        if refused {
-            report.pending.extend_from_slice(to_run);
+        world.permit.open(&launch.durations);
+        if missing.unusable() {
+            report.pending.extend_from_slice(&to_run);
+            report.remaining = report.pending.len();
+            return Ok(Vec::new());
+        }
+        if !crate::launch_look::launch_look(world.permit, &launch, &to_run) {
+            report.pending.extend_from_slice(&to_run);
             report.remaining = report.pending.len();
             report.passed_over = match cjin_runner::launch_refused() {
                 Some(cjin_runner::StopKind::Bound) => false,
@@ -51,16 +55,17 @@ impl Run<'_> {
             report.add_bound_left(&[], to_run.iter().map(|(case, _)| case.id.clone()));
             return Ok(Vec::new());
         }
-        launch.exclusive = world.runners.prepare(to_run, self.ask.jobs.max(1))
-            .map_err(|error| crate::prepare_error::prepare_error(error, report))
+        launch.exclusive = world.runners.prepare(&to_run, self.ask.jobs.max(1))
+            .map_err(|error| crate::prepare_error::prepare_error(error, report, self.proved.launched != 0))
             .inspect_err(|fault| prepare_stop(fault, report))?;
-        let (runners, config, ready) = (world.runners, world.config, world.ready);
+        let (runners, config, permit) = (world.runners, world.config, world.permit);
         let ignored = self.ignored.clone();
         let bound = self.bound;
         let untraced = Mutex::new(None::<Duration>);
         let unstarted = std::sync::atomic::AtomicBool::new(false);
-        let outcome = launch.run(world.store, world.platform, to_run, report, self.ask.jobs.max(1),
-            |need| if ready(need) { Ready::Yes } else { Ready::No },
+        let fatal_runners = Mutex::new(BTreeSet::<(String, String)>::new());
+        bound.disarm();
+        let outcome = launch.run(world.store, world.platform, &to_run, report, self.ask.jobs.max(1), permit,
             |case: &TestCase| crate::case_versions::case_versions(runners, config, case), |unit| {
             let case = unit[0];
             let runner = config.runner(&case.runner).ok_or_else(|| format!("no runner {}", case.runner))?;
@@ -76,12 +81,19 @@ impl Run<'_> {
                 run.rows.sort();
                 run.rows.dedup();
             };
+            if let Some(met) = missing.unusable_at() {
+                let now = std::time::Instant::now();
+                permit.shut(now.checked_sub(bound.now().saturating_sub(met)).unwrap_or(now));
+            }
             match runners.runner(&runner.kind).run_file(unit) {
                 Ok(mut runs) => {
                     runs.iter_mut().zip(unit).for_each(|(run, case)| claim(run, case));
                     Ok(runs)
                 }
                 Err(mut error) => {
+                    if let Some(line) = error.fatal_line().filter(|line| crate::ends_runner_only::ends_runner_only(line)) {
+                        fatal_runners.lock().unwrap_or_else(PoisonError::into_inner).insert((line, case.runner.clone()));
+                    }
                     if matches!(error.ending, cjin_runner::Ending::NeverStarted { stop: cjin_runner::StopKind::Bound, .. }) {
                         unstarted.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
@@ -90,7 +102,8 @@ impl Run<'_> {
                         let mut first = untraced.lock().unwrap_or_else(PoisonError::into_inner);
                         *first = Some(first.unwrap_or(met).min(met));
                     }
-                    if matches!(error.ending, cjin_runner::Ending::Partial | cjin_runner::Ending::Bounded { .. } | cjin_runner::Ending::Unfinished { .. }) {
+                    if matches!(error.ending, cjin_runner::Ending::Fatal(_) | cjin_runner::Ending::Partial | cjin_runner::Ending::Bounded { .. }
+                        | cjin_runner::Ending::Unfinished { .. }) {
                         error.kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
                     }
                     Err(error)
@@ -107,6 +120,7 @@ impl Run<'_> {
         }
         self.proved.stopped += launch.stopped;
         self.proved.faults.extend(launch.faults);
-        outcome.map(|()| launch.read_left_out)
+        self.end_runner(outcome, launch.end.as_ref(), fatal_runners.into_inner().unwrap_or_else(PoisonError::into_inner), report)?;
+        Ok(launch.read_left_out)
     }
 }

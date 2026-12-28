@@ -1,4 +1,4 @@
-use super::finding_line::finding_line;
+use crate::finding_line::finding_line;
 use super::first_fault_last::first_fault_last;
 use super::first_met_last::first_met_last;
 use super::told_kept::told_kept;
@@ -20,7 +20,8 @@ pub(crate) fn problem_report(
     log: &dyn Fn(&str) -> Option<String>,
     ending: &dyn Fn(&mut Report),
 ) -> Result<Report, String> {
-    let kept = crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message()));
+    let refused = crate::read_only_refused::read_only_refused(error.message());
+    let kept = crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message()), refused);
     let stop = told_kept(told(ended), ended, kept);
     let outranking = outranking(&report);
     let late = unsaid_faults(&report, &[error.message(), report.refusal.as_deref().unwrap_or_default()]);
@@ -65,17 +66,35 @@ pub(crate) fn problem_report(
     Ok(report)
 }
 
-fn record_ending(report: &mut Report, exit: i32, message: String, stop: Option<String>) {
-    let mut message = Some(message).filter(|s| !s.is_empty());
-    if report.exit != 1 {
-        report.findings.extend(message.take());
+fn record_ending(report: &mut Report, exit: i32, message: String, mut stop: Option<String>) {
+    let failed = report.exit == 1;
+    if failed {
+        super::told_on_error::told_on_error(report, 1, stop.take());
     }
-    super::told_on_error::told_on_error(report, report.exit, stop);
-    match message {
-        Some(text) if exit == 1 => stop_findings(report, text),
-        Some(text) => report.findings.push(text),
-        None => {}
+    if exit == 1 {
+        if !message.is_empty() {
+            stop_findings(report, message);
+        }
+        return;
     }
+    let rest = named_findings(report, &message);
+    if !failed && cjin_report::is_told_line(rest) {
+        stop = Some(rest.to_owned());
+    } else if !rest.is_empty() {
+        report.findings.push(rest.to_owned());
+    }
+    if !failed {
+        super::told_on_error::told_on_error(report, exit, stop);
+    }
+}
+
+fn named_findings<'a>(report: &mut Report, message: &'a str) -> &'a str {
+    let mut rest = message;
+    while let Some((line, after)) = rest.strip_prefix("finding: ").and_then(|text| text.split_once('\n')) {
+        report.findings.push(line.to_owned());
+        rest = after;
+    }
+    rest
 }
 
 fn outranking(report: &Report) -> Vec<ToolFault> {

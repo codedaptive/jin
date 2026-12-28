@@ -59,8 +59,11 @@ fn inventories_are_scoped_by_source() {
     both(|db| {
         let rows = [Row::new(WT, "file", "v")];
         db.save_inventory_needing("src", "key", &rows, &["a".into()], &["skip".into()], None).unwrap();
+        db.save_failed_inventory("src", "failed", &rows, "boom").unwrap();
         assert!(db.inventories_of("other").unwrap().is_empty());
-        let inv = db.inventories_of("src").unwrap().pop().unwrap();
+        let inventories = db.inventories_of("src").unwrap();
+        assert_eq!(inventories.len(), 2);
+        let inv = inventories.iter().find(|inventory| inventory.key == "key").unwrap();
         assert_eq!(inv.key, "key");
         assert_eq!(inv.rows, rows);
         assert_eq!(inv.tests, ["a"]);

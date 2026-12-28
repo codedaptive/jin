@@ -1,5 +1,5 @@
 use cjin_cases::TestCase;
-use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{Ending, FatalReach, MetFault, RunError, StopKind, TestRun};
 
 type Attempt = Result<TestRun, RunError>;
 type Batch = Vec<(usize, Option<Attempt>)>;
@@ -13,11 +13,9 @@ pub(super) fn run_unit(
     mut attempt: impl FnMut(&[&TestCase]) -> Option<Outcome>,
     mut publish: impl FnMut(Batch, Option<MetFault>) -> bool,
 ) -> Batch {
-    let mut first = true;
     let mut launch = |cases: &[&TestCase]| {
         if !gate() { stop(); return None; }
-        if !first && !fits(cases) { return None; }
-        first = false;
+        if !fits(cases) { return None; }
         attempt(cases)
     };
     let mut pending = vec![true; unit.len()];
@@ -54,7 +52,7 @@ pub(super) fn run_unit(
                 save(match error.ending {
                     Ending::LeftOut(_) | Ending::Pending { changed: Some(_), .. } =>
                         (from..unit.len()).map(|at| (at, Some(Err(error.clone())))).collect(),
-                    _ => vec![(from, Some(Err(error)))],
+                    _ => fatal_batch(from, error),
                 }, None);
                 break;
             }
@@ -76,13 +74,8 @@ pub(super) fn run_unit(
     pending.into_iter().enumerate().filter_map(|(at, left)| left.then_some((at, None))).collect()
 }
 
-fn stops(error: &RunError) -> bool { matches!(error.ending, Ending::Fatal(_)) }
-
-fn too_many(id: &str, kept: usize, asked: usize, message: &str, fault: Option<&MetFault>) -> RunError {
-    let tests = if asked == 1 { "test" } else { "tests" };
-    let reason = fault.map_or(message, |f| f.cause.as_str());
-    let cause = format!("{id}: the runner handed back {kept} results for {asked} {tests} after {reason}; none is kept");
-    RunError::from(Ending::Fatal(cjin_cases::ToolFault::internal().error(&cause)))
+fn stops(error: &RunError) -> bool {
+    error.fatal_line().is_some_and(|line| FatalReach::of(&line) == FatalReach::EveryLaunch)
 }
 
 enum Part {
@@ -109,8 +102,8 @@ fn part(rest: &[&TestCase], outcome: Outcome) -> Part {
         Err(RunError { ending: Ending::Unfinished { message }, kept, faults, .. }) => {
             Part::Error(too_many(&rest[0].id, kept.len(), rest.len(), &message, faults.first()))
         }
-        Err(e) if matches!(e.ending, Ending::LeftOut(_) | Ending::Pending { changed: Some(_), .. }) => Part::Error(e),
-        Err(e) if rest.len() == 1 || stops(&e) => Part::Error(e),
+        Err(e) if matches!(e.ending, Ending::LeftOut(_) | Ending::Pending { changed: Some(_), .. } | Ending::Fatal(_)) => Part::Error(e),
+        Err(e) if rest.len() == 1 => Part::Error(e),
         _ if rest.len() == 1 => Part::Error(RunError::unknown(&rest[0].id)),
         _ => Part::Results(vec![None; rest.len()]),
     }
@@ -141,9 +134,15 @@ fn bounded(
     (batch, late)
 }
 
+#[path = "fatal_batch.rs"]
+mod fatal_batch;
+use fatal_batch::fatal_batch;
 #[path = "retry_alone.rs"]
 mod retry_alone;
 use retry_alone::retry_alone;
+#[path = "too_many.rs"]
+mod too_many;
+use too_many::too_many;
 
 #[cfg(test)]
 #[path = "run_unit_tests.rs"]

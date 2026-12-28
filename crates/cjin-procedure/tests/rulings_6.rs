@@ -55,6 +55,21 @@ fn r49_a_bound_stops_before_a_launch_and_the_same_command_resumes() {
 }
 
 #[test]
+fn r49_first_launch_runs_even_when_its_stored_duration_exceeds_the_time_left() {
+    let mut repo = with_files(0);
+    repo.run_ms.insert(id("a/test_one.py"), 23_000);
+    let (first, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert!(ran(&first).contains(&id("a/test_one.py")), "{}", first.text());
+    repo.edit("a/test_one.py", "2");
+    repo.time_left = Some(std::time::Duration::from_secs(20));
+    let (report, proved) = repo.prove("zut", Some("a"), false, true);
+    proved.unwrap();
+    assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
+    assert_eq!((report.remaining, report.exit), (0, 0), "{}", report.text());
+}
+
+#[test]
 fn r49_a_failure_outranks_tests_left_to_run() {
     let mut repo = with_files(2);
     for outcome in repo.outcomes.values_mut() {

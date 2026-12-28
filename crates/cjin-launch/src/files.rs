@@ -1,6 +1,5 @@
 use super::Launch;
 use cjin_cases::{TestCase, TestKind};
-use std::time::Duration;
 
 #[cfg(test)]
 #[path = "files_tests.rs"]
@@ -34,10 +33,5 @@ impl Launch {
             start += chunk.len();
         }
         units
-    }
-
-    pub(super) fn need(&self, unit: &[&TestCase]) -> Duration {
-        let ms: i64 = unit.iter().filter_map(|case| self.durations.get(&case.id)).sum();
-        Duration::from_millis(ms.max(0) as u64)
     }
 }

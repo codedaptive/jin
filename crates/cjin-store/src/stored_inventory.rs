@@ -8,4 +8,5 @@ pub struct StoredInventory {
     pub tests: Vec<String>,
     pub ignored: Vec<String>,
     pub needs_features: Option<BTreeMap<String, String>>,
+    pub failure: Option<String>,
 }

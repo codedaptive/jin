@@ -16,7 +16,7 @@ use std::time::Duration;
 
 struct ToldListing<'a> {
     inner: &'a dyn Runners,
-    stopped: AtomicBool,
+    stopped: &'a AtomicBool,
 }
 
 impl Runners for ToldListing<'_> {
@@ -84,11 +84,11 @@ fn told_listing_then_cut_reach_names_bound_work_before_told_line() {
     repo.edit("a/src.py", "2");
     repo.edit("a/extra.py", "2");
     repo.edit("b/src.py", "2");
-    repo.with_world(|world| {
-        let runners = ToldListing { inner: world.runners, stopped: AtomicBool::new(false) };
-        let fits = |_: Duration| !runners.stopped.load(Ordering::SeqCst);
-        let ting = BoundReach { inner: world.ting, stopped: &runners.stopped };
-        let world = World { runners: &runners, ting: &ting, ready: &fits, fits: &fits, ..*world };
+    let stopped = AtomicBool::new(false);
+    repo.with_fits(|_| !stopped.load(Ordering::SeqCst), |world| {
+        let runners = ToldListing { inner: world.runners, stopped: &stopped };
+        let ting = BoundReach { inner: world.ting, stopped: &stopped };
+        let world = World { runners: &runners, ting: &ting, ..*world };
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();

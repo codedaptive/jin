@@ -37,7 +37,7 @@ pub fn proven_on_clock(
         && crate::store_leaves_ending::store_leaves_ending(&missing, clock(), cjin_discovery::work_stopped_at(true), report);
     match missing.unusable_reason().filter(|_| !leaves_ending) {
         Some(reason) if unproven && result.is_ok() => {
-            report.add_fault(crate::store_not_ready::store_not_ready());
+            report.add_fault(cjin_cases::ToolFault::store_not_ready());
             report.findings.push(crate::nothing_run::nothing_run(&reason));
         }
         Some(_) => return crate::store_ready_fault::store_ready_fault(&missing, report).map_err(RunFault::Failed),

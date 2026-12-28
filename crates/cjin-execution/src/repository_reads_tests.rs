@@ -31,6 +31,7 @@ fn repository_reads_excludes_programs_while_read_rows_keeps_them() {
     let ctx = crate::Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source,
         state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     for (label, reads, expected) in [
         ("repository read and program", BTreeSet::from([PathBuf::from("/repo/test.py")]),

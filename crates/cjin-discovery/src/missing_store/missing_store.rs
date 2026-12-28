@@ -10,6 +10,7 @@ pub struct MissingStore<'a> {
     pub(super) unusable: Mutex<Option<(String, LatchKind, Option<Duration>)>>,
     pub(super) saved: Mutex<Vec<String>>,
     pub(super) save_failed: AtomicBool,
+    pub(super) refused: AtomicBool,
     first_call: OnceLock<Duration>,
 }
 
@@ -17,7 +18,7 @@ impl<'a> MissingStore<'a> {
     pub fn new(inner: &'a (dyn Store + Sync)) -> Self {
         Self {
             inner, clock: None, unusable: Mutex::new(None), saved: Mutex::new(Vec::new()),
-            save_failed: AtomicBool::new(false), first_call: OnceLock::new(),
+            save_failed: AtomicBool::new(false), refused: AtomicBool::new(false), first_call: OnceLock::new(),
         }
     }
 
@@ -49,18 +50,17 @@ impl<'a> MissingStore<'a> {
         if self.unusable() {
             return Ok(skipped);
         }
-        match self.call(write) {
-            Err(error) if cjin_store::ReadOnlyRefusal::of(&error).is_some() => Err(error),
-            Err(error) if !error.starts_with(cjin_store::REFUSED_RECEIPT) => {
-                self.save_failed.store(true, Relaxed);
-                match Unusable::of(&error) {
-                    Some(problem) => self.mark_unusable(problem, false),
-                    None => self.mark_unusable(plain_failure(&error), true),
-                }
-                Ok(skipped)
+        self.unless_refused(skipped, || self.call(write), |error, skipped| {
+            if error.starts_with(cjin_store::REFUSED_RECEIPT) {
+                return Err(error);
             }
-            result => result,
-        }
+            self.save_failed.store(true, Relaxed);
+            match Unusable::of(&error) {
+                Some(problem) => self.mark_unusable(problem, false),
+                None => self.mark_unusable(plain_failure(&error), true),
+            }
+            Ok(skipped)
+        })
     }
 
     pub(super) fn mark_unusable(&self, problem: Unusable, plain_write: bool) {

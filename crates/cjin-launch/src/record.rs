@@ -41,7 +41,7 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 #[allow(clippy::too_many_arguments)]
 pub(super) fn record(
     launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
-    read_left_out: &mut Vec<(TestCase, String)>, latch: &Latch, versions: &Versions<'_>,
+    read_left_out: &mut Vec<(TestCase, String)>, gate: WriteGate<'_>, versions: &Versions<'_>,
 ) {
     if runs.is_empty() { return; }
     let dropped = left_out_reads(&runs, launch);
@@ -50,8 +50,8 @@ pub(super) fn record(
         return;
     }
     let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
-    let mut ids = publish(launch, db, platform, &mut clean, latch, versions).into_iter();
-    save_findings(launch, db, report, &runs, latch);
+    let mut ids = publish(launch, db, platform, &mut clean, gate, versions).into_iter();
+    save_findings(launch, db, report, &runs, gate);
     for done in runs {
         let id = if done.run.untracked.is_empty() {
             ids.next().unwrap_or_default()
@@ -72,14 +72,14 @@ mod untracked_runs;
 mod error_finding;
 
 fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed],
-    latch: &Latch, versions: &Versions<'_>) -> Vec<String> {
+    gate: WriteGate<'_>, versions: &Versions<'_>) -> Vec<String> {
     if runs.is_empty() { return Vec::new(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
         done.run.rows.push(cjin_rows::Row::isolation(&file, &launch.per_case, candidate));
     }
-    if !latch.can_write() { return Vec::new(); }
+    if !gate.0.can_write(gate.1) { return Vec::new(); }
     let keys: Vec<_> = runs.iter().map(|done| {
         let mut key = registration_key(&done.run.rows);
         if matches!(done.case.kind, cjin_cases::TestKind::Cargo { .. }) {
@@ -88,10 +88,10 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Com
         key
     }).collect();
     let saved = runs.iter().zip(&keys).map(|(done, key)| (done.case, done.saved(platform, key)));
-    save_made_with::save_made_with(db, saved, latch, versions)
+    save_made_with::save_made_with(db, saved, gate, versions)
 }
 
-fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], latch: &Latch) {
+fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], (latch, permit): WriteGate<'_>) {
     let mut findings = Vec::new();
     let mut candidates = std::collections::BTreeSet::new();
     for done @ Completed { case, run, .. } in runs {
@@ -110,9 +110,9 @@ fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[C
         findings.extend(error_finding::error_finding(launch, case, run));
         findings.extend(leftover);
     }
-    if !findings.is_empty() && latch.can_write() {
+    if !findings.is_empty() && latch.can_write(permit) {
         if let Err(error) = db.save_findings(&findings) {
-            mark(latch, "save_findings", error);
+            mark(latch, permit, "save_findings", error);
         }
     }
 }

@@ -18,6 +18,7 @@ fn listed_package_its_workspace_does_not_list_is_a_failing_listing() {
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     runner.prebuild_cargo(&["w/a".into()]);

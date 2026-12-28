@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::*;
-use crate::store_not_ready::store_not_ready;
+use cjin_cases::ToolFault;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_store::{BuildReads, ReadOnlyRefusal, SetAside, Unusable};
 use std::sync::mpsc;
@@ -30,8 +30,11 @@ fn run_with() {
     let broken = after(OpenError::Unreadable("broken".into()));
     let gone = after(OpenError::Missing("proof.2.db".into()));
     use Response::*;
-    enum Response { Return, Fail(String), Say(String), RefuseThenFail }
+    enum Response { Return, Fail(String), Say(String), RefuseThenFail, MissingThenRefuse, RefuseThenUnusable, RefuseThenMissingReturn, RefuseThenGit, FaultRefuseThenFail }
     let late = "4:store not ready, nothing run: late\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
+    let refusal_first = "4:finding: store not ready, nothing run: late\nfinding: tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first\na write reached a store Jin opened read-only and the store refused it (learn_program).\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
+    let missing_first = "4:finding: a write reached a store Jin opened read-only and the store refused it (learn_program).\nfinding: tool fault: internal; slower path: the tests run by their own tool, without Jin\nstore not ready, nothing run: late\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
+    let git_after_refusal = "4:finding: git failed\nfinding: tool fault: git; slower path: g\na write reached a store Jin opened read-only and the store refused it (learn_program).\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
     let tagged = "4:store unusable for this call: busy\ntool fault: store-not-ready; slower path: retry";
     let no_old = "4:store not ready, nothing run: no database at proof.db\ntool fault: store-not-ready; slower path: \
         The same command once the store is ready; if it stays slow, cjin prune first";
@@ -49,7 +52,12 @@ fn run_with() {
             newer than this program's 7; install the newer program\ntool fault: store-not-ready; slower path: \
             The same command once the store is ready; if it stays slow, cjin prune first"), vec![], 0),
         (Ok(db.clone()), Write, Fail(Unusable::new("late").into()), Err(late), vec![true], 1),
-        (Ok(db.clone()), ReadOnly, RefuseThenFail, Err(late), vec![true], 0),
+        (Ok(db.clone()), ReadOnly, RefuseThenFail, Err(refusal_first), vec![true], 0),
+        (Ok(db.clone()), ReadOnly, FaultRefuseThenFail, Err(refusal_first), vec![true], 0),
+        (Ok(db.clone()), ReadOnly, MissingThenRefuse, Err(missing_first), vec![true], 1),
+        (Ok(db.clone()), ReadOnly, RefuseThenUnusable, Err(refusal_first), vec![true], 1),
+        (Ok(db.clone()), ReadOnly, RefuseThenMissingReturn, Err(refusal_first), vec![true], 1),
+        (Ok(db.clone()), ReadOnly, RefuseThenGit, Err(git_after_refusal), vec![true], 0),
         (Ok(db.clone()), Write, Fail(tagged.into()), Err(tagged), vec![true], 0),
         (Ok(db.clone()), Write, Fail("plain".into()), Err("plain"), vec![true], 0),
         (Ok(db.clone()), ReadOnly, Fail(ReadOnlyRefusal::new("save_inventory").into()), Err("tool fault: internal"), vec![true], 0),
@@ -66,7 +74,29 @@ fn run_with() {
                 Fail(e) => Err(e.into()),
                 RefuseThenFail => {
                     call.heard(&ReadOnlyRefusal::new("learn_program").to_string());
-                    Err(store_not_ready("store not ready, nothing run: late").into())
+                    Err(ToolFault::store_not_ready().error("store not ready, nothing run: late").into())
+                }
+                FaultRefuseThenFail => {
+                    call.heard(&ToolFault::read_only_refusal("learn_program"));
+                    Err(ToolFault::store_not_ready().error("store not ready, nothing run: late").into())
+                }
+                RefuseThenGit => {
+                    call.heard(&ReadOnlyRefusal::new("learn_program").to_string());
+                    Err("4:git failed\ntool fault: git; slower path: g".to_string().into())
+                }
+                MissingThenRefuse => {
+                    call.heard(&Unusable::new("late").to_string());
+                    call.heard(&ReadOnlyRefusal::new("learn_program").to_string());
+                    Err(ToolFault::store_not_ready().error("store not ready, nothing run: late").into())
+                }
+                RefuseThenUnusable => {
+                    call.heard(&ReadOnlyRefusal::new("learn_program").to_string());
+                    Err(Unusable::new("late").to_string().into())
+                }
+                RefuseThenMissingReturn => {
+                    call.heard(&ReadOnlyRefusal::new("learn_program").to_string());
+                    call.heard(&Unusable::new("late").to_string());
+                    Ok(saved)
                 }
                 Say(line) => {
                     call.heard(&line);

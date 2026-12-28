@@ -70,6 +70,7 @@ fn with_store<T>(reply: Result<Option<Vec<Row>>, String>, tracked: &BTreeSet<Str
     let ctx = Execution {
         config: &JinConfig::default(), tracked, evaluator: &Files { changed },
         state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     check(Cargo::new(ctx).with_build_reads(&Store { memory: Memory::default(), reply: Some(reply) }))
 }

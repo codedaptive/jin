@@ -17,7 +17,7 @@ pub(crate) fn stored_held(
     }
     let mut listed = BTreeSet::new();
     for source in &sources {
-        listed.extend(db.inventories_of(source)?.into_iter().flat_map(|inventory| inventory.tests));
+        listed.extend(db.inventories_of(source)?.into_iter().filter(|inventory| inventory.failure.is_none()).flat_map(|inventory| inventory.tests));
     }
     let mut held = BTreeMap::<String, BTreeSet<String>>::new();
     for (test, (file, _)) in known {

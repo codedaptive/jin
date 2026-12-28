@@ -77,6 +77,7 @@ fn failed_listing_case(case: &str) {
     let ctx = cjin_execution::Execution {
         config: &config, tracked: &tracked, evaluator: &source, state: std::path::Path::new("/repo/state"),
         tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let mem = store_memory::Memory::default();
     let cargo = crate::Cargo::new(ctx).with_build_reads(&mem);
@@ -100,7 +101,7 @@ fn failed_listing_case(case: &str) {
         });
         cargo.failed_listing_build("r", SystemTime::now(), since, failure.clone())
     } else { result };
-    cargo.settle_listing("r", &Err(result.clone()), false);
+    cargo.settle_listing("r", &Err(result.clone()));
     match case {
         "tracked" => assert_eq!(result, ListingError::Failed {
             message: "1:build failed".into(),

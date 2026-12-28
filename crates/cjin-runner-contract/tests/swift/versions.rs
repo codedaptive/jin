@@ -30,7 +30,7 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let at = vec![Declaration { path: TEST.into(), qualified: "LTests::testL".into() }];
     let ting = ting_fake::Fake { declarations: [("testL".to_string(), at)].into(), ..Default::default() };
     tracer_fake::settle(&top, Some(state.as_path()));

@@ -40,8 +40,11 @@ impl Refused {
                 return Ok(Vec::new());
             }
             ListingError::Fatal(error) => self.refuse_fatal(runner, root, error, db, current)?,
-            ListingError::Failed { message, .. } => {
-                self.seen.push(source.clone());
+            ListingError::Failed { message, reads } => {
+                if !reads.is_empty() && runner.kind != "swift" && cjin_cases::ToolFault::from_text(&message).is_none() {
+                    db.save_failed_inventory(&source, &cjin_rows::registration_key(&reads), &reads, &message)?;
+                }
+                self.seen.push(source);
                 self.refuse_fatal(runner, root, message, db, current)?
             }
             ListingError::Pending { message, tests, tracer_fault: true, fault, .. } => {

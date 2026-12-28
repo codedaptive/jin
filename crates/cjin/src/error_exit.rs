@@ -18,7 +18,7 @@ pub(crate) fn error_exit(error: &RunFault, allow_finding: bool, outranked: bool)
     let message = if faulted {
         detail.to_owned()
     } else if unsaved {
-        crate::store_not_ready::store_not_ready(detail).split_off("4:".len())
+        format!("{detail}\n{}", cjin_cases::ToolFault::store_not_ready().line())
     } else {
         format!("{detail}\ntool fault: internal; slower path: {INTERNAL_PATH}")
     };

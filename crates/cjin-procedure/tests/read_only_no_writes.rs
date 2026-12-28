@@ -3,7 +3,7 @@ mod stand_ins;
 
 use cjin_procedure::{Ask, World};
 use cjin_report::{Report, SlowerReason};
-use cjin_store::{BuildReads, Receipts};
+use cjin_store::{BuildReads, History, Prune, Receipts};
 use stand_ins::{id, Repo};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::SeqCst;
@@ -173,19 +173,58 @@ fn a_refused_write_is_a_read_only_refusal_that_leaves_the_store_usable() {
         cjin_procedure::prove(&world, &ask, &mut report).1
     });
     let writes = store.into_writes();
-    assert_eq!(writes.first().map(String::as_str), Some("save_inventory_needing"), "{writes:?}");
+    assert_eq!(writes, ["save_inventory_needing"], "{writes:?}");
     assert_eq!(repo.store.latest_receipt("zone:a", "zut").unwrap(), before);
     let (ordinary, ordinary_result) = repo.prove("zut", Some("a"), false, false);
     assert!(ordinary_result.is_ok(), "{}", ordinary.text());
     assert_eq!(ordinary.exit, 0, "{}", ordinary.text());
     let error = stand_ins::failed(result);
-    assert_eq!(cjin_store::ReadOnlyRefusal::of(&error), Some(cjin_store::ReadOnlyRefusal::new("save_inventory_needing")), "{error}");
-    assert_eq!(cjin_cases::ToolFault::from_text(&error), None, "{error}");
+    assert_eq!(error, "4:a write reached a store Jin opened read-only and the store refused it (save_inventory_needing).\ntool fault: internal; slower path: the tests run by their own tool, without Jin");
+    assert!(cjin_cases::ToolFault::is_read_only_refusal(&error), "{error}");
+    assert_eq!(cjin_cases::ToolFault::from_text(&error).map(|fault| fault.reason), Some("internal".into()), "{error}");
     assert!(report.faults.is_empty(), "{}", report.text());
     assert!(report.wide.is_none(), "{}", report.text());
     assert!(!report.slower_paths.iter().any(|path| path.reason == SlowerReason::StoreUnusable));
     assert!(!report.text().contains("store unusable for this call"), "{}", report.text());
     assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains("store unusable for this call")));
+}
+
+macro_rules! refused_prove_rows {
+    ($($name:ident: $state:expr, $call:literal;)+) => {
+        $(#[test]
+        fn $name() {
+            let mut repo = setup($state);
+            if $call == "clear_tests" {
+                repo.ignored.push(id("a/test_one.py"));
+            }
+            if $call == "clear_pending" {
+                repo.store.save_pending(&id("a/test_one.py"), "pending", &[]).unwrap();
+            }
+            let store = stand_ins::counting::Counting::refusing_from(&repo.store, $call);
+            let mut report = Report::default();
+            let result = repo.with_world(|world| {
+                let world = World { store: &store, ..*world };
+                let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
+                    because: "asked".into(), jobs: 1, ..Ask::default() };
+                cjin_procedure::prove(&world, &ask, &mut report).1
+            });
+            let writes = store.into_writes();
+            assert_eq!(writes.last().map(String::as_str), Some($call), "{writes:?} {}", report.text());
+            let error = stand_ins::failed(result);
+            assert_eq!(error, format!("4:a write reached a store Jin opened read-only and the store refused it ({}).\ntool fault: internal; slower path: the tests run by their own tool, without Jin", $call));
+            let text = format!("{error} {}", report.text());
+            assert_eq!(text.matches("a write reached a store Jin opened read-only").count(), 1, "{text}");
+            assert!(!text.contains("store not ready"), "{text}");
+            assert!(!text.contains("store unusable for this call"), "{text}");
+        })+
+    };
+}
+
+refused_prove_rows! {
+    refusal_on_hold_answered: State::Holding, "hold_answered";
+    refusal_on_save_receipt_with_config: State::Fresh, "save_receipt_with_config";
+    refusal_on_clear_tests: State::Fresh, "clear_tests";
+    refusal_on_clear_pending: State::Fresh, "clear_pending";
 }
 
 #[test]
@@ -199,12 +238,41 @@ fn counting_read_only_build_reads_contract() {
 }
 
 #[test]
-fn missing_store_read_only_build_reads_contract() {
+fn missing_store_read_only_build_reads_refuse_as_tool_faults() {
     let memory = store_memory::Memory::default();
     let saved = vec!["b".to_string(), "a".to_string()];
+    let reads = vec![cjin_rows::Row::new("file", "input", "hash-input")];
     memory.save_build_writes("unit", &saved).unwrap();
+    memory.save_build_reads("unit", "artifact", &reads).unwrap();
     let refusing = stand_ins::counting::Counting::refusing(&memory);
-    cjin_store_contract::build_reads_read_only_suite(&cjin_discovery::MissingStore::new(&refusing), "unit", &saved);
+    let store = cjin_discovery::MissingStore::new(&refusing);
+    assert_eq!(store.build_writes("unit"), Ok(saved.clone()));
+    assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(reads.clone())));
+    let writes_result = store.save_build_writes("unit", &["replacement".into()]);
+    let reads_result = store.save_build_reads("unit", "artifact", &[]);
+    assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(reads)));
+    assert_eq!(store.build_writes("unit"), Ok(saved));
+    assert!(!store.unusable());
+    assert_eq!(writes_result, Err("4:a write reached a store Jin opened read-only and the store refused it (save_build_writes).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()));
+    assert_eq!(reads_result, Ok(()));
+}
+
+#[test]
+fn missing_store_read_only_prunes_refuse_as_tool_faults() {
+    let memory = store_memory::Memory::default();
+    let refusing = stand_ins::counting::Counting::refusing(&memory);
+    let request = Prune { versions: vec![], live: None };
+    let cases: [(fn(&cjin_discovery::MissingStore, &Prune) -> Result<(), String>, &str); 3] = [
+        (|store, request| store.prune(request), "4:a write reached a store Jin opened read-only and the store refused it (prune).\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
+        (|store, request| store.prune_after_stop(request), "4:a write reached a store Jin opened read-only and the store refused it (prune_after_stop).\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
+        (|store, request| store.prune_all(request).map(|_| ()), "4:a write reached a store Jin opened read-only and the store refused it (prune_all).\ntool fault: internal; slower path: the tests run by their own tool, without Jin"),
+    ];
+    for (prune, expected) in cases {
+        let store = cjin_discovery::MissingStore::new(&refusing);
+        assert_eq!(prune(&store, &request), Err(expected.into()));
+        assert_eq!(prune(&store, &request), Ok(()));
+        assert!(!store.unusable());
+    }
 }
 
 #[test]

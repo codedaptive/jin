@@ -78,6 +78,90 @@ fn generate_lock(top: &Path) {
 }
 
 #[test]
+fn cargo_run_file_asks_only_after_build_and_not_for_listing() {
+    use cjin_runner::{Allowance, Budget, Ending, Permit, RunError};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
+    struct CountingBudget(AtomicUsize, bool);
+    impl Budget for CountingBudget {
+        fn fits(&self, _: Duration) -> bool { self.0.fetch_add(1, Ordering::SeqCst); self.1 }
+        fn spend(&self) {}
+    }
+
+    if env::var_os("JIN_CARGO_PERMIT_FIXTURE").is_none() {
+        let bin = Path::new(env!("CARGO")).parent().unwrap();
+        let path = env::var_os("PATH").unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let output = std::process::Command::new(env::current_exe().unwrap())
+            .args(["--exact", "cargo::cargo_run_file_asks_only_after_build_and_not_for_listing"])
+            .env("JIN_CARGO_PERMIT_FIXTURE", "1")
+            .env("PATH", env::join_paths([bin.to_path_buf()].into_iter().chain(env::split_paths(&path))).unwrap())
+            .env("CARGO", env!("CARGO")).env("CARGO_NET_OFFLINE", "true")
+            .env_remove("CARGO_TARGET_DIR").env("CARGO_HOME", home.path())
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+        return;
+    }
+
+    let tracked = [".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/input", "sample/src/lib.rs"];
+    for (broken, accepted) in [(false, true), (true, true), (false, false)] {
+        fixture("cargo", &tracked, |ctx| {
+            let top = ctx.evaluator.top();
+            prepare(top);
+            if broken {
+                fs::write(top.join("sample/src/lib.rs"), "compile_error!(\"build failed\");\n").unwrap();
+            } else {
+                let generated = (0..101).map(|i| format!("#[test] fn generated_{i:03}() {{}}\n")).collect::<String>();
+                fs::write(top.join("sample/src/lib.rs"), format!("{LIB}\n{generated}")).unwrap();
+            }
+            generate_lock(top);
+            tracer_fake::settle(top, Some(ctx.state));
+            let budget = CountingBudget(AtomicUsize::new(0), accepted);
+            let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
+            let runner = Cargo::new(Execution { permit: &permit, ..ctx });
+            let config = &ctx.config.runners[0];
+            if broken {
+                let case = TestCase::parse(ID, config).unwrap();
+                assert!(runner.run_file(&[&case]).is_err());
+                assert_eq!(budget.0.load(Ordering::SeqCst), 0);
+                assert_eq!(permit.count(), 0);
+                assert!(runner.run_file(&[&case]).is_err());
+                assert_eq!(budget.0.load(Ordering::SeqCst), 0);
+                assert_eq!(permit.count(), 0);
+                assert_eq!(permit.first_granted(), None);
+                return;
+            }
+            let cases: Vec<_> = (0..101).map(|i| {
+                TestCase::parse(&format!("r:sample/unit/sample::generated_{i:03}"), config).unwrap()
+            }).collect();
+            let refs: Vec<_> = cases.iter().collect();
+            if !accepted {
+                assert!(matches!(runner.run_file(&refs), Err(RunError { ending: Ending::NeverStarted { stop: cjin_runner::StopKind::PassedOver, .. }, .. })));
+                assert_eq!(budget.0.load(Ordering::SeqCst), 2);
+                assert_eq!(permit.count(), 0);
+                assert_eq!(permit.first_granted(), None);
+                return;
+            }
+            let before = std::time::Instant::now();
+            let results = runner.run_file(&refs).unwrap();
+            assert_eq!(results.len(), 101);
+            assert!(results.iter().all(|run| run.outcome == "pass"));
+            assert_eq!(budget.0.load(Ordering::SeqCst), 1);
+            assert_eq!(permit.count(), 1);
+            let first = permit.first_granted();
+            assert!(first.is_some_and(|at| at >= before), "{first:?}");
+            let doc = TestCase::parse(DOC, config).unwrap();
+            assert_eq!(runner.run_file(&[&doc]).unwrap()[0].outcome, "pass");
+            assert_eq!(budget.0.load(Ordering::SeqCst), 2);
+            assert_eq!(permit.count(), 2);
+            assert_eq!(permit.first_granted(), first);
+        });
+    }
+}
+
+#[test]
 fn cargo_lists_and_runs_one_case() {
     if env::var_os("JIN_CARGO_FIXTURE").is_none() {
         let bin = Path::new(env!("CARGO")).parent().unwrap();

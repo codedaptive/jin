@@ -111,7 +111,9 @@ fn fake_tool_versions_follow_a_run() {
             output: String::new(), duration_ms: 0, rows: vec![], group: None, untracked: vec![], fault: None,
         };
         let runner = runner_fake::Fake {
-            versions, results: [(case.id.clone(), Ok(result))].into(), ..Default::default()
+            versions, results: [(case.id.clone(), Ok(result))].into(),
+            permit: Some(std::sync::Arc::new(cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed))),
+            ..Default::default()
         };
         let run = versions::check_versions(
             &runner, config, std::path::Path::new("sample"), || runner.run(&case).unwrap(), expected,
@@ -153,6 +155,6 @@ fn fake_lists_and_runs_one_case() {
         untracked: Vec::new(), fault: None,
     };
     let id = python::ID;
-    let runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), ..Default::default() };
+    let runner = runner_fake::Fake { rows: vec![row.clone()], results: [(id.into(), Ok(result))].into(), permit: Some(std::sync::Arc::new(cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed))), ..Default::default() };
     check(&runner, &config.runners[0], id, &[], &[], &row);
 }

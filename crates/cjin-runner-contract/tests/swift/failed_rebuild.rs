@@ -21,7 +21,7 @@ fn a_failed_rebuild_cancels_the_pending_cache_of_the_build_before_it() {
         let (runner_config, jin) = fake_config(&["app"], &program);
         let state = top.join("state");
         let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(state.as_path()));
         let runner = Swift::new(ctx, Some(&ting)).with_base(Some(commit.clone()));

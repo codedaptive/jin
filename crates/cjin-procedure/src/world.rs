@@ -1,4 +1,3 @@
-//! The interfaces the procedure works over.
 use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_repo::Repository;
 use cjin_rows::RowSource;
@@ -7,7 +6,6 @@ use cjin_store::Store;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::time::Duration;
 
 pub trait Runners: Sync {
     fn versions(&self, runner: &RunnerConfig, root: &str) -> Option<Vec<(String, String)>> {
@@ -33,7 +31,7 @@ pub struct World<'a> {
     pub runners: &'a dyn Runners,
     pub rows: &'a (dyn RowSource + Sync),
     pub platform: &'a str,
-    pub ready: &'a (dyn Fn(Duration) -> bool + Sync),
-    pub fits: &'a (dyn Fn(Duration) -> bool + Sync),
+    pub permit: &'a dyn cjin_runner::Permit,
+    pub checks_passed: &'a std::sync::atomic::AtomicBool,
     pub say: &'a (dyn Fn(&str) + Sync),
 }

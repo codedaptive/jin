@@ -1,10 +1,23 @@
 // codechi:test rit
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
 use std::sync::Mutex;
 use store_memory::Memory;
+use cjin_runner::{Allowance, Budget, ChecksPassed, Permit};
+use std::sync::atomic::AtomicUsize;
+use std::time::Duration;
+
+#[path = "support/limit_budget.rs"]
+mod limit_budget;
+use limit_budget::LimitBudget;
+
+struct TrackingBudget(Mutex<Vec<Duration>>);
+impl Budget for TrackingBudget {
+    fn fits(&self, need: Duration) -> bool { self.0.lock().unwrap().push(need); true }
+    fn spend(&self) {}
+}
 
 #[path = "support/files_of.rs"]
 mod files_of;
@@ -23,7 +36,7 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
     launch.files = files_of(&units);
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.len());
         if group.len() > 1 { return Err(RunError::unknown(&group[0].id)); }
         Ok(vec![passed()])
@@ -44,11 +57,12 @@ fn passed() -> TestRun {
 fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id() {
     let cases = [case("a.py", 1), case("a.py", 2), case("b.py", 1)];
     let mut report = Report::default();
-    let permits = std::sync::atomic::AtomicI32::new(3);
+    let budget = LimitBudget(AtomicUsize::new(3));
+    let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
     let both = std::sync::Barrier::new(2);
-    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "host", &cases, &mut report, 2, |_| {
-        if permits.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) > 0 { Ready::Yes } else { Ready::No }
-    }, |_| (".".to_string(), None), |group| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "host", &cases, &mut report, 2, &permit, |_| (".".to_string(), None), |group| {
+        permit.start(group)?;
+        permit.started();
         if group.len() == 2 {
             both.wait();
             return Err(RunError::unknown(&group[0].id));
@@ -76,7 +90,7 @@ fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     let mut launch = Launch::default();
     let calls = Mutex::new(Vec::new());
     launch.files = files_of(&cases);
-    launch.run(&db, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    launch.run(&db, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
             return Err(RunError::from(Ending::Pending {
@@ -115,13 +129,27 @@ fn r61_a_launch_needs_its_stored_durations_and_a_file_with_none_needs_no_time() 
     let units = [case("pair.py", 1), case("pair.py", 2), case("new.py", 1)];
     launch.durations = units[..2].iter().map(|(c, _)| (c.id.clone(), 10)).collect();
     let mut report = Report::default();
-    let asked = Mutex::new(Vec::new());
     launch.files = files_of(&units);
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, |need| {
-        asked.lock().unwrap().push(need);
-        Ready::Yes
-    }, |_| (".".to_string(), None), |group| Ok(group.iter().map(|_| passed()).collect())).unwrap();
-    assert_eq!(asked.into_inner().unwrap(), [std::time::Duration::from_millis(20), std::time::Duration::ZERO]);
+    let budget = TrackingBudget(Mutex::new(Vec::new()));
+    let asks = Mutex::new(Vec::new());
+    let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
+    assert!(permit.start(&[]).is_ok());
+    budget.0.lock().unwrap().clear();
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+        permit.start(group)?;
+        asks.lock().unwrap().push((
+            group.iter().map(|case| case.id.clone()).collect::<Vec<_>>(),
+            std::mem::take(&mut *budget.0.lock().unwrap()),
+        ));
+        permit.started();
+        Ok(group.iter().map(|_| passed()).collect())
+    }).unwrap();
+    assert_eq!(permit.count(), 2);
+    assert_eq!(asks.into_inner().unwrap(), [
+        (vec!["p:pair.py::test_1".to_string(), "p:pair.py::test_2".to_string()], vec![Duration::from_millis(20), Duration::from_millis(20)]),
+        (vec!["p:new.py::test_1".to_string()], vec![Duration::ZERO, Duration::ZERO]),
+    ]);
+    assert!(budget.0.into_inner().unwrap().is_empty());
 }
 
 #[test]
@@ -131,7 +159,7 @@ fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
     launch.files = files_of(&units);
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+    launch.run(&Memory::default(), "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
         if group.len() > 1 {
             return Err(RunError::from(Ending::Partial).with_kept(vec![Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
@@ -148,15 +176,12 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
     let units = [case("g.py", 1), case("g.py", 2), case("g.py", 3)];
     let mut launch = Launch::default();
     let mut report = Report::default();
-    let launches = std::sync::atomic::AtomicUsize::new(0);
-    let ready = |_| if launches.load(std::sync::atomic::Ordering::SeqCst) == 0 {
-        Ready::Yes
-    } else {
-        Ready::No
-    };
+    let budget = LimitBudget(AtomicUsize::new(1));
+    let permit = Allowance::new(&budget, &ChecksPassed);
     launch.files = files_of(&units);
-    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, ready, |_| (".".to_string(), None), |group| {
-        launches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+        permit.start(group)?;
+        permit.started();
         if group.len() > 1 {
             return Err(RunError::from(Ending::Partial).with_kept(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
         }
@@ -174,7 +199,7 @@ fn a_reported_failure_is_kept_after_a_fatal_retry_before_it() {
     let mut launch = Launch::default();
     let mut report = Report::default();
     launch.files = files_of(&units);
-    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
         if group.len() > 1 {
             return Err(RunError::from(Ending::Partial).with_kept(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() })]));
         }

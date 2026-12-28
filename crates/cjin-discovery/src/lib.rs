@@ -28,6 +28,9 @@ mod listing_why;
 #[cfg(test)]
 mod listing_why_tests;
 mod matching_inventory;
+mod matching_listing;
+#[cfg(test)]
+mod matching_listing_tests;
 mod met_before_stop;
 #[cfg(test)]
 mod met_before_stop_tests;
@@ -63,8 +66,9 @@ mod went_around_in_order_tests;
 mod work_stopped_at;
 pub use discover_picked::discover_picked;
 pub use matching_inventory::matching_inventory;
+pub use matching_listing::matching_listing;
 pub use met_before_stop::met_before_stop;
-pub use missing_store::{during_look, in_look, MissingStore};
+pub use missing_store::{during_look, in_look, read_only_fault, MissingStore};
 pub use refused::Refused;
 pub use stranded_lines::stranded_lines;
 pub use uncollected_file::UncollectedFile;

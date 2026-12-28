@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{TestCase, TestKind};
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_runner::TestRun;
 use std::sync::Mutex;
@@ -38,7 +38,7 @@ fn r91_under_a_bound_a_files_untimed_tests_run_together_for_every_runner() {
     ] {
         let mut report = Report::default();
         let sizes = Mutex::new(Vec::new());
-        Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+        Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
             sizes.lock().unwrap().push(group.len());
             Ok(group.iter().map(|_| passed()).collect())
         }).unwrap();

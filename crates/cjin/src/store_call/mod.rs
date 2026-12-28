@@ -9,6 +9,8 @@ mod or_missing;
 mod record_unreadable;
 mod refusal;
 mod refuse;
+mod refused_at;
+mod refused_first;
 mod reporting;
 mod say_once;
 mod saying;
@@ -20,10 +22,13 @@ use cjin_store::{Deadline, SetAside};
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
+use std::time::Instant;
 
 pub(crate) struct StoreCall {
     deadline: Deadline,
     refused: std::sync::Mutex<Option<String>>,
+    refused_at: Mutex<Option<Instant>>,
+    refused_first: AtomicBool,
     reason: std::sync::Mutex<Option<String>>,
     said: AtomicBool,
     reporting: bool,

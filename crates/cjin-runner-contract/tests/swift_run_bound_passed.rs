@@ -34,7 +34,7 @@ fn a_swift_run_after_the_bound_has_passed_launches_nothing() {
     let (config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &visible, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, None);
     let [a, b] = ["testA", "testB"].map(|name| {

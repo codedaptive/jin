@@ -9,7 +9,7 @@ pub(super) trait BuildSaves {
     fn save_build_writes(&self, store: &dyn BuildReads, unit: &str, files: &[String]);
 }
 
-impl BuildSaves for CallStore {
+impl BuildSaves for CallStore<'_> {
     fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
         CallStore::save_build_reads(self, store, unit, artifact, rows);
     }

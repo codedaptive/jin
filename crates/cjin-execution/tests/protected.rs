@@ -17,6 +17,7 @@ fn run(trace: Traced, protected: &dyn Fn(&str), faulted: &dyn Fn(&str)) -> Resul
         tools: None,
         events: Some(&|_| Default::default()),
         tracked: &Default::default(),
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let command = Command {

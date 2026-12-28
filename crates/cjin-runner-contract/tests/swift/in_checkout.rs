@@ -67,7 +67,7 @@ final class FinderTests: XCTestCase {
     let runner_config = config("swift").runners.remove(0);
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let runner = Swift::new(ctx, Some(&ting));
     let id = "r:sample/Tests/FinderTests/FinderTests.swift::FinderTests.FinderTests/testFindMarker";
     let listing = runner.list(&runner_config, "sample").unwrap();

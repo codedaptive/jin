@@ -1,4 +1,4 @@
-use super::finding_line::finding_line;
+use crate::finding_line::finding_line;
 use cjin_store::Pruned;
 use serde_json::json;
 use std::path::PathBuf;

@@ -8,6 +8,7 @@ fn recovers_store_errors_before_and_after_launch() {
     let lost = "4:Stopped. What finished is not kept.\nstore not ready, results not kept: busy\ntool fault: store-not-ready; slower path: retry";
     for (error, launched, stopped, listings, expected) in [
         (Failed("4:git failed".into()), 0, 0, 2, None),
+        (Failed("4:a write reached a store Jin opened read-only and the store refused it (save_inventory).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()), 2, 1, 1, None),
         (Stopped(Bound, busy.into()), 0, 0, 2, None),
         (Stopped(Ended, lost.into()), 4, 3, 2, Some((4, 3, 2, "Stopped. What finished is not kept.\nstore not ready, results not kept: busy"))),
         (Stopped(Bound, lost.into()), 4, 3, 2, Some((4, 3, 2, "Stopped. What finished is not kept.\nstore not ready, results not kept: busy"))),

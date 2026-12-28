@@ -6,6 +6,7 @@ pub struct ToolFault {
 }
 
 pub const STORE_NOT_READY: &str = "store-not-ready";
+pub const READ_ONLY_REFUSAL: &str = "a write reached a store Jin opened read-only and the store refused it";
 pub const NO_PROGRESS: &str = "no-progress";
 pub const NO_TEMP_FOLDER: &str = "no-temp-folder";
 pub const STORE_NOT_READY_NOT_KEPT: &str = "store not ready, results not kept: ";
@@ -18,6 +19,10 @@ impl ToolFault {
 
     pub fn internal() -> Self {
         Self::new("internal", "the tests run by their own tool, without Jin")
+    }
+
+    pub fn store_not_ready() -> Self {
+        Self::new(STORE_NOT_READY, "The same command once the store is ready; if it stays slow, cjin prune first")
     }
 
     pub fn test_file_missing() -> Self {

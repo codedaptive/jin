@@ -38,7 +38,6 @@ mod is_read_only;
 mod file;
 mod before_rows;
 mod collected_listing;
-mod refused_outcome;
 mod settle_listing;
 mod failed_listing_build;
 mod traced_failure;
@@ -239,7 +238,7 @@ pub struct Cargo<'a> {
     versions: Mutex<HashMap<String, versions::RootAnswers>>,
     ctx: Execution<'a>,
     reads: Option<&'a (dyn cjin_store::BuildReads + Sync)>,
-    store: call_store::CallStore,
+    store: call_store::CallStore<'a>,
     listing_builds: Mutex<Vec<listing_build::ListingBuild>>,
     build_started: Mutex<HashMap<String, std::time::Instant>>,
     build_changes: Mutex<HashMap<String, (cjin_runner::StepFault, String)>>,
@@ -278,7 +277,7 @@ pub struct Cargo<'a> {
 }
 impl<'a> Cargo<'a> {
     pub fn new(ctx: Execution<'a>) -> Self {
-        Self { ctx, build_started: Mutex::default(), build_changes: Mutex::default(), failed_reads: Mutex::default(), untracked_failed: Mutex::default(), failed_lists: Mutex::default(), unread_builds: Mutex::default(), listing_builds: Mutex::default(), outside: Mutex::default(), commit: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: Default::default(), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), workspaces: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, left_out: BTreeSet::new(), ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), staging: Default::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default(), made: Mutex::default(), pending: Mutex::default(), own_locks: Mutex::default(), bound_faults: Default::default(), versions: Mutex::default() }
+        Self { ctx, build_started: Mutex::default(), build_changes: Mutex::default(), failed_reads: Mutex::default(), untracked_failed: Mutex::default(), failed_lists: Mutex::default(), unread_builds: Mutex::default(), listing_builds: Mutex::default(), outside: Mutex::default(), commit: None, started: Mutex::new(false), parallel: Default::default(), access: Default::default(), reads: None, store: call_store::CallStore::new(ctx.permit), outputs: Mutex::default(), builds: Mutex::default(), rebuilt: Mutex::default(), workspaces: Mutex::default(), metadata: Mutex::default(), listing_only: false, ting: None, left_out: BTreeSet::new(), ting_failed: Default::default(), placed: Mutex::default(), modules: Mutex::default(), slot: Mutex::default(), staging: Default::default(), product_target: Mutex::default(), notes: Mutex::default(), protected: Mutex::default(), compiled: Mutex::default(), places_loaded: Mutex::default(), host: Mutex::default(), made: Mutex::default(), pending: Mutex::default(), own_locks: Mutex::default(), bound_faults: Default::default(), versions: Mutex::default() }
     }
     /// Use the repository's compilation evidence for harnesses and products alike.
     pub fn with_build_reads(mut self, reads: &'a (dyn cjin_store::BuildReads + Sync)) -> Self {

@@ -29,7 +29,7 @@ fn cut_short_placement_lists_the_test_at_its_target() {
     let state = top.join("state");
     let ctx = Execution {
         config: &config, evaluator: &evaluator, state: &state, tracer: &cjin_tracer_procio::Procio,
-        tracked: &tracked, events: None, tools: None,
+        tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let ting = ting_fake::Fake {
         declarations: [

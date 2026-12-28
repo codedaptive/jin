@@ -1,6 +1,6 @@
 use crate::{call_store::CallStore, read_save::ReadSave};
 
-impl CallStore {
+impl CallStore<'_> {
     pub(crate) fn drop_build_reads(&self, batch: Vec<ReadSave>) {
         let mut reads = self.reads.lock().unwrap_or_else(|e| e.into_inner());
         let mut readers = self.readers.lock().unwrap_or_else(|e| e.into_inner());

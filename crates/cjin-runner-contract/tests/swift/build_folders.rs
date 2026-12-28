@@ -57,7 +57,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
         runner_config.roots = vec!["apps/sample".into()];
         let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
         let evaluator = Evaluator::new(top).excluding(state.clone()).set_up().unwrap();
-        let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None };
+        let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         tracer_fake::settle(top, None);
         let runner = Swift::new(ctx, Some(&ting)).with_base(Some(commit.clone()));
         let found = runner.list(&runner_config, "apps/sample").unwrap_or_else(|e| panic!("Swift build and list failed: {e:?}"));

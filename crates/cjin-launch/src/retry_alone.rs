@@ -42,8 +42,8 @@ pub(super) fn retry_alone(
             Ok(_) => Err(unknown()),
             Err(error) => Err(error),
         };
-        let fatal = result.as_ref().is_err_and(stops);
-        if fatal { stop(); }
+        if result.as_ref().is_err_and(stops) { stop(); }
+        let fatal = matches!(&result, Err(RunError { ending: Ending::Fatal(_), .. }));
         if !save(vec![(at, Some(result))], None) || fatal { return false; }
     }
     true

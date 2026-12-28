@@ -9,6 +9,7 @@ use store_memory::{Damage, Memory};
 struct Recording {
     memory: Memory,
     cleared: RefCell<Vec<Vec<String>>>,
+    refuse: bool,
 }
 
 impl Observations for Recording {
@@ -43,8 +44,16 @@ impl Observations for Recording {
     }
     fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
         self.cleared.borrow_mut().push(tests.to_vec());
+        if self.refuse { return Err(cjin_store::ReadOnlyRefusal::new("clear_tests").into()); }
         self.memory.clear_tests(tests)
     }
+}
+
+#[test]
+fn forget_every_result_reports_a_read_only_refusal() {
+    let store = Recording { refuse: true, ..Recording::default() };
+    assert_eq!(forget_every_result(&store, &["t".into()]), Err("4:a write reached a store Jin opened read-only and the store refused it (clear_tests).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()));
+    assert_eq!(*store.cleared.borrow(), vec![vec!["t".to_string()]]);
 }
 
 #[test]

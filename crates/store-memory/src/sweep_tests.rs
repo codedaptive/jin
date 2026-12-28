@@ -27,7 +27,7 @@ fn sweep_keeps_only_rooted_groups() {
         if !inventories.is_empty() {
             state.inventories.insert(key("inventory"), (1, StoredInventory {
                 key: "inventory".into(), rows: inventories.into_iter().map(row).collect(),
-                tests: vec![], ignored: vec![], needs_features: None,
+                tests: vec![], ignored: vec![], needs_features: None, failure: None,
             }));
         }
         sweep(&mut state, candidates.into_iter().map(key).collect());

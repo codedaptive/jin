@@ -9,7 +9,7 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
     let completed = AtomicUsize::new(0);
     let mut report = Report::default();
     launch.files = files_of(&cases());
-    launch.run(&Memory::default(), "host", &cases(), &mut report, 4, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    launch.run(&Memory::default(), "host", &cases(), &mut report, 4, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         match case.id.as_str() {
             "p:2" => assert_eq!(completed.load(SeqCst), 2),
@@ -34,17 +34,21 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
 fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
     let mut launch = Launch::default();
     launch.exclusive.insert("p:2".into());
-    let granted = std::sync::atomic::AtomicBool::new(false);
+    let budget = LimitBudget(AtomicUsize::new(1));
+    let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
     let launched = std::sync::Mutex::new(Vec::new());
     let mut report = Report::default();
-    let ready = |_| if granted.swap(true, SeqCst) { Ready::No } else { Ready::Yes };
     launch.files = files_of(&cases());
-    let result = launch.run(&Memory::default(), "host", &cases(), &mut report, 2, ready, |_| (".".to_string(), None), |unit| {
+    let result = launch.run(&Memory::default(), "host", &cases(), &mut report, 2, &permit, |_| (".".to_string(), None), |unit| {
+        permit.start(unit)?;
+        permit.started();
         launched.lock().unwrap().push(unit[0].id.clone());
         response(unit[0]).map(|run| vec![run])
     });
     assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
-    assert_eq!(launched.into_inner().unwrap(), ["p:0"]);
+    let launched = launched.into_inner().unwrap();
+    assert_eq!(launched.len(), 1, "{launched:?}");
+    assert!(["p:0", "p:1"].contains(&launched[0].as_str()), "{launched:?}");
     assert_eq!(report.ran.len(), 1);
     assert_eq!(report.remaining, 5);
 }
@@ -55,7 +59,7 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         let db = Memory::default();
         let mut report = Report::default();
         let message = "xcodebuild (NotInjected)";
-        Launch { files: files_of(&cases()), ..Launch::default() }.run(&db, "host", &cases(), &mut report, jobs, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+        Launch { files: files_of(&cases()), ..Launch::default() }.run(&db, "host", &cases(), &mut report, jobs, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
             let case = unit[0];
             if case.id == "p:2" {
                 return Err(RunError::from(Ending::Pending {

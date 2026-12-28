@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 impl BuildReads for MissingReads<'_> {
     fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {
-        let mut programs = route(self, |reads| reads.programs(test))?;
+        let mut programs = store_text(self, || self.reads.programs(test))?;
         if self.mode == OpenMode::ReadOnly {
             programs.extend(self.fresh.programs(test)?);
         }
@@ -23,7 +23,7 @@ impl BuildReads for MissingReads<'_> {
                 return Ok(Some(rows));
             }
         }
-        route(self, |reads| reads.build_reads(unit, artifact))
+        store_text(self, || self.reads.build_reads(unit, artifact))
     }
 
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
@@ -34,7 +34,7 @@ impl BuildReads for MissingReads<'_> {
         if self.mode == OpenMode::ReadOnly && self.written.lock().unwrap_or_else(|e| e.into_inner()).contains(unit) {
             return self.fresh.build_writes(unit);
         }
-        route(self, |reads| reads.build_writes(unit))
+        store_text(self, || self.reads.build_writes(unit))
     }
 
     fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
@@ -50,14 +50,12 @@ fn write(source: &MissingReads<'_>, action: impl Fn(&dyn BuildReads) -> Result<(
     if source.mode == OpenMode::ReadOnly {
         return action(&source.fresh);
     }
-    route(source, action)
+    store_text(source, || action(source.reads))
 }
 
-fn route<T>(source: &MissingReads<'_>, action: impl Fn(&dyn BuildReads) -> Result<T, String>) -> Result<T, String> {
-    match source.call.or_missing(|| action(source.reads).map(Some))? {
-        Some(value) => Ok(value),
-        None => action(&source.fresh),
-    }
+fn store_text<T>(source: &MissingReads<'_>, use_store: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    let mut own = None;
+    source.call.or_missing(|| use_store().inspect_err(|e| own = Some(e.clone()))).map_err(|fault| own.unwrap_or(fault))
 }
 
 #[cfg(test)]

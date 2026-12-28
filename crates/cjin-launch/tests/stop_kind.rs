@@ -1,9 +1,10 @@
 // codechi:test zit
 use cjin_cases::{TestCase, TestKind};
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_report::{LateFault, Report};
 use cjin_runner::{Ending, MetFault, RunError, RunFault, StopKind, TestRun};
-use std::sync::atomic::{AtomicBool, Ordering};
+use cjin_runner::{Allowance, ChecksPassed, Permit, Unbounded};
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Barrier, Mutex};
 use std::time::Instant;
 use store_memory::Memory;
@@ -11,11 +12,14 @@ use store_memory::Memory;
 #[path = "support/files_of.rs"]
 mod files_of;
 use files_of::files_of;
+#[path = "support/limit_budget.rs"]
+mod limit_budget;
+use limit_budget::LimitBudget;
 
 struct Row {
     count: usize,
     jobs: usize,
-    ready: Ready,
+    one_launch: bool,
     errors: Vec<(&'static str, RunError)>,
     expected: Expected,
     ran: &'static [&'static str],
@@ -36,11 +40,13 @@ fn launch_run(row: Row) {
     }).collect();
     let mut launch = Launch::default();
     let mut report = Report::default();
-    let asked = AtomicBool::new(false);
+    let limit = LimitBudget(AtomicUsize::new(1));
+    let permit = Allowance::new(if row.one_launch { &limit } else { &Unbounded }, &ChecksPassed);
     let barrier = (row.jobs == 2).then(|| Barrier::new(2));
-    let ready = |_| if asked.swap(true, Ordering::Relaxed) { row.ready } else { Ready::Yes };
     launch.files = files_of(&cases);
-    let result = launch.run(&Memory::default(), "test", &cases, &mut report, row.jobs, ready, |_| (".".to_string(), None), |group| {
+    let result = launch.run(&Memory::default(), "test", &cases, &mut report, row.jobs, &permit, |_| (".".to_string(), None), |group| {
+        permit.start(group)?;
+        permit.started();
         if let Some(barrier) = &barrier { barrier.wait(); }
         if let Some((_, error)) = row.errors.iter().find(|(id, _)| *id == group[0].id) {
             return Err(error.clone());
@@ -103,7 +109,7 @@ fn bounded_kept_runs_preserve_late_fault() {
             let script = Mutex::new(script.into_iter());
             let mut report = Report::default();
             let _ = Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1,
-                |_| Ready::Yes, |_| (".".to_string(), None), |_| script.lock().unwrap().next().unwrap());
+                &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| script.lock().unwrap().next().unwrap());
             assert_eq!(report.ran.len(), expected_ran, "{label}: saved runs");
             assert_eq!(report.late_faults.len(), 1, "{label}: late fault count");
             assert_eq!(report.late_faults[0], LateFault { fault: fault.fault.clone(), met }, "{label}: late fault");
@@ -115,42 +121,42 @@ fn bounded_kept_runs_preserve_late_fault() {
 
 rows! {
     build_ended_after_signal => Row {
-        count: 1, jobs: 1, ready: Ready::Yes,
+        count: 1, jobs: 1, one_launch: false,
         errors: vec![("first", RunFault::Stopped(StopKind::Ended, "told to stop".into()).into())],
         expected: Expected::Stopped(StopKind::Ended),
         ran: &[], pending: &["first"], stopped: Some(1), absent_finding: None,
     },
     bounded_runner => Row {
-        count: 1, jobs: 1, ready: Ready::Yes,
+        count: 1, jobs: 1, one_launch: false,
         errors: vec![("first", RunError::from(Ending::Bounded { message: "bound message".into(), stop: StopKind::Bound }).with_kept(vec![None]))],
         expected: Expected::Exact(RunFault::Stopped(StopKind::Bound, "bound message".into())),
         ran: &[], pending: &["first"], stopped: Some(1), absent_finding: Some("bound message"),
     },
     readiness_bound => Row {
-        count: 2, jobs: 1, ready: Ready::No, errors: vec![],
+        count: 2, jobs: 1, one_launch: true, errors: vec![],
         expected: Expected::Exact(RunFault::Stopped(StopKind::PassedOver, "the time left did not fit the tests left".into())),
         ran: &["first"], pending: &["second"], stopped: None, absent_finding: None,
     },
     readiness_no_is_passed_over => Row {
-        count: 2, jobs: 1, ready: Ready::No,
+        count: 2, jobs: 1, one_launch: true,
         errors: vec![("first", RunError::from(Ending::Learned(vec!["app/bin/tool".into()])))],
         expected: Expected::Exact(RunFault::Stopped(StopKind::PassedOver, "the time left did not fit the tests left".into())),
         ran: &[], pending: &["first", "second"], stopped: Some(0), absent_finding: None,
     },
     told_outranks_bound => Row {
-        count: 2, jobs: 1, ready: Ready::No,
+        count: 2, jobs: 1, one_launch: true,
         errors: vec![("first", RunError::from(Ending::Bounded { message: "told to stop".into(), stop: StopKind::Ended }).with_kept(vec![None])),
                      ("second", RunError::from(Ending::Bounded { message: "told to stop".into(), stop: StopKind::Ended }).with_kept(vec![None]))],
         expected: Expected::Stopped(StopKind::Ended),
         ran: &[], pending: &["first", "second"], stopped: None, absent_finding: None,
     },
     fatal_runner => Row {
-        count: 1, jobs: 1, ready: Ready::Yes, errors: vec![("first", RunError::from(Ending::Fatal("boom".into())))],
+        count: 1, jobs: 1, one_launch: false, errors: vec![("first", RunError::from(Ending::Fatal("boom".into())))],
         expected: Expected::Exact(RunFault::Failed("boom".into())),
         ran: &[], pending: &["first"], stopped: None, absent_finding: None,
     },
     fault_outranks_bound => Row {
-        count: 2, jobs: 2, ready: Ready::Yes,
+        count: 2, jobs: 2, one_launch: false,
         errors: vec![("first", RunError::from(Ending::Bounded { message: "bound message".into(), stop: StopKind::Bound }).with_kept(vec![None])),
                      ("second", RunError::from(Ending::Fatal("boom".into())))],
         expected: Expected::Exact(RunFault::Failed("boom".into())),

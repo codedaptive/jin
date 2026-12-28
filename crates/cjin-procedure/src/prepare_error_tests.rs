@@ -32,7 +32,7 @@ fn check_prepare_error(case: u8) {
         _ => unreachable!(),
     };
     let mut report = Report::default();
-    assert_eq!(prepare_error(error, &mut report), returned);
+    assert_eq!(prepare_error(error, &mut report, false), returned);
     assert_eq!(report.faults, expected);
     assert!(report.late_faults.is_empty());
     if case == 8 || case == 10 {

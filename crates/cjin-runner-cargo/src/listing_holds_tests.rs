@@ -44,6 +44,7 @@ fn listing_holds() {
     ];
     let config = JinConfig::default();
     let tracer = tracer_fake::Fake::new([]);
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
     let mut failures = Vec::new();
     for (case, rows, changed, tracked, expected) in cases {
         let evaluator = Source(changed);
@@ -51,6 +52,7 @@ fn listing_holds() {
             config: &config, tracked: &tracked, evaluator: &evaluator,
             state: Path::new("/nonexistent-listing-holds/state"),
             tracer: &tracer, tools: None, events: None,
+            permit: &permit,
         });
         let actual = runner.listing_holds(&rows);
         if actual != expected {

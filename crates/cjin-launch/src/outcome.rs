@@ -1,9 +1,9 @@
 use cjin_cases::TestCase;
 use cjin_report::Report;
 use cjin_rows::Reason;
-use cjin_runner::{Ending, MetFault, RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
 use cjin_store::*;
-use crate::Latch;
+use crate::WriteGate;
 
 pub(crate) struct Left {
     pub read_left_out: Vec<(TestCase, String)>,
@@ -12,21 +12,25 @@ pub(crate) struct Left {
     pub launched: usize,
     pub stopped: usize,
     pub stop: std::sync::Arc<crate::stop_met::StopMet>,
-    pub result: Result<(), RunFault>,
+    pub build_failed: Option<String>,
+    pub result: Result<(), crate::failure::Failure>,
+    pub scoped: Vec<crate::failure::Failure>,
+    pub returned: std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, std::time::Instant>>>,
 }
 
 impl Default for Left {
     fn default() -> Self {
         Left {
             read_left_out: Vec::new(), faults: Faults::new(), tracer_fault: false,
-            launched: 0, stopped: 0, stop: Default::default(), result: Ok(()),
+            launched: 0, stopped: 0, stop: Default::default(), build_failed: None, result: Ok(()),
+            scoped: Vec::new(), returned: Default::default(),
         }
     }
 }
 
 impl Left {
     pub(crate) fn take(&mut self, db: &dyn Store, case: &TestCase, why: &[String], attempt: Option<Result<TestRun, RunError>>,
-        report: &mut Report, latch: &Latch) -> Result<Option<TestRun>, ()> {
+        report: &mut Report, (latch, permit): WriteGate<'_>) -> Result<Option<TestRun>, ()> {
         let pending = |report: &mut Report, why: Vec<String>| report.pending.push((case.clone(), why));
         let Some(attempt) = attempt else { pending(report, why.to_vec()); return Ok(None); };
         match attempt {
@@ -45,8 +49,8 @@ impl Left {
                 Ok(None)
             }
             Err(RunError { ending: Ending::Learned(programs), .. }) => {
-                super::learn_programs(db, case, &programs, latch);
-                if latch.can_write() { Self::unseen_every_run(case, &programs, report); }
+                super::learn_programs(db, case, &programs, (latch, permit));
+                if latch.can_write(permit) { Self::unseen_every_run(case, &programs, report); }
                 else { pending(report, why.to_vec()); }
                 Ok(None)
             }
@@ -66,6 +70,10 @@ impl Left {
             Err(RunError { ending: Ending::Partial, kept, .. }) => Ok(Some(kept.into_iter().next().flatten()
                 .filter(|run| run.outcome == "fail")
                 .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, "", report)))),
+            Err(RunError { ending: Ending::NotStarted { .. }, .. }) => {
+                pending(report, why.to_vec());
+                Ok(None)
+            }
             Err(RunError { ending: Ending::Bounded { message, stop }, faults, .. }) => {
                 pending(report, why.to_vec());
                 self.stopped += 1;
@@ -78,16 +86,17 @@ impl Left {
                 Ok(None)
             }
             Err(error @ RunError { ending: Ending::Fatal(_), .. }) => {
-                pending(report, why.to_vec());
-                self.result = Err(RunFault::Failed(error.fatal_line().ok_or(())?));
-                Err(())
+                let run = error.kept.first().cloned().flatten();
+                if run.is_none() { pending(report, why.to_vec()); }
+                let result = self.take_fatal(case, error, report);
+                if run.is_some() { Ok(run) } else { result }
             }
             Err(RunError { ending: Ending::Pending { message, fault, tracer_fault, changed, retry_on_change, .. }, .. }) => {
                 if let Some(inputs) = retry_on_change {
                     pending(report, vec![message.clone()]);
-                    if latch.can_write() {
+                    if latch.can_write(permit) {
                         if let Err(error) = db.save_pending(&case.id, &message, &inputs) {
-                            super::mark(latch, "save_pending", error);
+                            super::mark(latch, permit, "save_pending", error);
                         }
                     }
                 } else {

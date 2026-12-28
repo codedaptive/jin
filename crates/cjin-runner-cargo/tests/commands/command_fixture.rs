@@ -132,6 +132,7 @@ pub(super) fn run_fixture_with_tracer(check: impl FnOnce(&mut Cargo, &TestCase, 
         config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &["hidden", "sdk/include/header.h", "sdk/clang.cfg"].map(String::from).into(),
         events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let mut runner = Cargo::new(ctx).with_build_reads(&store);
     let config = &config.runners[0];

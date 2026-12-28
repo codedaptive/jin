@@ -24,7 +24,7 @@ fn finish_proof() {
         let mut report = Report::default();
         let proved = Proved { launched: 1, stopped: 1, ..Default::default() };
         let saved = super::finish_proof(
-            &args, &bound, &mut report, &unresolved(temp.path()), &Memory::default(), &StoreCall::new(),
+            &args, &bound, None, &mut report, &unresolved(temp.path()), &Memory::default(), &StoreCall::new(),
             (proved, None, None, build_stop),
         );
         assert!(!saved, "{case}");
@@ -50,7 +50,7 @@ fn finish_proof_with_a_store_cause_keeps_ran_feedback() {
             outcome: "pass".into(), reason: None, why_error: String::new(), seconds: 6.0, result_id: String::new(),
             output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 6000,
         }], ..Report::default() };
-        super::finish_proof(&args, &bound, &mut report, &ctx, &db, &call, (Proved::default(), cause, None, false));
+        super::finish_proof(&args, &bound, None, &mut report, &ctx, &db, &call, (Proved::default(), cause, None, false));
         assert!(report.feedback.iter().any(|feedback| feedback.kind == "slow"), "{row}");
         assert!(db.findings().unwrap().is_empty(), "{row}");
     }
@@ -68,7 +68,7 @@ fn a_full_run_ended_before_its_size_line_names_its_reason() {
             let bound = Bound::new(None, Instant::now()).with_stop(|| false);
             let mut report = Report { size: size.map(str::to_owned), ..Report::default() };
             super::finish_proof(
-                &args, &bound, &mut report, &unresolved(std::path::Path::new("/no-such-state/jin")),
+                &args, &bound, None, &mut report, &unresolved(std::path::Path::new("/no-such-state/jin")),
                 &Memory::default(), &StoreCall::new(),
                 (Proved::default(), Some("store not ready, nothing run: busy".to_owned()), None, false),
             );
@@ -89,7 +89,7 @@ fn a_build_stop_names_a_repeated_fault_once() {
     db.update_faults(&[], &faults).unwrap();
     let mut report = Report::default();
     let saved = super::finish_proof(
-        &args, &bound, &mut report, &unresolved(temp.path()), &db, &StoreCall::new(),
+        &args, &bound, None, &mut report, &unresolved(temp.path()), &db, &StoreCall::new(),
         (Proved { faults, ..Default::default() }, None, None, true),
     );
     let repeated = "t gave the same fault on two consecutive attempts. m";
@@ -115,7 +115,7 @@ fn a_store_not_ready_fault_with_no_kept_stop_is_not_saved_again() {
         let db = Memory::default();
         let mut report = Report { faults, stop_kept, ..Report::default() };
         let proof = (Proved::default(), cause.map(str::to_owned), None, false);
-        let result = super::finish_proof(&args, &bound, &mut report, &ctx, &db, &StoreCall::new(), proof);
+        let result = super::finish_proof(&args, &bound, None, &mut report, &ctx, &db, &StoreCall::new(), proof);
         assert_eq!(result, saved, "{row}");
     }
 }
@@ -144,7 +144,7 @@ fn the_ending_says_whether_what_finished_is_kept_once_something_launched() {
             stop_kept, ..Report::default()
         };
         let proof = (Proved { launched, stopped: launched, ..Proved::default() }, cause.map(str::to_owned), None, false);
-        let result = super::finish_proof(&args, &bound, &mut report, &ctx, &db, &StoreCall::new(), proof);
+        let result = super::finish_proof(&args, &bound, None, &mut report, &ctx, &db, &StoreCall::new(), proof);
         assert_eq!(result, saved, "{row}");
         assert_eq!(report.stop_line.as_deref(), line_after, "{row}");
         assert_eq!(report.stop_kept, kept_after, "{row}");
@@ -159,7 +159,7 @@ fn a_told_stop_with_work_left_and_a_lost_save_exits_without_repeat() {
     let bound = Bound::new(None, Instant::now()).with_stop(|| true);
     let mut report = Report { remaining: 2, ..Report::default() };
     let proof = (Proved { launched: 1, stopped: 1, ..Proved::default() }, Some("store not ready, results not kept: busy".into()), None, false);
-    let saved = super::finish_proof(&args, &bound, &mut report, &ctx, &Memory::default(), &StoreCall::new(), proof);
+    let saved = super::finish_proof(&args, &bound, None, &mut report, &ctx, &Memory::default(), &StoreCall::new(), proof);
     assert!(!saved);
     assert_eq!(report.exit, 4);
     assert!(report.findings.iter().all(|line| !line.contains("left to run")), "{:?}", report.findings);
@@ -183,7 +183,7 @@ fn a_store_met_late_after_the_bound_exits_4_with_the_fault_named() {
         met: Instant::now(),
     });
     let proof = (Proved::default(), None, None, false);
-    let saved = super::finish_proof(&args, &bound, &mut report, &ctx, &Memory::default(), &StoreCall::new(), proof);
+    let saved = super::finish_proof(&args, &bound, None, &mut report, &ctx, &Memory::default(), &StoreCall::new(), proof);
     assert!(!saved);
     assert_eq!(report.exit, 4);
     assert_eq!(report.findings, findings);

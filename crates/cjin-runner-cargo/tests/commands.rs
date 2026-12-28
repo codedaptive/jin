@@ -50,6 +50,7 @@ fn host_probe_start_fault() {
     let ctx = Execution {
         config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let result = Cargo::new(ctx).workspace_meta("a");
     let Err(cjin_runner::StepFault::Tool(met)) = result else { panic!("{result:?}") };
@@ -67,6 +68,7 @@ fn host_probe_answer_fault() {
     let ctx = Execution {
         config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     for (body, expected) in [
         ("echo 'error: broken' >&2; exit 3",
@@ -92,6 +94,7 @@ fn cargo_metadata_fault() {
     let ctx = Execution {
         config: &JinConfig::default(), evaluator: &evaluator, state: &dir,
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let command = format!("cargo metadata --format-version 1 --no-deps --manifest-path {} --locked", top.join("a/Cargo.toml").display());
     for (body, reason) in [
@@ -135,6 +138,7 @@ fn cargo_build_start_fault() {
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     tracer_fake::settle(&dir, None);
@@ -172,6 +176,7 @@ fn doctest_listing_start_fault() {
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     tracer_fake::settle(&dir, None);
@@ -257,6 +262,7 @@ esac"#,
         tracked: &tracked,
         events: None,
         tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     tracer_fake::settle(&dir, None);

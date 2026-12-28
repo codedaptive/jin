@@ -23,7 +23,7 @@ fn only_a_bound_cut_checks_for_a_later_signal() {
         let bound = Bound::new(None, Instant::now()).with_stop(signal);
         let proved = Proved { launched: 1, stopped: 0, ..Default::default() };
         let mut report = Report { exit, remaining: 0, findings: vec![], ..Default::default() };
-        let ended = proof_pruned(pruned, &mut report, &bound, &proved);
+        let ended = proof_pruned(pruned, &mut report, &bound, &proved, false);
         if ended != expected || report.exit != expected_exit || report.remaining != 0 || !report.findings.is_empty()
             || !report.faults.is_empty() || report.refusal.is_some() || report.stop_line.as_deref() != line || report.stop_kept != kept
         {

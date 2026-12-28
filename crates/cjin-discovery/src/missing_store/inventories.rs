@@ -15,4 +15,8 @@ impl Inventories for MissingStore<'_> {
         }
         Ok(())
     }
+
+    fn save_failed_inventory(&self, source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String> {
+        self.write((), |s| s.save_failed_inventory(source, key, rows, failure))
+    }
 }

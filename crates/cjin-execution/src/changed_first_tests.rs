@@ -46,7 +46,8 @@ fn changed_first_judges_supplied_and_listing_rows() {
         let tracer = Fake::new([]);
         let events = |_| (event.into_iter().map(str::to_owned).collect(), lost);
         let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-            state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events) };
+            state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
+            permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let rows = [Row::new(WT, "src/a.rs", "hash")];
         let tests = vec!["r:sample::test".to_string()];
         let actual = ctx.changed_first(SystemTime::UNIX_EPOCH, Instant::now(), "sample", &rows, &tests, error.clone());
@@ -95,7 +96,8 @@ mod integration {
             let tracer = Fake::new([]);
             let events = |_| ([event.to_owned()].into_iter().collect(), false);
             let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-                state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events) };
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
+            permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let rows = [Row::new(WT, "src/a.rs", "hash")];
             let tests = vec!["r:sample::test".to_string()];
             let actual = ctx.changed_first(SystemTime::UNIX_EPOCH, since, "sample", &rows, &tests, error.clone());

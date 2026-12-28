@@ -6,13 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 impl Cargo<'_> {
     pub(super) fn collected_listing(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        self.store.begin_listing();
         let result = self.judge_listing(runner, root);
-        self.settle_listing(root, &result, self.store.listing_refused());
-        let (result, beside) = super::refused_outcome::refused_outcome(root, result, self.store.end_listing());
-        if let Some(met) = beside {
-            self.bound_faults.record("\0store", met);
-        }
+        self.settle_listing(root, &result);
         result
     }
 

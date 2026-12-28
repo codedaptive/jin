@@ -14,6 +14,9 @@ mod observations_checked;
 mod observations_checked_tests;
 mod on_clock;
 mod paths;
+mod read_only_fault;
+#[cfg(test)]
+mod read_only_fault_tests;
 mod receipts;
 mod registration_index;
 mod save_failed;
@@ -22,6 +25,9 @@ mod save_failed_tests;
 mod saved_listings;
 #[cfg(test)]
 mod saved_listings_tests;
+mod unless_refused;
+#[cfg(test)]
+mod unless_refused_tests;
 mod unusable_at;
 #[cfg(test)]
 mod missing_store_tests;
@@ -36,6 +42,7 @@ mod receipts_tests;
 
 pub use in_look::in_look;
 pub use during_look::during_look;
+pub use read_only_fault::read_only_fault;
 pub use store::MissingStore;
 
 impl cjin_store::Store for MissingStore<'_> {

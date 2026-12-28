@@ -87,7 +87,7 @@ exec swift "$@"
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: Some(wrapper.to_string_lossy().into_owned()) };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
     let evaluator = Evaluator::new(&first).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let runner = Swift::new(ctx, Some(&ting)).with_base(Some(commit));
     let case = TestCase::parse("r:app/Tests/ToolTests/ToolTests.swift::ToolTests.BinaryTests/runsTool()", &runner_config).unwrap();
     let result = runner.run(&case).unwrap_or_else(|e| panic!("checkout: {e:?}\n{}", fs::read_to_string(&log).unwrap_or_default()));

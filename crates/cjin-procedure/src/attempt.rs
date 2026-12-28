@@ -42,6 +42,7 @@ pub(crate) fn attempt(
         told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(), unreadable_named: BTreeSet::new(),
         unreadable_holders: Vec::new(), unreadable_files: BTreeSet::new(), uncollected_files: BTreeSet::new(),
         picked_uncollected: BTreeSet::new(), temp_fault: None, temp_sources: BTreeSet::new(),
+        ended_runners: BTreeSet::new(),
     };
     let walked = run.walk(report);
     run.name_unsaid(report);
@@ -66,7 +67,7 @@ pub(crate) fn attempt(
     let ended = walked.or_else(|error| crate::walk_stop::walk_stop(world, state, error, cut, wait_cut, report));
     if let Some(fault) = temp {
         state.placement_causes.push(fault.cause.clone());
-        crate::add_met_faults::add_met_faults(report, [fault], cjin_discovery::work_stopped_at(true));
+        crate::add_met_faults::add_met_faults(report, [fault], cjin_discovery::work_stopped_at(true), state.proved.launched != 0);
     }
     ended?;
     report.total_unknown = report.total_unknown || incomplete;

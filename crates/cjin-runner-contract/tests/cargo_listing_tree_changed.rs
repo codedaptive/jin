@@ -256,14 +256,23 @@ static FAIL: extern "C" fn() = { extern "C" fn fail() { let _ = include_str!("..
             return;
         }
         if refused {
+            let listed = result.as_ref().unwrap_or_else(|e| panic!("{case}: refused listing: {e:?}"));
+            assert!(listed.tests.iter().any(|id| id == "r:sample/unit/sample::sample"), "{case}: {:?}", listed.tests);
             if case == "refused-first-root" {
                 let other = cargo.list(&ctx.config.runners[0], "other");
                 assert!(other.is_ok(), "{case}: second root was replaced: {:?}", other.err());
-                assert!(store.writes.load(std::sync::atomic::Ordering::SeqCst) > 1, "{case}: no later write");
+                assert_eq!(store.writes.load(std::sync::atomic::Ordering::SeqCst), 1, "{case}");
             }
-            let Err(ListingError::Pending { fault: Some(met), stop: None, changed: None, .. }) = result.as_ref()
-                else { panic!("{case}: expected store refusal: {:?}", result.as_ref().err()) };
-            assert_eq!(met.fault.reason, "store-not-ready", "{case}");
+            let faults = cargo.faults_left();
+            assert_eq!(faults.len(), 1, "{case}");
+            assert_eq!(faults[0].fault.reason, "internal", "{case}");
+            assert!(faults[0].cause.starts_with("a write reached a store Jin opened read-only and the store refused it ("), "{case}");
+            assert!(ctx.permit.shut_at().is_some(), "{case}");
+            let keys = store.looked_up.lock().unwrap();
+            let sample: Vec<_> = keys.iter().filter(|(unit, _)| unit.contains("linked-unit:") && unit.contains("sample/src/lib.rs")).collect();
+            assert!(!sample.is_empty(), "{case}: no sample unit lookup: {keys:?}");
+            let kept: Vec<_> = sample.iter().filter_map(|(unit, artifact)| store.memory.build_reads(unit, artifact).unwrap()).collect();
+            assert!(kept.is_empty(), "{case}: refused listing kept unit reads: {kept:?}");
             return;
         }
         if changed {

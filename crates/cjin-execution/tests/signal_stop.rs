@@ -29,6 +29,7 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
     let ctx = Execution {
         config: &Default::default(), tracer: &tracer, evaluator: &Evaluator::new(top).set_up().unwrap(),
         state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let command = |cases| Command { program: "python".into(), tool_run: true, cases, file: case.file(), args: vec![], cwd: top.into(),

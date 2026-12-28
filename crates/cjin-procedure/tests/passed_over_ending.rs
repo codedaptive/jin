@@ -1,33 +1,41 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_procedure::{prove, Ask, World};
+use cjin_procedure::{prove, Ask};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_store::Inventories;
+use cjin_store::{Inventories, Observations, SavedRun};
 use stand_ins::{id, Repo};
 
 #[test]
-fn unusable_store_after_a_run_names_one_pass_over() {
+fn unusable_store_after_a_run_names_store_not_ready_and_no_pass_over() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
+    repo.outcomes.retain(|test, _| test == "py:a/test_one.py::test_one" || test == "py:b/test_b.py::test_b");
     repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
     repo.unusable_at = Some(("save_runs", "disk I/O error".into()));
-    let (report, proved, _result) = repo.with_world(|world| {
-        let world = World { ready: &|_| true, fits: &|_| true, ..*world };
+    let (report, proved, result) = repo.with_world(|world| {
         let ask = Ask {
-            level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
-            full: true, because: "asked".into(), jobs: 1, ..Ask::default()
+            level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(),
+            full: false, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
-        let (proved, result) = prove(&world, &ask, &mut report);
+        let (proved, result) = prove(world, &ask, &mut report);
         (report, proved, result)
     });
     let text = report.text();
     assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "{text}");
-    assert!(proved.launched > 0, "{text}");
-    assert!(!report.ran.is_empty(), "{text}");
-    assert_eq!(text.lines().filter(|line| line.contains("the time left did not fit the tests left")).count(), 1, "{text}");
+    assert_eq!(proved.launched, 1, "{text}");
+    assert_eq!(*repo.started_cases.lock().unwrap(), [id("a/test_one.py")], "{text}");
+    assert!(report.ran.iter().any(|run| run.case.id == id("a/test_one.py")), "{text}");
+    assert!(report.pending.iter().any(|(case, _)| case.id == id("b/test_b.py")), "{text}");
+    assert!(!report.passed_over, "{text}");
+    assert!(report.bound_left.tests.is_empty(), "{text}");
+    assert!(!text.lines().any(|line| line.contains("the time left did not fit the tests left")), "{text}");
+    assert!(report.faults.iter().any(|fault| fault.reason == cjin_cases::STORE_NOT_READY), "{text}");
+    assert_eq!(report.exit, 4, "{text}");
+    assert!(matches!(&result, Err(cjin_runner::RunFault::Failed(error)) if error.contains(cjin_cases::STORE_NOT_READY_NOT_KEPT)), "{result:?}: {text}");
     assert!(!text.contains("the bound passed"), "{text}");
 }
 
@@ -52,21 +60,20 @@ macro_rules! passed_over_after_unkept_run_rows {
                 repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], &tests, &[], None).unwrap();
             }
             let started_at_pass_over = std::sync::atomic::AtomicUsize::new(0);
-            let (report, proved, result) = repo.with_world(|world| {
-                let ready = |_| {
-                    let started = repo.started_cases.lock().unwrap().len();
-                    if started > 0 {
-                        let _ = started_at_pass_over.compare_exchange(0, started, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst);
-                    }
-                    started == 0
-                };
-                let world = World { ready: &ready, fits: &|_| true, ..*world };
+            let fits = |_| {
+                let started = repo.started_cases.lock().unwrap().len();
+                if started > 0 {
+                    let _ = started_at_pass_over.compare_exchange(0, started, std::sync::atomic::Ordering::SeqCst, std::sync::atomic::Ordering::SeqCst);
+                }
+                started == 0
+            };
+            let (report, proved, result) = repo.with_fits(fits, |world| {
                 let ask = Ask {
                     level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
                     full: true, because: "asked".into(), jobs: 1, ..Ask::default()
                 };
                 let mut report = Report::default();
-                let (proved, result) = prove(&world, &ask, &mut report);
+                let (proved, result) = prove(world, &ask, &mut report);
                 (report, proved, result)
             });
             let text = report.text();
@@ -119,14 +126,20 @@ macro_rules! first_launch_made_when_nothing_fits_rows {
             if !$fresh_listing {
                 repo.store.save_inventory_needing("py:a", "cached", &[Row::new(WT, "a/src.py", "2")], &tests, &[], None).unwrap();
             }
+            for test in &tests {
+                repo.store.save_run(&SavedRun {
+                    test, key: "earlier", rows: &[Row::new(WT, "a/src.py", "1")], duration_ms: 5,
+                    platform: "test", outcome: "pass", output: "", caller: "", group: None, reason: None,
+                }).unwrap();
+            }
+            repo.time_left = Some(std::time::Duration::ZERO);
             let (report, proved, result) = repo.with_world(|world| {
-                let world = World { ready: &|_| false, fits: &|_| false, ..*world };
                 let ask = Ask {
                     level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(),
                     full: true, because: "asked".into(), jobs: 1, ..Ask::default()
                 };
                 let mut report = Report::default();
-                let (proved, result) = prove(&world, &ask, &mut report);
+                let (proved, result) = prove(world, &ask, &mut report);
                 (report, proved, result)
             });
             let text = report.text();
@@ -154,7 +167,7 @@ first_launch_made_when_nothing_fits_rows! {
 
 #[test]
 fn passed_over_batch_remains_named_after_a_later_batch_runs() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, Ordering};
 
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
@@ -171,25 +184,21 @@ fn passed_over_batch_remains_named_after_a_later_batch_runs() {
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     repo.edit("c/src.py", "2");
-    let after_launch_fits_calls = AtomicUsize::new(0);
-    let (report, proved, result) = repo.with_world(|world| {
-        let fits = |_| {
-            repo.started_cases.lock().unwrap().is_empty()
-                || after_launch_fits_calls.fetch_add(1, Ordering::SeqCst) != 0
-        };
-        let world = World { ready: &|_| true, fits: &fits, ..*world };
+    let passed_over = AtomicBool::new(false);
+    let fits = |_| repo.started_cases.lock().unwrap().is_empty() || passed_over.swap(true, Ordering::SeqCst);
+    let (report, proved, result) = repo.with_fits(fits, |world| {
         let ask = Ask {
             level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(),
             full: false, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
-        let (proved, result) = prove(&world, &ask, &mut report);
+        let (proved, result) = prove(world, &ask, &mut report);
         (report, proved, result)
     });
     let text = report.text();
     assert!(result.is_ok(), "{result:?}: {text}");
     assert_eq!(proved.launched, 2, "{text}");
-    assert_eq!(after_launch_fits_calls.load(Ordering::SeqCst), 2, "{text}");
+    assert_eq!(*repo.started_cases.lock().unwrap(), [id("a/test_one.py"), id("c/test_c.py")], "{text}");
     assert_eq!(report.ran.iter().map(|run| run.case.id.as_str()).collect::<Vec<_>>(),
         ["py:a/test_one.py::test_one", "py:c/test_c.py::test_c"], "{text}");
     assert_eq!(report.bound_left.tests, ["py:b/test_b.py::test_b"], "{text}");

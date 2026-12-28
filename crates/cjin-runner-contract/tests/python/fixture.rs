@@ -42,5 +42,6 @@ pub(crate) fn fixture(kind: &str, tracked: &[&str], check: impl FnOnce(Execution
         tracer: &Procio,
         tools: None,
         events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     });
 }

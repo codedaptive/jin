@@ -52,7 +52,7 @@ fn first_commit_unusable_marks_the_store() {
     assert_eq!(Unusable::of(&again).map(|problem| problem.reason), store.unusable_reason());
 }
 
-struct FirstCommitFailure(String);
+pub(super) struct FirstCommitFailure(pub(super) String);
 
 macro_rules! unused_methods {
     ($(fn $name:ident(&self $(, $arg:ident: $arg_type:ty)*) -> $result:ty;)*) => {
@@ -123,6 +123,7 @@ impl Inventories for FirstCommitFailure {
     unused_methods! {
         fn inventories_of(&self, _source: &str) -> Result<Vec<StoredInventory>, String>;
         fn save_inventory_needing(&self, _source: &str, _key: &str, _rows: &[Row], _tests: &[String], _ignored: &[String], _needs: Option<&BTreeMap<String, String>>) -> Result<(), String>;
+        fn save_failed_inventory(&self, _source: &str, _key: &str, _rows: &[Row], _failure: &str) -> Result<(), String>;
     }
 }
 
@@ -134,6 +135,9 @@ impl History for FirstCommitFailure {
             Unread { kind: UnreadKind::Hold, name: "hold 3".into(), reason: "unknown holder kind".into() },
         ]
     }
+    fn prune(&self, _: &Prune) -> Result<(), String> { Err("prune called".into()) }
+    fn prune_after_stop(&self, _: &Prune) -> Result<(), String> { Err("prune_after_stop called".into()) }
+    fn prune_all(&self, _: &Prune) -> Result<Pruned, String> { Err("prune_all called".into()) }
     unused_methods! {
         fn pending_of(&self, _tests: &[String]) -> Result<PendingTests, String>;
         fn save_pending(&self, _test: &str, _reason: &str, _inputs: &[Row]) -> Result<(), String>;
@@ -145,10 +149,7 @@ impl History for FirstCommitFailure {
         fn start_call(&self, _start: &CallStart) -> Result<(), String>;
         fn close_call(&self, _holder: Option<&Holder>) -> Result<(), String>;
         fn hold_answered(&self, _results: &[String], _receipts: &[String], _listings: &[(String, String)]) -> Result<(), String>;
-        fn prune(&self, _prune: &Prune) -> Result<(), String>;
-        fn prune_all(&self, _prune: &Prune) -> Result<Pruned, String>;
         fn read_window(&self, _total: Duration) -> bool;
-        fn prune_after_stop(&self, _prune: &Prune) -> Result<(), String>;
         fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String>;
     }
 }
@@ -226,6 +227,32 @@ fn unusable_reason_latches_on_read() {
     assert_eq!(store.unusable_reason().as_deref(), Some("deadline"));
 }
 
+macro_rules! refusal_rows {
+    ($($name:ident: $error:expr;)+) => {
+        $(#[test]
+        fn $name() {
+            let memory = Memory::default();
+            let store = MissingStore::new(&memory);
+            let expected = "4:a write reached a store Jin opened read-only and the store refused it (save_pending).\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
+            assert_eq!(store.write(2, |_| Err($error)), Err(expected.to_string()));
+            let mut writes = 0;
+            assert_eq!(store.write(4, |_| { writes += 1; Ok(6) }), Ok(4));
+            assert_eq!(writes, 0);
+            let mut reads = 0;
+            assert_eq!(store.read(|_| { reads += 1; Ok(5) }), 5);
+            assert_eq!(reads, 1);
+            assert!(!store.unusable());
+            assert_eq!(store.unusable_reason(), None);
+            assert_eq!(store.said(), None);
+        })+
+    };
+}
+
+refusal_rows! {
+    raw_refusal_latches_writes: ReadOnlyRefusal::new("save_pending").into();
+    nested_refusal_latches_writes: "4:a write reached a store Jin opened read-only and the store refused it (save_pending).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into();
+}
+
 #[test]
 fn read_write_and_report_by_store_state() {
     let tagged = || format!("lookup: {}", Unusable::new("deadline"));
@@ -238,7 +265,9 @@ fn read_write_and_report_by_store_state() {
         (Ok(3), Err("refused".into()), 3, Ok(2), Some("refused"), true),
         (Ok(3), Err("refused: conflict".into()), 3, Err("refused: conflict".into()), None, false),
         (Ok(3), Err(ReadOnlyRefusal::new("save_pending").into()), 3,
-            Err(ReadOnlyRefusal::new("save_pending").to_string()), None, false),
+            Err("4:a write reached a store Jin opened read-only and the store refused it (save_pending).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()), None, false),
+        (Ok(3), Err("4:a write reached a store Jin opened read-only and the store refused it (save_feedback).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()), 3,
+            Err("4:a write reached a store Jin opened read-only and the store refused it (save_feedback).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()), None, false),
         (Ok(3), Err(tagged()), 3, Ok(2), Some("store unusable for this call: deadline"), true),
     ] {
         let memory = Memory::default();

@@ -129,7 +129,7 @@ impl Run<'_> {
             {
                 let sources: BTreeSet<String> = crate::cases::targets(&self.scope, id, runner, &root.path, picked).0.into_iter().collect();
                 for source in sources {
-                    let Some(inventory) = cjin_discovery::matching_inventory(world.store, &format!("{}:{source}", runner.name), &current)? else {
+                    let Some(inventory) = cjin_discovery::matching_listing(world.store, &format!("{}:{source}", runner.name), &current)? else {
                         return Ok(None);
                     };
                     for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| self.ask.include_ignored)) {

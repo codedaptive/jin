@@ -100,7 +100,7 @@ fn manifest_and_config_rows_make_the_result_stale() {
         if kind == WT { tracked.insert(file.to_owned()); }
         let state = outer.join("state");
         let ctx = Execution { config: &config, evaluator: &evaluator, state: &state, tracer: &tracer,
-            tracked: &tracked, events: None, tools: None };
+            tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let runner = Cargo::new(ctx);
         let case = TestCase::parse(&format!("r:{root}/test/suite::one"), &config.runners[0]).unwrap();
         let outcome = match runner.run(&case) {

@@ -7,15 +7,16 @@ use cjin_store::Store;
 use std::sync::atomic::Ordering;
 use std::time::Instant;
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn finish_proof(
-    args: &ProveArgs, bound: &Bound, report: &mut Report, ctx: &Context, db: &dyn Store, call: &StoreCall,
+    args: &ProveArgs, bound: &Bound, first: Option<Instant>, report: &mut Report, ctx: &Context, db: &dyn Store, call: &StoreCall,
     (proved, mut cause, mut fault, build_stop): (Proved, Option<String>, Option<ToolFault>, bool),
 ) -> bool {
     crate::refusal_fault::refusal_fault(report);
     super::full_reason::full_reason(args, report);
-    let mut kept = ending_kept(report, cause.is_some());
+    let mut kept = ending_kept(report, cause.is_some(), call.refusal().is_some());
     let mut saved = false;
-    let close = |report: &mut Report| bound.close(proved.launched, proved.stopped, proved.listings_saved, report);
+    let close = |report: &mut Report| bound.close(first, proved.launched, proved.stopped, proved.listings_saved, report);
     if !args.plan {
         report.feedback = feedback_of(ctx, report);
     }
@@ -26,7 +27,7 @@ pub(super) fn finish_proof(
             Some(lost) => {
                 kept = false;
                 crate::SAVE_LOST.store(true, Ordering::SeqCst);
-                fault = ToolFault::from_text(&crate::store_not_ready::store_not_ready(&lost));
+                fault = Some(ToolFault::store_not_ready());
                 cause = Some(lost);
             }
         }

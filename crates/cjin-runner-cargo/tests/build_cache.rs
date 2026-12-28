@@ -48,7 +48,7 @@ fn inspect_build<T>(top: &Path, state: &Path, sha: Option<&str>, store: Option<&
     let evaluator = Evaluator::new(top).set_up().unwrap();
     let tracked: BTreeSet<String> = ["one/src/lib.rs", "one/build.rs", "two/src/lib.rs", "one/Cargo.toml", "two/Cargo.toml", "Cargo.toml", ".cargo/config.toml"].into_iter().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let ctx = Execution { config: &config, evaluator: &evaluator, state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state, tracer: &tracer, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let mut runner = Cargo::new(ctx);
     if let Some(store) = store { runner = runner.with_build_reads(store); }
     if let Some(sha) = sha { runner = runner.with_base(Some(sha.to_owned())); }

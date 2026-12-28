@@ -36,7 +36,7 @@ pub(crate) fn init(args: &[String]) -> i32 {
         }
         Err(e) => {
             for finding in &findings {
-                eprintln!("{}", super::finding_line::finding_line(finding));
+                eprintln!("{}", crate::finding_line::finding_line(finding));
             }
             super::init_exit::init_exit(&e)
         }

@@ -13,14 +13,14 @@ use std::time::{Duration, Instant};
 use stand_ins::Repo;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Source { Finish, FinishAfterBound, FinishNoWork, ListingEarly, ListingLate, ListingLateThenEarlyDrain, Prepare, PrepareAfterBound, PrepareUnfinished, RunUnfinished, Feedback, TracerWhole, TracerWholeTwice, TracerWholeFeedback, TracerStopped, TracerUnkept }
+enum Source { Finish, FinishAfterBound, FinishNoWork, ListingEarly, ListingLate, ListingLateThenEarlyDrain, Prepare, PrepareAfterBound, PrepareUnfinished, RunUnfinished, RunFatal, Feedback, TracerWhole, TracerWholeTwice, TracerWholeFeedback, TracerStopped, TracerUnkept }
 
 struct Faulting<'a> {
     inner: &'a dyn Runners,
     source: Source,
     fault: Mutex<MetFault>,
     early_fault: MetFault,
-    stopped: AtomicBool,
+    stopped: &'a AtomicBool,
     tracer_listed: AtomicBool,
     finished: AtomicBool,
 }
@@ -97,13 +97,19 @@ impl Runner for Faulting<'_> {
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
         let mut runs = self.inner.runner("pytest").run_file(cases)?;
-        if self.source == Source::RunUnfinished {
+        if matches!(self.source, Source::RunUnfinished | Source::RunFatal) {
             for run in &mut runs {
                 run.outcome = "error".into();
                 run.why = "the runner did not run exactly one test: 1 skipped".into();
             }
-            return Err(RunError::from(Ending::Unfinished { message: "run unfinished".into() })
-                .with_kept(runs.into_iter().map(Some).collect()).with_fault(Some(self.fault.lock().unwrap().clone())));
+            let ending = if self.source == Source::RunFatal {
+                Ending::Fatal(cjin_cases::ToolFault::store_not_ready()
+                    .error("store unusable for this call: disk I/O error"))
+            } else {
+                Ending::Unfinished { message: "run unfinished".into() }
+            };
+            let fault = (self.source == Source::RunUnfinished).then(|| self.fault.lock().unwrap().clone());
+            return Err(RunError::from(ending).with_kept(runs.into_iter().map(Some).collect()).with_fault(fault));
         }
         Ok(runs)
     }
@@ -142,13 +148,13 @@ fn check_carried(source: Source) {
     }
     let fault = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now());
     let early_fault = MetFault::new("pytest", "list", "wait failed", "wait-error", Instant::now() - Duration::from_secs(1));
-    repo.with_world(|world| {
+    let stopped = AtomicBool::new(false);
+    repo.with_fits(|_| !stopped.load(Ordering::SeqCst), |world| {
         let runners = Faulting {
             inner: world.runners, source, fault: Mutex::new(fault.clone()), early_fault,
-            stopped: AtomicBool::new(false), tracer_listed: AtomicBool::new(false), finished: AtomicBool::new(false),
+            stopped: &stopped, tracer_listed: AtomicBool::new(false), finished: AtomicBool::new(false),
         };
-        let fits = |_: Duration| !runners.stopped.load(Ordering::SeqCst);
-        let world = World { runners: &runners, ready: &fits, fits: &fits, ..*world };
+        let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
@@ -163,11 +169,13 @@ fn check_carried(source: Source) {
             assert!(report.late_faults.iter().all(|late| late.fault != fault.fault), "{}", report.text());
             assert_eq!(report.findings.iter().filter(|finding| **finding == fault.cause).count(), 1, "{}", report.text());
         } else {
-            assert!(report.faults.contains(&fault.fault), "{}", report.text());
+            if source != Source::RunFatal {
+                assert!(report.faults.contains(&fault.fault), "{}", report.text());
+            }
             if source == Source::FinishAfterBound {
                 assert_eq!(report.late_faults.iter().map(|late| late.fault.reason.as_str()).collect::<Vec<_>>(), vec!["wait-error"], "{}", report.text());
                 assert!(report.late_faults.iter().all(|late| late.fault == fault.fault && late.met >= bound), "{}", report.text());
-            } else {
+            } else if source != Source::RunFatal {
                 let late = if matches!(source, Source::ListingLate | Source::Feedback | Source::PrepareAfterBound) {
                     vec![LateFault { fault: fault.fault, met: fault.met }]
                 } else {
@@ -193,7 +201,7 @@ fn check_carried(source: Source) {
             assert_eq!(result, Err(RunFault::Failed("prepare unfinished".into())), "{}", report.text());
             assert!(report.findings.contains(&"pytest: list: wait failed".to_string()), "{}", report.text());
         }
-        if source == Source::RunUnfinished {
+        if matches!(source, Source::RunUnfinished | Source::RunFatal) {
             assert!(!report.ran.is_empty(), "{}", report.text());
             for ran in &report.ran {
                 assert_eq!(ran.outcome, "skipped", "{}", report.text());
@@ -229,6 +237,7 @@ cases! {
     prepare_error_after_bound: Source::PrepareAfterBound,
     unfinished_prepare_error: Source::PrepareUnfinished,
     unfinished_kept_run_is_claimed: Source::RunUnfinished,
+    fatal_kept_run_is_claimed: Source::RunFatal,
     feedback_listing_at_bound: Source::Feedback,
     tracer_fault_on_whole_listing_is_a_finding: Source::TracerWhole,
     tracer_fault_on_two_whole_listings_is_one_finding: Source::TracerWholeTwice,

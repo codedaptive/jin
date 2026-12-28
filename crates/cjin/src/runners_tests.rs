@@ -68,10 +68,10 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         let call = crate::store_call::StoreCall::new();
         let reads = MissingReads::new(&store, &call, OpenMode::ReadOnly);
         let events = |_| (Default::default(), false);
-        let runners = Runners::new(&ctx, &bounded, &reads, &events, Some(&NoTing), true);
-        assert!(std::ptr::addr_eq(runners.swift.inner().ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
-        assert!(std::ptr::addr_eq(runners.python.inner().ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
-        runners.swift.inner().ctx.evaluator.list_rows("a");
+        let runners = Runners::new(&ctx, &bounded, &reads, &events, Some(&NoTing), true, crate::look_permit::look_permit());
+        assert!(std::ptr::addr_eq(runners.swift.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
+        assert!(std::ptr::addr_eq(runners.python.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
+        runners.swift.ctx.evaluator.list_rows("a");
         assert_eq!(bounded.checked_now("wt", "a/x.rs"), expected, "walk_secs={walk_secs}");
     }
 }

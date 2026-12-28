@@ -29,6 +29,7 @@ pub fn check(driver: &Path) {
     let ctx = Execution {
         config: &config, tracked: &tracked, evaluator: &evaluator, state: &state,
         tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let store = store_memory::Memory::default();
     let cargo = Cargo::new(ctx).with_build_reads(&store);

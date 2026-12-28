@@ -44,7 +44,7 @@ fn fake_keeps_group_results_in_request_order() {
         untracked: Vec::new(), fault: None,
     };
     let failed = TestRun { rows: vec![], outcome: "fail".into(), output: "only_bad".into(), ..run.clone() };
-    let fake = runner_fake::Fake { results: [(good.into(), Ok(run)), (bad.into(), Ok(failed))].into(), ..Default::default() };
+    let fake = runner_fake::Fake { results: [(good.into(), Ok(run)), (bad.into(), Ok(failed))].into(), permit: Some(std::sync::Arc::new(cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed))), ..Default::default() };
     check_group(&fake, &config.runners[0], good, bad);
 }
 

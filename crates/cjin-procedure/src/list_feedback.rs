@@ -15,7 +15,7 @@ impl Run<'_> {
             Ok((tests, _, _, refused)) => (tests, refused),
             Err(reason) => (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() }),
         };
-        crate::report_listing_faults::report_listing_faults(report, &refused);
+        crate::report_listing_faults::report_listing_faults(report, &refused, self.proved.launched != 0);
         for line in std::mem::take(&mut refused.findings) {
             report.add_finding(line);
         }

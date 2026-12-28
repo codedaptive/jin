@@ -1,7 +1,7 @@
 // codechi:test zit
 #![cfg(unix)]
 use cjin_cases::{TestCase, TestKind};
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
 use cjin_runner::{run_bounded, told_to_stop, Ending, RunError, RunFault, StopKind, TestRun};
@@ -42,7 +42,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     let mut launch = Launch::default();
     let launched = Mutex::new(Vec::new());
     launch.files = files_of(&cases);
-    let result = launch.run(&db, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
+    let result = launch.run(&db, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let id = &unit[0].id;
         launched.lock().unwrap().push(id.clone());
         if id == "second" {

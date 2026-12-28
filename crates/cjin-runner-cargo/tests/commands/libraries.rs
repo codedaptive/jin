@@ -40,7 +40,7 @@ fn host_macro(bytes: &str, traced: bool, refusal: Option<&str>) {
     let store = Memory::default();
     let tracer = BuildTracer::new([build, Traced::default()]);
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
-        tracked: &["macro-input".into()].into(), events: None, tools: None };
+        tracked: &["macro-input".into()].into(), events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     tracer_fake::settle(&dir, None);
