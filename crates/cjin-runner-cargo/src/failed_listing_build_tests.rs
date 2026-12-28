@@ -67,7 +67,10 @@ fn failed_listing_case(case: &str) {
         "no_status" => StepFault::Tool(MetFault { met: since, fault: cjin_cases::ToolFault::internal(), cause: "no status".into() }),
         _ => failed.clone(),
     };
-    let source = ListingRows { untracked: case == "untracked", edited: case == "edited", empty: case == "no_reads" };
+    let source = ListingRows {
+        untracked: case == "untracked", edited: case == "edited",
+        empty: matches!(case, "no_reads" | "no_reads_read_only"),
+    };
     let config = cjin_cases::JinConfig::default();
     let tracked = ["src/lib.rs".into()].into();
     let tracer = tracer_fake::Fake::new([]);
@@ -77,6 +80,7 @@ fn failed_listing_case(case: &str) {
     };
     let mem = store_memory::Memory::default();
     let cargo = crate::Cargo::new(ctx).with_build_reads(&mem);
+    let cargo = if case == "no_reads_read_only" { cargo.read_only() } else { cargo };
     ListingBuild {
         reads: vec![ReadSave::Kept { unit: "u".into(), artifact: "a".into(), rows: vec![] }],
         ..Default::default()
@@ -122,6 +126,10 @@ fn failed_listing_case(case: &str) {
             other => panic!("{case}: {other:?}"),
         },
         "different_fault" | "second_failure" | "no_reads" => assert_eq!(result, ListingError::Fatal("1:build failed".into())),
+        "no_reads_read_only" => assert_eq!(result, ListingError::Pending {
+            message: "build failed\nNext: cjin prove.".into(),
+            changed: None, stop: None, fault: None, tracer_fault: false, tests: Vec::new(),
+        }),
         _ => unreachable!(),
     }
     match case {
@@ -129,7 +137,7 @@ fn failed_listing_case(case: &str) {
             assert!(cargo.store.build_reads(&mem, "u", "a").is_some());
             assert!(mem.build_reads("u", "a").unwrap().is_some());
         }
-        "untracked" | "no_reads" | "different_fault" | "second_failure" => {
+        "untracked" | "no_reads" | "no_reads_read_only" | "different_fault" | "second_failure" => {
             assert!(cargo.store.build_reads(&mem, "u", "a").is_none());
             assert!(mem.build_reads("u", "a").unwrap().is_none());
         }
@@ -147,6 +155,7 @@ failed_listing_rows! {
     tracked_reads => "tracked",
     untracked_read => "untracked",
     no_reads_is_fatal_and_not_kept => "no_reads",
+    no_reads_read_only_is_pending_and_not_kept => "no_reads_read_only",
     edited_read => "edited",
     deadline_with_saved_reads => "deadline",
     no_exit_code_with_saved_reads => "no_status",

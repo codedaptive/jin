@@ -1,7 +1,44 @@
 // codechi:test rit
 use super::review_k12::{isolated, sample_files, write};
 use super::*;
+use cjin_rows::Row;
 use cjin_runner::ListingError;
+use cjin_store::BuildReads;
+use std::collections::BTreeSet;
+use std::sync::Mutex;
+
+#[derive(Default)]
+struct ListingReads {
+    memory: store_memory::Memory,
+    saved: Mutex<Vec<(String, String)>>,
+}
+
+impl BuildReads for ListingReads {
+    fn programs(&self, test: &str) -> Result<BTreeSet<String>, String> {
+        self.memory.programs(test)
+    }
+
+    fn learn_program(&self, test: &str, program: &str) -> Result<(), String> {
+        self.memory.learn_program(test, program)
+    }
+
+    fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String> {
+        self.memory.build_reads(unit, artifact)
+    }
+
+    fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
+        self.saved.lock().unwrap().push((unit.into(), artifact.into()));
+        self.memory.save_build_reads(unit, artifact, rows)
+    }
+
+    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+        self.memory.build_writes(unit)
+    }
+
+    fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
+        self.memory.save_build_writes(unit, files)
+    }
+}
 
 #[test]
 fn later_binary_listing_failure_drops_earlier_tests() {
@@ -32,21 +69,34 @@ fn doctest_listing_failure_is_fatal_with_its_exit() {
     if !isolated("cargo::list_fails::doctest_listing_failure_is_fatal_with_its_exit") {
         return;
     }
-    fixture("cargo", &[], |ctx| {
-        let top = ctx.evaluator.top();
-        prepare(top);
-        write(top, "sample/Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n");
-        write(top, "sample/src/lib.rs", "#[cfg(doctest)]\ncompile_error!(\"doc_list_broke\");\n");
-        generate_lock(top);
-        let mut tracked = sample_files(top);
-        tracked.insert(".cargo/config.toml".into());
-        tracer_fake::settle(top, Some(ctx.state));
-        let config = &ctx.config.runners[0];
-        let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx });
-        let result = cargo.list(config, "sample");
-        assert!(matches!(&result, Err(ListingError::Fatal(message))
-            if message.starts_with("1:") && message.contains("doc_list_broke")), "{:?}", result.map(|found| found.tests));
-    });
+    for (source, succeeds) in [
+        ("", true),
+        ("#[cfg(doctest)]\ncompile_error!(\"doc_list_broke\");\n", false),
+    ] {
+        fixture("cargo", &[], |ctx| {
+            let top = ctx.evaluator.top();
+            prepare(top);
+            write(top, "sample/src/lib.rs", source);
+            generate_lock(top);
+            let mut tracked = sample_files(top);
+            tracked.insert(".cargo/config.toml".into());
+            tracer_fake::settle(top, Some(ctx.state));
+            let config = &ctx.config.runners[0];
+            let store = ListingReads::default();
+            let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).with_build_reads(&store);
+            let result = cargo.list(config, "sample");
+            let saved = store.saved.lock().unwrap();
+            if succeeds {
+                result.unwrap();
+                assert!(saved.iter().any(|(unit, _)| unit.starts_with(cjin_store::CARGO_EVIDENCE)),
+                    "successful listing saved no compilation reads: {saved:?}");
+            } else {
+                assert!(matches!(&result, Err(ListingError::Fatal(message))
+                    if message.starts_with("1:") && message.contains("doc_list_broke")), "{:?}", result.map(|found| found.tests));
+                assert!(saved.is_empty(), "failed doctest listing saved build reads: {saved:?}");
+            }
+        });
+    }
 }
 
 #[cfg(unix)]

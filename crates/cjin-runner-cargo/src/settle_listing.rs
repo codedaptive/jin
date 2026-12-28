@@ -9,7 +9,7 @@ impl Cargo<'_> {
         let Some(store) = self.reads else { return };
         let kept = !refused && match result {
             Ok(_) | Err(ListingError::Failed { .. }) => true,
-            Err(ListingError::Pending { stop: None, fault: None, changed: None, tracer_fault: false, .. }) => true,
+            Err(ListingError::Pending { stop: None, fault: None, changed: None, tracer_fault: false, .. }) => !unread,
             Err(ListingError::Fatal(_)) => !untracked && !listed && !unread,
             _ => false,
         };
