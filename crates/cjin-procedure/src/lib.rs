@@ -361,7 +361,6 @@ mod check_placement;
 mod launch_stop;
 #[cfg(test)]
 mod bound_call_line_tests;
-mod step;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
@@ -411,6 +410,7 @@ mod unlisted_roots;
 #[cfg(test)]
 mod unlisted_roots_tests;
 mod walk;
+mod walk_step;
 mod walk_stop;
 mod walk_stops;
 #[cfg(test)]

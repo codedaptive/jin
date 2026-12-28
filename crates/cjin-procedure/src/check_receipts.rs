@@ -2,8 +2,8 @@ use crate::bounded_rows::BoundedRows;
 use crate::failed_fault::failed_fault;
 use crate::receipt_scope::receipt_scope;
 use crate::record_fault::record_fault;
-use crate::step::Step;
 use crate::walk::Walk;
+use crate::walk_step::WalkStep;
 use crate::wide_reason::TING;
 use crate::World;
 use cjin_discovery::MissingStore;
@@ -45,9 +45,9 @@ fn check_node(walk: &Walk, report: &mut Report, id: &str, pending: &mut Pending)
     let (code, now) = walk.scope.code(id);
     for word in if id == ROOT { &walk.scope.repo_levels } else { &walk.scope.zone_levels } {
         match walk.check_word(report, id, word, &code, &now) {
-            Ok(Step::Next) => (),
-            Ok(Step::Miss) => mark_unproven(report, pending),
-            Ok(Step::Told) => return Ok(false),
+            Ok(WalkStep::Next) => (),
+            Ok(WalkStep::Miss) => mark_unproven(report, pending),
+            Ok(WalkStep::Told) => return Ok(false),
             Err(error) => defer_fault(pending, error)?,
         }
     }

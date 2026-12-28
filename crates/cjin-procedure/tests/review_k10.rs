@@ -142,14 +142,18 @@ fn the_stored_failure_query_covers_a_top_level_cargo_package() {
 
 #[test]
 fn the_stored_failure_query_reaches_quiet_zones_and_picks_only_their_undeclared_tests() {
-    use cjin_rows::{Row, WT};
+    use cjin_rows::{Row, ABSENT, WT};
     use cjin_store::{Observations, Receipts, SavedRun};
 
     let mut repo = Repo::new();
     let loose = "py:b/test_loose_b.py::test_loose_b";
     let declared = "py:b/test_b.py::test_b";
+    let gone = "py:b/test_gone_b.py::test_gone_b";
+    repo.inline.insert(gone.into(), "b/test_gone_b.py".into());
     repo.states.insert("b/test_loose_b.py".into(), "1".into());
     repo.base = repo.states.clone();
+    assert!(!repo.states.contains_key("b/test_gone_b.py"));
+    assert!(!repo.base.contains_key("b/test_gone_b.py"));
     repo.undeclared.push("b/test_loose_b.py".into());
     repo.outcomes.insert(loose.into(), "pass".into());
     let (first, proved) = repo.prove("rit", None, false, true);
@@ -162,6 +166,7 @@ fn the_stored_failure_query_reaches_quiet_zones_and_picks_only_their_undeclared_
     for (test, file, state) in [
         (declared, "b/test_b.py", repo.states["b/test_b.py"].as_str()),
         (loose, "b/test_loose_b.py", "1"),
+        (gone, "b/test_gone_b.py", ABSENT),
     ] {
         repo.store.save_run(&SavedRun {
             test, key: "failure", rows: &[Row::new(WT, file, state)], duration_ms: 1, platform: "test",
@@ -178,6 +183,9 @@ fn the_stored_failure_query_reaches_quiet_zones_and_picks_only_their_undeclared_
     assert!(!ran(&report).contains(&declared.to_string()), "{text}");
     assert!(!report.findings.iter().any(|line| line.starts_with("repo rit:") && line.contains(declared)), "{text}");
     assert!(!report.answered.iter().any(|(case, _)| case.id == declared), "{text}");
+    assert!(!ran(&report).contains(&gone.to_string()), "{text}");
+    assert!(!report.answered.iter().any(|(case, _)| case.id == gone), "{text}");
+    assert!(!text.lines().any(|line| line.contains("test_gone_b")), "{text}");
     assert!(text.lines().any(|line| line.starts_with(&format!("answered disputed {loose} "))), "{text}");
 }
 

@@ -181,7 +181,7 @@ fn a_fault_with_no_stop_ends_proven_on_that_fault() {
     repo.file_of_error = Some(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into()));
     let (report, result) = repo.proven("zut", Some("a"));
     assert_eq!(result, Err(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into())), "{}", report.text());
-    assert_ne!(report.exit, 1, "{}", report.text());
+    assert_eq!(report.exit, 0, "{}", report.text());
     assert!(report.stop_line.is_none(), "{}", report.text());
 }
 
@@ -210,6 +210,77 @@ fn a_fault_held_before_a_store_failure_is_still_named() {
     assert!(!text.contains("not proven: zone:b"), "{text}");
     assert!(!text.contains("zone:b: its tests cannot be known"), "{text}");
     assert!(report.stop_line.is_none(), "{text}");
+}
+
+fn repo_with_zit_receipts_and_failure(row: &str) -> Repo {
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    let (report, result) = repo.prove("zit", Some("a"), false, true);
+    assert_eq!(result, Ok(()), "{row}: {}", report.text());
+    assert_eq!(report.exit, 0, "{row}: {}", report.text());
+    for word in ["zut", "zit"] {
+        assert!(repo.store.latest_receipt("zone:a", word).unwrap().is_some(), "{row}: missing {word} receipt: {}", report.text());
+    }
+    cjin_store::Observations::save_runs(&repo.store, &[cjin_store::SavedRun {
+        test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
+        outcome: "fail", output: "", caller: "prove", group: None, reason: None,
+    }]).unwrap();
+    repo
+}
+
+fn proven_held_fault_before_ending(row: &str, faults: Vec<cjin_runner::RunFault>, expected: cjin_runner::RunFault, git_count: usize, outranks: bool) {
+    let repo = repo_with_zit_receipts_and_failure(row);
+    repo.file_of_faults.lock().unwrap().extend(faults);
+    let (report, result) = repo.proven("zit", Some("a"));
+    let text = report.text();
+    assert_eq!(result, Err(expected), "{row}: {text}");
+    assert_eq!(report.exit, 0, "{row}: {text}");
+    assert_eq!(report.faults.iter().filter(|fault| fault.reason == "git").count(), git_count, "{row}: {text}");
+    assert_eq!(report.faults.len(), git_count, "{row}: {text}");
+    assert_eq!(report.faults_outrank(), outranks, "{row}: {text}");
+    assert_eq!(report.findings.iter().filter(|finding| finding.contains("cannot place test")).count(), git_count, "{row}: {text}");
+    assert!(repo.file_of_faults.lock().unwrap().is_empty(), "{row}: unconsumed file_of fault: {text}");
+}
+
+macro_rules! proven_ending_rows {
+    ($( $name:ident: ($label:literal, $held:expr, $ending:expr, $git_count:expr, $outranks:expr) ),+ $(,)?) => {
+        $(
+            #[test]
+            fn $name() {
+                let ending = $ending;
+                let mut faults = Vec::new();
+                if $held {
+                    faults.push(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: git; slower path: the same command once git answers".into()));
+                }
+                faults.push(ending.clone());
+                proven_held_fault_before_ending($label, faults, ending, $git_count, $outranks);
+            }
+        )+
+    };
+}
+
+proven_ending_rows! {
+    bound_alone: ("bound alone", false, cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, "B".into()), 0, false),
+    held_then_bound: ("held then bound", true, cjin_runner::RunFault::Stopped(cjin_runner::StopKind::Bound, "B".into()), 1, true),
+    held_then_one: ("held then 1:", true, cjin_runner::RunFault::Failed("1:literal stop".into()), 1, true),
+    held_then_unusable: ("held then unusable", true, cjin_runner::RunFault::Failed(cjin_store::Unusable::new("disk I/O error").to_string()), 1, true),
+}
+
+#[test]
+fn proven_keeps_the_first_text_for_a_repeated_fault() {
+    let row = "same git fault twice";
+    let repo = repo_with_zit_receipts_and_failure(row);
+    repo.file_of_faults.lock().unwrap().extend([
+        cjin_runner::RunFault::Failed("4:first text\ntool fault: git; slower path: the same command once git answers".into()),
+        cjin_runner::RunFault::Failed("4:second text\ntool fault: git; slower path: the same command once git answers".into()),
+    ]);
+    let (report, result) = repo.proven("zit", Some("a"));
+    let text = report.text();
+    assert_eq!(result, Err(cjin_runner::RunFault::Failed("4:first text\ntool fault: git; slower path: the same command once git answers".into())), "{row}: {text}");
+    assert!(!text.contains("second text"), "{row}: {text}");
+    assert!(!format!("{result:?}").contains("second text"), "{row}: {result:?}");
+    assert!(report.faults.iter().filter(|fault| fault.reason == "git").count() <= 1, "{row}: {text}");
+    assert!(repo.file_of_faults.lock().unwrap().is_empty(), "{row}: unconsumed file_of fault: {text}");
 }
 
 #[test]

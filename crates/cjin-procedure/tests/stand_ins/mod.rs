@@ -10,7 +10,7 @@ use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
 use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
 use cjin_ting::{Note, Reach, TestFile};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, Ordering::Relaxed};
@@ -145,6 +145,7 @@ pub struct Repo {
     pub stop_on_listing: bool,
     pub other_ends_at_listing: Vec<&'static str>,
     pub bounded_listings: Vec<String>,
+    pub file_of_faults: Arc<Mutex<VecDeque<RunFault>>>,
     pub file_of_error: Option<RunFault>,
     pub file_of_error_after_listing: Option<(String, String, RunFault)>,
     pub file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
@@ -248,7 +249,7 @@ impl Repo {
             fresh_reach_limit: None, fresh_reaches: AtomicUsize::new(0), fresh_again: false, fresh_checks: Mutex::default(), fresh_until: Mutex::default(), fresh_error: None,
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), untracked_reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
-            file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
+            file_of_faults: Default::default(), file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             undeclared_outside: BTreeSet::new(), bound_at: None,
             default_zones: ["a", "b"].map(String::from).to_vec(),
             shared_zones: Vec::new(),
@@ -527,7 +528,7 @@ impl Repo {
             ignored: &self.ignored, bounded: &self.bounded,
             uncollected: self.uncollected.clone(),
             uncollected_builds: self.uncollected_builds.clone(),
-            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
+            results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_faults: self.file_of_faults.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
             stop_on_listing: self.stop_on_listing, other_ends_at_listing: &self.other_ends_at_listing,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
@@ -990,6 +991,7 @@ struct Fakes<'a> {
     stop_on_listing: bool,
     other_ends_at_listing: &'a [&'static str],
     bounded_listings: Vec<String>,
+    file_of_faults: Arc<Mutex<VecDeque<RunFault>>>,
     file_of_error: Option<RunFault>,
     file_of_error_after_listing: Option<(String, String, RunFault)>,
     file_of_error_clock: Option<(Arc<AtomicU64>, u64)>,
@@ -1178,6 +1180,9 @@ impl Runner for Fakes<'_> {
     }
 
     fn file_of(&self, case: &TestCase) -> Result<String, RunFault> {
+        if let Some(error) = self.file_of_faults.lock().unwrap().pop_front() {
+            return Err(error);
+        }
         if let Some(error) = &self.file_of_error {
             if matches!(error, RunFault::Stopped(StopKind::Ended, _)) {
                 cjin_runner::note_run_end();
