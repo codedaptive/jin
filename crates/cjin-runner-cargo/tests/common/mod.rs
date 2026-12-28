@@ -66,7 +66,7 @@ pub fn placed_after(top: &Path, state: &Path, sha: &str, act: impl FnOnce(&Cargo
     let evaluator = Evaluator::new(top).set_up().unwrap();
     let tracked: BTreeSet<String> = git(top, &["ls-files"]).lines().map(str::to_owned).collect();
     let tracer = cjin_tracer_procio::Procio;
-    let ctx = Execution { config: &config, evaluator: &evaluator, state, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state, tracer: &tracer, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let runner = Cargo::new(ctx).with_build_reads(&store).with_base(Some(sha.to_owned()));
     tracer_fake::settle(top, None);
     act(&runner, &config.runners[0]);

@@ -21,4 +21,5 @@ pub enum Ending {
     Unfinished { message: String },
     Bounded { message: String, stop: StopKind },
     NeverStarted { message: String, stop: StopKind },
+    NotStarted { message: String },
 }

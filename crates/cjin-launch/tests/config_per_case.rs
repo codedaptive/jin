@@ -1,7 +1,7 @@
 // codechi:test rit
 use cjin_cases::{TestCase, TestKind};
 use cjin_config::config_from_text;
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_report::Report;
 use cjin_runner::TestRun;
 use std::{path::Path, sync::Mutex};
@@ -62,7 +62,7 @@ fn config_from_text_per_case_controls_launch_run_grouping_for_plain_files() {
         let calls = Mutex::new(Vec::new());
         let mut report = Report::default();
         launch.files = files_of(&cases);
-        launch.run(&Memory::default(), "rit", &cases, &mut report, 1, |_| Ready::Yes,
+        launch.run(&Memory::default(), "rit", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             |_| (".".into(), None), |group| {
                 calls.lock().unwrap().push(group.iter().map(|case| case.id.clone()).collect::<Vec<_>>());
                 Ok(group.iter().map(|_| passed()).collect())

@@ -6,7 +6,7 @@ use crate::holds::broken;
 use crate::owner_file::owner_file;
 use crate::prove::Run;
 use crate::scope::Changed;
-use crate::World;
+use crate::{store_write_fault::store_write_fault, World};
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
 use cjin_rows::OUT;
@@ -78,7 +78,7 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, mut hel
             Ok(Ok(saved))
         }
         Err(why) if why.starts_with(REFUSED_RECEIPT) => Ok(Err(why[REFUSED_RECEIPT.len()..].to_string())),
-        Err(why) => Err(cjin_runner::RunFault::Failed(format!("4:{why}"))),
+        Err(why) => Err(cjin_runner::RunFault::Failed(store_write_fault(&why))),
     }
 }
 

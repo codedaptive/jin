@@ -37,6 +37,7 @@ fn trace_build_reports_no_temp_folder_instead_of_a_tracer_fault() {
     let ctx = Execution {
         config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Repo,
         state: Path::new("/repo/state"), tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
@@ -68,6 +69,7 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
         let ctx = Execution {
             config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Repo,
             state: Path::new("/repo/state"), tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let runner = Cargo::new(ctx);
         *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());
@@ -98,6 +100,7 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
     let ctx = Execution {
         config: &config, tracked: &tracked, evaluator: &Repo,
         state: Path::new("/repo/state"), tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     *runner.host.lock().unwrap() = Some("aarch64-apple-darwin".into());

@@ -1,7 +1,7 @@
 // codechi:test zit
 mod stand_ins;
 
-use cjin_procedure::{prove, Ask, World};
+use cjin_procedure::{prove, Ask};
 use cjin_report::Report;
 use cjin_store::{Observations, SavedRun};
 use stand_ins::Repo;
@@ -28,15 +28,13 @@ fn later_cargo_launch_fits_each_runner_file() {
             reason: None, output: "", caller: "prove", group: None,
         }).unwrap();
     }
-    let (report, result) = repo.with_world(|world| {
-        let fits = |need| need <= Duration::from_millis(10);
-        let world = World { ready: &fits, fits: &fits, ..*world };
+    let (report, result) = repo.with_fits(|need| need <= Duration::from_millis(10), |world| {
         let ask = Ask {
             level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(),
             full: true, because: "asked".into(), jobs: 1, ..Ask::default()
         };
         let mut report = Report::default();
-        let (_, result) = prove(&world, &ask, &mut report);
+        let (_, result) = prove(world, &ask, &mut report);
         (report, result)
     });
     let text = report.text();

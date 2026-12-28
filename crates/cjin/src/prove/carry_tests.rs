@@ -37,6 +37,19 @@ fn carry() {
     }
 }
 
+#[test]
+fn carry_already_unusable_does_not_write_repeats() {
+    let call = StoreCall::saying(|_| {});
+    call.missing("earlier");
+    let mut report = Report::default();
+    let mut proved = Proved::default();
+    let attempted = Proved { faults: Faults::from([("t".into(), "m".into())]), ..Proved::default() };
+    let result = super::carry::carry(&mut proved, attempted, Err(Failed("4:x".into())), false, &Refusing, &call, &mut report);
+    assert_eq!(result.map(|_| ()), Err(Failed("4:x".into())));
+    assert!(report.late_faults.is_empty());
+    assert!(report.findings.is_empty());
+}
+
 struct Refusing;
 
 impl History for Refusing {

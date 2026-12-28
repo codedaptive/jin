@@ -4,6 +4,7 @@ mod check;
 mod changed_first;
 mod changes;
 mod command;
+mod compiler_tool;
 mod counts;
 mod directory;
 mod ended_kind;
@@ -23,6 +24,7 @@ mod named_by_events;
 mod no_temp_folder;
 #[cfg(test)]
 mod no_temp_folder_tests;
+mod not_started_fault;
 mod own_write;
 mod own_write_unchanged;
 mod rank_change;
@@ -96,7 +98,6 @@ pub struct TraceInputs<'a> {
     pub shared: &'a mut BTreeSet<std::path::PathBuf>,
 }
 
-/// Resources borrowed by a runner during a proof. Events return the changed paths and whether any were lost.
 #[derive(Clone, Copy)]
 pub struct Execution<'a> {
     pub config: &'a JinConfig,
@@ -106,6 +107,7 @@ pub struct Execution<'a> {
     pub tracer: &'a (dyn Tracer + Sync),
     pub tools: Option<&'a Path>,
     pub events: Option<&'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync)>,
+    pub permit: &'a dyn cjin_runner::Permit,
 }
 
 impl Execution<'_> {

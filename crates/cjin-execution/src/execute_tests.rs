@@ -66,6 +66,7 @@ fn execute_refuses_no_temp_folder_before_classification() {
     let ctx = Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source::default(),
         state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase {
         id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
@@ -95,15 +96,16 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
     cjin_runner::bound_invocation(std::time::Instant::now() + Duration::from_secs(3600));
     let deadline = cjin_runner::deadline().unwrap();
     let mut failed = Vec::new();
-    for (label, met, told, expected_stop) in [
-        ("after", deadline + Duration::from_secs(1), false, Some(StopKind::Bound)),
-        ("tie", deadline, false, Some(StopKind::Bound)),
-        ("before", deadline - Duration::from_secs(1), false, None),
-        ("told before bound, late fault", deadline + Duration::from_secs(1), true, Some(StopKind::Ended)),
+    for (label, met, told, code, expected_stop) in [
+        ("after", deadline + Duration::from_secs(1), false, None, Some(StopKind::Bound)),
+        ("tie", deadline, false, None, Some(StopKind::Bound)),
+        ("before", deadline - Duration::from_secs(1), false, None, None),
+        ("told before bound, late fault", deadline + Duration::from_secs(1), true, None, Some(StopKind::Ended)),
+        ("exited, late fault", deadline + Duration::from_secs(1), false, Some(0), None),
     ] {
         let result = std::thread::spawn(move || {
             let tracer = Fake::new([Traced {
-                code: None, told, why: "x could not start: permission denied".into(),
+                code, told, why: "x could not start: permission denied".into(),
                 fault: Some(cjin_tracer::StartFault {
                     reason: "tool-failed".into(), cause: "permission denied".into(), met,
                 }),
@@ -113,6 +115,7 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
                 config: &Default::default(), tracked: &BTreeSet::new(),
                 evaluator: &Source { top: "/repo".into(), ..Default::default() },
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
                 id: "c:test".into(), runner: "c".into(),
@@ -123,6 +126,7 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
                 rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
+            assert!(code.is_none() || result.is_ok(), "{label}: {:?}", result.as_ref().err().map(|refused| &refused.error));
             match result {
                 Err(refused) => match refused.error {
                     RunError { ending: Ending::NeverStarted { message, stop }, faults, .. } if !faults.is_empty() => {
@@ -167,6 +171,7 @@ fn execute_carries_failed_wait_faults_around_the_bound() {
                 config: &Default::default(), tracked: &BTreeSet::new(),
                 evaluator: &Source { top: "/repo".into(), ..Default::default() },
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
                 id: "c:test".into(), runner: "c".into(),
@@ -211,6 +216,56 @@ fn execute_carries_failed_wait_faults_around_the_bound() {
 }
 
 #[test]
+fn execute_counts_only_traces_whose_process_started() {
+    use cjin_runner::{Allowance, Permit, Unbounded};
+    for (label, reason, refused, code, count, expected) in [
+        ("could not start", Some("tool-failed"), false, None, 0,
+            "tool fault: tool-failed; slower path: suite -q run by hand until it answers, then the same command"),
+        ("not installed", Some("tool-missing"), false, None, 0,
+            "tool fault: tool-missing; slower path: suite installed, then the same command"),
+        ("not launched", None, true, None, 0, "refused"),
+        ("started", None, false, Some(0), 1, "ok"),
+        ("start fault, exited", Some("tool-failed"), false, Some(0), 1, "ok"),
+    ] {
+        let tracer = Fake::new([Traced {
+            fault: reason.map(|reason| cjin_tracer::StartFault {
+                reason: reason.into(), cause: label.into(), met: std::time::Instant::now(),
+            }),
+            told: refused, refused,
+            code, output: "1 passed in 0.01s".into(), ..Default::default()
+        }]);
+        let permit = Allowance::new(&Unbounded, &cjin_runner::ChecksPassed);
+        let ctx = Execution {
+            config: &Default::default(), tracked: &BTreeSet::new(),
+            evaluator: &Source { top: "/repo".into(), ..Default::default() },
+            state: Path::new("/state"), tracer: &tracer, tools: None, events: None, permit: &permit,
+        };
+        let case = TestCase { id: "r:test".into(), runner: "r".into(),
+            kind: TestKind::Pytest { node: "test.py::test".into() } };
+        let command = Command {
+            program: "suite".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
+            rewrites: None, args: vec!["-q".into()], cwd: "/repo".into(), env: vec![],
+            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+        };
+        assert!(permit.start(&[&case]).is_ok());
+        let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
+        let actual = match &result {
+            Ok(_) => "ok".to_string(),
+            Err(refused) => match &refused.error {
+                error @ RunError { ending: Ending::Fatal(_), started: false, .. } =>
+                    error.fatal_line().unwrap_or_default().lines().next_back().unwrap_or_default().to_string(),
+                RunError { ending: Ending::NeverStarted { stop: StopKind::Refused, .. }, faults, .. } if faults.is_empty() =>
+                    "refused".to_string(),
+                other => format!("{other:?}"),
+            },
+        };
+        assert_eq!(actual, expected, "{label}");
+        assert_eq!(tracer.calls.lock().unwrap().len(), 1, "{label}");
+        assert_eq!(permit.count(), count, "{label}");
+    }
+}
+
+#[test]
 fn execute_told_quiet_run_is_not_a_startup_fault() {
     let tracer = Fake::new([Traced {
         told: true, code: None, unseen: vec!["suite (TracerCannotStart)".into()], ..Default::default()
@@ -218,6 +273,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
     let ctx = Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
         state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase {
         id: "c:test".into(), runner: "c".into(),
@@ -250,6 +306,7 @@ fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
     let ctx = Execution {
         config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { top: "/repo".into(), ..Default::default() },
         state: Path::new("/state"), tracer: &tracer, tools: Some(Path::new("/tools")), events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
     let command = Command {
@@ -285,6 +342,7 @@ fn execute_carries_and_inherits_caller_env() {
                     ..Default::default()
                 },
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
             let command = Command {
@@ -331,6 +389,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         let ctx = Execution {
             config: &Default::default(), tracked: &tracked, evaluator: &source,
             state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+            permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let case = TestCase {
             id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
@@ -394,6 +453,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
                 state: top, tracer: &tracer, tools: None, events: Some(&events),
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
                 id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
@@ -454,6 +514,7 @@ fn execute_dates_an_own_lock_by_its_record() {
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
                 state: top, tracer: &tracer, tools: None, events: Some(&events),
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
                 id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
@@ -508,6 +569,7 @@ fn execute_keeps_a_top_level_write_only_when_the_run_made_it() {
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
                 id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
@@ -560,6 +622,7 @@ fn classify_run_with(
             ..Default::default()
         },
         state: Path::new("/state"), tracer: &tracer, tools: Some(Path::new("/state/tools")), events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase {
         id: ids[0].into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
@@ -775,6 +838,7 @@ fn execute_keeps_results_without_a_trace() {
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             };
             let case = TestCase {
                 id: ids[0].into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },

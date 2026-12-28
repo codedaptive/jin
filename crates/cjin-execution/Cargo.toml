@@ -18,5 +18,6 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage
 
 [dev-dependencies]
 cjin-evaluator = { path = "../cjin-evaluator" }
+cjin-runner = { path = "../cjin-runner", features = ["test-support"] }
 tempfile = "3"
 tracer-fake = { path = "../tracer-fake" }

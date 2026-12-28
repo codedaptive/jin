@@ -67,17 +67,25 @@ fn a_failed_save_never_ends_on_a_late_fault() {
 #[test]
 fn a_found_failure_in_the_result_exits_1_and_names_it_without_its_tag() {
     let told_unkept = format!("{TOLD} What finished is not kept.");
-    for (label, exit, stop_line, kind, expected_kinds, expected_findings) in [
-        ("a found failure is the stop line", 0, None, None, vec![StopKind::Listing], vec![SAVE]),
+    for (label, exit, stop_line, kind, result, reason, expected_stop, expected_kinds, expected_findings) in [
+        ("a found failure is the stop line", 0, None, None, Err(RunFault::Failed("1:a does not compile".into())),
+            "database unavailable", "a does not compile", vec![StopKind::Listing], vec![SAVE]),
         ("a found failure after a told stop takes the stop line", 5, Some(TOLD), Some(StopKind::Told),
+            Err(RunFault::Failed("1:a does not compile".into())), "database unavailable", "a does not compile",
             vec![StopKind::Told, StopKind::Listing], vec![told_unkept.as_str(), SAVE]),
+        ("a listing stop outranks a store that became unusable after launch", 5, Some("a build failed"), Some(StopKind::Listing),
+            Ok(()), "disk I/O error", "a build failed", vec![StopKind::Listing], vec!["store not ready, results not kept: disk I/O error"]),
     ] {
         let mut report = Report { exit, stop_line: stop_line.map(String::from), stop_kind: kind.into_iter().collect(), ..Report::default() };
-        assert_eq!(unkept_ending(&mut report, Err(RunFault::Failed("1:a does not compile".into())), "database unavailable"), Ok(()), "{label}");
+        assert_eq!(unkept_ending(&mut report, result, reason), Ok(()), "{label}");
         assert_eq!(report.exit, 1, "{label}");
-        assert_eq!(report.stop_line.as_deref(), Some("a does not compile"), "{label}");
+        assert_eq!(report.stop_line.as_deref(), Some(expected_stop), "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{label}");
         assert_eq!(report.findings, expected_findings, "{label}");
+        let text = report.text();
+        let finding_at = text.find(expected_findings.last().unwrap()).unwrap_or_else(|| panic!("{label}: {text}"));
+        let stop_at = text.rfind(expected_stop).unwrap_or_else(|| panic!("{label}: {text}"));
+        assert!(finding_at < stop_at, "{label}: {text}");
     }
 }
 

@@ -31,6 +31,7 @@ fn run(
         tools: None,
         events: Some(&|_| events.clone()),
         tracked: &tracked.iter().map(|s| s.to_string()).collect(),
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let mut command = Command {

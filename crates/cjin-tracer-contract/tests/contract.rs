@@ -26,6 +26,22 @@ fn check(tracer: &dyn Tracer, dir: &Path, input: &str, expected: &str) -> Traced
 
 #[cfg(unix)]
 #[test]
+fn procio_reports_whether_the_program_started() {
+    let tmp = tempfile::tempdir().unwrap();
+    let missing = tmp.path().join("missing-program");
+    for (program, args, expected) in [
+        (missing.as_os_str(), Vec::<String>::new(), true),
+        (OsStr::new("bash"), vec!["-c".into(), "exit 0".into()], false),
+    ] {
+        let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+        let result = Procio.trace(program, &args, tmp.path(), &[], &[], Duration::from_secs(5), tools);
+        assert_eq!(result.fault.is_some(), expected, "{program:?}: {}", result.why);
+        if !expected { assert_eq!(result.code, Some(0)); }
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn returns_exit_output_and_opened_path() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().canonicalize().unwrap();

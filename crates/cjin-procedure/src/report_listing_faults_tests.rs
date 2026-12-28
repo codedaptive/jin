@@ -18,7 +18,7 @@ fn check_report_listing_faults(
         }).collect(),
         ..Default::default()
     };
-    report_listing_faults(&mut report, &refused);
+    report_listing_faults(&mut report, &refused, false);
     assert_eq!(report.unkept_line.as_deref(), Some(expected_first));
     assert_eq!(report.findings, expected);
 }
@@ -57,7 +57,7 @@ fn went_around_named_with_met_faults() {
         went_around: vec![MetFault::new("pytest", "list", "wait failed", "wait-error", base)],
         ..Default::default()
     };
-    report_listing_faults(&mut report, &refused);
+    report_listing_faults(&mut report, &refused, false);
     assert_eq!(report.findings, ["a listing changed", "pytest: list: wait failed", "cargo: build: late"]);
     let reasons: Vec<_> = report.faults.iter().map(|fault| (fault.reason.as_str(), report.is_late(&fault.reason))).collect();
     assert_eq!(reasons, [("tool-failed", false), ("wait-error", true)]);
@@ -74,7 +74,7 @@ fn went_around_and_met_fault_with_one_cause_both_kept() {
         went_around: vec![MetFault::new("pytest", "list", "wait failed", "wait-error", base)],
         ..Default::default()
     };
-    report_listing_faults(&mut report, &refused);
+    report_listing_faults(&mut report, &refused, false);
     assert_eq!(report.findings, ["a listing changed", "pytest: list: wait failed"]);
     let reasons: Vec<_> = report.faults.iter().map(|fault| (fault.reason.as_str(), report.is_late(&fault.reason))).collect();
     assert_eq!(reasons, [("wait-error", false)]);

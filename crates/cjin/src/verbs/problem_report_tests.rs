@@ -525,6 +525,62 @@ fn a_text_refusal_names_the_told_and_stop_lines_once_before_the_fault() {
 }
 
 #[test]
+fn refusal_and_stop_reach_the_user_in_moment_order() {
+    let mut failures = Vec::new();
+    for (row, error, expected_exit, expected_lines) in [
+        (
+            "refusal before stop",
+            failed(concat!(
+                "4:finding: Jin was told to stop; it ended 0 runs and launched nothing more.\n",
+                "a write reached a store Jin opened read-only and the store refused it (learn_program).\n",
+                "tool fault: internal; slower path: the tests run by their own tool, without Jin",
+            )),
+            4,
+            vec![
+                "finding: Jin was told to stop; it ended 0 runs and launched nothing more.",
+                "a write reached a store Jin opened read-only and the store refused it (learn_program).",
+                "cjin: tool fault: internal; slower path: the tests run by their own tool, without Jin",
+            ],
+        ),
+        (
+            "refusal at stop",
+            told(concat!(
+                "finding: a write reached a store Jin opened read-only and the store refused it (learn_program).\n",
+                "finding: tool fault: internal; slower path: the tests run by their own tool, without Jin\n",
+                "Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command.",
+            )),
+            5,
+            vec![
+                "finding: a write reached a store Jin opened read-only and the store refused it (learn_program).",
+                "finding: tool fault: internal; slower path: the tests run by their own tool, without Jin",
+                "Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command.",
+            ],
+        ),
+    ] {
+        let checked = std::panic::catch_unwind(|| {
+            let result = problem_report(Report::default(), &error, false, false, 0, &|_| None, &|| None, &|_| None, &|_| {});
+            let (exit, text) = match result {
+                Ok(report) => (report.exit, report.text()),
+                Err(text) => (4, text),
+            };
+            assert_eq!(exit, expected_exit, "{row}: {text}");
+            let lines: Vec<_> = text.lines().collect();
+            let mut start = 0;
+            for expected in &expected_lines {
+                let offset = lines[start..].iter().position(|line| line == expected)
+                    .unwrap_or_else(|| panic!("{row}: missing or out-of-order {expected:?} in {text:?}"));
+                start += offset + 1;
+            }
+            assert_eq!(lines.last(), expected_lines.last(), "{row}: {text}");
+        });
+        if checked.is_err() {
+            failures.push(row);
+        }
+    }
+    assert!(failures.is_empty(), "failed rows: {failures:?}");
+}
+
+#[test]
 fn the_ending_hook_sees_the_final_exit() {
     for (refusal, expected) in [(None, 5), (Some("tool fault: git; slower path: retry git"), 4)] {
         let report = Report { exit: 5, refusal: refusal.map(String::from), ..Report::default() };

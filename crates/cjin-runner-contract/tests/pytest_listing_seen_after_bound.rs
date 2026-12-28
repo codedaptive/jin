@@ -24,7 +24,7 @@ impl Tracer for Sleeping {
                 reason: "tool-missing".into(), cause: "not installed".into(), met: Instant::now(),
             });
         }
-        if self.seen.is_some() || !reply.not_installed {
+        if self.seen.is_some() || (!reply.not_installed && reply.code.is_some()) {
             reply.seen = Some(self.seen.unwrap_or_else(Instant::now));
         }
         reply
@@ -52,6 +52,14 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
                     fault: Some(StartFault { reason: "tool-missing".into(), cause: "not installed".into(),
                         met: bound - Duration::from_millis(100) }), ..missing()
                 }, after, Some(after), "not installed", true, Some("tool-missing")),
+                ("start fault met before, exit seen after", Traced {
+                    code: Some(1), fault: Some(StartFault { reason: "tool-failed".into(), cause: "lost".into(),
+                        met: bound - Duration::from_millis(100) }), ..Default::default()
+                }, after, Some(after), "lost", true, Some("tool-failed")),
+                ("start fault met before, no exit seen", Traced {
+                    code: None, fault: Some(StartFault { reason: "tool-failed".into(), cause: "lost".into(),
+                        met: Instant::now() }), ..Default::default()
+                }, Instant::now(), None, "lost", true, Some("tool-failed")),
             ];
             let handles: Vec<_> = cases.into_iter().map(|(name, reply, wake, seen, expected, missing_tool, reason)| scope.spawn(move || {
                 let tracer = Sleeping { wake, seen, reply: Mutex::new(Some(reply)) };

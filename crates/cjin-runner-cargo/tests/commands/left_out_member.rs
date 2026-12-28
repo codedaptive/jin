@@ -29,6 +29,7 @@ fn left_out_workspace(root_discovery: bool) {
         let ctx = Execution {
             config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
             state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+            permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let runner = Cargo::new(ctx);
         runner.prebuild_cargo(&["w/a".into()]);
@@ -84,6 +85,7 @@ esac"#));
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer, tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     let runner = if traced { runner.with_build_reads(&store) } else { runner };
@@ -150,6 +152,7 @@ esac"#));
     let ctx = Execution {
         config: &JinConfig { runners: vec![config.clone()], ..Default::default() }, evaluator: &evaluator,
         state: &dir, tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let runner = Cargo::new(ctx);
     runner.prebuild_cargo(&["w/a".into()]);

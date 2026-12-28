@@ -16,7 +16,7 @@ fn untracked_failure_names_each_file_once_and_discards_the_roots_build_reads() {
             a.txt was read by the Cargo build, and git does not track it.\n\
             b.txt was read by the Cargo build, and git does not track it.".into()));
         assert_eq!(*cargo.untracked_failed.lock().unwrap(), BTreeSet::from(["r".into()]));
-        cargo.settle_listing("r", &Err(error), false);
+        cargo.settle_listing("r", &Err(error));
         assert_eq!(cargo.store.build_reads(store, "u", "a"), None);
     });
 }

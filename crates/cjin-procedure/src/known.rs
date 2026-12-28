@@ -27,7 +27,9 @@ impl Run<'_> {
                     for path in cjin_cases::folders_between(&root.path, file) {
                         let source = format!("{}:{path}", runner.name);
                         if !stored.contains_key(&source) {
-                            stored.insert(source.clone(), self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?);
+                            let mut listings = self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?;
+                            listings.retain(|inventory| inventory.failure.is_none());
+                            stored.insert(source.clone(), listings);
                         }
                         let found = &stored[&source];
                         if found.is_empty() {

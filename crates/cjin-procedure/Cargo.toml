@@ -19,6 +19,7 @@ cjin-ting = { path = "../cjin-ting" }
 read-regular = { path = "../read-regular" }
 
 [dev-dependencies]
+cjin-runner = { path = "../cjin-runner", features = ["test-support"] }
 cjin-store-contract = { path = "../cjin-store-contract" }
 repo-fake = { path = "../repo-fake" }
 store-memory = { path = "../store-memory" }

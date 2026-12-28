@@ -158,6 +158,20 @@ prune_feedback_rows! {
 }
 
 #[test]
+fn prune_feedback_read_only_refusal_is_one_line() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.reads_window.recovers = Some(false);
+    repo.reads_window.usable_while_passed = true;
+    repo.reads_window.prune_fails = Some(cjin_store::ReadOnlyRefusal::new("prune_after_stop").to_string());
+    let (report, _) = repo.prove_picked_on_clock(&AtomicU64::new(0));
+    assert_eq!(repo.reads_window.prune_attempts.load(Relaxed), 1, "{}", report.text());
+    let expected = "prune not done: a write reached a store Jin opened read-only and the store refused it (prune_after_stop).; what it did not remove waits for the next prune";
+    assert_eq!(report.findings.iter().filter(|line| line.starts_with("prune not done: ")).map(String::as_str).collect::<Vec<_>>(), [expected], "{}", report.text());
+    assert_eq!(report.text().lines().filter(|line| *line == format!("finding: {expected}")).count(), 1, "{}", report.text());
+}
+
+#[test]
 fn prune_feedback_plan_does_not_prune() {
     let mut repo = Repo::new();
     repo.edit("a/src.py", "2");

@@ -2,82 +2,119 @@
 #[path = "schedule_tests.rs"]
 mod tests;
 
-use crate::{launch_stop::launch_stop, run_unit::run_unit, stop_met::StopMet, Ready};
+use crate::{run_unit::run_unit, stop_met::StopMet};
 use cjin_cases::TestCase;
-use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{first_no, Ending, GateNo, MetFault, Permit, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{mpsc, Mutex, PoisonError};
+use std::time::Instant;
 
 type Attempt = Result<TestRun, RunError>;
+type Outcome = Result<Vec<TestRun>, RunError>;
 type Job<'a> = Vec<&'a TestCase>;
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn schedule(
+    failed_root: impl Fn(&[&TestCase]) -> bool + Sync,
     units: &[Job],
     jobs: usize,
     exclusive: &BTreeSet<String>,
-    need: impl Fn(&[&TestCase]) -> Duration + Sync,
-    ready: impl Fn(Duration) -> Ready + Sync,
+    permit: &dyn Permit,
     deadline: Option<Instant>,
     told: impl Fn() -> Option<Instant> + Sync,
-    shut: impl Fn() -> bool + Sync,
     met: &StopMet,
-    run: impl Fn(&[&TestCase]) -> Result<Vec<TestRun>, RunError> + Sync,
+    run: impl Fn(&[&TestCase]) -> Outcome + Sync,
     learn: impl Fn(&[&TestCase], &[String]) + Sync,
     rounds: usize,
     mut publish: impl FnMut(usize, Vec<(usize, Option<Attempt>)>, Option<MetFault>) -> bool,
-) -> (usize, Option<StopKind>) {
-    let started = std::sync::atomic::AtomicUsize::new(0);
-    let run = |unit: &[&TestCase]| {
-        let outcome = run(unit);
-        if !matches!(&outcome, Err(error) if !error.started) { started.fetch_add(1, Ordering::Relaxed); }
-        outcome
-    };
+) -> Option<StopKind> {
     let alone = |job: &Job| jobs <= 1 || job.iter().any(|case| exclusive.contains(&case.id));
-    let made = AtomicBool::new(false);
-    let room = |unit: &[&TestCase]| ready(need(unit)) == Ready::Yes;
+    let name_head = |resolved: &[bool]| {
+        if let Some(at) = (0..units.len()).find(|&at| !resolved[at] && !failed_root(&units[at])) {
+            permit.head(&units[at]);
+        }
+    };
+    let resolved = Mutex::new(vec![false; units.len()]);
+    name_head(&resolved.lock().unwrap_or_else(PoisonError::into_inner));
+    let resolve = |at: usize| {
+        let mut resolved = resolved.lock().unwrap_or_else(PoisonError::into_inner);
+        resolved[at] = true;
+        name_head(&resolved);
+    };
     let mut offset = 0;
     for group in units.chunk_by(|a, b| alone(a) == alone(b)) {
         let width = if alone(&group[0]) { 1 } else { jobs.min(group.len()) };
         let queue = Mutex::new(group.iter().enumerate());
+        let base = offset;
         let halted = AtomicBool::new(false);
-        let stop = || halted.store(true, Ordering::Release);
-        let allowed = |fits: bool| {
-            let now = Instant::now();
-            let Some(kind) = launch_stop(deadline, told(), now, fits) else { return true };
-            met.record(kind, None);
+        let stop = || {
+            permit.halt();
+            halted.store(true, Ordering::Release);
+        };
+        let refusal = || {
+            let told = told();
+            first_no(permit.shut_at(), deadline, told, Instant::now())
+        };
+        let allowed = || {
+            match refusal() {
+                Some(GateNo::End(kind)) => {
+                    met.record(kind, None);
+                    stop();
+                }
+                Some(GateNo::Store) => halted.store(true, Ordering::Release),
+                None => return true,
+            }
             false
         };
-        let gate = || !halted.load(Ordering::Acquire) && !shut() && allowed(true);
-        let fits = |unit: &[&TestCase]| allowed(room(unit));
-        let pick = || pick_unit(&queue, &made, &units[offset + group.len()..], gate, room, allowed, stop);
-        let attempt = |unit: &[&TestCase]| -> Option<Result<Vec<TestRun>, RunError>> {
-            let mut outcome = run(unit);
+        let launching = || !halted.load(Ordering::Acquire) && allowed();
+        let gate = || launching() && permit.checks_passed();
+        let fits = |unit: &[&TestCase]| {
+            if failed_root(unit) { return false; }
+            let fit = refusal().is_none() && permit.fits(unit);
+            match refusal() {
+                Some(GateNo::End(kind)) => met.record(kind, None),
+                Some(GateNo::Store) => {}
+                None if fit => return true,
+                None => met.record(StopKind::PassedOver, None),
+            }
+            false
+        };
+        let pick = || {
+            let Ok(mut next) = queue.lock() else { stop(); return None };
+            for job in next.by_ref() {
+                if !failed_root(job.1) && gate() { return Some(job); }
+                if halted.load(Ordering::Acquire) { break; }
+                resolve(base + job.0);
+            }
+            None
+        };
+        let granted = |unit: &[&TestCase]| {
+            if !gate() { return None; }
+            Some(run(unit)).filter(|outcome| !matches!(outcome, Err(RunError { ending: Ending::NotStarted { .. }, .. })))
+        };
+        let attempt = |unit: &[&TestCase]| -> Option<Outcome> {
+            let mut outcome = granted(unit)?;
             for _ in 0..rounds {
                 let Err(RunError { ending: Ending::Learned(programs), .. }) = &outcome else { break };
                 learn(unit, programs);
-                if !gate() {
-                    stop();
-                    return None;
-                }
-                if !fits(unit) { return None; }
-                outcome = run(unit);
+                if !gate() || !fits(unit) { return None; }
+                outcome = granted(unit)?;
             }
             Some(outcome)
         };
         let complete = std::thread::scope(|scope| {
             let (send, receive) = mpsc::channel();
             for _ in 0..width {
-                let (send, pick, attempt, gate, fits, stop) =
-                    (send.clone(), &pick, &attempt, &gate, &fits, &stop);
+                let (send, pick, attempt, launching, fits, stop, resolve) =
+                    (send.clone(), &pick, &attempt, &launching, &fits, &stop, &resolve);
                 scope.spawn(move || while let Some((index, unit)) = pick() {
                     let submit = |batch, late| {
                         let (reply, answer) = mpsc::channel();
                         send.send((index, batch, late, reply)).is_ok() && answer.recv().unwrap_or(false)
                     };
-                    let pending = run_unit(unit, gate, fits, stop, attempt, submit);
+                    let pending = run_unit(unit, launching, fits, stop, attempt, submit);
+                    resolve(base + index);
                     if !submit(pending, None) { return; }
                 });
             }
@@ -85,9 +122,11 @@ pub(super) fn schedule(
             let mut failed = false;
             for (index, batch, late, reply) in receive {
                 let proceed = batch.is_empty() || publish(offset + index, batch, late);
-                if !proceed {
+                failed |= !proceed;
+                if permit.shut_at().is_some() {
+                    allowed();
+                } else if !proceed {
                     stop();
-                    failed = true;
                 }
                 let _ = reply.send(proceed);
             }
@@ -96,38 +135,5 @@ pub(super) fn schedule(
         if !complete { break; }
         offset += group.len();
     }
-    (started.load(Ordering::Relaxed), met.kind())
-}
-
-fn pick_unit<'a, 'c>(
-    queue: &Mutex<impl Iterator<Item = (usize, &'a Job<'c>)>>,
-    made: &AtomicBool,
-    later: &[Job],
-    gate: impl Fn() -> bool,
-    room: impl Fn(&[&TestCase]) -> bool,
-    allowed: impl Fn(bool) -> bool,
-    stop: impl Fn(),
-) -> Option<(usize, &'a Job<'c>)> {
-    let Ok(mut next) = queue.lock() else { stop(); return None };
-    let mut held = None;
-    for (index, unit) in next.by_ref() {
-        if !gate() { return None; }
-        if room(unit) {
-            if held.is_some() { allowed(false); }
-            made.store(true, Ordering::Relaxed);
-            return Some((index, unit));
-        }
-        if made.load(Ordering::Relaxed) || held.is_some() {
-            allowed(false);
-        } else {
-            held = Some((index, unit));
-        }
-    }
-    let first = held?;
-    if later.iter().any(|unit| room(unit)) {
-        allowed(false);
-        return None;
-    }
-    made.store(true, Ordering::Relaxed);
-    Some(first)
+    met.kind()
 }

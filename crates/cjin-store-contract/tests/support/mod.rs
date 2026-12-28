@@ -167,3 +167,11 @@ pub(super) fn prune() -> Prune {
 pub(super) fn run<'a>(key: &'a str, outcome: &'a str, rows: &'a [Row]) -> SavedRun<'a> {
     SavedRun { test: "a", key, rows, duration_ms: 42, platform: "p", outcome, reason: None, output: "log", caller: "test", group: None }
 }
+#[allow(dead_code)]
+pub(super) fn assert_no_unlinked_sets(dir: &std::path::Path) {
+    let sql = Connection::open(store_path(dir, "proof")).unwrap();
+    let count = |query| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
+    assert!(count("SELECT count(*) FROM input_sets") > 0);
+    assert_eq!(count("SELECT count(*) FROM input_sets WHERE digest NOT IN (SELECT digest FROM input_links)"), 0);
+    assert_eq!(count("SELECT count(*) FROM input_members WHERE digest NOT IN (SELECT digest FROM input_links)"), 0);
+}

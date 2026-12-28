@@ -34,9 +34,6 @@ mod file_levels_tests;
 mod file_outcome;
 #[cfg(test)]
 mod file_outcome_tests;
-mod finding_line;
-#[cfg(test)]
-mod finding_line_tests;
 mod first_fault_last;
 #[cfg(test)]
 mod first_fault_last_tests;

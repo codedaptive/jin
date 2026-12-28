@@ -16,6 +16,7 @@ fn tracked_files_and_each_ancestor_once() {
             config: &Default::default(), tracked: &files.into_iter().map(String::from).collect(),
             evaluator: &Source::default(), state: Path::new("/state"), tracer: &tracer_fake::Fake::new([]),
             tools: None, events: None,
+            permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         assert_eq!(widest_cover(&ctx), expected);
     }
@@ -38,7 +39,7 @@ fn declared_outside_folder_is_covered_by_its_canonical_name() {
     let evaluator = Evaluator::new(&top).with_outside(&config.outside);
     let ctx = Execution {
         config: &config, tracked: &Default::default(), evaluator: &evaluator,
-        state: Path::new("/state"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        state: Path::new("/state"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let rows: Vec<_> = widest_cover(&ctx).into_iter().filter(|row| row.kind == OUT).collect();
     assert_eq!(rows.len(), 1);

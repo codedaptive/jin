@@ -42,7 +42,7 @@ impl Swift<'_> {
         rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
         let started = Instant::now();
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
-        let (mut child, mut family) = spawn_test::spawn_test(&cmd, &case.id, cases.len(), cjin_runner::deadline())?;
+        let (mut child, mut family) = spawn_test::spawn_test(&cmd, cases, ctx.permit, cjin_runner::deadline())?;
         let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended::test_ended);
         let quiet = (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline()));
         let limited_at = Instant::now() + limit;

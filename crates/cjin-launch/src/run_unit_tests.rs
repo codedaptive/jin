@@ -23,6 +23,7 @@ run_unit_rows! {
     unfinished_long_kept => "unfinished long kept",
     unfinished_retry_long_kept => "unfinished retry long kept",
     unfinished_retry_empty_kept => "unfinished retry empty kept",
+    fatal_keeps_finished => "fatal keeps finished",
 }
 
 fn run_unit_row(selected: Option<&str>) {
@@ -37,6 +38,8 @@ fn run_unit_row(selected: Option<&str>) {
     };
     let partial = || Err(RunError::from(Ending::Partial).with_kept(vec![Some(run("fail")), None]));
     let met = MetFault::new("swift", "swift test", "wait failed", "tool-failed", std::time::Instant::now());
+    let (no_temp, cause) = cjin_cases::ToolFault::no_temp_folder(std::path::Path::new("/tmp/x"), &std::io::Error::other("denied"));
+    let no_temp = no_temp.error(&cause);
     let faulted = |count| Err(RunError::from(Ending::Bounded {
         message: "time".into(), stop: StopKind::Bound,
     }).with_kept(vec![None; count]).with_fault(Some(met.clone())));
@@ -66,10 +69,10 @@ fn run_unit_row(selected: Option<&str>) {
         }).with_kept(vec![Some(run("pass"))]).with_fault(Some(met.clone())))], "run a,b,c; save a:pass,b:unfinished+fault,c:unfinished"),
         ("unfinished long kept", 2, vec![Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-        }).with_kept(vec![Some(run("pass")), Some(run("pass")), Some(run("fail"))]).with_fault(Some(met.clone())))], "run a,b; stop; save a:fatal; final b:none"),
+        }).with_kept(vec![Some(run("pass")), Some(run("pass")), Some(run("fail"))]).with_fault(Some(met.clone())))], "run a,b; save a:fatal; final b:none"),
         ("unfinished retry long kept", 2, vec![partial(), Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-        }).with_kept(vec![Some(run("pass")), Some(run("fail"))]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; stop; save b:fatal"),
+        }).with_kept(vec![Some(run("pass")), Some(run("fail"))]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; save b:fatal"),
         ("unfinished retry empty kept", 2, vec![partial(), Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
         }).with_kept(vec![]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; save b:unfinished+fault"),
@@ -82,8 +85,21 @@ fn run_unit_row(selected: Option<&str>) {
             "run a,b; save a:fail; run b; save b:pass"),
         ("split", 3, vec![Ok(vec![run("pass")]), Ok(vec![run("pass"), run("pass")])],
             "run a,b,c; save a:pass; run b,c; save b:pass,c:pass"),
+        ("build failure", 1, vec![Err(RunError::from(Ending::Fatal("1:Cargo build failed".into())))],
+            "run a; save a:fatal"),
+        ("build failure on first retry", 2, vec![
+            Err(RunError::from(Ending::Partial).with_kept(vec![None, None])),
+            Err(RunError::from(Ending::Fatal("1:Cargo build failed".into()))),
+        ], "run a,b; run a; save a:fatal; final b:none"),
+        ("tool fault", 1, vec![Err(RunError::from(Ending::Fatal("4:tool fault".into())))],
+            "run a; save a:fatal"),
+        ("no temp folder", 1, vec![Err(RunError::from(Ending::Fatal(no_temp.clone())))],
+            "run a; stop; save a:fatal"),
+        ("fatal keeps finished", 3, vec![Err(RunError::from(Ending::Fatal("lost".into()))
+            .with_kept(vec![Some(run("pass")), Some(run("fail")), None]))],
+            "run a,b,c; save a:fatal,b:fail; final c:none"),
         ("later part fatal", 3, vec![Ok(vec![run("pass")]), Err(RunError::from(Ending::Fatal("lost".into())))],
-            "run a,b,c; save a:pass; run b,c; stop; save b:fatal; final c:none"),
+            "run a,b,c; save a:pass; run b,c; save b:fatal; final c:none"),
         ("relearn keeps only failure", 2, vec![partial(), Ok(vec![run("fail")])],
             "run a,b; save a:fail; run b; save b:fail"),
         ("bound", 2, vec![Err(RunError::from(Ending::Bounded {
@@ -106,7 +122,7 @@ fn run_unit_row(selected: Option<&str>) {
         ("no clear result, retried alone, then error", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("error")]), Ok(vec![run("fail")])],
             "run a,b; run a; save a:error; run b; save b:fail"),
     ] {
-        let added = label.starts_with("unfinished ") && label != "unfinished";
+        let added = (label.starts_with("unfinished ") && label != "unfinished") || label == "fatal keeps finished";
         if selected.map_or(added, |wanted| wanted != label) { continue; }
         let unit: Vec<_> = cases[..count].iter().collect();
         let events = RefCell::new(Vec::new());

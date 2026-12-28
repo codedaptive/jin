@@ -1,6 +1,7 @@
 // codechi:test zut
 use super::*;
 use cjin_rows::Row;
+use cjin_runner::Permit;
 use cjin_store::{BuildReads, Unusable};
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -75,19 +76,21 @@ fn owned(files: &[&str]) -> Vec<String> {
 fn build_writes() {
     const FILES: &[&str] = &["target/debug/libapp.rlib", "target/debug/app.d"];
     const TRACED: &[&str] = &["target/debug/libold.rlib"];
-    for (case, call, reply, steps, calls) in [
-        ("saved", CallStore::default(), Reply::Data, vec![Step::Save(FILES), Step::Read("unit", FILES)], 1),
-        ("read only", CallStore { read_only: true, ..Default::default() }, Reply::Data,
+    for (case, read_only, reply, steps, calls) in [
+        ("saved", false, Reply::Data, vec![Step::Save(FILES), Step::Read("unit", FILES)], 1),
+        ("read only", true, Reply::Data,
             vec![Step::Save(FILES), Step::Read("unit", FILES)], 0),
-        ("unusable", CallStore::default(), Reply::Unusable,
+        ("unusable", false, Reply::Unusable,
             vec![Step::Save(FILES), Step::Read("unit", FILES), Step::Read("other", &[])], 1),
-        ("plain error", CallStore::default(), Reply::Plain,
-            vec![Step::Save(FILES), Step::Read("unit", FILES), Step::Read("other", &[]), Step::Read("other", &[])], 3),
-        ("read once per call", CallStore::default(), Reply::Data,
+        ("plain error", false, Reply::Plain,
+            vec![Step::Save(FILES), Step::Read("unit", FILES), Step::Read("other", &[]), Step::Read("other", &[])], 1),
+        ("read once per call", false, Reply::Data,
             vec![Step::Seed(TRACED), Step::Read("unit", TRACED), Step::Read("unit", TRACED)], 1),
-        ("a new trace replaces it", CallStore::default(), Reply::Data,
+        ("a new trace replaces it", false, Reply::Data,
             vec![Step::Seed(TRACED), Step::Read("unit", TRACED), Step::Save(FILES), Step::Read("unit", FILES)], 2),
     ] {
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore { read_only, ..CallStore::new(&permit) };
         let store = Store::new(reply);
         for step in steps {
             match step {
@@ -101,33 +104,14 @@ fn build_writes() {
 }
 
 #[test]
-fn missing() {
-    let refusal = format!("store: {}", cjin_store::ReadOnlyRefusal::new("save_build_reads"));
-    for (case, input, expected, held, unusable, calls) in [
-        ("value", Ok(7), Some(7), None, false, 2),
-        ("plain error", Err("read failed".into()), None, None, false, 2),
-        ("refusal", Err(refusal.clone()), None, Some(refusal), false, 2),
-        ("unusable", Err(Unusable::new("deadline").to_string()), None, None, true, 0),
-    ] {
-        let call = CallStore::default();
-        let store = Store::new(Reply::Data);
-        assert_eq!(call.missing(input), expected, "{case}");
-        assert_eq!(call.unusable.load(Ordering::Acquire), unusable, "{case}");
-        call.programs(&store, "test");
-        call.save_build_reads(&store, "unit", "artifact", &[]);
-        assert_eq!(call.refusal(), held, "{case}");
-        assert_eq!(store.calls.get(), calls, "{case}");
-    }
-}
-
-#[test]
 fn build_reads() {
     for (case, reply, expected, calls) in [
         ("stored", Reply::Data, Some(vec![Row::new("wt", "stored.rs", "stored-hash")]), 1),
         ("absent", Reply::Empty, None, 2),
-        ("error", Reply::Plain, None, 2),
+        ("error", Reply::Plain, None, 1),
     ] {
-        let call = CallStore::default();
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore::new(&permit);
         let store = Store::new(reply);
         assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}");
         assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}: second read");
@@ -138,12 +122,14 @@ fn build_reads() {
 #[test]
 fn stored_reads_survive_failure() {
     for (case, failure) in [("plain", Reply::Plain), ("unusable", Reply::Unusable)] {
-        let call = CallStore::default();
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore::new(&permit);
         let store = Store::new(Reply::Data);
         let expected = Some(vec![Row::new("wt", "stored.rs", "stored-hash")]);
         assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}: initial");
         store.reply.set(failure);
         assert_eq!(call.build_reads(&store, "unit", "other"), None, "{case}: failure");
+        assert!(permit.shut_at().is_some(), "{case}: permit");
         assert_eq!(call.build_reads(&store, "unit", "artifact"), expected, "{case}: retained");
         assert_eq!(store.calls.get(), 2, "{case}: store reads");
     }
@@ -151,7 +137,8 @@ fn stored_reads_survive_failure() {
 
 #[test]
 fn hold_build_reads() {
-    let call = CallStore::default();
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let call = CallStore::new(&permit);
     let store = Store::new(Reply::Data);
     call.hold_build_reads("unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")],
         BTreeMap::from([("local.rs".into(), "dep".into())]));
@@ -165,7 +152,8 @@ fn hold_build_reads() {
 #[test]
 fn save_build_reads() {
     for (case, reply) in [("saved", Reply::Data), ("refused", Reply::Plain)] {
-        let call = CallStore::default();
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore::new(&permit);
         let store = Store::new(reply);
         call.hold_build_reads("unit", "artifact", &[], BTreeMap::from([("local.rs".into(), "dep".into())]));
         call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
@@ -179,7 +167,8 @@ fn save_build_reads() {
 #[test]
 fn read_only() {
     for case in ["save_build_reads", "learn"] {
-        let call = CallStore { read_only: true, ..Default::default() };
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore { read_only: true, ..CallStore::new(&permit) };
         let store = Store::new(Reply::Data);
         if case == "save_build_reads" {
             call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "local.rs", "local-hash")]);
@@ -204,7 +193,8 @@ fn programs_and_remember() {
         ("different test", Reply::Plain, "two", vec![]),
         ("union", Reply::Data, "one", vec!["app/bin/tool", "store/tool"]),
     ] {
-        let call = CallStore::default();
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore::new(&permit);
         let store = Store::new(reply);
         call.remember("one", &["app/bin/tool".into()].into_iter().collect());
         assert_eq!(call.programs(&store, test), expected.into_iter().map(String::from).collect(), "{case}");
@@ -214,36 +204,61 @@ fn programs_and_remember() {
 
 #[test]
 fn learn() {
-    for (case, reply, expected) in [
-        ("saved", Reply::Data, vec!["app/bin/tool", "store/tool"]),
-        ("refused", Reply::Plain, vec!["store/tool"]),
+    for (case, reply, expected, calls) in [
+        ("saved", Reply::Data, vec!["app/bin/tool", "store/tool"], 2),
+        ("refused", Reply::Plain, vec!["store/tool"], 1),
     ] {
-        let call = CallStore::default();
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore::new(&permit);
         let store = Store::new(reply);
         call.learn(&store, "one", &["app/bin/tool".into()].into_iter().collect());
         assert_eq!(store.memory.programs("one"), Ok(expected.into_iter().map(String::from).collect()), "{case}");
         assert!(call.programs(&store, "one").contains("app/bin/tool"), "{case}");
+        assert_eq!(store.calls.get(), calls, "{case}");
     }
 }
 
 #[test]
-fn unusable_stops_store_access_but_keeps_call_memory() {
-    for (case, read_programs) in [("build reads", false), ("programs", true)] {
-        let call = CallStore::default();
-        let store = Store::new(Reply::Unusable);
+fn refusal_keeps_reads_and_stops_saves() {
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let call = CallStore::new(&permit);
+    let store = Store::new(Reply::Data);
+    assert_eq!(call.missing::<()>(Err("store opened read-only, write refused: save_build_reads".into())), None);
+    assert_eq!(call.programs(&store, "one"), BTreeSet::from(["store/tool".into()]));
+    assert_eq!(store.calls.get(), 1);
+    call.save_build_reads(&store, "unit", "artifact", &[]);
+    call.save_build_writes(&store, "unit", &["target/debug/app".into()]);
+    call.learn(&store, "one", &BTreeSet::from(["app/bin/tool".into()]));
+    assert_eq!(store.calls.get(), 1);
+    assert!(call.failed().is_none());
+}
+
+#[test]
+fn failures_stop_store_access_but_keep_call_memory() {
+    for (case, reply, read_programs) in [
+        ("plain build reads", Reply::Plain, false), ("plain programs", Reply::Plain, true),
+        ("unusable build reads", Reply::Unusable, false), ("unusable programs", Reply::Unusable, true),
+    ] {
+        let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        let call = CallStore::new(&permit);
+        let store = Store::new(reply);
         if read_programs {
             assert!(call.programs(&store, "one").is_empty(), "{case}");
         } else {
             assert_eq!(call.build_reads(&store, "unit", "artifact"), None, "{case}");
         }
         assert_eq!(store.calls.get(), 1, "{case}: initial read");
+        assert!(permit.shut_at().is_some(), "{case}: permit");
         call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
         call.learn(&store, "one", &["app/bin/tool".into()].into_iter().collect());
+        call.save_build_writes(&store, "unit", &["target/app".into()]);
+        assert_eq!(call.build_writes(&store, "unit"), vec!["target/app"]);
+        assert!(call.build_writes(&store, "other").is_empty());
         assert_eq!(call.build_reads(&store, "unit", "artifact"),
             Some(vec![Row::new("wt", "new.rs", "new-hash")]), "{case}");
         assert_eq!(call.build_reads(&store, "other", "artifact"), None, "{case}");
         assert_eq!(call.programs(&store, "one"), ["app/bin/tool".into()].into_iter().collect(), "{case}");
         assert_eq!(call.programs(&store, "two"), BTreeSet::new(), "{case}");
-        assert_eq!(store.calls.get(), 1, "{case}: no store calls after deadline");
+        assert_eq!(store.calls.get(), 1, "{case}: no store calls after failure");
     }
 }

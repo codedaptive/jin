@@ -56,8 +56,7 @@ fn live(prune: Prune) -> Result<Prune, String> {
 }
 
 fn not_ready(why: &str) -> String {
-    tool_fault(cjin_cases::STORE_NOT_READY, "the same command once the store is ready",
-        &format!("store not ready, nothing removed: {why}"))
+    cjin_cases::ToolFault::store_not_ready().error(&format!("store not ready, nothing removed: {why}"))
 }
 
 #[cfg(test)]

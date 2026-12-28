@@ -68,7 +68,7 @@ fn refusal(message: &str, absent: bool) {
     let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
     let evaluator = Evaluator::new(&top).set_up().unwrap();
     let tracked = ["sample/Cargo.lock".into()].into();
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let result = Cargo::new(ctx).list(&config.runners[0], "sample");
     let (text, met) = match result {
         Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => (message, met),
@@ -125,7 +125,7 @@ fn lock_flow(tracked_lock: bool, present: bool, traced_build: bool, refuse_build
     let tracer = tracer_fake::Fake::new([cjin_tracer::Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed\n".into(), ..Default::default() }]);
     let mut tracked = ["sample/Cargo.toml".into(), "sample/src/lib.rs".into()].into_iter().collect::<std::collections::BTreeSet<String>>();
     if tracked_lock { tracked.insert("sample/Cargo.lock".into()); }
-    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: if traced_build { &cjin_tracer_procio::Procio } else { &tracer }, tracked: &tracked, events: None, tools: None };
+    let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: if traced_build { &cjin_tracer_procio::Procio } else { &tracer }, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let store = store_memory::Memory::default();
     if traced_build && !refuse_build {
         use cjin_store::BuildReads;
@@ -217,7 +217,7 @@ mod clean_tracked_lock {
         let config = JinConfig { runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["sample".into()], program: None }], ..Default::default() };
         let evaluator = Evaluator::new(&top).set_up().unwrap();
         let tracked = ["sample/Cargo.toml", "sample/Cargo.lock", "sample/src/lib.rs"].map(String::from).into();
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let result = Cargo::new(ctx).list(&config.runners[0], "sample");
         let calls = fs::read_to_string(top.join("calls")).unwrap();
         let clean: Vec<_> = calls.lines().filter(|line| line.split_whitespace().next() == Some("clean")).collect();
@@ -302,7 +302,7 @@ echo '{metadata}'"#));
         let evaluator = Evaluator::new(&top).set_up().unwrap();
         let tracer = tracer_fake::Fake::new([]);
         let tracked = ["a/Cargo.toml".into(), "a/src/lib.rs".into()].into();
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         Cargo::new(ctx).prebuild_cargo(&["a".into()]);
         let mut calls: Vec<String> = fs::read_to_string(top.join("calls")).unwrap_or_default().lines().map(str::to_owned).collect();
         calls.extend(tracer.calls.lock().unwrap().iter().filter(|call| call.program == top.join("cargo").as_os_str()).map(|call| call.args.join(" ")));
@@ -398,7 +398,7 @@ esac"#, top.display(), top.display(), top.display(), calls = dir.join("calls").d
         });
         let tracer = BuildTracer::new(replies);
         let tracked = ["sample/Cargo.toml", "sample/main.rs", "b/Cargo.toml", "b/main.rs", "sample/slow/Cargo.toml", "sample/slow/main.rs", "hidden"].map(String::from).into();
-        let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None };
+        let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer, tracked: &tracked, events: None, tools: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let case = TestCase::parse("r:sample/test/suite::one", &config.runners[0]).unwrap();
         runner.prebuild_selected(&[(case.clone(), Vec::new())], 1).unwrap();

@@ -44,7 +44,7 @@ fn swift_list_records_evaluator_states_for_covered_source_files() {
         let evaluator = Evaluator::new(&top).excluding(state.clone());
         let context = Execution {
             config: &config, tracked: &tracked, evaluator: &evaluator, state: &state,
-            tracer: &Procio, tools: None, events: None,
+            tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let runner = Swift::new(context, Some(&ting));
         let listed = runner.list(&runner_config, "app");

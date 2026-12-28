@@ -80,7 +80,7 @@ impl Run<'_> {
             );
             discovery?
         };
-        crate::report_listing_faults::report_listing_faults(report, &refused);
+        crate::report_listing_faults::report_listing_faults(report, &refused, self.proved.launched != 0);
         crate::strand_uncollected::strand_uncollected(&world.config.runners, &current, self.missing, &mut refused.uncollected);
         if !refused.tracer_faulted.is_empty() {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());

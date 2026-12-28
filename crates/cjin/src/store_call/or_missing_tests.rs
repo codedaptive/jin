@@ -10,8 +10,8 @@ fn or_missing() {
     for (already, input, expected, notices) in [
         (false, Ok(7), Value(Ok(7)), 0),
         (false, Err("other".into()), Value(Err("other".into())), 0),
-        (false, Err(Unusable::new("broken").into()), Value(Ok(0)), 1),
-        (true, Ok(8), Value(Ok(0)), 1),
+        (false, Err(Unusable::new("broken").into()), Value(Err("4:store not ready, nothing run: broken\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first".into())), 1),
+        (true, Ok(8), Value(Err("4:store not ready, nothing run: earlier\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first".into())), 1),
         (false, Err(ReadOnlyRefusal::new("save_inventory").into()), Fault("save_inventory"), 0),
         (false, Err(Unusable::new(ReadOnlyRefusal::new("x").to_string()).into()), Fault("x"), 0),
     ] {
@@ -25,7 +25,10 @@ fn or_missing() {
             input
         });
         match expected {
-            Value(value) => assert_eq!(result, value),
+            Value(value) => {
+                assert_eq!(result, value);
+                assert_eq!(call.refusal(), None);
+            }
             Fault(name) => {
                 let fault = result.unwrap_err();
                 assert!(fault.contains("tool fault: internal"), "{fault}");

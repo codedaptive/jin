@@ -67,6 +67,10 @@ impl Pytest<'_> {
         if run.fault.is_none() && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text(&format!("Listing {root}"))).into());
         }
+        let exit_unseen = run.seen.is_none_or(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline()));
+        if let Some(start) = run.fault.as_ref().filter(|_| !run.not_installed && exit_unseen) {
+            return Err(judge(&carried, MetFault::new(&python, &command, &start.cause, &start.reason, start.met)));
+        }
         if run.not_installed {
             return Err(judge(&[], MetFault::new(&python, &command, "not installed", "tool-missing",
                 run.fault.as_ref().map_or_else(Instant::now, |start| start.met))));

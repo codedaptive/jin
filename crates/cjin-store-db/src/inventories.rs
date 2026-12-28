@@ -1,20 +1,21 @@
-use super::later_time::later_time;
 use super::predicates::*;
 use super::Database;
-use ccsrv_db::persistence_kit::TypedValue;
 use ccsrv_db::{text_of, Db};
 use cjin_rows::Row;
 use cjin_store::*;
 use super::set_cache::SetCache;
 use std::collections::BTreeMap;
+
+type Listed = (Vec<String>, Vec<String>, Option<BTreeMap<String, String>>, Option<String>);
+
 impl Inventories for Database {
     fn inventories_of(&self, source: &str) -> Result<Vec<StoredInventory>, String> {
         self.read("inventories_of", |store| {
                 let mut by_key: BTreeMap<String, StoredInventory> = BTreeMap::new();
                 for row in store.query("inventory", Some(&eq("inventory", "source", source)), &[], None, None).map_err(Db::kit)? {
                     let key = text_of(&row, "key");
-                    let Ok((tests, ignored, needs_features)) = serde_json::from_str(&text_of(&row, "tests")) else { continue };
-                    by_key.insert(key.clone(), StoredInventory { key, rows: Vec::new(), tests, ignored, needs_features });
+                    let Some((tests, ignored, needs_features, failure)) = decode_listed(&text_of(&row, "tests")) else { continue };
+                    by_key.insert(key.clone(), StoredInventory { key, rows: Vec::new(), tests, ignored, needs_features, failure });
                 }
                 for row in
                     store.query("inventory_rows", Some(&eq("inventory_rows", "source", source)), &[], None, None).map_err(Db::kit)?
@@ -42,21 +43,23 @@ impl Inventories for Database {
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
         needs_features: Option<&BTreeMap<String, String>>,
     ) -> Result<(), String> {
-        self.refuse_read_only("save_inventory_needing")?;
-        self.marked()?;
         let listed = serde_json::to_string(&(tests, ignored, needs_features))
             .map_err(|e| self.failure("save_inventory_needing", e))?;
-        let identity = keys(&["source", "key"]);
-        self.publish("save_inventory_needing", || rows.to_vec(), |inputs| {
-            inputs.link("inventory", source, key, rows)?;
-            Ok(values(&[("source", source), ("key", key), ("tests", &listed)], &[]))
-        }, |store, mut inventory, replaced| {
-            let time = later_time(store, "inventory", Some(&eq("inventory", "source", source)))?;
-            inventory.insert("time".into(), TypedValue::Int(time));
-            store.delete("inventory_rows", &all_eq("inventory_rows", &[("source", source), ("key", key)])).map_err(Db::kit)?;
-            store.upsert("inventory", inventory, &identity).map_err(Db::kit)?;
-            super::sweep_sets::sweep_sets(store, replaced.iter().cloned().collect())?;
-            Ok(Held { listings: vec![(source.into(), key.into())], ..Held::default() })
-        }).map_err(|e| self.failure("save_inventory_needing", e))
+        self.save_listed("save_inventory_needing", source, key, rows, &listed)
     }
+
+    fn save_failed_inventory(&self, source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String> {
+        let none: &[String] = &[];
+        let listed = serde_json::to_string(&(none, none, None::<&BTreeMap<String, String>>, failure))
+            .map_err(|e| self.failure("save_failed_inventory", e))?;
+        self.save_listed("save_failed_inventory", source, key, rows, &listed)
+    }
+}
+
+fn decode_listed(listed: &str) -> Option<Listed> {
+    if let Ok((tests, ignored, needs_features)) = serde_json::from_str(listed) {
+        return Some((tests, ignored, needs_features, None));
+    }
+    let (tests, ignored, needs_features, failure) = serde_json::from_str(listed).ok()?;
+    Some((tests, ignored, needs_features, Some(failure)))
 }

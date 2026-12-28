@@ -33,7 +33,7 @@ pub(super) fn after_edit(new_id: &str, new_file: &str, check: impl FnOnce(&Cargo
     let tracer = tracer_fake::Fake::new([]);
     let tracked = BTreeSet::from(["a/src/m.rs".into(), "a/src/n.rs".into()]);
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let store = Memory::default();
     let id = "r:a/unit/a::t";
     store.save_build_reads("placed:a", "key", &[Row::new("key", "new", ""), Row::new("key", "old", "")]).unwrap();
@@ -58,7 +58,7 @@ fn stored_file_of_uses_only_known_files() {
     let tracer = tracer_fake::Fake::new([]);
     let tracked = BTreeSet::from(["a/src/m.rs".into(), "src/lib.rs".into()]);
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: Path::new("/nonexistent-amk-placement/state"),
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let store = Memory::default();
     store.save_build_reads("placed:a", "key", &[Row::new("key", "listing", "")]).unwrap();
     store.save_build_reads("placed:a", "listing", &[

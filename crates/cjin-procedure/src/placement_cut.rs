@@ -1,7 +1,6 @@
 use crate::prove::Run;
 use crate::selection::Selection;
 use crate::store_leaves_ending::store_leaves_ending;
-use crate::store_not_ready::store_not_ready;
 use crate::store_ready::store_ready;
 use cjin_report::Report;
 use cjin_runner::{RunFault, StopKind};
@@ -30,7 +29,7 @@ impl Run<'_> {
                 }
                 Err(RunFault::Failed(error)) if store_ready(self.missing).err().as_ref() == Some(&error) => {
                     if !store_leaves_ending(self.missing, self.bound.now(), cjin_discovery::work_stopped_at(true), report) {
-                        report.add_fault(store_not_ready());
+                        report.add_fault(cjin_cases::ToolFault::store_not_ready());
                     }
                 }
                 Err(RunFault::Stopped(StopKind::Bound, _)) => {}

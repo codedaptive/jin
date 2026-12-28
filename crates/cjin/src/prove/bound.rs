@@ -1,14 +1,13 @@
 use cjin_cases::NO_PROGRESS;
 use cjin_report::Report;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 pub(super) struct Bound {
     within: Option<Duration>,
     pub(super) started: Instant,
-    pub(super) first: OnceLock<Duration>,
-    denied: Mutex<Option<Duration>>,
+    pub(super) denied: Mutex<Option<Duration>>,
     pub(super) stopped: fn() -> bool,
     pub(super) said: &'static AtomicBool,
 }
@@ -16,13 +15,9 @@ pub(super) struct Bound {
 impl Bound {
     pub(super) fn new(within: Option<Duration>, started: Instant) -> Bound {
         Bound {
-            within, started, first: OnceLock::new(), denied: Mutex::new(None),
+            within, started, denied: Mutex::new(None),
             stopped: cjin_runner::stop_requested, said: &crate::STOP_SAID,
         }
-    }
-
-    pub(super) fn launched(&self) {
-        self.first.get_or_init(|| self.started.elapsed());
     }
 
     pub(super) fn ready(&self, need: Duration) -> bool {
@@ -34,21 +29,13 @@ impl Bound {
         elapsed < within && elapsed + need <= within
     }
 
-    pub(super) fn fits(&self, need: Duration) -> bool {
-        let ok = self.ready(need);
-        if !ok {
-            self.denied.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert(need);
-        }
-        ok
-    }
-
-    pub(super) fn close(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
+    pub(super) fn close(&self, first: Option<Instant>, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
         let at = report.findings.len();
         let refused = !self.told(stopped, report)
             && report.exit == 5
             && self.check_progress(launched, stopped, listings_saved, report);
         let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
-        self.said_first(at, launched, counted, report);
+        self.said_first(first, at, launched, counted, report);
     }
 
     fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) -> bool {

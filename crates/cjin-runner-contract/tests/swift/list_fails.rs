@@ -34,7 +34,7 @@ fn failed_listing_stops_its_root_and_preserves_other_roots() {
         let (config, jin) = config(&["app", "good"], &program);
         let state = top.join("state");
         let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(&state));
         let runner = Swift::new(ctx, Some(&ting));

@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::ToolFault;
+use crate::{ToolFault, READ_ONLY_REFUSAL};
 
 #[test]
 fn line() {
@@ -77,6 +77,19 @@ fn listing_incomplete_at_init() {
         ToolFault::listing_incomplete_at_init(),
         ToolFault::new("listing-incomplete", "The same command once the runner lists its tests whole, or the declarations written by hand")
     );
+}
+
+#[test]
+fn store_not_ready() {
+    assert_eq!(
+        ToolFault::store_not_ready(),
+        ToolFault::new("store-not-ready", "The same command once the store is ready; if it stays slow, cjin prune first")
+    );
+}
+
+#[test]
+fn read_only_refusal_tag() {
+    assert_eq!(READ_ONLY_REFUSAL, "a write reached a store Jin opened read-only and the store refused it");
 }
 
 #[test]

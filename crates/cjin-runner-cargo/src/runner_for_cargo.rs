@@ -1,6 +1,6 @@
 use super::{build_level_rows, Cargo, RunError, TestCase, TestKind, TestRun};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Chain, Discovery, Ending, ListingError, MetFault, RunFault, Runner, UncollectedBuild};
+use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunFault, Runner, UncollectedBuild};
 
 impl Runner for Cargo<'_> {
     fn tool_versions(&self, _runner: &RunnerConfig, root: &std::path::Path) -> Option<Vec<(String, String)>> {
@@ -50,7 +50,7 @@ impl Runner for Cargo<'_> {
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
         let runs = self.trace(cases, &names).map_err(|e| self.bound_faults.attach_run(root, e))?;
-        self.store.refusal().map_or(Ok(runs), |text| Err(RunError::from(Ending::Fatal(text))))
+        self.store.ended(runs)
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
@@ -77,6 +77,13 @@ impl Runner for Cargo<'_> {
         for batch in self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
             self.store.drop_build_reads(batch.reads);
         }
+        if let Some(met) = self.store.unnamed_failure() {
+            self.bound_faults.record("\0store", met);
+        }
         cjin_runner::BoundFaults::drain_together(&[&self.bound_faults])
     }
 }
+
+#[cfg(test)]
+#[path = "runner_for_cargo_tests.rs"]
+mod tests;

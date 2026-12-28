@@ -250,6 +250,10 @@ impl Inventories for Refusing<'_> {
         check_unusable!(self);
         self.0.save_inventory_needing(source, key, rows, tests, ignored, needs_features)
     }
+    fn save_failed_inventory(&self, source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String> {
+        check_unusable!(self);
+        self.0.save_failed_inventory(source, key, rows, failure)
+    }
 }
 
 impl History for Refusing<'_> {

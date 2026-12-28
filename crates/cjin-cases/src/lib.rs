@@ -41,6 +41,9 @@ pub use self::{prune_not_done::prune_not_done, push_prune_not_done::push_prune_n
 mod duration;
 #[cfg(test)]
 mod duration_tests;
+mod is_read_only_refusal;
+#[cfg(test)]
+mod is_read_only_refusal_tests;
 mod limits;
 mod limits_deserialize;
 mod listing_settings;
@@ -49,6 +52,9 @@ mod no_temp_folder;
 #[cfg(test)]
 mod no_temp_folder_tests;
 mod normal_path;
+mod read_only_refusal;
+#[cfg(test)]
+mod read_only_refusal_tests;
 mod target_key;
 #[cfg(test)]
 mod target_key_tests;
@@ -61,7 +67,7 @@ mod zone_config;
 pub use self::{
     duration::duration, limits::Limits, listing_settings::listing_settings,
     normal_path::{normal_path, path_join, path_within}, test_module::is_test_module_file,
-    test_root::TestRoot, tool_fault::{ToolFault, NO_PROGRESS, NO_TEMP_FOLDER, STORE_NOT_READY, STORE_NOT_READY_NOTHING_RUN, STORE_NOT_READY_NOT_KEPT},
+    test_root::TestRoot, tool_fault::{ToolFault, NO_PROGRESS, NO_TEMP_FOLDER, READ_ONLY_REFUSAL, STORE_NOT_READY, STORE_NOT_READY_NOTHING_RUN, STORE_NOT_READY_NOT_KEPT},
     zone_config::ZoneConfig,
 };
 

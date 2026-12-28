@@ -1,7 +1,8 @@
 // codechi:test zut
 use super::*;
 use crate::store_call::StoreCall;
-use cjin_store::Unusable;
+use cjin_cases::ToolFault;
+use cjin_store::{ReadOnlyRefusal, Unusable};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use store_memory::Memory;
 
@@ -105,14 +106,24 @@ impl BuildReads for Failing {
     }
 }
 
-fn cases() -> [(Failing, StoreCall, bool); 3] {
+fn cases() -> [(Failing, StoreCall, bool, bool, &'static str); 4] {
     let already = StoreCall::saying(|_| {});
     already.missing("earlier");
     [
-        (Failing("plain".into()), StoreCall::saying(|_| {}), false),
-        (Failing(Unusable::new("late").into()), StoreCall::saying(|_| {}), true),
-        (Failing("must not call".into()), already, true),
+        (Failing(ReadOnlyRefusal::new("save_runs").into()), StoreCall::saying(|_| {}), false, true, "store opened read-only, write refused: save_runs"),
+        (Failing("plain".into()), StoreCall::saying(|_| {}), false, false, "plain"),
+        (Failing(Unusable::new("late").into()), StoreCall::saying(|_| {}), true, false, "store unusable for this call: late"),
+        (Failing("must not call".into()), already, true, false, "4:store not ready, nothing run: earlier\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"),
     ]
+}
+
+fn reached_cargo(call: &StoreCall, error: Result<(), String>, fresh: bool, refused: bool, expected: &str) {
+    let error = error.unwrap_err();
+    assert_eq!(error, expected);
+    assert_eq!(ReadOnlyRefusal::of(&error).is_some(), refused, "{error}");
+    assert_eq!(call.unusable(), fresh, "{error}");
+    let saved = refused.then(|| ToolFault::read_only_refusal("save_runs"));
+    assert_eq!(call.refusal(), saved, "{error}");
 }
 
 #[test]
@@ -122,11 +133,9 @@ fn programs() {
     let call = StoreCall::saying(|_| {});
     let reads = MissingReads::new(&db, &call, OpenMode::Write);
     assert_eq!(reads.programs("test").unwrap(), BTreeSet::from(["old".into()]));
-    for (db, call, fresh) in cases() {
+    for (db, call, fresh, refused, error) in cases() {
         let reads = MissingReads::new(&db, &call, OpenMode::Write);
-        let expected = if fresh { Ok(BTreeSet::new()) } else { Err("plain".into()) };
-        assert_eq!(reads.programs("test"), expected);
-        assert_eq!(call.unusable(), fresh);
+        reached_cargo(&call, reads.programs("test").map(drop), fresh, refused, error);
     }
 }
 
@@ -136,14 +145,9 @@ fn learn_program() {
     let call = StoreCall::saying(|_| {});
     MissingReads::new(&db, &call, OpenMode::Write).learn_program("test", "old").unwrap();
     assert!(db.programs("test").unwrap().contains("old"));
-    for (db, call, fresh) in cases() {
+    for (db, call, fresh, refused, error) in cases() {
         let reads = MissingReads::new(&db, &call, OpenMode::Write);
-        let expected = if fresh { Ok(()) } else { Err("plain".into()) };
-        assert_eq!(reads.learn_program("test", "new"), expected);
-        assert_eq!(call.unusable(), fresh);
-        if fresh {
-            assert!(reads.programs("test").unwrap().contains("new"));
-        }
+        reached_cargo(&call, reads.learn_program("test", "new"), fresh, refused, error);
     }
 }
 
@@ -152,11 +156,9 @@ fn build_reads() {
     let db = Memory::default();
     let call = StoreCall::saying(|_| {});
     assert_eq!(MissingReads::new(&db, &call, OpenMode::Write).build_reads("unit", "hash"), Ok(None));
-    for (db, call, fresh) in cases() {
+    for (db, call, fresh, refused, error) in cases() {
         let reads = MissingReads::new(&db, &call, OpenMode::Write);
-        let expected = if fresh { Ok(None) } else { Err("plain".into()) };
-        assert_eq!(reads.build_reads("unit", "hash"), expected);
-        assert_eq!(call.unusable(), fresh);
+        reached_cargo(&call, reads.build_reads("unit", "hash").map(drop), fresh, refused, error);
     }
 }
 
@@ -167,13 +169,8 @@ fn save_build_reads() {
     let call = StoreCall::saying(|_| {});
     MissingReads::new(&db, &call, OpenMode::Write).save_build_reads("unit", "hash", &rows).unwrap();
     assert_eq!(db.build_reads("unit", "hash"), Ok(Some(rows.clone())));
-    for (db, call, fresh) in cases() {
+    for (db, call, fresh, refused, error) in cases() {
         let reads = MissingReads::new(&db, &call, OpenMode::Write);
-        let expected = if fresh { Ok(()) } else { Err("plain".into()) };
-        assert_eq!(reads.save_build_reads("unit", "hash", &rows), expected);
-        assert_eq!(call.unusable(), fresh);
-        if fresh {
-            assert_eq!(reads.build_reads("unit", "hash"), Ok(Some(rows.clone())));
-        }
+        reached_cargo(&call, reads.save_build_reads("unit", "hash", &rows), fresh, refused, error);
     }
 }

@@ -1,10 +1,18 @@
 // codechi:test zut
-use super::{Duration, Launch, TestCase, TestKind};
+use super::{Launch, TestCase, TestKind};
 use cjin_report::Report;
-use crate::Ready;
-use cjin_runner::{RunFault, StopKind, TestRun};
-use std::sync::Mutex;
+use cjin_runner::{Allowance, Budget, ChecksPassed, Ending, Permit, RunError, RunFault, StopKind, TestRun};
+use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
+use std::time::Duration;
 use store_memory::Memory;
+
+struct FirstBudget(AtomicBool);
+impl Budget for FirstBudget {
+    fn fits(&self, need: Duration) -> bool {
+        if self.0.load(Ordering::SeqCst) { need <= Duration::from_secs(10) } else { need.is_zero() }
+    }
+    fn spend(&self) { self.0.store(true, Ordering::SeqCst); }
+}
 
 fn case(file: &str, i: usize) -> (TestCase, Vec<String>) {
     let node = format!("{file}::test_{i}");
@@ -43,7 +51,10 @@ fn file_runs_are_not_split_at_the_argument_limit() {
             launch.candidates.insert("a.py".into());
         }
         let calls = Mutex::new(Vec::new());
-        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+        let permit = Allowance::new(&cjin_runner::Unbounded, &ChecksPassed);
+        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
+            permit.start(group)?;
+            permit.started();
             calls.lock().unwrap().push(group.len());
             Ok(group.iter().map(passed).collect())
         }).unwrap();
@@ -71,7 +82,10 @@ fn a_cargo_folder_target_groups_by_the_given_file_of_its_cases() {
         }
         launch.per_case.extend(per_case.map(String::from));
         let calls = Mutex::new(Vec::new());
-        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+        let permit = Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
+            permit.start(group)?;
+            permit.started();
             calls.lock().unwrap().push(group.len());
             Ok(group.iter().map(passed).collect())
         }).unwrap();
@@ -91,7 +105,10 @@ fn launch_keeps_the_given_order_whatever_the_stored_durations() {
             launch.durations.insert(case.id.clone(), *ms);
         }
         let calls = Mutex::new(Vec::new());
-        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
+        let permit = Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
+            permit.start(group)?;
+            permit.started();
             calls.lock().unwrap().push(group[0].file());
             Ok(group.iter().map(passed).collect())
         }).unwrap();
@@ -100,22 +117,93 @@ fn launch_keeps_the_given_order_whatever_the_stored_durations() {
 }
 
 #[test]
-fn first_launch_prefers_a_file_that_fits_but_runs_even_when_none_fit() {
-    for (second, ms, expected) in [("small.py", 1, "small.py"), ("bigger.py", 200_000, "big.py")] {
+fn the_first_file_in_to_run_takes_the_first_launch_whatever_it_needs() {
+    for (second, ms, expected) in [("small.py", 1, vec!["big.py", "small.py"]), ("bigger.py", 200_000, vec!["big.py"])] {
         let cases = [case("big.py", 0), case(second, 0)];
         let mut launch = given(&cases);
         launch.durations.insert(cases[0].0.id.clone(), 100_000);
         launch.durations.insert(cases[1].0.id.clone(), ms);
         let calls = Mutex::new(Vec::new());
         let mut report = Report::default();
-        let ready = |need| if need <= Duration::from_secs(10) { Ready::Yes } else { Ready::No };
-        let result = launch.run(&Memory::default(), "test", &cases, &mut report, 1, ready, |_| (".".to_string(), None), |group| {
+        let budget = FirstBudget(AtomicBool::new(false));
+        let permit = Allowance::new(&budget, &ChecksPassed);
+        let result = launch.run(&Memory::default(), "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+            permit.start(group)?;
+            permit.started();
             calls.lock().unwrap().push(group[0].file());
             Ok(group.iter().map(passed).collect())
         });
-        assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
-        assert_eq!(report.remaining, 1);
-        assert_eq!(calls.into_inner().unwrap(), [expected], "second={second}");
-        assert_eq!(report.ran[0].case.file(), expected, "second={second}");
+        let left = cases.len() - expected.len();
+        assert_eq!(result.is_ok(), left == 0, "second={second}");
+        if left > 0 { assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))), "second={second}"); }
+        assert_eq!(report.remaining, left, "second={second}");
+        assert_eq!(calls.into_inner().unwrap(), expected, "second={second}");
+        assert_eq!(report.ran[0].case.file(), "big.py", "second={second}");
+        assert_eq!(permit.count(), expected.len(), "second={second}");
+        assert_eq!(launch.launched, expected.len(), "second={second}");
     }
+}
+
+#[test]
+fn a_failed_build_leaves_the_bound_on_launch_only_when_not_returned() {
+    let cases = [case("a.py", 0), case("b.py", 0)];
+    let permit = Allowance::new(&cjin_runner::Unbounded, &ChecksPassed);
+    for files in [&cases[..], &cases[..1], &cases[1..]] {
+        let mut launch = given(files);
+        launch.roots = [("p:a.py::test_0", "A"), ("p:b.py::test_0", "B")]
+            .into_iter().map(|(id, root)| (id.into(), root.into())).collect();
+        let result = launch.run(&Memory::default(), "test", files, &mut Report::default(), 1, &permit,
+            |_| (".".into(), None), |unit| {
+                if unit[0].file() == "a.py" {
+                    return Err(RunError::from(Ending::Fatal("1:build failed".into())));
+                }
+                Err(RunError::from(Ending::NeverStarted { message: "bound".into(), stop: StopKind::Bound }))
+            });
+        if files[0].0.file() == "a.py" {
+            assert_eq!(result, Err(RunFault::Failed("1:build failed".into())));
+        } else {
+            assert!(matches!(result, Err(RunFault::Stopped(StopKind::Bound, _))));
+        }
+        if files.len() == 2 {
+            assert!(matches!(&launch.end, Some(RunFault::Stopped(StopKind::Bound, _))));
+        } else {
+            assert!(launch.end.is_none());
+        }
+    }
+}
+
+#[test]
+fn a_failed_build_leaves_the_first_launch_to_the_next_file() {
+    struct ZeroBudget;
+    impl Budget for ZeroBudget {
+        fn fits(&self, need: Duration) -> bool { need.is_zero() }
+        fn spend(&self) {}
+    }
+    let cases = [case("a.py", 0), case("a2.py", 0), case("b.py", 0)];
+    let mut launch = given(&cases);
+    launch.roots = [("p:a.py::test_0", "A"), ("p:a2.py::test_0", "A"), ("p:b.py::test_0", "B")]
+        .into_iter().map(|(id, root)| (id.into(), root.into())).collect();
+    launch.durations = cases.iter().map(|(case, _)| (case.id.clone(), 50_000)).collect();
+    let mut report = Report::default();
+    let permit = Allowance::new(&ZeroBudget, &ChecksPassed);
+    let calls = Mutex::new(Vec::new());
+    let result = launch.run(&Memory::default(), "test", &cases, &mut report, 1, &permit,
+        |_| (".".into(), None), |unit| {
+            calls.lock().unwrap().push(unit[0].file());
+            if unit[0].file() == "a.py" {
+                return Err(RunError::from(Ending::Fatal("1:Cargo build failed: A".into())));
+            }
+            permit.start(unit)?;
+            permit.started();
+            Ok(unit.iter().map(passed).collect())
+        });
+    assert_eq!(result, Err(RunFault::Failed("1:Cargo build failed: A".into())));
+    assert_eq!(calls.into_inner().unwrap(), ["a.py", "b.py"]);
+    assert_eq!(permit.count(), 1);
+    assert!(permit.first_granted().is_some());
+    assert_eq!(report.ran.iter().map(|run| (run.case.id.as_str(), run.outcome.as_str())).collect::<Vec<_>>(),
+        [("p:b.py::test_0", "pass")]);
+    assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(),
+        ["p:a.py::test_0", "p:a2.py::test_0"]);
+    assert!(launch.end.is_none());
 }

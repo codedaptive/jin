@@ -8,12 +8,13 @@ use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
+use cjin_runner::{Allowance, Budget, Guard, Permit};
 use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering, Ordering::Relaxed};
 use std::time::{Duration, SystemTime};
 use store_memory::Memory;
 
@@ -122,6 +123,7 @@ pub struct Repo {
     pub bounded: Vec<String>,
     pub include_ignored: bool,
     pub outcomes: BTreeMap<String, String>,
+    pub run_ms: BTreeMap<String, i64>,
     pub chains: BTreeMap<String, Chain>,
     pub reasons: BTreeMap<String, String>,
     pub outputs: BTreeMap<String, String>,
@@ -175,6 +177,7 @@ pub struct Repo {
     pub cargo_roots: Vec<String>,
     pub swift_roots: Vec<String>,
     pub budget: Option<usize>,
+    pub time_left: Option<Duration>,
     pub limits: Option<cjin_cases::Limits>,
     pub jobs: usize,
     pub kill: Option<String>,
@@ -250,14 +253,14 @@ impl Repo {
             ignored: Vec::new(), bounded: Vec::new(), include_ignored: false,
             base: states.clone(), revisions: BTreeMap::new(), states, undeclared: Vec::new(), declared: Vec::new(), reaches, notes: Vec::new(), stale: Vec::new(), outcomes,
             fresh_reach_limit: None, fresh_reaches: AtomicUsize::new(0), fresh_again: false, fresh_checks: Mutex::default(), fresh_until: Mutex::default(), fresh_error: None,
-            reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
+            run_ms: BTreeMap::new(), reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), untracked_reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), seen_failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
             file_of_faults: Default::default(), file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
             undeclared_outside: BTreeSet::new(), bound_at: None,
             default_zones: ["a", "b"].map(String::from).to_vec(),
             shared_zones: Vec::new(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
-            budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
+            budget: None, time_left: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
             lists: BTreeMap::new(), built_lists: BTreeMap::new(),
             damaged: Vec::new(),
             uncollected: Vec::new(),
@@ -367,7 +370,7 @@ impl Repo {
 
     fn prove_with(&self, store: &(dyn cjin_store::Store + Sync), ask: &Ask, proved: &mut Proved) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
-        let (carried, result) = self.with_store(store, |world| prove(world, ask, &mut report));
+        let (carried, result) = self.with_store(store, None, |world| prove(world, ask, &mut report));
         *proved = carried;
         (report, result)
     }
@@ -398,7 +401,7 @@ impl Repo {
 
     fn proven_with(&self, store: &(dyn cjin_store::Store + Sync), level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
-        let result = self.with_store(store, |world| cjin_procedure::proven(world, level, zone, Some("HEAD"), &mut report));
+        let result = self.with_store(store, None, |world| cjin_procedure::proven(world, level, zone, Some("HEAD"), &mut report));
         (report, result)
     }
 
@@ -438,10 +441,20 @@ impl Repo {
 
     #[allow(dead_code)]
     pub fn with_world<R>(&self, act: impl FnOnce(&World) -> R) -> R {
-        self.with_store(&self.refusing(), act)
+        self.with_store(&self.refusing(), None, act)
     }
 
-    fn with_store<R>(&self, store: &(dyn cjin_store::Store + Sync), act: impl FnOnce(&World) -> R) -> R {
+    #[allow(dead_code)]
+    pub fn with_fits<R>(&self, fits: impl Fn(Duration) -> bool + Sync, act: impl FnOnce(&World) -> R) -> R {
+        struct Fits<F>(F);
+        impl<F: Fn(Duration) -> bool + Sync> Budget for Fits<F> {
+            fn fits(&self, need: Duration) -> bool { (self.0)(need) }
+            fn spend(&self) {}
+        }
+        self.with_store(&self.refusing(), Some(&Fits(fits)), act)
+    }
+
+    fn with_store<R>(&self, store: &(dyn cjin_store::Store + Sync), budget: Option<&dyn Budget>, act: impl FnOnce(&World) -> R) -> R {
         let config = self.config();
         let mut files: Vec<TestFile> = TESTS.iter().map(|(f, l)| TestFile { path: f.to_string(), level: Some(l.to_string()) }).collect();
         files.extend(self.undeclared.iter().map(|f| TestFile { path: f.clone(), level: None }));
@@ -527,7 +540,12 @@ impl Repo {
             disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(),
             &self.current_rows, self.env.clone(), &self.undeclared_outside, tracked, &self.build_rows_checked,
         );
+        let checks = AtomicBool::new(false);
+        let guard = Checks(&checks);
+        let starts = Starts { budget: self.budget, time_left: self.time_left, spent: AtomicUsize::new(0) };
+        let permit = Allowance::new(budget.unwrap_or(&starts), &guard);
         let runners = Fakes {
+            permit: &permit,
             builds_from_calls: &self.builds_from_calls, build_rows: &self.build_rows, rows: &rows,
             placement_error: self.placement_error.clone(),
             stop_at_placement_told: self.stop_at_placement_told,
@@ -549,10 +567,10 @@ impl Repo {
             inner: &runners, error: error.clone(),
         })).collect();
         let selected = SelectedRunners { inner: &runners, by_kind };
-        let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &selected,
-            rows: &rows, platform: "test", ready: &ready, fits: &ready, say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
+            rows: &rows, platform: "test", permit: &permit, checks_passed: &checks,
+            say: &|line: &str| self.said.lock().unwrap().push(line.to_string()),
         };
         act(&world)
     }
@@ -605,7 +623,7 @@ impl Repo {
             });
             let run = TestRun { leftovers: vec![], input_gap: 0, outcome: outcome.clone(),
                 why: self.reasons.get(test).cloned().unwrap_or_default(), output: self.outputs.get(test).cloned().unwrap_or_default(),
-                duration_ms: 5, rows, group, reason: None, fault: None,
+                duration_ms: self.run_ms.get(test).copied().unwrap_or(5), rows, group, reason: None, fault: None,
                 untracked: self.untracked_reads.get(test).cloned().unwrap_or_default() };
             (test.clone(), Ok(run))
         }).collect();
@@ -974,7 +992,31 @@ impl Runner for PlacementRunner<'_> {
     }
 }
 
+struct Checks<'a>(&'a AtomicBool);
+
+impl Guard for Checks<'_> {
+    fn passed(&self) -> bool { self.0.load(Ordering::SeqCst) }
+}
+
+struct Starts {
+    budget: Option<usize>,
+    time_left: Option<Duration>,
+    spent: AtomicUsize,
+}
+
+impl Budget for Starts {
+    fn fits(&self, need: Duration) -> bool {
+        self.budget.is_none_or(|budget| self.spent.load(Ordering::SeqCst) < budget)
+            && self.time_left.is_none_or(|left| need <= left)
+    }
+
+    fn spend(&self) {
+        self.spent.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 struct Fakes<'a> {
+    permit: &'a dyn Permit,
     builds_from_calls: &'a AtomicUsize,
     build_rows: &'a [Row],
     rows: &'a States<'a>,
@@ -1158,7 +1200,13 @@ impl Runner for Fakes<'_> {
         if cases.iter().any(|case| self.kill.as_ref() == Some(&case.id)) {
             panic!("the proof was killed while {} ran", cases[0].id);
         }
+        self.permit.start(cases)?;
+        if cases.iter().all(|case| self.bounded.contains(&case.id)) {
+            let message = cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1));
+            return Err(RunError::from(Ending::NeverStarted { message, stop: StopKind::Bound }));
+        }
         self.started.fetch_add(1, SeqCst);
+        self.permit.started();
         self.started_cases.lock().unwrap().extend(cases.iter().map(|case| case.id.clone()));
         if cases.iter().any(|case| self.ting_once.contains(&case.id) && self.ting_failed.lock().unwrap().insert(case.id.clone())) {
             return Err(RunError::from(Ending::Fatal("ting:Ting failed during the run".into())));
@@ -1171,9 +1219,6 @@ impl Runner for Fakes<'_> {
         self.active.fetch_sub(1, SeqCst);
         if cases.iter().any(|case| self.bounded.contains(&case.id)) {
             let message = cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1));
-            if cases.iter().all(|case| self.bounded.contains(&case.id)) {
-                return Err(RunError::from(Ending::NeverStarted { message, stop: StopKind::Bound }));
-            }
             let kept = cases.iter().map(|case| {
                 if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
             }).collect();

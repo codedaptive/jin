@@ -1,7 +1,7 @@
 use crate::{
     ends_failed::ends_failed, found_failure::found_failure, is_ting_wait_line::is_ting_wait_line,
     late_store::late_store, launch_stop::launch_stop, no_progress_met::no_progress_met,
-    probe_store::probe_store, restart_report::restart_report, result_stop::result_stop, saved_work::saved_work,
+    probe_store::probe_store, restart_report::restart_report, result_stop::result_stop, results_kept::results_kept, saved_work::saved_work,
     stop_kept::stop_kept, store_leaves_ending::store_leaves_ending, store_ready::store_ready,
     store_ready_fault::store_ready_fault, unkept_ending::unkept_ending, Ask, BoundedRows, Proved, PruneContext, World,
 };
@@ -25,7 +25,7 @@ pub(crate) fn with_store(
             || (result.is_ok() && report.passed_over);
         let store_first = passed_over && !launched && missing.unusable_reason().is_some() && !missing.read_budget_passed();
         if store_first {
-            report.add_fault(crate::store_not_ready::store_not_ready());
+            report.add_fault(ToolFault::store_not_ready());
         }
         if launched || passed_over {
             launch_stop(report, &result, proved.launched, &unlisted, saved_work(proved.listings_saved, &report.ran));
@@ -60,7 +60,7 @@ pub(crate) fn with_store(
             });
         }
         report.exit = if ends_failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
-        stop_kept(report, !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY));
+        stop_kept(report, results_kept(report, &result));
         return (proved, if cut.is_some() { Ok(()) } else { result });
     }
 }
@@ -77,7 +77,7 @@ fn launched_ending(
         }
         (None, result) => result,
     };
-    let kept = missing.unusable_reason().is_none() && !report.faults.iter().any(|fault| fault.reason == STORE_NOT_READY);
+    let kept = missing.unusable_reason().is_none() && results_kept(report, &ended);
     stop_kept(report, kept);
     prune_slow_store(world, missing, ask, report);
     ended
@@ -96,6 +96,11 @@ fn prune_slow_store(world: &World, missing: &MissingStore, ask: &Ask, report: &m
         top: world.top, config: world.config, repo: world.repo, runners: world.runners,
     }) {
         if let Err(reason) = missing.prune_after_stop(&prune) {
+            let reason = if ToolFault::is_read_only_refusal(&reason) {
+                ToolFault::cause(&reason).unwrap_or(reason)
+            } else {
+                reason
+            };
             push_prune_not_done(&mut report.findings, &reason);
         }
     }
@@ -106,7 +111,7 @@ fn open_window(missing: &MissingStore, bound: &BoundedRows) -> bool {
 }
 
 fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &str) -> Result<(), RunFault> {
-    report.add_fault(crate::store_not_ready::store_not_ready());
+    report.add_fault(ToolFault::store_not_ready());
     let failed = ends_failed(report, &result);
     let store_only = store_only(&result);
     if !store_only {

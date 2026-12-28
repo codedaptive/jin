@@ -40,6 +40,13 @@ pub fn discover_picked<'a>(
             let (ids, excluded) = match found_stored.remove(&source).flatten() {
                 Some(inventory) => {
                     db.hold_answered(&[], &[], &[(source, inventory.key)])?;
+                    if let Some(message) = inventory.failure {
+                        tests.extend(refused.refuse_listing(
+                            cjin_runner::ListingError::Failed { message, reads: vec![] },
+                            runner, &root.path, select(&runner.kind), db, current, picked,
+                        )?);
+                        continue;
+                    }
                     (inventory.tests, inventory.ignored)
                 }
                 None => {

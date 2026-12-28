@@ -56,7 +56,7 @@ fn stored_cases(
     source: &str,
     already_found: &BTreeSet<&str>,
 ) -> Result<Vec<(String, TestCase)>, String> {
-    let tests: Vec<String> = match cjin_discovery::matching_inventory(world.store, source, &|row| world.rows.current(row)).map_err(|e| format!("4:{e}"))? {
+    let tests: Vec<String> = match cjin_discovery::matching_listing(world.store, source, &|row| world.rows.current(row)).map_err(|e| format!("4:{e}"))? {
         Some(inventory) => inventory.tests,
         None => world.store.inventories_of(source).map_err(|e| format!("4:{e}"))?
             .into_iter().flat_map(|inventory| inventory.tests).collect(),

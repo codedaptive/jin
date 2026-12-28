@@ -37,7 +37,7 @@ pub(crate) fn forget(args: &[String]) -> i32 {
     match done {
         Ok((count, stop)) => {
             let mut text = format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0)));
-            text.extend(feedback.iter().map(|line| super::finding_line::finding_line(line) + "\n"));
+            text.extend(feedback.iter().map(|line| crate::finding_line::finding_line(line) + "\n"));
             let Some(e) = stop else {
                 return crate::answer::answer(&text, 0);
             };
@@ -74,7 +74,7 @@ fn forget_in(
             let named = &owned[..];
             let regs = db.registrations_of(named)?;
             let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), RunFault>| {
-                with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, None, |runners, _| body(runners))
+                with_joined_runners(&ctx, db, &call, &events, None, &clock, false, None, crate::look_permit::look_permit(), |runners, _| body(runners))
             };
             let mut holding = HashSet::new();
             if regs.by_test.contains_key(test) {
@@ -109,7 +109,7 @@ fn forget_in(
             }
             ctx.evaluator.set_up()?;
             let count = db.forget_test(test, &keys, Some(because)).map_err(|e| {
-                crate::store_not_ready::store_not_ready(&format!(
+                cjin_cases::ToolFault::store_not_ready().error(&format!(
                     "store not ready, nothing forgotten: {}",
                     crate::unusable_reason::unusable_reason(&e)
                 ))

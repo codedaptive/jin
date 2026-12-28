@@ -169,6 +169,25 @@ fn prune_inner_error_keeps_the_store_usable() {
     assert_eq!(store.read(|_| Ok(7)), 7);
 }
 
+macro_rules! refused_prune_rows {
+    ($($name:ident: $method:ident;)+) => {
+        $(#[test]
+        fn $name() {
+            let inner = super::missing_store_tests::FirstCommitFailure("unused".into());
+            let store = MissingStore::new(&inner);
+            assert!(store.write((), |_| Err(cjin_store::ReadOnlyRefusal::new("save_pending").into())).is_err());
+            let request = Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) };
+            assert_eq!(store.$method(&request).map(|_| ()), Ok(()));
+        })+
+    };
+}
+
+refused_prune_rows! {
+    prune_skips_after_write_refusal: prune;
+    prune_after_stop_skips_after_write_refusal: prune_after_stop;
+    prune_all_skips_after_write_refusal: prune_all;
+}
+
 #[test]
 fn unclosed_calls() {
     for (case, latched) in [("ready", false), ("latched", true)] {

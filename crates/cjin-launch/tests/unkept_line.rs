@@ -1,5 +1,5 @@
 // codechi:test zit
-use cjin_launch::{Launch, Ready};
+use cjin_launch::Launch;
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_runner::{Ending, RunError, TestRun};
@@ -69,7 +69,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
         let calls = Mutex::new(Vec::new());
         let mut report = Report::default();
         Launch { files: files_of(&cases), ..Launch::default() }.run(
-            &Memory::default(), "host", &cases, &mut report, 1, |_| Ready::Yes,
+            &Memory::default(), "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             |_| (".".to_string(), None),
             |unit| {
                 calls.lock().unwrap().push(unit.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(","));

@@ -40,7 +40,7 @@ fn register_keeps_an_unreadable_target_read_as_a_row_instead_of_refusing() {
     let tracer = tracer_fake::Fake::new([]);
     let state = top.join("state");
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source, state: &state,
-        tracer: &tracer, tools: None, events: None };
+        tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let cargo = Cargo::new(ctx);
     let mut artifacts = Artifacts::default();
     artifacts.targets.insert(top.join("target"));

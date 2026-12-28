@@ -13,6 +13,7 @@ pub struct Fake {
     pub versions: Option<Vec<(String, String)>>,
     pub ran: AtomicBool,
     pub bound_faults: cjin_runner::BoundFaults,
+    pub permit: Option<std::sync::Arc<dyn cjin_runner::Permit>>,
 }
 impl Runner for Fake {
     fn tool_versions(&self, _runner: &RunnerConfig, _root: &Path) -> Option<Vec<(String, String)>> {
@@ -28,6 +29,11 @@ impl Runner for Fake {
         Ok(None)
     }
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        let Some(permit) = &self.permit else {
+            return Err(RunError::from(cjin_runner::Ending::Fatal("runner-fake was given no permit, so it starts nothing".into())));
+        };
+        permit.start(cases)?;
+        permit.started();
         self.ran.store(true, Ordering::Relaxed);
         let mut results = cases.iter().map(|case| {
             self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::gone(&case.id)))

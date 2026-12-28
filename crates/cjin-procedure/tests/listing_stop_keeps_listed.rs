@@ -14,7 +14,7 @@ use stand_ins::{in_order, Repo};
 
 struct Interrupted<'a> {
     inner: &'a dyn Runners,
-    stopped: AtomicBool,
+    stopped: &'a AtomicBool,
     told: bool,
 }
 
@@ -104,12 +104,12 @@ fn stopped_listing_keeps_previously_listed_picks(told: bool, case: Case) {
         repo.edit("b/src.py", "3");
         repo.listed.lock().unwrap().clear();
     }
-    repo.with_world(|world| {
-        let runners = Interrupted { inner: world.runners, stopped: AtomicBool::new(false), told };
-        let fits = |_: std::time::Duration| !runners.stopped.load(Ordering::SeqCst);
-        let cut = CutTing { inner: world.ting, stopped: &runners.stopped };
+    let stopped = AtomicBool::new(false);
+    repo.with_fits(|_| !stopped.load(Ordering::SeqCst), |world| {
+        let runners = Interrupted { inner: world.runners, stopped: &stopped, told };
+        let cut = CutTing { inner: world.ting, stopped: &stopped };
         let ting: &dyn Ting = if case == Case::CutReach { &cut } else { world.ting };
-        let world = World { runners: &runners, ting, ready: &fits, fits: &fits, ..*world };
+        let world = World { runners: &runners, ting, ..*world };
         let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
             plan: false, full: case != Case::CutPickedId, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();

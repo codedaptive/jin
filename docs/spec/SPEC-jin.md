@@ -236,9 +236,18 @@ level, and `prove` names it with the exact line to add (rule 3.5). [r77, Bob]
 nothing. The check costs nothing when nothing changed: only test files that differ from the base are read, in one
 batch. [r75, r83]
 
+The line is no part of the code a result covers (rule 4.10), so a change only to it, added, changed or removed, never
+makes a stored result of the file's tests stale. Where the file already belonged, that result holds as it did and
+its receipt carries it (rule 4.7).
+
 Removing the line is a change at each level the file newly belongs to, and none where it already did. At a new level
 the test is picked, and a stored result that holds answers (rules 3.5 and 5.4), judged against the wider cover of its
-new levels; where the store cannot judge that cover, the result does not hold. A kept placement answers from a listing
+new levels; where the store cannot judge that cover, the result does not hold. The store can judge it only for a
+result made at that level, since each level covers something the others do not (rules 4.10 to 4.12): a ZUT's result
+says nothing of another zone's interface, and one above the zones says nothing of its own zone's other files. So at a
+level the file newly belongs to, a stored result holds only if it was made at that level, and the level it was made
+at is the one its file declared at the result's code. Any other result does not hold there, and the test runs there
+once. A kept placement answers from a listing
 that is stale only in a test file's declaration line (added, changed or removed); the file's level is read from the
 file now, and selection follows this rule. [answer]
 
@@ -504,7 +513,9 @@ kind Jin cannot learn for any reason but the ones below that make it absent: a p
 link loop, or any other error. A folder is a folder to a look and unreadable to a read, since it has no bytes. A read
 that takes a folder's names, as listing it does, judges the folder by its names instead: it has changed when its
 names differ, and a folder whose names Jin cannot read is unreadable to it. A look judges a folder by its kind alone,
-whether or not its names can be read. A Windows device name a process opens (`NUL`, `CON`, `PRN`, `AUX`, `COM1` to
+whether or not its names can be read. So does an open of a folder that takes neither bytes nor names, as a process
+opens a folder to work in it or to learn its state: it read nothing a folder holds but its kind, and only a listing
+takes its names. A Windows device name a process opens (`NUL`, `CON`, `PRN`, `AUX`, `COM1` to
 `COM9`, `LPT1` to `LPT9`, `CONIN$`, `CONOUT$`) names no path of the tree, whatever folder it is written under: the
 system answers it from its own device names, as it answers `/dev/null` on Unix, so it is no read at all, never an
 unreadable one. A path of the tree that is a device is unreadable, as above.
@@ -590,7 +601,9 @@ r66]
 and nothing in Jin starts one. A wide run (rule 7.8) is not a full run: it stays inside the zones the change touches,
 and a stored result that holds on its wider cover is never run again (rule 5.4).
 
-A full run is said as a full run with its `--because` reason. A Ting that was not ready is said once as feedback
+A full run is said as a full run with its `--because` reason. The size line (rule 9.3) says it. A full run that ends
+before its size line was said, on whatever ending, a tool fault included, says it once as a finding, `full run:
+<because>`, in the text and in `--json` alike (rule 13.2). A Ting that was not ready is said once as feedback
 (rule 13.2) and changes nothing. A store that cannot be used is not feedback: a full run whose results cannot be kept
 is not proven, and ends as rule 7.8 says for any proof. A store that cannot be used before the first launch launches
 nothing (`store not ready, nothing run`). One that fails after tests launched launches no further test, and the call
@@ -2257,8 +2270,10 @@ This holds for every program Jin traces, the steps of a build included, and for 
 - **A build whose trace lost reads** is used. Its tests run, and their results are kept. Jin names the program with
   the reason the tracer gave. What the tests are built from is what the trace did see.
 - **A compile missing from the trace,** where the build tool says it compiled a unit but the trace holds no compiler
-  for it, is a fault in the tracer unless the trace shows a protected program or a tool's sandbox that started it.
-  Other unseen programs in the same build do not explain it. The build is used. What that unit is built from is what
+  for it, is a fault in the tracer unless the trace shows a protected program or a tool's sandbox in that build. The
+  compile is absent from the trace, so Jin cannot see what started it, and one seen in the build is taken to have
+  started it. Other unseen programs in the same build do not explain it. The build is used either way, explained or
+  not: the fault is named, and never ends the build. What that unit is built from is what
   its compiler wrote down that it read: the dependency file (`.d`) it wrote beside its output (rule 4.13). Jin names
   the compiler, with `no compiler trace` as the reason.
 - **A tracer that cannot start, or a trace Jin cannot read,** is a fault in the tracer for every program of that run
@@ -2360,7 +2375,10 @@ never absent.
   path it listed: a listing of a folder inside a root that is no configured root of its own, such as one zone's part
   of the root, is that root's listing. Within its root it answers only for the folder it listed. A failed one answers
   for any later listing of that root that would hold that folder, the whole root or another zone's part around it,
-  and for no folder it did not list: another zone's part beside it is listed on its own. A root that lists with files the tool could not collect
+  and for no folder it did not list: another zone's part beside it is listed on its own. So the look reads, of the
+  listings kept for that root, each one whose folder holds the folder that could not be listed (or the file that
+  could not be collected, below), from the root itself down to that folder, and names each test once however many
+  of them list it. A root that lists with files the tool could not collect
   (above) gets the same look for the tests of those files, since a source that is gone is one reason a file cannot
   be collected (rule 6.8): each such test is named as below, beside its file's own line, and the exit is what that
   file decides. It names each test those listings list that is
@@ -2370,7 +2388,10 @@ never absent.
   That look asks only whether each such file is there. It is not part
   of the check before the first launch, whose 60 seconds never leave a gone file unnamed (rule 10.13): what it
   finds can decide why the root cannot be listed, and so the exit.
-- **A failed listing is kept only with the reads Jin saw it make.** A failed listing whose reads Jin did not see, or
+- **A failed listing is kept only with the reads Jin saw it make.** A listing that ran untraced, or whose trace has a
+  fault in the tracer (lost reads, a missed program), is one whose reads Jin did not see. A protected program or a
+  process a tool's sandbox holds is not: its reads go unobserved as rule 11.5 says, it counts by the files its
+  arguments name, and the listing is kept with what was seen. A failed listing whose reads Jin did not see, or
   that ended in a tool fault (a tool that is not installed, a listing past its deadline), or that a signal Jin did not
   send ended, a build it needs included (a stop with `signal <name>` as its cause, as above), is used for its own call
   and never kept. In its own call it outranks any listing Jin keeps for that root: the kept one never answers for a
@@ -2379,19 +2400,28 @@ never absent.
   - **A Cargo build that fails is kept,** in `prove` and in listing, unless a signal Jin did not send ended it, it
     read a file git does not track (below), or Jin saw it read no file that could make it stale: no file of the
     repository and no declared `outside` file (rule 8.1). A tool's own program, an interpreter or a package outside
-    the repository never counts. With no such read to compare, nothing could ever show it stale. Each way it is still
+    the repository never counts, and neither does a path git does not track under the build output (`target`,
+    `.build`, `.swiftpm`; rule 11.8): it is never an input, so it can never make the build stale, and it is no read
+    of a file git does not track either. With no such read to compare, nothing could ever show it stale. Each way it is still
     a failed build: a stop, named with its errors.
     `init` builds Cargo untraced and keeps nothing.
     Jin traces Cargo's builds (rule 11.8), so it saw what the failed build read,
     and the listing is kept with those reads. A compiler that changes later never makes it stale, as with any result
     (rule 8.1).
+  - **A Cargo test program whose `--list` fails** after its build succeeded is never kept, whatever its harness.
+    The program was built, so its build's reads did not decide the failure: what fails then fails as the program
+    runs, on what Jin runs untraced and did not see, such as a library the system loads, the environment, code that
+    runs before `main`, or a `harness = false` target's own `main`. The failure is used for its own call; the next
+    call builds, which Cargo finds already done, and lists again.
   - **A pytest listing that fails is kept the same way,** in `prove`, in listing and in `init`, with the same three
     exceptions. Jin traces pytest's collection, so it saw what the failed listing read. A trace that lost reads or
     missed a program keeps it out, as for any listing (below).
   - **A Swift build that fails is never kept.** SwiftPM builds untraced (rule 11.5), so Jin did not see its reads.
 - **A listing answers only where what it read is the same.** A listing Jin keeps, failed or not, answers in a folder
   only where every file it was seen to read is the same there, as a stored result does. Otherwise its root is listed
-  afresh. A listing that read a file git does not track is used for its own call and never kept, and the file is
+  afresh. When a kept failed listing and a kept listing that ended well both answer for the same folder, the failure
+  answers, whichever is newer, as a stored failure answers first for a test (rule 4.18). Two answers from the same
+  files mean the listing depends on something Jin did not see, so the one that ended well proves nothing. A listing that read a file git does not track is used for its own call and never kept, and the file is
   named once. So is a listing whose trace lost reads or missed a program, and one that started a program whose inputs
   nothing tells (rule 11.5): its tests are known and run in this call, and it never holds the root back. It did not
   fail, so it is never a failed listing. But Jin cannot tell what else it read, so it never answers a later call: the
@@ -3326,6 +3356,7 @@ The feedback, by the rule that makes it:
 | A note from Ting, as Ting gave it | 7.7 |
 | A wide run with no Ting installed: `full set, Ting not installed`, before the run and in its last line | 7.7, 7.8 |
 | A full run with Ting not ready: `Ting not ready`, once | 5.5 |
+| A full run that ended before its size line: `full run: <because>`, once | 5.5 |
 | The size of the run before it starts | 9.3 |
 | A change taken against a default base for want of an upstream (the fork point from `develop`, else `HEAD`), and the option that names a base | 9.3 |
 | A slow test | 10.6 |

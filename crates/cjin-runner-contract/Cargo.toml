@@ -11,7 +11,7 @@ cjin-evaluator = { path = "../cjin-evaluator" }
 cjin-cases = { path = "../cjin-cases" }
 cjin-execution = { path = "../cjin-execution" }
 cjin-rows = { path = "../cjin-rows" }
-cjin-runner = { path = "../cjin-runner" }
+cjin-runner = { path = "../cjin-runner", features = ["test-support"] }
 cjin-runner-cargo = { path = "../cjin-runner-cargo" }
 cjin-runner-pytest = { path = "../cjin-runner-pytest" }
 cjin-runner-swift = { path = "../cjin-runner-swift" }

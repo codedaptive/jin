@@ -10,17 +10,29 @@ pub struct Counting<'a> {
     writes: Mutex<Vec<String>>,
     holds: Mutex<Vec<(Vec<String>, Vec<String>, Vec<(String, String)>)>>,
     refuse: bool,
+    refuse_from: Option<&'static str>,
 }
 
 impl<'a> Counting<'a> {
     #[allow(dead_code)]
     pub fn new(memory: &'a Memory) -> Self {
-        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: false }
+        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: false, refuse_from: None }
     }
 
     #[allow(dead_code)]
     pub fn refusing(memory: &'a Memory) -> Self {
-        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: true }
+        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: true, refuse_from: None }
+    }
+
+    #[allow(dead_code)]
+    pub fn refusing_from(memory: &'a Memory, call: &'static str) -> Self {
+        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: false, refuse_from: Some(call) }
+    }
+
+    fn record(&self, call: &str) -> bool {
+        let mut writes = self.writes.lock().unwrap();
+        writes.push(call.into());
+        self.refuse || self.refuse_from.is_some_and(|name| writes.iter().any(|write| write == name))
     }
 
     #[allow(dead_code)]
@@ -45,8 +57,7 @@ macro_rules! read {
 macro_rules! record {
     ($name:ident($($arg:ident: $ty:ty),*) -> $output:ty) => {
         fn $name(&self, $($arg: $ty),*) -> Result<$output, String> {
-            self.writes.lock().unwrap().push(stringify!($name).into());
-            if self.refuse {
+            if self.record(stringify!($name)) {
                 return Err(ReadOnlyRefusal::new(stringify!($name)).into());
             }
             self.memory.$name($($arg),*)
@@ -116,6 +127,7 @@ impl Inventories for Counting<'_> {
     record!(save_inventory_needing(
         source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>
     ) -> ());
+    record!(save_failed_inventory(source: &str, key: &str, rows: &[Row], failure: &str) -> ());
 }
 
 impl History for Counting<'_> {
@@ -141,8 +153,7 @@ impl History for Counting<'_> {
     record!(start_call(start: &CallStart) -> ());
     record!(close_call(holder: Option<&Holder>) -> ());
     fn hold_answered(&self, results: &[String], receipts: &[String], listings: &[(String, String)]) -> Result<(), String> {
-        self.writes.lock().unwrap().push("hold_answered".into());
-        if self.refuse {
+        if self.record("hold_answered") {
             return Err(ReadOnlyRefusal::new("hold_answered").into());
         }
         self.holds.lock().unwrap().push((results.to_vec(), receipts.to_vec(), listings.to_vec()));

@@ -39,7 +39,8 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
     let event_fn = |_| (events.into_iter().map(str::to_owned).collect(), lost);
     let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
         state: Path::new("/state"), tracer: &tracer, tools: None,
-        events: if has_events { Some(&event_fn) } else { None } };
+        events: if has_events { Some(&event_fn) } else { None },
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     match (ctx.kept_listing(started, "sample", discovery), expected) {
         (Ok(found), None) => {
             assert_eq!(found.rows, rows, "{label}");

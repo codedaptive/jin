@@ -19,7 +19,7 @@ fn pruning_removes_unlinked_sets_and_members_including_replaced_sets() {
         db.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
     }
     db.prune(&support::prune()).unwrap();
-    assert_no_unlinked_sets(dir.path());
+    support::assert_no_unlinked_sets(dir.path());
 }
 
 #[test]
@@ -73,15 +73,7 @@ fn replacing_an_inventory_removes_its_unlinked_set_and_members() {
     let rows = [Row::new(WT, "data", "new")];
     db.save_inventory_needing("py", "listing", &rows, &[], &[], None).unwrap();
     assert_eq!(db.inventories_of("py").unwrap()[0].rows, rows);
-    assert_no_unlinked_sets(dir.path());
-}
-
-fn assert_no_unlinked_sets(dir: &std::path::Path) {
-    let sql = Connection::open(store_path(dir, "proof")).unwrap();
-    let count = |query| sql.query_row::<i64, _, _>(query, [], |row| row.get(0)).unwrap();
-    assert!(count("SELECT count(*) FROM input_sets") > 0);
-    assert_eq!(count("SELECT count(*) FROM input_sets WHERE digest NOT IN (SELECT digest FROM input_links)"), 0);
-    assert_eq!(count("SELECT count(*) FROM input_members WHERE digest NOT IN (SELECT digest FROM input_links)"), 0);
+    support::assert_no_unlinked_sets(dir.path());
 }
 
 #[test]

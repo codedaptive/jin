@@ -34,7 +34,7 @@ fn r82_a_test_is_listed_built_and_run_through_its_runner_roots_manifest_never_a_
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let at = vec![Declaration { path: "app/packages/libs/L/Tests/LTests/LTests.swift".into(), qualified: "LTests::testL".into() }];
     let ting = ting_fake::Fake { declarations: [("testL".to_string(), at)].into(), ..Default::default() };
     tracer_fake::settle(&top, Some(state.as_path()));
@@ -87,7 +87,7 @@ fn what_a_swift_target_is_built_from_leaves_out_what_it_excludes_and_follows_pro
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting));
@@ -112,7 +112,7 @@ fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting));
@@ -138,7 +138,7 @@ fn a_swift_failure_is_kept_for_the_code_built_when_a_source_changes_during_the_r
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
     let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
-    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let ting = ting_fake::Fake::default();
     tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting));
@@ -197,7 +197,7 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         let (runner_config, jin) = config(&["app"], &program);
         let state = top.join("state");
         let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[declared.to_string()]).set_up().unwrap();
-        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+        let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(state.as_path()));
         tracer_fake::settle(&ext, None);

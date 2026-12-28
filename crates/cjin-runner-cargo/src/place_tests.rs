@@ -195,7 +195,7 @@ fn place_leaves_a_name_cut_short_unplaced_without_ting_not_ready() {
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
-                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let cargo = Cargo::new(ctx).with_ting(&fake);
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
             let ids: Vec<String> = ids.iter().map(|id| id.to_string()).collect();
@@ -242,7 +242,7 @@ fn place_stops_on_nothing_indexed_unless_folder_is_left_out() {
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
-                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let cargo = Cargo::new(ctx).with_ting(&fake).with_left_out(&left_out.into_iter().collect());
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
             let ids = vec!["r:a/unit/a::t1".into(), "r:a/unit/a::t2".into()];
@@ -305,7 +305,7 @@ fn place_passes_over_an_unindexed_doubtful_guess_only_when_left_out() {
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
-                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let cargo = Cargo::new(ctx).with_ting(&fake).with_left_out(&left_out);
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
             let ids = ["r:a/unit/a::suite::t1".into()];
@@ -356,7 +356,7 @@ fn place_goes_on_past_a_cut_short_question() {
     let config = JinConfig::default();
     let tracer = tracer_fake::Fake::new([]);
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
-        state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+        state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let cargo = Cargo::new(ctx).with_ting(&fake);
     let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
     let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/b::t2".into()];
@@ -391,7 +391,7 @@ fn place_keeps_answers_stops_and_returns_first_ting_error() {
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
-                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None };
+                state: Path::new("/nonexistent-place-ting-error/state"), tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let cargo = Cargo::new(ctx).with_ting(&fake);
             let runner = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
             let ids = vec!["r:a/unit/a::m::t1".into(), "r:a/unit/a::n::t2".into()];

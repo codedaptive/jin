@@ -53,6 +53,11 @@ impl Pytest<'_> {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note.to_owned());
         };
         let file = self.file_of(case)?;
+        if let Err(error) = ctx.permit.start(cases) {
+            let _ = std::fs::remove_file(&selected);
+            let _ = std::fs::remove_file(script_path);
+            return Err(error);
+        }
         let result = told_on_stop::told_on_stop(&told, || execute(
             ctx,
             case,

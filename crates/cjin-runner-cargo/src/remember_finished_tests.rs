@@ -31,7 +31,8 @@ fn remember_finished_row(faulted: bool, output: &str, expected: [BTreeSet<String
         fault: faulted.then(|| MetFault::new("cargo", "cargo test", "wait failed", "internal", std::time::Instant::now())),
         why: String::new(), output: output.into(), duration_ms: 0, rows: vec![], group: None, untracked: vec![],
     };
-    let store = CallStore::default();
+    let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
+    let store = CallStore::new(&permit);
     let reads = Memory::default();
     remember_finished(&store, &run, &cases.each_ref(), &["a", "b"], &BTreeSet::from(["p".into()]));
     assert_eq!(store.programs(&reads, "cargo:a"), expected[0]);

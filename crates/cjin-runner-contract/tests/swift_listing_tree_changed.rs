@@ -40,7 +40,7 @@ fn listing_rejects_a_manifest_rewritten_during_listing() {
                 fs::write(&path, fs::read(&path).unwrap()).unwrap();
                 (["app/Package.swift".to_string()].into_iter().collect(), false)
             };
-            let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: if fail { Some(&events) } else { None } };
+            let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: if fail { Some(&events) } else { None }, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let ting = ting_fake::Fake::default();
             tracer_fake::settle(&top, Some(&state));
             let result = Swift::new(ctx, Some(&ting)).list(&config, "app");

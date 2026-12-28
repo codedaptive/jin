@@ -44,7 +44,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
                     untracked: Vec::new(), fault: None,
                 } }
             }).collect();
-        record(&launch, &db, "host", &mut report, runs, &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+        record(&launch, &db, "host", &mut report, runs, &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
         let observations = db.observations_of(&ids).unwrap();
         assert_eq!(observations.len(), saved, "{label}");
         if saved == 2 {
@@ -92,7 +92,7 @@ fn record_stores_a_skip_as_the_newest_record_over_a_pass_on_the_same_code() {
             group: None, untracked: Vec::new(), fault: None,
         };
         record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
-            &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+            &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
     }
     let observations = db.observations_of(std::slice::from_ref(&case.id)).unwrap();
     assert_eq!(observations.len(), 1);
@@ -127,7 +127,7 @@ fn record_reports_skip_text_only_under_the_cases_runner_kind() {
             output: "the test was skipped when run, so it proves nothing".into(),
             leftovers: vec![], duration_ms: 1, rows: vec![], group: None, untracked: Vec::new(), fault: None,
         } }];
-        record(&launch, &db, "host", &mut report, runs, &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+        record(&launch, &db, "host", &mut report, runs, &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
         assert_eq!(report.ran.len(), 1, "{kind}: count");
         assert_eq!(report.ran[0].case, case, "{kind}: case");
         assert_eq!(report.ran[0].outcome, outcome, "{kind}: outcome");
@@ -151,7 +151,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
         group: None, untracked: Vec::new(), fault: None,
     };
     record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
-        &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+        &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
 
     let launch = Launch { left_out: BTreeSet::from(["left/out.rs".to_string()]), ..Launch::default() };
     let mut report = Report::default();
@@ -162,7 +162,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
         group: None, untracked: Vec::new(), fault: None,
     };
     record(&launch, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
-        &mut omitted, &Latch::default(), &|_| (".".to_string(), None));
+        &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
 
     assert_eq!(omitted, vec![(case.clone(), "left/out.rs".to_string())]);
     assert!(report.ran.is_empty());

@@ -1,69 +1,57 @@
 use cjin_rows::Row;
-use cjin_store::{BuildReads, ReadOnlyRefusal, Unusable};
+use cjin_store::BuildReads;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 
 #[path = "drop_build_reads.rs"]
 mod drop_build_reads;
+#[path = "ended.rs"]
+mod ended;
+#[path = "missing.rs"]
+mod missing;
+#[path = "unnamed_failure.rs"]
+mod unnamed_failure;
 
-#[derive(Default)]
-pub(super) struct CallStore {
+pub(super) struct CallStore<'a> {
+    permit: &'a dyn cjin_runner::Permit,
     reads: Mutex<HashMap<(String, String), Vec<Row>>>,
     readers: Mutex<HashMap<(String, String), BTreeMap<String, String>>>,
     writes: Mutex<HashMap<String, Vec<String>>>,
     programs: Mutex<HashMap<String, BTreeSet<String>>>,
     refused: OnceLock<cjin_runner::MetFault>,
-    listing_refusals: Mutex<HashMap<std::thread::ThreadId, Option<cjin_runner::MetFault>>>,
-    unusable: AtomicBool,
+    failed: OnceLock<cjin_runner::MetFault>,
+    named: AtomicBool,
     pub(super) read_only: bool,
 }
 
-impl CallStore {
-    pub(super) fn refusal(&self) -> Option<String> {
-        self.refused.get().map(|met| met.cause.clone())
-    }
-
-    pub(super) fn begin_listing(&self) {
-        self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner()).insert(std::thread::current().id(), None);
-    }
-
-    pub(super) fn listing_refused(&self) -> bool {
-        matches!(self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner()).get(&std::thread::current().id()), Some(Some(_)))
-    }
-
-    pub(super) fn end_listing(&self) -> Option<cjin_runner::MetFault> {
-        self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id()).flatten()
-    }
-
-    pub(super) fn missing<T>(&self, read: Result<T, String>) -> Option<T> {
-        match read {
-            Ok(value) => Some(value),
-            Err(err) => {
-                if ReadOnlyRefusal::of(&err).is_some() {
-                    let met = cjin_runner::MetFault {
-                        met: std::time::Instant::now(), cause: err,
-                        fault: cjin_cases::ToolFault::new(cjin_cases::STORE_NOT_READY,
-                            "The same command once the store is ready; if it stays slow, cjin prune first"),
-                    };
-                    let mut listings = self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner());
-                    if let Some(refusal) = listings.get_mut(&std::thread::current().id()) {
-                        refusal.get_or_insert(met);
-                    } else {
-                        self.refused.get_or_init(|| met);
-                    }
-                } else if Unusable::of(&err).is_some() {
-                    self.unusable.store(true, Ordering::Release);
-                }
-                None
-            }
+impl<'a> CallStore<'a> {
+    pub(super) fn new(permit: &'a dyn cjin_runner::Permit) -> Self {
+        Self {
+            permit,
+            reads: Mutex::default(),
+            readers: Mutex::default(),
+            writes: Mutex::default(),
+            programs: Mutex::default(),
+            refused: OnceLock::new(),
+            failed: OnceLock::new(),
+            named: AtomicBool::new(false),
+            read_only: false,
         }
+    }
+
+    pub(super) fn failed(&self) -> Option<cjin_runner::MetFault> {
+        self.failed.get().cloned()
+    }
+
+    fn saves(&self) -> bool {
+        !self.read_only && self.failed.get().is_none() && self.refused.get().is_none()
     }
 
     pub(super) fn build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str) -> Option<Vec<Row>> {
         let key = (unit.into(), artifact.into());
         let saved = self.reads.lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
-        if saved.is_some() || self.unusable.load(Ordering::Acquire) {
+        if saved.is_some() || self.failed.get().is_some() {
             return saved;
         }
         let rows = self.missing(store.build_reads(unit, artifact))??;
@@ -88,14 +76,14 @@ impl CallStore {
 
     pub(super) fn save_build_reads(&self, store: &dyn BuildReads, unit: &str, artifact: &str, rows: &[Row]) {
         self.hold_build_reads(unit, artifact, rows, BTreeMap::new());
-        if !self.read_only && !self.unusable.load(Ordering::Acquire) {
+        if self.saves() {
             self.missing(store.save_build_reads(unit, artifact, rows));
         }
     }
 
     pub(super) fn build_writes(&self, store: &dyn BuildReads, unit: &str) -> Vec<String> {
         let saved = self.writes.lock().unwrap_or_else(|e| e.into_inner()).get(unit).cloned();
-        if saved.is_some() || self.unusable.load(Ordering::Acquire) {
+        if saved.is_some() || self.failed.get().is_some() {
             return saved.unwrap_or_default();
         }
         let Some(files) = self.missing(store.build_writes(unit)) else {
@@ -106,13 +94,13 @@ impl CallStore {
 
     pub(super) fn save_build_writes(&self, store: &dyn BuildReads, unit: &str, files: &[String]) {
         self.writes.lock().unwrap_or_else(|e| e.into_inner()).insert(unit.into(), files.to_vec());
-        if !self.read_only && !self.unusable.load(Ordering::Acquire) {
+        if self.saves() {
             self.missing(store.save_build_writes(unit, files));
         }
     }
 
     pub(super) fn programs(&self, store: &dyn BuildReads, test: &str) -> BTreeSet<String> {
-        let mut known = if self.unusable.load(Ordering::Acquire) {
+        let mut known = if self.failed.get().is_some() {
             BTreeSet::new()
         } else {
             self.missing(store.programs(test)).unwrap_or_default()
@@ -131,7 +119,7 @@ impl CallStore {
     pub(super) fn learn(&self, store: &dyn BuildReads, test: &str, programs: &BTreeSet<String>) {
         self.remember(test, programs);
         for program in programs {
-            if self.read_only || self.unusable.load(Ordering::Acquire) {
+            if !self.saves() {
                 break;
             }
             self.missing(store.learn_program(test, program));

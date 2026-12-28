@@ -22,7 +22,7 @@ fn a_stop_told_during_a_single_case_ends_it() {
     };
     let ctx = Execution {
         config: &Default::default(), tracer: &tracer, evaluator: &evaluator,
-        state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(),
+        state: top, tools: None, events: Some(&|_| Default::default()), tracked: &Default::default(), permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let command = Command { program: "python".into(), tool_run: true, cases: 1, file: case.file(), args: vec![], cwd: top.into(),

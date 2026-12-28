@@ -33,18 +33,15 @@ impl History for MissingStore<'_> {
     }
 
     fn prune(&self, prune: &Prune) -> Result<(), String> {
-        refuse_on_fault(self)?;
-        self.inner.prune(prune)
+        guarded_prune(self, || self.inner.prune(prune))
     }
 
     fn prune_after_stop(&self, prune: &Prune) -> Result<(), String> {
-        refuse_on_fault(self)?;
-        self.inner.prune_after_stop(prune)
+        guarded_prune(self, || self.inner.prune_after_stop(prune))
     }
 
     fn prune_all(&self, prune: &Prune) -> Result<Pruned, String> {
-        refuse_on_fault(self)?;
-        self.inner.prune_all(prune)
+        guarded_prune(self, || self.inner.prune_all(prune))
     }
 
     fn pending_of(&self, tests: &[String]) -> Result<PendingTests, String> {
@@ -97,4 +94,11 @@ fn refuse_on_fault(store: &MissingStore) -> Result<(), String> {
         Some((reason, LatchKind::Fault, _)) => Err(Unusable::new(reason).to_string()),
         _ => Ok(()),
     }
+}
+
+fn guarded_prune<T: Default>(store: &MissingStore, prune: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    store.unless_refused(T::default(), || {
+        refuse_on_fault(store)?;
+        prune()
+    }, |error, _| Err(error))
 }

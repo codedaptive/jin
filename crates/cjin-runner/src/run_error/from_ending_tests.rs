@@ -3,7 +3,7 @@ use crate::{Ending, RunError, StopKind};
 use cjin_rows::Reason;
 
 #[test]
-fn only_never_started_does_not_count_as_started() {
+fn only_never_started_and_not_started_do_not_count_as_started() {
     for (ending, started) in [
         (Ending::Fatal("failed".into()), true),
         (Ending::Unknown { message: "unknown".into(), reason: Reason::Unclear }, true),
@@ -19,6 +19,7 @@ fn only_never_started_does_not_count_as_started() {
         (Ending::Unfinished { message: "unfinished".into() }, true),
         (Ending::Bounded { message: "cut".into(), stop: StopKind::Bound }, true),
         (Ending::NeverStarted { message: "cut".into(), stop: StopKind::Bound }, false),
+        (Ending::NotStarted { message: "shut".into() }, false),
     ] {
         let error = RunError::from(ending.clone());
         assert_eq!(error.ending, ending);

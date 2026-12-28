@@ -76,6 +76,10 @@ mod family_wait_tied;
 mod held_spawn;
 mod run_reason;
 mod in_force;
+mod permits;
+pub use permits::{declined, guard_contract, need_of, Allowance, Budget, Guard, Permit};
+#[cfg(any(test, feature = "test-support"))]
+pub use permits::{ChecksPassed, Unbounded};
 mod limits;
 mod ting_wait_end; mod ting_wait_end_at;
 mod ting_passed_over;
@@ -96,36 +100,28 @@ mod refused_by_stop;
 mod first_end;
 mod version_question;
 mod resolved;
-mod chain;
-mod root_key;
-mod runner;
-mod uncollected;
-mod uncollected_build;
-mod mark_unreadable;
-mod unreadable_kind;
+mod chain; mod root_key; mod runner;
+mod uncollected; mod uncollected_build;
+mod mark_unreadable; mod unreadable_kind;
 #[cfg(test)] mod unreadable_kind_tests;
 mod folder_gone;
 #[cfg(test)] mod folder_gone_tests;
 mod protected_untraced;
 #[cfg(test)] mod protected_untraced_tests;
-mod test_run;
-mod ending;
-mod run_error;
-mod before_start;
-mod listing_error;
+mod test_run; mod ending; mod run_error; mod fatal_reach;
+mod before_start; mod listing_error;
 mod untracked_detail;
 pub use self::discovery::Discovery;
-pub use self::ended_after_stop::ended_after_stop;
 pub use self::{
     before_start::before_start, own_limit_fault::own_limit_fault, step_fault::StepFault,
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited, Watch}, build_prefix::build_prefix,
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
     clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists,
-    cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, ending::Ending,
-    evicted::evicted, exit_fault::exit_fault, exit_signal::exit_signal, family::Family, fault_on_first::fault_on_first,
-    fault::{passes_through, tool_fault}, fed::Fed, fill_marked::fill_marked,
+    cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, ended_after_stop::ended_after_stop, ending::Ending,
+    evicted::evicted, exit_fault::exit_fault, exit_signal::exit_signal, family::Family, fatal_reach::FatalReach,
+    fault::{passes_through, tool_fault}, fault_on_first::fault_on_first, fed::Fed, fill_marked::fill_marked,
     filling_mark::FILLING, git_call::git_call, git_call_met::git_call_met, git_run::GitRun, held_lock::HeldLock, held_open_by::held_open_by,
-    bound_faults::BoundFaults, first_end::{first_end, launch_refused, run_end_kind, run_ended_by, stop_text, stopped_fault},
+    bound_faults::BoundFaults, first_end::{first_end, first_no, launch_refused, run_end_kind, run_ended_by, stop_text, stopped_fault, GateNo},
     held_spawn::held_spawn, sibling_lock::SiblingLock, is_ancestor::is_ancestor, judge::Judge, judged_wait::judged_wait,
     left_out_folder::left_out_folder, listing_error::ListingError, may_place_cache::may_place_cache,
     met_fault::MetFault, met_in_order::met_in_order,

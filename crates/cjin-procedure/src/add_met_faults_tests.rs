@@ -1,5 +1,6 @@
 // codechi:test zut
 use crate::add_met_faults::add_met_faults;
+use cjin_cases::ToolFault;
 use cjin_report::{LateFault, Report};
 use cjin_runner::MetFault;
 use std::time::{Duration, Instant};
@@ -8,6 +9,23 @@ fn check_add_met_faults(case: u8) {
     let t0 = Instant::now();
     let t1 = t0 + Duration::from_secs(1);
     let t2 = t0 + Duration::from_secs(2);
+    if case >= 5 {
+        let (cause, launched, expected, store) = match case {
+            5 => ("store unusable for this call: disk I/O error", false, "store not ready, nothing run: disk I/O error", true),
+            6 => ("store unusable for this call: disk I/O error", true, "store not ready, results not kept: disk I/O error", true),
+            8 => ("cargo: build: wait failed", true, "cargo: build: wait failed", false),
+            _ => unreachable!(),
+        };
+        let fault = if store {
+            MetFault { met: t0, cause: cause.into(), fault: ToolFault::store_not_ready() }
+        } else {
+            MetFault::new("cargo", "build", "wait failed", "wait-error", t0)
+        };
+        let mut report = Report::default();
+        add_met_faults(&mut report, vec![fault], None, launched);
+        assert_eq!(report.findings, vec![expected]);
+        return;
+    }
     let (met, stopped, has_fault, is_late) = match case {
         0 => (t0, Some(t1), true, false),
         1 => (t2, Some(t1), true, true),
@@ -25,7 +43,7 @@ fn check_add_met_faults(case: u8) {
         vec![]
     };
     let mut report = Report::default();
-    add_met_faults(&mut report, input, stopped);
+    add_met_faults(&mut report, input, stopped, false);
     assert_eq!(report.faults, expected_faults);
     assert_eq!(report.late_faults, expected_late);
     assert_eq!(report.findings, if has_fault { vec!["cargo: build: wait failed"] } else { vec![] });
@@ -43,6 +61,9 @@ cases! {
     at_stop: 2,
     no_stop: 3,
     no_faults: 4,
+    store_unusable_before_launch: 5,
+    store_unusable_after_launch: 6,
+    non_store_fault_after_launch: 8,
 }
 
 fn check_met_order(added: [(&str, &str, &str, u64); 2], kept: &[usize], findings: [&str; 2]) {
@@ -52,7 +73,7 @@ fn check_met_order(added: [(&str, &str, &str, u64); 2], kept: &[usize], findings
         .collect();
     let expected: Vec<_> = kept.iter().map(|index| faults[*index].fault.clone()).collect();
     let mut report = Report::default();
-    add_met_faults(&mut report, faults, Some(t0 + Duration::from_secs(2)));
+    add_met_faults(&mut report, faults, Some(t0 + Duration::from_secs(2)), false);
     assert_eq!(report.faults, expected);
     assert_eq!(report.findings, findings);
 }

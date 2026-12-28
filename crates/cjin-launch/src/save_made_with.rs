@@ -1,4 +1,4 @@
-use super::{mark, Latch, SavedRun, Store, TestCase, Versions};
+use super::{mark, SavedRun, Store, TestCase, Versions, WriteGate};
 use std::collections::HashMap;
 
 struct Group<'a> {
@@ -12,7 +12,7 @@ struct Group<'a> {
 pub(super) fn save_made_with<'a>(
     db: &dyn Store,
     runs: impl ExactSizeIterator<Item = (&'a TestCase, SavedRun<'a>)>,
-    latch: &Latch,
+    (latch, permit): WriteGate<'_>,
     versions: &Versions<'_>,
 ) -> Vec<String> {
     let mut ids = vec![String::new(); runs.len()];
@@ -40,7 +40,7 @@ pub(super) fn save_made_with<'a>(
                 }
             }
             Err(error) => {
-                mark(latch, "save_runs_made_with", error);
+                mark(latch, permit, "save_runs_made_with", error);
                 break;
             }
         }

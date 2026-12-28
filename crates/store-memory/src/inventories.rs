@@ -11,17 +11,28 @@ impl Inventories for Memory {
         &self, source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String],
         needs_features: Option<&BTreeMap<String, String>>,
     ) -> Result<(), String> {
-        self.access_holding("save_inventory_needing", |state, _, _| {
-            let inv = StoredInventory {
-                key: key.into(), rows: rows.to_vec(), tests: tests.to_vec(), ignored: ignored.to_vec(),
-                needs_features: needs_features.cloned(),
-            };
-            let listing = (source.into(), key.into());
-            state.seq += 1;
-            state.inventories.insert(listing.clone(), (state.seq, inv));
-            Ok(((), Held { listings: vec![listing], ..Held::default() }, true))
+        insert_inventory(self, "save_inventory_needing", source, StoredInventory {
+            key: key.into(), rows: rows.to_vec(), tests: tests.to_vec(), ignored: ignored.to_vec(),
+            needs_features: needs_features.cloned(), failure: None,
         })
     }
+    fn save_failed_inventory(
+        &self, source: &str, key: &str, rows: &[Row], failure: &str,
+    ) -> Result<(), String> {
+        insert_inventory(self, "save_failed_inventory", source, StoredInventory {
+            key: key.into(), rows: rows.to_vec(), tests: vec![], ignored: vec![],
+            needs_features: None, failure: Some(failure.into()),
+        })
+    }
+}
+
+fn insert_inventory(store: &Memory, call: &str, source: &str, inv: StoredInventory) -> Result<(), String> {
+    store.access_holding(call, |state, _, _| {
+        let listing = (source.into(), inv.key.clone());
+        state.seq += 1;
+        state.inventories.insert(listing.clone(), (state.seq, inv));
+        Ok(((), Held { listings: vec![listing], ..Held::default() }, true))
+    })
 }
 
 #[cfg(test)]

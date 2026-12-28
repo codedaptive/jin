@@ -19,6 +19,7 @@ tempfile = "3"
 
 [dev-dependencies]
 ting-fake = { path = "../ting-fake" }
+cjin-runner = { path = "../cjin-runner", features = ["test-support"] }
 cjin-tracer-procio = { path = "../cjin-tracer-procio" }
 store-memory = { path = "../store-memory" }
 cjin-store-contract = { path = "../cjin-store-contract" }

@@ -73,6 +73,7 @@ impl Paths for NoStore {
 impl Inventories for NoStore {
     no_call!(inventories_of(source: &str) -> Result<Vec<StoredInventory>, String>);
     no_call!(save_inventory_needing(source: &str, key: &str, rows: &[Row], tests: &[String], ignored: &[String], needs_features: Option<&BTreeMap<String, String>>) -> Result<(), String>);
+    no_call!(save_failed_inventory(source: &str, key: &str, rows: &[Row], failure: &str) -> Result<(), String>);
 }
 
 impl History for NoStore {

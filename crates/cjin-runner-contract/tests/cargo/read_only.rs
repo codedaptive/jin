@@ -126,8 +126,14 @@ fn refused_write() {
         tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let store = Counting { refuse: true, ..Counting::default() };
         let cargo = Cargo::new(ctx).with_build_reads(&store);
-        assert!(matches!(cargo.list(&ctx.config.runners[0], "sample"),
-            Err(ListingError::Pending { fault: Some(met), stop: None, .. }) if met.fault.reason == "store-not-ready"));
+        let found = cargo.list(&ctx.config.runners[0], "sample").unwrap_or_else(|e| panic!("refused listing: {e:?}"));
+        assert!(found.tests.iter().any(|id| id == ID), "{:?}", found.tests);
+        assert_eq!(store.writes.load(Ordering::Relaxed), 1);
+        let faults = cargo.faults_left();
+        assert_eq!(faults.len(), 1);
+        assert_eq!(faults[0].fault.reason, "internal");
+        assert!(faults[0].cause.starts_with("a write reached a store Jin opened read-only and the store refused it ("));
+        assert!(ctx.permit.shut_at().is_some());
     });
 }
 
