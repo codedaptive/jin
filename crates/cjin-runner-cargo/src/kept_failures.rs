@@ -21,21 +21,37 @@ impl Cargo<'_> {
         run: &TestRun, fault: Option<MetFault>, preparation: Result<(), RunError>, names: &[&str],
         failures: Vec<Option<(String, String)>>,
     ) -> RunError {
+        let mut kept = Self::reported(run, if fault.is_some() {
+            cjin_outcome::cargo_finished(&run.output, names).0
+        } else {
+            failures
+        });
         match (preparation, fault) {
-            (Ok(()), Some(fault)) => RunError::unfinished(fault, Self::reported(run, cjin_outcome::cargo_finished(&run.output, names).0)),
-            (Ok(()), None) => RunError::from(Ending::Partial).with_kept(Self::reported(run, failures)),
+            (Ok(()), Some(fault)) => RunError::unfinished(fault, kept),
+            (Ok(()), None) => RunError::from(Ending::Partial).with_kept(kept),
             (Err(RunError { ending: Ending::Bounded { message, stop } | Ending::NeverStarted { message, stop },
                     faults, .. }), mut left) => {
-                let mut kept = Self::reported(run, if left.is_some() {
-                    cjin_outcome::cargo_finished(&run.output, names).0
-                } else {
-                    failures
-                });
                 cjin_runner::fault_on_first(&mut kept, &mut left);
                 RunError::from(Ending::Bounded { message, stop }).with_kept(kept).with_fault(faults.into_iter().next().or(left))
             }
-            (Err(error), _) => error,
+            (Err(error), left) => Self::keep_reported(error, kept, left),
         }
+    }
+
+    pub(super) fn keep_reported(mut error: RunError, mut kept: Vec<Option<TestRun>>, mut left: Option<MetFault>) -> RunError {
+        for (slot, held) in kept.iter_mut().zip(&error.kept) {
+            if held.is_some() {
+                *slot = None;
+            }
+        }
+        cjin_runner::fault_on_first(&mut kept, &mut left);
+        kept.resize_with(kept.len().max(error.kept.len()), || None);
+        for (slot, held) in kept.iter_mut().zip(error.kept.drain(..)) {
+            if held.is_some() {
+                *slot = held;
+            }
+        }
+        error.with_kept(kept).with_fault(left)
     }
 
     pub(super) fn reported(run: &TestRun, verdicts: Vec<Option<(String, String)>>) -> Vec<Option<TestRun>> {
