@@ -1,6 +1,19 @@
 use crate::call_store::fixture::with_reads;
-use cjin_runner::{ListingError, MetFault, StepFault};
+use cjin_runner::{ListingError, MetFault, RunFault, StepFault, StopKind};
 use std::time::{Duration, Instant, SystemTime};
+
+#[test]
+fn harness_failure_classifies_listing_failures() {
+    for (name, fault, tests, expected) in [
+        ("empty", RunFault::Failed("1:x".into()), vec![], ListingError::Fatal("1:x".into())),
+        ("stopped", RunFault::Stopped(StopKind::Ended, "m".into()), vec!["a::t".into()],
+            ListingError::Pending { message: "m".into(), stop: Some(StopKind::Ended), tests: vec!["a::t".into()],
+                tracer_fault: false, fault: None, changed: None }),
+        ("partial", RunFault::Failed("1:x".into()), vec!["a::t".into()], ListingError::Fatal("1:x".into())),
+    ] {
+        assert_eq!(super::harness_failure(StepFault::Run(fault), &tests), expected, "{name}");
+    }
+}
 
 #[test]
 fn a_prebuild_belongs_to_its_listing_but_an_earlier_fault_is_carried() {

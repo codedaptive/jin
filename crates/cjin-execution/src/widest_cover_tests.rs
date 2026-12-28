@@ -6,10 +6,10 @@ use std::path::Path;
 #[test]
 fn tracked_files_and_each_ancestor_once() {
     for (files, expected) in [
-        (vec![], vec![Row::new(LIST, "", "fixed")]),
+        (vec![], vec![Row::new(LIST, ".", "fixed")]),
         (vec!["a.rs", "x/y/z.rs"], vec![
             Row::new(WT, "a.rs", "fixed"), Row::new(WT, "x/y/z.rs", "fixed"),
-            Row::new(LIST, "", "fixed"), Row::new(LIST, "x", "fixed"), Row::new(LIST, "x/y", "fixed"),
+            Row::new(LIST, ".", "fixed"), Row::new(LIST, "x", "fixed"), Row::new(LIST, "x/y", "fixed"),
         ]),
     ] {
         let ctx = Execution {

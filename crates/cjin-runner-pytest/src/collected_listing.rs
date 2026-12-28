@@ -103,9 +103,6 @@ impl Pytest<'_> {
             Err(Failed::Exit) => (nodes::nodes(&run.output), Err(())),
         };
         let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message, tests| ListingError::Pending {
-            message, stop: None, tracer_fault: false, tests, fault: None, changed: None,
-        };
         let repository = ctx.repository_reads(&run);
         let (no_reads, untracked) = (repository.rows.is_empty(), repository.untracked.clone());
         let read = ctx.with_programs(&run, repository);
@@ -116,12 +113,15 @@ impl Pytest<'_> {
         });
         rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));
+        let mut env_lost = false;
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| match &reports {
-                Ok(_) => judge(&rows, listing_incomplete(&python, &command,
-                    "the listing's CJIN_ENV line cannot be read", run.seen.unwrap_or_else(Instant::now))),
-                Err(_) => ctx.changed_first(started, since, root, &rows, &tests, pending(message, tests.clone())),
-            })?;
+            if session_rows(ctx, data, &mut rows).is_err() {
+                if reports.is_ok() {
+                    return Err(judge(&rows, listing_incomplete(&python, &command,
+                        "the listing's CJIN_ENV line cannot be read", run.seen.unwrap_or_else(Instant::now))));
+                }
+                env_lost = true;
+            }
         }
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
@@ -129,7 +129,7 @@ impl Pytest<'_> {
         match reports {
             Ok(uncollected) => keep(uncollected),
             Err((message, untracked, no_reads)) => failed_collection(
-                message, &untracked, run.signal.is_some() || no_reads || missed, || keep(vec![]),
+                message, &untracked, run.signal.is_some() || no_reads || missed || env_lost, || keep(vec![]),
             ),
         }
     }

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 fn harness_failure(error: StepFault, tests: &[String]) -> ListingError {
     match error {
-        StepFault::Run(RunFault::Failed(message)) if tests.is_empty() => ListingError::Fatal(message),
+        StepFault::Run(RunFault::Failed(message)) => ListingError::Fatal(message),
         other => listing_fault(other, tests.to_vec()),
     }
 }
@@ -89,8 +89,10 @@ impl Cargo<'_> {
             }
         }
         if build.has_lib && !self.listing_only {
-            let names = build.doc_names(self, root)
-                .map_err(|e| ctx.changed_first(started, since, root, &rows, &listed.tests, faulted(e, listed.tests.clone())))?;
+            let names = build.doc_names(self, root).map_err(|e| {
+                let error = self.bound_faults.attach_listing(root, harness_failure(e, &listed.tests));
+                ctx.changed_first(started, since, root, &rows, &listed.tests, error)
+            })?;
             listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));
         }
         rows.extend(build_level_rows(ctx, root));

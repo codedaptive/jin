@@ -1,4 +1,4 @@
-use super::{cargo, run_cargo::run_cargo, Cargo, CargoBuild};
+use super::{cargo, no_wrappers::no_wrappers, Cargo, CargoBuild};
 use std::path::Path;
 
 impl CargoBuild {
@@ -15,7 +15,10 @@ impl CargoBuild {
             args.push("--locked");
         }
         args.extend(["--", "--list", "--format", "terse"]);
-        let out = run_cargo(&args, top, &environment(runner, self)?, "listing-timeout", &runner.bound_faults, root)
+        let mut all = no_wrappers();
+        all.extend(environment(runner, self)?);
+        let command = cjin_runner::cmd(&cargo(), &args, top, &all);
+        let out = cjin_runner::run_listing(&command, "listing-timeout", &runner.bound_faults, root)
             .map_err(|e| super::workspace_run_fault::workspace_run_fault(top, locked, e, std::time::Instant::now()))?;
         Ok(out.lines().filter_map(|l| l.strip_suffix(": test")).map(String::from).collect())
     }

@@ -3,6 +3,52 @@ use super::review_k12::{isolated, sample_files, write};
 use super::*;
 use cjin_runner::ListingError;
 
+#[test]
+fn later_binary_listing_failure_drops_earlier_tests() {
+    if !isolated("cargo::list_fails::later_binary_listing_failure_drops_earlier_tests") {
+        return;
+    }
+    fixture("cargo", &[], |ctx| {
+        let top = ctx.evaluator.top();
+        prepare(top);
+        write(top, "sample/Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n[[test]]\nname='a_lists'\npath='tests/a_lists.rs'\nharness=false\n[[test]]\nname='b_fails'\npath='tests/b_fails.rs'\nharness=false\n");
+        write(top, "sample/src/lib.rs", "");
+        write(top, "sample/tests/a_lists.rs", "fn main() { let args: Vec<_> = std::env::args().collect(); if args.iter().any(|arg| arg == \"--list\") && !args.iter().any(|arg| arg == \"--ignored\") { println!(\"first_one: test\"); } }\n");
+        write(top, "sample/tests/b_fails.rs", "fn main() { if std::env::args().any(|arg| arg == \"--list\") { eprintln!(\"later_list_broke\"); std::process::exit(1); } }\n");
+        generate_lock(top);
+        let mut tracked = sample_files(top);
+        tracked.insert(".cargo/config.toml".into());
+        tracer_fake::settle(top, Some(ctx.state));
+        let config = &ctx.config.runners[0];
+        let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx }).listing_only();
+        let result = cargo.list(config, "sample");
+        assert!(matches!(&result, Err(ListingError::Fatal(message))
+            if message.starts_with("1:") && message.contains("later_list_broke")), "{:?}", result.map(|found| found.tests));
+    });
+}
+
+#[test]
+fn doctest_listing_failure_is_fatal_with_its_exit() {
+    if !isolated("cargo::list_fails::doctest_listing_failure_is_fatal_with_its_exit") {
+        return;
+    }
+    fixture("cargo", &[], |ctx| {
+        let top = ctx.evaluator.top();
+        prepare(top);
+        write(top, "sample/Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n");
+        write(top, "sample/src/lib.rs", "#[cfg(doctest)]\ncompile_error!(\"doc_list_broke\");\n");
+        generate_lock(top);
+        let mut tracked = sample_files(top);
+        tracked.insert(".cargo/config.toml".into());
+        tracer_fake::settle(top, Some(ctx.state));
+        let config = &ctx.config.runners[0];
+        let cargo = Cargo::new(Execution { tracked: &tracked, ..ctx });
+        let result = cargo.list(config, "sample");
+        assert!(matches!(&result, Err(ListingError::Fatal(message))
+            if message.starts_with("1:") && message.contains("doc_list_broke")), "{:?}", result.map(|found| found.tests));
+    });
+}
+
 #[cfg(unix)]
 #[test]
 fn failed_listing_stops_its_root_and_preserves_other_roots() {
