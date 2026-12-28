@@ -53,7 +53,9 @@ pub fn told_row_in_child(test: &str, row: &str) -> bool {
         .args(["--exact", test, "--nocapture"])
         .env("CJIN_TOLD_ROW_CHILD", row)
         .output().unwrap();
-    assert!(output.status.success(), "{row}: {}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success(), "{row}: {stdout}\n{}", String::from_utf8_lossy(&output.stderr));
+    assert!(stdout.contains("running 1 test") && stdout.contains("1 passed"), "{row}: {stdout}");
     false
 }
 

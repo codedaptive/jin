@@ -17,6 +17,7 @@ struct Changing<'a> {
     calls: AtomicUsize,
     tests: Vec<String>,
     fault: Option<MetFault>,
+    told: bool,
 }
 
 impl Runners for Changing<'_> {
@@ -29,6 +30,7 @@ impl Runners for Changing<'_> {
 impl Runner for Changing<'_> {
     fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         if root == "a" && self.calls.fetch_add(1, Ordering::SeqCst) == 0 {
+            if self.told { cjin_runner::request_stop(); }
             return Err(ListingError::Pending {
                 message: if self.tests.is_empty() {
                     "a/x.py changed while a's listing was built; a is not listed, and how many tests are left is not yet known.".into()
@@ -63,7 +65,7 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool, unl
         let runners = Changing {
             inner: world.runners, calls: AtomicUsize::new(0),
             tests: if known { vec!["py:a/test_one.py::test_one".into()] } else { vec![] },
-            fault,
+            fault, told: false,
         };
         let world = World { runners: &runners, ..*world };
         let ask = Ask { level: "zit".into(), zone: Some("a".into()), base: "HEAD".into(),
@@ -103,6 +105,31 @@ macro_rules! rows {
     ($($name:ident: ($known:expr, $retry:expr, $faulted:expr, $unlisted:expr, $blocked:expr)),+ $(,)?) => {
         $(#[test] fn $name() { check_listing_unkept(stringify!($name), $known, $retry, $faulted, $unlisted, $blocked); })+
     };
+}
+
+#[test]
+fn unkept_before_told_stop() {
+    if !stand_ins::told_row_in_child("unkept_before_told_stop", "unkept_before_told_stop") { return; }
+    let mut repo = Repo::new();
+    repo.cargo_roots.clear();
+    repo.roots = vec!["a".into()];
+    repo.edit("a/src.py", "2");
+    repo.with_world(|world| {
+        let runners = Changing { inner: world.runners, calls: AtomicUsize::new(0), tests: vec![], fault: None, told: true };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask { level: "zit".into(), zone: Some("a".into()), base: "HEAD".into(), jobs: 1, ..Default::default() };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let text = report.text();
+        let unkept = "py:a: a/x.py changed while a's listing was built; a is not listed, and how many tests are left is not yet known.";
+        assert!(result.is_ok(), "{result:?}: {text}");
+        assert_eq!(report.exit, 5, "{text}");
+        assert_eq!(text.matches(unkept).count(), 1, "{text}");
+        assert!(text.lines().any(|line| line == format!("finding: {unkept}")), "{text}");
+        let last = text.lines().last().unwrap_or("");
+        assert!(last.starts_with("Jin was told to stop"), "{text}");
+        assert!(stand_ins::in_order(&text, &[unkept, last]), "{text}");
+    });
 }
 
 rows! {
