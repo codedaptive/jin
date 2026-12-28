@@ -10,14 +10,19 @@ pub(super) fn prune_receipts(state: &mut State, live: &BTreeSet<String>) -> u64 
     }
     let mut removed: BTreeSet<_> = groups.into_values()
         .flat_map(|receipts| receipts_to_remove(&receipts, live)).collect();
-    for (id, receipt) in state.standing_receipts().rev() {
+    loop {
         if removed.is_empty() {
             return 0;
         }
-        if !removed.contains(id) {
-            for child in &receipt.children {
-                removed.remove(child);
-            }
+        let children: Vec<_> = state.standing_receipts()
+            .filter(|(id, _)| !removed.contains(id))
+            .flat_map(|(_, receipt)| &receipt.children)
+            .filter(|child| removed.contains(*child)).collect();
+        if children.is_empty() {
+            break;
+        }
+        for child in children {
+            removed.remove(child);
         }
     }
     state.delete_receipts(&removed)
