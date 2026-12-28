@@ -196,7 +196,7 @@ impl Run<'_> {
             }
         }
         for (listed, _) in out.iter().chain(&doubtful) {
-            if let Some(file) = listed.undeclared_file(&self.scope).filter(|file| self.named.insert(file.to_string())) {
+            if let Some(file) = listed.undeclared_file(&self.scope).filter(|file| !file.ends_with('/') && self.named.insert(file.to_string())) {
                 report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
             }
         }

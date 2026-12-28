@@ -22,9 +22,6 @@ mod caller_env_now;
 mod config_digest_now;
 mod config_moved;
 mod settings_moved;
-mod builds_product;
-#[cfg(test)]
-mod builds_product_tests;
 mod case_versions;
 #[cfg(test)]
 mod case_versions_tests;

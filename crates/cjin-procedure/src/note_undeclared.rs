@@ -7,7 +7,7 @@ impl Run<'_> {
         &mut self, mut undeclared: BTreeMap<String, BTreeSet<String>>, held: BTreeSet<String>,
         unplaced: &BTreeSet<String>, without_level: &BTreeMap<String, Declared>, report: &mut Report,
     ) {
-        let quiet = undeclared.keys().filter(|f| self.scope.admits(f, None) && !self.scope.touches(f)).count();
+        let quiet = undeclared.keys().filter(|f| !f.ends_with('/') && self.scope.admits(f, None) && !self.scope.touches(f)).count();
         for holder in held {
             undeclared.entry(holder).or_default();
         }
