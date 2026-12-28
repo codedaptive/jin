@@ -15,8 +15,19 @@ pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>
 }
 
 pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
-    let paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
-    prefixes_of(world, &paths, scope.root)
+    let lowest = world.config.levels.first();
+    let everything = scope.root && lowest.is_some_and(|l| scope.repo_levels.contains(l));
+    let unzoned: Vec<String> = if scope.root {
+        scope.tree.unzoned().into_iter().filter(|file| !scope.declared.contains_key(*file)).map(String::from).collect()
+    } else {
+        Vec::new()
+    };
+    let mut paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
+    if scope.root {
+        paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
+        paths.extend(unzoned.iter());
+    }
+    prefixes_of(world, &paths, everything)
 }
 
 pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) -> Vec<String> {
