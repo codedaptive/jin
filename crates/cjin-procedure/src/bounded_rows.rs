@@ -71,6 +71,9 @@ impl<'a> BoundedRows<'a> {
     }
 
     pub(super) fn check(&self, row: &Row, read: impl FnOnce() -> String) -> String {
+        if cjin_discovery::in_look() {
+            return read();
+        }
         if !self.armed.load(Relaxed) {
             if self.missed.lock().unwrap_or_else(PoisonError::into_inner).contains(row) {
                 return UNCHECKED.into();

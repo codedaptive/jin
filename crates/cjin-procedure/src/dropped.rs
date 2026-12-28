@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::cases::id_path;
 use crate::prove::Run;
 use crate::scope::{within, Changed};
@@ -73,6 +74,7 @@ impl Run<'_> {
 
     fn missing_by_file<'a>(&self, picked: &'a Selection, changed: &Changed, have: &BTreeSet<String>)
         -> Result<BTreeMap<String, Missing<'a>>, cjin_runner::RunFault> {
+        let once = BuildsFromOnce::new(self.world.config, self.world.runners);
         let mut listed: BTreeSet<_> = have.iter().collect();
         listed.extend(self.listed.values().flatten().map(|l| &l.case.id));
         listed.extend(self.listing_cut.unclassified.iter().map(|case| &case.id));
@@ -86,7 +88,7 @@ impl Run<'_> {
             if self.uncollected_files.contains(&file) || self.unreadable_files.contains(&file) {
                 continue;
             }
-            if self.unchanged(test, &file, changed, picked) {
+            if self.unchanged(&once, test, &file, changed, picked) {
                 files.entry(file).or_default().push((test, why));
             }
         }
@@ -101,12 +103,12 @@ impl Run<'_> {
         holding.peek().is_some() && !holding.any(|source| self.listed.contains_key(source))
     }
 
-    fn unchanged(&self, test: &str, file: &str, changed: &Changed, picked: &Selection) -> bool {
+    fn unchanged(&self, once: &BuildsFromOnce, test: &str, file: &str, changed: &Changed, picked: &Selection) -> bool {
         if let Some(folder) = file.strip_suffix('/') {
             let Some(case) = self.world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return false };
             let folder = [folder.to_string()];
             let present = crate::file_present::file_present(&self.scope.states, self.world.rows, file) == Some(true);
-            let moved = changed.files.iter().chain(picked.files.keys()).any(|f| self.target_contains(&case, &folder, f));
+            let moved = changed.files.iter().chain(picked.files.keys()).any(|f| self.target_contains(once, &case, &folder, f));
             return present && !moved;
         }
         self.scope.states.file(file) != cjin_rows::ABSENT && !changed.files.iter().any(|f| f == file) && !picked.files.contains_key(file)

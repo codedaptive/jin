@@ -1,12 +1,17 @@
 mod build_reads;
 #[cfg(test)]
 mod build_reads_tests;
+mod during_look;
 mod history;
+mod in_look;
 mod inventories;
 mod latch_kind;
 #[path = "missing_store.rs"]
 mod store;
 mod observations;
+mod observations_checked;
+#[cfg(test)]
+mod observations_checked_tests;
 mod on_clock;
 mod paths;
 mod receipts;
@@ -23,10 +28,14 @@ mod missing_store_tests;
 #[cfg(test)]
 mod history_tests;
 #[cfg(test)]
+mod during_look_tests;
+#[cfg(test)]
 mod observations_tests;
 #[cfg(test)]
 mod receipts_tests;
 
+pub use in_look::in_look;
+pub use during_look::during_look;
 pub use store::MissingStore;
 
 impl cjin_store::Store for MissingStore<'_> {

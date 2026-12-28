@@ -24,6 +24,21 @@ fn stale_ting_is_synced_then_answers_narrow() {
     awaited_once(&repo);
 }
 
+#[test]
+fn left_out_stale_file_awaits_ting_once_and_answers() {
+    let mut repo = Repo::new();
+    repo.sparse = vec!["b/test_b.py".into()];
+    repo.stale = vec!["b/test_b.py".into()];
+    repo.edit("a/src.py", "2");
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(ran(&report), [id("a/test_one.py")], "{}", report.text());
+    let awaited = repo.awaited.lock().unwrap();
+    assert_eq!(awaited.len(), 1, "{awaited:?}");
+    assert_eq!(awaited[0], cjin_runner::ting_wait_end(None), "{awaited:?}");
+    assert_eq!(*repo.awaited_left_out.lock().unwrap(), [std::collections::BTreeSet::from(["b/test_b.py".to_string()])]);
+}
+
 macro_rules! waited_stop {
     ($name:ident, $error:expr, $reason:expr) => {
         #[test]
@@ -225,6 +240,17 @@ fn full_because_runs_without_unready_ting_and_records_the_slower_path() {
         reason: cjin_report::SlowerReason::TingNotReady,
         met: std::time::Duration::from_secs(13),
     }]);
+}
+
+#[test]
+fn full_retry_keeps_finding_met_before_incomplete_reach() {
+    let mut repo = Repo::new();
+    repo.edit("a/src.py", "2");
+    repo.ting_fails = Some((Reach("b/src.py"), TingError::NotReady(NotReady::Incomplete("partial".into()))));
+    let (report, result) = repo.prove("rit", None, false, true);
+    assert!(result.is_ok(), "{result:?}: {}", report.text());
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() ==
+        "Ting cannot yet tell whether the change reaches a zone's public interface.").count(), 1, "{}", report.text());
 }
 
 #[test]

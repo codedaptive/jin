@@ -45,7 +45,7 @@ mod work_stopped_at;
 pub use discover_picked::discover_picked;
 pub use matching_inventory::matching_inventory;
 pub use met_before_stop::met_before_stop;
-pub use missing_store::MissingStore;
+pub use missing_store::{during_look, in_look, MissingStore};
 pub use refused::Refused;
 pub use uncollected_file::UncollectedFile;
 pub use work_stopped_at::work_stopped_at;

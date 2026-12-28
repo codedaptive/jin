@@ -66,8 +66,9 @@ impl Run<'_> {
         let read = read?;
         let taken = crate::ran_left_out::ran_left_out(report, &read, &files);
         if id != ROOT {
+            let wide = self.undeclared_cases();
             for ran in &report.ran[ran..] {
-                if files.get(&ran.case.id).is_some_and(|file| self.scope.undeclared.contains(file)) {
+                if wide.contains_key(&ran.case.id) {
                     continue;
                 }
                 let read: BTreeSet<String> = ran.reads.iter()
@@ -80,7 +81,8 @@ impl Run<'_> {
             .map(|(c, a)| HeldTest { test: c.id.clone(), result: a.result_id.clone(), outcome: a.outcome.clone() }).collect();
         results.extend(report.ran[ran..].iter().map(|r| HeldTest { test: r.case.id.clone(), result: r.result_id.clone(), outcome: r.outcome.clone() }));
         if id == ROOT {
-            results.extend(crate::undeclared_results::undeclared_results(&self.scope, level, &files, &report.ran, &report.answered));
+            results.extend(crate::undeclared_results::undeclared_results(
+                &self.scope, level, &self.undeclared_cases(), &report.ran[..ran], &report.answered));
         }
         let failed = results.iter().filter(|t| !matches!(t.outcome.as_str(), "pass" | "skipped")).count();
         let left = report.pending.len() - pending;
@@ -154,13 +156,17 @@ impl Run<'_> {
         let mut tests = BTreeSet::new();
         let mut files = BTreeSet::new();
         let inside = crate::place_cover::place_cover(id, &self.scope.node(id).paths);
-        for listed in self.listed.values().flatten().filter(|l| {
-            matches!(l.kind, FileKind::Undeclared | FileKind::Untold)
-                && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(&l.file).as_deref()).is_empty()
-        }) {
-            if inside(&listed.file) {
+        for listed in self.listed.values().flatten() {
+            let file = match listed.kind {
+                FileKind::Untold => listed.file.as_str(),
+                _ => match listed.undeclared_file(&self.scope) {
+                    Some(file) => file,
+                    None => continue,
+                },
+            };
+            if inside(file) && cjin_nodes::undeclared_levels(&self.scope.tree, self.scope.zone_of(file).as_deref()).is_empty() {
                 tests.insert(&listed.case.id);
-                files.insert(&listed.file);
+                files.insert(file);
             }
         }
         (tests.len(), files.len())

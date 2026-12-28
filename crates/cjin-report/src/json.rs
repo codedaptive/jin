@@ -16,7 +16,8 @@ impl Report {
             })
             .collect();
         tests.extend(self.ran.iter().map(|r| {
-            let mut row = entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &crate::why_lines::why_lines(r), &r.output);
+            let why = if r.outcome == "skipped" { Vec::new() } else { crate::why_lines::why_lines(r) };
+            let mut row = entry(&r.case.id, result_id(&r.result_id), &r.outcome, r.seconds, false, &why, &r.output);
             row["reason"] = reason_json(r.reason.as_ref().filter(|_| r.outcome != "skipped"));
             with_not_kept(row, self.not_kept.get(&r.case.id))
         }));

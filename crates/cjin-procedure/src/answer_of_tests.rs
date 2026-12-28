@@ -21,4 +21,8 @@ answers! {
     failure_answers_fail: ([("fail", None)], Some(("fail", "0", None))),
     pass_and_error_dispute: ([("pass", None), ("error", None)], Some(("disputed", "1", None))),
     chosen_reason: ([("fail", None), ("fail", Some(Reason::Exit(3)))], Some(("fail", "1", Some(Reason::Exit(3))))),
+    skipped_alone_answers_nothing: ([("skipped", None)], None::<(&str, &str, Option<Reason>)>),
+    a_pass_after_a_skip_answers_the_pass: ([("skipped", None), ("pass", None)], Some(("pass", "1", None))),
+    fail_and_skip_answer_fail: ([("fail", None), ("skipped", None)], Some(("fail", "0", None))),
+    a_dispute_names_the_fail_not_a_newer_skip: ([("fail", None), ("skipped", None), ("pass", None)], Some(("disputed", "0", None))),
 }

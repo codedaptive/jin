@@ -32,9 +32,26 @@ mod cases;
 mod chain_of;
 #[cfg(test)]
 mod chain_of_tests;
+mod changed_declared;
+mod changed_test_file;
+mod held_by;
+mod held_holder;
+#[cfg(test)]
+mod held_holder_tests;
+mod holder_renewed;
+mod redeclare;
+mod undeclared_cases;
+mod undeclared_file;
+mod unmoved_here;
+#[cfg(test)]
+mod changed_declared_tests;
 mod changed_listing;
 mod changed_product_kept;
 mod changed_readers;
+mod changed_first_ids;
+mod changed_tests_first;
+#[cfg(test)]
+mod changed_tests_first_tests;
 mod classify_listed;
 mod compared_outside;
 #[cfg(test)]
@@ -109,6 +126,9 @@ mod clearable_keys;
 mod held_here;
 mod holding_keys;
 mod holds;
+mod missing_result;
+#[cfg(test)]
+mod missing_result_tests;
 mod judge;
 mod judged;
 mod ignored;
@@ -136,6 +156,7 @@ mod refused_receipt;
 #[cfg(test)]
 mod refused_receipt_tests;
 mod listed_as;
+mod listed_elsewhere;
 mod list_feedback;
 mod picks_uncollected;
 mod uncollected_in;
@@ -143,9 +164,15 @@ mod unreadable_in;
 mod listing;
 mod listing_failed;
 mod listing_failures;
-mod members;
+mod listing_placement;
 #[cfg(test)]
-mod members_tests;
+mod listing_placement_tests;
+mod builds_from_once;
+#[cfg(test)]
+mod builds_from_once_tests;
+mod built_member;
+#[cfg(test)]
+mod built_member_tests;
 mod moved_since;
 #[cfg(test)]
 mod moved_since_tests;
@@ -318,6 +345,7 @@ mod bound_line;
 mod bound_line_tests;
 mod bound_call_line;
 mod check_one;
+mod check_placement;
 mod launch_stop;
 #[cfg(test)]
 mod bound_call_line_tests;
@@ -420,6 +448,7 @@ mod refused_roots_tests;
 mod touched_zones;
 #[cfg(test)]
 mod touched_zones_tests;
+mod place_after_listing;
 mod placement_cut;
 mod report_prepared;
 mod chosen_tests;

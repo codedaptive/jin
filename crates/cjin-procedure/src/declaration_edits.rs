@@ -39,7 +39,9 @@ pub(crate) fn declaration_edits(
 }
 
 fn only_declaration(old: &[u8], new: &[u8], relevel: bool) -> bool {
-    let Some(at) = header_declaration(new) else { return false };
+    let Some(at) = header_declaration(new) else {
+        return relevel && header_declaration(old).is_some_and(|was| without_declaration(old, was) == new);
+    };
     let stripped = without_declaration(new, at);
     if old == stripped.as_slice() {
         return true;

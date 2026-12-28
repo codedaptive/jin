@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::name_listing_stops::name_listing_stops;
 use crate::prove::Run;
 use crate::scope::{within, Scope};
@@ -31,7 +32,10 @@ impl Listed {
         match self.kind {
             FileKind::Declared => scope.owns(id, level, &self.file),
             FileKind::Product => scope.owns_product(id, level, &self.file),
-            FileKind::Target => scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)),
+            FileKind::Target => self.undeclared_file(scope).map_or_else(
+                || scope.owns(id, level, self.holder.as_deref().unwrap_or(&self.file)),
+                |holder| scope.runs_undeclared(id, level, holder),
+            ),
             FileKind::Undeclared | FileKind::Untold => scope.runs_undeclared(id, level, &self.file),
         }
     }
@@ -178,12 +182,13 @@ impl Run<'_> {
         -> Result<(Vec<(TestCase, Vec<String>)>, Vec<(TestCase, Vec<String>)>), String> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
+        let once = BuildsFromOnce::new(self.world.config, self.world.runners);
         let mut doubtful = Vec::new();
         for listed in self.listed.values().flatten() {
             if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
                 continue;
             }
-            let why = self.why_listed(id, level, listed, picked);
+            let why = self.why_listed(&once, id, level, listed, picked);
             if !why.is_empty() {
                 out.push((listed.clone(), why));
             } else if let Some(why) = picked.uncertain.get(&listed.file) {
@@ -191,8 +196,8 @@ impl Run<'_> {
             }
         }
         for (listed, _) in out.iter().chain(&doubtful) {
-            if listed.kind == FileKind::Undeclared && self.named.insert(listed.file.clone()) {
-                report.findings.push(self.scope.level_line(self.world.top, &listed.file, &self.world.config.levels));
+            if let Some(file) = listed.undeclared_file(&self.scope).filter(|file| self.named.insert(file.to_string())) {
+                report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
             }
         }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();

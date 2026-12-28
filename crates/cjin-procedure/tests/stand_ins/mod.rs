@@ -137,6 +137,7 @@ pub struct Repo {
     pub faulting: Vec<String>,
     pub untagged_faulting: Vec<String>,
     pub faulting_once: Vec<String>,
+    pub bound_at: Option<String>,
     pub untraced_once: Vec<String>,
     pub stopping: Vec<String>,
     pub stop_on_listing: bool,
@@ -187,6 +188,8 @@ pub struct Repo {
     pub asked: Mutex<Vec<String>>,
     pub holders: BTreeMap<String, String>,
     pub holder_calls: AtomicUsize,
+    pub placed_on_listing: BTreeMap<String, String>,
+    pub omit_from_listing: Vec<String>,
     pub git_fails: BTreeMap<&'static str, RunFault>,
     pub stop_at_git: Option<&'static str>,
     pub other_ends_at_git: Vec<&'static str>,
@@ -196,6 +199,9 @@ pub struct Repo {
     pub git_reads_at_wait: Mutex<Vec<Vec<&'static str>>>,
     pub clock_jump: Option<(String, Arc<AtomicU64>)>,
     pub current_rows: Mutex<Vec<Row>>,
+    pub builds_from_calls: AtomicUsize,
+    pub build_rows: Vec<Row>,
+    pub build_rows_checked: AtomicUsize,
 }
 
 impl Repo {
@@ -240,7 +246,7 @@ impl Repo {
             reasons: BTreeMap::new(), outputs: BTreeMap::new(), errors: BTreeMap::new(), ting_once: Vec::new(), started_cases: Mutex::default(),
             reads: BTreeMap::new(), untracked_reads: BTreeMap::new(), silent: Vec::new(), inline: BTreeMap::new(), uncertain: Vec::new(), failing: Vec::new(), broken: Vec::new(), faulting: Vec::new(), untagged_faulting: Vec::new(), faulting_once: Vec::new(), untraced_once: Vec::new(), stopping: Vec::new(), stop_on_listing: false, other_ends_at_listing: Vec::new(), bounded_listings: Vec::new(),
             file_of_error: None, file_of_error_after_listing: None, file_of_error_clock: None, outside: BTreeMap::new(), caller_env: Vec::new(), env: BTreeMap::new(), refuse: None, unreadable: None, unreadable_output: None, unusable: None, unusable_at: None, save_fails: None, sparse: Vec::new(), ignored_files: Vec::new(), zones: Vec::new(), listed: Mutex::default(),
-            undeclared_outside: BTreeSet::new(),
+            undeclared_outside: BTreeSet::new(), bound_at: None,
             default_zones: ["a", "b"].map(String::from).to_vec(),
             levels: None, roots: ["a", "b", "top"].map(String::from).to_vec(), cargo_roots: vec!["a".into()], swift_roots: Vec::new(), probes: BTreeMap::new(), compiled: BTreeMap::new(), answers: BTreeMap::new(),
             budget: None, limits: None, jobs: 1, said: Mutex::default(), kill: None, peak: Default::default(), listing_rows: false, prepared: Mutex::default(),
@@ -257,6 +263,8 @@ impl Repo {
             asked: Mutex::default(),
             holders: BTreeMap::new(),
             holder_calls: AtomicUsize::new(0),
+            placed_on_listing: BTreeMap::new(),
+            omit_from_listing: Vec::new(),
             git_fails: BTreeMap::new(),
             stop_at_git: None,
             other_ends_at_git: Vec::new(),
@@ -266,6 +274,9 @@ impl Repo {
             git_reads_at_wait: Mutex::default(),
             clock_jump: None,
             current_rows: Mutex::default(),
+            builds_from_calls: AtomicUsize::new(0),
+            build_rows: Vec::new(),
+            build_rows_checked: AtomicUsize::new(0),
         };
         repo.declare_by_blob();
         repo.store = Memory::default().with_kinds(cjin_cases::runner_kinds(&repo.config().runners));
@@ -497,7 +508,14 @@ impl Repo {
         } else {
             BTreeMap::new()
         };
+        let mut disk = self.states.clone();
+        disk.retain(|file, _| !self.sparse.contains(file));
+        let rows = States(
+            disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(),
+            &self.current_rows, self.env.clone(), &self.undeclared_outside, tracked, &self.build_rows_checked,
+        );
         let runners = Fakes {
+            builds_from_calls: &self.builds_from_calls, build_rows: &self.build_rows, rows: &rows,
             placement_error: self.placement_error.clone(),
             stop_at_placement_told: self.stop_at_placement_told,
             bound_at_placement: self.bound_at_placement,
@@ -509,19 +527,15 @@ impl Repo {
             stop_on_listing: self.stop_on_listing, other_ends_at_listing: &self.other_ends_at_listing,
             kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
-            compiled: self.compiled.clone(), answers: self.answers.clone(), chains: self.chains.clone(),
+            compiled: self.compiled.clone(), answers: self.answers.clone(), chains: self.chains.clone(), bound_at: self.bound_at.clone(),
             ting_once: self.ting_once.iter().cloned().collect(), ting_failed: Mutex::default(), started_cases: &self.started_cases,
+            placed_on_listing: self.placed_on_listing.clone(), omit_from_listing: &self.omit_from_listing,
+            listed_before: self.listed.lock().unwrap().len(),
         };
         let by_kind = self.placement_errors.iter().map(|(kind, error)| (kind.clone(), PlacementRunner {
             inner: &runners, error: error.clone(),
         })).collect();
         let selected = SelectedRunners { inner: &runners, by_kind };
-        let mut disk = self.states.clone();
-        disk.retain(|file, _| !self.sparse.contains(file));
-        let rows = States(
-            disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(),
-            &self.current_rows, self.env.clone(), &self.undeclared_outside, tracked,
-        );
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
             top: &self.top, config: &config, store, ting: &ting, repo: &repo, runners: &selected,
@@ -946,6 +960,9 @@ impl Runner for PlacementRunner<'_> {
 }
 
 struct Fakes<'a> {
+    builds_from_calls: &'a AtomicUsize,
+    build_rows: &'a [Row],
+    rows: &'a States<'a>,
     placement_error: Option<cjin_ting::TingError>,
     stop_at_placement_told: bool,
     bound_at_placement: bool,
@@ -963,6 +980,7 @@ struct Fakes<'a> {
     faulting: Vec<String>,
     untagged_faulting: Vec<String>,
     faulting_once: Vec<String>,
+    bound_at: Option<String>,
     untraced_once: Vec<String>,
     stopping: Vec<String>,
     stop_on_listing: bool,
@@ -980,6 +998,9 @@ struct Fakes<'a> {
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
     holder_calls: &'a AtomicUsize,
+    placed_on_listing: BTreeMap<String, String>,
+    omit_from_listing: &'a [String],
+    listed_before: usize,
     sparse: BTreeSet<String>,
     compiled: BTreeMap<String, Vec<String>>,
     answers: BTreeMap<(String, String), Option<bool>>,
@@ -1046,6 +1067,9 @@ impl Runner for Fakes<'_> {
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         let key = format!("{}:{root}", runner.name);
+        if self.bound_at.as_ref() == Some(&key) {
+            cjin_runner::bound_invocation(std::time::Instant::now());
+        }
         let first = {
             let mut listed = self.listed.lock().unwrap();
             listed.push(key.clone());
@@ -1087,6 +1111,7 @@ impl Runner for Fakes<'_> {
             });
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
+            if self.omit_from_listing.contains(id) { return false; }
             let rest = id.strip_prefix(&format!("{}:", runner.name));
             rest.is_some_and(|rest| {
                 let path = rest.split("::").next().unwrap_or(rest);
@@ -1166,6 +1191,9 @@ impl Runner for Fakes<'_> {
             }
             return Err(error.clone());
         }
+        if let Some(file) = self.placed_on_listing.get(&case.id).filter(|_| self.listed.lock().unwrap().len() > self.listed_before) {
+            return Ok(file.clone());
+        }
         Ok(self.inline.get(&case.id).cloned().unwrap_or_else(|| case.file()))
     }
 
@@ -1175,6 +1203,10 @@ impl Runner for Fakes<'_> {
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
+        self.builds_from_calls.fetch_add(1, Relaxed);
+        for row in self.build_rows {
+            self.rows.current(row);
+        }
         self.answers.get(&(case.id.clone(), file.to_string())).copied()
             .unwrap_or_else(|| self.compiled.get(&case.id).map(|files| files.iter().any(|f| f == file)))
     }
@@ -1182,8 +1214,11 @@ impl Runner for Fakes<'_> {
 
 struct States<'a>(
     BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>,
-    &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a BTreeSet<String>, BTreeSet<String>,
+    &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a BTreeSet<String>, BTreeSet<String>, &'a AtomicUsize,
 );
+
+#[allow(dead_code)]
+pub const BUILD_ROW: &str = "build-row/";
 
 impl RowSource for States<'_> {
     fn top(&self) -> &Path {
@@ -1212,6 +1247,10 @@ impl RowSource for States<'_> {
         Row::new(kind, name, self.0.get(name).or_else(|| self.2.get(name)).cloned().unwrap_or_else(|| "-".into()))
     }
     fn current(&self, row: &Row) -> String {
+        if row.name.starts_with(BUILD_ROW) {
+            self.8.fetch_add(1, Relaxed);
+            return row.hash.clone();
+        }
         self.4.lock().unwrap().push(row.clone());
         if row.kind == cjin_rows::DECL || cjin_rows::pinned(row, &self.7) {
             if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {

@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::has_stored_result::has_stored_result;
 use crate::manifest_folder::manifest_folder;
 use crate::manifest_reason::manifest_reason;
@@ -8,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn manifest_changed(
     world: &World,
+    once: &BuildsFromOnce,
     changed: &Changed,
     found: &[(String, String)],
 ) -> Result<Vec<(String, String)>, String> {
@@ -18,7 +20,6 @@ pub(crate) fn manifest_changed(
         return Ok(Vec::new());
     }
     let already_found: BTreeSet<&str> = found.iter().map(|(test, _)| test.as_str()).collect();
-    let mut asked = BTreeMap::new();
     let mut emitted = BTreeSet::new();
     let mut sources = BTreeMap::new();
     let mut picked = Vec::new();
@@ -34,8 +35,7 @@ pub(crate) fn manifest_changed(
                     sources.insert(source.clone(), loaded);
                 }
                 for (test, case) in &sources[&source] {
-                    let key = (case.id.clone(), file.clone());
-                    let builds = *asked.entry(key).or_insert_with(|| world.runners.runner(&runner.kind).builds_from(case, &file));
+                    let builds = once.ask(case, &file);
                     if !emitted.insert((test.clone(), file.clone())) {
                         continue;
                     }

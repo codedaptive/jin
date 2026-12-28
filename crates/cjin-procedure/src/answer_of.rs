@@ -1,8 +1,8 @@
 use cjin_report::Answer;
-use cjin_store::Observation;
+use cjin_store::{Observation, SKIPPED};
 
 pub fn answer_of(observations: &[&Observation]) -> Option<Answer> {
-    let results = observations.iter().copied();
+    let results = observations.iter().copied().filter(|o| o.outcome != SKIPPED);
     let has = |outcome: &str| results.clone().any(|o| o.outcome == outcome);
     let outcome = match (has("pass"), has("fail"), has("error")) {
         (true, true, _) | (true, _, true) => "disputed",

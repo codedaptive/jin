@@ -1,4 +1,5 @@
 use crate::cases::Listed;
+use crate::changed_declared::changed_declared;
 use crate::selection::Selection;
 use crate::why_picked::why_picked;
 
@@ -15,5 +16,9 @@ pub(crate) fn listed_reasons(
         };
         (reason, &inside as &dyn Fn(&str) -> bool)
     });
-    why_picked(picked, changed, true, &listed.case.id, &listed.file, target)
+    let mut why = why_picked(picked, changed, true, &listed.case.id, &listed.file, target);
+    why.extend(listed.holder.iter().filter_map(|h| picked.files.get(h)).flatten().cloned());
+    why.extend(changed_declared(listed.kind, &listed.file, changed, picked));
+    why.dedup();
+    why
 }

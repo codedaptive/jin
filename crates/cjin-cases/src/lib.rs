@@ -45,6 +45,9 @@ mod no_temp_folder;
 #[cfg(test)]
 mod no_temp_folder_tests;
 mod normal_path;
+mod target_key;
+#[cfg(test)]
+mod target_key_tests;
 mod test_module;
 mod test_root;
 mod tool_fault;
@@ -72,9 +75,6 @@ pub struct RunnerConfig {
     pub program: Option<String>,
 }
 
-/// Inefficient-test feedback settings (spec section 11). `recommendations` (default true): whether feedback carries
-/// Jin's recommendation; the nature of the findings is always given. `per_case`: repository-relative test files
-/// that need one process per case.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FeedbackConfig {
@@ -82,11 +82,20 @@ pub struct FeedbackConfig {
     pub recommendations: bool,
     #[serde(default)]
     pub per_case: Vec<String>,
+    #[serde(default)]
+    pub programs: Vec<String>,
+    #[serde(default)]
+    pub interfaces: Vec<String>,
 }
 
 impl Default for FeedbackConfig {
     fn default() -> Self {
-        FeedbackConfig { recommendations: true, per_case: Vec::new() }
+        FeedbackConfig {
+            recommendations: true,
+            per_case: Vec::new(),
+            programs: Vec::new(),
+            interfaces: Vec::new(),
+        }
     }
 }
 
@@ -165,7 +174,6 @@ impl TestCase {
         Some(TestCase { id: id.to_string(), runner: runner.name.clone(), kind })
     }
 
-    /// The file the test is written in, for messages (the node id's file; the package for cargo).
     pub fn file(&self) -> String {
         match &self.kind {
             TestKind::Pytest { node } | TestKind::Swift { node } => node.split("::").next().unwrap_or(node).to_string(),

@@ -222,9 +222,9 @@ manifest_chain_cases! {
 }
 
 #[test]
-fn manifest_answers_are_per_test_not_per_file() {
+fn manifest_answers_are_per_target_not_per_file() {
     let mut repo = Repo::new();
-    let not_built = "rs:a/unit/a::one_tests::aa_not_built";
+    let not_built = "rs:a/test/other::one_tests::aa_not_built";
     let built = "rs:a/unit/a::one_tests::works";
     let file = "a/Cargo.toml";
     for test in [not_built, built] {
