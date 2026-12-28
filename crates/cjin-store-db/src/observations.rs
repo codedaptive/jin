@@ -1,5 +1,5 @@
-use super::{forget_keys::mark_rows, observation_of::observation_of};
-use super::observed::{cleared, observed_in, output_rows, output_text};
+use super::{forget_keys::mark_rows, observation_of::{live_row, observation_of}};
+use super::observed::{observed_in, output_rows, output_text};
 use super::predicates::eq;
 use super::upsert_findings::upsert_findings;
 use super::Database;
@@ -72,10 +72,9 @@ impl Observations for Database {
     }
     fn output_for(&self, id: &str) -> Result<Option<String>, String> {
         self.read("output_for", |store| {
-            let rows = store.query("observations", Some(&eq("observations", "id", id)), &[], None, None).map_err(Db::kit)?;
-            let Some(row) = rows.first().filter(|row| !cleared(row)) else { return Ok(Ok(None)) };
-            let outputs = output_rows(store, std::slice::from_ref(row))?;
-            Ok(output_text(outputs.get(&int_of(row, "serial"))).map(|text| Some(text.into())))
+            let Some(row) = live_row(store, id)? else { return Ok(Ok(None)) };
+            let outputs = output_rows(store, std::slice::from_ref(&row))?;
+            Ok(output_text(outputs.get(&int_of(&row, "serial"))).map(|text| Some(text.into())))
         }).map_err(|e| self.failure("output_for", e))?
     }
 

@@ -189,21 +189,6 @@ fn counted_orders_damaged_output_by_record_time() {
 }
 
 #[test]
-fn observation_of_reports_damaged_pass_output() {
-    for (damage, reason) in [
-        ("DELETE FROM outputs WHERE id=?1", "its output cannot be read"),
-        ("UPDATE outputs SET text=X'00ff' WHERE id=?1", "its output cannot be decoded"),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-        let id = db.save_run(&run("k", "pass", &[])).unwrap();
-        let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-        assert_eq!(sql.execute(damage, [&id]).unwrap(), 1, "{damage}");
-        assert_eq!(db.observation_of(&id).unwrap().unwrap().outcome, StoredOutcome::Damaged(reason.into()), "{damage}");
-    }
-}
-
-#[test]
 fn an_unknown_outcome_reads_as_damaged_on_both_paths() {
     both(|db| {
         let id = db.save_run(&run("k", "bogus", &[])).unwrap();

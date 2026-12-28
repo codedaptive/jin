@@ -113,6 +113,17 @@ fn build_reads_on_write_refreshes_an_expired_build() {
 }
 
 #[test]
+fn build_reads_refresh_is_later_than_future_stored_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    db.save_build_reads("unit", "artifact", &rows()).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    set_time(&sql, Some("2999-01-01T00:00:00Z"));
+    assert_eq!(db.build_reads("unit", "artifact").unwrap(), Some(rows()));
+    assert_eq!(time(&sql).as_deref(), Some("2999-01-01T00:00:01Z"));
+}
+
+#[test]
 fn build_reads_on_read_only_leaves_time_unchanged_and_the_build_expires() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();

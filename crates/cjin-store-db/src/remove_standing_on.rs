@@ -18,7 +18,7 @@ pub(super) fn remove_standing_on(
     let mut doomed = BTreeSet::new();
     let mut next = Vec::new();
     for test in tests {
-        let which = standing(store, "receipt_tests", "receipt", eq("receipt_tests", "test", test))?;
+        let which = standing(store, "receipt_tests", "receipt", eq("receipt_tests", "test", test), unread)?;
         for row in store.query("receipt_tests", Some(&which), &[], None, None).map_err(Db::kit)? {
             next.push(text_of(&row, "receipt"));
         }
@@ -27,7 +27,7 @@ pub(super) fn remove_standing_on(
         if !doomed.insert(id.clone()) {
             continue;
         }
-        let which = standing(store, "receipt_children", "receipt", eq("receipt_children", "child", &id))?;
+        let which = standing(store, "receipt_children", "receipt", eq("receipt_children", "child", &id), unread)?;
         for row in store.query("receipt_children", Some(&which), &[], None, None).map_err(Db::kit)? {
             next.push(text_of(&row, "receipt"));
         }

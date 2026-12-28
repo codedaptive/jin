@@ -3,6 +3,28 @@ use super::{counted, Counted, Observation};
 use crate::{RecordTime, Unusable};
 
 #[test]
+fn reads_each_observation_output_once() {
+    let row = |id: &str, outcome: &str, time| Observation {
+        id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time), reason: None,
+    };
+    let rows = [row("fail", "fail", 6), row("skip", "skipped", 5), row("unread", "error", 4),
+        row("gone", "error", 3)];
+    let calls = std::cell::RefCell::new(std::collections::BTreeMap::new());
+    counted("rs:a/test/target::a", &rows, |id| {
+        *calls.borrow_mut().entry(id.to_string()).or_insert(0) += 1;
+        match id {
+            "gone" => Ok(None),
+            "unread" => Err("unreadable".to_string()),
+            _ => Ok(Some("output".into())),
+        }
+    }).unwrap();
+    assert_eq!(*calls.borrow(), std::collections::BTreeMap::from([
+        ("fail".to_string(), 1), ("gone".to_string(), 1),
+        ("skip".to_string(), 1), ("unread".to_string(), 1),
+    ]));
+}
+
+#[test]
 fn keeps_non_skips_in_order_and_reports_unreadable_output() {
     let row = |id: &str, outcome: &str, time| Observation { id: id.into(), outcome: outcome.into(), cjin: None, time: RecordTime::At(time), reason: None };
     let rows = [row("skip", "skipped", 1), row("pytest", "error", 2), row("legacy", "skipped", 6),

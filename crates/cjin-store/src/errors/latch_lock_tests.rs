@@ -2,7 +2,7 @@
 use super::{Latch, Unusable};
 
 #[test]
-fn lock() {
+fn latch_survives_a_poisoned_holder() {
     let latch = Latch::default();
     latch.mark_budget(Unusable::new("budget"));
     std::thread::scope(|scope| {

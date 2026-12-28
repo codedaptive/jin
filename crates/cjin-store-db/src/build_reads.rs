@@ -1,9 +1,9 @@
 use super::predicates::{all_eq, eq, keys, values};
 use super::Database;
-use ccsrv_db::persistence_kit::RowStore;
+use ccsrv_db::persistence_kit::{RowStore, TypedValue};
 use ccsrv_db::{text_of, Db, DbError, OpenMode};
 use cjin_rows::Row;
-use cjin_store::{build_time_after, build_times, BuildReads};
+use cjin_store::{build_time_after, BuildReads};
 use std::time::SystemTime;
 
 impl BuildReads for Database {
@@ -31,7 +31,13 @@ impl BuildReads for Database {
         let reads = self.read("build_reads", lookup).map_err(|e| self.failure("build_reads", e))?;
         if self.4 == OpenMode::Write && reads.is_some() {
             self.write("build_reads", |store| {
-                let stamp = values(&[("time", &build_times(SystemTime::now()).0)], &[]);
+                let rows = store.query_projected("crate_builds", &["time"], Some(&which), &[], Some(1), None)
+                    .map_err(Db::kit)?;
+                let stored = rows.first().and_then(|row| match row.get("time") {
+                    Some(TypedValue::Text(time)) => Some(time.as_str()),
+                    _ => None,
+                });
+                let stamp = values(&[("time", &build_time_after(stored, SystemTime::now()))], &[]);
                 store.update("crate_builds", stamp, &which).map_err(Db::kit)
             }).map_err(|e| self.failure("build_reads", e))?;
         }

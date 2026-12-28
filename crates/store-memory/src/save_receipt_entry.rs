@@ -5,7 +5,7 @@ impl Memory {
     pub(super) fn save_receipt_entry(
         &self, receipt: &Receipt, env: Option<&CallerEnv>, config_digest: Option<&str>,
     ) -> Result<String, String> {
-        self.access_holding("save_receipt", |state, _| {
+        self.access_holding("save_receipt", |state, _, _| {
             if let Some(why) = env.and_then(cjin_store::refused_caller_env) {
                 return Err(why);
             }
@@ -18,7 +18,7 @@ impl Memory {
             } else {
                 state.receipt_configs.remove(&id);
             }
-            Ok((id.clone(), Held { receipts: vec![id], ..Held::default() }))
+            Ok((id.clone(), Held { receipts: vec![id], ..Held::default() }, true))
         })
     }
 }

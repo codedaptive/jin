@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::super::predicates::{eq, keys, values};
 use super::*;
-use ccsrv_db::persistence_kit::{RowKey, StorageError};
+use ccsrv_db::persistence_kit::{RowKey, StorageError, TypedValue};
 use std::sync::Mutex;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,6 +14,7 @@ enum Refuse {
 struct Rows {
     rows: Mutex<Vec<Values>>,
     refuse: Refuse,
+    coerce_note: bool,
 }
 
 fn matches(row: &Values, which: &StoragePredicate) -> bool {
@@ -58,7 +59,10 @@ impl RowStore for Rows {
         &self, _: &str, which: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
     ) -> StorageResult<Vec<StorageRow>> {
         self.access(Refuse::Reads, |rows| {
-            rows.iter().filter(|row| which.is_none_or(|w| matches(row, w))).cloned().map(StorageRow::new).collect()
+            rows.iter().filter(|row| which.is_none_or(|w| matches(row, w))).cloned().map(|mut row| {
+                if self.coerce_note { row.insert("note".into(), TypedValue::Int(1)); }
+                StorageRow::new(row)
+            }).collect()
         })
     }
 }
@@ -70,7 +74,8 @@ fn row(id: &str, note: &str) -> Values {
 #[test]
 fn counts_only_the_rows_a_successful_write_changed() {
     type Op = fn(&dyn RowStore) -> bool;
-    let ops: [(&str, Op, usize, usize); 14] = [
+    let ops: [(&str, Op, usize, usize); 15] = [
+        ("upsert coerced note", |s| s.upsert("t", row("1", "1"), &keys(&["kind", "id"])).is_ok(), 1, 1),
         ("insert", |s| s.insert("t", row("4", "a")).is_ok(), 1, 1),
         ("insert_sync", |s| s.insert_sync("t", row("4", "a")).is_ok(), 1, 1),
         ("upsert absent key", |s| s.upsert("t", row("4", "a"), &keys(&["kind", "id"])).is_ok(), 1, 1),
@@ -88,7 +93,8 @@ fn counts_only_the_rows_a_successful_write_changed() {
     ];
     for (name, op, expected, unread) in ops {
         for (refuse, expected) in [(Refuse::Nothing, expected), (Refuse::Reads, unread), (Refuse::Writes, 0)] {
-            let rows = Rows { rows: Mutex::new(vec![row("1", "a"), row("2", "a"), row("3", "b")]), refuse };
+            let first = if name == "upsert coerced note" { row("1", "1") } else { row("1", "a") };
+            let rows = Rows { rows: Mutex::new(vec![first, row("2", "a"), row("3", "b")]), refuse, coerce_note: name == "upsert coerced note" };
             let counting = CountingStore { store: &rows, changed: AtomicUsize::new(0) };
             assert_eq!(op(&counting), refuse != Refuse::Writes, "{name}, refused: {refuse:?}");
             assert_eq!(counting.changed.into_inner(), expected, "{name}, refused: {refuse:?}");

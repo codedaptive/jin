@@ -25,7 +25,7 @@ impl History for Database {
             return Ok(());
         }
         let held = Held { results: results.into(), receipts: receipts.into(), listings: listings.into() };
-        self.write_holding("hold_answered", Self::unfaulted, |_| Ok(((), Some(held)))).map_err(|e| self.failure("hold_answered", e))
+        self.write_holding("hold_answered", Self::unfaulted, |_, _| Ok(((), Some(held)))).map_err(|e| self.failure("hold_answered", e))
     }
 
     fn prune(&self, prune: &Prune) -> Result<(), String> { self.prune_walk(prune, Self::marked) }
@@ -102,9 +102,9 @@ impl History for Database {
     }
 
     fn save_findings(&self, findings: &[Finding]) -> Result<(), String> {
-        self.refuse_read_only("save_findings")?;
         self.marked()?;
         if findings.is_empty() { return Ok(()); }
+        self.refuse_read_only("save_findings")?;
         self.write("save_findings", |store| upsert_findings(store, findings))
             .map_err(|e| self.failure("save_findings", e))
     }

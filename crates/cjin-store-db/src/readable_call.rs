@@ -1,38 +1,30 @@
-use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{Int, Null, Text}};
+#[path = "typed_row.rs"]
+mod typed_row;
+pub(super) use typed_row::TypedRow;
+use ccsrv_db::persistence_kit::{StorageRow, TypedValue::Null};
 use cjin_store::OpenCall;
 
 pub(super) fn readable_call(row: &StorageRow) -> Result<OpenCall, String> {
-    let int = |column| match row.get(column) {
-        Some(Int(value)) => Some(*value),
-        _ => None,
-    };
-    let text = |column| matches!(row.get(column), Some(Text(_)));
-    let id = int("id");
-    let pid = int("pid").and_then(|pid| u32::try_from(pid).ok());
-    let started_ms = int("started_ms");
-    let wrong: Vec<String> = [
-        ("id", "id", id.is_some()),
-        ("pid", "process id", pid.is_some()),
-        ("started_ms", "start time", started_ms.is_some()),
-        ("folder", "folder", text("folder")),
-        ("kind", "kind", text("kind")),
-        ("last_write", "last write time", text("last_write")),
-        ("head", "commit", matches!(row.get("head"), None | Some(Null | Text(_)))),
-    ]
-    .into_iter()
-    .filter(|(_, _, readable)| !readable)
-    .map(|(column, name, _)| reason(row, column, name))
-    .collect();
+    let id = row.int_in("id", "id");
+    let pid = row.int_in("pid", "process id").and_then(|pid| {
+        u32::try_from(pid).map_err(|_| "its process id cannot be read".to_owned())
+    });
+    let started_ms = row.int_in("started_ms", "start time");
+    let text_errors = [
+        row.text_in("folder", "folder").err(),
+        row.text_in("kind", "kind").err(),
+        row.text_in("last_write", "last write time").err(),
+        match row.get("head") {
+            None | Some(Null) => None,
+            _ => row.text_in("head", "commit").err(),
+        },
+    ];
     match (id, pid, started_ms) {
-        (Some(id), Some(pid), Some(started_ms)) if wrong.is_empty() => Ok(OpenCall { id, pid, started_ms }),
-        _ => Err(wrong.join("; ")),
-    }
-}
-
-fn reason(row: &StorageRow, column: &str, name: &str) -> String {
-    match row.get(column) {
-        None | Some(Null) => format!("it has no {name}"),
-        _ => format!("its {name} cannot be read"),
+        (Ok(id), Ok(pid), Ok(started_ms)) if text_errors.iter().all(Option::is_none) => {
+            Ok(OpenCall { id, pid, started_ms })
+        }
+        (id, pid, started_ms) => Err([id.err(), pid.err(), started_ms.err()].into_iter()
+            .chain(text_errors).flatten().collect::<Vec<_>>().join("; ")),
     }
 }
 

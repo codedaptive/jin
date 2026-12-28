@@ -81,6 +81,28 @@ fn mismatched_short_name_is_refused_without_changing_the_store() {
 }
 
 #[test]
+fn a_short_name_open_of_a_file_that_is_not_sqlite_is_unreadable_without_changing_it() {
+    let mut failed = Vec::new();
+    for (label, mode) in [("write", Write), ("read-only", ReadOnly)] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let path = store_path(dir.path(), SHORT);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, b"not a database, plain text\n").unwrap();
+            let before = files_in(dir.path());
+            let error = match open_store(dir.path(), SHORT, A, mode) {
+                Err(error) => error,
+                Ok(_) => panic!("{label} opened a file that is not SQLite"),
+            };
+            assert_eq!(error, OpenError::Unreadable(format!("{} is not a store Jin can read", path.display())), "{label}");
+            assert_stored_files_unchanged(&before, &files_in(dir.path()), label);
+        });
+        if result.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed cases: {failed:?}");
+}
+
+#[test]
 fn version_sixteen_probes_identity_before_set_aside() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());

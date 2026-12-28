@@ -39,6 +39,17 @@ fn save_build_reads() {
 }
 
 #[test]
+fn build_reads() {
+    let key = (String::from("unit"), String::from("artifact"));
+    let store = Memory::default();
+    let rows = [Row::new(WT, "file", "first")];
+    store.save_build_reads("unit", "artifact", &rows).unwrap();
+    store.0.lock().unwrap().builds.get_mut(&key).unwrap().1 = "2999-01-01T00:00:00Z".into();
+    assert_eq!(store.build_reads("unit", "artifact").unwrap(), Some(rows.to_vec()));
+    assert_eq!(store.0.lock().unwrap().builds[&key].1, "2999-01-01T00:00:01Z");
+}
+
+#[test]
 fn a_repeated_save_keeps_an_aged_build_through_prune_all() {
     let store = Memory::default();
     let rows = [Row::new(WT, "file", "first")];

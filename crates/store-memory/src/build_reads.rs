@@ -18,7 +18,7 @@ impl BuildReads for Memory {
         }
         self.access("build_reads", false, |state| {
             Ok(state.builds.get_mut(&key).map(|(rows, time)| {
-                *time = build_times(SystemTime::now()).0;
+                *time = build_time_after(Some(time.as_str()), SystemTime::now());
                 rows.clone()
             }))
         })

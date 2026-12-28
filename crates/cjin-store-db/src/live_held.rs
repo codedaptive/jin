@@ -1,10 +1,11 @@
 use super::inputs::{among, CHUNK};
 use super::live_holders::LiveHolders;
 use super::predicates::eq;
+use super::readable_call::TypedRow;
 use super::unread_hold::unread_hold;
 use super::unmet::Unmet;
-use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, TypedValue::Text};
-use ccsrv_db::{text_of, Db, DbError};
+use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, StorageRow};
+use ccsrv_db::{Db, DbError};
 use std::collections::BTreeSet;
 
 pub(super) fn live_held(
@@ -17,25 +18,29 @@ pub(super) fn live_held(
     for chunk in ids.chunks(CHUNK) {
         let which = StoragePredicate::And(vec![eq("holds", "what", what), among("holds", "id", chunk)]);
         for row in store.query("holds", Some(&which), &[], None, None).map_err(Db::kit)? {
-            let named = matches!(row.get("name"), Some(Text(_)));
-            let names = match text_of(&row, "holder").as_str() {
-                "folder" if named => &holders.folders,
-                "commit" if named => &holders.commits,
-                "call" if named => &holders.calls,
-                "call" => {
-                    unread.push(unread_hold(&row, "its call cannot be read"));
-                    continue;
-                }
-                "doomed" => continue,
-                _ => {
-                    unread.push(unread_hold(&row, "its holder cannot be read"));
-                    continue;
-                }
-            };
-            if names.contains(&text_of(&row, "name")) {
-                live.insert(text_of(&row, "id"));
+            match live_id(&row, holders) {
+                Ok(Some(id)) => { live.insert(id.to_owned()); }
+                Ok(None) => continue,
+                Err(reason) => unread.push(unread_hold(&row, reason)),
             }
         }
     }
     Ok(live)
 }
+
+fn live_id<'a>(row: &'a StorageRow, holders: &LiveHolders) -> Result<Option<&'a str>, &'static str> {
+    let held = match (row.text_in("holder", "holder"), row.text_in("name", "name")) {
+        (Ok("folder"), Ok(name)) => holders.folders.contains(name),
+        (Ok("commit"), Ok(name)) => holders.commits.contains(name),
+        (Ok("call"), Ok(name)) => holders.calls.contains(name),
+        (Ok("call"), Err(_)) => return Err("its call cannot be read"),
+        (Ok("doomed"), _) => false,
+        _ => return Err("its holder cannot be read"),
+    };
+    if !held { return Ok(None); }
+    row.text_in("id", "id").map(Some).map_err(|_| "its id cannot be read")
+}
+
+#[cfg(test)]
+#[path = "live_held_tests.rs"]
+mod tests;

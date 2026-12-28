@@ -15,3 +15,7 @@ pub(super) fn adopt_first_commit(db: &Db, path: &Path, name: &str, first_commit:
     }).map_err(open_error)?;
     checked.map(|_| ())
 }
+
+#[cfg(test)]
+#[path = "adopt_first_commit_tests.rs"]
+mod tests;

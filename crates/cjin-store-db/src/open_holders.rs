@@ -1,10 +1,11 @@
 use super::open_calls::open_calls;
 use super::predicates::all_eq;
+use super::readable_call::TypedRow;
 use super::release_call::release_call;
 use super::unread_hold::unread_hold;
 use super::unmet::Unmet;
-use ccsrv_db::persistence_kit::{RowStore, TypedValue::Text};
-use ccsrv_db::{text_of, Db, DbError};
+use ccsrv_db::persistence_kit::{RowStore, StorageRow, TypedValue::Text};
+use ccsrv_db::{Db, DbError};
 use std::collections::BTreeSet;
 
 pub(crate) fn open_holders(
@@ -16,10 +17,8 @@ pub(crate) fn open_holders(
         if !matches!(row.get("id"), Some(Text(time)) if time.as_str() < cutoff) {
             continue;
         }
-        if !matches!(row.get("name"), Some(Text(_))) {
-            unread.push(unread_hold(row, "its call cannot be read"));
-        }
-        release_call(store, &text_of(row, "name"))?;
+        let Some(name) = written_name(row, unread) else { continue };
+        release_call(store, name)?;
     }
     let open = open_calls(store, cutoff, unread)?;
     for row in &written {
@@ -27,10 +26,20 @@ pub(crate) fn open_holders(
             continue;
         }
         unread.push(unread_hold(row, "its time cannot be read"));
-        let name = text_of(row, "name");
-        if !open.contains(&name) {
-            release_call(store, &name)?;
+        let Some(name) = written_name(row, unread) else { continue };
+        if !open.contains(name) {
+            release_call(store, name)?;
         }
     }
     Ok(open)
+}
+
+fn written_name<'a>(row: &'a StorageRow, unread: &mut Vec<Unmet>) -> Option<&'a str> {
+    match row.text_in("name", "call") {
+        Ok(name) => Some(name),
+        Err(_) => {
+            unread.push(unread_hold(row, "its call cannot be read"));
+            None
+        }
+    }
 }

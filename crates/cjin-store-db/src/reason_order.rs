@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-const REASONS: [&str; 19] = [
+const REASONS: [&str; 18] = [
     "it has no id",
     "it has no process id",
     "its process id cannot be read",
@@ -12,7 +12,6 @@ const REASONS: [&str; 19] = [
     "its kind cannot be read",
     "it has no last write time",
     "its last write time cannot be read",
-    "it has no commit",
     "its commit cannot be read",
     "its holder cannot be read",
     "its call cannot be read",
@@ -29,3 +28,7 @@ pub(super) fn reason_order(joined: &str) -> String {
         .collect();
     ranked.into_iter().map(|(_, reason)| reason).collect::<Vec<_>>().join("; ")
 }
+
+#[cfg(test)]
+#[path = "reason_order_tests.rs"]
+mod tests;

@@ -1,6 +1,7 @@
 use super::clear_doomed::clear_doomed;
 use super::disputed::disputed;
 use super::standing::standing;
+use super::unmet::Unmet;
 use super::write_caller_env::write_caller_env;
 use super::{predicates::*, Database};
 use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate};
@@ -20,8 +21,8 @@ impl Database {
         let files = text(serde_json::to_string(&receipt.files))?;
         let outside = text(serde_json::to_string(&receipt.outside))?;
         let held = Held { receipts: vec![id.clone()], ..Held::default() };
-        self.write_holding("save_receipt", Self::marked, |store| {
-            if let Some(why) = disputed(store, receipt, &self.8)? {
+        self.write_holding("save_receipt", Self::marked, |store, unread| {
+            if let Some(why) = disputed(store, receipt, &self.8, unread)? {
                 return Ok((Err(why), None));
             }
             clear_doomed(store, &id)?;
@@ -49,7 +50,7 @@ impl Database {
                     let held = values(&[("files", &files), ("outside", &outside)], &[]);
                     store.update("receipt_states", held, &eq("receipt_states", "id", &id)).map_err(Db::kit)?;
                 }
-                make_newest(store, &id, &scope)?;
+                make_newest(store, &id, &scope, unread)?;
                 return Ok((Ok(id.clone()), Some(held)));
             }
             let sequence = next_sequence(store, "receipts", Some(&all_eq("receipts", &scope)))?;
@@ -85,8 +86,10 @@ fn next_sequence(store: &dyn RowStore, table: &str, which: Option<&StoragePredic
     Ok(last.first().map_or(1, |row| int_of(row, "sequence") + 1))
 }
 
-fn make_newest(store: &dyn RowStore, id: &str, scope: &[(&str, &str); 3]) -> Result<(), DbError> {
-    let which = standing(store, "receipt_states", "id", all_eq("receipt_states", &scope[..2]))?;
+fn make_newest(
+    store: &dyn RowStore, id: &str, scope: &[(&str, &str); 3], unread: &mut Vec<Unmet>,
+) -> Result<(), DbError> {
+    let which = standing(store, "receipt_states", "id", all_eq("receipt_states", &scope[..2]), unread)?;
     let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
     let newest = store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)?;
     if newest.first().is_some_and(|row| text_of(row, "id") == id) {

@@ -2,7 +2,7 @@ use super::damaged_calls::damaged_calls;
 use super::predicates::all_eq;
 use super::unread_hold::unread_hold;
 use super::unmet::Unmet;
-use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
+use ccsrv_db::persistence_kit::{RowStore, TypedValue};
 use ccsrv_db::{Db, DbError};
 
 pub(super) fn call_fresh(
@@ -12,16 +12,12 @@ pub(super) fn call_fresh(
     if damaged_calls(store, unread)?.contains(&name) {
         return Ok(false);
     }
-    let which = StoragePredicate::And(vec![
-        all_eq("holds", &[("holder", "call"), ("name", &name), ("what", "written")]),
-        StoragePredicate::Gte(Column::new("holds", "id"), TypedValue::Text(cutoff.into())),
-    ]);
+    let which = all_eq("holds", &[("holder", "call"), ("name", &name), ("what", "written")]);
     let mut fresh = false;
     for row in store.query("holds", Some(&which), &[], None, None).map_err(Db::kit)? {
-        if matches!(row.get("id"), Some(TypedValue::Text(_))) {
-            fresh = true;
-        } else {
-            unread.push(unread_hold(&row, "its time cannot be read"));
+        match row.get("id") {
+            Some(TypedValue::Text(time)) => fresh |= time.as_str() >= cutoff,
+            _ => unread.push(unread_hold(&row, "its time cannot be read")),
         }
     }
     Ok(fresh)

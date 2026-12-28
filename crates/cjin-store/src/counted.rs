@@ -26,7 +26,10 @@ pub fn counted<'a, E: std::fmt::Display>(
             _ => kept.push(observation),
         }
     }
-    let skipped = newest_skip(&mut kept, skips);
+    let skipped = newest_skip(skips);
+    if let Some(skip) = skipped {
+        kept.retain(|observation| observation.outcome != "pass" || observation.time > skip.time);
+    }
     unread.sort_by(|(a, _), (b, _)| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
     let missing = unread.first().is_some_and(|(damaged, _)| kept.first().is_none_or(|newest| newest.time <= damaged.time));
     let unread: Vec<_> = unread.into_iter().map(|(observation, reason)| (observation.id.clone(), reason)).collect();

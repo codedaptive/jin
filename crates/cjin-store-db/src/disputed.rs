@@ -1,11 +1,14 @@
 use super::observed::{cleared, output_rows, output_text, stored_result};
 use super::predicates::{all_eq, eq};
 use super::standing::standing;
+use super::unmet::Unmet;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::{classify_outcome, flag_unknown, test_kind, Receipt, RunnerKinds, StoredOutcome, REFUSED_RECEIPT};
 
-pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt, kinds: &RunnerKinds) -> Result<Option<String>, DbError> {
+pub(super) fn disputed(
+    store: &dyn RowStore, receipt: &Receipt, kinds: &RunnerKinds, unread: &mut Vec<Unmet>,
+) -> Result<Option<String>, DbError> {
     for held in &receipt.tests {
         let found = store.query("observations", Some(&eq("observations", "id", &held.result)), &[], Some(1), None).map_err(Db::kit)?;
         let Some(result) = found.first() else { continue };
@@ -26,7 +29,7 @@ pub(super) fn disputed(store: &dyn RowStore, receipt: &Receipt, kinds: &RunnerKi
         }
     }
     for child in &receipt.children {
-        let which = standing(store, "receipts", "id", eq("receipts", "id", child))?;
+        let which = standing(store, "receipts", "id", eq("receipts", "id", child), unread)?;
         if store.count("receipts", Some(&which)).map_err(Db::kit)? == 0 {
             return Ok(Some(format!("{REFUSED_RECEIPT}the receipt below it, {}, no longer holds.", &child[..child.len().min(12)])));
         }

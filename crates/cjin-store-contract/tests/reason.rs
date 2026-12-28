@@ -21,7 +21,7 @@ fn output_for_unreadable_id() {
 }
 
 #[test]
-fn saved_reason() {
+fn reason_kept() {
     for (case, outcome, saved, expected) in [
         ("exit", "fail", Some(Reason::Exit(3)), Some(Reason::Exit(3))),
         ("skip", "skipped", Some(Reason::Exit(3)), None),

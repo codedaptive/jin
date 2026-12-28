@@ -273,17 +273,19 @@ fn observation_by_id() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    for (name, key, damage) in [
-        ("damaged outcome", "bad-outcome", "UPDATE observations SET outcome=X'00ff' WHERE id=?1"),
-        ("missing output", "no-output", "DELETE FROM outputs WHERE id=?1"),
-        ("output not text", "bad-output", "UPDATE outputs SET text=X'00ff' WHERE id=?1"),
+    for (name, key, outcome, damage, expected_reason) in [
+        ("damaged outcome", "bad-outcome", "error", "UPDATE observations SET outcome=X'00ff' WHERE id=?1", None),
+        ("missing output", "no-output", "error", "DELETE FROM outputs WHERE id=?1", None),
+        ("output not text", "bad-output", "error", "UPDATE outputs SET text=X'00ff' WHERE id=?1", None),
+        ("missing pass output", "no-pass-output", "pass", "DELETE FROM outputs WHERE id=?1", Some("its output cannot be read")),
+        ("pass output not text", "bad-pass-output", "pass", "UPDATE outputs SET text=X'00ff' WHERE id=?1", Some("its output cannot be decoded")),
     ] {
-        let id = db.save_run(&run(key, "error", &[])).unwrap();
-        assert_eq!(sql.execute(damage, [&id]).unwrap(), 1);
+        let id = db.save_run(&run(key, outcome, &[])).unwrap();
+        assert_eq!(sql.execute(damage, [&id]).unwrap(), 1, "{name}");
         let stored_time = sql.query_row("SELECT time FROM observations WHERE id=?1", [&id], |r| r.get::<_, i64>(0)).unwrap();
         let actual = db.observation_of(&id);
         if !matches!(&actual, Ok(Some(o)) if o.id == id && o.test == "a" && o.key == key && o.time == RecordTime::At(stored_time)
-            && matches!(&o.outcome, StoredOutcome::Damaged(reason) if !reason.is_empty())) {
+            && matches!(&o.outcome, StoredOutcome::Damaged(reason) if expected_reason.map_or(!reason.is_empty(), |expected| reason == expected))) {
             mismatches.borrow_mut().push((name, actual));
         }
     }

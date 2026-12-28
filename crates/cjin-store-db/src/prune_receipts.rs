@@ -31,7 +31,7 @@ fn prune_scope(
     let which = all_eq("receipt_states", &scope);
     let sequences: HashMap<_, _> = store.query("receipt_states", Some(&which), &[], None, None).map_err(Db::kit)?
         .iter().map(|row| (text_of(row, "id"), int_of(row, "sequence"))).collect();
-    let which = standing(store, "receipts", "id", all_eq("receipts", &scope))?;
+    let which = standing(store, "receipts", "id", all_eq("receipts", &scope), unread)?;
     let rows = store.query("receipts", Some(&which), &[], None, None).map_err(Db::kit)?;
     let mut receipts: Vec<_> = rows.iter().filter_map(|row| {
         let id = text_of(row, "id");
@@ -44,7 +44,7 @@ fn prune_scope(
     receipts.retain(|(id, _, _)| candidates.contains(id));
     receipts.sort_unstable_by_key(|(_, _, sequence)| std::cmp::Reverse(*sequence));
     for (id, _, _) in receipts {
-        let which = standing(store, "receipt_children", "receipt", eq("receipt_children", "child", &id))?;
+        let which = standing(store, "receipt_children", "receipt", eq("receipt_children", "child", &id), unread)?;
         if !store.query("receipt_children", Some(&which), &[], Some(1), None).map_err(Db::kit)?.is_empty() {
             continue;
         }

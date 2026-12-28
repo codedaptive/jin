@@ -1,6 +1,6 @@
 # store-memory
 
-Development stand-in. The shared suite in `cjin-store-contract/tests/` covers `cjin-store-db` and `store-memory`. Cases that need database tables, including older stores, repair, shared input damage and tied times with unusable records, run only on `cjin-store-db`. For unusable newest records, `support::damaged` exercises both stores using SQL and `Memory::lose`.
+Development stand-in. The shared suite in `cjin-store-contract/tests/` covers `cjin-store-db` and `store-memory`. Cases that need database tables, including older stores, shared input damage and tied times with unusable records, run only on `cjin-store-db`. For unusable newest records, `support::damaged` exercises both stores using SQL and `Memory::lose`.
 
 Only the stand-in has `Memory::lose`. It marks one record, without tracking shared inputs. In the database, losing a shared row or set affects every record that reads it. Neither store uses an affected registration as proof. A forget based on readable registrations omits damaged keys. If given the key explicitly, `forget_test` can still mark and count observations in either store. Differences in which keys remain readable can change what is forgotten and counted, not the verdict.
 

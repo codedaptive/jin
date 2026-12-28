@@ -3,10 +3,10 @@ mod support;
 
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_rows::{Row, WT};
-use cjin_store::{BuildReads, History, ReadOnlyRefusal, Store};
+use cjin_store::{BuildReads, History, ReadOnlyRefusal, Receipt, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
-use support::{prune, start};
+use support::{prune, run, start};
 
 type Save = fn(&dyn Store, &[Row]) -> Result<(), String>;
 
@@ -40,6 +40,40 @@ fn a_repeat_save_opens_one_call_record() {
                 store.start_call(&start(7, 70, "/work/first")).unwrap();
                 save(store, &rows).unwrap();
                 assert_eq!(store.unclosed_calls().unwrap().len(), 1, "{case} {backend}");
+            });
+            if result.is_err() { failed.push(format!("{case}: {backend}")); }
+        }
+    }
+    for (case, expected) in [
+        ("repeat run", 1), ("repeat receipt", 1), ("empty runs", 0), ("replace without runs", 1),
+    ] {
+        for backend in ["memory", "database"] {
+            let result = std::panic::catch_unwind(|| {
+                let dir = tempfile::tempdir().unwrap();
+                let memory = store_memory::Memory::default();
+                let database = open_store(dir.path(), "proof", "proof", Write).unwrap();
+                let store: &dyn Store = if backend == "memory" { &memory } else { &database };
+                let receipt = Receipt::new("node".into(), "zut".into(), "code".into(),
+                    Default::default(), Default::default(), vec![], vec![]).unwrap();
+                let seeded = match case {
+                    "repeat run" | "replace without runs" => Some(store.save_run(&run("guard-key", "fail", &[])).unwrap()),
+                    "repeat receipt" => { store.save_receipt(&receipt).unwrap(); None },
+                    _ => None,
+                };
+                assert!(store.unclosed_calls().unwrap().is_empty(), "{case} {backend}: before start");
+                store.start_call(&start(7, 70, "/work/first")).unwrap();
+                match case {
+                    "repeat run" => { store.save_run(&run("guard-key", "fail", &[])).unwrap(); },
+                    "repeat receipt" => { store.save_receipt(&receipt).unwrap(); },
+                    "empty runs" => { store.save_runs(&[]).unwrap(); },
+                    "replace without runs" => {
+                        store.save_runs_replacing(&[], "cargo", "crates/a", &[],
+                            &[("a".into(), vec!["guard-key".into()])], &[]).unwrap();
+                        assert!(store.observation_of(seeded.as_deref().unwrap()).unwrap().is_none(), "{case} {backend}: forgotten");
+                    },
+                    _ => unreachable!(),
+                }
+                assert_eq!(store.unclosed_calls().unwrap().len(), expected, "{case} {backend}");
             });
             if result.is_err() { failed.push(format!("{case}: {backend}")); }
         }

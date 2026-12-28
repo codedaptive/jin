@@ -49,7 +49,7 @@ fn lose_marks_an_id_unreadable_only_for_a_saved_record() {
         let history = memory.observations_of(&["t".into()]).unwrap();
         let records = &history[&("t".into(), "k".into())];
         if held {
-            assert!(matches!(&records[..], [cjin_store::Recorded::Damaged(row)] if row.id == "" && row.reason == "its id cannot be read"));
+            assert!(matches!(&records[..], [cjin_store::Recorded::Damaged(row)] if row.id.is_empty() && row.reason == "its id cannot be read"));
         } else {
             assert!(matches!(&records[..], [cjin_store::Recorded::Read(row)] if row.id == saved));
         }

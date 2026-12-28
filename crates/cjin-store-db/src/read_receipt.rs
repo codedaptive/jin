@@ -7,10 +7,13 @@ impl Database {
     pub(super) fn read_receipt(&self, call: &str, which: StoragePredicate) -> Result<Option<Receipt>, String> {
         self.check(call, std::time::Instant::now())?;
         let order = [OrderClause::descending(Column::new("receipts", "sequence"))];
+        let mut unread = vec![];
         let rows = self.read(call, |store| {
-            let which = standing(store, "receipts", "id", which)?;
+            let which = standing(store, "receipts", "id", which, &mut unread)?;
             store.query("receipts", Some(&which), &order, Some(1), None).map_err(Db::kit)
-        }).map_err(|e| self.failure(call, e))?;
+        });
+        self.meet(unread);
+        let rows = rows.map_err(|e| self.failure(call, e))?;
         let Some(row) = rows.first() else { return Ok(None) };
         let id = text_of(row, "id");
         let states = self.read(call, |store| {

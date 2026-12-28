@@ -1,6 +1,7 @@
 use super::inputs::{among_ints, CHUNK};
+use super::readable_call::TypedRow;
 use ccsrv_db::persistence_kit::RowStore;
-use ccsrv_db::{int_of, text_of, Db, DbError};
+use ccsrv_db::{Db, DbError};
 use cjin_rows::Row;
 use std::collections::{HashMap, HashSet};
 
@@ -17,8 +18,12 @@ pub(super) fn positions_hold(
             return Ok(false);
         }
         for row in rows {
-            let input = Row::new(&text_of(&row, "kind"), text_of(&row, "name"), text_of(&row, "hash"));
-            if positions.get(&input).copied() != usize::try_from(int_of(&row, "position")).ok() {
+            let (Ok(kind), Ok(name), Ok(hash), Ok(position)) = (
+                row.text_in("kind", "kind"), row.text_in("name", "name"),
+                row.text_in("hash", "hash"), row.int_in("position", "position"),
+            ) else { return Ok(false) };
+            let Ok(position) = usize::try_from(position) else { return Ok(false) };
+            if positions.get(&Row::new(kind, name, hash)) != Some(&position) {
                 return Ok(false);
             }
         }

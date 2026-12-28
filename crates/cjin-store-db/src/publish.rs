@@ -27,7 +27,7 @@ impl Database {
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, positions, .. } = inputs;
-            let committed = self.write_holding(call, Self::marked, |store| {
+            let committed = self.write_holding(call, Self::marked, |store, _| {
                 if !added.is_empty() && next_position(store)? != start {
                     return Ok((false, None));
                 }

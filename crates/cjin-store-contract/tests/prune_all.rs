@@ -85,6 +85,22 @@ fn prune_all_removes_unkept_records_and_reports_counts() {
 }
 
 #[test]
+fn prune_all_keeps_an_older_pass_readable_after_emptying_its_output() {
+    both(|store| {
+        let older = store.save_run(&run("key", "pass", &[])).unwrap();
+        store.save_run(&run("key", "pass", &[])).unwrap();
+        let first = store.prune_all(&prune()).unwrap();
+        assert_eq!((first.results, first.outputs), (0, 1));
+        assert_eq!(store.observation_of(&older).unwrap().map(|row| row.outcome), Some(StoredOutcome::Result("pass".into())));
+        assert_eq!(store.output_for(&older).unwrap().as_deref(), Some(""));
+        assert_eq!(store.unread_calls(), vec![]);
+        let second = store.prune_all(&prune()).unwrap();
+        assert_eq!((second.results, second.receipts, second.outputs), (0, 0, 0));
+        assert_eq!(store.unread_calls(), vec![]);
+    });
+}
+
+#[test]
 fn prune_all_cleans_receipt_tests() {
     let dir = tempfile::tempdir().unwrap();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();

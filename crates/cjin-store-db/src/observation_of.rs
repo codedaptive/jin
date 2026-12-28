@@ -5,21 +5,25 @@ use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::{classify_outcome, known_outcome, test_kind, RunnerKinds, StoredObservation, StoredOutcome, UNKNOWN_OUTCOME};
 
 pub(super) fn observation_of(store: &dyn RowStore, id: &str, kinds: &RunnerKinds) -> Result<Option<StoredObservation>, DbError> {
-    let which = eq("observations", "id", id);
-    let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
-    let Some(row) = rows.first().filter(|row| !cleared(row)) else { return Ok(None) };
-    let outputs = output_rows(store, std::slice::from_ref(row))?;
-    let test = text_of(row, "test");
-    let (outcome, reason) = outcome_and_reason(test_kind(kinds, &test), row, output_text(outputs.get(&int_of(row, "serial"))))
+    let Some(row) = live_row(store, id)? else { return Ok(None) };
+    let outputs = output_rows(store, std::slice::from_ref(&row))?;
+    let test = text_of(&row, "test");
+    let (outcome, reason) = outcome_and_reason(test_kind(kinds, &test), &row, output_text(outputs.get(&int_of(&row, "serial"))))
         .unwrap_or_else(|why| (StoredOutcome::Damaged(why), None));
     Ok(Some(StoredObservation {
-        id: text_of(row, "id"),
+        id: text_of(&row, "id"),
         test,
-        key: text_of(row, "key"),
-        time: newest_time(row),
+        key: text_of(&row, "key"),
+        time: newest_time(&row),
         outcome,
         reason,
     }))
+}
+
+pub(super) fn live_row(store: &dyn RowStore, id: &str) -> Result<Option<StorageRow>, DbError> {
+    let which = eq("observations", "id", id);
+    let rows = store.query("observations", Some(&which), &[], None, None).map_err(Db::kit)?;
+    Ok(rows.into_iter().next().filter(|row| !cleared(row)))
 }
 
 fn outcome_and_reason(

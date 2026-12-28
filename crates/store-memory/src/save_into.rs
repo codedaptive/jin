@@ -4,8 +4,10 @@ use cjin_store::{failed_tests, output_cut, saved_outcome, test_kind, Held, Obser
 pub(super) fn save_into(
     state: &mut State, runs: &[SavedRun], (runner, root, tools): (&str, &str, &[Key]),
     kinds: &RunnerKinds, build: Option<String>, own: Option<i64>, now: std::time::SystemTime,
-) -> (Vec<String>, Held) {
+) -> (Vec<String>, Held, bool) {
+    let before_version = state.seq;
     let made = if runner.is_empty() { None } else { state.version(runner, root, tools) };
+    let changed = !runs.is_empty() || state.seq != before_version;
     let mut ids = Vec::with_capacity(runs.len());
     let mut groups = Vec::new();
     for run in runs {
@@ -32,5 +34,5 @@ pub(super) fn save_into(
     }
     remove_standing_on::remove_standing_on(state, &failed_tests(kinds, runs), own, now);
     sweep::sweep(state, groups);
-    (ids.clone(), Held { results: ids, ..Held::default() })
+    (ids.clone(), Held { results: ids, ..Held::default() }, changed)
 }

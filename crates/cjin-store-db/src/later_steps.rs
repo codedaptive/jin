@@ -37,3 +37,7 @@ pub(super) fn later_steps(version: i32, tables: &mut Vec<TableDeclaration>, indi
         tables.push(t("store_identity", vec![C::int("slot"), C::text("first_commit")], &["slot"]));
     }
 }
+
+#[cfg(test)]
+#[path = "later_steps_tests.rs"]
+mod tests;

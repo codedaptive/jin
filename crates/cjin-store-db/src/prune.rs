@@ -26,10 +26,10 @@ pub(super) fn prune(
     let ids: Vec<_> = results.iter().map(|r| r.id.as_str()).collect();
     let live = live_held(store, "result", &ids, holders, unread)?;
     let open = live_held(store, "result", &ids, &holders.calls_only(), unread)?;
-    let held = held_results(store, test)?;
+    let held = held_results(store, test, unread)?;
     let (mut removed, mut unused, emptied) = cjin_store::to_remove(
         judge, test, &codes, &results, cjin_store::Standing { held: &held, live: &live, open: &open },
-        |serial| Ok::<_, DbError>(output_text(outputs.get(&serial)).map(|text| Some(text.into()))),
+        |serial| Ok::<_, DbError>(judged_output(outputs.get(&serial))),
     )?;
     let deferred = unused.len() > limit;
     if deferred {
@@ -107,3 +107,11 @@ fn remove_code(store: &dyn RowStore, test: &str, key: &str, digests: &mut BTreeS
     }
     Ok(())
 }
+
+fn judged_output(output: Option<&StorageRow>) -> Result<Option<String>, String> {
+    output.map(|row| output_text(Some(row)).map(String::from)).transpose()
+}
+
+#[cfg(test)]
+#[path = "prune_tests.rs"]
+mod tests;

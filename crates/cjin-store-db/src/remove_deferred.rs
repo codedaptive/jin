@@ -10,7 +10,8 @@ use ccsrv_db::DbError;
 pub(crate) fn remove_deferred(
     store: &dyn RowStore, holders: &LiveHolders, tally: &mut Tally, unread: &mut Vec<Unmet>,
 ) -> Result<(), DbError> {
-    let deferred = doomed_receipts(store)?;
+    let (deferred, damaged) = doomed_receipts(store)?;
+    unread.extend(damaged);
     let ids: Vec<_> = deferred.iter().map(String::as_str).collect();
     let open = live_held(store, "receipt", &ids, &holders.calls_only(), unread)?;
     for id in deferred.difference(&open) {

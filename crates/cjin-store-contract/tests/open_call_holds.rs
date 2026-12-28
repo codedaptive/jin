@@ -176,6 +176,15 @@ fn call_record_opens_only_for_a_changed_row_or_a_hold() {
 }
 
 #[test]
+fn adopting_first_commit_does_not_open_a_call() {
+    let store = store_memory::Memory::default();
+    store.start_call(&start(7, 70, "/work/first")).unwrap();
+    let adopted = store.open_as("aaaaaaaaaaaa", "aaaaaaaaaaaa1111111111111111111111111111").unwrap();
+    assert_eq!(adopted.first_commit().unwrap().as_deref(), Some("aaaaaaaaaaaa1111111111111111111111111111"));
+    assert!(adopted.unclosed_calls().unwrap().is_empty());
+}
+
+#[test]
 fn start_call_rejects_a_second_call_until_closed() {
     for (case, write_first, close_first, expected) in [
         ("tagged", false, false, Err("start_call: this handle already carries a call")),
@@ -258,10 +267,10 @@ fn each_write_refreshes_the_open_call_hold_time() {
         let a = open();
         let b = open();
         a.start_call(&start(1, 1, "/work/a")).unwrap();
-        let first = a.save_run(&run("old", "pass", &[])).unwrap();
+        let first = a.save_run(&run("hold-refresh-first", "pass", &[])).unwrap();
         pass_time(Duration::from_secs(50 * 60));
-        a.save_run(&run("second", "pass", &[])).unwrap();
-        for key in ["new1", "new2"] { b.save_run(&run(key, "pass", &[])).unwrap(); }
+        a.save_run(&run("hold-refresh-second", "pass", &[])).unwrap();
+        for key in ["hold-refresh-other-one", "hold-refresh-other-two"] { b.save_run(&run(key, "pass", &[])).unwrap(); }
         pass_time(Duration::from_secs(59 * 60));
         b.prune_all(&prune()).unwrap();
         assert!(b.observation_of(&first).unwrap().is_some());

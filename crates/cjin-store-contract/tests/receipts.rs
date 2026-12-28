@@ -70,30 +70,33 @@ fn a_receipt_on_a_disputed_result_or_a_missing_receipt_below_is_refused() {
 }
 
 #[test]
-fn an_error_with_unreadable_output_takes_no_part_in_a_dispute() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let error = db.save_run(&run("k", "error", &[])).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert_eq!(sql.execute("UPDATE outputs SET text=X'00ff' WHERE id=?1", [&error]).unwrap(), 1);
-    let pass = db.save_run(&run("k", "pass", &[])).unwrap();
-    let receipt = proof(&pass, "h");
-    let id = db.save_receipt(&receipt).unwrap();
-    assert_eq!(db.receipt(&id).unwrap(), Some(receipt.clone()));
-    assert_eq!(db.receipt_for("repo", "zut", "h").unwrap(), Some(receipt));
-}
-
-#[test]
-fn an_error_with_an_unreadable_forgotten_flag_takes_no_part_in_a_dispute() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    let error = db.save_run(&run("k", "error", &[])).unwrap();
-    let pass = db.save_run(&run("k", "pass", &[])).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    assert_eq!(sql.execute("UPDATE observations SET forgotten='x' WHERE id=?1", [&error]).unwrap(), 1);
-    let receipt = proof(&pass, "h");
-    let id = db.save_receipt(&receipt).unwrap();
-    assert_eq!(db.receipt(&id).unwrap(), Some(receipt));
+fn an_unreadable_error_takes_no_part_in_a_dispute() {
+    let mut failed = Vec::new();
+    for (case, damage, after_pass, asks_receipt_for) in [
+        ("unreadable output", "UPDATE outputs SET text=X'00ff' WHERE id=?1", false, true),
+        ("unreadable forgotten flag", "UPDATE observations SET forgotten='x' WHERE id=?1", true, false),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
+            let error = db.save_run(&run("k", "error", &[])).unwrap();
+            let apply = || {
+                let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+                assert_eq!(sql.execute(damage, [&error]).unwrap(), 1, "{case}");
+            };
+            if !after_pass { apply(); }
+            let pass = db.save_run(&run("k", "pass", &[])).unwrap();
+            if after_pass { apply(); }
+            let receipt = proof(&pass, "h");
+            let id = db.save_receipt(&receipt).unwrap();
+            assert_eq!(db.receipt(&id).unwrap(), Some(receipt.clone()), "{case}");
+            if asks_receipt_for {
+                assert_eq!(db.receipt_for("repo", "zut", "h").unwrap(), Some(receipt), "{case}");
+            }
+        });
+        if result.is_err() { failed.push(case); }
+    }
+    assert!(failed.is_empty(), "failed cases: {failed:?}");
 }
 
 #[test]

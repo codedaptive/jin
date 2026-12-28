@@ -1,3 +1,4 @@
+use crate::flag_unknown::flag_unknown;
 use crate::group_status::GroupStatus;
 use crate::{RunnerKinds, StoredResult};
 use std::cmp::Reverse;
@@ -19,7 +20,9 @@ pub(crate) fn newest_failures<'a, E>(
         }
         let status = GroupStatus::of(kinds, name, &[(r, false)], output)?;
         if status.has_result {
-            newest = Some(r.time);
+            if !flag_unknown(r) {
+                newest = Some(r.time);
+            }
             if status.fails || disputed {
                 failures.insert(std::ptr::from_ref(r));
             }

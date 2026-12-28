@@ -180,7 +180,6 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("save_runs_made_with non-empty", "save_runs_made_with", db.save_runs_made_with(&[run("new2", "pass", &rows)], "cargo", "crates/a", &[]).map(|_| ())),
         ("save_runs_replacing empty", "save_runs_replacing", db.save_runs_replacing(&[], "cargo", "crates/a", &[], &[], &[]).map(|_| ())),
         ("save_runs_replacing non-empty", "save_runs_replacing", db.save_runs_replacing(&[run("new3", "pass", &rows)], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]).map(|_| ())),
-        ("save_findings empty", "save_findings", db.save_findings(&[])),
         ("forget_test empty", "forget_test", db.forget_test("b", &[], None).map(|_| ())),
         ("clear_tests empty", "clear_tests", db.clear_tests(&[]).map(|_| ())),
         ("clear_pending empty", "clear_pending", db.clear_pending(&[])),
@@ -192,6 +191,7 @@ fn read_only_writes_are_refused_and_change_nothing() {
         ("save_feedback", "save_feedback", db.save_feedback("slow", &["b".into()], "feedback")),
         ("save_finding", "save_finding", db.save_finding("error", "b", &[], "finding")),
     ]);
+    assert_eq!(db.save_findings(&[]), Ok(()));
     for (label, call, result) in cases {
         match result {
             Err(error) if ReadOnlyRefusal::of(&error) == Some(ReadOnlyRefusal::new(call)) => (),
