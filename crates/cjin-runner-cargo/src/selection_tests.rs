@@ -18,6 +18,7 @@ keep_finished_rows! {
     keep_finished_nothing_finished => "nothing finished",
     keep_finished_existing_wins => "existing wins",
     keep_finished_other_error => "other error",
+    keep_finished_tool_fault_keeps_finished => "tool fault keeps finished",
 }
 
 fn keep_finished_row(selected: &str) {
@@ -32,6 +33,7 @@ fn keep_finished_row(selected: &str) {
         ("nothing finished", 2, &["a", "b"][..], Some(f2.clone()), "", None, true, Some(f2.clone()), "empty"),
         ("existing wins", 2, &["a", "b"][..], Some(f2.clone()), "", Some(f1.clone()), true, Some(f1.clone()), "empty"),
         ("other error", 1, &["a", "b"][..], Some(f2.clone()), "", None, false, None, "other"),
+        ("tool fault keeps finished", 2, &["a", "b"][..], Some(f2.clone()), "test a ... FAILED\n", None, false, None, "tool"),
     ] {
         if label != selected { continue; }
         let run = TestRun {
@@ -41,10 +43,21 @@ fn keep_finished_row(selected: &str) {
         };
         let error = if bounded {
             RunError::from(Ending::Bounded { message: "bound".into(), stop: StopKind::Bound }).with_fault(existing)
+        } else if kept_kind == "tool" {
+            RunError::from(cjin_runner::StepFault::Tool(f1.clone()))
         } else { RunError::from(Ending::Fatal("other".into())) };
         let result = Cargo::keep_finished(error, Some(run.clone()), count, names);
         if kept_kind == "other" {
-            assert_eq!(result, RunError::from(Ending::Fatal("other".into())));
+            assert_eq!(result, RunError::from(Ending::Fatal("other".into()))
+                .with_kept(vec![None, None]).with_fault(Some(f2.clone())));
+            return;
+        }
+        if kept_kind == "tool" {
+            assert_eq!(result, RunError::from(Ending::Fatal("cargo: cargo test: first".into()))
+                .with_fault(Some(f1.clone())).with_kept(vec![Some(TestRun {
+                    reason: Some(cjin_rows::Reason::Reported), fault: Some(f2.clone()), duration_ms: 15,
+                    outcome: "fail".into(), output: "test a ... FAILED".into(), why: String::new(), ..run
+                }), None]));
             return;
         }
         let RunError { ending: Ending::Bounded { message, stop }, kept, faults, .. } = result else { panic!("{label}: {result:?}") };
