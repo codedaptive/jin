@@ -8,9 +8,10 @@ pub(super) fn init_exit(error: &RunFault) -> i32 {
     let (exit @ 1, detail) = error_exit(error, true, false) else {
         return super::command_error(error);
     };
-    eprintln!("{}", told_ending(
+    let ending = told_ending(
         error, exit, &detail, cjin_runner::take_held_open_line(), cjin_runner::runs_ended(),
         crate::SAVE_LOST.load(Ordering::SeqCst), &stop_said,
-    ));
+    );
+    eprintln!("{ending}");
     exit
 }

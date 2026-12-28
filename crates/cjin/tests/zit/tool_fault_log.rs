@@ -32,6 +32,20 @@ fn command(top: &Path, temp: &Path) -> Command {
     cmd
 }
 
+fn sample_repo(temp: &Path, case: &str) -> PathBuf {
+    let top = temp.join("repo");
+    std::fs::create_dir_all(temp.join("home")).unwrap();
+    write(&top, "jin.toml", "levels=['zut','zit','rit']\n[[runner]]\nname='rs'\nkind='cargo'\nroots=['pkg']\n[[zone]]\nname='pkg'\npaths=['pkg']\n");
+    write(&top, "pkg/Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n");
+    write(&top, "pkg/Cargo.lock", "version = 3\n\n[[package]]\nname = 'sample'\nversion = '0.1.0'\n");
+    write(&top, "pkg/src/lib.rs", "// codechi:test zut\n#[test] fn sample() { assert!(true); }\n");
+    for git_args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
+        let out = Command::new("git").current_dir(&top).args(git_args).output().unwrap();
+        assert!(out.status.success(), "{case}: git {git_args:?}: {out:?}");
+    }
+    top
+}
+
 fn contains_log(dir: &Path) -> bool {
     if !dir.exists() { return false; }
     std::fs::read_dir(dir).unwrap().any(|entry| {
@@ -88,16 +102,7 @@ fn tool_faults_are_logged_for_the_whole_call() {
     ] {
         let result = std::panic::catch_unwind(|| {
             let temp = tempfile::tempdir().unwrap();
-            let top = temp.path().join("repo");
-            std::fs::create_dir_all(temp.path().join("home")).unwrap();
-            write(&top, "jin.toml", "levels=['zut','zit','rit']\n[[runner]]\nname='rs'\nkind='cargo'\nroots=['pkg']\n[[zone]]\nname='pkg'\npaths=['pkg']\n");
-            write(&top, "pkg/Cargo.toml", "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n");
-            write(&top, "pkg/Cargo.lock", "version = 3\n\n[[package]]\nname = 'sample'\nversion = '0.1.0'\n");
-            write(&top, "pkg/src/lib.rs", "// codechi:test zut\n#[test] fn sample() { assert!(true); }\n");
-            for git_args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
-                let out = Command::new("git").current_dir(&top).args(git_args).output().unwrap();
-                assert!(out.status.success(), "{case}: git {git_args:?}: {out:?}");
-            }
+            let top = sample_repo(temp.path(), case);
             if case == "fault before failure" {
                 write(&top, "pkg/src/lib.rs", &format!("// codechi:test zut\n#[test] fn sample() {{ {test_body} }}\n"));
             }
@@ -136,4 +141,154 @@ fn tool_faults_are_logged_for_the_whole_call() {
         if result.is_err() { failed.push(case); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn unwritable_fault_log_is_reported_before_the_ending() {
+    const LOG: &str = "the tool fault log could not be written: ";
+    let mut failed = Vec::new();
+    for (case, args) in [
+        ("stderr ending", &["no-such-verb"][..]),
+        ("stdout text", &["prove", "--level", "zut"][..]),
+        ("stdout json", &["prove", "--level", "zut", "--json"][..]),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let temp = tempfile::tempdir().unwrap();
+            let top = sample_repo(temp.path(), case);
+            std::fs::write(temp.path().join("home/.local"), b"not a directory").unwrap();
+            let output = command(&top, temp.path()).args(args).output().unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            match case {
+                "stderr ending" => {
+                    assert_eq!(output.status.code(), Some(4), "{case}: {output:?}");
+                    let lines: Vec<_> = stderr.lines().filter(|line| !line.trim().is_empty()).collect();
+                    assert_eq!(lines.iter().filter(|line| line.contains(LOG)).count(), 1, "{case}: {output:?}");
+                    assert!(!lines.last().is_some_and(|line| line.contains(LOG)), "{case}: {output:?}");
+                    assert!(lines.last().is_some_and(|line| line.starts_with("cjin: ")), "{case}: {output:?}");
+                    assert!(!stdout.contains(LOG), "{case}: {output:?}");
+                }
+                "stdout text" => {
+                    assert_eq!(output.status.code(), Some(0), "{case}: {output:?}");
+                    let lines: Vec<_> = stdout.lines().filter(|line| !line.trim().is_empty()).collect();
+                    let prefix = format!("finding: {LOG}");
+                    let logs: Vec<_> = lines.iter().enumerate().filter(|(_, line)| line.starts_with(&prefix)).map(|(at, _)| at).collect();
+                    assert_eq!(logs.len(), 1, "{case}: {output:?}");
+                    let ending = lines.iter().position(|line| line.ends_with(" exit 0"));
+                    assert!(ending.is_some_and(|ending| logs[0] < ending), "{case}: {output:?}");
+                    assert!(!stderr.contains(LOG), "{case}: {output:?}");
+                }
+                _ => {
+                    let report: Value = serde_json::from_slice(&output.stdout)
+                        .unwrap_or_else(|error| panic!("{case}: {error}: {output:?}"));
+                    assert_eq!(output.status.code(), Some(0), "{case}: {output:?}");
+                    assert_eq!(report["exit"], 0, "{case}: {output:?}");
+                    let findings = report["findings"].as_array()
+                        .unwrap_or_else(|| panic!("{case}: no findings array: {output:?}"));
+                    assert_eq!(findings.iter().filter_map(Value::as_str).filter(|line| line.starts_with(LOG)).count(), 1, "{case}: {output:?}");
+                    assert!(!stderr.contains(LOG), "{case}: {output:?}");
+                }
+            }
+        });
+        if result.is_err() { failed.push(case); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[cfg(unix)]
+struct RunningStop {
+    child: Option<std::process::Child>,
+    pid: PathBuf,
+}
+
+#[cfg(unix)]
+impl RunningStop {
+    fn kill_pytest(&self) {
+        if let Ok(pid) = std::fs::read_to_string(&self.pid) {
+            if !pid.is_empty() { let _ = Command::new("kill").args(["-KILL", &pid]).output(); }
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for RunningStop {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.child {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        self.kill_pytest();
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn unwritable_fault_log_precedes_a_told_stop() {
+    use std::process::Stdio;
+    use std::time::{Duration, Instant};
+
+    let case = "stopped call";
+    let temp = tempfile::tempdir().unwrap();
+    let top = sample_repo(temp.path(), case);
+    let pid = temp.path().join("pytest.pid");
+    let pytest = std::env::var_os("PATH").and_then(|path| {
+        std::env::split_paths(&path).map(|dir| dir.join("pytest")).find(|file| file.is_file())
+    });
+    let python = pytest.map(|path| {
+        let script = std::fs::read_to_string(path).unwrap();
+        script.lines().next().unwrap().strip_prefix("#!").unwrap().trim().to_string()
+    }).unwrap_or_else(|| "python3".to_string());
+    write(&top, "jin.toml", &format!("levels=['zut','zit','rit']\n[[runner]]\nname='py'\nkind='pytest'\nprogram={}\nroots=['z']\n[[zone]]\nname='z'\npaths=['z']\n", serde_json::to_string(&python).unwrap()));
+    write(&top, "z/__init__.py", "");
+    write(&top, "z/test_slow.py", &format!("# codechi:test zut\nimport os, time\n\ndef test_slow():\n    open({:?}, 'w').write(str(os.getpid()))\n    time.sleep(600)\n", pid.to_str().unwrap()));
+    let staged = Command::new("git").current_dir(&top).args(["add", "-A"]).output().unwrap();
+    assert!(staged.status.success(), "{case}: {staged:?}");
+    std::fs::write(temp.path().join("home/.local"), b"not a directory").unwrap();
+    let child = command(&top, temp.path()).args(["prove", "--level", "zut"])
+        .stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut running = RunningStop { child: Some(child), pid };
+    let started = Instant::now();
+    while std::fs::read_to_string(&running.pid).map_or(true, |pid| pid.is_empty()) {
+        if running.child.as_mut().unwrap().try_wait().unwrap().is_some() || started.elapsed() > Duration::from_secs(120) {
+            let child = running.child.as_mut().unwrap();
+            let _ = child.kill();
+            running.kill_pytest();
+            let output = running.child.take().unwrap().wait_with_output().unwrap();
+            panic!("{case}: pytest did not start: {output:?}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let child_pid = running.child.as_ref().unwrap().id().to_string();
+    let _ = Command::new("kill").args(["-INT", &child_pid]).output().unwrap();
+    let started = Instant::now();
+    while running.child.as_mut().unwrap().try_wait().unwrap().is_none() {
+        if started.elapsed() > Duration::from_secs(120) {
+            let _ = running.child.as_mut().unwrap().kill();
+            running.kill_pytest();
+            let output = running.child.take().unwrap().wait_with_output().unwrap();
+            panic!("{case}: cjin did not stop: {output:?}");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    running.kill_pytest();
+    let output = running.child.take().unwrap().wait_with_output().unwrap();
+    assert_eq!(output.status.code(), Some(5), "{case}: {output:?}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let streams: Vec<Vec<&str>> = [&*stdout, &*stderr].iter()
+        .map(|stream| stream.lines().filter(|line| !line.trim().is_empty()).collect()).collect();
+    let logs: Vec<_> = streams.iter().enumerate().flat_map(|(stream, lines)| lines.iter().enumerate()
+        .filter(|(_, line)| line.contains("the tool fault log could not be written: "))
+        .map(move |(line, _)| (stream, line))).collect();
+    let told: Vec<_> = streams.iter().enumerate().flat_map(|(stream, lines)| lines.iter().enumerate()
+        .filter(|(_, line)| line.strip_prefix("finding: ").or_else(|| line.strip_prefix("cjin: ")).unwrap_or(line)
+            .starts_with("Jin was told to stop; "))
+        .map(move |(line, _)| (stream, line))).collect();
+    assert_eq!(logs.len(), 1, "{case}: {output:?}");
+    assert_eq!(told.len(), 1, "{case}: {output:?}");
+    let (log_stream, log_line) = logs[0];
+    let (told_stream, told_line) = told[0];
+    assert_eq!(told_line + 1, streams[told_stream].len(), "{case}: {output:?}");
+    assert!(log_line + 1 < streams[log_stream].len(), "{case}: {output:?}");
+    assert!(log_stream == told_stream && log_line < told_line, "{case}: {output:?}");
 }

@@ -999,13 +999,16 @@ run (rule 5.5).
 - **A store that fails after tests launched.** Jin launches no further test; tests already running finish and are
   reported. From then on nothing more is saved and no receipt is written. Results and receipts saved before the store
   failed stay saved (rule 12.2). A receipt rests only on its results (rule 4.7), so a receipt written before a later
-  save failed, such as one of the call's history, is true and stands, and the report names it. A found failure still
+  save failed, such as a later write of the call's history, is true and stands, and the report names it. A found
+  failure still
   exits 1 first (rule 9.1): the call ends on the line of its first stop, and `store not ready, results not kept:
   <reason>`, a fault it met, is named before that line. A fault the call met before the failed save ends the call, as
   the first fault met does (rules 9.1 and 13.1), and the failed save's line is named before it; the call still exits
   4. Otherwise the call ends as the tool fault `store-not-ready` (exit 4): the line `store not ready, results not
   kept: <reason>` names the cause, and the last line is the tool fault's line (rule 13.1). Any such line in the output
-  means the save failed, wherever it stands.
+  means the save failed, wherever it stands. A write of the call's fault history that fails is no `results not kept`:
+  it is named `store not ready, fault history not kept: <reason>`, a fault met, and the call ends as
+  `store-not-ready` (exit 4) only when nothing outranks it (rule 9.1).
   When the bound or a signal ended the call and the save then fails, the call names that first and, unless it met a
   fault before, still ends as `store-not-ready`, with `store not ready, results not kept: <reason>` before the tool
   fault's last line. The line that says the bound or a signal ended the call (rule 10.5's bound line, or rule
@@ -1231,9 +1234,13 @@ done (exit 5, not a stop). That last line ends with `Repeat the same command.`, 
 being told to stop, a run not kept (rule 12.2) or a receipt that no longer held. The sentence is said once, on that
 line alone: never on a line that says the bound passed or Jin was told to stop when that line is named before
 another ending, and never on exit 1 or 4. In `--json` it is part of `work_stopped` (rule 9.6). A call that ends in a
-stop ends on the line of the first stop it met; the other stops it met (each failing test, and each root whose build
-or listing failed, a kept failed listing that answers for this call included, met when the walk reaches its root,
-with its own text, rule 11.6) and the faults it met are named before it, first met first. Only a
+stop ends on the line of the first stop it met; the other stops it met and the faults it met are named before it,
+first met first. Each is met at its own moment: a failing test when its run ended; a root whose build or listing
+failed when its build or listing ended; a kept failed listing that answers for this call, refused without running,
+when the walk reaches its root; a picked file its tool could not collect (rule 11.6) when the walk reaches the root
+whose listing named it; a receipt the store refused when the save answered. So the listing stops rank in walk order,
+whether or not a bound cut the walk. Each failed root names its own line (rule 11.6). A tool fault is one per tool
+and reason: it is named once, at the earliest moment the call met it, with that meeting's text (rule 15.1). Only a
 call no failing test or build stopped ends on the first fault met, a call told to stop or bounded included when the
 fault came strictly before. Faults met at the same moment count as met in the order Jin
 added them, so the same call names them, and ends on one, the same way every time. A root `proven` cannot list is
@@ -1561,8 +1568,10 @@ cjin new-test <path> --level <word> [--print]
 line. It says that the line must stay before any code (rule 3.1), and prints what remains to do and the `prove`
 command to run after. [r44, r84]
 
-9.23 `new-test` creates nothing, and ends as a tool fault naming what to give instead, in three cases. A test of a
-level above the zones may live outside every zone. [r44, Bob]
+9.23 `new-test` creates nothing, and ends as a tool fault naming what to give instead, in the three cases below. A
+tool fault met before the file is written, such as git's listing or the worktree a Swift package is dumped from,
+also creates nothing: the call ends as that fault (rule 13.1). A test of a level above the zones may live outside
+every zone. [r44, Bob]
 
 - **`file-exists`:** the file exists. Its slower path is the declaration line added to that file by hand (rule 3.1).
 - **`unknown-level`:** the level is not in `levels`. Its slower path is a level `levels` lists, or the word added to
@@ -1777,7 +1786,9 @@ while another file that can run and fits is waiting. A test with no stored durat
 30 seconds for it.
 
 When no such file fits, the first launch of the call is still made if time remains. Otherwise work is left for the
-next call (rules 9.1, 10.3 and 10.5). A launch is the start of a test process. A build is none, its kept answer
+next call (rules 9.1, 10.3 and 10.5). A launch is the start of a test process. The call's first launch is spent by
+the launch permit's first yes (rule 15.3), whether or not its process then started; launches and runs started still
+count only processes that started. A build is none, its kept answer
 included: a file whose build failed launched nothing, counts no run started, and leaves the first launch to the next
 file, while its root ends as rule 11.6 says.
 
@@ -1796,8 +1807,9 @@ With or without a bound, the selected tests of one test file run in one process.
 line too long for the platform (rule 10.9). A test is run alone only when its file's run gave no clear result for it,
 or the file is listed in `[feedback] per_case`. Such a later launch of a file's tests (a test run alone, or a further
 round of the same file) is a launch like any other under the bound: when it no longer fits the time left, it is
-passed over and its tests are left for the next call, while other files go on. Only the bound having passed, a stop
-or a store that cannot take a result (rule 7.8) ends every launch. [r61, r72, r88, r91, Bob]
+passed over and its tests are left for the next call, while other files go on. Only the bound having passed, being
+told to stop (rule 10.10) or a store that cannot take a result (rule 7.8) ends every launch. A failed build ends its
+own root (rule 11.6), and launches elsewhere go on. [r61, r72, r88, r91, Bob]
 
 10.5 A call under `--within` either makes progress or says truthfully why not. A call makes progress when it saves a
 finished test or the whole listing of a root. Reading a kept listing is no progress, since an earlier call did that
@@ -1810,7 +1822,7 @@ names how many runs started, and ends as the tool fault `no-progress` instead of
 path is a longer `--within`, or none. It never says nothing was launched when something was. [r49, r88, Bob]
 
 - **The bound's rule only.** A call a stop ended before the bound passed was not ended by the bound, since a stop
-  ends every launch (rule 10.4): it ends on its stop line (exit 1) and names no `no-progress`, whether or not it saved
+  outranks a tool fault (rule 9.1): it ends on its stop line (exit 1) and names no `no-progress`, whether or not it saved
   anything. A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call with a
   root fault that saved nothing names both: `no-progress` among the fault lines, and the root fault, met first, as
   the last line (exit 4). A fault met at the moment the bound passed or after it, such as a store first found not
@@ -2236,8 +2248,9 @@ This holds for every program Jin traces, the steps of a build included, and for 
     missed that read has missed the run's reads. Its result is inputs not known and covers every file the repository
     tracks, as above, and the run is named once as a fault in the tracer. When the tracer already names that root
     `ReadLost`, that line names it and no second line does; the result is still inputs not known. A run whose root
-    did record its own file's read and lost others keeps the reads that were seen, as above. A root the tracer did
-    not see, such as a protected program, is not this case.
+    did record its own file's read and lost others is the same case: its result is inputs not known too, since a
+    fixture file such as `conftest.py` is read at every run. A root the tracer did not see, such as a protected
+    program, is not this case.
   - Such a result also carries every declared `outside` file, as an untraced run does (rule 8.5).
   - It also keeps the names in every folder of the repository. Those are found by the walk a listing keeps for the
     folders under its root (rule 11.6), with the same folders passed over. So a file or folder added anywhere makes
@@ -2297,8 +2310,9 @@ never absent.
   the call ends exit 1 on that file's line, with the fault named before it (rule 9.1).
 - **A failed listing names the files that are gone.** When a root cannot be listed, Jin looks through the listings
   it keeps for that root for files that are no longer there. That root is the configured root that could not be
-  listed, never the folder a walk was in: a root nested in it, or one it is nested in, is a root of its own, and this
-  look never reads its listings. A root that lists with files the tool could not collect
+  listed, never the folder a walk was in. Every listing Jin keeps, a failed one included, answers for its own root
+  alone: a root nested in it, or one it is nested in, is a root of its own, whose kept listings never answer for it,
+  and this look never reads them. A root that lists with files the tool could not collect
   (above) gets the same look for the tests of those files, since a source that is gone is one reason a file cannot
   be collected (rule 6.8): each such test is named as below, beside its file's own line, and the exit is what that
   file decides. It names each test those listings list that is
@@ -3268,7 +3282,8 @@ A tool fault is anything Jin meets other than a failing test or build: what it e
 what it goes around by a slower path: a wide run because no Ting is installed (rule 7.8), a Ting
 not ready in a full run (rule 5.5), a program the tracer could not see through a fault of its own (rule 11.5), and a
 check of stored results that reached its deadline (rule 10.13). This holds under `--full` too: a fault met is written
-whether or not it changed what ran. Jin writes the log at the program's edge; what it writes is each fault the call
+whether or not it changed what ran. Jin writes the log at the program's edge, once, before the call's ending is
+printed; what it writes is each fault the call
 met: the one it ended on, each named before its last line (rule 9.1), `output-blocked` included, and each it went
 around. Every reason word of rule 13.1 can appear. The slower paths are only the four above: a store Jin cannot use
 is never gone around (rule 7.8), so `store-not-ready` is the fault the call ends on or one named before its last
@@ -3381,7 +3396,11 @@ call first met it, measured from the call's start on the call's clock, the earli
 met again in any attempt, so the program writes the fault log from it (rule 13.5). Each ending it hands back says its
 kind apart from its text: work cut by the bound, a signal or a limit, with which one; a stop, a failing test or build
 (rule 9.1); or a tool fault, with its reason and slower path. The program decides the exit and the last line from
-that kind, never from the text, and prints the text as given. [answer]
+that kind, never from the text, and prints the text as given. Each stop it hands back also carries the moment the
+call met it (rule 9.1), on the same clock. Each moment, a fault's or a stop's, is taken where the thing was met,
+never by a later handler. Each failed root is handed back with its own line and its moment, and one whose listing
+ended as a tool fault with that fault too. Core gives the program the one placement of a failed listing's stop among
+the lines, and the program places none of its own; that stop still exits 1. [answer]
 
 15.2 **The rows source (core) to the runners and the procedure.** What a result carries from declared `outside`
 folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:

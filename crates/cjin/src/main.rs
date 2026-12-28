@@ -127,11 +127,11 @@ fn main() {
     let code = verbs::caught(|| verbs::dispatch(&args));
     let stopped = cjin_runner::stop_requested();
     let exit = stop_exit::stop_exit(code, stopped);
+    tool_fault_log::log_on_stderr();
     if stopped {
         if let Some(line) = stopped_line::stopped_line(&STOP_SAID, exit) {
             eprintln!("{line}");
         }
     }
-    tool_fault_log::flush_faults(call_elapsed::call_elapsed());
     std::process::exit(exit);
 }

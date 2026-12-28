@@ -19,19 +19,19 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     if let Some(within) = args.within { cjin_runner::bound_invocation(started + within); }
     let bound = Bound::new(args.within, started);
     let mut proved = Proved::default();
-    let ended = prove_inner(args, &bound, &mut report, &mut proved).or_else(|fault| {
+    if let Err(fault) = prove_inner(args, &bound, &mut report, &mut proved).or_else(|fault| {
         let cut = super::bound_cut::bound_cut(fault, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0)
             .map(|cause| super::work_left::work_left(&mut report, cause, &bound, proved.stopped));
         report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst)), proved.launched);
         cut
-    });
-    if let Err(fault) = ended {
+    }) {
         return crate::verbs::problem(report, &fault, args.json, true, &|report| super::count_line::count_line(args, report));
     }
     super::count_line::count_line(args, &mut report);
     crate::told_repeat::told_repeat(&mut report);
     crate::named_fault::named_fault(&mut report);
     crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);
+    crate::tool_fault_log::log_before_ending(&mut report.findings);
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 
@@ -76,9 +76,7 @@ fn prove_in(
         result
     });
     report.set_aside = call.set_aside_to_name();
-    if !args.plan {
-        crate::removal_findings::removal_findings(&mut report.findings);
-    }
+    if !args.plan { crate::removal_findings::removal_findings(&mut report.findings); }
     ended
 }
 

@@ -17,6 +17,7 @@ pub(crate) fn problem_report(
     ended: usize,
     told: &dyn Fn(usize) -> Option<String>,
     held: &dyn Fn() -> Option<String>,
+    log: &dyn Fn(&str) -> Option<String>,
     ending: &dyn Fn(&mut Report),
 ) -> Result<Report, String> {
     let kept = crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message()));
@@ -35,7 +36,10 @@ pub(crate) fn problem_report(
         if report.exit == 4 && !json {
             let (mut lines, stop) = lines_before_fault(&report, stop.as_deref(), &[earlier.as_deref().unwrap_or_default(), &message]);
             let text = first_fault_last(earlier, stop, message);
-            lines.push(fault_ending(held(), &before_last(&text, &late, report.default_base.as_deref())));
+            let ending = fault_ending(held(), &before_last(&text, &late, report.default_base.as_deref()));
+            let said = lines.iter().chain([&ending]).map(String::as_str).collect::<Vec<_>>().join("\n");
+            lines.extend(log(&said));
+            lines.push(ending);
             return Err(lines.join("\n"));
         }
         let stop = if report.exit == 1 {
@@ -111,17 +115,7 @@ fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a
 
 fn stop_findings(report: &mut Report, message: String) {
     if !message.contains("tool fault: ") {
-        let mut lines = message.lines().peekable();
-        while let Some(line) = lines.next() {
-            let finding = if lines.peek().is_none() {
-                report.real_stop(cjin_report::StopKind::Listing, line.to_owned())
-            } else {
-                Some(line.to_owned())
-            };
-            if let Some(line) = finding.filter(|line| report.stop_line.as_ref() != Some(line) && !report.findings.contains(line)) {
-                report.findings.push(line);
-            }
-        }
+        cjin_procedure::result_stop(report, &message);
         return;
     }
     for line in message.lines() {
