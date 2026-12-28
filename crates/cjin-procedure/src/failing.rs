@@ -65,8 +65,7 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         if !scope.near(id, &case) {
             continue;
         }
-        let Some(file) = owner_file(world, test)? else { continue };
-        if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
+        if let Some(file) = picked_file(world, scope, id, level, test)? {
             files.insert(test.clone(), file);
             picked.push((case, Vec::new()));
         }
@@ -79,4 +78,18 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
     failed.extend(judged.not_shown.into_iter().map(|(test, outcome)| (test, Failure { outcome, holds: false })));
     Ok((failed, judged.unread))
+}
+
+fn picked_file(world: &World, scope: &Scope, id: &str, level: &str, test: &str)
+    -> Result<Option<String>, cjin_runner::RunFault> {
+    let Some(file) = owner_file(world, test)? else { return Ok(None) };
+    if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
+        return Ok(Some(file));
+    }
+    if scope.runs_undeclared(id, level, &file)
+        && crate::write::file_of(world, test)?.is_some_and(|folder| folder.ends_with('/') && folder != file)
+    {
+        return Ok(Some(file));
+    }
+    Ok(None)
 }
