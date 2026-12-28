@@ -4,7 +4,7 @@ use std::path::Path;
 
 impl Cargo<'_> {
     pub(super) fn fill_target(&self, workspace: &Path, target: &Path) -> Result<(), cjin_runner::StepFault> {
-        let Some(commit) = &self.base else { return Ok(()) };
+        let Some(commit) = &self.commit else { return Ok(()) };
         let from = self.fill_empty(workspace, target, commit)?;
         let mut started = self.started.lock().unwrap_or_else(|e| e.into_inner());
         if !*started {

@@ -25,7 +25,7 @@ impl Tracer for Ends {
 }
 
 #[test]
-fn a_build_seen_before_the_stop_is_kept_and_not_counted() {
+fn a_build_seen_before_the_stop_with_no_reads_is_fatal_and_not_counted() {
     fixture::fixture("cargo", &["sample/Cargo.toml", "sample/lib.rs"], |ctx| {
         let root = ctx.evaluator.top().join("sample");
         fs::write(root.join("Cargo.toml"), "[package]\nname='sample'\nversion='0.1.0'\n[lib]\npath='lib.rs'\n").unwrap();
@@ -41,7 +41,7 @@ fn a_build_seen_before_the_stop_is_kept_and_not_counted() {
         let error = cargo.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracer.reply.lock().unwrap().is_none(), "the build never ran");
         match error {
-            ListingError::Failed { message, .. } => assert!(message.starts_with("1:"), "{message}"),
+            ListingError::Fatal(message) => assert!(message.starts_with("1:"), "{message}"),
             other => panic!("{other:?}"),
         }
         assert_eq!(cjin_runner::runs_ended(), before);

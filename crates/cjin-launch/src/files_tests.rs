@@ -12,7 +12,7 @@ fn case(file: &str, i: usize) -> (TestCase, Vec<String>) {
 }
 
 fn given(cases: &[(TestCase, Vec<String>)]) -> Launch {
-    Launch { files: cases.iter().map(|(case, _)| (case.id.clone(), case.file())).collect(), ..Launch::default() }
+    Launch { files: crate::case_files::case_files(cases), ..Launch::default() }
 }
 
 fn passed(_: &&TestCase) -> TestRun {

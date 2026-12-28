@@ -29,10 +29,10 @@ impl RowSource for Source {
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
 }
 
-fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: bool, fresh: bool, expected: Option<bool>) {
+fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: bool, fresh: bool, lock_tracked: bool, expected: Option<bool>) {
     let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "ws/a".into()], program: None };
     let jin = JinConfig { runners: vec![config.clone()], ..Default::default() };
-    let tracked = BTreeSet::new();
+    let tracked: BTreeSet<String> = if lock_tracked { ["Cargo.lock".to_owned()].into() } else { BTreeSet::new() };
     let source = Source(changed);
     let tracer = tracer_fake::Fake::new([]);
     let store = Memory::default();
@@ -46,6 +46,9 @@ fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: 
         Row::new("out", "/outside/dependency.rs", "fixed"),
     ]);
     runner.keep_built_from("a", "test/other", &[Row::new("wt", "a/tests/other.rs", "fixed")]);
+    runner.keep_built_from("a", "test/locked", &[
+        Row::new("wt", "a/tests/locked.rs", "fixed"), Row::new("wt", "Cargo.lock", "fixed"),
+    ]);
     runner.keep_built_from("a", "bin/tool", &[Row::new("wt", "a/src/bin/tool.rs", "fixed")]);
     runner.keep_built_from("ws/a", "test/old", &[
         Row::new("wt", "ws/a/tests/old.rs", "fixed"), Row::new("wt", "ws/a/Cargo.toml", "fixed"),
@@ -63,12 +66,21 @@ fn builds_from(id: &str, file: &str, changed: Option<&'static str>, with_store: 
 }
 
 macro_rules! rows {
-    ($( $name:ident: ($id:expr, $file:expr, $changed:expr, $store:expr, $fresh:expr, $expected:expr) ),+ $(,)?) => {
-        $(#[test] fn $name() { builds_from($id, $file, $changed, $store, $fresh, $expected); })+
+    (@tracked $tracked:expr) => { &[$tracked][..] };
+    (@tracked) => { &[false, true][..] };
+    ($( $name:ident: ($id:expr, $file:expr, $changed:expr, $store:expr, $fresh:expr, $expected:expr $(, $tracked:expr)?) ),+ $(,)?) => {
+        $(#[test] fn $name() {
+            for &lock_tracked in rows!(@tracked $($tracked)?) {
+                builds_from($id, $file, $changed, $store, $fresh, lock_tracked, $expected);
+            }
+        })+
     };
 }
 
 rows! {
+    changed_tracked_lock_built_from: ("r:a/test/locked::t", "a/tests/locked.rs", Some("Cargo.lock"), true, false, Some(true), true),
+    changed_tracked_lock_unrelated: ("r:a/test/locked::t", "a/tests/other.rs", Some("Cargo.lock"), true, false, Some(false), true),
+    changed_untracked_lock: ("r:a/test/locked::t", "a/tests/locked.rs", Some("Cargo.lock"), true, false, None, false),
     inside: ("r:a/test/it::t", "a/tests/it.rs", None, true, false, Some(true)),
     path_module: ("r:a/test/it::t", "shared/path_mod.rs", None, true, false, Some(true)),
     sibling: ("r:a/test/it::t", "a/tests/other.rs", None, true, false, Some(false)),

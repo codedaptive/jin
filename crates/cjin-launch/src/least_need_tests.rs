@@ -15,7 +15,7 @@ fn least_need_is_the_least_file_run_need() {
         let cases: Vec<_> = nodes.into_iter().map(|node| (case(node), Vec::new())).collect();
         let launch = Launch {
             durations: durations.into_iter().map(|(node, ms)| (format!("py:{node}"), ms)).collect(),
-            files: cases.iter().map(|(case, _)| (case.id.clone(), case.file())).collect(),
+            files: crate::case_files::case_files(&cases),
             ..Launch::default()
         };
         assert_eq!(launch.least_need(&cases), Duration::from_millis(expected), "{label}");

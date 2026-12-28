@@ -4,6 +4,8 @@ mod latch;
 mod launch_stop;
 #[cfg(test)]
 mod launch_stop_tests;
+#[cfg(test)]
+mod case_files;
 mod least_need;
 mod left_out_path;
 mod mark;

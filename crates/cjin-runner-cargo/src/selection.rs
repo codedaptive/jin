@@ -83,19 +83,18 @@ impl Cargo<'_> {
     }
 
     fn keep_finished(error: RunError, run: Option<TestRun>, count: usize, names: &[&str]) -> RunError {
-        let RunError { ending: Ending::Bounded { message, stop }, faults, .. } = error else { return error };
-        let bounded = RunError::from(Ending::Bounded { message, stop });
-        let fault = faults.into_iter().next();
-        let Some(mut run) = run else {
-            return bounded.with_fault(fault);
+        let (mut kept, mut left) = match run {
+            None => (Vec::new(), None),
+            Some(run) if count == 1 && run.fault.is_none() => (vec![Some(run)], None),
+            Some(mut run) => (Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0), run.fault.take()),
         };
-        if count == 1 && run.fault.is_none() {
-            return bounded.with_kept(vec![Some(run)]).with_fault(fault);
+        match error.ending {
+            Ending::Bounded { message, stop } => {
+                cjin_runner::fault_on_first(&mut kept, &mut left);
+                RunError::from(Ending::Bounded { message, stop }).with_kept(kept).with_fault(error.faults.into_iter().next().or(left))
+            }
+            _ => Self::keep_reported(error, kept, left),
         }
-        let mut kept = Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0);
-        let mut left = run.fault.take();
-        cjin_runner::fault_on_first(&mut kept, &mut left);
-        bounded.with_kept(kept).with_fault(fault.or(left))
     }
 }
 

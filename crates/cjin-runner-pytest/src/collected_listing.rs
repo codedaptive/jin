@@ -108,7 +108,7 @@ impl Pytest<'_> {
                 }
                 Failed::Incomplete => format!("incomplete pytest listing for {root}."),
             };
-            (format!("1:{message}"), read.untracked.clone(), read.rows.is_empty())
+            (format!("1:{message}"), read.untracked.clone(), ctx.repository_reads(&run).rows.is_empty())
         });
         rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));

@@ -6,7 +6,7 @@ use std::{fs, path::Path};
 
 impl Cargo<'_> {
     pub(super) fn place_cache(&self, workspace: &Path, target: &Path) -> Result<(), cjin_runner::StepFault> {
-        let Some(commit) = &self.base else { return Ok(()) };
+        let Some(commit) = &self.commit else { return Ok(()) };
         let top = self.ctx.evaluator.top();
         let dir = self.cache_dir(workspace);
         let dest = dir.join(commit);
