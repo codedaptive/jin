@@ -1,20 +1,25 @@
 use super::listing_fault::listing_fault;
-use cjin_runner::{ListingError, RunFault, StopKind};
+use cjin_runner::{ListingError, MetFault, RunFault, StepFault, StopKind};
 
 #[test]
-fn listing_fault_keeps_tests_and_stop_kind() {
+fn listing_fault_stops_a_failure_and_keeps_tests_and_stop_kind() {
+    let met = MetFault {
+        fault: cjin_cases::ToolFault::internal(), cause: "1:no list".into(), met: std::time::Instant::now(),
+    };
+    let pending = |message: &str, tests: Vec<String>, stop| ListingError::Pending {
+        message: message.into(), tracer_fault: false, tests, stop, fault: None, changed: None,
+    };
     let rows = [
-        (RunFault::Failed("broken".into()), vec!["r:a".into(), "r:b".into()],
-            ("broken", false, vec!["r:a", "r:b"], None)),
-        (RunFault::Stopped(StopKind::Bound, "bound".into()), vec!["r:a".into()],
-            ("bound", false, vec!["r:a"], Some(StopKind::Bound))),
-        (RunFault::Stopped(StopKind::Ended, "ended".into()), vec!["r:a".into()],
-            ("ended", false, vec!["r:a"], Some(StopKind::Ended))),
+        ("failed", RunFault::Failed("broken".into()).into(), vec!["r:a".into(), "r:b".into()],
+            ListingError::Fatal("broken".into())),
+        ("bound", RunFault::Stopped(StopKind::Bound, "bound".into()).into(), vec!["r:a".into()],
+            pending("bound", vec!["r:a".into()], Some(StopKind::Bound))),
+        ("ended", RunFault::Stopped(StopKind::Ended, "ended".into()).into(), vec!["r:a".into()],
+            pending("ended", vec!["r:a".into()], Some(StopKind::Ended))),
+        ("tool", StepFault::Tool(met.clone()), vec!["r:a".into()],
+            ListingError::Pending { message: "1:no list".into(), tracer_fault: false, tests: vec![], stop: None, fault: Some(met), changed: None }),
     ];
-    for (fault, listed, expected) in rows {
-        let ListingError::Pending { message, tracer_fault, tests, stop, changed: None, fault: None } = listing_fault(fault.into(), listed) else {
-            panic!("expected pending for {}", expected.0);
-        };
-        assert_eq!((message.as_str(), tracer_fault, tests.iter().map(String::as_str).collect::<Vec<_>>(), stop), expected);
+    for (name, fault, listed, expected) in rows {
+        assert_eq!(listing_fault(fault, listed), expected, "{name}");
     }
 }

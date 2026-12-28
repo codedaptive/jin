@@ -1,15 +1,8 @@
 use super::{artifacts, build_level_rows, cargo_list::cargo_list, listing_fault::listing_fault, rows_from_dep_info, Cargo, WT};
 use super::{binary_listings::BinaryListings, dep_info_gone_programs::dep_info_gone_programs, inputs_not_known::inputs_not_known, listing_untracked::listing_untracked, target_src::target_src};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Discovery, ListingError, RunFault, StepFault};
+use cjin_runner::{Discovery, ListingError};
 use std::collections::{BTreeMap, BTreeSet};
-
-fn harness_failure(error: StepFault, tests: &[String]) -> ListingError {
-    match error {
-        StepFault::Run(RunFault::Failed(message)) => ListingError::Fatal(message),
-        other => listing_fault(other, tests.to_vec()),
-    }
-}
 
 impl Cargo<'_> {
     pub(super) fn collected_listing(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
@@ -36,17 +29,18 @@ impl Cargo<'_> {
         let since = self.listing_since(root, now);
         let build = build.map_err(|e| self.failed_listing_build(root, started, since, e))?;
         let untracked: Vec<String> = build.untracked.iter().cloned().collect();
+        let stopped = |error| match error {
+            ListingError::Fatal(message) if !untracked.is_empty() => self.untracked_failure(root, &message, &untracked),
+            other => other,
+        };
         let list_failure = |e, tests: &[String]| {
             self.failed_lists.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_owned());
-            match harness_failure(e, tests) {
-                ListingError::Fatal(message) if !untracked.is_empty() => self.untracked_failure(root, &message, &untracked),
-                other => other,
-            }
+            stopped(listing_fault(e, tests.to_vec()))
         };
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests, stop: None, fault: None, changed: None };
         let inputs_unknown = |message, tests| ListingError::Pending { message, tracer_fault: true, tests, stop: None, fault: None, changed: None };
-        let faulted = |error, tests| self.bound_faults.attach_listing(root, listing_fault(error, tests));
+        let faulted = |error, tests| self.bound_faults.attach_listing(root, stopped(listing_fault(error, tests)));
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
         if let Some(why) = &build.unknown {

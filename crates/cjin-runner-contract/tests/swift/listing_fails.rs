@@ -66,6 +66,68 @@ fn failed_swift_learn_calls_stop_the_listing_and_leave_other_roots_running() {
 }
 
 #[test]
+fn undescribable_local_dependency_stops_the_listing() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let tracked = tree(&top, &[
+        ("app/Package.swift", "import PackageDescription\n"),
+        ("app/Sources/A/A.swift", "public struct A {}\n"),
+        ("app/Tests/ATests/T.swift", "import A\n"),
+        ("dep/Package.swift", "import PackageDescription\n"),
+    ]);
+    let described = format!(r#"{{"dependencies": [{{"type": "fileSystem", "identity": "dep", "path": "{}"}}], "products": [], "targets": [
+        {{"c99name": "ATests", "name": "ATests", "path": "Tests/ATests", "sources": ["T.swift"], "target_dependencies": ["A"], "product_dependencies": ["Dep"], "type": "test"}},
+        {{"c99name": "A", "name": "A", "path": "Sources/A", "sources": ["A.swift"], "type": "library"}}]}}"#, top.join("dep").display());
+    let dumped = r#"{"dependencies": [], "products": [], "targets": [
+        {"name": "ATests", "type": "test", "path": null, "exclude": [], "dependencies": [{"byName": ["A", null]}, {"product": ["Dep", "dep"]}]},
+        {"name": "A", "type": "regular", "path": null, "exclude": [], "dependencies": []}]}"#;
+    let (program, _) = driver(&top, &[
+        Answer { root: "app", described: Some(described), dumped: Some(dumped.into()) },
+        Answer { root: "dep", described: None, dumped: None },
+    ], "", "");
+    let (config, jin) = config(&["app"], &program);
+    let state = top.join("state");
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ting = ting_fake::Fake::default();
+    tracer_fake::settle(&top, Some(state.as_path()));
+    let runner = Swift::new(ctx, Some(&ting));
+    let result = runner.list(&config, "app");
+    assert!(matches!(&result, Err(ListingError::Fatal(message))
+        if message.starts_with("1:") && message.contains("cannot be accessed")), "{:?}", result.map(|found| found.tests));
+}
+
+#[test]
+fn unplaced_listed_name_stays_listing_incomplete() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let tracked = tree(&top, &[
+        ("app/Package.swift", "import PackageDescription\n"),
+        ("app/Sources/A/A.swift", "public struct A {}\n"),
+        ("app/Tests/ATests/T.swift", "import A\n"),
+    ]);
+    let described = r#"{"dependencies": [], "products": [], "targets": [
+        {"c99name": "ATests", "name": "ATests", "path": "Tests/ATests", "sources": ["T.swift"], "target_dependencies": ["A"], "type": "test"},
+        {"c99name": "A", "name": "A", "path": "Sources/A", "sources": ["A.swift"], "type": "library"}]}"#;
+    let dumped = r#"{"dependencies": [], "products": [], "targets": [
+        {"name": "ATests", "type": "test", "path": null, "exclude": [], "dependencies": [{"byName": ["A", null]}]},
+        {"name": "A", "type": "regular", "path": null, "exclude": [], "dependencies": []}]}"#;
+    let (program, _) = driver(&top, &[
+        Answer { root: "app", described: Some(described.into()), dumped: Some(dumped.into()) },
+    ], "OtherTests.SomeTests/testX\n", "");
+    let (config, jin) = config(&["app"], &program);
+    let state = top.join("state");
+    let evaluator = Evaluator::new(&top).excluding(state.clone()).set_up().unwrap();
+    let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None };
+    let ting = ting_fake::Fake::default();
+    tracer_fake::settle(&top, Some(state.as_path()));
+    let runner = Swift::new(ctx, Some(&ting));
+    let result = runner.list(&config, "app");
+    assert!(matches!(&result, Err(ListingError::Pending { message, stop: None, fault: None, tracer_fault: false, .. })
+        if message.contains("listing is incomplete")), "{:?}", result.map(|found| found.tests));
+}
+
+#[test]
 fn missing_swift_is_a_tool_fault_at_each_learn_site() {
     let mut failures = Vec::new();
     for (places, command) in [(false, "describe"), (true, "dump-package")] {

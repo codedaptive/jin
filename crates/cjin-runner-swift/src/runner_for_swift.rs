@@ -46,13 +46,13 @@ impl Runner for Swift<'_> {
         let mut untracked: BTreeSet<String> = read.into_values().flatten().collect();
         for target in &all_tests {
             let (members, extra) = self.covers_of(&swift, &package, target)
-                .map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], attach(pending(e))))?;
+                .map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], attach(e.into())))?;
             if targets.iter().any(|t| t.name == target.name) {
                 rows.extend(members);
                 untracked.extend(extra);
             }
         }
-        let scratch = self.scratch(&package.root).map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], pending(e)))?;
+        let scratch = self.scratch(&package.root).map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], e.into()))?;
         let listed = once(&self.listings, package.root.clone(), || {
             Ok::<_, StepFault>(self.listed_now(&swift, &scratch, &package.root))
         }).flatten().map_err(|e| self.ctx.changed_first(started, since, root, &rows, &[], attach(e.into())))?;

@@ -1,10 +1,10 @@
 use crate::Execution;
-use cjin_rows::{Row, LIST, OUT, WT};
+use cjin_rows::{written_name, Row, LIST, OUT, WT};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
 pub(crate) fn widest_cover(ctx: &Execution<'_>) -> Vec<Row> {
-    let mut dirs = BTreeSet::from(["."]);
+    let mut dirs = BTreeSet::from([written_name("")]);
     let mut rows = Vec::new();
     for file in ctx.tracked {
         rows.push(ctx.evaluator.now(WT, file));
