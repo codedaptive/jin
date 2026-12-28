@@ -35,6 +35,51 @@ fn finish_proof() {
 }
 
 #[test]
+fn finish_proof_with_a_store_cause_keeps_ran_feedback() {
+    for row in ["store cause"] {
+        let args = ProveArgs::parse(&["--level", "zut"].map(String::from)).unwrap();
+        let ctx = unresolved(std::path::Path::new("/no-such-state/jin"));
+        let bound = Bound::new(None, Instant::now()).with_stop(|| false);
+        let db = Memory::default();
+        let call = StoreCall::new();
+        let cause = Some("store not ready, results not kept: disk unavailable".to_owned());
+        let mut report = Report { ran: vec![cjin_report::Ran {
+            case: cjin_cases::TestCase {
+                id: "py:t".into(), runner: "py".into(), kind: cjin_cases::TestKind::Pytest { node: "t".into() },
+            },
+            outcome: "pass".into(), reason: None, why_error: String::new(), seconds: 6.0, result_id: String::new(),
+            output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 6000,
+        }], ..Report::default() };
+        super::finish_proof(&args, &bound, &mut report, &ctx, &db, &call, (Proved::default(), cause, None, false));
+        assert!(report.feedback.iter().any(|feedback| feedback.kind == "slow"), "{row}");
+        assert!(db.findings().unwrap().is_empty(), "{row}");
+    }
+}
+
+#[test]
+fn a_full_run_ended_before_its_size_line_names_its_reason() {
+    let mut failed = Vec::new();
+    for (row, size, expected) in [
+        ("no size line", None, 1),
+        ("size line said", Some("size: this proof runs no test. full run: r."), 0),
+    ] {
+        let checked = std::panic::catch_unwind(|| {
+            let args = ProveArgs::parse(&["--level", "zut", "--full", "--because", "r"].map(String::from)).unwrap();
+            let bound = Bound::new(None, Instant::now()).with_stop(|| false);
+            let mut report = Report { size: size.map(str::to_owned), ..Report::default() };
+            super::finish_proof(
+                &args, &bound, &mut report, &unresolved(std::path::Path::new("/no-such-state/jin")),
+                &Memory::default(), &StoreCall::new(),
+                (Proved::default(), Some("store not ready, nothing run: busy".to_owned()), None, false),
+            );
+            assert_eq!(report.findings.iter().filter(|line| *line == "full run: r").count(), expected, "{row}");
+        });
+        if checked.is_err() { failed.push(row); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
 fn a_build_stop_names_a_repeated_fault_once() {
     let temp = tempfile::tempdir().unwrap();
     let args = ProveArgs { plan: false, ..Default::default() };

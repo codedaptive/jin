@@ -1,20 +1,18 @@
-//! Gathering the feedback for one `prove`.
-
 use crate::context::Context;
 use cjin_cases::TestKind;
-use cjin_feedback::{feedback, Looked};
-use cjin_report::{Feedback, Ran};
-use cjin_store::*;
-
+use cjin_feedback::{feedback, tests_per_package, Looked};
+use cjin_report::{Feedback, Ran, Report};
 use std::collections::BTreeMap;
 
-/// The feedback on the tests that ran, each kind stored once as a finding.
-pub(crate) fn ran_feedback(
-    ctx: &Context,
-    db: &dyn Store,
-    ran: &[Ran],
-    per_package: &BTreeMap<String, usize>,
-) -> Result<Vec<Feedback>, String> {
+pub(super) fn feedback_of(ctx: &Context, report: &Report) -> Vec<Feedback> {
+    let tests: Vec<_> = report.answered.iter().map(|(case, _)| case)
+        .chain(report.ran.iter().map(|r| &r.case))
+        .cloned()
+        .collect();
+    ran_feedback(ctx, &report.ran, &tests_per_package(&tests))
+}
+
+fn ran_feedback(ctx: &Context, ran: &[Ran], per_package: &BTreeMap<String, usize>) -> Vec<Feedback> {
     let looked: Vec<Looked> = ran
         .iter()
         .map(|r| Looked {
@@ -29,18 +27,9 @@ pub(crate) fn ran_feedback(
             pytest: matches!(r.case.kind, TestKind::Pytest { .. }),
         })
         .collect();
-    store(db, feedback(&looked, "ran", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations))
+    feedback(&looked, "ran", per_package, &packages(ctx, &looked), ctx.config.feedback.recommendations)
 }
 
-fn store(db: &dyn Store, found: Vec<Feedback>) -> Result<Vec<Feedback>, String> {
-    let messages: Vec<_> = found.iter().map(|f| Finding::Feedback {
-        kind: &f.kind, tests: &f.tests, message: f.text(),
-    }).collect();
-    db.save_findings(&messages)?;
-    Ok(found)
-}
-
-/// Resolve manifest folders once before counting sources.
 fn packages(ctx: &Context, tests: &[Looked]) -> std::collections::BTreeSet<String> {
     tests
         .iter()

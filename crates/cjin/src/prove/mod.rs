@@ -6,6 +6,7 @@ mod base_commit;
 mod base_commit_tests;
 mod bound;
 mod bound_cut;
+mod bound_first;
 mod bound_lines;
 #[cfg(test)]
 mod bound_lines_tests;
@@ -22,12 +23,14 @@ mod count_line;
 #[cfg(test)]
 mod count_line_tests;
 mod default_base;
+mod ended_feedback;
 mod feedback_of;
 mod finish;
 mod finish_proof;
 mod found;
 #[cfg(test)]
 mod found_tests;
+mod full_reason;
 mod late_fault;
 #[cfg(test)]
 mod late_fault_tests;
@@ -50,6 +53,7 @@ mod repeat_line_tests;
 mod save_lost;
 mod save_outcome;
 mod store_failed;
+mod store_feedback;
 mod work_left;
 #[cfg(test)]
 mod work_left_tests;

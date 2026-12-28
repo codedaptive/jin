@@ -11,7 +11,9 @@ pub(super) fn close_finding(findings: &mut Vec<String>, lines: Vec<String>) {
                 .any(|start| finding.starts_with(start))
         })
         .unwrap_or(findings.len());
-    findings.splice(at..at, lines);
+    let not_closed = |line: &String| line.starts_with("call not closed:");
+    let said = findings.iter().any(not_closed);
+    findings.splice(at..at, lines.into_iter().filter(|line| !(said && not_closed(line))));
 }
 
 #[cfg(test)]

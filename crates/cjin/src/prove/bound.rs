@@ -47,10 +47,8 @@ impl Bound {
         let refused = !self.told(stopped, report)
             && report.exit == 5
             && self.check_progress(launched, stopped, listings_saved, report);
-        if let Some(first) = self.first.get().filter(|_| launched > 0) {
-            let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
-            report.findings.insert(at, first_launch(*first, launched, counted));
-        }
+        let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
+        self.said_first(at, launched, counted, report);
     }
 
     fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) -> bool {
@@ -83,9 +81,4 @@ impl Bound {
         report.refusal = Some(fault.trim_start_matches("4:").to_owned());
         true
     }
-}
-
-fn first_launch(first: Duration, launched: usize, counted: bool) -> String {
-    let count = if counted { String::new() } else { format!("; {launched} test runs started in this invocation") };
-    format!("the first test was launched {:.1} s after the start{count}.", first.as_secs_f64())
 }

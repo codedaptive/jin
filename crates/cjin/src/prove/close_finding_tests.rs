@@ -11,6 +11,7 @@ fn close_finding_stands_before_the_line_that_ends_the_call() {
     let core_stop = "Jin was told to stop; 1 run ended. Run the same command again to do the work.";
     let bound = "the bound passed; tests left: py:t (1).";
     let passed = "the time left did not fit the tests left; tests left: py:t (1).";
+    let mut failed = Vec::new();
     for (name, before, lines, after) in [
         ("no close", vec!["a", not_kept], vec![], vec!["a", not_kept]),
         ("no cause line", vec!["a", "b"], vec![close], vec!["a", "b", close]),
@@ -23,11 +24,17 @@ fn close_finding_stands_before_the_line_that_ends_the_call() {
         ("passed over", vec!["a", passed], vec![close], vec!["a", close, passed]),
         ("told to stop before results not kept", vec!["a", stop, not_kept], vec![close], vec!["a", close, stop, not_kept]),
         ("results not kept before told to stop", vec!["a", not_kept, stop], vec![close], vec!["a", close, not_kept, stop]),
+        ("existing close", vec!["call not closed: a"], vec!["call not closed: b"], vec!["call not closed: a"]),
+        ("existing close with another line", vec!["call not closed: a", stop], vec!["call not closed: b", record], vec!["call not closed: a", record, stop]),
         ("two lines", vec!["a", stop], vec![close, record], vec!["a", close, record, stop]),
         ("two records alike", vec!["a", not_kept], vec![close, record, record], vec!["a", close, record, record, not_kept]),
     ] {
-        let mut findings: Vec<String> = before.into_iter().map(str::to_owned).collect();
-        close_finding(&mut findings, lines.into_iter().map(str::to_owned).collect());
-        assert_eq!(findings, after, "{name}");
+        let checked = std::panic::catch_unwind(|| {
+            let mut findings: Vec<String> = before.into_iter().map(str::to_owned).collect();
+            close_finding(&mut findings, lines.into_iter().map(str::to_owned).collect());
+            assert_eq!(findings, after, "{name}");
+        });
+        if checked.is_err() { failed.push(name); }
     }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }

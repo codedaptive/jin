@@ -106,9 +106,12 @@ fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a
         }
         new
     };
-    let findings = report.findings.iter().map(String::as_str).filter(&mut unsaid)
-        .map(|line| if ENDING_STARTS.iter().any(|start| line.starts_with(start)) { line.to_owned() } else { finding_line(line) })
+    let ends_call = |line: &str| ENDING_STARTS.iter().any(|start| line.starts_with(start));
+    let mut findings: Vec<String> = report.findings.iter().map(String::as_str).filter(&mut unsaid)
+        .map(|line| if ends_call(line) { line.to_owned() } else { finding_line(line) })
         .collect();
+    let at = findings.iter().position(|line| ends_call(line)).unwrap_or(findings.len());
+    findings.splice(at..at, report.feedback.iter().map(|feedback| feedback.text()));
     let told: Vec<&str> = stop.into_iter().chain(report.stop_line.as_deref()).filter(unsaid).collect();
     (findings, (!told.is_empty()).then(|| told.join("\n")))
 }

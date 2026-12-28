@@ -130,6 +130,7 @@ fn prove_with(
                 return Err(error);
             }
             (Err(error), None) => {
+                super::ended_feedback::ended_feedback(args, bound, report, ctx, db, call, proved, &error);
                 if !args.plan && !report.ran.is_empty() { prune(report).ok(); }
                 return Err(error);
             }
