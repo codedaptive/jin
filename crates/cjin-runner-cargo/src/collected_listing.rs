@@ -35,6 +35,11 @@ impl Cargo<'_> {
         let build = self.build_with_dep_info(root, "listing-timeout", true);
         let since = self.listing_since(root, now);
         let build = build.map_err(|e| self.failed_listing_build(root, started, since, e))?;
+        let untracked: Vec<String> = build.untracked.iter().cloned().collect();
+        let list_failure = |e, tests: &[String]| match harness_failure(e, tests) {
+            ListingError::Fatal(message) if !untracked.is_empty() => self.untracked_failure(root, &message, &untracked),
+            other => other,
+        };
         let mut listed = BinaryListings::default();
         let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests, stop: None, fault: None, changed: None };
         let inputs_unknown = |message, tests| ListingError::Pending { message, tracer_fault: true, tests, stop: None, fault: None, changed: None };
@@ -57,7 +62,7 @@ impl Cargo<'_> {
                 .ok_or_else(|| ctx.changed_first(started, since, root, &rows, &listed.tests, inputs_unknown(inputs_not_known(&[binary], &artifacts::Artifacts::missing_harness()), listed.tests.clone())))?;
             rows.extend(harness);
             let names = cargo_list(binary, &top.join(root), &self.bound_faults, root).map_err(|e| {
-                let error = self.bound_faults.attach_listing(root, harness_failure(e, &listed.tests));
+                let error = self.bound_faults.attach_listing(root, list_failure(e, &listed.tests));
                 ctx.changed_first(started, since, root, &rows, &listed.tests, error)
             })?;
             let (kind, name) = target.split_once('/').unwrap_or_default();
@@ -90,7 +95,7 @@ impl Cargo<'_> {
         }
         if build.has_lib && !self.listing_only {
             let names = build.doc_names(self, root).map_err(|e| {
-                let error = self.bound_faults.attach_listing(root, harness_failure(e, &listed.tests));
+                let error = self.bound_faults.attach_listing(root, list_failure(e, &listed.tests));
                 ctx.changed_first(started, since, root, &rows, &listed.tests, error)
             })?;
             listed.tests.extend(names.iter().map(|name| format!("{}:{root}/doc/lib::{name}", runner.name)));

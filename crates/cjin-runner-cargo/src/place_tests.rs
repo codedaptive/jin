@@ -223,8 +223,13 @@ fn place_leaves_a_name_cut_short_unplaced_without_ting_not_ready() {
 fn place_stops_on_nothing_indexed_unless_folder_is_left_out() {
     let root = TingError::NothingIndexedUnder("a".into());
     let text = TingError::NotReady(NotReady::Failed("Ting has nothing indexed under b/src.".into()));
+    let base = ["a/src/lib.rs", "a/src/m.rs", "a/src/n.rs", "b/src/x.rs"].map(String::from);
+    let mut all = base.to_vec();
+    all.push("top.rs".into());
     let rows = [
         ("outside_root_left_out", vec!["b/src/x.rs".to_string()], "b/src", TingError::NothingIndexedUnder("b/src".into()), None, "a/src/m.rs", "a/src/n.rs"),
+        ("top_left_out_dot", all.clone(), "", TingError::NothingIndexedUnder(".".into()), None, "a/src/m.rs", "a/src/n.rs"),
+        ("top_left_out_empty", all, "", TingError::NothingIndexedUnder("".into()), None, "a/src/m.rs", "a/src/n.rs"),
         ("outside_root", vec![], "b/src", TingError::NothingIndexedUnder("b/src".into()), Some(TingError::NothingIndexedUnder("b/src".into())), "a/src/", "a/src/"),
         ("root", vec![], "a", root.clone(), Some(root), "a/src/", "a/src/"),
         ("text_only", vec![], "b/src", text.clone(), Some(text), "a/src/", "a/src/"),
@@ -233,7 +238,7 @@ fn place_stops_on_nothing_indexed_unless_folder_is_left_out() {
     for (name, left_out, unindexed, error, expected_error, first, second) in rows {
         let result = std::panic::catch_unwind(|| {
             let fake = NothingIndexedFake { unindexed: unindexed.into(), error, calls: Mutex::new(Vec::new()) };
-            let tracked: BTreeSet<String> = ["a/src/lib.rs".into(), "a/src/m.rs".into(), "a/src/n.rs".into(), "b/src/x.rs".into()].into();
+            let tracked: BTreeSet<String> = base.iter().chain(&left_out).cloned().collect();
             let config = JinConfig::default();
             let tracer = tracer_fake::Fake::new([]);
             let ctx = Execution { config: &config, tracked: &tracked, evaluator: &Source,
