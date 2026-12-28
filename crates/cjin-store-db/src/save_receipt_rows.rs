@@ -1,9 +1,10 @@
 use super::clear_doomed::clear_doomed;
 use super::disputed::disputed;
+use super::standing::standing;
 use super::write_caller_env::write_caller_env;
 use super::{predicates::*, Database};
-use ccsrv_db::persistence_kit::{Column, OrderClause};
-use ccsrv_db::{int_of, text_of, Db};
+use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate};
+use ccsrv_db::{int_of, text_of, Db, DbError};
 use cjin_store::{refused_caller_env, CallerEnv, Held, Receipt};
 
 impl Database {
@@ -35,6 +36,7 @@ impl Database {
                 store.delete("receipt_caller_env", &all_eq("receipt_caller_env", &[("receipt", &id), ("name", super::CONFIG_DIGEST)]))
                     .map_err(Db::kit)?;
             }
+            let scope = [("node", receipt.node.as_str()), ("level", &receipt.level), ("code", &receipt.code)];
             let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
             if let Some(row) = found.first() {
                 let tests_held = decodes(&receipt.tests, serde_json::from_str(&text_of(row, "tests")));
@@ -47,21 +49,16 @@ impl Database {
                     let held = values(&[("files", &files), ("outside", &outside)], &[]);
                     store.update("receipt_states", held, &eq("receipt_states", "id", &id)).map_err(Db::kit)?;
                 }
+                make_newest(store, &id, &scope)?;
                 return Ok((Ok(id.clone()), Some(held)));
             }
-            let scope = [("node", receipt.node.as_str()), ("level", &receipt.level), ("code", &receipt.code)];
-            let order = [OrderClause::descending(Column::new("receipts", "sequence"))];
-            let newest = store.query("receipts", Some(&all_eq("receipts", &scope)), &order, Some(1), None).map_err(Db::kit)?;
-            let sequence = newest.first().map_or(1, |row| int_of(row, "sequence") + 1);
+            let sequence = next_sequence(store, "receipts", Some(&all_eq("receipts", &scope)))?;
             let row = values(&[
                 ("id", &id), scope[0], scope[1], scope[2], ("outcome", "pass"),
                 ("tests", &tests), ("children", &children),
             ], &[("sequence", sequence)]);
             store.insert("receipts", row).map_err(Db::kit)?;
-            let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
-            let last = store.query("receipt_states", None, &order, Some(1), None).map_err(Db::kit)?;
-
-            let sequence = last.first().map_or(1, |row| int_of(row, "sequence") + 1);
+            let sequence = next_sequence(store, "receipt_states", None)?;
             let ints = [("sequence", sequence), ("complete", i64::from(receipt.complete))];
             let row = values(&[("id", &id), scope[0], scope[1], ("files", &files), ("outside", &outside)], &ints);
             store.insert("receipt_states", row).map_err(Db::kit)?;
@@ -80,4 +77,24 @@ impl Database {
 
 fn decodes<T>(_: &T, decoded: serde_json::Result<T>) -> bool {
     decoded.is_ok()
+}
+
+fn next_sequence(store: &dyn RowStore, table: &str, which: Option<&StoragePredicate>) -> Result<i64, DbError> {
+    let order = [OrderClause::descending(Column::new(table, "sequence"))];
+    let last = store.query(table, which, &order, Some(1), None).map_err(Db::kit)?;
+    Ok(last.first().map_or(1, |row| int_of(row, "sequence") + 1))
+}
+
+fn make_newest(store: &dyn RowStore, id: &str, scope: &[(&str, &str); 3]) -> Result<(), DbError> {
+    let which = standing(store, "receipt_states", "id", all_eq("receipt_states", &scope[..2]))?;
+    let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
+    let newest = store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)?;
+    if newest.first().is_some_and(|row| text_of(row, "id") == id) {
+        return Ok(());
+    }
+    let state = next_sequence(store, "receipt_states", None)?;
+    store.update("receipt_states", values(&[], &[("sequence", state)]), &eq("receipt_states", "id", id)).map_err(Db::kit)?;
+    let receipt = next_sequence(store, "receipts", Some(&all_eq("receipts", scope)))?;
+    store.update("receipts", values(&[], &[("sequence", receipt)]), &eq("receipts", "id", id)).map_err(Db::kit)?;
+    Ok(())
 }
