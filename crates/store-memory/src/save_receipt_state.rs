@@ -30,8 +30,21 @@ pub(super) fn save_receipt_state(state: &mut State, receipt: &Receipt, kinds: &R
         state.receipt_envs.remove(&id);
         state.receipt_configs.remove(&id);
         state.receipts.push((id.clone(), receipt.clone()));
+    } else {
+        move_if_older(state, receipt, &id);
     }
     Ok(id)
+}
+
+fn move_if_older(state: &mut State, receipt: &Receipt, id: &str) {
+    if state.standing_receipts().rfind(|(_, r)| r.node == receipt.node && r.level == receipt.level)
+        .is_some_and(|(key, _)| key == id) {
+        return;
+    }
+    if let Some(position) = state.receipts.iter().position(|(key, _)| key == id) {
+        let entry = state.receipts.remove(position);
+        state.receipts.push(entry);
+    }
 }
 
 #[cfg(test)]
