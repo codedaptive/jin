@@ -134,7 +134,7 @@ fn listing_judges_changes_before_keeping_unit_reads_or_returning_refusal() {
         let home = tempfile::tempdir().unwrap();
         let mut reports = Vec::new();
         let mut failed = false;
-        for case in ["unchanged", "changed", "listing-fault", "refused-unchanged", "refused-first-root", "batch-kept", "batch-second-changed"] {
+        for case in ["unchanged", "changed", "listing-fault", "listing-fault-untracked", "refused-unchanged", "refused-first-root", "batch-kept", "batch-second-changed"] {
             let output = std::process::Command::new(env::current_exe().unwrap())
                 .args(["--exact", "listing_judges_changes_before_keeping_unit_reads_or_returning_refusal"])
                 .env("JIN_LISTING_KEEP_CASE", case)
@@ -156,7 +156,8 @@ fn listing_judges_changes_before_keeping_unit_reads_or_returning_refusal() {
     let changed = case == "changed";
     let refused = case.starts_with("refused-");
     let batch = case.starts_with("batch-");
-    let listing_fault = case == "listing-fault";
+    let untracked_fault = case == "listing-fault-untracked";
+    let listing_fault = case == "listing-fault" || untracked_fault;
     fixture::fixture("cargo", &[], |ctx| {
         let top = ctx.evaluator.top();
         let bin = Path::new(env!("CARGO")).parent().unwrap();
@@ -165,13 +166,23 @@ fn listing_judges_changes_before_keeping_unit_reads_or_returning_refusal() {
             "[net]\noffline = true\n[build]\nrustc = '{0}/rustc'\nrustdoc = '{0}/rustdoc'\ntarget-dir = '{1}/target'\njobs = 1\n[profile.test]\ndebug = 0\nincremental = false\ncodegen-units = 1\n", bin.display(), top.display()
         )).unwrap();
         fs::create_dir_all(top.join("sample/src")).unwrap();
-        let targets = if listing_fault { "\n[[test]]\nname='a_first'\npath='tests/a_first.rs'\n\n[[test]]\nname='z_fail'\npath='tests/z_fail.rs'\nharness=false\n" } else { "" };
-        fs::write(top.join("sample/Cargo.toml"), format!("[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n{targets}")).unwrap();
+        let targets = if listing_fault { "\n[[test]]\nname='a_first'\npath='tests/a_first.rs'\n\n[[test]]\nname='z_fail'\npath='tests/z_fail.rs'\n" } else { "" };
+        let harness = if listing_fault && !untracked_fault { "harness=false\n" } else { "" };
+        fs::write(top.join("sample/Cargo.toml"), format!("[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n{targets}{harness}")).unwrap();
         fs::write(top.join("sample/src/lib.rs"), "#[test] fn sample() {}\n").unwrap();
         if listing_fault {
             fs::create_dir_all(top.join("sample/tests")).unwrap();
             fs::write(top.join("sample/tests/a_first.rs"), "#[test] fn first() {}\n").unwrap();
-            fs::write(top.join("sample/tests/z_fail.rs"), "fn main() { std::process::exit(1); }\n").unwrap();
+            let source = if untracked_fault {
+                fs::write(top.join("sample/local"), "x").unwrap();
+                r#"#[used]
+#[cfg_attr(target_os = "macos", link_section = "__DATA,__mod_init_func")]
+#[cfg_attr(not(target_os = "macos"), link_section = ".init_array")]
+static FAIL: extern "C" fn() = { extern "C" fn fail() { let _ = include_str!("../local"); std::process::exit(1); } fail };
+#[test] fn t() {}
+"#
+            } else { "fn main() { std::process::exit(1); }\n" };
+            fs::write(top.join("sample/tests/z_fail.rs"), source).unwrap();
         }
         if batch {
             fs::create_dir_all(top.join("other/src")).unwrap();
@@ -261,6 +272,12 @@ fn listing_judges_changes_before_keeping_unit_reads_or_returning_refusal() {
         } else if listing_fault {
             assert!(matches!(&result, Err(ListingError::Fatal(message))
                 if message.starts_with("1:") && message.contains("z_fail")), "{case}: {:?}", result.as_ref().err());
+            if untracked_fault {
+                let Err(ListingError::Fatal(message)) = &result else { unreachable!() };
+                let line = "sample/local was read by the Cargo build, and git does not track it.";
+                assert_eq!(message.matches(line).count(), 1, "{case}: {message}");
+                assert!(message.lines().any(|actual| actual == line), "{case}: {message}");
+            }
         } else {
             assert!(result.is_ok(), "{case}: {:?}", result.as_ref().err());
         }
@@ -268,8 +285,8 @@ fn listing_judges_changes_before_keeping_unit_reads_or_returning_refusal() {
         let sample: Vec<_> = keys.iter().filter(|(unit, _)| unit.contains("linked-unit:") && unit.contains("sample/src/lib.rs")).collect();
         assert!(!sample.is_empty(), "{case}: no sample unit lookup: {keys:?}");
         let rows: Vec<_> = sample.iter().filter_map(|(unit, artifact)| store.memory.build_reads(unit, artifact).unwrap()).collect();
-        if changed {
-            assert!(rows.is_empty(), "{case}: changed listing stored unit reads: {rows:?}");
+        if changed || untracked_fault {
+            assert!(rows.is_empty(), "{case}: failed listing stored unit reads: {rows:?}");
         } else {
             assert!(rows.iter().flatten().any(|row| row.kind == cjin_rows::WT && row.name == "sample/src/lib.rs"),
                 "{case}: kept listing did not store sample unit reads: {rows:?}");

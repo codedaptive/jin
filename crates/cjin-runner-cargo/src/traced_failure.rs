@@ -9,9 +9,7 @@ impl Cargo<'_> {
         let evaluator = self.ctx.evaluator;
         let mut read = evaluator.rows_from_reads(&stashed.reads, &stashed.kinds, self.ctx.tracked, &stashed.created);
         if !read.untracked.is_empty() {
-            let detail = cjin_runner::untracked_detail(message, &read.untracked, "Cargo build");
-            self.untracked_failed.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_owned());
-            return Some(ListingError::Fatal(detail));
+            return Some(self.untracked_failure(root, message, &read.untracked));
         }
         if let Some(file) = evaluator.changed_since(&read.rows, stashed.started) {
             return Some(changed_pending(root, file));

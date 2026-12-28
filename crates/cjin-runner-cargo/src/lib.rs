@@ -42,6 +42,7 @@ mod refused_outcome;
 mod settle_listing;
 mod failed_listing_build;
 mod traced_failure;
+mod untracked_failure;
 mod changed_pending;
 mod failed_reads;
 mod made_since;
