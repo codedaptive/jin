@@ -35,6 +35,8 @@ fn refuse_listing_rows() {
             changed: None,
         }),
         ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
+        ("per-file pending names root chain", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
+        ("per-file pending names other file's test", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
         ("not kept", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
             message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
             tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()] }),
@@ -48,20 +50,25 @@ fn refuse_listing_rows() {
     let mut failures = Vec::new();
     for (name, error) in rows {
         let db = Memory::default();
-        let gone = name == "picked gone";
+        let gone = matches!(name, "picked gone" | "per-file pending names root chain" | "per-file pending names other file's test");
+        let (root, test) = match name {
+            "per-file pending names root chain" => ("a/x.py", "py:a/x.py::test_x"),
+            "per-file pending names other file's test" => ("a/x.py", "py:a/y.py::test_y"),
+            _ => ("a", "py:a/t.py::t"),
+        };
         if gone {
             let rows = [Row::new(WT, "a/a.py", "old")];
-            db.save_inventory_needing("py:a", "k", &rows, &["py:t".into()], &[], None).unwrap();
+            db.save_inventory_needing("py:a", "k", &rows, &[test.into()], &[], None).unwrap();
             db.save_run(&SavedRun {
-                test: "py:t", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
+                test, key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome: "pass",
                 output: "", caller: "test", group: None, reason: None,
             }).unwrap();
         }
         let runner = Fake { listing_error: None, ..Default::default() };
         let mut refused = Refused::default();
         let result = refused.refuse_listing(
-            error, &config, "a", &runner, &MissingStore::new(&db),
-            &|_| if gone { ABSENT.into() } else { "1".into() }, &|test| gone && test == "py:t",
+            error, &config, root, &runner, &MissingStore::new(&db),
+            &|_| if gone { ABSENT.into() } else { "1".into() }, &|id| gone && id == test,
         );
         match result {
             Err(error) => {
@@ -122,9 +129,21 @@ fn refuse_listing_rows() {
                 ("went_around", if name == "not kept" { refused.went_around == [fault.clone()] } else { refused.went_around.is_empty() }),
             ],
             "picked gone" => vec![("fatal", refused.fatal == Some(format!(
-                "1:11 earlier lines (119 bytes) not shown\n{}",
+                "1:11 earlier lines (127 bytes) not shown\n{}",
                 bounded.strip_prefix("10 earlier lines (31 bytes) not shown\n").unwrap()
             )))],
+            "per-file pending names root chain" => vec![
+                ("fatal", refused.fatal == Some(format!(
+                    "1:11 earlier lines (132 bytes) not shown\n{}",
+                    bounded.strip_prefix("10 earlier lines (31 bytes) not shown\n").unwrap()
+                ))),
+                ("whole", refused.whole == [format!(
+                    "py:a/x.py: py:a/x.py::test_x tests a/a.py, which no longer exists. Delete the test or point it at the new file.\n{diagnosis}"
+                )]),
+            ],
+            "per-file pending names other file's test" => vec![("whole", refused.whole == [format!(
+                "py:a/x.py: py:a/y.py::test_y tests a/a.py, which no longer exists. Delete the test or point it at the new file.\n{diagnosis}"
+            )])],
             _ => unreachable!(),
         };
         for (field, passed) in checks {

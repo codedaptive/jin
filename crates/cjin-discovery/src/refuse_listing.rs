@@ -1,4 +1,4 @@
-use crate::{bounded_listing::bounded_listing, gone_files::gone_files, gone_tests::gone_tests, Refused};
+use crate::{bounded_listing::bounded_listing, gone_tests::gone_tests, stranded_lines, Refused};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 use cjin_runner::{ListingError, Runner};
@@ -39,10 +39,10 @@ impl Refused {
                 self.unkept.push((source, line, unique_cases(&tests, runner).collect()));
                 return Ok(Vec::new());
             }
-            ListingError::Fatal(error) => self.refuse_fatal(&runner.name, root, error, db, current)?,
+            ListingError::Fatal(error) => self.refuse_fatal(runner, root, error, db, current)?,
             ListingError::Failed { message, .. } => {
                 self.seen.push(source.clone());
-                self.refuse_fatal(&runner.name, root, message, db, current)?
+                self.refuse_fatal(runner, root, message, db, current)?
             }
             ListingError::Pending { message, tests, tracer_fault: true, fault, .. } => {
                 self.add_fault(fault, true);
@@ -55,7 +55,7 @@ impl Refused {
                 self.add_fault(fault, false);
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
-                let reason = self.pending_reason(&source, message, gone_files(current, db, &stored), picked);
+                let reason = self.pending_reason(&source, message, stranded_lines(current, db, runner, root), picked);
                 extend_from_stored(&mut tests, stored, tool, runner, current)?;
                 self.pending.extend(unique_cases(&tests, runner).map(|case| (case, vec![reason.clone()])));
             }

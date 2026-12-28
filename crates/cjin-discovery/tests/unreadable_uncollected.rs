@@ -1,8 +1,7 @@
 // codechi:test zut
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_rows::{Row, ABSENT, WT};
+use cjin_rows::{Row, WT};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun, Uncollected};
-use cjin_store::{Inventories, Observations, SavedRun};
 use runner_fake::Fake;
 use std::path::Path;
 use store_memory::Memory;
@@ -102,28 +101,4 @@ fn unreadable_uncollected_file_is_carried() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-#[test]
-fn unpicked_readable_uncollected_file_carries_gone_reader() {
-    let configs = [RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None }];
-    let db = Memory::default();
-    let rows = [Row::new(WT, "a/src.py", "old")];
-    db.save_inventory_needing("py:a", "inventory", &rows, &["py:a/test_broken.py::test_broken".into()], &[], None).unwrap();
-    db.save_run(&SavedRun {
-        test: "py:a/test_broken.py::test_broken", key: "new", rows: &rows, duration_ms: 1, platform: "p",
-        outcome: "pass", output: "", caller: "test", group: None, reason: None,
-    }).unwrap();
-    let runner = Naming {
-        inner: Fake::default(),
-        uncollected: vec![Uncollected { path: "a/test_broken.py".into(), output: "ImportError".into(), unreadable: false }],
-    };
-    let result = cjin_discovery::discover_picked(&configs, &|_| &runner, &|_| {}, &|_| ABSENT.into(), &db, &|_| false);
-    let (_, _, _, refused) = result.unwrap();
-    assert_eq!(refused.uncollected, vec![cjin_discovery::UncollectedFile {
-        source: "py:a".into(),
-        root: "a".into(), tool: "pytest".into(), path: "a/test_broken.py".into(), output: "ImportError".into(),
-        stranded: vec!["py:a/test_broken.py::test_broken tests a/src.py, which no longer exists. Delete the test or point it at the new file.".into()],
-    }]);
-    assert!(!refused.failed.iter().any(|root| root == "py:a"), "{:?}", refused.failed);
 }

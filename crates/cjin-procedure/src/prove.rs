@@ -219,7 +219,7 @@ impl Run<'_> {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(
                         "its tests cannot be known: the last listing of {} failed for the files it holds now ({why}). Fix \
-                         what stopped it.", crate::own_root::own_root(&self.world.config.runners, &source)
+                         what stopped it.", cjin_cases::own_root(&self.world.config.runners, &source)
                     ));
                 }
             }

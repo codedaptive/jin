@@ -1,7 +1,7 @@
 use crate::current_declared::current_declared;
+use crate::owner_file::owner_file;
 use crate::runs_at::runs_at;
 use crate::scope::Scope;
-use crate::write::owner_file;
 use crate::{Declared, World};
 use cjin_rows::ABSENT;
 use cjin_runner::RunFault;

@@ -1,6 +1,5 @@
 // codechi:test zut
-use crate::own_root::own_root;
-use cjin_cases::RunnerConfig;
+use crate::{own_root, RunnerConfig};
 
 #[test]
 fn a_listing_belongs_to_its_runners_deepest_configured_root() {

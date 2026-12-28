@@ -1,14 +1,12 @@
-use crate::{bounded_listing::bounded_listing, diagnosis::diagnosis, gone_files::gone_files, listing_text, Refused};
-use cjin_cases::ToolFault;
+use crate::{bounded_listing::bounded_listing, diagnosis::diagnosis, listing_text, stranded_lines, MissingStore, Refused};
+use cjin_cases::{RunnerConfig, ToolFault};
 use cjin_rows::Row;
-use cjin_store::Inventories;
-use crate::MissingStore;
 
 impl Refused {
     pub(crate) fn refuse_fatal(
-        &mut self, runner: &str, root: &str, error: String, db: &MissingStore, current: &dyn Fn(&Row) -> String,
+        &mut self, runner: &RunnerConfig, root: &str, error: String, db: &MissingStore, current: &dyn Fn(&Row) -> String,
     ) -> Result<(), String> {
-        let source = format!("{runner}:{root}");
+        let source = format!("{}:{root}", runner.name);
         self.failed.push(source.clone());
         let shown = bounded_listing(&error);
         if let Some(fault) = ToolFault::from_text(&shown) {
@@ -23,13 +21,10 @@ impl Refused {
         let message = format!("{source}: {}", listing_text(&shown));
         let whole = format!("{source}: {}", listing_text(error.strip_prefix("1:").unwrap_or(&error)));
         let cause = match error.strip_prefix("1:") {
-            Some(build) => {
-                let known = db.inventories_of(&source)?;
-                bounded_listing(&match diagnosis(gone_files(current, db, &known), build.to_owned()) {
-                    cause if cause.starts_with("1:") => cause,
-                    cause => format!("1:{cause}"),
-                })
-            }
+            Some(build) => bounded_listing(&match diagnosis(stranded_lines(current, db, runner, root), build.to_owned()) {
+                cause if cause.starts_with("1:") => cause,
+                cause => format!("1:{cause}"),
+            }),
             None => shown,
         };
         self.keep_fatal(source, message, whole, cause);

@@ -1,5 +1,4 @@
 use crate::bounded_listing::bounded_listing;
-use crate::gone_files::gone_files;
 use crate::{fresh_listing, matching_inventory, MissingStore, Refused, UncollectedFile};
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::{registration_key, Row, UNREADABLE, WT};
@@ -82,17 +81,8 @@ pub fn discover_picked<'a>(
 fn carry_uncollected(
     look: &UncollectedLook, found: &mut Discovery, named: Vec<Uncollected>, refused: &mut Refused,
 ) -> Result<bool, String> {
-    let UncollectedLook { runner, root, db, .. } = *look;
+    let UncollectedLook { runner, root, .. } = *look;
     let carried_readable = named.iter().any(|file| !file.unreadable);
-    let mut stranded = std::collections::HashMap::<String, Vec<String>>::new();
-    if carried_readable {
-        let known = db.inventories_of(look.source)?;
-        for (test, line) in gone_files(look.current, db, &known) {
-            if let Some(case) = TestCase::parse(&test, runner) {
-                stranded.entry(case.file()).or_default().push(line);
-            }
-        }
-    }
     for Uncollected { path, output, unreadable } in named {
         if unreadable {
             found.rows.retain(|row| row.kind != WT || row.name != path);
@@ -101,7 +91,7 @@ fn carry_uncollected(
         } else {
             refused.uncollected.push(UncollectedFile {
                 source: look.source.to_owned(),
-                stranded: stranded.remove(&path).unwrap_or_default(),
+                stranded: Vec::new(),
                 root: root.to_owned(), tool: runner.kind.clone(), path, output: bounded_listing(&output),
             });
         }

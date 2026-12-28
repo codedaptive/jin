@@ -1,8 +1,8 @@
 use crate::failure::Failure;
+use crate::owner_file::owner_file;
 use crate::scope::{Changed, Scope};
 use crate::stored::stored;
 use crate::unread::Unread;
-use crate::write::owner_file;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;

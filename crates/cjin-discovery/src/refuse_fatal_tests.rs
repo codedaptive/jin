@@ -20,15 +20,21 @@ fn refuse_fatal_rows() {
         ("unnamed 4:", format!("4:{diagnosis}")),
         ("build", format!("1:{diagnosis}")),
         ("build_gone", format!("1:{diagnosis}")),
-        ("enclosing_not_read", "1:build failed".into()),
+        ("per-file root chain", "1:build failed".into()),
+        ("per-folder root chain", "1:build failed".into()),
+        ("nested root reads only its own", "1:build failed".into()),
+        ("other file's test named", "1:build failed".into()),
         ("fault", format!("4:{diagnosis}\n{fault}")),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {
         let db = Memory::default();
         let (runner, root, inventory) = match name {
-            "build_gone" => ("r", "p", Some(("r:p", "p/a.py", "r:t"))),
-            "enclosing_not_read" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
+            "build_gone" => ("r", "p", Some(("r:p", "p/a.py", "r:p/t.py::t"))),
+            "per-file root chain" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/x.py::test_x"))),
+            "per-folder root chain" => ("py", "a/sub", Some(("py:a", "a/src.py", "py:a/sub/t.py::test_x"))),
+            "nested root reads only its own" => ("py", "a/sub/x.py", Some(("py:a", "a/src.py", "py:a/sub/x.py::test_x"))),
+            "other file's test named" => ("py", "a/x.py", Some(("py:a", "a/src.py", "py:a/y.py::test_y"))),
             _ => ("py", "a", None),
         };
         if let Some((folder, path, test)) = inventory {
@@ -40,7 +46,15 @@ fn refuse_fatal_rows() {
             }).unwrap();
         }
         let mut refused = Refused::default();
-        if let Err(error) = refused.refuse_fatal(runner, root, error, &MissingStore::new(&db), &|_| ABSENT.into()) {
+        let config = cjin_cases::RunnerConfig {
+            name: runner.into(), kind: "pytest".into(), program: None,
+            roots: match name {
+                "nested root reads only its own" => vec!["a".into(), "a/sub".into()],
+                "build_gone" => vec!["p".into()],
+                _ => vec!["a".into()],
+            },
+        };
+        if let Err(error) = refused.refuse_fatal(&config, root, error, &MissingStore::new(&db), &|_| ABSENT.into()) {
             failures.push(format!("{name}: returned error {error}"));
             continue;
         }
@@ -59,10 +73,21 @@ fn refuse_fatal_rows() {
             ],
             "build_gone" => vec![
                 ("fatal", refused.fatal == Some(format!(
-                    "1:11 earlier lines (118 bytes) not shown\n{}", bounded.split_once('\n').unwrap().1
+                    "1:11 earlier lines (126 bytes) not shown\n{}", bounded.split_once('\n').unwrap().1
                 ))),
             ],
-            "enclosing_not_read" => vec![("fatal", refused.fatal.as_deref() == Some("1:build failed"))],
+            "per-file root chain" => vec![("fatal", refused.fatal.as_deref() == Some(
+                "1:py:a/x.py::test_x tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
+            ))],
+            "per-folder root chain" => vec![("fatal", refused.fatal.as_deref() == Some(
+                "1:py:a/sub/t.py::test_x tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
+            ))],
+            "nested root reads only its own" => vec![
+                ("fatal", refused.fatal.as_deref() == Some("1:build failed")),
+            ],
+            "other file's test named" => vec![("fatal", refused.fatal.as_deref() == Some(
+                "1:py:a/y.py::test_y tests a/src.py, which no longer exists. Delete the test or point it at the new file.\nbuild failed"
+            ))],
             "fault" => vec![
                 ("faulted", refused.faulted == [("py:a".into(), format!("{bounded}\n{fault}"))]),
                 ("messages", refused.messages.is_empty()),

@@ -32,6 +32,9 @@ mod met_before_stop;
 #[cfg(test)]
 mod met_before_stop_tests;
 mod missing_store;
+mod not_kept;
+#[cfg(test)]
+mod not_kept_tests;
 mod pending_reason;
 mod record_stop;
 #[cfg(test)]
@@ -43,11 +46,17 @@ mod refuse_listing;
 #[cfg(test)]
 mod refuse_listing_tests;
 mod refused;
+mod stranded_lines;
+#[cfg(test)]
+mod stranded_lines_tests;
 mod uncollected_file;
 mod uncollected_look;
 mod unkept_lines;
 #[cfg(test)]
 mod unkept_lines_tests;
+mod unkept_root;
+#[cfg(test)]
+mod unkept_root_tests;
 mod went_around_in_order;
 #[cfg(test)]
 mod went_around_in_order_tests;
@@ -57,6 +66,7 @@ pub use matching_inventory::matching_inventory;
 pub use met_before_stop::met_before_stop;
 pub use missing_store::{during_look, in_look, MissingStore};
 pub use refused::Refused;
+pub use stranded_lines::stranded_lines;
 pub use uncollected_file::UncollectedFile;
 pub use unkept_lines::unkept_lines;
 pub use went_around_in_order::went_around_in_order;

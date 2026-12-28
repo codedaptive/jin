@@ -23,6 +23,7 @@ mod caller_env_now;
 mod config_digest_now;
 mod config_moved;
 mod settings_moved;
+mod carry_tests;
 mod case_versions;
 #[cfg(test)]
 mod case_versions_tests;
@@ -32,6 +33,7 @@ mod chain_of;
 mod chain_of_tests;
 mod changed_declared;
 mod changed_test_file;
+mod held;
 mod held_by;
 mod held_holder;
 #[cfg(test)]
@@ -129,6 +131,9 @@ mod git_read_error;
 #[cfg(test)]
 mod git_read_error_tests;
 mod clearable_keys;
+mod held_carried;
+#[cfg(test)]
+mod held_carried_tests;
 mod held_here;
 mod holding_keys;
 mod holds;
@@ -292,9 +297,7 @@ mod saved_work_tests;
 mod scope;
 mod outside_moved;
 mod own_folder_picks;
-mod own_root;
-#[cfg(test)]
-mod own_root_tests;
+mod owner_file;
 mod owner_of;
 #[cfg(test)]
 mod owner_of_tests;
@@ -454,6 +457,9 @@ mod failed_root_line;
 #[cfg(test)]
 mod failed_root_line_tests;
 mod failed_roots;
+mod strand_uncollected;
+#[cfg(test)]
+mod strand_uncollected_tests;
 mod stood_in;
 #[cfg(test)]
 mod stood_in_tests;

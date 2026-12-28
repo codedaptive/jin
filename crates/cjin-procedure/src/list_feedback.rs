@@ -20,15 +20,18 @@ impl Run<'_> {
             report.add_finding(line);
         }
         let temp = crate::temp_fault::temp_fault(&refused);
-        self.unreadable_files.extend(refused.unreadable);
+        self.unreadable_files.extend(refused.unreadable.drain(..));
+        crate::strand_uncollected::strand_uncollected(
+            &world.config.runners, &|row| world.rows.current(row), self.missing, &mut refused.uncollected,
+        );
         let _ = crate::name_uncollected::name_uncollected(&refused.uncollected, &|_| false, false, &mut report.findings);
-        self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
+        self.uncollected_files.extend(refused.uncollected.drain(..).map(|file| file.path));
         let mut missing = Vec::new();
         for runner in configs {
             for root in &runner.roots {
                 let source = format!("{}:{}", runner.name, root.path);
                 if refused.visited.contains(&source) && !refused.failed.contains(&source)
-                    && !refused.unkept.iter().any(|(s, _, _)| *s == source)
+                    && !refused.unkept_root(&source)
                     && !refused.faulted.iter().any(|(s, _)| *s == source)
                     && refused.stopped.as_ref().is_none_or(|(s, _, _)| *s != source) {
                     self.listed.entry(source).or_default();
@@ -46,8 +49,8 @@ impl Run<'_> {
         }
         if !missing.is_empty() {
             let reason = refused.faulted.first().map(|(_, message)| message)
-                .or(refused.fatal.as_ref()).or(refused.messages.first())
-                .or_else(|| refused.unkept.first().map(|(_, line, _)| line)).map(String::as_str).unwrap_or_default();
+                .or(refused.fatal.as_ref()).or(refused.messages.first()).map(String::as_str)
+                .or_else(|| cjin_discovery::unkept_lines(&refused).first().copied()).unwrap_or_default();
             let reason = match reason.as_bytes() {
                 [b'0'..=b'9', b':', ..] => &reason[2..],
                 _ => reason,

@@ -1,70 +1,40 @@
-use crate::builds_from_once::BuildsFromOnce;
 use crate::caller_env_now::caller_env_now;
 use crate::config_digest_now::config_digest_now;
 use crate::failing::{failing, prefixes_of};
+use crate::held::Held;
 use crate::holds::broken;
-use cjin_discovery::MissingStore;
+use crate::owner_file::owner_file;
 use crate::prove::Run;
 use crate::scope::{Changed, Scope};
 use crate::World;
 use cjin_cases::TestCase;
+use cjin_discovery::MissingStore;
 use cjin_nodes::ROOT;
-use cjin_rows::{Row, OUT};
+use cjin_rows::OUT;
 use cjin_store::{HeldTest, Receipt, REFUSED_RECEIPT};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-pub(crate) struct Held {
-    pub untold: BTreeSet<String>,
-    pub ignored: BTreeSet<String>,
-    pub dropped: BTreeSet<String>,
-    pub results: Vec<HeldTest>,
-    pub whole: BTreeSet<String>,
-    pub rows: Vec<Row>,
-    pub children: Vec<String>,
-    pub full: bool,
-    pub left_out: usize,
-}
-
-pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: Held,
+pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, mut held: Held,
     files: &BTreeMap<String, String>) -> Result<Result<String, String>, cjin_runner::RunFault> {
     let (world, scope) = (run.world, &run.scope);
     let (code, node_files) = scope.code(id);
     let mut tests: BTreeMap<String, HeldTest> = BTreeMap::new();
     let mut outside: BTreeMap<String, String> = BTreeMap::new();
     let test_file = |test: &str| files.get(test).map_or_else(|| file_of(world, test), |f| Ok(Some(f.clone())));
-    let uncollected = |file: &String| run.picked_uncollected.contains(file);
     let mut omitted = false;
     let mut complete = held.full;
-    if let Some(receipt) = &changed.receipt {
-        let once = BuildsFromOnce::new(world.config, world.runners);
-        let renewed: BTreeSet<&str> = changed.files.iter().chain(&held.whole).map(String::as_str).collect();
-        let mut seen = BTreeMap::new();
-        for test in receipt.tests.iter().filter(|test| !held.dropped.contains(&test.test) && !held.ignored.contains(&test.test)) {
-            let file = test_file(&test.test)?;
-            if file.as_ref().is_some_and(uncollected) { omitted = true; continue; }
-            let owner = if file.as_deref().is_some_and(|f| f.ends_with('/')) {
-                if renewed_input(world, &once, &test.test, &renewed) { continue; }
-                owner_file(world, &test.test)?
-            } else {
-                file.clone()
-            };
-            let listed_without = files.values().any(|f| Some(f) == file.as_ref()) && !files.contains_key(&test.test);
-            let elsewhere = owner.as_deref().is_some_and(|f| scope.declared.get(f).is_some_and(|l| l != level));
-            if file.as_deref().is_some_and(|f| !renewed.contains(f))
-                && !crate::holder_renewed::holder_renewed(world, scope, receipt, &renewed, owner.as_deref(), &mut seen)?
-                && !listed_without
-                && !elsewhere
-            {
-                tests.insert(test.test.clone(), test.clone());
-            }
+    for test in held.results.drain(..).filter(|t| !held.ignored.contains(&t.test)) {
+        if test_file(&test.test)?.is_some_and(|file| run.picked_uncollected.contains(&file)) {
+            omitted = true;
+            continue;
         }
+        tests.insert(test.test.clone(), test);
+    }
+    if let Some(receipt) = &changed.receipt {
+        omitted |= crate::carry_tests::carry_tests(run, changed, receipt, &held, files, test_file, &mut tests)?;
         outside.extend(receipt.outside.keys().map(|path| (path.clone(), String::new())));
         complete |= receipt.complete && held.left_out == 0;
-    }
-    for test in held.results.into_iter().filter(|t| !held.ignored.contains(&t.test)) {
-        if test_file(&test.test)?.as_ref().is_some_and(uncollected) { omitted = true; continue; }
-        tests.insert(test.test.clone(), test);
     }
     let mut unheld = false;
     for (test, file) in files {
@@ -115,11 +85,6 @@ pub(crate) fn write(run: &Run, id: &str, level: &str, changed: &Changed, held: H
     }
 }
 
-fn renewed_input(world: &World, once: &BuildsFromOnce, test: &str, renewed: &BTreeSet<&str>) -> bool {
-    let Some(case) = world.config.runners.iter().find_map(|r| TestCase::parse(test, r)) else { return false };
-    renewed.iter().any(|file| once.ask(&case, file) == Some(true))
-}
-
 fn kept_children(world: &World, missing: &MissingStore, scope: &Scope, ignored: &BTreeSet<String>) -> Result<Vec<String>, cjin_runner::RunFault> {
     let error = |e: String| format!("4:{e}");
     let Some(top) = scope.zone_levels.last() else { return Ok(Vec::new()) };
@@ -146,8 +111,4 @@ pub(crate) fn file_of(world: &World, test: &str) -> Result<Option<String>, cjin_
         }
     }
     Ok(None)
-}
-
-pub(crate) fn owner_file(world: &World, test: &str) -> Result<Option<String>, cjin_runner::RunFault> {
-    crate::owner_of::owner_of(world.config, world.runners, test, true)
 }

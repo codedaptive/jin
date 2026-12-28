@@ -6,6 +6,51 @@ use cjin_store::{Inventories, Observations, Receipts, SavedRun};
 use stand_ins::Repo;
 
 #[test]
+fn per_file_listing_names_stranded_tests_from_the_whole_roots_inventory() {
+    let mut failed_rows = Vec::new();
+    for (name, gone, inventory_source, inventory_root, expected) in [
+        ("gone outside root", "src.py", "py:a", "a", true),
+        ("gone inside root", "a/src.py", "py:a", "a", true),
+        ("inventory belongs to another root", "src.py", "py:b", "b", false),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            let mut repo = Repo::new();
+            repo.cargo_roots.clear();
+            repo.default_zones.clear();
+            repo.base.insert(gone.into(), "old".into());
+            repo.states.remove(gone);
+            repo.base.insert("a/test_broken.py".into(), "1".into());
+            repo.edit("a/test_broken.py", "1");
+            repo.undeclared.push("a/test_broken.py".into());
+            let test = stand_ins::id("a/test_broken.py");
+            let rows = [Row::new(WT, gone, "old"), Row::new(WT, "a/test_broken.py", "1")];
+            let inventory_rows = [rows[0].clone(), rows[1].clone(), Row::new(LIST, inventory_root, "old")];
+            repo.store.save_inventory_needing(inventory_source, "stored", &inventory_rows,
+                std::slice::from_ref(&test), &[], None).unwrap();
+            repo.store.save_run(&SavedRun {
+                test: &test, key: "stored", rows: &rows, duration_ms: 1, platform: "test", outcome: "pass",
+                output: "", caller: "prove", reason: None, group: None,
+            }).unwrap();
+            repo.uncollected = vec![("py:a/test_broken.py".into(), "a/test_broken.py".into(), false)];
+
+            let (report, result) = repo.prove("zit", None, false, false);
+            assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:a/test_broken.py"),
+                "{name}: per-file source was not listed; {}", report.text());
+            assert!(matches!(result, Err(cjin_runner::RunFault::Failed(ref text))
+                if text == "1:Listing a/test_broken.py: pytest could not collect a/test_broken.py:\nImportError"),
+                "{name}: {result:?}; {}", report.text());
+            let stranded = format!("py:a/test_broken.py::test_broken tests {gone}, which no longer exists. Delete the test or point it at the new file.");
+            assert_eq!(report.findings.iter().filter(|line| *line == &stranded).count(), usize::from(expected),
+                "{name}: {}", report.text());
+        });
+        if row.is_err() {
+            failed_rows.push(name);
+        }
+    }
+    assert!(failed_rows.is_empty(), "failed rows: {failed_rows:?}");
+}
+
+#[test]
 fn readable_uncollected_reports_stranded_tests() {
     let mut failed_rows = Vec::new();
     for (name, picked, collected, folder_reader, per_file) in [

@@ -44,7 +44,8 @@ fn receipt_never_counts_ignored_and_only_a_stored_pass_spares_it_when_asked() {
             assert_eq!(second.receipts.len(), 1);
         } else {
             assert_eq!(ran(&second), [LIVE], "{}", second.text());
-            assert!(second.receipts.is_empty());
+            assert_eq!(second.receipts.len(), 1, "{}", second.text());
+            assert_eq!(second.held, 1, "{}", second.text());
         }
     }
 }

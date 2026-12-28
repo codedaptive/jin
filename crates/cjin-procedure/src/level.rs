@@ -4,7 +4,7 @@ use crate::refused_receipt::refused_receipt;
 use crate::selection::Selection;
 use crate::outside_reads::outside_reads;
 use crate::judged::Judged;
-use crate::write::{write, Held};
+use crate::{held::Held, write::write};
 use cjin_runner::RunFault;
 use cjin_nodes::ROOT;
 use cjin_report::Report;
@@ -134,18 +134,13 @@ impl Run<'_> {
             Ok(rid) if rid.is_empty() => Ok(self.missing.unusable_reason().map_or(Step::Holds(rid), |reason| not_kept(level, id, &reason))),
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
-                let count = receipt.as_ref().map_or(0, |r| r.tests.len());
                 if left_out > 0 {
                     report.findings.push(format!(
                         "{id} {level}: {left_out} listed tests in {left_files} files were left out: they declare no level and have no level to run at, \
                          so its receipt stands only for the tests it holds (partial)."
                     ));
                 }
-                if count == 0 {
-                    report.findings.push(format!("{id} {level} holds with no test: none ran here and none holds a result; receipt {} written.", &rid[..12]));
-                } else {
-                    report.findings.push(format!("{id} {level} holds; receipt {} written ({count} tests).", &rid[..12]));
-                }
+                crate::held_carried::held_carried(report, id, level, &rid, changed.receipt.as_ref(), receipt.as_ref());
                 Ok(Step::Holds(rid))
             }
             Err(why) => Ok(refused_receipt(report, id, level, &why)),

@@ -1,5 +1,5 @@
+use crate::owner_file::owner_file;
 use crate::prove::Run;
-use crate::write::owner_file;
 use cjin_cases::TestCase;
 
 impl Run<'_> {

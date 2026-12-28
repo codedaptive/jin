@@ -38,7 +38,12 @@ fn a_test_whose_file_is_gone_is_neither_held_nor_answered_nor_refused() {
                 proved.unwrap();
             }
         }
-        assert!(report.receipts.is_empty(), "{name}: {text}");
+        if after.is_empty() {
+            let rewritten = repo.store.latest_receipt("zone:a", "zut").unwrap().expect("the receipt of the second proof").id();
+            assert_eq!(report.receipts, [format!("zone:a zut: receipt {} holds (the tests it holds, 1 tests).", &rewritten[..12])], "{name}: {text}");
+        } else {
+            assert!(report.receipts.is_empty(), "{name}: {text}");
+        }
         assert!(!report.answered.iter().any(|(case, _)| case.id == gone), "{name}: {text}");
         assert!(!ran(&report).contains(&gone), "{name}: {text}");
         assert!(!report.pending.iter().any(|(case, _)| case.id == gone), "{name}: {text}");
