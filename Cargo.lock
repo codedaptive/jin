@@ -1428,6 +1428,7 @@ name = "procio"
 version = "2.0.15"
 dependencies = [
  "libc",
+ "read-regular",
  "windows-sys 0.61.2",
 ]
 

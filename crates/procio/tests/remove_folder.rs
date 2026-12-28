@@ -69,6 +69,13 @@ fn removal_is_whole_or_reported() {
     let rows = [
         Row { case: "present", make: plain, remove: by_name, expected: Ok(()), left: &[] },
         Row { case: "absent", make: |_| {}, remove: by_name, expected: Ok(()), left: &[] },
+        Row {
+            case: "file as parent",
+            make: |parent| fs::write(parent.join("file"), "cached").unwrap(),
+            remove: |parent| remove_folder(&parent.join("file"), "name"),
+            expected: Ok(()),
+            left: &["file"],
+        },
         #[cfg(unix)]
         Row { case: "read-only tree", make: read_only, remove: by_name, expected: Ok(()), left: &[] },
         #[cfg(unix)]

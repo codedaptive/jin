@@ -1,12 +1,13 @@
+use read_regular::{shape, PathKind, PathShape};
 use std::io;
 use std::path::Path;
 
 pub(crate) fn is_gone(path: &Path, error: &io::Error) -> bool {
-    error.kind() == io::ErrorKind::NotFound && look_gone(path.symlink_metadata().err().as_ref())
+    gone(PathKind::from(error), || shape(path))
 }
 
-fn look_gone(look: Option<&io::Error>) -> bool {
-    matches!(look.map(io::Error::kind), Some(io::ErrorKind::NotFound | io::ErrorKind::NotADirectory))
+fn gone(removal: PathKind, look: impl FnOnce() -> PathShape) -> bool {
+    removal == PathKind::Absent && look() == PathShape::Absent
 }
 
 #[cfg(test)]
