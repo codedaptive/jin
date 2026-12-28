@@ -14,22 +14,11 @@ pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>
     }).collect())
 }
 
-/// How the id of a test a node in `scope` may hold starts. For each path of each zone in scope, and, with the
-/// repository node in scope, each test file declaring a level above the zones: a test of a file or package inside it,
-/// and for a cargo runner a test of a package whose folder holds it (`<package>/<kind>/`), the top-level package
-/// (`/<kind>/`) included. Every test of a runner only when the repository node holds the lowest level (no zone).
 pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
-    let lowest = world.config.levels.first();
-    let everything = scope.root && lowest.is_some_and(|l| scope.repo_levels.contains(l));
-    let mut paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
-    if scope.root {
-        paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
-    }
-    prefixes_of(world, &paths, everything)
+    let paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
+    prefixes_of(world, &paths, scope.root)
 }
 
-/// How the id of a test written under one of `paths` starts, as `prefixes` says; every test of a runner with
-/// `everything`.
 pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) -> Vec<String> {
     let mut out = std::collections::BTreeSet::new();
     for runner in &world.config.runners {
@@ -86,9 +75,7 @@ fn picked_file(world: &World, scope: &Scope, id: &str, level: &str, test: &str)
     if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
         return Ok(Some(file));
     }
-    if scope.runs_undeclared(id, level, &file)
-        && crate::write::file_of(world, test)?.is_some_and(|folder| folder.ends_with('/') && folder != file)
-    {
+    if !file.ends_with('/') && scope.runs_undeclared(id, level, &file) {
         return Ok(Some(file));
     }
     Ok(None)
