@@ -4,6 +4,7 @@ use super::listed::Listed;
 use super::listed_files::listed_files;
 use super::listing_failed_line::listing_failed_line;
 use super::listing_stop::listing_stop;
+use super::met_fault_ending::met_fault_ending;
 use super::stop_outranked::stop_outranked;
 use crate::context::{open_context_with, Context, FailedRoots};
 use crate::store_call::StoreCall;
@@ -66,9 +67,8 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
         let lines: Vec<String> = ending_last(&refused.failed, source).into_iter().map(line).collect();
         return Err(format!("1:{}", lines.join("\n")).into());
     }
-    if let Some((first, _)) = refused.faulted.first() {
-        let lines: Vec<String> = ending_last(&refused.failed, first).into_iter().map(line).collect();
-        return Err(format!("4:{}", lines.join("\n")).into());
+    if let Some(ending) = met_fault_ending(&refused, &line) {
+        return Err(ending);
     }
     let file_of = |case: &TestCase| {
         ctx.config.runner(&case.runner).map(|config| {

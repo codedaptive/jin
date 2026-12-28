@@ -58,3 +58,33 @@ fn init_lists_every_fault_with_first_fault_last_and_its_reason() {
     }
     assert!(failed.is_empty(), "failed cases: {failed:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn init_ends_with_listing_incomplete_when_no_tool_fault_was_met() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "src/shop.py", "def value():\n    return 1\n");
+    write(top, "tests/a/test_a.py", "def test_a():\n    assert True\n");
+    write(top, ".gitignore", ".ccting/\n");
+    write(top, "incomplete-python", "#!/bin/sh\nprintf 'CJIN_COUNT 1\\n'\n");
+    std::fs::set_permissions(top.join("incomplete-python"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    write(top, "jin.toml", &format!(
+        "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"tests/a\"]\n\n[[zone]]\nname = \"shop\"\npaths = [\"src\"]\n",
+        serde_json::to_string(&top.join("incomplete-python").to_string_lossy()).unwrap()
+    ));
+    commit_all(top);
+    let indexed = ting.call("init", top);
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = init_command(top, &ting).output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(4), "{out:?}");
+    assert!(
+        stderr.lines().rev().find(|line| !line.trim().is_empty())
+            .is_some_and(|line| line.starts_with("cjin: tool fault: listing-incomplete;")),
+        "{out:?}"
+    );
+}
