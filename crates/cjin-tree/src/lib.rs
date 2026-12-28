@@ -17,14 +17,14 @@ pub struct CommitTree {
 impl CommitTree {
     pub fn from_paths<'a>(paths: impl Iterator<Item = &'a String>) -> CommitTree {
         let mut tree = CommitTree { states: BTreeMap::new(), members: BTreeMap::new() };
-        tree.members.insert(".".to_string(), BTreeSet::new());
+        tree.members.insert(cjin_rows::written_name("").to_string(), BTreeSet::new());
         for path in paths {
             let mut child = path.trim_end_matches('/');
             while let Some((parent, name)) = child.rsplit_once('/') {
-                tree.members.entry(parent.to_string()).or_default().insert(name.to_string());
+                tree.members.entry(cjin_rows::written_name(parent).to_string()).or_default().insert(name.to_string());
                 child = parent;
             }
-            tree.members.entry(".".to_string()).or_default().insert(child.to_string());
+            tree.members.entry(cjin_rows::written_name("").to_string()).or_default().insert(child.to_string());
         }
         tree
     }

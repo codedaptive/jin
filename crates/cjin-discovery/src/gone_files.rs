@@ -1,5 +1,5 @@
 use crate::{during_look, enclosing::enclosing, MissingStore};
-use cjin_rows::{Row, ABSENT, LIST, STAT, WT};
+use cjin_rows::{written_name, Row, ABSENT, LIST, STAT, WT};
 use cjin_store::{Newest, Paths, RegistrationIndex, StoredInventory};
 
 pub(crate) fn gone_files(
@@ -39,7 +39,7 @@ fn inventory_lines(
         let latest = keys.get_or_insert_with(|| db.latest_keys(&listed).unwrap_or_default());
         let mut readers = db.tests_for_paths(&row.name, None).unwrap_or_default();
         for folder in enclosing(&row.name) {
-            readers.extend(db.readers(LIST, if folder.is_empty() { "." } else { &folder }).unwrap_or_default());
+            readers.extend(db.readers(LIST, written_name(&folder)).unwrap_or_default());
         }
         let tests = if db.unusable() {
             listed.clone()

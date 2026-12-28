@@ -23,7 +23,7 @@ impl Run<'_> {
             let kind = self.world.runners.runner(&runner.kind);
             for root in &runner.roots {
                 for file in files.iter().filter(|f| within(std::slice::from_ref(&root.path), f)) {
-                    let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
+                    let folder = cjin_rows::written_name(file.rsplit_once('/').map_or("", |(folder, _)| folder));
                     for path in cjin_cases::folders_between(&root.path, file) {
                         let source = format!("{}:{path}", runner.name);
                         if !stored.contains_key(&source) {

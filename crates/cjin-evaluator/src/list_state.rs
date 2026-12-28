@@ -1,6 +1,6 @@
 use super::{child_rel::child_rel, error_state::error_state, has_tracked::has_tracked, Evaluator};
 use read_regular::PathShape;
-use cjin_rows::{Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
+use cjin_rows::{written_name, Row, RowSource, ABSENT, LIST, STAT, UNREADABLE};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -28,8 +28,8 @@ impl Evaluator {
         }
         for row in rows.iter_mut().filter(|r| r.kind == LIST) {
             let names: Vec<_> = outputs.iter().filter_map(|path| {
-                let (dir, name) = path.rsplit_once('/').unwrap_or((".", path));
-                (dir == row.name && self.now(STAT, path).hash != ABSENT).then_some(name)
+                let (dir, name) = path.rsplit_once('/').unwrap_or(("", path));
+                (written_name(dir) == row.name && self.now(STAT, path).hash != ABSENT).then_some(name)
             }).collect();
             if !names.is_empty() {
                 row.hash = self.filtered_listing(&row.name, &names.join("/"));

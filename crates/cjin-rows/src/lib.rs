@@ -19,6 +19,8 @@ mod jin_build;
 pub use jin_build::jin_build;
 mod same_build;
 pub use same_build::same_build;
+mod written_name;
+pub use written_name::written_name;
 mod left_out_read;
 pub use left_out_read::left_out_read;
 mod cut_side;

@@ -46,24 +46,6 @@ fn a_tool_cache_written_in_a_folder_leaves_its_folder_rows_unchanged() {
 }
 
 #[test]
-fn a_real_file_added_in_a_folder_keeps_its_kind_rows() {
-    let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
-    std::fs::create_dir(top.join("src")).unwrap();
-    let evaluator = Evaluator::new(&top);
-    let listing = evaluator.now(LIST, "src").hash;
-    let rows = [STAT, WT].map(|kind| (kind, evaluator.now(kind, "src")));
-    settle(&top.join("src"));
-    let started = SystemTime::now();
-    std::fs::write(top.join("src/new.rs"), "new").unwrap();
-    let actual = rows.map(|(kind, row)| {
-        (kind, row.hash == "d", row.hash.starts_with("names:"), row.hash == listing,
-            evaluator.changed_since(&[row], started))
-    });
-    assert_eq!(actual, [(STAT, true, false, false, None), (WT, true, false, false, None)]);
-}
-
-#[test]
 fn changed_since_judges_a_look_or_open_folder_row_by_kind() {
     let mut failures = Vec::new();
     for kind in [WT, STAT] {
@@ -72,10 +54,16 @@ fn changed_since_judges_a_look_or_open_folder_row_by_kind() {
             let folder = tmp.path().join("src");
             std::fs::create_dir(&folder).unwrap();
             let evaluator = Evaluator::new(tmp.path());
+            if hash == "d" {
+                let listing = evaluator.now(LIST, "src").hash;
+                let actual = evaluator.now(kind, "src").hash;
+                assert_eq!(actual, "d", "{kind}");
+                assert_ne!(actual, listing, "{kind}");
+            }
             let row = Row::new(kind, "src", hash);
             let started = SystemTime::now();
             std::fs::write(folder.join("new.rs"), "new").unwrap();
-            let while_folder = evaluator.changed_since(&[row.clone()], started);
+            let while_folder = evaluator.changed_since(std::slice::from_ref(&row), started);
             std::fs::remove_file(folder.join("new.rs")).unwrap();
             std::fs::remove_dir(&folder).unwrap();
             std::fs::write(&folder, "file").unwrap();

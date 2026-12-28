@@ -1,7 +1,3 @@
-//! The one way a repository-relative path is written.
-
-/// `path` as Jin writes a repository-relative path everywhere: `/` separators, no empty or `.` parts, no leading `./`
-/// and no trailing `/`. The repository's top is the empty path, which holds every file. `..` is kept as written.
 pub fn normal_path(path: &str) -> String {
     path.split(['/', '\\']).filter(|part| !part.is_empty() && *part != ".").collect::<Vec<_>>().join("/")
 }

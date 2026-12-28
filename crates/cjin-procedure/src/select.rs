@@ -8,7 +8,7 @@ use crate::selection::Selection;
 use crate::World;
 use cjin_cases::TestCase;
 use cjin_nodes::ROOT;
-use cjin_rows::{LIST, OUT, WT};
+use cjin_rows::{written_name, LIST, OUT, WT};
 use cjin_ting::Passage;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -67,14 +67,14 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     let mut own: BTreeMap<&str, Vec<&String>> = BTreeMap::new();
     let mut listing_readers = BTreeMap::new();
     for file in &changed.files {
-        let folder = file.rsplit_once('/').map_or(".", |(folder, _)| folder);
+        let folder = written_name(file.rsplit_once('/').map_or("", |(folder, _)| folder));
         own.entry(folder).or_default().push(file);
         let mut ancestor = folder;
         while let Some((parent, _)) = ancestor.rsplit_once('/') {
             above.entry(parent).or_default().push(file);
             ancestor = parent;
         }
-        if folder != "." { above.entry(".").or_default().push(file); }
+        if folder != "." { above.entry(written_name("")).or_default().push(file); }
     }
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
     let mut found: Vec<(String, String)> = Vec::new();

@@ -6,7 +6,7 @@ pub(crate) fn left_out_folders(left_out: &BTreeSet<String>, tracked: &BTreeSet<S
     for path in left_out {
         for (end, _) in path.match_indices('/') {
             let folder = &path[..end];
-            if !matches!(folder, "" | ".") {
+            if folder != "." {
                 candidates.insert(folder);
             }
         }

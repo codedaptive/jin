@@ -52,7 +52,7 @@ impl RowSource for Evaluator {
     fn list_rows(&self, root: &str) -> Vec<Row> {
         let mut rows = Vec::new();
         let root = root.trim_end_matches('/');
-        let mut pending = vec![if root.is_empty() { "." } else { root }.to_string()];
+        let mut pending = vec![cjin_rows::written_name(root).to_string()];
         while let Some(rel) = pending.pop() {
             if self.private(&self.top.join(&rel)) {
                 continue;
