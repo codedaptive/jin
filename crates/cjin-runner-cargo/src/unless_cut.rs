@@ -5,6 +5,7 @@ impl Cargo<'_> {
         match result.map_err(Into::<ProducerError>::into) {
             Ok(value) => Ok(Some(value)),
             Err(ProducerError::Stopped(stop)) => Err(self.bound_faults.attach_run(owner, stop.into())),
+            Err(ProducerError::Tool(met)) => Err(cjin_runner::StepFault::from(met).into()),
             Err(_) => Ok(None),
         }
     }
