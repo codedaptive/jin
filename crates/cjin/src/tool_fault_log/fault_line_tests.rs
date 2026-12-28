@@ -49,7 +49,7 @@ fn the_line_is_the_one_dans_writer_makes() {
             141,
         ),
     ] {
-        let fault = FaultMet { tool: "ccjin", reason, subject: None, met: Duration::from_secs(met) };
+        let fault = FaultMet { tool: "ccjin", reason, met: Duration::from_secs(met) };
         let line = fault_line(&fault, UNIX_EPOCH + Duration::from_secs(call_start), "2.1.1 (fb7aba6502bc)", &folder);
         assert_eq!(line, expected, "{case}");
         assert_eq!(line.len(), bytes, "{case}");

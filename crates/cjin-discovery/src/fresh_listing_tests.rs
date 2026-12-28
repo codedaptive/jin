@@ -10,7 +10,14 @@ fn fresh_listing_rows() {
         tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()], stop, fault: None,
         changed: Some("a/x.py".into()),
     };
+    let fault = cjin_runner::MetFault::new("pytest", "collect", "failed", "tool-missing", std::time::Instant::now());
+    let untraced = |fault| ListingError::Pending {
+        message: "listing stopped".into(), tracer_fault: true, tests: vec![], stop: Some(StopKind::Ended), fault,
+        changed: None,
+    };
     for (name, error) in [
+        ("stopped untraced with a fault", Some(untraced(Some(fault.clone())))),
+        ("stopped untraced without a fault", Some(untraced(None))),
         ("stop wins over changed", Some(changed(Some(StopKind::Ended)))),
         ("changed without a stop passes on", Some(changed(None))),
         ("fatal passes on", Some(ListingError::Fatal("listing failed".into()))),
@@ -25,7 +32,16 @@ fn fresh_listing_rows() {
             None => Ok(Discovery::default()),
         });
         match name {
+            "stopped untraced with a fault" | "stopped untraced without a fault" => {
+                assert!(result.is_none(), "{name}");
+                assert_eq!(refused.tracer_faulted, ["py:a"], "{name}");
+                assert_eq!(refused.failed, ["py:a"], "{name}");
+                let findings: &[&str] = if name == "stopped untraced with a fault" { &["pytest: collect: failed"] } else { &[] };
+                assert_eq!(refused.findings, findings, "{name}");
+                assert!(refused.met_faults.is_empty(), "{name}");
+            }
             "stop wins over changed" => {
+                assert!(refused.tracer_faulted.is_empty(), "{name}");
                 assert!(result.is_none(), "{name}");
                 assert_eq!(refused.stopped.as_ref().map(|(_, _, kind)| *kind), Some(StopKind::Ended), "{name}");
                 assert!(refused.unkept.is_empty(), "{name}");

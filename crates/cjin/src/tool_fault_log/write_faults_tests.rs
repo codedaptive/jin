@@ -18,7 +18,7 @@ impl FaultLog for FakeLog {
 }
 
 fn fault(tool: &'static str, reason: &str) -> FaultMet {
-    FaultMet { tool, reason: reason.into(), subject: None, met: Duration::from_secs(90) }
+    FaultMet { tool, reason: reason.into(), met: Duration::from_secs(90) }
 }
 
 #[test]
@@ -28,15 +28,9 @@ fn one_append_per_fault_and_a_failure_said_once() {
         "{\"time\": \"2026-12-18T19:20:00Z\", \"tool\": \"ccjin\", \"version\": \"2.1.1 (fb7aba6502bc)\", \"reason\": \"usage\", \"folder\": \"/r\", \"minutes_lost\": 1.5}\n",
         "{\"time\": \"2026-12-18T19:20:00Z\", \"tool\": \"ccting\", \"version\": \"unknown\", \"reason\": \"ting-not-ready\", \"folder\": \"/r\", \"minutes_lost\": 1.5}\n",
     ];
-    let untraced = ["a", "b"].map(|program| FaultMet {
-        subject: Some(program.into()),
-        ..fault("ccjin", "untraced")
-    });
-    let untraced_line = "{\"time\": \"2026-12-18T19:20:00Z\", \"tool\": \"ccjin\", \"version\": \"2.1.1 (fb7aba6502bc)\", \"reason\": \"untraced\", \"folder\": \"/r\", \"minutes_lost\": 1.5}\n";
     for (case, faults, fails, appended, said) in [
         ("no fault", &two[..0], true, &lines[..0], None),
         ("two faults", &two[..], false, &lines[..], None),
-        ("two untraced programs", &untraced[..], false, &[untraced_line; 2], None),
         ("a failing log", &two[..], true, &lines[..], Some("the tool fault log could not be written: denied 1")),
     ] {
         let log = FakeLog { fails, lines: RefCell::default() };

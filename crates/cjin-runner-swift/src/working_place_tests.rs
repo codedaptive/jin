@@ -20,9 +20,15 @@ fn fallback_keeps_the_git_fault_and_its_moment_apart_from_the_note() {
         fault: cjin_cases::ToolFault::new("git", "the same command once git answers"),
         cause: "git rev-parse --git-dir: exited with 128".into(),
     };
+    let package = cjin_runner::MetFault {
+        met: met.met,
+        fault: cjin_cases::ToolFault::new("package", "retry the package"),
+        cause: "package fault".into(),
+    };
+    faults.record("pkg", package.clone());
     let note = super::fallback_reason(cjin_runner::StepFault::Tool(met.clone()), &faults).unwrap();
     assert_eq!(note, "git rev-parse --git-dir: exited with 128");
-    assert_eq!(faults.drain(), vec![met]);
+    assert_eq!(faults.drain(), vec![package, met]);
 }
 
 #[test]

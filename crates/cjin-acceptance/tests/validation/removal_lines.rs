@@ -65,14 +65,14 @@ fn prove_reports_each_failed_removal_once_without_changing_the_result() {
 }
 
 #[test]
-fn init_reports_a_failed_scratch_removal_on_stderr_not_a_listing_fault() {
+fn init_reports_a_failed_scratch_removal_on_stdout_not_a_listing_fault() {
     let repo = Python.repo();
     let held = HeldFiles::new(&repo, true);
     repo.commit();
     repo.index();
     let output = repo.cjin(&["init"]).output().unwrap();
-    held.check(String::from_utf8_lossy(&output.stderr).lines(), "cjin init: ");
-    assert!(!String::from_utf8_lossy(&output.stdout).contains("could not remove"));
+    held.check(String::from_utf8_lossy(&output.stdout).lines(), "finding: ");
+    assert!(!String::from_utf8_lossy(&output.stderr).contains("could not remove"));
     let text = checked(output, 0);
     assert!(!text.contains("listing-incomplete"), "{text}");
 }

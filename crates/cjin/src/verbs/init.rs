@@ -16,18 +16,34 @@ use super::zone_code::zone_code;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn init(args: &[String]) -> i32 {
-    match super::init_progress::Progress::around(|progress| run(args, progress)) {
-        Ok(text) => crate::answer::answer(&text, 0),
-        Err(e) => super::init_exit::init_exit(&e),
-    }
-}
-
-fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let undeclared = match args {
         [] => false,
         [flag] if flag == "--undeclared" => true,
-        [arg, ..] => return Err(tool_fault("usage", "cjin init --help", &format!("init takes only --undeclared, not {arg}; run cjin init in the repository.")).into()),
+        [arg, ..] => return super::init_exit::init_exit(&tool_fault("usage", "cjin init --help",
+            &format!("init takes only --undeclared, not {arg}; run cjin init in the repository.")).into()),
     };
+    let mut findings = Vec::new();
+    match Progress::around(|progress| run(undeclared, progress, &mut findings)) {
+        Ok(text) => {
+            let (text, stderr) = super::init_findings::init_findings(&findings, text, undeclared);
+            for line in stderr {
+                eprintln!("{line}");
+            }
+            if undeclared && !text.is_empty() {
+                eprintln!("cjin init: put each line {} of its file; a line written after code is not read as a declaration, so its file runs at every level its place allows.", cjin_procedure::PLACE);
+            }
+            crate::answer::answer(&text, 0)
+        }
+        Err(e) => {
+            for finding in &findings {
+                eprintln!("{}", super::finding_line::finding_line(finding));
+            }
+            super::init_exit::init_exit(&e)
+        }
+    }
+}
+
+fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Result<String, RunFault> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = cjin_repo_git::open_repo(&cwd)?;
     let id = crate::first_commit::first_commit(&repo)?;
@@ -66,9 +82,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     cjin_runner::set_limits(config.limits.test, config.limits.build);
     let (kept, left_out, lines) = super::init_left_out::init_left_out(&Git, &repo.top, &config.runners)?;
     config.runners = kept;
-    for line in lines {
-        eprintln!("cjin init: {line}");
-    }
+    findings.extend(lines);
     let (mut config, failed_roots) = crate::context::package_roots(&Git, &repo.top, config)?;
     let roots: usize = config.runners.iter().map(|r| r.roots.len()).sum();
     let kinds: BTreeSet<&str> = config.runners.iter().map(|r| r.kind.as_str()).collect();
@@ -158,11 +172,10 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
     let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots.clone()));
-    super::init_feedback::init_feedback(&feedback);
+    findings.extend(feedback);
     let (mut tests, failed, unplaced, held, carried) = listed?;
     if !failed.is_empty() {
-        return Err(tool_fault("listing-incomplete",
-            "cjin init once the runner lists its tests whole, or the declarations written by hand", &format!(
+        return Err(cjin_cases::ToolFault::listing_incomplete_at_init().error(&format!(
             "{}\nSo the test files of that listing are not known, and cjin init never guesses them from file names (ruling \
              64). Fix what stopped the listing (the lines above say what it was), then run cjin init again.", failed.join("\n")
         )).into());
@@ -183,7 +196,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
                 declared.insert(file, level);
             }
             Declared::Unlisted(word) => {
-                eprintln!("cjin init: {}", super::unlisted_line::unlisted_line(&file, &word, &config.levels));
+                findings.push(super::unlisted_line::unlisted_line(&file, &word, &config.levels));
                 unlisted.insert(file);
             }
             Declared::Undeclared => {}
@@ -194,11 +207,11 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
     let (holder_levels, unreadable_holders) = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
     for (file, tests) in super::init_unreadable::init_unreadable(&|| crate::context::open_context_with(false, Some((config.clone(), failed_roots.clone()))),
         &unreadable.iter().chain(&unreadable_holders).chain(&carried).cloned().collect(), &held, &unplaced)? {
-        eprintln!("cjin init: {}", cjin_report::unreadable_line(&super::unreadable_kind_of::unreadable_kind_of(&file, &carried), &file, &tests));
+        findings.push(cjin_report::unreadable_line(&super::unreadable_kind_of::unreadable_kind_of(&file, &carried), &file, &tests));
     }
     for (holder, declaration) in &holder_levels {
         if let Declared::Unlisted(word) = declaration {
-            eprintln!("cjin init: {}", super::unlisted_line::unlisted_line(holder, word, &config.levels));
+            findings.push(super::unlisted_line::unlisted_line(holder, word, &config.levels));
         }
     }
     let holder_needs_line = |holder: &String| needs_line(holder) && !unreadable_holders.contains(holder)
@@ -242,14 +255,13 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
             and go above the zones): the zones in {} classes, {} filter{} to a question. Ting is asked at most {calls} times in this pass.", counted.len(),
             homes.len() - counted.len(), asking.classes.len(), asking.filters.len(), if asking.filters.len() == 1 { "" } else { "s" }));
         if asking.mixed > 0 {
-            eprintln!("cjin init: {} test files share a question with a zone Ting says they use (ruled out \
+            findings.push(format!("{} test files share a question with a zone Ting says they use (ruled out \
                 by their package's dependencies), as the zones need more classes than {}: such a use may count as their own, \
-                proposing the zone level for a test of one file.", asking.mixed, asking.classes.len());
+                proposing the zone level for a test of one file.", asking.mixed, asking.classes.len()));
         }
         survey.own = super::own_uses::own_uses(&ting, &fault, &counted, &sources, &asking, progress)?;
         let mut lines = String::new();
         let mut unknown = Vec::new();
-        let mut gaps = Vec::new();
         for file in &missing {
             if let Some(tests) = unplaced.get(file) {
                 if !super::needs_declaring::needs_declaring(file, &unplaced, &holder_needs_line) {
@@ -262,7 +274,7 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
                             lines.push_str(&format!("{holder}\t{marker} codechi:test {level}\n"));
                         }
                     }
-                    None => gaps.push(super::unplaced_gap::unplaced_gap(file, tests)),
+                    None => findings.push(super::unplaced_gap::unplaced_gap(file, tests)),
                 }
                 continue;
             }
@@ -273,15 +285,9 @@ fn run(args: &[String], progress: &Progress) -> Result<String, RunFault> {
             let level = proposed_level(&survey, file, placed_files.contains(file), &lowest, &zone_level, &above);
             lines.push_str(&format!("{file}\t{marker} codechi:test {level}\n"));
         }
-        for gap in &gaps {
-            eprintln!("cjin init: {gap}");
-        }
         if !unknown.is_empty() {
-            eprintln!("{} test files are left out: Jin does not know how a comment is written in them, so it cannot give their \
-                line ({}).", unknown.len(), unknown.join(", "));
-        }
-        if !lines.is_empty() {
-            eprintln!("cjin init: put each line {} of its file; a line written after code is not read as a declaration, so its file runs at every level its place allows.", cjin_procedure::PLACE);
+            findings.push(format!("{} test files are left out: Jin does not know how a comment is written in them, so it cannot give their \
+                line ({}).", unknown.len(), unknown.join(", ")));
         }
         return Ok(lines);
     }

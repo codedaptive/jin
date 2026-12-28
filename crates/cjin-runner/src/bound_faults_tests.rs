@@ -47,6 +47,53 @@ fn drain_empties_every_key_in_the_order_the_faults_were_met() {
     }
     let drained: Vec<_> = faults.drain().into_iter().map(|fault| fault.cause).collect();
     assert_eq!(drained, ["x: x: copy", "x: x: other"]);
+    for (key, cause, seconds) in [("a", "boom", 9), ("b", "boom", 2), ("a", "other", 5)] {
+        faults.record(key, fault(cause, start + Duration::from_secs(seconds)));
+    }
+    let drained: Vec<_> = faults.drain().into_iter().map(|fault| (fault.cause, fault.met)).collect();
+    assert_eq!(drained, [
+        ("x: x: boom".to_owned(), start + Duration::from_secs(2)),
+        ("x: x: other".to_owned(), start + Duration::from_secs(5)),
+    ]);
+    for (key, cause) in [("b", "second-key-first"), ("a", "first-key-second")] {
+        faults.record(key, fault(cause, start));
+    }
+    let drained: Vec<_> = faults.drain().into_iter().map(|fault| fault.cause).collect();
+    assert_eq!(drained, ["x: x: second-key-first", "x: x: first-key-second"]);
+}
+
+#[test]
+fn drain_together_empties_stores_in_met_and_record_order() {
+    let at = Instant::now();
+    let one = BoundFaults::default();
+    let two = BoundFaults::default();
+    one.record("b", fault("one", at));
+    two.record("a", fault("two", at));
+    one.record("c", fault("three", at));
+    two.record("d", fault("early", at - Duration::from_secs(1)));
+    let drained: Vec<_> = BoundFaults::drain_together(&[&one, &two])
+        .into_iter().map(|fault| fault.cause).collect();
+    assert_eq!(drained, ["x: x: early", "x: x: one", "x: x: two", "x: x: three"]);
+    assert_eq!(one.drain(), Vec::new());
+    assert_eq!(two.drain(), Vec::new());
+}
+
+#[test]
+fn pass_moves_the_earliest_fault_and_keeps_when_it_was_added() {
+    let at = Instant::now();
+    for (name, from, passed, b, a) in [
+        ("added before the target's own", "a", true, vec!["x: x: passed", "x: x: later"], vec!["x: x: stays", "x: x: stays-late"]),
+        ("nothing under the key", "z", false, vec!["x: x: later"], vec!["x: x: passed", "x: x: stays", "x: x: stays-late"]),
+    ] {
+        let faults = BoundFaults::default();
+        faults.record("a", fault("stays-late", at + Duration::from_secs(5)));
+        faults.record("a", fault("passed", at));
+        faults.record("a", fault("stays", at));
+        faults.record("b", fault("later", at));
+        assert_eq!(faults.pass(from, "b"), passed, "{name}");
+        assert_eq!(causes(&faults, "b"), b, "{name}");
+        assert_eq!(causes(&faults, "a"), a, "{name}");
+    }
 }
 
 #[test]

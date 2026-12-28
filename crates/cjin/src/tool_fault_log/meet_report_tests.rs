@@ -56,7 +56,6 @@ fn every_fault_a_report_holds_is_met() {
         let expected: Vec<_> = expected.iter().map(|&(tool, reason, seconds)| FaultMet {
             tool,
             reason: reason.into(),
-            subject: None,
             met: Duration::from_secs(seconds),
         }).collect();
         assert_eq!(faults.take(), expected, "{case}");
@@ -71,20 +70,7 @@ fn store_unusable_is_logged_as_store_not_ready() {
     assert_eq!(faults.take(), [FaultMet {
         tool: "ccjin",
         reason: "store-not-ready".into(),
-        subject: None,
         met: Duration::from_secs(90),
     }]);
 }
 
-#[test]
-#[ignore = "untraced programs reach the report as data with runners fault-reaches-report-2"]
-fn untraced_programs_each_get_a_line() {
-    let started = Instant::now();
-    let mut report = Report::default();
-    report.add_slower_path(SlowerReason::Untraced, Duration::from_secs(30));
-    let faults = FaultsMet::new();
-    meet_report(&faults, &report, Duration::from_secs(200), started);
-    let untraced: Vec<_> = faults.take().into_iter().filter(|fault| fault.reason == "untraced").collect();
-    assert!(untraced.len() >= 2);
-    assert!(untraced.iter().all(|fault| fault.subject.is_some()));
-}

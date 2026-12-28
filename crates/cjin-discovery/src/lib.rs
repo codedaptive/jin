@@ -1,3 +1,7 @@
+mod add_fault;
+#[cfg(test)]
+#[path = "add_fault_tests.rs"]
+mod add_fault_tests;
 mod bounded_listing;
 #[cfg(test)]
 mod bounded_listing_tests;
@@ -41,6 +45,12 @@ mod refuse_listing_tests;
 mod refused;
 mod uncollected_file;
 mod uncollected_look;
+mod unkept_lines;
+#[cfg(test)]
+mod unkept_lines_tests;
+mod went_around_in_order;
+#[cfg(test)]
+mod went_around_in_order_tests;
 mod work_stopped_at;
 pub use discover_picked::discover_picked;
 pub use matching_inventory::matching_inventory;
@@ -48,6 +58,8 @@ pub use met_before_stop::met_before_stop;
 pub use missing_store::{during_look, in_look, MissingStore};
 pub use refused::Refused;
 pub use uncollected_file::UncollectedFile;
+pub use unkept_lines::unkept_lines;
+pub use went_around_in_order::went_around_in_order;
 pub use work_stopped_at::work_stopped_at;
 
 fn listing_text(text: &str) -> &str {

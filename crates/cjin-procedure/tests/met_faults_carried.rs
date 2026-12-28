@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use stand_ins::Repo;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Source { Finish, FinishAfterBound, FinishNoWork, ListingEarly, ListingLate, ListingLateThenEarlyDrain, Prepare, PrepareAfterBound, PrepareUnfinished, RunUnfinished, Feedback }
+enum Source { Finish, FinishAfterBound, FinishNoWork, ListingEarly, ListingLate, ListingLateThenEarlyDrain, Prepare, PrepareAfterBound, PrepareUnfinished, RunUnfinished, Feedback, TracerWhole, TracerWholeTwice, TracerWholeFeedback, TracerStopped, TracerUnkept }
 
 struct Faulting<'a> {
     inner: &'a dyn Runners,
@@ -21,6 +21,7 @@ struct Faulting<'a> {
     fault: Mutex<MetFault>,
     early_fault: MetFault,
     stopped: AtomicBool,
+    tracer_listed: AtomicBool,
     finished: AtomicBool,
 }
 
@@ -53,9 +54,30 @@ impl Runner for Faulting<'_> {
         self.inner.runner(&config.kind).tool_versions(config, root)
     }
     fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        if (matches!(self.source, Source::ListingEarly | Source::ListingLate | Source::ListingLateThenEarlyDrain) && root == "b")
+        if matches!((self.source, root),
+            (Source::TracerWhole, "b")
+            | (Source::TracerWholeTwice, "a" | "b")
+            | (Source::TracerWholeFeedback, "top/test_loose.py")) {
+            self.tracer_listed.store(true, Ordering::SeqCst);
+            return Err(ListingError::Pending {
+                message: "trace lost".into(), tracer_fault: true, tests: vec![], stop: None,
+                fault: Some(self.fault.lock().unwrap().clone()), changed: None,
+            });
+        }
+        if self.source == Source::TracerUnkept && root == "b" {
+            self.tracer_listed.store(true, Ordering::SeqCst);
+            return Err(ListingError::Pending {
+                message: "b/src.py changed while Listing b ran; tests left: none (0).".into(),
+                tracer_fault: true, tests: vec![], stop: None,
+                fault: Some(self.fault.lock().unwrap().clone()), changed: Some("b/src.py".into()),
+            });
+        }
+        if (matches!(self.source, Source::ListingEarly | Source::ListingLate | Source::ListingLateThenEarlyDrain | Source::TracerStopped) && root == "b")
             || (self.source == Source::Feedback && root == "top/test_loose.py") {
             self.stopped.store(true, Ordering::SeqCst);
+            if self.source == Source::TracerStopped {
+                self.tracer_listed.store(true, Ordering::SeqCst);
+            }
             let bound = if self.source == Source::ListingEarly {
                 Instant::now() + Duration::from_secs(60)
             } else {
@@ -67,7 +89,7 @@ impl Runner for Faulting<'_> {
             }
             return Err(ListingError::Pending {
                 message: format!("py:{root} listing was stopped at the bound --within gave this invocation"),
-                tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound), fault: Some(self.fault.lock().unwrap().clone()),
+                tracer_fault: self.source == Source::TracerStopped, tests: vec![], stop: Some(StopKind::Bound), fault: Some(self.fault.lock().unwrap().clone()),
                 changed: None,
             });
         }
@@ -107,7 +129,7 @@ fn check_carried(source: Source) {
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
-    if source == Source::Feedback {
+    if matches!(source, Source::Feedback | Source::TracerWholeFeedback) {
         repo.roots.push("top".into());
         repo.levels = Some(vec!["zut".into(), "zit".into()]);
         repo.undeclared.push("top/test_loose.py".into());
@@ -123,7 +145,7 @@ fn check_carried(source: Source) {
     repo.with_world(|world| {
         let runners = Faulting {
             inner: world.runners, source, fault: Mutex::new(fault.clone()), early_fault,
-            stopped: AtomicBool::new(false), finished: AtomicBool::new(false),
+            stopped: AtomicBool::new(false), tracer_listed: AtomicBool::new(false), finished: AtomicBool::new(false),
         };
         let fits = |_: Duration| !runners.stopped.load(Ordering::SeqCst);
         let world = World { runners: &runners, ready: &fits, fits: &fits, ..*world };
@@ -131,21 +153,28 @@ fn check_carried(source: Source) {
             plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
-        if matches!(source, Source::ListingEarly | Source::ListingLate | Source::ListingLateThenEarlyDrain | Source::Feedback) {
+        if matches!(source, Source::ListingEarly | Source::ListingLate | Source::ListingLateThenEarlyDrain | Source::Feedback | Source::TracerStopped) {
             assert!(runners.stopped.load(Ordering::SeqCst), "faulting listing was not reached: {}", report.text());
         }
         let fault = runners.fault.lock().unwrap().clone();
-        assert!(report.faults.contains(&fault.fault), "{}", report.text());
-        if source == Source::FinishAfterBound {
-            assert_eq!(report.late_faults.iter().map(|late| late.fault.reason.as_str()).collect::<Vec<_>>(), vec!["wait-error"], "{}", report.text());
-            assert!(report.late_faults.iter().all(|late| late.fault == fault.fault && late.met >= bound), "{}", report.text());
+        if matches!(source, Source::TracerWhole | Source::TracerWholeTwice | Source::TracerWholeFeedback | Source::TracerStopped | Source::TracerUnkept) {
+            assert!(runners.tracer_listed.load(Ordering::SeqCst), "faulting listing was not reached: {}", report.text());
+            assert!(!report.faults.contains(&fault.fault), "{}", report.text());
+            assert!(report.late_faults.iter().all(|late| late.fault != fault.fault), "{}", report.text());
+            assert_eq!(report.findings.iter().filter(|finding| **finding == fault.cause).count(), 1, "{}", report.text());
         } else {
-            let late = if matches!(source, Source::ListingLate | Source::Feedback | Source::PrepareAfterBound) {
-                vec![LateFault { fault: fault.fault, met: fault.met }]
+            assert!(report.faults.contains(&fault.fault), "{}", report.text());
+            if source == Source::FinishAfterBound {
+                assert_eq!(report.late_faults.iter().map(|late| late.fault.reason.as_str()).collect::<Vec<_>>(), vec!["wait-error"], "{}", report.text());
+                assert!(report.late_faults.iter().all(|late| late.fault == fault.fault && late.met >= bound), "{}", report.text());
             } else {
-                vec![]
-            };
-            assert_eq!(report.late_faults, late, "{}", report.text());
+                let late = if matches!(source, Source::ListingLate | Source::Feedback | Source::PrepareAfterBound) {
+                    vec![LateFault { fault: fault.fault, met: fault.met }]
+                } else {
+                    vec![]
+                };
+                assert_eq!(report.late_faults, late, "{}", report.text());
+            }
         }
         if source == Source::ListingLateThenEarlyDrain {
             assert!(report.remaining > 0 || report.total_unknown, "{}", report.text());
@@ -201,4 +230,9 @@ cases! {
     unfinished_prepare_error: Source::PrepareUnfinished,
     unfinished_kept_run_is_claimed: Source::RunUnfinished,
     feedback_listing_at_bound: Source::Feedback,
+    tracer_fault_on_whole_listing_is_a_finding: Source::TracerWhole,
+    tracer_fault_on_two_whole_listings_is_one_finding: Source::TracerWholeTwice,
+    tracer_fault_on_whole_feedback_listing_is_a_finding: Source::TracerWholeFeedback,
+    tracer_fault_on_stopped_listing_is_a_finding: Source::TracerStopped,
+    tracer_fault_on_unkept_listing_is_a_finding: Source::TracerUnkept,
 }

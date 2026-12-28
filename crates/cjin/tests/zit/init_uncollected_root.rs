@@ -39,9 +39,9 @@ fn init_names_readable_uncollected_file_and_unreadable_file_and_lists_root() {
     let out = out.unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert_eq!(stderr.lines().filter(|line| line.contains("could not collect sample/test_broken.py")).count(), 1, "{out:?}");
+    assert_eq!(stderr.lines().filter(|line| line.starts_with("finding: ") && line.contains("could not collect sample/test_broken.py")).count(), 1, "{out:?}");
     assert!(stderr.contains("no_such_module_xyz"), "{out:?}");
-    assert_eq!(stderr.lines().filter(|line| line.contains("sample/test_a.py") && line.contains("unreadable")).count(), 1, "{out:?}");
+    assert_eq!(stderr.lines().filter(|line| line.starts_with("finding: ") && line.contains("sample/test_a.py") && line.contains("unreadable")).count(), 1, "{out:?}");
     assert!(!stderr.lines().any(|line| line.contains("could not collect sample/test_a.py")), "{out:?}");
     assert!(!stderr.contains("listing-incomplete"), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);

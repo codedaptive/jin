@@ -84,7 +84,7 @@ fn init_ends_with_listing_incomplete_when_no_tool_fault_was_met() {
     assert_eq!(out.status.code(), Some(4), "{out:?}");
     assert!(
         stderr.lines().rev().find(|line| !line.trim().is_empty())
-            .is_some_and(|line| line.starts_with("cjin: tool fault: listing-incomplete;")),
+            .is_some_and(|line| line == "cjin: tool fault: listing-incomplete; slower path: The same command once the runner lists its tests whole, or the declarations written by hand"),
         "{out:?}"
     );
 }

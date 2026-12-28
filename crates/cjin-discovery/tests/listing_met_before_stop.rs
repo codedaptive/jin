@@ -11,7 +11,6 @@ static DEADLINE: OnceLock<Instant> = OnceLock::new();
 
 struct Fake {
     fault: MetFault,
-    stopped: bool,
 }
 
 impl Runner for Fake {
@@ -19,9 +18,9 @@ impl Runner for Fake {
         Err(ListingError::Pending {
             message: "listing failed".into(),
             tests: vec![],
-            tracer_fault: true,
+            tracer_fault: false,
             fault: Some(self.fault.clone()),
-            stop: self.stopped.then_some(StopKind::Bound),
+            stop: Some(StopKind::Bound),
             changed: None,
         })
     }
@@ -32,7 +31,7 @@ impl Runner for Fake {
     fn tool_versions(&self, _: &RunnerConfig, _: &Path) -> Option<Vec<(String, String)>> { None }
 }
 
-fn check_discover_picked(after: bool, stopped: bool, expected: bool) {
+fn check_discover_picked(after: bool, expected: bool) {
     let deadline = *DEADLINE.get_or_init(|| {
         let end = Instant::now() + Duration::from_secs(3600);
         cjin_runner::bound_invocation(end);
@@ -40,11 +39,11 @@ fn check_discover_picked(after: bool, stopped: bool, expected: bool) {
     });
     let met = if after { deadline + Duration::from_secs(1) } else { Instant::now() };
     let fault = MetFault::new("swift", "list", "failed", "tool-missing", met);
-    let runner = Fake { fault: fault.clone(), stopped };
+    let runner = Fake { fault: fault.clone() };
     let configs = [RunnerConfig { name: "s".into(), kind: "swift".into(), roots: vec!["a".into()], program: None }];
     let (_, _, _, refused) = discover_picked(&configs, &|_| &runner, &|_| {}, &|_| "1".into(), &Memory::default(), &|_| false).unwrap();
-    assert_eq!(refused.stopped.as_ref().map(|(_, _, kind)| *kind), stopped.then_some(StopKind::Bound));
-    assert_eq!(refused.stopped_at, stopped.then_some(deadline));
+    assert_eq!(refused.stopped.as_ref().map(|(_, _, kind)| *kind), Some(StopKind::Bound));
+    assert_eq!(refused.stopped_at, Some(deadline));
     assert_eq!(refused.met_faults, vec![fault]);
     for fault in &refused.met_faults {
         assert_eq!(met_before_stop(fault.met, refused.stopped_at), expected);
@@ -52,13 +51,12 @@ fn check_discover_picked(after: bool, stopped: bool, expected: bool) {
 }
 
 macro_rules! cases {
-    ($($name:ident: $after:expr, $stopped:expr, $expected:expr);+ $(;)?) => {
-        $(#[test] fn $name() { check_discover_picked($after, $stopped, $expected); })+
+    ($($name:ident: $after:expr, $expected:expr);+ $(;)?) => {
+        $(#[test] fn $name() { check_discover_picked($after, $expected); })+
     };
 }
 
 cases! {
-    fault_before_bound: false, true, true;
-    fault_after_bound: true, true, false;
-    fault_without_stop: false, false, true;
+    fault_before_bound: false, true;
+    fault_after_bound: true, false;
 }

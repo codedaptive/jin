@@ -61,7 +61,7 @@ impl Cargo<'_> {
         drop(rebuilt);
         for missing in &gone {
             self.rebuild_once(missing.owner, missing.program, "build-timeout")
-                .inspect_err(|_| { self.pass_fault(missing.owner, root); })?;
+                .inspect_err(|_| { self.bound_faults.pass(missing.owner, root); })?;
         }
         self.rebuild_programs(root, roots, programs)?;
         self.check_programs(programs, &gone)
@@ -97,7 +97,7 @@ impl Cargo<'_> {
         for program in programs {
             let owner = program_owner(program).ok_or_else(|| "invalid cargo program".to_owned())?;
             if let Some(Err(e)) = builds.get(owner) {
-                self.pass_fault(owner, root);
+                self.bound_faults.pass(owner, root);
                 return Err(e.clone());
             }
         }

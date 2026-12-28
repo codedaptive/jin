@@ -49,7 +49,7 @@ fn init_names_unreadable_test_file_with_held_and_stored_tests_once() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     let lines: Vec<_> = stderr.lines().filter(|line| line.contains("sample/test_a.py") && line.contains("unreadable")).collect();
     assert_eq!(lines.len(), 1, "{out:?}");
-    assert_eq!(lines[0], "cjin init: sample/test_a.py is unreadable, so its tests are unknown and none of them run; \
+    assert_eq!(lines[0], "finding: sample/test_a.py is unreadable, so its tests are unknown and none of them run; \
         the tests that depend on it: py:sample/test_a.py::test_one, py:sample/test_b.py::test_two.", "{out:?}");
     for text in ["ERROR collecting", "PermissionError", "Interrupted:", "listing-incomplete"] {
         assert!(!stderr.contains(text), "{out:?}");

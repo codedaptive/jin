@@ -252,8 +252,9 @@ fn init_names_unlisted_level_in_unindexed_left_out_swift_test_target() {
         } else {
             !stdout.contains("test files declare no level")
         };
-        if out.status.code() != Some(0) || !stderr.contains(path) || !stderr.contains("zzz")
-            || !stderr.contains("zut, zit, rit") || !no_undeclared
+        let findings = if undeclared { &stderr } else { &stdout };
+        if out.status.code() != Some(0) || !findings.lines().any(|line| line.starts_with("finding: ")
+            && line.contains(path) && line.contains("zzz") && line.contains("zut, zit, rit")) || !no_undeclared
         {
             failures.push(format!("{args:?}: {out:?}"));
         }
@@ -415,12 +416,13 @@ fn init_names_each_left_out_root_and_manifest_once_and_exits_0() {
     let out = command.current_dir(top).env("CARGO_TARGET_DIR", top.join("target")).arg("init").output().unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
     for expected in [
-        "cjin init: gone:zone/left was not listed: this folder leaves it out; run init in a checkout that holds it to list it",
-        "cjin init: zone/left/Cargo.toml is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it",
-        "cjin init: zone/left/Package.swift is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it",
+        "finding: gone:zone/left was not listed: this folder leaves it out; run init in a checkout that holds it to list it",
+        "finding: zone/left/Cargo.toml is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it",
+        "finding: zone/left/Package.swift is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it",
     ] {
-        assert_eq!(stderr.lines().filter(|line| *line == expected).count(), 1, "{expected}: {stderr}");
+        assert_eq!(stdout.lines().filter(|line| *line == expected).count(), 1, "{expected}: {stdout}");
     }
     assert!(!stderr.contains("listing-incomplete") && !String::from_utf8_lossy(&out.stdout).contains("listing-incomplete"), "{out:?}");
     let written = fs::read_to_string(top.join("jin.toml")).unwrap();

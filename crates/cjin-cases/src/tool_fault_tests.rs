@@ -64,6 +64,22 @@ fn test_file_missing() {
 }
 
 #[test]
+fn listing_incomplete() {
+    assert_eq!(
+        ToolFault::listing_incomplete(),
+        ToolFault::new("listing-incomplete", "The same command once the runner lists its tests whole")
+    );
+}
+
+#[test]
+fn listing_incomplete_at_init() {
+    assert_eq!(
+        ToolFault::listing_incomplete_at_init(),
+        ToolFault::new("listing-incomplete", "The same command once the runner lists its tests whole, or the declarations written by hand")
+    );
+}
+
+#[test]
 fn json() {
     let mut uncovered = ToolFault::new("no-runner", "add roots");
     uncovered.paths.push("a/x.rs".into());

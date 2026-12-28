@@ -24,6 +24,14 @@ impl ToolFault {
         Self::new("test-file-missing", "The same command: the next listing drops a deleted file; if it repeats, report it")
     }
 
+    pub fn listing_incomplete() -> Self {
+        Self::new("listing-incomplete", "The same command once the runner lists its tests whole")
+    }
+
+    pub fn listing_incomplete_at_init() -> Self {
+        Self::new("listing-incomplete", "The same command once the runner lists its tests whole, or the declarations written by hand")
+    }
+
     pub fn line(&self) -> String {
         format!("tool fault: {}; slower path: {}", self.reason, self.slower_path)
     }

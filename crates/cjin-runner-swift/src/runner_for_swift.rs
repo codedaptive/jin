@@ -9,10 +9,7 @@ use std::path::Path;
 
 impl Runner for Swift<'_> {
     fn faults_left(&self) -> Vec<cjin_runner::MetFault> {
-        let mut faults = self.bound_faults.drain();
-        faults.extend(self.builds.bound_faults.drain());
-        faults.sort_by_key(|fault| fault.met);
-        faults
+        cjin_runner::BoundFaults::drain_together(&[&self.bound_faults, &self.builds.bound_faults])
     }
 
     fn tool_versions(&self, runner: &RunnerConfig, root: &Path) -> Option<Vec<(String, String)>> { self.asked_versions(runner, root) }

@@ -16,6 +16,9 @@ impl Run<'_> {
             Err(reason) => (Vec::new(), cjin_discovery::Refused { fatal: Some(reason), ..Default::default() }),
         };
         crate::report_listing_faults::report_listing_faults(report, &refused);
+        for line in std::mem::take(&mut refused.findings) {
+            report.add_finding(line);
+        }
         let temp = crate::temp_fault::temp_fault(&refused);
         self.unreadable_files.extend(refused.unreadable);
         let _ = crate::name_uncollected::name_uncollected(&refused.uncollected, &|_| false, false, &mut report.findings);

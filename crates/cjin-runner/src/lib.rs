@@ -59,7 +59,7 @@ mod pipes;
 mod judge; mod judged_wait;
 mod run_judged; mod run_bounded;
 mod exit_cause;
-mod met_fault; mod own_limit_fault; mod step_fault;
+mod met_fault; mod met_in_order; mod own_limit_fault; mod step_fault;
 #[cfg(test)] mod step_fault_tests;
 mod bound_faults;
 mod spawn_failed;
@@ -125,7 +125,8 @@ pub use self::{
     filling_mark::FILLING, git_call::git_call, git_call_met::git_call_met, git_run::GitRun, held_lock::HeldLock, held_open_by::held_open_by,
     bound_faults::BoundFaults, first_end::{first_end, launch_refused, run_end_kind, run_ended_by, stop_text, stopped_fault},
     held_spawn::held_spawn, sibling_lock::SiblingLock, is_ancestor::is_ancestor, judge::Judge, judged_wait::judged_wait,
-    left_out_folder::left_out_folder, listing_error::ListingError, may_place_cache::may_place_cache, met_fault::MetFault,
+    left_out_folder::left_out_folder, listing_error::ListingError, may_place_cache::may_place_cache,
+    met_fault::MetFault, met_in_order::met_in_order,
     limits::{
         bound_invocation, build_limit, deadline, note_run_end, past_limit, request_stop, runs_ended, stop_due,
         stop_requested, stop_requested_at, stopped_at_bound, test_limit, STOP_GRACE,

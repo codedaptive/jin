@@ -101,18 +101,28 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
 
 #[test]
 fn incomplete_or_failed_listings_are_not_tracer_faults() {
+    use cjin_runner::ListingError;
+    #[derive(Debug)]
+    enum Expected {
+        Pending(&'static str),
+        Fatal(&'static str),
+    }
     fixture("pytest", &[], |ctx| {
         let mut failures = Vec::new();
-        for (name, code, output, prefix) in [
-            ("missing count", 0, "CJIN_NODE sample/test_a.py::test_one\n", "1:incomplete"),
-            ("wrong count", 0, "CJIN_COUNT 10000\n", "1:incomplete"),
-            ("failed exit", 1, "collection failed\n", "1:Listing"),
+        for (name, code, output, expected) in [
+            ("missing count", 0, "CJIN_NODE sample/test_a.py::test_one\n", Expected::Pending("listing-incomplete")),
+            ("wrong count", 0, "CJIN_COUNT 10000\n", Expected::Pending("listing-incomplete")),
+            ("failed exit", 1, "collection failed\n", Expected::Fatal("1:Listing")),
         ] {
             let tracer = Fake::new([Traced { code: Some(code), output: output.into(), ..Default::default() }]);
             let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-            match runner.list(&ctx.config.runners[0], "sample").err() {
-                Some(cjin_runner::ListingError::Fatal(message)) if message.starts_with(prefix) => {}
-                other => failures.push(format!("{name}: expected Fatal starting with {prefix:?}, got {other:?}")),
+            let error = runner.list(&ctx.config.runners[0], "sample").err();
+            match (&expected, &error) {
+                (Expected::Pending(reason), Some(ListingError::Pending {
+                    fault: Some(met), tracer_fault: false, stop: None, changed: None, ..
+                })) if met.fault.reason == *reason => {}
+                (Expected::Fatal(prefix), Some(ListingError::Fatal(message))) if message.starts_with(*prefix) => {}
+                _ => failures.push(format!("{name}: expected {expected:?}, got {error:?}")),
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));

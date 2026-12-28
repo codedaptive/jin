@@ -210,7 +210,7 @@ fn init_reads_declared_and_unlisted_levels_from_test_files() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "tests/test_more.py\t# codechi:test rit\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("cjin init: tests/test_odd.py declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit."), "{stderr}");
+    assert!(stderr.contains("finding: tests/test_odd.py declares level unit, which jin.toml does not list (levels: zut, zit, rit), so it is read as no declaration and runs at every level its place allows. Declare one of: zut, zit, rit."), "{stderr}");
 }
 
 #[test]

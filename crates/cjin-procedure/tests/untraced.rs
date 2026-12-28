@@ -190,6 +190,49 @@ fn slower_path_untraced_listing() {
     });
 }
 
+struct ListingFails(ListingError);
+
+impl Runners for ListingFails {
+    fn runner(&self, _: &str) -> &dyn Runner { self }
+}
+
+impl Runner for ListingFails {
+    fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
+    fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> { Err(self.0.clone()) }
+    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { Ok(Vec::new()) }
+    fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
+    fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
+}
+
+fn slower_path_untraced_root_case(stop: Option<cjin_runner::StopKind>, changed: Option<&str>) {
+    let fault = cjin_runner::MetFault::new("pytest", "collect", "failed", "tool-missing", Instant::now());
+    let listing = ListingFails(ListingError::Pending {
+        message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
+        tracer_fault: true, tests: vec![id("a/test_one.py")], stop, fault: Some(fault), changed: changed.map(String::from),
+    });
+    let repo = Repo::new();
+    repo.with_world(|world| {
+        let world = World { runners: &listing, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), commit: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let mut report = Report::default();
+        let _ = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(31));
+        assert_eq!(report.slower_paths, [SlowerPath {
+            reason: SlowerReason::Untraced, met: Duration::from_secs(31),
+        }], "{}", report.text());
+    });
+}
+
+macro_rules! slower_path_untraced_root_rows {
+    ($($name:ident: ($stop:expr, $changed:expr)),+ $(,)?) => {
+        $(#[test] fn $name() { slower_path_untraced_root_case($stop, $changed); })+
+    };
+}
+
+slower_path_untraced_root_rows! {
+    slower_path_untraced_stopped_listing: (Some(cjin_runner::StopKind::Ended), None),
+    slower_path_untraced_listing_not_kept: (None, Some("a/x.py")),
+}
+
 #[test]
 fn a_faults_left_no_temp_folder_during_a_listing_is_the_carried_ending() {
     let repo = Repo::new();

@@ -26,8 +26,14 @@ impl Refused {
                 self.failed.push(source.clone());
                 self.faulted.push((source, format!("{}\n{}", met.cause, met.fault.line())));
             }
-            ListingError::Pending { message, mut tests, fault, changed: Some(_), .. } => {
-                self.met_faults.extend(fault);
+            ListingError::Pending { message, mut tests, fault, tracer_fault, changed: Some(_), .. } => {
+                match fault {
+                    Some(met) if !tracer_fault => self.went_around.push(met),
+                    fault => self.add_fault(fault, tracer_fault),
+                }
+                if tracer_fault {
+                    self.tracer_faulted.push(source.clone());
+                }
                 let line = format!("{source}: {}", message.lines().next().unwrap_or_default());
                 extend_from_stored(&mut tests, db.inventories_of(&source)?, tool, runner, current)?;
                 self.unkept.push((source, line, unique_cases(&tests, runner).collect()));
@@ -39,14 +45,14 @@ impl Refused {
                 self.refuse_fatal(&runner.name, root, message, db, current)?
             }
             ListingError::Pending { message, tests, tracer_fault: true, fault, .. } => {
-                self.met_faults.extend(fault);
+                self.add_fault(fault, true);
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));
                 self.whole.push(format!("{source}: {message}"));
                 self.tracer_faulted.push(source);
                 return Ok(unique_cases(&tests, runner).collect());
             }
             ListingError::Pending { message, mut tests, tracer_fault: false, fault, .. } => {
-                self.met_faults.extend(fault);
+                self.add_fault(fault, false);
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
                 let reason = self.pending_reason(&source, message, gone_files(current, db, &stored), picked);

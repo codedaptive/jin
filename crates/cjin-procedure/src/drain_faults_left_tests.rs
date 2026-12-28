@@ -1,3 +1,4 @@
+// codechi:test zut
 use super::finish_faults;
 use cjin_cases::ToolFault;
 use cjin_report::{Report, StopKind};
@@ -64,4 +65,41 @@ fn a_stop_ending_exits_one_over_a_tool_fault_and_unknown_work() {
         assert_eq!(ended, result, "{name}");
         assert_eq!(report.exit, expected, "{name}");
     }
+}
+
+fn check_met_order(case: u8) {
+    let early = Instant::now();
+    let late = early + Duration::from_secs(1);
+    let (faults, expected_result, expected_findings) = match case {
+        0 => (
+            vec![MetFault::new("cargo", "build", "late", "tool-failed", late),
+                 MetFault::new("pytest", "test", "early", "wait-error", early)],
+            Ok(()),
+            vec!["pytest: test: early", "cargo: build: late"],
+        ),
+        1 => (
+            vec![
+                MetFault { fault: ToolFault::new("no-temp-folder", "retry"), cause: "/tmp/late: denied".into(), met: late },
+                MetFault { fault: ToolFault::new("no-temp-folder", "retry"), cause: "/tmp/early: denied".into(), met: early },
+            ],
+            Err(RunFault::Failed("4:/tmp/early: denied\ntool fault: no-temp-folder; slower path: retry".into())),
+            vec![],
+        ),
+        _ => unreachable!(),
+    };
+    let mut report = Report::default();
+    let result = finish_faults(&mut report, Ok(()), faults.into_iter(), None, false);
+    assert_eq!(result, expected_result);
+    assert_eq!(report.findings, expected_findings);
+}
+
+macro_rules! met_order_rows {
+    ($($name:ident: $case:expr),+ $(,)?) => {
+        $(#[test] fn $name() { check_met_order($case); })+
+    };
+}
+
+met_order_rows! {
+    runners_later_met_first: 0,
+    carry_earliest_no_temp_folder: 1,
 }

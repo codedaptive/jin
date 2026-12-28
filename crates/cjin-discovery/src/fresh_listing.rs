@@ -10,17 +10,23 @@ pub(crate) fn fresh_listing(
         } else {
             cjin_runner::refused_by_stop(&format!("{source} listing"))
         };
-        refused.record_stop(source.to_owned(), stop, kind, None);
+        refused.record_stop(source.to_owned(), stop, kind);
         return None;
     }
     let listing = list();
-    let (error, fault) = match listing.as_ref().map_err(|error| &**error) {
-        Err(ListingError::Fatal(message) | ListingError::Failed { message, .. }) => (Some((listing_text(message), None)), None),
-        Err(ListingError::Pending { message, stop, fault, .. }) => (Some((listing_text(message), *stop)), fault.as_ref()),
-        Ok(_) => (None, None),
+    let (error, fault, tracer_fault) = match listing.as_ref().map_err(|error| &**error) {
+        Err(ListingError::Fatal(message) | ListingError::Failed { message, .. }) => (Some((listing_text(message), None)), None, false),
+        Err(ListingError::Pending { message, stop, fault, tracer_fault, .. }) => {
+            (Some((listing_text(message), *stop)), fault.as_ref(), *tracer_fault)
+        }
+        Ok(_) => (None, None, false),
     };
     if let Some((stop, kind)) = listing_stop::listing_stop(error) {
-        refused.record_stop(source.to_owned(), stop, kind, fault.cloned());
+        refused.add_fault(fault.cloned(), tracer_fault);
+        if tracer_fault {
+            refused.tracer_faulted.push(source.to_owned());
+        }
+        refused.record_stop(source.to_owned(), stop, kind);
         return None;
     }
     Some(listing)

@@ -41,6 +41,9 @@ fn refuse_listing_rows() {
         ("not kept untraced", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
             message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
             tracer_fault: true, tests: vec!["py:a/test_one.py::test_one".into()] }),
+        ("not kept untraced without a fault", ListingError::Pending { fault: None, stop: None, changed: Some("a/x.py".into()),
+            message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
+            tracer_fault: true, tests: vec!["py:a/test_one.py::test_one".into()] }),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {
@@ -100,10 +103,11 @@ fn refuse_listing_rows() {
                 ("messages", refused.messages == [message]),
                 ("whole", refused.whole == [whole]),
                 ("tracer_faulted", refused.tracer_faulted == ["py:a"]),
-                ("met_faults", refused.met_faults == [fault.clone()]),
+                ("met_faults", refused.met_faults.is_empty()),
+                ("findings", refused.findings == ["pytest: collect: failed"]),
                 ("failed", refused.failed.is_empty()),
             ],
-            "not kept" | "not kept untraced" => vec![
+            "not kept" | "not kept untraced" | "not kept untraced without a fault" => vec![
                 ("unkept", refused.unkept == [("py:a".into(),
                     "py:a: a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
                     vec![cjin_cases::TestCase::parse("py:a/test_one.py::test_one", &config).unwrap()])]),
@@ -111,10 +115,11 @@ fn refuse_listing_rows() {
                 ("pending", refused.pending.is_empty()),
                 ("messages", refused.messages.is_empty()),
                 ("whole", refused.whole.is_empty()),
-                ("findings", refused.findings.is_empty()),
-                ("tracer_faulted", refused.tracer_faulted.is_empty()),
+                ("findings", if name == "not kept untraced" { refused.findings == ["pytest: collect: failed"] } else { refused.findings.is_empty() }),
+                ("tracer_faulted", if name == "not kept" { refused.tracer_faulted.is_empty() } else { refused.tracer_faulted == ["py:a"] }),
                 ("fatal", refused.fatal.is_none()),
-                ("met_faults", refused.met_faults == [fault.clone()]),
+                ("met_faults", refused.met_faults.is_empty()),
+                ("went_around", if name == "not kept" { refused.went_around == [fault.clone()] } else { refused.went_around.is_empty() }),
             ],
             "picked gone" => vec![("fatal", refused.fatal == Some(format!(
                 "1:11 earlier lines (119 bytes) not shown\n{}",
@@ -129,4 +134,28 @@ fn refuse_listing_rows() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn refuse_listing_unkept_beside_met_fault() {
+    let config = RunnerConfig { name: "py".into(), kind: "pytest".into(), roots: vec!["a".into(), "b".into()], program: None };
+    let met = std::time::Instant::now();
+    let unkept = cjin_runner::MetFault::new("pytest", "list", "wait failed", "wait-error", met);
+    let other = cjin_runner::MetFault::new("pytest", "collect", "failed", "tool-missing", met);
+    let db = Memory::default();
+    let runner = Fake { listing_error: None, ..Default::default() };
+    let mut refused = Refused::default();
+    let calls = [
+        ("a", ListingError::Pending { fault: Some(unkept.clone()), stop: None, changed: Some("a/x.py".into()),
+            message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
+            tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()] }),
+        ("b", ListingError::Pending { fault: Some(other.clone()), stop: None, changed: None,
+            message: "collect failed".into(), tracer_fault: false, tests: vec!["py:b/test_two.py::test_two".into()] }),
+    ];
+    for (root, error) in calls {
+        refused.refuse_listing(error, &config, root, &runner, &MissingStore::new(&db), &|_| "1".into(), &|_| false).unwrap();
+    }
+    assert_eq!(refused.met_faults, [other], "{refused:?}");
+    assert_eq!(refused.went_around, [unkept], "{refused:?}");
+    assert_eq!(refused.failed, ["py:b"], "{refused:?}");
 }

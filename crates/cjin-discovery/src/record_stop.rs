@@ -1,9 +1,8 @@
 use crate::{bounded_listing::bounded_listing, Refused};
-use cjin_runner::{MetFault, StopKind};
+use cjin_runner::StopKind;
 
 impl Refused {
-    pub(crate) fn record_stop(&mut self, source: String, stop: String, kind: StopKind, fault: Option<MetFault>) {
-        self.met_faults.extend(fault);
+    pub(crate) fn record_stop(&mut self, source: String, stop: String, kind: StopKind) {
         self.failed.push(source.clone());
         self.messages.push(format!("{source}: {}", bounded_listing(&stop)));
         self.whole.push(format!("{source}: {stop}"));

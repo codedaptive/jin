@@ -14,11 +14,12 @@ enum Expected {
     Kept(&'static str),
     Fatal(&'static str),
     Changed(&'static str),
+    ListingIncomplete(&'static str),
 }
 
 #[test]
 fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
-    use Expected::{Changed, Fatal, Kept};
+    use Expected::{Changed, Fatal, Kept, ListingIncomplete};
 
     fixture::fixture("pytest", &["sample/conftest.py"], |ctx| {
         let top = ctx.evaluator.top();
@@ -33,10 +34,40 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
             ..Default::default()
         };
         let message = "1:Listing sample failed (exit 1): collection failed\ncollection failed";
+        let short = "the listing named 0 tests, and pytest counted 10000";
         let cases = [
             ("kept", exit(), false, Kept(message)),
+            ("failed exit with unreadable uncollected", Traced {
+                output: "CJIN_UNCOLLECTED not-json\ncollection failed\n".into(), ..exit()
+            }, false, Kept("1:Listing sample failed (exit 1): collection failed\nCJIN_UNCOLLECTED not-json\ncollection failed")),
+            ("exit 2 with unreadable uncollected", Traced {
+                code: Some(2), output: "CJIN_UNCOLLECTED not-json\ncollection failed\n".into(), ..exit()
+            }, false, Kept("1:Listing sample failed (exit 2): collection failed\nCJIN_UNCOLLECTED not-json\ncollection failed")),
             ("incomplete", Traced { code: Some(0), output: "CJIN_COUNT 10000\n".into(), ..exit() },
-                false, Kept("1:incomplete pytest listing for sample.")),
+                false, ListingIncomplete(short)),
+            ("incomplete with untracked read", Traced {
+                code: Some(0), output: "CJIN_COUNT 10000\n".into(),
+                reads: BTreeSet::from([top.join("sample/local_helper.py")]), ..exit()
+            }, false, ListingIncomplete(short)),
+            ("incomplete with no reads", Traced {
+                code: Some(0), output: "CJIN_COUNT 10000\n".into(), reads: BTreeSet::new(), ..exit()
+            }, false, ListingIncomplete(short)),
+            ("incomplete with missed program", Traced {
+                code: Some(0), output: "CJIN_COUNT 10000\n".into(),
+                unseen: vec!["python3 (TracerCannotStart: x)".into()], ..exit()
+            }, false, ListingIncomplete(short)),
+            ("missing count", Traced {
+                code: Some(0), output: "CJIN_NODE sample/test_a.py::test_one\n".into(), ..exit()
+            }, false, ListingIncomplete("the listing wrote no CJIN_COUNT line")),
+            ("count no number", Traced {
+                code: Some(0), output: "CJIN_COUNT many\n".into(), ..exit()
+            }, false, ListingIncomplete("the listing's CJIN_COUNT is no number: many")),
+            ("unreadable uncollected", Traced {
+                code: Some(0), output: "CJIN_UNCOLLECTED not-json\nCJIN_COUNT 0\n".into(), ..exit()
+            }, false, ListingIncomplete("the listing's CJIN_UNCOLLECTED line cannot be read")),
+            ("unreadable env", Traced {
+                code: Some(0), output: "CJIN_ENV not-json\nCJIN_COUNT 0\n".into(), ..exit()
+            }, false, ListingIncomplete("the listing's CJIN_ENV line cannot be read")),
             ("signal", Traced { code: None, signal: Some(9), ..exit() },
                 false, Fatal("1:Listing sample failed (signal SIGKILL): collection failed\ncollection failed")),
             ("untracked", Traced { reads: BTreeSet::from([top.join("sample/local_helper.py")]), ..exit() },
@@ -51,24 +82,44 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
                 false, Fatal(message)),
             ("lost events", exit(), true,
                 Changed("the worktree (a file event was lost) changed while sample's listing was built; sample is not listed, and how many tests are left is not yet known.")),
+            ("incomplete with changed read", Traced { code: Some(0), output: "CJIN_COUNT 10000\n".into(), ..exit() },
+                false, Changed("sample/conftest.py changed while sample's listing was built; sample is not listed, and how many tests are left is not yet known.")),
         ];
         let mut failures = Vec::new();
         for (name, run, lost, expected) in cases {
             let tracer = Fake::new([run]);
+            let changed = (name == "incomplete with changed read").then_some("sample/conftest.py");
+            let events = |_| {
+                if let Some(file) = changed {
+                    std::fs::write(top.join(file), "X = 2\n").unwrap();
+                }
+                (changed.into_iter().map(str::to_owned).collect(), lost)
+            };
             let runner = Pytest::new(Execution {
                 tracer: &tracer,
-                events: if lost { Some(&|_| (BTreeSet::new(), true)) } else { None },
+                events: if lost || changed.is_some() { Some(&events) } else { None },
                 ..ctx
             });
             let error = runner.list(&ctx.config.runners[0], "sample").err();
-            if name == "missed program" {
-                assert_eq!(runner.notes(), ["the tracer could not see python3 (TracerCannotStart: x) while listing sample."], "{name}");
+            if name == "missed program" || name == "incomplete with missed program" {
+                let notes = runner.notes();
+                if notes != ["the tracer could not see python3 (TracerCannotStart: x) while listing sample."] {
+                    failures.push(format!("{name}: unexpected notes {notes:?}"));
+                }
             }
             match (&expected, &error) {
                 (Kept(want), Some(ListingError::Failed { message, reads }))
                     if message == *want && reads.iter().any(|row| row.kind == cjin_rows::WT && row.name == "sample/conftest.py") => {}
                 (Fatal(want), Some(ListingError::Fatal(message))) if message == *want => {}
                 (Changed(want), Some(ListingError::Pending { message, changed: Some(_), .. })) if message == *want => {}
+                (ListingIncomplete(why), Some(ListingError::Pending {
+                    message, fault: Some(met), stop: None, changed: None, tracer_fault: false, tests,
+                })) if {
+                    let python = fixture::PYTHON;
+                    let cause = format!("{python}: {python} --collect-only sample: {why}");
+                    message == &met.cause && met.cause == cause && tests.is_empty()
+                        && met.fault == cjin_cases::ToolFault::listing_incomplete()
+                } => {}
                 _ => failures.push(format!("{name}: expected {expected:?}, got {error:?}")),
             }
         }

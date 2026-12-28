@@ -34,6 +34,7 @@ fn init_never_names_an_unreadable_product_file_it_never_read() {
     fs::rename(&aside, &product_file).unwrap();
     let out = out.unwrap();
     assert_eq!(out.status.code(), Some(0), "{out:?}");
+    let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(!stderr.lines().any(|line| line.contains("sample/lib.py") && line.contains("unreadable")), "{out:?}");
+    assert!(!stdout.lines().chain(stderr.lines()).any(|line| line.contains("sample/lib.py") && line.contains("unreadable")), "{out:?}");
 }

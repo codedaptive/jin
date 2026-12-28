@@ -8,7 +8,6 @@ pub(crate) fn meet_report(faults: &FaultsMet, report: &Report, now: Duration, st
         faults.meet(FaultMet {
             tool: fault_tool(&fault.reason),
             reason: fault.reason.clone(),
-            subject: None,
             met: late.map_or(now, |late| late.met.saturating_duration_since(started)),
         });
     }
@@ -16,7 +15,6 @@ pub(crate) fn meet_report(faults: &FaultsMet, report: &Report, now: Duration, st
         faults.meet(FaultMet {
             tool: path.reason.tool(),
             reason: path.reason.word().into(),
-            subject: None,
             met: path.met,
         });
     }

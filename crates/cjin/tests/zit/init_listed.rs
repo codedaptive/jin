@@ -15,10 +15,10 @@ fn init_drafting(top: &Path, ting: &ScratchTing, runners: &str, manifest: &str, 
     let indexed = ting.call("init", top);
     assert!(indexed.status.success(), "{indexed:?}");
     let out = init_command(top, ting).output().unwrap();
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let named = format!("cjin init: {manifest} is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let named = format!("finding: {manifest} is left out by this folder, so init cannot tell whether a zone belongs to it; run init in a checkout that holds it");
     assert_eq!(out.status.code(), Some(0), "{}: {out:?}", top.display());
-    assert_eq!(stderr.lines().filter(|line| *line == named).count(), times, "{}: {stderr}", top.display());
+    assert_eq!(stdout.lines().filter(|line| *line == named).count(), times, "{}: {stdout}", top.display());
     let written = std::fs::read_to_string(top.join("jin.toml")).unwrap();
     written.split("[[zone]]\n").skip(1).map(|t| t.lines().take(2).collect::<Vec<_>>().join(" ")).collect()
 }

@@ -73,7 +73,7 @@ fn check_listing_unkept(name: &str, known: bool, retry: bool, faulted: bool, unl
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
         let text = report.text();
-        assert_eq!(report.exit, if faulted { 4 } else { 5 }, "{name}: {result:?}; {text}");
+        assert_eq!(report.exit, 5, "{name}: {result:?}; {text}");
         let line = if known {
             "py:a: a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1)."
         } else {
@@ -138,5 +138,5 @@ rows! {
     known_test: (true, false, false, 1, "zut did not hold in zone:a (1 could not be listed)"),
     empty_without_inventory: (false, false, false, 0, "zut did not hold in zone:a (the listing of py:a was not kept)"),
     relisted_on_next_prove: (true, true, false, 1, "zut did not hold in zone:a (1 could not be listed)"),
-    earlier_fault_outranks_change: (true, false, true, 1, "zut did not hold in zone:a (1 could not be listed)"),
+    own_ending_named_never_ranks: (true, false, true, 1, "zut did not hold in zone:a (1 could not be listed)"),
 }

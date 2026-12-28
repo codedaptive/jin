@@ -3,9 +3,11 @@ use super::init_kept::init_kept;
 use super::listed::Listed;
 use super::listed_files::listed_files;
 use super::listing_failed_line::listing_failed_line;
+use super::listing_findings::listing_findings;
 use super::listing_stop::listing_stop;
 use super::met_fault_ending::met_fault_ending;
 use super::stop_outranked::stop_outranked;
+use super::unkept_named::unkept_named;
 use crate::context::{open_context_with, Context, FailedRoots};
 use crate::store_call::StoreCall;
 use crate::with_call::with_call;
@@ -46,15 +48,19 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     );
     runners.finish();
     let (tests, _, _, refused) = found?;
-    let pruned = match remember(
+    let remembered = match remember(
         &ctx, &refused, &call, &runners, (states, head), &|| cjin_runner::launch_refused().is_some(), feedback,
     ) {
-        Ok(()) => None,
-        Err(stop @ RunFault::Stopped(..)) => Some(stop),
-        Err(error) => return Err(error),
+        Ok(()) => Ok(None),
+        Err(stop @ RunFault::Stopped(..)) => Ok(Some(stop)),
+        Err(error) => Err(error),
     };
-    feedback.extend(refused.uncollected.iter()
-        .map(|file| cjin_report::uncollected_line(&file.root, &file.tool, &file.path, &file.output)));
+    let named = listing_findings(&refused, feedback);
+    feedback.extend(named);
+    let mut unkept = unkept_named(&refused);
+    unkept.retain(|line| !feedback.contains(line));
+    feedback.extend(unkept);
+    let pruned = remembered?;
     let line = |source: &String| {
         let name = source.split(':').next().unwrap_or(source);
         let kind = ctx.config.runner(name).map_or(name, |r| r.kind.as_str());

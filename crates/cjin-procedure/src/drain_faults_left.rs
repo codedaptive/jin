@@ -22,14 +22,15 @@ fn finish_faults(
         && report.stop_kind.is_empty() && report.stop_line.is_none();
     let mut named = report.faults.iter().any(|fault| fault.reason == NO_TEMP_FOLDER)
         || matches!(&result, Err(RunFault::Failed(text)) if ToolFault::from_text(text).is_some_and(|f| f.reason == NO_TEMP_FOLDER));
-    let remaining = faults.filter(|met| {
+    let faults: Vec<_> = faults.collect();
+    let remaining = cjin_runner::met_in_order(&faults).into_iter().filter(|met| {
         if plan || met.fault.reason != NO_TEMP_FOLDER { return true; }
         if named { return false; }
         named = true;
         if !carry || !cjin_discovery::met_before_stop(met.met, stopped_at) { return true; }
         result = Err(RunFault::Failed(met.fault.error(&met.cause)));
         false
-    });
+    }).cloned();
     crate::add_met_faults::add_met_faults(report, remaining, stopped_at);
     report.exit = if crate::ends_failed::ends_failed(report, &result) { 1 } else { cjin_report::finish::exit_code(report) };
     result

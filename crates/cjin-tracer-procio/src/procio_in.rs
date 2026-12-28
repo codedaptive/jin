@@ -106,7 +106,7 @@ impl Tracer for ProcioIn {
                 let reason = copy.as_ref().err().map(String::as_str).unwrap_or("the signed copy did not load the tracer");
                 return format!("{} ({reason}) (Protected)", u.program.display());
             }
-            crate::unseen_entry::unseen_entry(u)
+            crate::unseen_entry::unseen_entry(u, run.report.tracer_fault.as_ref().map(|(_, text)| text.as_str()))
         }).collect();
         #[cfg(target_os = "macos")]
         let programs = run.tool_copies.into_iter().filter_map(|(path, copy)| {

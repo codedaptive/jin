@@ -25,8 +25,18 @@ fn collection_parses_pytest_output() {
         ("duplicate", twice, Some(2), Ok((vec!["sample/test_ok.py::test_ok"], vec![broken()]))),
         ("exit 2 without broken", clean, Some(2), Err(Failed::Exit)),
         ("exit 4", clean, Some(4), Err(Failed::Exit)),
-        ("count mismatch", "CJIN_NODE sample/test_ok.py::test_ok\nCJIN_COUNT 2\n", Some(0), Err(Failed::Incomplete)),
-        ("bad json", "CJIN_UNCOLLECTED not-json\nCJIN_COUNT 0\n", Some(0), Err(Failed::Incomplete)),
+        ("count mismatch", "CJIN_NODE sample/test_ok.py::test_ok\nCJIN_COUNT 2\n", Some(0),
+            Err(Failed::Incomplete("the listing named 1 tests, and pytest counted 2".into()))),
+        ("listed over count", "CJIN_NODE sample/test_ok.py::test_ok\nCJIN_NODE sample/test_ok.py::test_two\n\
+            CJIN_COUNT 1\n", Some(0), Err(Failed::Incomplete("the listing named 2 tests, and pytest counted 1".into()))),
+        ("missing count", "CJIN_NODE sample/test_ok.py::test_ok\n", Some(0),
+            Err(Failed::Incomplete("the listing wrote no CJIN_COUNT line".into()))),
+        ("count no number", "CJIN_COUNT many\n", Some(0),
+            Err(Failed::Incomplete("the listing's CJIN_COUNT is no number: many".into()))),
+        ("bad json", "CJIN_UNCOLLECTED not-json\nCJIN_COUNT 0\n", Some(0),
+            Err(Failed::Incomplete("the listing's CJIN_UNCOLLECTED line cannot be read".into()))),
+        ("exit 1 with bad json", "CJIN_UNCOLLECTED not-json\nCJIN_COUNT 0\n", Some(1), Err(Failed::Exit)),
+        ("exit 2 with bad json", "CJIN_UNCOLLECTED not-json\nCJIN_COUNT 0\n", Some(2), Err(Failed::Exit)),
     ];
     for (name, output, code, expected) in rows {
         let actual = collection(output, code).map(|found| (found.nodes, found.uncollected));

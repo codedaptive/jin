@@ -1,5 +1,6 @@
 use crate::{
-    bootstrap::bootstrap, collection::collection, failed::Failed, listing_failed::listing_failed, listing_reads, nodes,
+    bootstrap::bootstrap, collection::collection, failed::Failed, listing_failed::listing_failed,
+    listing_incomplete::listing_incomplete, listing_reads, nodes,
     python_env::python_env, script_file, session_rows::session_rows, Pytest,
 };
 use cjin_cases::RunnerConfig;
@@ -49,7 +50,7 @@ impl Pytest<'_> {
             if bounded {
                 return Err(stopped_fault(StopKind::Bound, &format!("Listing {root}")).into());
             }
-            return Err(judge(&carried, cjin_runner::own_limit_fault(
+            return Err(judge(&[], cjin_runner::own_limit_fault(
                 &format!("Listing {root}"), limit, "listing-timeout", run.seen.unwrap_or_else(Instant::now),
             )));
         }
@@ -67,7 +68,7 @@ impl Pytest<'_> {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text(&format!("Listing {root}"))).into());
         }
         if run.not_installed {
-            return Err(judge(&carried, MetFault::new(&python, &command, "not installed", "tool-missing",
+            return Err(judge(&[], MetFault::new(&python, &command, "not installed", "tool-missing",
                 run.fault.as_ref().map_or_else(Instant::now, |start| start.met))));
         }
         if run.code.is_none() && run.signal.is_none() {
@@ -79,16 +80,8 @@ impl Pytest<'_> {
                     met: run.seen.unwrap_or_else(Instant::now),
                 },
             };
-            return Err(judge(&carried, met));
+            return Err(judge(&[], met));
         }
-        let (nodes, reports) = match collection(&run.output, run.code) {
-            Ok(found) => (found.nodes, Ok(found.uncollected)),
-            Err(error) => (nodes::nodes(&run.output), Err(error)),
-        };
-        let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
-        let pending = |message, tests| ListingError::Pending {
-            message, stop: None, tracer_fault: false, tests, fault: None, changed: None,
-        };
         let mut rows = Vec::new();
         let missed = !run.unseen.is_empty();
         ctx.register_utilities(&mut run, &mut rows);
@@ -99,22 +92,33 @@ impl Pytest<'_> {
                 "the tracer could not see {} while listing {root}.", run.unseen.join(", ")
             ));
         }
+        let (nodes, reports) = match collection(&run.output, run.code) {
+            Ok(found) => (found.nodes, Ok(found.uncollected)),
+            Err(Failed::Incomplete(why)) => {
+                rows.extend(listing_reads::listing_reads(ctx.read_rows(&run), &|file| ctx.evaluator.now(cjin_rows::WT, file)));
+                return Err(judge(&rows, listing_incomplete(
+                    &python, &command, &why, run.seen.unwrap_or_else(Instant::now),
+                )));
+            }
+            Err(Failed::Exit) => (nodes::nodes(&run.output), Err(())),
+        };
+        let tests: Vec<_> = nodes.into_iter().map(|node| format!("{}:{node}", runner.name)).collect();
+        let pending = |message, tests| ListingError::Pending {
+            message, stop: None, tracer_fault: false, tests, fault: None, changed: None,
+        };
         let read = ctx.read_rows(&run);
-        let reports = reports.map_err(|error| {
-            let message = match error {
-                Failed::Exit => {
-                    let signal = run.signal.map(|n| format!("signal {}", cjin_runner::signal_name(n)));
-                    listing_failed(root, run.code, signal.as_deref().unwrap_or(&run.why), &run.output)
-                }
-                Failed::Incomplete => format!("incomplete pytest listing for {root}."),
-            };
+        let reports = reports.map_err(|()| {
+            let signal = run.signal.map(|n| format!("signal {}", cjin_runner::signal_name(n)));
+            let message = listing_failed(root, run.code, signal.as_deref().unwrap_or(&run.why), &run.output);
             (format!("1:{message}"), read.untracked.clone(), ctx.repository_reads(&run).rows.is_empty())
         });
         rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
-            session_rows(ctx, data, &mut rows).map_err(|message| {
-                ctx.changed_first(started, since, root, &rows, &tests, pending(message, tests.clone()))
+            session_rows(ctx, data, &mut rows).map_err(|message| match &reports {
+                Ok(_) => judge(&rows, listing_incomplete(&python, &command,
+                    "the listing's CJIN_ENV line cannot be read", run.seen.unwrap_or_else(Instant::now))),
+                Err(_) => ctx.changed_first(started, since, root, &rows, &tests, pending(message, tests.clone())),
             })?;
         }
         rows.extend(carried);

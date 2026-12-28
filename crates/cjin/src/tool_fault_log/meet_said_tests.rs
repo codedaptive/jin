@@ -22,7 +22,6 @@ fn every_fault_line_said_is_met() {
         let expected: Vec<_> = expected.iter().map(|&(tool, reason)| FaultMet {
             tool,
             reason: reason.into(),
-            subject: None,
             met: Duration::from_secs(7),
         }).collect();
         assert_eq!(faults.take(), expected, "{case}");

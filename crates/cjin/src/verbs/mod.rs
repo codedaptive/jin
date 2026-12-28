@@ -1,4 +1,7 @@
 mod answers_for;
+mod by_moment;
+#[cfg(test)]
+mod by_moment_tests;
 mod caught;
 #[cfg(test)]
 mod caught_tests;
@@ -49,12 +52,14 @@ mod init_added;
 mod init_ceiling;
 mod init_exit;
 mod init_filter;
+mod init_findings;
+#[cfg(test)]
+mod init_findings_tests;
 mod init_kept;
 mod init_known;
 mod init_left_out;
 #[cfg(test)]
 mod init_left_out_tests;
-mod init_feedback;
 mod init_listed;
 mod init_measure;
 mod init_own;
@@ -104,6 +109,9 @@ mod listed_files_tests;
 mod listing_failed_line;
 #[cfg(test)]
 mod listing_failed_line_tests;
+mod listing_findings;
+#[cfg(test)]
+mod listing_findings_tests;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
@@ -135,6 +143,9 @@ mod prune_said;
 #[cfg(test)]
 mod prune_said_tests;
 mod remaining;
+mod root_moment;
+#[cfg(test)]
+mod root_moment_tests;
 mod missed;
 #[cfg(test)]
 mod missed_tests;
@@ -197,6 +208,7 @@ mod told_kept_tests;
 mod told_on_error;
 #[cfg(test)]
 mod told_on_error_tests;
+mod unkept_named;
 mod unlisted_line;
 #[cfg(test)]
 mod unlisted_line_tests;

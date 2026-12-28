@@ -44,3 +44,36 @@ cases! {
     no_stop: 3,
     no_faults: 4,
 }
+
+fn check_met_order(added: [(&str, &str, &str, u64); 2], kept: &[usize], findings: [&str; 2]) {
+    let t0 = Instant::now();
+    let faults: Vec<_> = added.iter()
+        .map(|(command, cause, reason, seconds)| MetFault::new("cargo", command, cause, reason, t0 + Duration::from_secs(*seconds)))
+        .collect();
+    let expected: Vec<_> = kept.iter().map(|index| faults[*index].fault.clone()).collect();
+    let mut report = Report::default();
+    add_met_faults(&mut report, faults, Some(t0 + Duration::from_secs(2)));
+    assert_eq!(report.faults, expected);
+    assert_eq!(report.findings, findings);
+}
+
+macro_rules! met_order_rows {
+    ($($name:ident: ($added:expr, $reasons:expr, $findings:expr)),+ $(,)?) => {
+        $(#[test] fn $name() { check_met_order($added, $reasons, $findings); })+
+    };
+}
+
+met_order_rows! {
+    later_met_first: (
+        [("build", "late", "tool-failed", 1), ("test", "early", "wait-error", 0)],
+        &[1, 0],
+        ["cargo: test: early", "cargo: build: late"]),
+    no_temp_first_at_same_moment: (
+        [("build", "failed", "tool-failed", 0), ("test", "no scratch", "no-temp-folder", 0)],
+        &[1, 0],
+        ["cargo: test: no scratch", "cargo: build: failed"]),
+    one_per_reason_at_the_earliest: (
+        [("test", "late", "tool-failed", 1), ("build", "early", "tool-failed", 0)],
+        &[1],
+        ["cargo: build: early", "cargo: test: late"]),
+}
