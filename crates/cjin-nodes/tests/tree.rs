@@ -19,7 +19,7 @@ fn the_repository_holds_its_zones_and_each_zone_its_units() {
     let root = tree.root();
     assert_eq!(root.id, ROOT);
     assert_eq!(root.files.len(), 7);
-    assert_eq!(root.children, ["zone:cli", "zone:store"]);
+    assert_eq!(root.children, ["zone:store", "zone:cli"]);
     assert_eq!(root.tier, 2);
     let store = tree.node("zone:store").unwrap();
     assert_eq!((store.tier, store.parent.as_deref()), (1, Some(ROOT)));
@@ -30,6 +30,17 @@ fn the_repository_holds_its_zones_and_each_zone_its_units() {
     assert_eq!(units[0], ("unit:crates/store-db/src/lib.rs".to_string(), 0));
     assert_eq!(units.len(), 3);
     assert!(tree.children("zone:none").is_empty());
+}
+
+#[test]
+fn repository_children_follow_declared_zone_order() {
+    let levels = ["zut", "zit", "rit"].map(String::from);
+    let zones = [
+        ZoneConfig { name: "b".into(), paths: vec!["b".into()], shared: false },
+        ZoneConfig { name: "a".into(), paths: vec!["a".into()], shared: false },
+    ];
+    let tree = Tree::build(&levels, &zones, &["a/src.py".into(), "b/src.py".into()]);
+    assert_eq!(tree.children(ROOT).iter().map(|node| node.id.as_str()).collect::<Vec<_>>(), ["zone:b", "zone:a"]);
 }
 
 #[test]

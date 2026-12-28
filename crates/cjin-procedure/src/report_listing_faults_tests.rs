@@ -29,4 +29,6 @@ rows! {
         &["a listing changed", "b listing changed", "cargo: build: wait failed"]),
     prior_unkept: (&[("py:a", "a listing changed")], Some("earlier listing changed"), "earlier listing changed",
         &["a listing changed", "cargo: build: wait failed"]),
+    duplicate_unkept: (&[("py:a", "a listing changed"), ("py:b", "a listing changed")], None, "a listing changed",
+        &["a listing changed", "cargo: build: wait failed"]),
 }

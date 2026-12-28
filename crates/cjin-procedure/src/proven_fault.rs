@@ -9,6 +9,10 @@ pub(crate) fn proven_fault(report: &mut Report, error: RunFault, met: Instant, e
         return Err(error);
     }
     if let RunFault::Failed(text) = error {
+        if !late && !report.faults.is_empty() {
+            let (fault, _) = crate::failed_fault::failed_fault(text.trim_start_matches(crate::wide_reason::TING));
+            if report.faults.iter().any(|prior| prior.reason == fault.reason) { return Ok(()); }
+        }
         crate::record_fault::record_fault(report, &text, late.then_some(met));
     }
     Ok(())

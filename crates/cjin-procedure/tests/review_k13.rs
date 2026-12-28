@@ -106,7 +106,8 @@ fn item_2_a_listing_that_fails_for_good_is_recorded() {
     let (proven, _) = repo.proven("zut", Some("a"));
     assert_eq!(proven.exit, 1, "{}", proven.text());
     assert!(proven.refusal.is_none(), "{}", proven.text());
-    assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
+    assert!(proven.stop_line.as_deref().is_some_and(|s| s.contains("the last listing of py:a failed")), "{}", proven.text());
+    assert!(!proven.findings.iter().any(|f| f.contains("the last listing of py:a failed")), "{}", proven.text());
 }
 
 fn package() -> (Repo, String) {

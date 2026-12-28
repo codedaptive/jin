@@ -103,39 +103,27 @@ fn proven_keeps_a_miss_met_before_the_store_fails() {
     assert!(named < stop, "{text}");
 }
 
-fn listing_stop_before_the_store_fails(zone: Option<&str>, roots: &[&str], source: &str, stop: &str) {
+#[test]
+fn proven_names_no_unreached_listing_after_a_store_cut() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
-    repo.roots = roots.iter().map(|root| root.to_string()).collect();
-    for root in roots {
-        repo.edit(&format!("{root}/src.py"), "2");
-    }
-    let (initial, result) = repo.prove("zut", zone, false, true);
+    repo.roots = ["a", "b"].map(String::from).to_vec();
+    repo.edit("a/src.py", "2");
+    repo.edit("b/src.py", "2");
+    let (initial, result) = repo.prove("zut", None, false, true);
     result.unwrap();
     assert_eq!(initial.exit, 0, "{}", initial.text());
-    let failed = format!("{} cannot be listed", source.trim_start_matches("py:"));
-    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), source, Some(&failed)).unwrap();
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:b", Some("b cannot be listed")).unwrap();
     repo.unusable_at = Some(("receipt_for", "disk I/O error".into()));
     let clock = std::sync::atomic::AtomicU64::new(9);
-    let (report, result) = repo.proven_on_clock("zut", zone, &clock);
-    assert_eq!(result, Ok(()), "{}", report.text());
-    assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "receipt_for was not read: {}", report.text());
-    assert_eq!(report.exit, 1, "{}", report.text());
-    assert_eq!(report.stop_line.as_deref(), Some(stop), "{}", report.text());
-    assert_eq!(report.findings.last().map(String::as_str), Some("store not ready, nothing run: disk I/O error"), "{}", report.text());
-    assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{}", report.text());
-}
-
-#[test]
-fn proven_keeps_a_listing_stop_met_before_the_store_fails() {
-    listing_stop_before_the_store_fails(Some("a"), &["a"], "py:a",
-        "zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (a cannot be listed). Fix what stopped it, then prove.");
-}
-
-#[test]
-fn proven_keeps_a_later_nodes_listing_stop_when_the_first_read_fails() {
-    listing_stop_before_the_store_fails(None, &["a", "b"], "py:b",
-        "zone:b: its tests cannot be known: the last listing of py:b failed for the files it holds now (b cannot be listed). Fix what stopped it, then prove.");
+    let (report, result) = repo.proven_on_clock("zut", None, &clock);
+    let text = report.text();
+    assert!(!text.contains("the last listing of py:b failed"), "{text}");
+    assert!(report.stop_line.is_none(), "{text}");
+    assert_eq!(result, Err(cjin_runner::RunFault::Failed("4:store not ready, nothing run: disk I/O error\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first".into())), "{text}");
+    assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "receipt_for was not read: {text}");
+    assert_eq!(report.exit, 4, "{text}");
+    assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), ["store-not-ready"], "{text}");
 }
 
 #[test]

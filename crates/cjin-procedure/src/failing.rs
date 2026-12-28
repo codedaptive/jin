@@ -14,22 +14,22 @@ pub(crate) fn unsettled(world: &World, scope: &Scope) -> Result<BTreeSet<String>
     }).collect())
 }
 
-/// How the id of a test a node in `scope` may hold starts. For each path of each zone in scope, and, with the
-/// repository node in scope, each test file declaring a level above the zones: a test of a file or package inside it,
-/// and for a cargo runner a test of a package whose folder holds it (`<package>/<kind>/`), the top-level package
-/// (`/<kind>/`) included. Every test of a runner only when the repository node holds the lowest level (no zone).
 pub(crate) fn prefixes(world: &World, scope: &Scope) -> Vec<String> {
     let lowest = world.config.levels.first();
     let everything = scope.root && lowest.is_some_and(|l| scope.repo_levels.contains(l));
+    let unzoned: Vec<String> = if scope.root {
+        scope.tree.unzoned().into_iter().filter(|file| !scope.declared.contains_key(*file)).map(String::from).collect()
+    } else {
+        Vec::new()
+    };
     let mut paths: Vec<&String> = scope.zones.iter().flat_map(|zone| scope.node(zone).paths.iter()).collect();
     if scope.root {
         paths.extend(scope.declared.iter().filter(|(_, level)| scope.repo_levels.contains(level)).map(|(file, _)| file));
+        paths.extend(unzoned.iter());
     }
     prefixes_of(world, &paths, everything)
 }
 
-/// How the id of a test written under one of `paths` starts, as `prefixes` says; every test of a runner with
-/// `everything`.
 pub(crate) fn prefixes_of(world: &World, paths: &[&String], everything: bool) -> Vec<String> {
     let mut out = std::collections::BTreeSet::new();
     for runner in &world.config.runners {
@@ -65,8 +65,7 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         if !scope.near(id, &case) {
             continue;
         }
-        let Some(file) = owner_file(world, test)? else { continue };
-        if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
+        if let Some(file) = picked_file(world, scope, id, level, test)? {
             files.insert(test.clone(), file);
             picked.push((case, Vec::new()));
         }
@@ -79,4 +78,16 @@ pub(crate) fn failing(world: &World, scope: &Scope, id: &str, level: &str, chang
         .map(|(case, answer)| (case.id, Failure { outcome: answer.outcome, holds: true })).collect();
     failed.extend(judged.not_shown.into_iter().map(|(test, outcome)| (test, Failure { outcome, holds: false })));
     Ok((failed, judged.unread))
+}
+
+fn picked_file(world: &World, scope: &Scope, id: &str, level: &str, test: &str)
+    -> Result<Option<String>, cjin_runner::RunFault> {
+    let Some(file) = owner_file(world, test)? else { return Ok(None) };
+    if scope.owns(id, level, &file) || scope.owns_product(id, level, &file) {
+        return Ok(Some(file));
+    }
+    if !file.ends_with('/') && scope.runs_undeclared(id, level, &file) {
+        return Ok(Some(file));
+    }
+    Ok(None)
 }

@@ -24,6 +24,7 @@ fn proven_does_not_trust_a_receipt_over_a_stored_failure_it_left_out() {
     assert_eq!(report.exit, 1, "proven trusted the partial receipt: {}", report.text());
     let stop = report.stop_line.as_deref().unwrap_or_else(|| panic!("{}", report.text()));
     assert!(stop.contains(&id("a/test_three.py")) && stop.contains("stored fail"), "{}", report.text());
+    assert!(stop.contains("is partial: it holds 1 tests; the rest are not proven"), "{}", report.text());
     assert_eq!(report.text().lines().last(), Some(stop), "{}", report.text());
 }
 

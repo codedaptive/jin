@@ -8,6 +8,16 @@ const GIT: &str = "4:git failed\ntool fault: git; slower path: run tests";
 const TOLD: &str = "ccting reach was ended because Jin was told to stop, with every process it started; nothing it printed was kept.";
 
 #[test]
+fn a_stop_keeps_only_the_first_cause_and_path_for_a_repeated_fault() {
+    let mut report = Report { stop_line: Some("not proven: zone:b".into()), ..Report::default() };
+    for text in [GIT, "4:another git error\ntool fault: git; slower path: retry"] {
+        assert_eq!(proven_fault(&mut report, RunFault::Failed(text.into()), Instant::now(), None), Ok(()));
+    }
+    assert_eq!(report.findings, ["git failed"]);
+    assert_eq!(report.faults, [cjin_cases::ToolFault::new("git", "run tests")]);
+}
+
+#[test]
 fn a_check_fault_is_returned_named_or_named_late() {
     let before = Instant::now();
     let met = before + Duration::from_secs(1);

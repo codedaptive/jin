@@ -22,9 +22,6 @@ mod caller_env_now;
 mod config_digest_now;
 mod config_moved;
 mod settings_moved;
-mod builds_product;
-#[cfg(test)]
-mod builds_product_tests;
 mod case_versions;
 #[cfg(test)]
 mod case_versions_tests;
@@ -52,6 +49,8 @@ mod changed_first_ids;
 mod changed_tests_first;
 #[cfg(test)]
 mod changed_tests_first_tests;
+mod check_receipts;
+mod check_word;
 mod classify_listed;
 mod compared_outside;
 #[cfg(test)]
@@ -114,6 +113,9 @@ mod finish_left_out;
 mod first_attempt;
 #[cfg(test)]
 mod finish_left_out_tests;
+mod first_per_id;
+#[cfg(test)]
+mod first_per_id_tests;
 mod folder_reason;
 #[cfg(test)]
 mod folder_reason_tests;
@@ -236,6 +238,7 @@ mod read_left_out;
 #[cfg(test)]
 mod read_left_out_tests;
 mod read_observations;
+mod receipt_scope;
 mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
@@ -249,6 +252,7 @@ mod report_listing_faults;
 mod report_listing_faults_tests;
 mod report_plan;
 mod report_unlistable;
+mod report_word;
 mod run_files;
 mod run_nodes;
 mod runs_at;
@@ -349,6 +353,7 @@ mod check_placement;
 mod launch_stop;
 #[cfg(test)]
 mod bound_call_line_tests;
+mod step;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
@@ -397,6 +402,7 @@ mod unlisted_in_scope;
 mod unlisted_roots;
 #[cfg(test)]
 mod unlisted_roots_tests;
+mod walk;
 mod walk_stop;
 mod walk_stops;
 #[cfg(test)]

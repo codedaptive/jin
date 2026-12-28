@@ -150,3 +150,35 @@ fn unplaced_test_of_an_undeclared_target_belongs_to_the_zone_and_the_repository(
     assert!(receipt.tests.iter().any(|test| test.test == "py:a/sub/::lost"), "{}", report.text());
     assert!(!report.findings.iter().any(|line| names_a_left_out_test(line)), "{}", report.text());
 }
+
+#[test]
+fn unplaced_cargo_unit_run_is_shared_by_zone_and_repository() {
+    let mut repo = Repo::new();
+    let test = "rs:a/unit/a::lost";
+    repo.inline.insert(test.into(), "a/src/".into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    repo.edit("a/src.py", "2");
+    let (report, proved) = repo.prove("rit", None, false, true);
+    proved.unwrap();
+    assert_eq!(ran(&report).iter().filter(|id| *id == test).count(), 1, "{}", report.text());
+    let root = repo.store.latest_receipt(cjin_nodes::ROOT, "rit").unwrap();
+    assert!(root.as_ref().is_some_and(|receipt| receipt.tests.iter().any(|held| held.test == test)), "{}", report.text());
+    let zone = repo.store.latest_receipt("zone:a", "zut").unwrap();
+    assert!(zone.as_ref().is_some_and(|receipt| receipt.complete && receipt.tests.iter().any(|held| held.test == test)), "{}", report.text());
+    assert!(!report.findings.iter().any(|line| names_a_left_out_test(line)), "{}", report.text());
+}
+
+#[test]
+fn unplaced_cargo_unit_in_no_zone_is_named_left_out() {
+    let mut repo = Repo::new();
+    let test = "rs:/unit/lost::lost";
+    repo.levels = Some(vec!["zut".into(), "zit".into()]);
+    repo.cargo_roots = vec!["".into()];
+    repo.edit("a/src.py", "2");
+    repo.inline.insert(test.into(), "src/".into());
+    repo.outcomes.insert(test.into(), "pass".into());
+    let (report, proved) = repo.prove("zit", None, false, true);
+    proved.unwrap();
+    assert!(report.findings.iter().any(|line| line.contains("Ting could not place") && line.contains(test)), "{}", report.text());
+    assert!(report.findings.iter().any(|line| line.starts_with("1 test was left out")), "{}", report.text());
+}

@@ -1,15 +1,9 @@
-//! Building the tree from the zones and the files.
 use super::node::{Node, ROOT};
 use super::tree::Tree;
 use cjin_cases::ZoneConfig;
 use std::collections::BTreeMap;
 
 impl Tree {
-    /// The tree of `files` (repository-relative, `/`-separated): the repository at the top, a node per zone holding
-    /// the files under its paths, and a unit per file under its zone. A file no zone holds belongs to the repository
-    /// node only and is nobody's unit. `levels` are the level words, lowest first. Zones are taken as `jin.toml`
-    /// declares them; no zone is guessed from folders. Each node's tier comes from the structure below it: a unit is
-    /// tier 0, any other node one above its highest child, and at least 1.
     pub fn build(levels: &[String], zones: &[ZoneConfig], files: &[String]) -> Tree {
         let mut files: Vec<String> = files.to_vec();
         files.sort();
@@ -27,14 +21,12 @@ impl Tree {
             root.children.push(id.clone());
             nodes.insert(id, node);
         }
-        root.children.sort();
         nodes.insert(ROOT.into(), root);
         set_tier(&mut nodes, ROOT);
         Tree { nodes, levels: levels.to_vec() }
     }
 }
 
-/// Sets the tier of `id` and every node below it, and returns the tier of `id`.
 fn set_tier(nodes: &mut BTreeMap<String, Node>, id: &str) -> usize {
     let Some(node) = nodes.get(id) else { return 0 };
     if node.id.starts_with("unit:") {
@@ -55,7 +47,6 @@ fn unit(nodes: &mut BTreeMap<String, Node>, file: &str, parent: &str) -> String 
     id
 }
 
-/// Whether `file` is `path` or lies inside it, by whole path parts.
 fn inside(file: &str, path: &str) -> bool {
     file == path || file.strip_prefix(path).is_some_and(|rest| rest.starts_with('/'))
 }

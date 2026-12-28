@@ -79,6 +79,7 @@ fn r78_a_plan_names_a_root_whose_last_listing_failed() {
     let (proven, _) = repo.proven("zut", Some("a"));
     assert_eq!(proven.exit, 1, "{}", proven.text());
     assert!(proven.refusal.is_none(), "{}", proven.text());
-    assert_eq!(proven.findings.iter().filter(|f| f.contains("the last listing of py:a failed")).count(), 1, "{}", proven.text());
+    assert!(proven.stop_line.as_deref().is_some_and(|s| s.contains("the last listing of py:a failed")), "{}", proven.text());
+    assert!(!proven.findings.iter().any(|f| f.contains("the last listing of py:a failed")), "{}", proven.text());
 }
 

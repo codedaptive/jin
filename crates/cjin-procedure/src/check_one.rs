@@ -24,5 +24,12 @@ pub(crate) fn check_one(
         let more = cjin_cases::and_more(&failed, 1).map_or_else(String::new, |m| format!(" {m}"));
         format!(": {test}{more} has a stored {outcome} for the code now")
     });
+    let why = match why {
+        Some(text) if !receipt.complete => Some(format!(
+            "{text}; its receipt {} is partial: it holds {} tests; the rest are not proven",
+            &receipt.id()[..12], receipt.tests.len(),
+        )),
+        why => why,
+    };
     Ok((why, crate::missing_record_lines::missing_record_lines(id, &failed, &unread)))
 }

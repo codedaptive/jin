@@ -1,4 +1,3 @@
-use crate::builds_product::builds_product;
 use crate::cases::{FileKind, Listed};
 use crate::listed_in::listed_in;
 use crate::prove::Run;
@@ -30,7 +29,8 @@ impl Run<'_> {
             };
             if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
-            } else if kind == FileKind::Undeclared {
+            }
+            if matches!(kind, FileKind::Undeclared | FileKind::Untold) {
                 undeclared.entry(file.clone()).or_default().insert(case.id.clone());
             }
             if unplaced_left_out(&self.scope.tree, self.ask.zone.is_some(), kind, &file)
@@ -64,7 +64,6 @@ impl Run<'_> {
             let holder = self.scope.held_by(self.world, runner.holder_of(case), |h| listed_as(case, h, runner), held)?;
             let kind = match holder.is_some() || self.scope.target_level(&file).is_some() {
                 true => FileKind::Target,
-                false if builds_product(case) => FileKind::Product,
                 false => FileKind::Untold,
             };
             return Ok((file, kind, holder));

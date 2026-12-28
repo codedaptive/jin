@@ -1,4 +1,5 @@
 use crate::builds_from_once::BuildsFromOnce;
+use crate::first_per_id::first_per_id;
 use crate::name_listing_stops::name_listing_stops;
 use crate::prove::Run;
 use crate::scope::{within, Scope};
@@ -181,13 +182,9 @@ impl Run<'_> {
     pub(crate) fn cases(&mut self, id: &str, level: &str, picked: &Selection, report: &mut Report)
         -> Result<(Vec<(TestCase, Vec<String>)>, Vec<(TestCase, Vec<String>)>), String> {
         let mut out = Vec::new();
-        let mut seen = BTreeSet::new();
         let once = BuildsFromOnce::new(self.world.config, self.world.runners);
         let mut doubtful = Vec::new();
-        for listed in self.listed.values().flatten() {
-            if !listed.belongs_to(&self.scope, id, level) || !seen.insert(listed.case.id.clone()) {
-                continue;
-            }
+        for listed in first_per_id(self.listed.values().flatten(), |listed| listed.belongs_to(&self.scope, id, level)) {
             let why = self.why_listed(&once, id, level, listed, picked);
             if !why.is_empty() {
                 out.push((listed.clone(), why));
@@ -196,12 +193,13 @@ impl Run<'_> {
             }
         }
         for (listed, _) in out.iter().chain(&doubtful) {
-            if let Some(file) = listed.undeclared_file(&self.scope).filter(|file| self.named.insert(file.to_string())) {
+            if let Some(file) = listed.undeclared_file(&self.scope).filter(|file| !file.ends_with('/') && self.named.insert(file.to_string())) {
                 report.findings.push(self.scope.level_line(self.world.top, file, &self.world.config.levels));
             }
         }
         let lowest = self.world.config.levels.first().cloned().unwrap_or_default();
-        let selected: BTreeSet<String> = out.iter().chain(&doubtful).filter(|(l, _)| l.kind == FileKind::Product && !l.file.ends_with('/')).map(|(l, _)| l.file.clone()).collect();
+        let selected: BTreeSet<String> = out.iter().chain(&doubtful)
+            .filter(|(l, _)| l.kind == FileKind::Product).map(|(l, _)| l.file.clone()).collect();
         for file in selected {
             let count = self.listed.values().flatten().filter(|l| l.file == file && l.kind == FileKind::Product).count();
             if self.product.insert(file.clone()) {
@@ -235,7 +233,8 @@ impl Run<'_> {
     }
 
     pub(crate) fn files_of(&self) -> BTreeMap<&str, &str> {
-        self.listed.values().flatten().map(|l| (l.case.id.as_str(), l.file.as_str())).collect()
+        first_per_id(self.listed.values().flatten(), |_| true).into_iter()
+            .map(|entry| (entry.case.id.as_str(), entry.file.as_str())).collect()
     }
 }
 
