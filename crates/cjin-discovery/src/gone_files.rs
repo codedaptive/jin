@@ -1,15 +1,17 @@
-use crate::{enclosing::enclosing, MissingStore};
+use crate::{during_look, enclosing::enclosing, MissingStore};
 use cjin_rows::{Row, ABSENT, LIST, STAT, WT};
 use cjin_store::{Newest, Paths, RegistrationIndex, StoredInventory};
 
 pub(crate) fn gone_files(
     current: &dyn Fn(&Row) -> String, db: &MissingStore, stored: &[StoredInventory],
 ) -> Vec<(String, String)> {
-    let mut lines = Vec::new();
-    for inventory in stored {
-        inventory_lines(current, db, inventory, &mut lines);
-    }
-    lines
+    during_look(|| {
+        let mut lines = Vec::new();
+        for inventory in stored {
+            inventory_lines(current, db, inventory, &mut lines);
+        }
+        lines
+    })
 }
 
 fn listed_readers(

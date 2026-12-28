@@ -30,3 +30,15 @@ fn listed_reasons_ask_the_target_only_for_a_test_placed_in_a_folder() {
         assert_eq!(listed_reasons(&listed, &picked, &[changed.to_string()], answered, &built), expected, "{label}");
     }
 }
+
+#[test]
+fn a_holder_pick_reaches_its_test_even_when_the_target_does_not() {
+    let holder = "a/test_gone.py";
+    let case = TestCase { id: "py:a/sub/::lost".into(), runner: "py".into(), kind: TestKind::Pytest { node: "a/sub/::lost".into() } };
+    let listed = Listed { case, file: "a/sub/".into(), kind: FileKind::Target, holder: Some(holder.into()) };
+    let mut picked = Selection::default();
+    Selection::add(&mut picked.files, holder, "new or changed test file".into());
+    for answered in [true, false] {
+        assert_eq!(listed_reasons(&listed, &picked, &[holder.into()], answered, &|_, _| false), ["new or changed test file"]);
+    }
+}

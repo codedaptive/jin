@@ -133,7 +133,7 @@ impl Run<'_> {
                         return Ok(None);
                     };
                     for test in inventory.tests.into_iter().chain(inventory.ignored.into_iter().filter(|_| self.ask.include_ignored)) {
-                        let Some(file) = crate::write::owner_file(world, &self.scope, &test)? else { continue };
+                        let Some(file) = crate::write::owner_file(world, &test)? else { continue };
                         if self.scope.owns(id, level, &file) || self.scope.owns_product(id, level, &file) {
                             known.insert(test);
                         }
@@ -153,7 +153,7 @@ impl Run<'_> {
         for reason in why {
             if reason.starts_with("full run") {
                 out.insert("the full run".to_string());
-            } else if reason == "new or changed test file" || reason == "changed" {
+            } else if reason == crate::changed_test_file::CHANGED_TEST_FILE || reason == "changed" {
                 out.insert(file.to_string());
             } else if reason.starts_with("reached") {
                 out.extend(self.scope.reaching(self.world, &changed.files, file)?);

@@ -135,30 +135,6 @@ impl Run<'_> {
         nodes
     }
 
-    fn check_placement(&mut self, report: &mut Report) -> Result<Option<RunFault>, RunFault> {
-        let mut cut = None;
-        if self.scope.no_ting {
-            return Ok(cut);
-        }
-        for runner in &self.world.config.runners {
-            let Some(error) = self.world.runners.runner(&runner.kind).ting_not_ready() else { continue };
-            let error = crate::ting_error::ting_error(error, self.world.top);
-            match error {
-                stop @ RunFault::Stopped(StopKind::Bound, _) => {
-                    cut.get_or_insert(stop);
-                }
-                error if cut.is_some() => {
-                    self.told = crate::later_placement_error::later_placement_error(&error, Instant::now(), report, &mut self.placement_causes);
-                    if self.told.is_some() {
-                        break;
-                    }
-                }
-                error => return Err(error),
-            }
-        }
-        Ok(cut)
-    }
-
     pub(crate) fn walk(&mut self, report: &mut Report) -> Result<(), RunFault> {
         let nodes = self.nodes();
         let mut reaches = BTreeMap::new();
@@ -208,18 +184,15 @@ impl Run<'_> {
             .filter_map(|((id, level), d)| match d { Decision::Picked(s) => Some((id.clone(), level.clone(), s.clone())), _ => None })
             .collect();
         let borrowed: Vec<(String, String, &Selection)> = picks.iter().map(|(i, l, s)| (i.clone(), l.clone(), s)).collect();
-        let gone = match self.list(&borrowed, report) {
+        let mut gone = match self.list(&borrowed, report) {
             Err(cut) if self.listing_cut.end.is_some() => return Err(self.cut_stop(&nodes, cut, report)),
             listed => listed?,
         };
         let rest = (|| -> Result<(), RunFault> {
             self.report_unlistable(&nodes, report)?;
             report_ignored(self, report)?;
-            if let Some(stop) = self.check_placement(report)? {
-                self.placement_cut(stop, &picks, report)?;
-                if self.told.is_some() {
-                    return Ok(());
-                }
+            if self.place_after_listing(&mut gone, &picks, report)? {
+                return Ok(());
             }
             if !self.ask.include_ignored {
                 for (id, level, picked) in &picks {

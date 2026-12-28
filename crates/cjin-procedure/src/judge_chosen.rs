@@ -28,12 +28,14 @@ impl Run<'_> {
     ) -> Result<Judged, RunFault> {
         let key = (id.to_string(), level.to_string());
         let changed = self.scope.changed.get(&key).cloned().unwrap_or_default();
-        let dropped = self.dropped(id, level, picked, &changed, &chosen.listed)?;
+        let mut dropped = self.dropped(id, level, picked, &changed, &chosen.listed)?;
+        dropped.ids.extend(chosen.elsewhere.iter().cloned());
         report.findings.extend(dropped.lines);
         chosen.cases.extend(dropped.cases);
         let files: BTreeMap<String, String> = self.files_of().into_iter().map(|(t, f)| (t.to_string(), f.to_string())).collect();
+        let undeclared = self.undeclared_cases();
         let (wide, local): (Vec<_>, Vec<_>) = chosen.cases.iter().chain(&chosen.doubtful).cloned().partition(|(case, _)| {
-            id != ROOT && files.get(&case.id).is_some_and(|file| self.scope.undeclared.contains(file))
+            id != ROOT && undeclared.contains_key(&case.id)
         });
         let mut judged = stored(self.world, &self.scope, id, level, &changed, local, &files)?;
         if !wide.is_empty() {
@@ -52,6 +54,10 @@ impl Run<'_> {
         let doubtful: BTreeSet<String> = chosen.doubtful.iter().map(|(case, _)| case.id.clone()).collect();
         crate::spare::spare(self.world, &mut judged, &doubtful, &changed.files)?;
         judged.spared.extend(self.spared.remove(&key).unwrap_or_default());
+        if self.scope.no_ting {
+            let first = self.changed_first_ids(&judged.to_run, &files, &changed.files);
+            crate::changed_tests_first::changed_tests_first(&mut judged.to_run, &mut judged.estimates, &first);
+        }
         let answering: Vec<String> = judged.answered.iter().chain(&judged.spared).map(|(_, answer)| answer.result_id.clone()).collect();
         if !answering.is_empty() {
             self.world.store.hold_answered(&answering, &[], &[]).map_err(|e| format!("4:{e}"))?;

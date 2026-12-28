@@ -38,7 +38,7 @@ impl Run<'_> {
             }
             let names = unheld.files.keys().chain(unheld.uncertain.keys()).chain(unheld.ids.keys()).map(String::as_str).collect::<Vec<_>>();
             let left = crate::left_by::left_by(receipt, &now);
-            match broken(world, receipt)? {
+            match broken(world, self.missing, receipt)? {
                 None if !unrun.is_empty() => {
                     report.findings.push(format!(
                         "{id} {level}: receipt {} does not answer for {} ignored tests without a stored pass; they are picked.",
@@ -71,6 +71,7 @@ impl Run<'_> {
                         receipt: receipt.id(), tests: receipt.tests.len(), complete: receipt.complete,
                     });
                 }
+                Some(_) if self.missing.unusable() => {}
                 Some(why) => report.findings.push(format!("{id} {level}: receipt {} no longer holds: {why}.", &receipt.id()[..12])),
             }
         }

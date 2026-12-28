@@ -12,7 +12,7 @@ pub(crate) fn undeclared_results(scope: &Scope, level: &str, files: &BTreeMap<St
     let answers = answered.iter().map(|(case, a)| (&case.id, &a.result_id, &a.outcome));
     runs.chain(answers).filter_map(|(test, result, outcome)| {
         let file = files.get(test)?;
-        if outcome == "skipped" || !scope.undeclared.contains(file) || !scope.runs_undeclared(ROOT, level, file) || !seen.insert(test) {
+        if outcome == "skipped" || !scope.runs_undeclared(ROOT, level, file) || !seen.insert(test) {
             return None;
         }
         Some(HeldTest { test: test.clone(), result: result.clone(), outcome: outcome.clone() })

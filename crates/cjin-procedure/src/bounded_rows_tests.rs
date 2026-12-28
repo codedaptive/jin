@@ -186,3 +186,60 @@ fn current_stops_checking_once_the_budget_is_spent() {
         }
     }
 }
+
+#[test]
+fn check_reads_unbudgeted_inside_the_gone_file_look() {
+    let mut failures = Vec::new();
+    for (case, spent, disarmed) in [("fresh", false, false), ("armed", true, false), ("disarmed", true, true)] {
+        let rows = Rows::default();
+        let ticks = AtomicU64::new(0);
+        let clock = || Duration::from_secs(ticks.fetch_add(61, Ordering::SeqCst));
+        let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
+        let look = |row: &Row| cjin_discovery::during_look(|| bounded.current(row));
+        let mut check = |property: &str, passes: bool| {
+            if !passes {
+                failures.push(format!("{case}: {property}"));
+            }
+        };
+        if !spent {
+            let late = Row::new("wt", "late", "late-hash");
+            let other = Row::new("wt", "other", "other-hash");
+            check("late read", look(&late) == "late-hash");
+            check("no deadline", bounded.deadline().is_none());
+            check("no memo", bounded.checked() == 0);
+            check("no misses", bounded.unchecked() == 0);
+            check("budget intact", bounded.current(&other) == "other-hash");
+            continue;
+        }
+        let first = Row::new("wt", "first", "first-hash");
+        let gone = Row::new("wt", "gone", "gone-hash");
+        let never = Row::new("wt", "never", "never-hash");
+        check("first read", bounded.current(&first) == "first-hash");
+        check("first memoized", bounded.checked() == 1);
+        check("look before the deadline", look(&gone) == "gone-hash");
+        check("look fires no deadline", bounded.deadline().is_none());
+        check("look marks nothing missed", bounded.unchecked() == 0);
+        check("look memoizes nothing", bounded.checked() == 1);
+        check("gone skipped", bounded.current(&gone) == UNCHECKED);
+        if disarmed {
+            bounded.disarm();
+        }
+        let deadline = bounded.deadline();
+        check("deadline fired", deadline.is_some());
+        check("gone missed", bounded.unchecked() == 1);
+        for row in [&first, &never, &gone] {
+            let calls = rows.calls.load(Ordering::SeqCst);
+            for (property, passes) in [
+                ("answer", look(row) == row.hash),
+                ("source read", rows.calls.load(Ordering::SeqCst) == calls + 1),
+                ("deadline", bounded.deadline() == deadline),
+                ("checked", bounded.checked() == 1),
+                ("unchecked", bounded.unchecked() == 1),
+            ] {
+                check(&format!("{} {property}", row.hash), passes);
+            }
+        }
+        check("gone still skipped", bounded.current(&gone) == UNCHECKED);
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}

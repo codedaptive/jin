@@ -13,47 +13,34 @@ impl Run<'_> {
         &mut self, tests: Vec<TestCase>, configs: &[RunnerConfig], feedback_configs: &[RunnerConfig],
         without_level: &BTreeMap<String, Declared>, report: &mut Report,
     ) -> Result<(), cjin_runner::RunFault> {
-        let runners = self.world.runners;
+        let world = self.world;
         let mut undeclared: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut held = BTreeSet::new();
         let mut unplaced: BTreeSet<String> = BTreeSet::new();
         let mut unplaced_left: BTreeSet<String> = BTreeSet::new();
         let mut tests = tests.into_iter();
         while let Some(case) = tests.next() {
-            let Some(config) = self.world.config.runner(&case.runner).cloned() else { continue };
-            let file = match runners.runner(&config.kind).file_of(&case) {
-                Ok(file) => file,
+            let Some(config) = world.config.runner(&case.runner) else { continue };
+            let (file, kind, holder) = match self.classify_case(&case, world.runners.runner(&config.kind), &mut held) {
+                Ok(placed) => placed,
                 Err(error) => {
                     self.listing_cut.unclassified = std::iter::once(case).chain(tests).collect();
                     return Err(error);
                 }
             };
-            let mut holder = None;
-            let kind = if file.ends_with('/') {
+            if file.ends_with('/') {
                 unplaced.insert(case.id.clone());
-                holder = runners.runner(&config.kind).holder_of(&case).filter(|h| self.scope.declared.contains_key(h));
-                match holder.is_some() || self.scope.target_level(&file).is_some() {
-                    true => FileKind::Target,
-                    false if builds_product(&case) => FileKind::Product,
-                    false => FileKind::Untold,
-                }
-            } else if undeclared_test_file(
-                &file,
-                &self.scope.declared,
-                listed_as(&case, &file, runners.runner(&config.kind)),
-            ) {
+            } else if kind == FileKind::Undeclared {
                 undeclared.entry(file.clone()).or_default().insert(case.id.clone());
-                FileKind::Undeclared
-            } else if self.scope.declared.contains_key(&file) {
-                FileKind::Declared
-            } else {
-                FileKind::Product
-            };
-            if unplaced_left_out(&self.scope.tree, self.ask.zone.is_some(), kind, &file) {
+            }
+            if unplaced_left_out(&self.scope.tree, self.ask.zone.is_some(), kind, &file)
+                || holder.as_ref().is_some_and(|h| held.contains(h) && without_level.contains_key(h)) {
                 unplaced_left.insert(case.id.clone());
             }
             let Some(source) = listed_source(&case, configs, feedback_configs, &self.listed) else { continue };
             self.listed.entry(source).or_default().push(Listed { case, file, kind, holder });
         }
+        self.redeclare(&mut undeclared);
         if !unplaced.is_empty() {
             report.findings.push(format!(
                 "Ting could not place {} listed tests in a file: {}; each belongs to its test target as a whole, runs at the \
@@ -65,8 +52,31 @@ impl Run<'_> {
                 unplaced.len(), unplaced.into_iter().collect::<Vec<_>>().join(", ")
             ));
         }
-        self.note_undeclared(undeclared, &unplaced_left, without_level, report);
+        self.note_undeclared(undeclared, held, &unplaced_left, without_level, report);
         Ok(())
+    }
+
+    fn classify_case(
+        &mut self, case: &TestCase, runner: &dyn cjin_runner::Runner, held: &mut BTreeSet<String>,
+    ) -> Result<(String, FileKind, Option<String>), cjin_runner::RunFault> {
+        let file = runner.file_of(case)?;
+        if file.ends_with('/') {
+            let holder = self.scope.held_by(self.world, runner.holder_of(case), |h| listed_as(case, h, runner), held)?;
+            let kind = match holder.is_some() || self.scope.target_level(&file).is_some() {
+                true => FileKind::Target,
+                false if builds_product(case) => FileKind::Product,
+                false => FileKind::Untold,
+            };
+            return Ok((file, kind, holder));
+        }
+        let kind = if undeclared_test_file(&file, &self.scope.declared, listed_as(case, &file, runner)) {
+            FileKind::Undeclared
+        } else if self.scope.declared.contains_key(&file) {
+            FileKind::Declared
+        } else {
+            FileKind::Product
+        };
+        Ok((file, kind, None))
     }
 }
 

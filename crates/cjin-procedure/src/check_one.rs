@@ -2,16 +2,17 @@ use crate::failing::failing;
 use crate::holds::broken;
 use crate::scope::Scope;
 use crate::World;
+use cjin_discovery::MissingStore;
 use cjin_runner::RunFault;
 
 pub(crate) fn check_one(
-    world: &World, scope: &Scope, id: &str, word: &str, receipt: Option<&cjin_store::Receipt>,
+    world: &World, missing: &MissingStore, scope: &Scope, id: &str, word: &str, receipt: Option<&cjin_store::Receipt>,
     now: &std::collections::BTreeMap<String, String>, unsettled: &std::collections::BTreeSet<String>,
 ) -> Result<(Option<String>, Vec<String>), RunFault> {
     let Some(receipt) = receipt else {
         return Ok((Some(" has no receipt for its code".into()), Vec::new()));
     };
-    if let Some(why) = broken(world, receipt)?.or_else(|| {
+    if let Some(why) = broken(world, missing, receipt)?.or_else(|| {
         let left = crate::left_by::left_by(receipt, now);
         (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))
     }) {

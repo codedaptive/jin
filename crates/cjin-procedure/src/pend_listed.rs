@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::is_ting_wait_line::is_ting_wait_line;
 use crate::pend_picks::pend_picks;
 use crate::prove::Run;
@@ -35,8 +36,9 @@ impl Run<'_> {
     }
 
     fn listed_picks(&self, id: &str, level: &str, picked: &Selection) -> Vec<(TestCase, Vec<String>)> {
+        let once = BuildsFromOnce::new(self.world.config, self.world.runners);
         self.listed.values().flatten().filter(|listed| listed.belongs_to(&self.scope, id, level))
-            .map(|listed| (listed.case.clone(), self.why_left(id, level, listed, picked)))
+            .map(|listed| (listed.case.clone(), self.why_left(&once, id, level, listed, picked)))
             .filter(|(_, why)| !why.is_empty()).collect()
     }
 }

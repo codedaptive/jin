@@ -372,7 +372,7 @@ impl Scope {
         };
         let (mut files, outside) = moved(Some(stored));
         let edited = files.iter().map(|f| (f.clone(), stored.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
-        let only = self.declaration_only(world, edited, false)?;
+        let only = self.unmoved_here(world, id, level, edited)?;
         files.retain(|f| !only.contains(f));
         let base = if partial_base && (!stored.complete || (!cjin_rows::never_equal(&code)
             && world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?.is_some_and(|r| !r.complete))) {
@@ -438,11 +438,7 @@ impl Scope {
             .ok_or_else(|| ting_error(original, world.top))
     }
 
-    fn declaration_only(&self, world: &World, edited: Vec<(String, String, String)>, relevel: bool) -> Result<BTreeSet<String>, RunFault> {
-        Ok(self.declaration_edits(world, edited)?.into_iter().filter(|(_, moved)| relevel || !moved).map(|(file, _)| file).collect())
-    }
-
-    fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, RunFault> {
+    pub(crate) fn declaration_edits(&self, world: &World, edited: Vec<(String, String, String)>) -> Result<BTreeMap<String, bool>, RunFault> {
         if edited.is_empty() {
             return Ok(BTreeMap::new());
         }

@@ -86,12 +86,14 @@ fn refuse_listing_rows() {
                 ("whole", refused.whole == [whole]),
                 ("pending", refused.pending.first().is_some_and(|(_, reasons)| reasons == &[message])),
                 ("met_faults", refused.met_faults == [fault.clone()]),
+                ("failed", refused.failed == ["py:a"]),
             ],
             "tracer fault" => vec![
                 ("messages", refused.messages == [message]),
                 ("whole", refused.whole == [whole]),
                 ("tracer_faulted", refused.tracer_faulted == ["py:a"]),
                 ("met_faults", refused.met_faults == [fault.clone()]),
+                ("failed", refused.failed.is_empty()),
             ],
             "not kept" | "not kept untraced" => vec![
                 ("unkept", refused.unkept == [("py:a".into(),

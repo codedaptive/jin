@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::scope::{Changed, Scope};
 use crate::{chain_of::chain_of, judge::Judge, older::Older, passed::passed, unbuilt::unbuilt, World};
 use crate::{read_observations::read_observations, stored_answer::stored_answer};
@@ -15,6 +16,7 @@ type Histories = HashMap<(String, String), Vec<Recorded>>;
 
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, cjin_runner::RunFault> {
+    let once = BuildsFromOnce::new(world.config, world.runners);
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();
     let regs = store.registrations_of(&ids)?;
@@ -80,7 +82,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
             }
             let seen_here = observations.get(&(case.id.clone(), key.clone())).map(Vec::as_slice);
             let older = Older { chain: &chain, passed: &|| passed(&case.id, seen_here, output), reaches: &reaches };
-            if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(world, scope, changed, &case, r, observed), &older)? {
+            if !judge.holds(rows, &groups, &claims, &|r, observed| unbuilt(&once, scope, changed, &case, r, observed), &older)? {
                 continue;
             }
             if latest == Some(key) {

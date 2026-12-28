@@ -1,6 +1,7 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::changed_listing::changed_listing;
 use crate::changed_readers::changed_readers;
-use crate::members::members;
+use crate::built_member::built_member;
 use crate::scope::{Changed, Scope};
 use crate::selection::Selection;
 use crate::write::owner_file;
@@ -28,7 +29,7 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     }
     for file in changed.files.iter().filter(|f| scope.owns(id, level, f)
         || crate::pick_undeclared::pick_undeclared(scope, id, level, f)) {
-        Selection::add(&mut picked.files, file, "new or changed test file".to_string());
+        Selection::add(&mut picked.files, file, crate::changed_test_file::CHANGED_TEST_FILE.to_string());
     }
     let before = picked.clone();
     for file in changed.files.iter().filter(|f| !scope.declared.contains_key(*f) && scope.owns_product(id, level, f)) {
@@ -78,13 +79,13 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
     let mut belongs: BTreeMap<String, bool> = BTreeMap::new();
     let mut found: Vec<(String, String)> = Vec::new();
     let mut built: Vec<(String, String, String)> = Vec::new();
-    let mut asked = BTreeMap::new();
+    let once = BuildsFromOnce::new(world.config, world.runners);
     let mut listing_members = |rows: Vec<(String, String, String)>, files: &[&String]| -> Result<_, String> {
         if rows.is_empty() { return Ok(rows); }
         let ids: Vec<_> = rows.iter().filter_map(|(test, _, _)| world.config.runners.iter()
             .find_map(|r| TestCase::parse(test, r)).map(|case| case.id)).collect();
         let regs = world.store.registrations_of(&ids).map_err(|e| format!("4:{e}"))?;
-        Ok(members(&world.config.runners, world.runners, &regs, rows, files, &mut asked))
+        Ok(rows.into_iter().filter(|(test, _, _)| built_member(&once, &world.config.runners, &regs, test, files)).collect())
     };
     for result in changed_readers(world, changed.files.iter(), changed) {
         let (kind, name, file, read) = result?;
@@ -117,11 +118,11 @@ pub(crate) fn select(world: &World, scope: &Scope, id: &str, level: &str, change
         found.extend(built.into_iter().filter(|(test, key, _)| latest.get(test).and_then(|n| n.usable()).is_none_or(|k| k == key)).map(|(t, _, why)| (t, why)));
     }
     found.extend(crate::env_changed::env_changed(world, changed)?);
-    found.extend(crate::manifest_changed::manifest_changed(world, changed, &found)?);
+    found.extend(crate::manifest_changed::manifest_changed(world, &once, changed, &found)?);
     for (test, why) in found {
         if !belongs.contains_key(&test) {
             let near = world.config.runners.iter().find_map(|runner| TestCase::parse(&test, runner)).is_some_and(|case| scope.near(id, &case));
-            let ours = near && owner_file(world, scope, &test)?.is_some_and(|f| scope.owns(id, level, &f)
+            let ours = near && owner_file(world, &test)?.is_some_and(|f| scope.owns(id, level, &f)
                 || scope.owns_product(id, level, &f) || scope.runs_undeclared(id, level, &f));
             belongs.insert(test.clone(), ours);
         }

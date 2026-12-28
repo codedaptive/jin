@@ -47,6 +47,7 @@ fn json_cuts_reasons_and_carries_run_error() {
         ("blank diagnosis", false, "pass", " \t\n ", &[][..], json!([])),
         ("error diagnosis and reason", false, "error", "boom", &picked[..], json!(["boom", "picked"])),
         ("fail diagnosis and reason", false, "fail", "boom", &picked[..], json!(["boom", "picked"])),
+        ("skipped", false, "skipped", diagnosis.as_str(), &reasons[..], json!([])),
     ] {
         let case = TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } };
         let mut report = Report::default();

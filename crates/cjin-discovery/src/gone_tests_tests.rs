@@ -17,7 +17,9 @@ fn gone_tests_are_those_whose_own_read_file_is_absent_now() {
         ("never seen present", vec![Row::new(WT, "p/test_a.py", "-")], "-", vec![]),
     ] {
         let stored = [inventory(rows, &["py:p/test_a.py::t", "other:p/test_a.py::t"])];
-        let gone = gone_tests(&runner, &config, &stored, &|_| now.to_string()).unwrap();
+        let gone = gone_tests(&runner, &config, &stored, &|_| {
+            if crate::in_look() { now.to_string() } else { "asked outside the look".to_string() }
+        }).unwrap();
         assert_eq!(gone.iter().map(String::as_str).collect::<Vec<_>>(), expected, "{name}");
     }
 }

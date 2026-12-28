@@ -1,3 +1,4 @@
+use crate::builds_from_once::BuildsFromOnce;
 use crate::call_stopped::call_stopped;
 use crate::cases::Listed;
 use crate::listed_reasons::listed_reasons;
@@ -5,10 +6,10 @@ use crate::prove::Run;
 use crate::selection::Selection;
 
 impl Run<'_> {
-    pub(crate) fn why_left(&self, id: &str, level: &str, listed: &Listed, picked: &Selection) -> Vec<String> {
+    pub(crate) fn why_left(&self, once: &BuildsFromOnce, id: &str, level: &str, listed: &Listed, picked: &Selection) -> Vec<String> {
         left_reasons(
-            listed, picked, self.changed_files(id, level), &|folder, file| self.target_contains(&listed.case, folder, file),
-            &|_, file| call_stopped() && self.target_answer(&listed.case, file).is_none(),
+            listed, picked, self.changed_files(id, level), &|folder, file| self.target_contains(once, &listed.case, folder, file),
+            &|_, file| call_stopped() && self.target_answer(once, &listed.case, file).is_none(),
         )
     }
 }

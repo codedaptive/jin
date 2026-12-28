@@ -209,6 +209,29 @@ fn a_new_level_listing_timeout_blocks_the_stored_level() {
 }
 
 #[test]
+fn a_hold_is_reported_once_on_every_exit_from_the_walk() {
+    for stopped in [true, false] {
+        let mut repo = Repo::new();
+        repo.cargo_roots.clear();
+        repo.edit("a/src.py", "2");
+        let (initial, result) = repo.prove("zut", Some("a"), false, true);
+        result.unwrap();
+        assert_eq!(initial.exit, 0, "stopped={stopped}: {}", initial.text());
+        assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some(), "stopped={stopped}");
+
+        repo.edit("b/src.py", "2");
+        if stopped {
+            repo.stopping.push("py:b".into());
+        }
+        let (report, result) = repo.prove("zut", None, false, false);
+        result.unwrap();
+        assert_eq!(report.exit == 5, stopped, "stopped={stopped}: {}", report.text());
+        let holds = report.receipts.iter().filter(|line| line.starts_with("zone:a zut: receipt ")).count();
+        assert_eq!(holds, 1, "stopped={stopped}: {}", report.text());
+    }
+}
+
+#[test]
 fn listed_picks_still_run_beside_an_unlistable_root() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
@@ -306,7 +329,8 @@ fn a_build_failure_after_a_tool_fault_still_ends_the_call() {
     repo.edit("b/src.py", "2");
     let (report, result) = repo.prove("rit", None, false, false);
     let error = stand_ins::failed(result);
-    assert!(error.starts_with("1:b does not compile"), "{error}; {}", report.text());
+    assert!(error.starts_with("1:") && error.contains("Ting not ready")
+        && error.lines().last() == Some("b does not compile"), "{error}; {}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "listing-timeout"), "{}", report.text());
 }
 
@@ -322,7 +346,8 @@ fn a_carried_build_failure_outranks_a_later_placement_error() {
     let (report, result) = repo.prove("rit", None, false, false);
     assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:a"), "{}", report.text());
     let error = stand_ins::failed(result);
-    assert!(error.starts_with("1:a does not compile"), "{error}; {}", report.text());
+    assert!(error.starts_with("1:") && error.contains("Ting not ready")
+        && error.lines().last() == Some("a does not compile"), "{error}; {}", report.text());
 }
 
 #[test]
