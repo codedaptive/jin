@@ -160,7 +160,7 @@ fn a_stored_failure_of_an_undeclared_swift_holder_is_picked_at_zone_and_root() {
     let text = report.text();
     for prefix in ["zone:a zut: receipt ", "repo rit: receipt "] {
         assert!(report.findings.iter().any(|line| line.starts_with(prefix)
-            && line.contains(test) && line.contains("has a stored fail")), "{prefix}: {text}");
+            && line.contains(test) && line.contains("has a stored disputed")), "{prefix}: {text}");
     }
 }
 
