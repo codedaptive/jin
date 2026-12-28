@@ -3,7 +3,7 @@ use cjin_launch::{Launch, Ready};
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
 use cjin_rows::{Row, WT};
-use cjin_runner::{RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
 use cjin_store::{History, Observations, RegistrationIndex};
 use std::sync::{atomic::{AtomicUsize, Ordering::SeqCst}, Barrier};
 use store_memory::Memory;
@@ -78,11 +78,11 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
             barrier.wait();
         }
         if case.id == "p:1" {
-            return Err(RunError::Pending {
+            return Err(RunError::from(Ending::Pending {
                 retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
-                message: "edited".into(), tree_changed: true, tracer_fault: false, fault: None,
+                message: "edited".into(), changed: Some("x".into()), tracer_fault: false, fault: None,
                 reads: Vec::new(),
-            });
+            }));
         }
         response(case).map(|run| vec![run])
     }).unwrap();
@@ -100,7 +100,9 @@ fn an_edit_keeps_in_flight_results_and_later_launches() {
     assert_eq!(newest_read("p:2", &observations[&("p:2".to_string(), key.clone())]).outcome, "error");
     assert_eq!(db.pending_of(&ids).unwrap()["p:1"], ("edited".into(), vec![Row::new(WT, "file", "after")]));
     assert_eq!(report.findings.len(), 6);
-    assert!(report.findings.iter().any(|f| f == "edited") && report.findings.iter().any(|f| f == "unknown test p:2"));
+    assert!(report.findings.iter().any(|f| f == "x changed while p:1 ran; tests left: p:1 (1)."));
+    assert!(!report.findings.iter().any(|f| f == "edited"));
+    assert!(report.findings.iter().any(|f| f == "unknown test p:2"));
     assert!(report.findings.iter().any(|f| f.contains("p:0.tmp")));
 }
 
@@ -125,10 +127,10 @@ fn only_programs_seen_before_a_stop_are_learned() {
     let result = Launch::default().run(&db, "host", &cases()[..3], &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:1" {
-            return Err(RunError::Fatal("stop".into()));
+            return Err(RunError::from(Ending::Fatal("stop".into())));
         }
         if case.id == "p:2" || first.swap(false, SeqCst) {
-            return Err(RunError::Learned(vec!["app/bin/tool".into()]));
+            return Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()])));
         }
         response(case).map(|run| vec![run])
     });
@@ -173,11 +175,11 @@ fn a_recurring_pending_keeps_the_listing_diagnosis_and_allows_parallel_peers() {
     Launch::default().run(&db, "host", &cases, &mut report, 3, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         if case.id == "p:2" {
-            return Err(RunError::Pending {
-                message: "left child".into(), tree_changed: false, tracer_fault: false, fault: None,
+            return Err(RunError::from(Ending::Pending {
+                message: "left child".into(), changed: None, tracer_fault: false, fault: None,
                 retry_on_change: Some(inputs.clone()),
                 reads: Vec::new(),
-            });
+            }));
         }
         response(case).map(|run| vec![run])
     }).unwrap();

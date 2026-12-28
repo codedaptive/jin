@@ -4,20 +4,36 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+#[path = "drop_build_reads.rs"]
+mod drop_build_reads;
+
 #[derive(Default)]
 pub(super) struct CallStore {
     reads: Mutex<HashMap<(String, String), Vec<Row>>>,
     readers: Mutex<HashMap<(String, String), BTreeMap<String, String>>>,
     writes: Mutex<HashMap<String, Vec<String>>>,
     programs: Mutex<HashMap<String, BTreeSet<String>>>,
-    refused: OnceLock<String>,
+    refused: OnceLock<cjin_runner::MetFault>,
+    listing_refusals: Mutex<HashMap<std::thread::ThreadId, Option<cjin_runner::MetFault>>>,
     unusable: AtomicBool,
     pub(super) read_only: bool,
 }
 
 impl CallStore {
     pub(super) fn refusal(&self) -> Option<String> {
-        self.refused.get().cloned()
+        self.refused.get().map(|met| met.cause.clone())
+    }
+
+    pub(super) fn begin_listing(&self) {
+        self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner()).insert(std::thread::current().id(), None);
+    }
+
+    pub(super) fn listing_refused(&self) -> bool {
+        matches!(self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner()).get(&std::thread::current().id()), Some(Some(_)))
+    }
+
+    pub(super) fn end_listing(&self) -> Option<cjin_runner::MetFault> {
+        self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id()).flatten()
     }
 
     pub(super) fn missing<T>(&self, read: Result<T, String>) -> Option<T> {
@@ -25,7 +41,17 @@ impl CallStore {
             Ok(value) => Some(value),
             Err(err) => {
                 if ReadOnlyRefusal::of(&err).is_some() {
-                    self.refused.get_or_init(|| err);
+                    let met = cjin_runner::MetFault {
+                        met: std::time::Instant::now(), cause: err,
+                        fault: cjin_cases::ToolFault::new(cjin_cases::STORE_NOT_READY,
+                            "The same command once the store is ready; if it stays slow, cjin prune first"),
+                    };
+                    let mut listings = self.listing_refusals.lock().unwrap_or_else(|e| e.into_inner());
+                    if let Some(refusal) = listings.get_mut(&std::thread::current().id()) {
+                        refusal.get_or_insert(met);
+                    } else {
+                        self.refused.get_or_init(|| met);
+                    }
                 } else if Unusable::of(&err).is_some() {
                     self.unusable.store(true, Ordering::Release);
                 }

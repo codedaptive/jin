@@ -1,7 +1,7 @@
 // codechi:test zit
 use super::artifacts::{report, run_fixture};
 use cjin_rows::{blob_id, Row, WT};
-use cjin_runner::{RunError, Runner};
+use cjin_runner::{Ending, RunError, Runner};
 use super::mixed::{covers_hidden, mixed};
 use cjin_store::BuildReads;
 #[test]
@@ -12,7 +12,7 @@ fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
             if gone { std::fs::remove_file(outside.join("debug/the-program.d")).unwrap(); }
             super::command_fixture::settled();
             let result = runner.run(case);
-            assert!(matches!(&result, Err(RunError::Pending { fault: None, message, .. })
+            assert!(matches!(&result, Err(RunError { ending: Ending::Pending { fault: None, message, .. }, .. })
                 if message.contains("stored build reads changed")), "gone={gone}: {result:?}");
         }
     }, |_, outside, store, unit, _| {
@@ -24,7 +24,7 @@ fn a_program_whose_stored_build_reads_changed_stays_a_refusal() {
 fn a_tracer_fault_still_learns_a_new_program_with_dep_info() {
     run_fixture(|runner, case, _, _| {
         let result = runner.run(case);
-        assert!(matches!(&result, Err(RunError::Learned(keys)) if keys == &["a/bin/the-program"]), "{result:?}");
+        assert!(matches!(&result, Err(RunError { ending: Ending::Learned(keys), .. }) if keys == &["a/bin/the-program"]), "{result:?}");
         assert!(runner.notes().iter().any(|note| note.contains("child (ReadLost)")));
     }, |a, _, _, _, _| {
         let mut run = report(&a.join("debug/the-program"));

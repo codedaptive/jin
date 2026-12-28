@@ -70,13 +70,13 @@ fn refusal(message: &str, absent: bool) {
     let tracked = ["sample/Cargo.lock".into()].into();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &cjin_tracer_procio::Procio, tracked: &tracked, events: None, tools: None };
     let result = Cargo::new(ctx).list(&config.runners[0], "sample");
-    let text = match result {
-        Err(ListingError::Fatal(text)) => text,
-        Err(other) => panic!("expected a fatal refusal: {other:?}"),
-        Ok(_) => panic!("tracked lock did not cause a fatal refusal"),
+    let (text, met) = match result {
+        Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => (message, met),
+        Err(other) => panic!("expected a pending refusal: {other:?}"),
+        Ok(_) => panic!("tracked lock did not cause a pending refusal"),
     };
     let slower = format!("cargo update --workspace --manifest-path {}/Cargo.toml, then commit {}/Cargo.lock, then the same command", top.join("sample").display(), top.join("sample").display());
-    assert_eq!(ToolFault::from_text(&text), Some(ToolFault::new("lock-stale", &slower)), "{text}");
+    assert_eq!((&text, &met.fault), (&met.cause, &ToolFault::new("lock-stale", &slower)), "{text}");
     assert!(text.contains(lock.to_str().unwrap()), "{text}");
     assert_eq!(fs::read(&lock).ok().as_deref(), if absent { None } else { Some(b"original lock\n".as_slice()) });
 }
@@ -137,13 +137,13 @@ fn lock_flow(tracked_lock: bool, present: bool, traced_build: bool, refuse_build
     let runner = if traced_build { runner.with_build_reads(&store) } else { runner };
     if refuse_build {
         let result = runner.list(&config.runners[0], "sample");
-        let text = match result {
-            Err(ListingError::Fatal(text)) => text,
-            Err(other) => panic!("expected a fatal lock refusal: {other:?}"),
-            Ok(_) => panic!("expected a fatal lock refusal, got a listing"),
+        let (text, met) = match result {
+            Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => (message, met),
+            Err(other) => panic!("expected a pending lock refusal: {other:?}"),
+            Ok(_) => panic!("expected a pending lock refusal, got a listing"),
         };
         let slower = format!("cargo update --workspace --manifest-path {}/Cargo.toml, then commit {}/Cargo.lock, then the same command", top.join("sample").display(), top.join("sample").display());
-        assert_eq!(ToolFault::from_text(&text), Some(ToolFault::new("lock-stale", &slower)), "{text}");
+        assert_eq!((&text, &met.fault), (&met.cause, &ToolFault::new("lock-stale", &slower)), "{text}");
         let calls = fs::read_to_string(top.join("calls")).unwrap();
         assert!(calls.lines().any(|line| line.split_whitespace().next() == Some("build") && line.split_whitespace().any(|arg| arg == "--locked")), "{calls}");
         assert_eq!(fs::read(&lock).unwrap(), b"original lock\n");
@@ -224,13 +224,13 @@ mod clean_tracked_lock {
         assert_eq!(clean.len(), 1, "{calls}");
         assert!(clean[0].split_whitespace().any(|arg| arg == "--locked"), "{calls}");
         if refuse {
-            let text = match result {
-                Err(ListingError::Fatal(text)) => text,
-                Err(other) => panic!("expected a fatal lock refusal: {other:?}"),
-                Ok(_) => panic!("expected a fatal lock refusal, got a listing"),
+            let (text, met) = match result {
+                Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => (message, met),
+                Err(other) => panic!("expected a pending lock refusal: {other:?}"),
+                Ok(_) => panic!("expected a pending lock refusal, got a listing"),
             };
             let slower = format!("cargo update --workspace --manifest-path {}/Cargo.toml, then commit {}/Cargo.lock, then the same command", top.join("sample").display(), top.join("sample").display());
-            assert_eq!(ToolFault::from_text(&text), Some(ToolFault::new("lock-stale", &slower)), "{text}");
+            assert_eq!((&text, &met.fault), (&met.cause, &ToolFault::new("lock-stale", &slower)), "{text}");
         } else {
             assert!(matches!(result, Ok(found) if found.tests.contains(&"r:sample/unit/sample::one".to_string())));
         }

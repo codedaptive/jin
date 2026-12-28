@@ -26,6 +26,6 @@ fn a_host_question_after_a_requested_stop_is_refused_as_cargo_metadata() {
         assert_eq!(error, cjin_runner::RunFault::Stopped(
             cjin_runner::StopKind::Refused,
             "cargo metadata was not started, because Jin was told to stop; it runs again on the next call.".into(),
-        ));
+        ).into());
     });
 }

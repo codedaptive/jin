@@ -17,23 +17,27 @@ fn told(text: &str) -> RunFault {
 
 #[test]
 fn reports_faults_met_before_and_after_the_stop() {
-    for (row, error, late, expected, reason) in [
-        ("unnamed prune stop after a fault", told(""), false, vec!["cjin: tool fault: git; slower path: g"], "git"),
+    for (row, error, late, expected, reason, late_finding, same_as_no_fault) in [
+        ("unnamed prune stop after a fault", told(""), false, vec!["cjin: tool fault: git; slower path: g"], "git", false, false),
         (
             "told stop with saved work and an early git fault", told(PYTEST_STOPPED), false,
-            vec!["pytest was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", "cjin: tool fault: git; slower path: g"], "git",
+            vec!["pytest was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.", "cjin: tool fault: git; slower path: g"], "git", false, false,
         ),
         (
             "internal error with an early fault met before", failed("4:boom\ntool fault: internal; slower path: the tests run by their own tool, without Jin"), false,
-            vec!["boom", "tool fault: internal; slower path: the tests run by their own tool, without Jin", "cjin: tool fault: git; slower path: g"], "git",
+            vec!["boom", "tool fault: internal; slower path: the tests run by their own tool, without Jin", "cjin: tool fault: git; slower path: g"], "git", false, false,
         ),
         (
             "no-progress with a late fault", failed("4:1 test run was started, but no test result was saved before the bound passed.\ntool fault: no-progress; slower path: a longer --within, or none"), true,
-            vec!["1 test run was started, but no test result was saved before the bound passed.", "tool fault: git; slower path: g", "cjin: tool fault: no-progress; slower path: a longer --within, or none"], "no-progress",
+            vec!["1 test run was started, but no test result was saved before the bound passed.", "tool fault: git; slower path: g", "cjin: tool fault: no-progress; slower path: a longer --within, or none"], "no-progress", true, false,
         ),
         (
             "a fault already in the error is not named twice", failed("4:x\ntool fault: git; slower path: g"), false,
-            vec!["x", "cjin: tool fault: git; slower path: g"], "git",
+            vec!["x", "cjin: tool fault: git; slower path: g"], "git", false, false,
+        ),
+        (
+            "a late fault the error already names is not named twice", failed("4:x\ntool fault: git; slower path: g"), true,
+            vec!["x", "cjin: tool fault: git; slower path: g"], "git", false, true,
         ),
     ] {
         for json in [false, true] {
@@ -49,8 +53,15 @@ fn reports_faults_met_before_and_after_the_stop() {
                 assert_eq!(report.exit, 4, "{row}");
                 let value: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
                 assert_eq!(value["fault"]["reason"], reason, "{row}");
-                if late {
-                    assert!(report.findings.iter().any(|line| line == "tool fault: git; slower path: g"), "{row}");
+                assert_eq!(report.findings.iter().any(|line| line == "tool fault: git; slower path: g"), late_finding, "{row}");
+                if same_as_no_fault {
+                    assert_eq!(value["fault"], serde_json::json!({"reason": "git", "slower_path": "g"}), "{row}");
+                    let no_fault = problem_report(Report::default(), &error, true, false, 0, &|_| None, &|| None, &|_| None, &|_| {})
+                        .unwrap_or_else(|message| panic!("{row}: {message}"));
+                    let no_fault_value: serde_json::Value = serde_json::from_str(&no_fault.json()).unwrap();
+                    assert_eq!(value["fault"], no_fault_value["fault"], "{row}");
+                    assert_eq!(value["refusal"], no_fault_value["refusal"], "{row}");
+                    assert_eq!(report.findings, no_fault.findings, "{row}");
                 }
             } else {
                 let text = result.err().unwrap_or_else(|| panic!("{row}: expected text error"));

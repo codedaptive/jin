@@ -1,5 +1,6 @@
 // codechi:test zit
 use super::*;
+use cjin_runner::{Ending, RunError};
 use super::command_fixture::{cached, report, workspace};
 use cjin_store::BuildReads;
 use cjin_tracer::Traced;
@@ -65,7 +66,7 @@ fn failed_test_covers_started_workspace_program_in_caller_target() {
     let case = TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap();
     let run = match runner.run(&case) {
         Ok(run) => run,
-        Err(cjin_runner::RunError::Partial(kept)) => kept.into_iter().flatten().next().expect("a kept run"),
+        Err(RunError { ending: Ending::Partial, kept, .. }) => kept.into_iter().flatten().next().expect("a kept run"),
         Err(error) => panic!("{error:?}"),
     };
     assert_eq!(run.outcome, "fail");

@@ -41,6 +41,7 @@ fn cut_short_placement_lists_the_test_at_its_target() {
     };
     let runner = Cargo::new(ctx).listing_only().with_ting(&ting);
     let config = &config.runners[0];
+    tracer_fake::settle(&top, None);
     let mut listed = runner.list(config, "pkg").unwrap().tests;
     listed.sort();
     assert_eq!(listed, ["r:pkg/unit/pkg::control::control_test", "r:pkg/unit/pkg::cut::cut_test"]);

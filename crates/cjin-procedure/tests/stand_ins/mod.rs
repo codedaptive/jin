@@ -8,7 +8,7 @@ use cjin_procedure::{prove, Ask, DefaultBase, Proved, Runners, World};
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_report::Report;
 use cjin_rows::{ReadRows, Row, RowSource, LIST, OUT, STAT, WT};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
+use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, RunFault, Runner, StopKind, TestRun, Uncollected};
 use cjin_ting::{Note, Reach, TestFile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -474,12 +474,13 @@ impl Repo {
         };
         let mut seen = self.states.clone();
         seen.retain(|file, _| !self.ignored_files.contains(file));
+        let tracked: BTreeSet<String> = seen.keys().cloned().collect();
         let repo = SparseRepo {
             bound_on_left_out: self.bound_on_left_out,
             git_reads: &self.git_reads,
             requested_blobs: &self.requested_blobs,
             inner: repo_fake::Fake(
-                Files { tracked: seen.keys().cloned().collect(), ..Files::default() },
+                Files { tracked: tracked.clone(), ..Files::default() },
                 FileStates(seen), [("HEAD".to_string(), FileStates(self.base.clone()))].into(),
             ),
             sparse: self.sparse.iter().cloned().collect(),
@@ -519,7 +520,7 @@ impl Repo {
         disk.retain(|file, _| !self.sparse.contains(file));
         let rows = States(
             disk, self.top.clone(), self.outside.clone(), self.clock_jump.clone(),
-            &self.current_rows, self.env.clone(), &self.undeclared_outside,
+            &self.current_rows, self.env.clone(), &self.undeclared_outside, tracked,
         );
         let ready = |_: std::time::Duration| self.budget.is_none_or(|budget| runners.started.load(std::sync::atomic::Ordering::SeqCst) < budget);
         let world = World {
@@ -1051,7 +1052,7 @@ impl Runner for Fakes<'_> {
             listed.iter().filter(|entry| *entry == &key).count() == 1
         };
         if listing_matches(&self.failing, &key) {
-            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new(), stop: None, fault: None });
+            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new(), stop: None, fault: None, changed: None });
         }
         if self.broken.contains(&format!("4:{}:{root}", runner.name)) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
@@ -1082,7 +1083,7 @@ impl Runner for Fakes<'_> {
             }
             cjin_runner::note_run_end();
             return Err(ListingError::Pending {
-                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None,
+                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None, changed: None,
             });
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
@@ -1094,7 +1095,7 @@ impl Runner for Fakes<'_> {
             })
         }).cloned().collect();
         if first && self.untraced_once.contains(&key) {
-            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests, stop: None, fault: None });
+            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests, stop: None, fault: None, changed: None });
         }
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();
@@ -1115,7 +1116,7 @@ impl Runner for Fakes<'_> {
         self.started.fetch_add(1, SeqCst);
         self.started_cases.lock().unwrap().extend(cases.iter().map(|case| case.id.clone()));
         if cases.iter().any(|case| self.ting_once.contains(&case.id) && self.ting_failed.lock().unwrap().insert(case.id.clone())) {
-            return Err(RunError::Fatal("ting:Ting failed during the run".into()));
+            return Err(RunError::from(Ending::Fatal("ting:Ting failed during the run".into())));
         }
         let now = self.active.fetch_add(1, SeqCst) + 1;
         self.peak.fetch_max(now, SeqCst);
@@ -1126,15 +1127,15 @@ impl Runner for Fakes<'_> {
         if cases.iter().any(|case| self.bounded.contains(&case.id)) {
             let message = cjin_runner::stopped_at_bound(&cases[0].id, std::time::Duration::from_secs(1));
             if cases.iter().all(|case| self.bounded.contains(&case.id)) {
-                return Err(RunError::NeverStarted { message, stop: StopKind::Bound, fault: None });
+                return Err(RunError::from(Ending::NeverStarted { message, stop: StopKind::Bound }));
             }
             let kept = cases.iter().map(|case| {
                 if self.bounded.contains(&case.id) { None } else { self.results.get(&case.id).cloned().and_then(Result::ok) }
             }).collect();
-            return Err(RunError::Bounded { message, stop: StopKind::Bound, kept, fault: None });
+            return Err(RunError::from(Ending::Bounded { message, stop: StopKind::Bound }).with_kept(kept));
         }
         let results = cases.iter().map(|case| self.results.get(&case.id).cloned().unwrap_or_else(|| Err(RunError::unknown(&case.id)))).collect::<Result<Vec<_>, _>>();
-        if matches!(&results, Err(RunError::Bounded { stop: StopKind::Ended, .. })) {
+        if matches!(&results, Err(RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, .. })) {
             cjin_runner::note_run_end();
         }
         if self.bound_at_run_end {
@@ -1181,7 +1182,7 @@ impl Runner for Fakes<'_> {
 
 struct States<'a>(
     BTreeMap<String, String>, PathBuf, BTreeMap<String, String>, Option<(String, Arc<AtomicU64>)>,
-    &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a BTreeSet<String>,
+    &'a Mutex<Vec<Row>>, BTreeMap<String, String>, &'a BTreeSet<String>, BTreeSet<String>,
 );
 
 impl RowSource for States<'_> {
@@ -1212,7 +1213,7 @@ impl RowSource for States<'_> {
     }
     fn current(&self, row: &Row) -> String {
         self.4.lock().unwrap().push(row.clone());
-        if row.kind == cjin_rows::DECL || cjin_rows::settled(row) {
+        if row.kind == cjin_rows::DECL || cjin_rows::pinned(row, &self.7) {
             if let Some((_, clock)) = self.3.as_ref().filter(|(file, _)| file == &row.name) {
                 clock.fetch_add(61, Ordering::SeqCst);
             }

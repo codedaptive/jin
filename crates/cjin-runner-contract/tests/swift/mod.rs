@@ -264,7 +264,7 @@ fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.ATests/{name}"), &runner_config).unwrap();
     let (a, b) = (case("testA"), case("testB"));
     match runner.run_file(&[&a, &b]) {
-        Err(RunError::Partial(kept)) => {
+        Err(RunError { ending: Ending::Partial, kept, .. }) => {
             assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
             assert!(kept[1].is_none(), "{kept:?}");
         }

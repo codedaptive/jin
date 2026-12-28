@@ -1,22 +1,33 @@
 mod begin;
+mod cache_parent;
 mod check;
+mod changed_first;
 mod changes;
 mod command;
 mod counts;
+mod directory;
 mod ended_kind;
 mod execute;
 mod file_identity;
 mod interpreter_note;
 mod interpreters;
 mod into_error;
+mod kept_listing;
 mod late_start;
 #[cfg(test)]
 #[path = "late_start_tests.rs"]
 mod late_start_tests;
 mod missing_file;
 mod missing_test;
+mod named_by_events;
+mod no_temp_folder;
+#[cfg(test)]
+mod no_temp_folder_tests;
 mod own_write;
 mod own_write_unchanged;
+mod rank_change;
+#[cfg(test)]
+mod rank_change_tests;
 mod read_stat;
 mod read_written;
 mod record_with;
@@ -27,6 +38,7 @@ mod rewrites;
 mod same_bytes;
 mod scan_error;
 mod settle_wait;
+mod settled_events;
 mod stat;
 mod stop;
 mod stop_error;
@@ -48,8 +60,10 @@ use cjin_tracer::Tracer;
 pub use begin::begin;
 pub use command::Command;
 pub use execute::execute;
+pub use no_temp_folder::no_temp_folder;
 pub use own_write::OwnWrite;
 pub use own_write_unchanged::own_write_unchanged;
+pub use rank_change::rank_change;
 pub use refused::Refused;
 pub use rewrites::Rewrites;
 pub(crate) use same_bytes::same_bytes;

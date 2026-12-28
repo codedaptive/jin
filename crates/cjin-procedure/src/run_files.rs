@@ -82,18 +82,16 @@ impl Run<'_> {
                     Ok(runs)
                 }
                 Err(mut error) => {
-                    if matches!(error, cjin_runner::RunError::NeverStarted { stop: cjin_runner::StopKind::Bound, .. }) {
+                    if matches!(error.ending, cjin_runner::Ending::NeverStarted { stop: cjin_runner::StopKind::Bound, .. }) {
                         unstarted.store(true, std::sync::atomic::Ordering::Relaxed);
                     }
-                    if let cjin_runner::RunError::Pending { tracer_fault: true, .. } = &error {
+                    if let cjin_runner::Ending::Pending { tracer_fault: true, .. } = &error.ending {
                         let met = bound.now();
                         let mut first = untraced.lock().unwrap_or_else(PoisonError::into_inner);
                         *first = Some(first.unwrap_or(met).min(met));
                     }
-                    if let cjin_runner::RunError::Partial(kept)
-                        | cjin_runner::RunError::Bounded { kept, .. }
-                        | cjin_runner::RunError::Unfinished { kept, .. } = &mut error {
-                        kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
+                    if matches!(error.ending, cjin_runner::Ending::Partial | cjin_runner::Ending::Bounded { .. } | cjin_runner::Ending::Unfinished { .. }) {
+                        error.kept.iter_mut().zip(unit).for_each(|(run, case)| if let Some(run) = run { claim(run, case) });
                     }
                     Err(error)
                 }

@@ -2,6 +2,43 @@
 use super::*;
 use cjin_rows::{LIST, STAT, WT};
 
+#[test]
+fn a_listing_the_tracer_could_not_start_for_is_kept_and_names_the_fault_once() {
+    fixture("pytest", &[], |ctx| {
+        let tracer = Fake::new([Traced {
+            code: Some(0),
+            output: "CJIN_NODE sample/test_a.py::test_one\nCJIN_COUNT 1\n".into(),
+            unseen: vec!["python3 (TracerCannotStart: could not make the scratch TMPDIR: x)".into(), LOST.into()],
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        let listing = runner.list(&ctx.config.runners[0], "sample").unwrap();
+        assert_eq!(listing.tests, [ID]);
+        assert_eq!(runner.notes(), ["the tracer could not see python3 (TracerCannotStart: could not make the scratch TMPDIR: x), child (ReadLost) while listing sample."]);
+    });
+}
+
+#[test]
+fn pytest_listing_reports_no_temp_folder_instead_of_a_tracer_fault() {
+    fixture("pytest", &[], |ctx| {
+        let met = std::time::Instant::now();
+        let tracer = Fake::new([Traced {
+            no_temp_folder: Some(cjin_tracer::NoTempFolder {
+                folder: "/tmp/x".into(), kind: std::io::ErrorKind::NotADirectory,
+                message: "Not a directory (os error 20)".into(), met,
+            }),
+            unseen: vec!["python3 (TracerCannotStart: x)".into()],
+            ..Default::default()
+        }]);
+        let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
+        let cause = "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)";
+        assert_eq!(runner.list(&ctx.config.runners[0], "sample").err(), Some(cjin_runner::ListingError::Fatal(
+            cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write").error(cause),
+        )));
+        assert!(runner.notes().is_empty());
+    });
+}
+
 fn with_listing(id: &str, check: impl FnOnce(&[Row], &dyn cjin_rows::RowSource)) {
     let tracked = ["sample/test_other.py", "value.py", "pytest.ini", "sample/test_a.py"];
     fixture("pytest", &tracked, |ctx| {

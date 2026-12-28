@@ -11,9 +11,14 @@ impl Refused {
         let source = format!("{runner}:{root}");
         self.failed.push(source.clone());
         let shown = bounded_listing(&error);
-        if let Some(message) = shown.strip_prefix("4:").filter(|message| ToolFault::from_text(message).is_some()) {
-            self.faulted.push((source, message.to_owned()));
-            return Ok(());
+        if let Some(fault) = ToolFault::from_text(&shown) {
+            if fault.reason == cjin_cases::NO_TEMP_FOLDER && !shown.starts_with("1:") {
+                self.temp_met.get_or_insert_with(std::time::Instant::now);
+            }
+            if let Some(message) = shown.strip_prefix("4:") {
+                self.faulted.push((source, message.to_owned()));
+                return Ok(());
+            }
         }
         let message = format!("{source}: {}", listing_text(&shown));
         let whole = format!("{source}: {}", listing_text(error.strip_prefix("1:").unwrap_or(&error)));

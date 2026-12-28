@@ -1,7 +1,8 @@
-use cjin_runner::RunError;
+use cjin_runner::{Ending, RunError};
 
 pub(super) fn observations(
     id: &str,
+    ids: &[String],
     program: &str,
     unseen: &[&str],
     scans: Option<String>,
@@ -12,7 +13,8 @@ pub(super) fn observations(
     let unannounced = |entry: &&str| entry.ends_with(" (NotInjected)");
     let mut reasons = Vec::new();
     if !unseen.is_empty() {
-        reasons.push(format!("{id}: the tracer could not see {}. Its reads are unknown.", unseen.join(", ")));
+        reasons.push(format!("{id}: the tracer could not see {}. The results of {} stand without those reads.",
+            unseen.join(", "), ids.join(", ")));
         if unseen.iter().any(unannounced) {
             reasons.push("A child did not announce its start. It may have been killed before the tracer loaded.".into());
         }
@@ -22,12 +24,12 @@ pub(super) fn observations(
     }
     let untraced = (!reasons.is_empty()).then(|| reasons.join(" "));
     let message = match (edited, refusal) {
-        (Some(file), _) => Some(cjin_rows::changed_while(file, id)),
+        (Some(file), _) => Some(cjin_rows::changed_while(file, cjin_rows::Ran::Test { id, tests_left: ids })),
         (None, refusal) => refusal,
     };
-    let held = message.map(|message| RunError::Pending {
-        message, fault: None, tracer_fault: false, tree_changed: edited.is_some(), retry_on_change: None, reads: Vec::new(),
-    });
+    let held = message.map(|message| RunError::from(Ending::Pending {
+        message, fault: None, tracer_fault: false, changed: edited.map(str::to_owned), retry_on_change: None, reads: Vec::new(),
+    }));
     (untraced, held)
 }
 

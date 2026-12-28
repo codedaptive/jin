@@ -15,7 +15,7 @@ fn early_with_rows_keeps_reads_only_for_reported_cases() {
     ] {
         let rows = vec![Row::new(WT, "bin/codeteam-land", "-")];
         let actual = early_with_rows(&cases.each_ref(), &early, rows).map(|error| {
-            let RunError::Partial(kept) = error else { panic!("{error:?}") };
+            let RunError { ending: Ending::Partial, kept, .. } = error else { panic!("{error:?}") };
             kept.into_iter().map(|run| run.map(|test| (test.outcome, test.rows))).collect::<Vec<_>>()
         });
         assert_eq!(actual, expected, "{early:?}");

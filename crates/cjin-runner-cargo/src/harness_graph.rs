@@ -1,7 +1,7 @@
 use super::{Cargo, CargoBuild};
 
 impl Cargo<'_> {
-    pub(super) fn harness_graph(&self, build: &CargoBuild, root: &str, kind: &str, target: &str) -> Result<Vec<cjin_rows::Row>, cjin_runner::RunFault> {
+    pub(super) fn harness_graph(&self, build: &CargoBuild, root: &str, kind: &str, target: &str) -> Result<Vec<cjin_rows::Row>, cjin_runner::StepFault> {
         let links = build.binary(root, kind, target).ok()
             .and_then(|binary| self.outputs.lock().unwrap_or_else(|e| e.into_inner()).links(binary));
         if let Some(links) = links {

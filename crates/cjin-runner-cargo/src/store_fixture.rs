@@ -9,15 +9,17 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use store_memory::Memory;
 
-struct Files;
+struct Files<'a> { changed: &'a [&'a str] }
 
-impl RowSource for Files {
+impl RowSource for Files<'_> {
     fn top(&self) -> &Path { Path::new("/work") }
     fn now(&self, _: &str, _: &str) -> Row { unreachable!() }
     fn private(&self, _: &Path) -> bool { unreachable!() }
     fn declared_outside(&self, _: &Path) -> bool { unreachable!() }
     fn forget(&self) { unreachable!() }
-    fn current(&self, row: &Row) -> String { row.hash.clone() }
+    fn current(&self, row: &Row) -> String {
+        if self.changed.contains(&row.name.as_str()) { "now".into() } else { row.hash.clone() }
+    }
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
         _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
@@ -53,16 +55,20 @@ fn build_reads_contract() {
 }
 
 pub(crate) fn with_reads<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(&Cargo) -> T) -> T {
-    with_store(reply, |cargo| check(&cargo))
+    with_store(reply, &BTreeSet::new(), &[], |cargo| check(&cargo))
+}
+
+pub(crate) fn with_tracked_reads<T>(reply: Result<Option<Vec<Row>>, String>, tracked: &BTreeSet<String>, changed: &[&str], check: impl FnOnce(&Cargo) -> T) -> T {
+    with_store(reply, tracked, changed, |cargo| check(&cargo))
 }
 
 pub(crate) fn with_read_only_reads<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(&Cargo) -> T) -> T {
-    with_store(reply, |cargo| check(&cargo.read_only()))
+    with_store(reply, &BTreeSet::new(), &[], |cargo| check(&cargo.read_only()))
 }
 
-fn with_store<T>(reply: Result<Option<Vec<Row>>, String>, check: impl FnOnce(Cargo) -> T) -> T {
+fn with_store<T>(reply: Result<Option<Vec<Row>>, String>, tracked: &BTreeSet<String>, changed: &[&str], check: impl FnOnce(Cargo) -> T) -> T {
     let ctx = Execution {
-        config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Files,
+        config: &JinConfig::default(), tracked, evaluator: &Files { changed },
         state: Path::new("/tmp"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
     };
     check(Cargo::new(ctx).with_build_reads(&Store { memory: Memory::default(), reply: Some(reply) }))

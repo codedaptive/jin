@@ -54,7 +54,7 @@ fn a_skip_is_counted_and_is_no_result() {
     assert_eq!(again["answered"], 0, "{again}");
 }
 
-both!(tracer_start_failure_refuses_before_test_execution, |lang| {
+both!(a_temporary_folder_jin_cannot_write_is_no_temp_folder_before_any_run, |lang| {
     let repo = lang.repo();
     let scratch = tempfile::tempdir().unwrap();
     let marker = scratch.path().join("ran");
@@ -70,13 +70,26 @@ both!(tracer_start_failure_refuses_before_test_execution, |lang| {
     repo.write("input", "baseline");
     repo.record(1);
     repo.write("input", "trigger");
+    let not_a_directory = repo.root.join("not_a_directory");
     let mut cmd = repo.cjin(&["prove"]);
-    cmd.env("TMPDIR", repo.root.join("not_a_directory"));
+    cmd.env("TMPDIR", &not_a_directory).env("TMP", &not_a_directory).env("TEMP", &not_a_directory);
     let output = cmd.output().unwrap();
-    let ran = marker.exists();
-    assert!(!ran, "test ran despite tracer failure: {output:?}");
+    assert!(!marker.exists(), "a test ran with no scratch home: {output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     let text = fixture::checked(output, 4);
-    assert!(text.to_lowercase().contains("trac"), "{text}");
+    let lines: Vec<_> = stderr.lines().filter(|line| !line.trim().is_empty()).collect();
+    let [before @ .., fault] = &lines[..] else { panic!("no fault line: {text}") };
+    assert!(fault.starts_with("cjin: tool fault: no-temp-folder;")
+        && fault.split_once("; slower path: ").is_some_and(|(_, path)| !path.trim().is_empty()), "{text}");
+    assert_eq!(stderr.matches("tool fault: no-temp-folder;").count(), 1, "no-temp-folder is met once: {text}");
+    assert_eq!(lines.iter().filter(|line| line.starts_with("cjin: tool fault:")).count(), 1, "only the last line carries the program's name: {text}");
+    let error = std::fs::create_dir(not_a_directory.join("probe")).unwrap_err().to_string();
+    assert!(before.iter().any(|cause| cause.contains(&error)
+        && [not_a_directory.clone(), not_a_directory.canonicalize().unwrap()].iter().any(|folder| cause.contains(folder.to_str().unwrap()))),
+        "the no-temp-folder cause does not name the temporary folder and the system's error: {text}");
+    assert_eq!(stderr.matches("tool fault:").count(), 1, "only no-temp-folder is met: {text}");
+    assert!(!stderr.contains("could not prepare the trace folder"), "a tracer line is named: {text}");
+    assert!(!text.lines().any(|line| line.starts_with("ran ") || line.starts_with("Listing ")), "a launch is named: {text}");
     repo.prove(&[&lang.id("marker")]);
     assert!(marker.exists());
 });

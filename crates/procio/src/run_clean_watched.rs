@@ -26,13 +26,19 @@ pub(crate) fn run_clean_watched(
     let home = if clean.scratch_home {
         match make_scratch_home() {
             Ok(home) => Some(home),
-            Err(error) => {
+            Err(fault) => {
                 let start_failed = Some(Instant::now());
-                let reason = format!("could not make the scratch home: {error}");
-                let outcome = Outcome::CouldNotStart { reason };
                 let run = RunReport {
-                    outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed, ended_by_jin: false,
+                    outcome: Outcome::CouldNotStart {
+                        reason: format!("could not make the scratch home: {}", fault.message),
+                    },
+                    wall: start.elapsed(),
+                    cpu: None,
+                    seen: None,
+                    start_failed,
+                    ended_by_jin: false,
                     tracer_fault: None,
+                    no_temp_folder: Some(fault),
                 };
                 return Measured { run, other_load: None };
             }
@@ -62,5 +68,8 @@ pub(crate) fn run_clean_watched(
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    Measured { run: RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault: None }, other_load }
+    Measured {
+        run: RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault: None, no_temp_folder: None },
+        other_load,
+    }
 }

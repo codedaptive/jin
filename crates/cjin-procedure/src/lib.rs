@@ -217,6 +217,9 @@ mod uncovered;
 mod remember_listings;
 mod replacements;
 mod report_holds;
+mod report_listing_faults;
+#[cfg(test)]
+mod report_listing_faults_tests;
 mod report_plan;
 mod report_unlistable;
 mod run_files;
@@ -345,6 +348,9 @@ mod target_level_tests;
 mod target_owner;
 #[cfg(test)]
 mod target_owner_tests;
+mod temp_fault;
+#[cfg(test)]
+mod temp_fault_tests;
 mod time_ordered;
 mod ting_error;
 mod ting_fallback;

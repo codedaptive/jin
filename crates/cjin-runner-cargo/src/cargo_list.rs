@@ -4,7 +4,7 @@ use std::path::Path;
 
 pub(super) fn cargo_list(
     binary: &Path, cwd: &Path, faults: &BoundFaults, root: &str,
-) -> Result<Result<Vec<(String, bool)>, String>, cjin_runner::RunFault> {
+) -> Result<Result<Vec<(String, bool)>, String>, cjin_runner::StepFault> {
     let all = cjin_runner::run_listing(
         &cjin_runner::cmd(binary, &["--list", "--format", "terse"], cwd, &[]), "listing-timeout", faults, root,
     )?;

@@ -1,8 +1,8 @@
-use super::RunError;
+use crate::{Ending, RunError};
 
 impl From<String> for RunError {
     fn from(message: String) -> Self {
-        Self::Fatal(message)
+        Self::from(Ending::Fatal(message))
     }
 }
 

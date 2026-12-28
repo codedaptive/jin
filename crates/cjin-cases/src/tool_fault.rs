@@ -7,6 +7,7 @@ pub struct ToolFault {
 
 pub const STORE_NOT_READY: &str = "store-not-ready";
 pub const NO_PROGRESS: &str = "no-progress";
+pub const NO_TEMP_FOLDER: &str = "no-temp-folder";
 pub const STORE_NOT_READY_NOT_KEPT: &str = "store not ready, results not kept: ";
 pub const STORE_NOT_READY_NOTHING_RUN: &str = "store not ready, nothing run: ";
 

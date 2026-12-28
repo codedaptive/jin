@@ -4,7 +4,7 @@ use std::path::Path;
 
 pub(super) fn run_cargo(
     args: &[&str], cwd: &Path, env: &[(String, String)], reason: &str, faults: &BoundFaults, key: &str,
-) -> Result<String, cjin_runner::RunFault> {
+) -> Result<String, cjin_runner::StepFault> {
     let mut all = no_wrappers();
     all.extend_from_slice(env);
     run_command_in(&cargo(), args, cwd, &all, reason, faults, key)

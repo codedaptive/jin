@@ -4,18 +4,19 @@ mod stand_ins;
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_procedure::{Ask, Runners, World};
 use cjin_report::{Report, SlowerPath, SlowerReason};
-use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
+use cjin_runner::{Chain, Discovery, Ending, ListingError, RunError, RunFault, Runner, TestRun};
 use stand_ins::{id, Repo};
 use std::sync::atomic::AtomicU64;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 fn slower_path_run_case(files: &[&str], tracer_fault: bool) {
     let mut repo = Repo::new();
     for file in files {
-        repo.errors.insert(id(file), RunError::Pending {
-            message: "run pending".into(), fault: None, tracer_fault, tree_changed: false,
+        repo.errors.insert(id(file), RunError::from(Ending::Pending {
+            message: "run pending".into(), fault: None, tracer_fault, changed: None,
             retry_on_change: None, reads: vec![],
-        });
+        }));
     }
     let clock = AtomicU64::new(23);
     let (report, result) = repo.prove_on_clock(&clock);
@@ -41,7 +42,103 @@ slower_path_run_rows! {
     slower_path_untraced_false: (&["a/test_one.py"], false),
 }
 
-struct ListingPending;
+struct Faulting<'a> {
+    inner: &'a dyn Runners,
+    fault: Mutex<Vec<cjin_runner::MetFault>>,
+}
+
+impl Runners for Faulting<'_> {
+    fn runner(&self, kind: &str) -> &dyn Runner {
+        if kind == "pytest" { self } else { self.inner.runner(kind) }
+    }
+    fn prepare(&self, cases: &[(TestCase, Vec<String>)], jobs: usize) -> Result<std::collections::BTreeSet<String>, RunError> {
+        self.inner.prepare(cases, jobs)
+    }
+}
+
+impl Runner for Faulting<'_> {
+    fn tool_versions(&self, config: &RunnerConfig, root: &std::path::Path) -> Option<Vec<(String, String)>> {
+        self.inner.runner("pytest").tool_versions(config, root)
+    }
+    fn list(&self, config: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
+        self.inner.runner("pytest").list(config, root)
+    }
+    fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        self.inner.runner("pytest").run_file(cases)
+    }
+    fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
+        self.inner.runner("pytest").stored_file_of(case)
+    }
+    fn chain(&self, case: &TestCase) -> Chain { self.inner.runner("pytest").chain(case) }
+    fn faults_left(&self) -> Vec<cjin_runner::MetFault> {
+        std::mem::take(&mut *self.fault.lock().unwrap())
+    }
+}
+
+fn no_temp_folder_case(files: &[&str], result_came_back: bool, two_faults: bool) {
+    let mut repo = Repo::new();
+    for file in files {
+        repo.errors.insert(id(file), RunError::from(Ending::Pending {
+            message: "run pending".into(), fault: None, tracer_fault: false, changed: None,
+            retry_on_change: None, reads: vec![],
+        }));
+    }
+    let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
+        std::path::Path::new("/tmp/x"), &std::io::Error::other("Not a directory"));
+    let mut faults = vec![cjin_runner::MetFault { fault, cause, met: Instant::now() }];
+    if two_faults {
+        let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
+            std::path::Path::new("/tmp/y"), &std::io::Error::other("Not a directory"));
+        faults.push(cjin_runner::MetFault { fault, cause, met: Instant::now() });
+    }
+    repo.with_world(|world| {
+        let runners = Faulting { inner: world.runners, fault: Mutex::new(faults) };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(23));
+        for file in files {
+            assert!(report.pending.iter().any(|(case, _)| case.id == id(file)), "{file}");
+        }
+        let cause = "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory";
+        let fault = cjin_cases::ToolFault::new(
+            "no-temp-folder", "The same command once the temporary folder is one Jin can write");
+        if result_came_back {
+            assert!(result.is_ok(), "{result:?}: {}", report.text());
+            assert_eq!(report.ran.len(), 1, "{}", report.text());
+            assert_eq!(report.exit, 4, "{files:?}");
+            assert_eq!(report.faults, vec![fault], "{files:?}");
+            assert_eq!(report.findings.iter().filter(|line| line.as_str() == cause).count(), 1, "{:?}", report.findings);
+            assert_eq!(report.findings.last().map(String::as_str), Some(cause), "{:?}", report.findings);
+            assert_eq!(report.text().lines().last(), Some(
+                "tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write"));
+        } else {
+            let Err(RunFault::Failed(text)) = result else { panic!("result: {result:?}; {}", report.text()) };
+            assert!(report.ran.is_empty(), "{}", report.text());
+            assert_eq!(cjin_cases::ToolFault::from_text(&text), Some(fault), "{files:?}");
+            assert_eq!(cjin_cases::ToolFault::cause(&text).as_deref(), Some(cause));
+            assert!(report.faults.is_empty(), "{files:?}");
+            assert!(!report.findings.iter().any(|line| line.contains("scratch home")), "{:?}", report.findings);
+        }
+        assert!(report.late_faults.is_empty(), "{files:?}");
+        assert!(report.slower_paths.is_empty(), "{files:?}");
+        assert!(!report.text().contains("tracer"), "{}", report.text());
+    });
+}
+
+macro_rules! no_temp_folder_rows {
+    ($($name:ident: ($files:expr, $result_came_back:literal, $two_faults:literal)),+ $(,)?) => {
+        $(#[test] fn $name() { no_temp_folder_case($files, $result_came_back, $two_faults); })+
+    };
+}
+
+no_temp_folder_rows! {
+    no_temp_folder_alone_when_the_tracer_was_never_reached: (&["a/test_one.py"], true, false),
+    no_temp_folder_names_no_tracer_fault_when_no_test_started: (&["a/test_one.py", "a/test_three.py"], false, false),
+    two_no_temp_folder_faults_carry_only_the_first_cause: (&["a/test_one.py", "a/test_three.py"], false, true),
+}
+
+struct ListingPending(Vec<String>);
 
 impl Runners for ListingPending {
     fn runner(&self, _: &str) -> &dyn Runner { self }
@@ -50,9 +147,14 @@ impl Runners for ListingPending {
 impl Runner for ListingPending {
     fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
-        Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests: vec![], stop: None, fault: None })
+        Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests: self.0.clone(), stop: None, fault: None, changed: None })
     }
-    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
+    fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
+        Err(RunError::from(Ending::Pending {
+            message: "run pending".into(), fault: None, tracer_fault: false, changed: None,
+            retry_on_change: None, reads: vec![],
+        }))
+    }
     fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { Ok(None) }
     fn chain(&self, _: &TestCase) -> Chain { Chain::NoChain }
 }
@@ -75,7 +177,7 @@ fn untraced_slower_path_survives_a_placement_restart() {
 fn slower_path_untraced_listing() {
     let repo = Repo::new();
     repo.with_world(|world| {
-        let world = World { runners: &ListingPending, ..*world };
+        let world = World { runners: &ListingPending(vec![]), ..*world };
         let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
@@ -85,5 +187,35 @@ fn slower_path_untraced_listing() {
         assert_eq!(report.slower_paths, [SlowerPath {
             reason: SlowerReason::Untraced, met: Duration::from_secs(29),
         }], "untraced listing");
+    });
+}
+
+#[test]
+fn a_faults_left_no_temp_folder_during_a_listing_is_the_carried_ending() {
+    let repo = Repo::new();
+    let (fault, cause) = cjin_cases::ToolFault::no_temp_folder(
+        std::path::Path::new("/tmp/x"), &std::io::Error::other("Not a directory"));
+    let fault = cjin_runner::MetFault { fault, cause, met: Instant::now() };
+    repo.with_world(|world| {
+        let listing = ListingPending(vec![id("a/test_one.py")]);
+        let runners = Faulting { inner: &listing, fault: Mutex::new(vec![fault]) };
+        let world = World { runners: &runners, ..*world };
+        let ask = Ask { level: "zut".into(), zone: Some("a".into()), base: "HEAD".into(), full: true, jobs: 1, ..Default::default() };
+        let mut report = Report::default();
+        let (_, result) = cjin_procedure::prove_on_clock(&world, &ask, &mut report, &|| Duration::from_secs(29));
+        let Err(RunFault::Failed(fault_text)) = result else { panic!("result: {result:?}; {}", report.text()) };
+        assert_eq!(cjin_cases::ToolFault::from_text(&fault_text), Some(cjin_cases::ToolFault::new(
+            "no-temp-folder", "The same command once the temporary folder is one Jin can write")));
+        assert_eq!(cjin_cases::ToolFault::cause(&fault_text).as_deref(), Some(
+            "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory"));
+        let text = report.text();
+        assert!(report.ran.is_empty(), "{text}");
+        assert!(report.faults.is_empty(), "{text}");
+        assert!(report.late_faults.is_empty(), "{text}");
+        assert!(!report.findings.iter().any(|line| line.contains("scratch home")), "{text}");
+        assert_eq!(report.slower_paths, [SlowerPath {
+            reason: SlowerReason::Untraced, met: Duration::from_secs(29),
+        }], "{text}");
+        assert!(text.lines().any(|line| line.contains("py:a: listing pending")), "{text}");
     });
 }

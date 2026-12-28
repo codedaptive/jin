@@ -4,31 +4,37 @@ use super::cargo_graph::{cargo_graph, Compilation};
 use super::rows_from_dep_info::rows_from_dep_info;
 use super::{package_of::package_of, Cargo, CargoBuild};
 use cjin_rows::WT;
+use cjin_cases::ToolFault;
+use cjin_runner::MetFault;
+use std::time::Instant;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str) -> Result<CargoBuild, cjin_runner::RunFault> {
-    runner.prebuild_roots([root.to_owned()].into(), reason);
+pub(super) fn build_cargo(runner: &Cargo, root: &str, reason: &str, for_listing: bool) -> Result<CargoBuild, cjin_runner::StepFault> {
+    runner.prebuild_roots([root.to_owned()].into(), reason, for_listing);
     runner.builds.lock().unwrap_or_else(|e| e.into_inner()).get(root).cloned()
-        .unwrap_or_else(|| Err(cjin_runner::RunFault::Failed(format!("{root}: cargo built no test target"))))
+        .unwrap_or_else(|| Err(MetFault {
+            met: Instant::now(), fault: ToolFault::internal(), cause: format!("{root}: cargo built no test target"),
+        }.into()))
 }
 
 impl Cargo<'_> {
     pub fn prebuild_cargo(&self, roots: &[String]) {
-        self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout");
+        self.prebuild_roots(roots.iter().cloned().collect(), "listing-timeout", true);
     }
 
-    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str) -> Result<(), cjin_runner::RunFault> {
+    pub(super) fn build_workspace(&self, workspace: &std::path::Path, wanted: &[String], reason: &str, for_listing: bool) -> Result<(), cjin_runner::StepFault> {
         self.unpend_cache(workspace);
         if self.store.read_only {
             self.workspace_meta(&wanted[0])
                 .inspect_err(|_| self.carry_meta_fault(&wanted[0], &super::fault_key::fault_key(workspace)))?;
-            return Err(cjin_runner::RunFault::Failed(super::needs_build::needs_build(&wanted.join(", "))));
+            return Err(super::needs_build::needs_build(&wanted.join(", ")).into());
         }
         let mut meta = self.workspace_meta(&wanted[0])?;
         meta = self.hold_target(&wanted[0], meta)?;
+        let target = target_directory(&meta)?;
         if self.reads.is_some() {
-            self.fill_target(workspace, Path::new(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?))?;
+            self.fill_target(workspace, &target)?;
         }
         let mut packages = Vec::new();
         let mut ids = Vec::new();
@@ -40,11 +46,15 @@ impl Cargo<'_> {
             }
         }
         if ids.is_empty() {
-            return Err(cjin_runner::RunFault::Failed(format!("{}: no package of the workspace has its manifest there", wanted.join(", "))));
+            return Err(MetFault {
+                met: Instant::now(),
+                fault: ToolFault::new("no-package", "add the package's Cargo.toml at the root or remove the root from the runner's roots in jin.toml"),
+                cause: format!("{}: no package of the workspace has its manifest there", wanted.join(", ")),
+            }.into());
         }
         let manifest = self.ctx.evaluator.top().join(&wanted[0]).join("Cargo.toml");
-        let (out, unobserved, untracked) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids, reason)?;
-        let target = PathBuf::from(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
+        let (out, unobserved, untracked) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
+            reason, (wanted, for_listing))?;
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
@@ -66,11 +76,17 @@ impl Cargo<'_> {
     }
 }
 
-fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, cjin_runner::RunFault> {
+fn target_directory(meta: &serde_json::Value) -> Result<PathBuf, MetFault> {
+    meta["target_directory"].as_str().map(PathBuf::from).ok_or_else(|| MetFault {
+        met: Instant::now(), fault: ToolFault::internal(), cause: "missing target directory".into(),
+    })
+}
+
+fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, cjin_runner::StepFault> {
     let workspace = runner.workspace_of(root)?;
     let meta = runner.workspace_meta(root)?;
     let (graph, has_lib) = cargo_graph(runner, &meta, root, Compilation::Harness, None)?;
-    let target_dir = PathBuf::from(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
+    let target_dir = target_directory(&meta)?;
     let mut build = CargoBuild { workspace, target_dir, has_lib, graph, ..CargoBuild::default() };
     let wanted = runner.ctx.evaluator.top().join(root).join("Cargo.toml");
     build.off = meta["packages"].as_array().into_iter().flatten()
@@ -124,3 +140,7 @@ pub(super) fn harness_kind(target: &serde_json::Value) -> Option<&'static str> {
 pub(super) fn cargo() -> OsString {
     super::cargo_program::cargo_program(cfg!(windows), std::env::var_os("CARGO"), |key| std::env::var(key).ok(), Path::is_file)
 }
+
+#[cfg(test)]
+#[path = "build_cargo_tests.rs"]
+mod tests;

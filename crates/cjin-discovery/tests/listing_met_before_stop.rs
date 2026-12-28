@@ -22,6 +22,7 @@ impl Runner for Fake {
             tracer_fault: true,
             fault: Some(self.fault.clone()),
             stop: self.stopped.then_some(StopKind::Bound),
+            changed: None,
         })
     }
 

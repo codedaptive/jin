@@ -1,5 +1,6 @@
 // codechi:test rit
 use super::*;
+use cjin_runner::{Ending, RunError};
 use cjin_store::BuildReads;
 use cjin_tracer::Traced;
 use store_memory::Memory;
@@ -38,8 +39,8 @@ esac"#));
         (Some(lost), false, None, true, &protected[..]),
         (Some("/x/tool (TraceForbidden)"), true, None, false, &forbidden[..]),
         (None, false, None, false, &protected[..]),
-        (Some(lost), true, Some(StopKind::Ended), false, &protected[..]),
-        (Some(lost), true, Some(StopKind::Refused), false, &protected[..]),
+        (Some(lost), true, Some(StopKind::Ended), true, &protected[..]),
+        (Some(lost), true, Some(StopKind::Refused), true, &protected[..]),
     ] {
         let store = Memory::default();
         let mut rebuilt = if let Some(kind) = stop {
@@ -64,8 +65,8 @@ esac"#));
         let runner = Cargo::new(ctx).with_build_reads(&store);
         let result = runner.run(&case);
         if let Some(kind) = stop {
-            let Err(cjin_runner::RunError::NeverStarted { stop: got, message, fault }) = result else { panic!("{result:?}") };
-            assert!(fault.is_none());
+            let Err(RunError { ending: Ending::NeverStarted { stop: got, message }, faults, .. }) = result else { panic!("{result:?}") };
+            assert!(faults.is_empty());
             assert_eq!(got, kind);
             let expected = match kind {
                 StopKind::Ended => "the Cargo build was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.",
@@ -73,9 +74,9 @@ esac"#));
                 StopKind::Bound | StopKind::PassedOver => unreachable!("no bound row"),
             };
             assert_eq!(message, expected);
-            assert!(runner.notes().is_empty(), "{:?}", runner.notes());
+            assert_eq!(runner.notes().iter().any(|note| note.contains(lost)), named, "{:?}", runner.notes());
         } else {
-            let Err(cjin_runner::RunError::Learned(keys)) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
+            let Err(RunError { ending: Ending::Learned(keys), .. }) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
             assert_eq!(runner.protected(), protected, "{unseen:?} {compiler_seen}");
             assert_eq!(keys, ["a/bin/the-program"]);
             assert!(store.programs(&case.id).unwrap().is_empty());
@@ -128,7 +129,15 @@ esac"#));
         ("traced exit 101 with an untracked read", true, false, read_untracked(), "1:"),
         ("listing traced exit 101 with an untracked read", true, true, read_untracked(), "1:"),
         ("traced signal", true, false, Traced { code: None, signal: Some(9), why: "signal 9".into(), output: "error: interrupted".into(), ..Default::default() }, "1:"),
+        ("left out without status", true, true, Traced {
+            output: format!("error: failed to load manifest for workspace member `{}`", top.join("absent").display()),
+            ..Default::default()
+        }, "4:"),
+        ("no status", true, true, Traced { why: "wait failed".into(), ..Default::default() }, "4:"),
         ("traced deadline", true, false, Traced { code: None, over_limit: true, why: "it passed its 360 s deadline".into(), ..Default::default() }, "4:"),
+        ("traced hang at its deadline", true, false, Traced {
+            wall: std::time::Duration::from_secs(360), why: "it stopped answering".into(), ..Default::default()
+        }, "4:"),
         ("untraced exit 101", false, false, Traced::default(), "1:"),
         ("listing traced exit 101", true, true, Traced { code: Some(101), output: "error[E0308]: mismatched types".into(), ..Default::default() }, "1:"),
     ] {
@@ -143,7 +152,17 @@ esac"#));
         let runner = if traced { runner.with_build_reads(&store) } else { runner };
         if listing {
             match runner.list(&config.runners[0], "a") {
-                Err(cjin_runner::ListingError::Fatal(message)) => {
+                Err(cjin_runner::ListingError::Pending { fault: Some(met), message, stop: None, changed: None, .. }) if name == "no status" => {
+                    assert_eq!(message, "cargo: cargo build: wait failed");
+                    assert_eq!(met.cause, message);
+                    assert_eq!(met.fault, cjin_cases::ToolFault::new("internal", "the tests run by their own tool, without Jin"));
+                }
+                Err(cjin_runner::ListingError::Pending { fault: Some(met), message, stop: None, changed: None, .. }) if name == "left out without status" => {
+                    assert_eq!(message, "this folder leaves out a member manifest of the Cargo workspace, so the workspace is left out");
+                    assert_eq!(met.cause, message);
+                    assert_eq!(met.fault, cjin_cases::ToolFault::new("left-out", "prove in a folder that holds it: absent/Cargo.toml"));
+                }
+                Err(cjin_runner::ListingError::Fatal(message)) if prefix == "1:" => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
                 }
                 Err(other) => panic!("{name}: expected a fatal listing error, got {other:?}"),
@@ -151,7 +170,14 @@ esac"#));
             }
         } else {
             match runner.run(&case) {
-                Err(cjin_runner::RunError::Fatal(message)) => {
+                Err(RunError { ending: Ending::Fatal(message), faults, .. })
+                    if matches!(name, "traced deadline" | "traced hang at its deadline") => {
+                    let [met] = faults.as_slice() else { panic!("expected one build fault: {faults:?}") };
+                    assert_eq!(message, "the Cargo build was stopped at the 360 s deadline, with every process it started.");
+                    assert_eq!(met.cause, message);
+                    assert_eq!(met.fault, cjin_cases::ToolFault::new("build-timeout", "[limits] build = \"12m\" in jin.toml"));
+                }
+                Err(RunError { ending: Ending::Fatal(message), .. }) => {
                     if !message.starts_with(prefix) { failures.push(format!("{name}: expected {prefix:?}, got {message:?}")); }
                     if name == "traced signal" { assert!(message.contains("signal SIGKILL"), "{message}"); }
                 }

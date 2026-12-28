@@ -40,7 +40,7 @@ impl RowSource for Evaluator {
     }
 
     fn current(&self, row: &Row) -> String {
-        if super::stored::kept(row, &self.outside, &self.top, &self.real) {
+        if super::stored::kept(row, &self.outside, &self.top, &self.real, &self.tracked) {
             return row.hash.clone();
         }
         self.fresh(row)

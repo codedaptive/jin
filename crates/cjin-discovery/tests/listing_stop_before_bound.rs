@@ -24,6 +24,7 @@ impl Runner for Fake {
             tracer_fault: false,
             fault: None,
             message: "listing stopped".into(),
+            changed: None,
         })
     }
 

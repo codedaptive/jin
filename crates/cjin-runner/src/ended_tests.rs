@@ -11,19 +11,23 @@ fn output_reports_exit_or_stop() {
 
     let limit = Duration::from_secs(5);
     let bound = crate::stopped_text("x", limit, true, "build-timeout");
+    let seen = std::time::Instant::now();
     let failure = ExitStatus::from_raw(256);
     for (status, bounded, cut, stopped, stdout, expected) in [
         (Some(ExitStatus::from_raw(0)), false, false, false, "out", Ok("out".into())),
-        (Some(failure), false, false, false, "a\nb", Err(Failed(format!("x exited with {failure}:\na\nb")))),
-        (Some(failure), true, false, false, &bound, Err(Failed(format!("x exited with {failure}:\n{bound}")))),
-        (None, true, false, false, "", Err(Stopped(Bound, bound.clone()))),
-        (None, true, true, false, "a\nb", Err(Stopped(Bound, "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into()))),
-        (None, false, false, true, "", Err(Stopped(Ended, crate::told_to_stop("x")))),
-        (None, true, false, true, "", Err(Stopped(Ended, crate::told_to_stop("x")))),
-        (None, false, false, false, "", Err(Failed("4:x was stopped at the 5 s deadline, with every process it started.\ntool fault: build-timeout; slower path: [limits] build = \"1m\" in jin.toml".into()))),
+        (Some(failure), false, false, false, "a\nb", Err(crate::StepFault::Run(Failed(format!("x exited with {failure}:\na\nb"))))),
+        (Some(failure), true, false, false, &bound, Err(crate::StepFault::Run(Failed(format!("x exited with {failure}:\n{bound}"))))),
+        (None, true, false, false, "", Err(crate::StepFault::Run(Stopped(Bound, bound.clone())))),
+        (None, true, true, false, "a\nb", Err(crate::StepFault::Run(Stopped(Bound, "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into())))),
+        (None, false, false, true, "", Err(crate::StepFault::Run(Stopped(Ended, crate::told_to_stop("x"))))),
+        (None, true, false, true, "", Err(crate::StepFault::Run(Stopped(Ended, crate::told_to_stop("x"))))),
+        (None, false, false, false, "", Err(crate::StepFault::Tool(crate::MetFault {
+            cause: "x was stopped at the 5 s deadline, with every process it started.".into(),
+            fault: cjin_cases::ToolFault::new("build-timeout", "[limits] build = \"1m\" in jin.toml"), met: seen,
+        }))),
     ] {
         let ended = crate::Ended {
-            status, stdout: stdout.into(), stderr: String::new(), limit, bounded,
+            seen, status, stdout: stdout.into(), stderr: String::new(), limit, bounded,
             cut, held: false, stop: stopped.then_some(Ended), fault: None,
         };
         assert_eq!(ended.output("x", "build-timeout"), expected, "{status:?} {bounded} {cut} {stopped}");
@@ -36,18 +40,16 @@ fn output_distinguishes_a_refusal_from_a_stopped_wait() {
 
     let refused = crate::Ended::too_late(Duration::from_secs(5), false, Some(crate::StopKind::Refused)).unwrap()
         .output("x", "build-timeout");
-    assert_eq!(refused, Err(Stopped(crate::StopKind::Refused, crate::refused_by_stop("x"))));
+    assert_eq!(refused, Err(Stopped(crate::StopKind::Refused, crate::refused_by_stop("x")).into()));
 
     let stopped = crate::Ended::from_drained(
         "x",
-        crate::WaitEnd::Stopped,
+        (crate::WaitEnd::Stopped, false, None, std::time::Instant::now()),
         crate::Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] },
         Duration::from_secs(5),
         false,
-        false,
-        None,
     ).output("x", "build-timeout");
-    assert_eq!(stopped, Err(Stopped(Ended, crate::told_to_stop("x"))));
+    assert_eq!(stopped, Err(Stopped(Ended, crate::told_to_stop("x")).into()));
 }
 
 #[test]
@@ -63,10 +65,10 @@ fn a_stopped_wait_is_named_by_the_end_that_came_first() {
     ] {
         let (status, stop) = crate::Ended::status_and_stop(crate::WaitEnd::Stopped, ended_by);
         let ended = crate::Ended {
-            status, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5), bounded: true,
+            seen: std::time::Instant::now(), status, stdout: String::new(), stderr: String::new(), limit: Duration::from_secs(5), bounded: true,
             cut: false, held: false, stop, fault: None,
         };
-        assert_eq!(ended.output("x", "build-timeout"), Err(RunFault::Stopped(kind, message.into())), "{label}");
+        assert_eq!(ended.output("x", "build-timeout"), Err(RunFault::Stopped(kind, message.into()).into()), "{label}");
     }
 }
 
@@ -87,7 +89,7 @@ fn too_late_refuses_by_the_end_that_came_first() {
         ("a zero limit of its own", Duration::ZERO, false, None, None),
     ] {
         let got = crate::Ended::too_late(limit, bounded, refused).map(|ended| ended.output("x", "build-timeout"));
-        assert_eq!(got, expected.map(|(kind, message)| Err(Stopped(kind, message.into()))), "{label}");
+        assert_eq!(got, expected.map(|(kind, message)| Err(Stopped(kind, message.into()).into())),  "{label}");
     }
 }
 
@@ -99,7 +101,7 @@ fn a_failing_child_that_prints_the_stop_phrase_is_a_failure() {
     use std::time::Duration;
 
     let ended = crate::Ended {
-        status: Some(ExitStatus::from_raw(256)),
+        seen: std::time::Instant::now(), status: Some(ExitStatus::from_raw(256)),
         stdout: crate::told_to_stop("cargo"),
         stderr: String::new(),
         limit: Duration::from_secs(5),
@@ -110,7 +112,7 @@ fn a_failing_child_that_prints_the_stop_phrase_is_a_failure() {
         fault: None,
     };
     let result = ended.output("cargo metadata", "listing-timeout");
-    assert!(matches!(result, Err(crate::RunFault::Failed(_))), "{result:?}");
+    assert!(matches!(result, Err(crate::StepFault::Run(crate::RunFault::Failed(_)))), "{result:?}");
 }
 
 #[test]
@@ -118,15 +120,13 @@ fn from_drained_keeps_the_fault_it_is_given() {
     use std::time::{Duration, Instant};
 
     let met = crate::MetFault::new("x", "x -V", "boom", "tool-failed", Instant::now());
-    for (name, fault) in [("a fault", Some(met)), ("no fault", None)] {
+    for (name, fault) in [("a fault", Some(met.clone())), ("no fault", None)] {
         let ended = crate::Ended::from_drained(
             "x",
-            crate::WaitEnd::Deadline,
+            (crate::WaitEnd::Deadline, true, fault.clone(), met.met),
             crate::Drained { stdout: vec![], stderr: vec![], held: false, holders: vec![] },
             Duration::from_secs(5),
             true,
-            true,
-            fault.clone(),
         );
         assert_eq!(ended.fault, fault, "{name}");
     }

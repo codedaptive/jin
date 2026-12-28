@@ -23,29 +23,30 @@ fn an_own_exit_seen_after_the_bound_is_the_bounds_stop() {
         ("failed build with no bound", 256, None, false, "", Err("failed")),
     ] {
         let mut child = ScriptedWait { answers: [Ok(Some(ExitStatus::from_raw(raw)))].into(), ..Default::default() };
-        let (end, cut) = wait_bounded(|| child.wait(None, || (false, false)).0, bound).unwrap();
+        let seen = Instant::now();
+        let (end, cut) = wait_bounded(child.wait(None, || (false, false)).0, bound, seen).unwrap();
         assert_eq!(cut, expected == Err("bound"), "{name}");
         let drained = crate::Drained {
             stdout: b"out".to_vec(), stderr: stderr.as_bytes().to_vec(), held: false, holders: vec![],
         };
-        let ended = crate::Ended::from_drained("x", end, drained, Duration::from_secs(5), cut, cut, None);
+        let ended = crate::Ended::from_drained("x", (end, cut, None, seen), drained, Duration::from_secs(5), cut);
         let result = ended.build_output("x", if listing { "listing-timeout" } else { "build-timeout" });
         match expected {
             Ok(text) => assert_eq!(result, Ok(text.to_owned()), "{name}"),
             Err("bound") => assert_eq!(result, Err(RunFault::Stopped(StopKind::Bound,
-                "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into())), "{name}"),
+                "x was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into()).into()), "{name}"),
             Err(_) => {
-                let Err(RunFault::Failed(error)) = result else { panic!("{name}: {result:?}") };
+                let Err(crate::StepFault::Run(RunFault::Failed(error))) = result else { panic!("{name}: {result:?}") };
                 assert!(error.starts_with("1:"), "{name}: {error}");
                 assert_eq!(error.contains("signal SIGKILL"), raw == 9, "{name}: {error}");
             }
         }
     }
     let mut child = ScriptedWait { answers: [Ok(None), Ok(None)].into(), ..Default::default() };
-    let own_stop = wait_bounded(|| child.wait(passed, || (false, false)).0, passed);
+    let own_stop = wait_bounded(child.wait(passed, || (false, false)).0, passed, Instant::now());
     assert_eq!(own_stop, Ok((WaitEnd::Deadline, false)), "Jin's own stop");
     let mut child = ScriptedWait { answers: [Err(std::io::Error::other("boom"))].into(), ..Default::default() };
-    assert_eq!(wait_bounded(|| child.wait(None, || (false, false)).0, passed),
+    assert_eq!(wait_bounded(child.wait(None, || (false, false)).0, passed, Instant::now()),
         Ok((WaitEnd::Deadline, true)), "a wait error after the bound");
     assert_eq!(child.stops, 1, "a wait error after the bound");
 }

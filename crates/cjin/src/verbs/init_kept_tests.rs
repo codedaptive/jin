@@ -177,5 +177,20 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }
     }
+    let runners = vec![RunnerConfig {
+        name: "py".into(),
+        kind: "pytest".into(),
+        roots: vec![TestRoot::from("tests"), TestRoot::from("other")],
+        program: None,
+    }];
+    let refused = Refused {
+        visited: ["py:tests", "py:other"].into_iter().map(String::from).collect(),
+        unkept: vec![("py:tests".into(), "py:tests: listing not kept".into(), Vec::new())],
+        ..Refused::default()
+    };
+    let actual = super::init_kept::init_kept(&runners, &refused);
+    if actual != vec![("py:other".to_string(), None)] {
+        failures.push(format!("unkept pytest beside finished pytest: expected [(\"py:other\", None)], got {actual:?}"));
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

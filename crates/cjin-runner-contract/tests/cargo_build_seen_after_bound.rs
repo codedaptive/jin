@@ -79,13 +79,13 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         let error = missing_before.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracers[4].reply.lock().unwrap().is_none(), "missing before the bound: the build never ran");
         match error {
-            ListingError::Fatal(message) => {
+            ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } => {
+                assert_eq!(met.fault.reason, "tool-missing");
+                assert_eq!(message, met.cause);
+                assert!(met.cause.contains("not installed"), "{message}");
                 assert!(!message.contains(&cjin_runner::cut_text("the Cargo build")), "{message}");
             }
-            ListingError::Pending { message, stop, fault, .. } => {
-                assert_ne!(stop, Some(cjin_runner::StopKind::Bound), "{message}");
-                assert!(fault.is_none(), "{fault:?}");
-            }
+            other => panic!("missing before the bound: {other:?}"),
         }
         drop(missing_before);
 
@@ -97,16 +97,14 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
                 assert!(tracers[5].reply.lock().unwrap().is_none(), "missing met before, seen after: the build never ran");
                 assert!(missing_met_before_seen_after.faults_left().is_empty());
                 match error {
-                    ListingError::Fatal(message) => {
-                        assert!(message.starts_with("4:"), "{message}");
+                    ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } => {
+                        assert_eq!(met.fault.reason, "tool-missing");
+                        assert_eq!(message, met.cause);
+                        assert!(met.cause.contains("not installed"), "{message}");
+                        assert!(met.met < bound, "{:?}", met.met);
                         assert!(!message.contains(&cjin_runner::cut_text("the Cargo build")), "{message}");
                     }
-                    ListingError::Pending { message, stop, fault, .. } => {
-                        assert!(message.starts_with("4:"), "{message}");
-                        assert_ne!(stop, Some(cjin_runner::StopKind::Bound), "{message}");
-                        assert!(!message.contains(&cjin_runner::cut_text("the Cargo build")), "{message}");
-                        assert!(fault.is_none(), "{fault:?}");
-                    }
+                    other => panic!("missing met before the bound: {other:?}"),
                 }
             });
             for (name, cargo, tracer, reason) in [

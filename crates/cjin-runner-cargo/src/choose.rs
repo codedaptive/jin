@@ -3,7 +3,7 @@ use cjin_cases::{path_within, TestCase, TestKind};
 use std::collections::BTreeSet;
 
 impl Cargo<'_> {
-    pub(super) fn choose(&self, case: &TestCase, files: &BTreeSet<String>, strict: bool) -> Result<Option<String>, cjin_runner::RunFault> {
+    pub(super) fn choose(&self, case: &TestCase, files: &BTreeSet<String>, strict: bool) -> Result<Option<String>, cjin_runner::StepFault> {
         if strict {
             return Ok(self.guess(case)?.filter(|guess| files.contains(guess)));
         }

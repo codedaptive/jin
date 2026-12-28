@@ -16,7 +16,10 @@ fn a_version_answer_seen_after_the_bound_is_kept() {
     ] {
         let mut child = ScriptedWait { answers: [Ok(Some(ExitStatus::from_raw(raw)))].into(), ..Default::default() };
         let judged = judged_wait(super::QUESTION_JUDGE, passed, &asked, || child.wait(None, || (false, false)).0)
-            .map(|(end, cut, met)| (end, cut, met.map(|met| met.fault.reason)));
+            .map(|(end, cut, met, seen)| (end, cut, met.map(|met| {
+                assert_eq!(met.met, seen, "{name}");
+                met.fault.reason
+            })));
         assert_eq!(judged, Ok(expected), "{name}");
     }
 }

@@ -25,7 +25,8 @@ impl Run<'_> {
         let mut named = BTreeSet::new();
         for key in &self.order {
             let (id, level) = key;
-            if let Some(source) = self.failed.iter().find(|source| self.scope.overlaps(id, crate::path_of::path_of(source))) {
+            if let Some(source) = self.failed.iter().chain(&self.unkept_roots)
+                .find(|source| self.scope.overlaps(id, crate::path_of::path_of(source))) {
                 self.blocked_nodes.entry(id.clone()).or_insert_with(|| source.clone());
             }
             let Decision::Holds { receipt, tests, complete } = &self.decided[key] else { continue };

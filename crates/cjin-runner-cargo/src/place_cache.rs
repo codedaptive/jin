@@ -1,14 +1,14 @@
 use super::origin::Origin;
 use super::place_copy::place_copy;
 use super::Cargo;
-use cjin_runner::{caches, commit_of, evicted};
+use cjin_runner::{caches, commit_met, evicted};
 use std::{fs, path::Path};
 
 impl Cargo<'_> {
-    pub(super) fn place_cache(&self, workspace: &Path, target: &Path) -> Result<(), cjin_runner::RunFault> {
+    pub(super) fn place_cache(&self, workspace: &Path, target: &Path) -> Result<(), cjin_runner::StepFault> {
         let Some(base) = &self.base else { return Ok(()) };
         let top = self.ctx.evaluator.top();
-        let commit = commit_of(top, base)?;
+        let commit = commit_met(top, base)?;
         let dir = self.cache_dir(workspace);
         let dest = dir.join(&commit);
         if dir.starts_with(target) {

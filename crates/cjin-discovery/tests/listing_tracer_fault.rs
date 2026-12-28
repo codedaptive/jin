@@ -10,6 +10,7 @@ fn listing_tracer_fault_keeps_the_diagnosis_separate() {
     let runner = Fake {
         listing_error: Some(ListingError::Pending { fault: None, stop: None,
             message: "trace failed\nno events\nlisting incomplete".into(), tracer_fault: true, tests: vec![],
+            changed: None,
         }),
         ..Default::default()
     };

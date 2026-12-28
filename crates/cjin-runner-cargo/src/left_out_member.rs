@@ -5,7 +5,7 @@ use std::path::Path;
 #[path = "left_out_member_tests.rs"]
 mod tests;
 
-pub(crate) fn left_out_member(error: &str, top: &Path, exists: impl Fn(&Path) -> bool) -> Option<String> {
+pub(crate) fn left_out_member(error: &str, top: &Path, exists: impl Fn(&Path) -> bool, met: std::time::Instant) -> Option<cjin_runner::MetFault> {
     error.lines().find_map(|line| {
         let (_, tail) = line.split_once("failed to load manifest for workspace member `")?;
         let (folder, _) = tail.split_once('`')?;
@@ -16,7 +16,10 @@ pub(crate) fn left_out_member(error: &str, top: &Path, exists: impl Fn(&Path) ->
             return None;
         }
         let rel = relative.join("Cargo.toml").to_string_lossy().replace('\\', "/");
-        Some(ToolFault::new("left-out", format!("prove in a folder that holds it: {rel}"))
-            .error("this folder leaves out a member manifest of the Cargo workspace, so the workspace is left out"))
+        Some(cjin_runner::MetFault {
+            fault: ToolFault::new("left-out", format!("prove in a folder that holds it: {rel}")),
+            cause: "this folder leaves out a member manifest of the Cargo workspace, so the workspace is left out".into(),
+            met,
+        })
     })
 }

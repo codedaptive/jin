@@ -6,7 +6,7 @@ mod fake;
 use cjin_cases::TestCase;
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
-use cjin_runner::{RunError, StopKind};
+use cjin_runner::{Ending, RunError, StopKind};
 use cjin_runner_swift::Swift;
 use cjin_tracer_procio::Procio;
 use fake::{config, driver, tree, Answer};
@@ -41,5 +41,5 @@ fn prepare_refuses_a_told_stop_before_launching_a_build() {
     let result = runner.prepare(&[(case, vec![])]);
     let calls = if log.exists() { fs::read_to_string(&log).unwrap() } else { String::new() };
     assert!(!calls.lines().any(|line| line.contains(" build ")), "a build was launched after the stop: {calls}");
-    let Err(RunError::NeverStarted { stop: StopKind::Refused, fault: None, .. }) = result else { panic!("{result:?}") };
+    assert!(matches!(&result, Err(RunError { ending: Ending::NeverStarted { stop: StopKind::Refused, .. }, faults, .. }) if faults.is_empty()), "{result:?}");
 }

@@ -35,76 +35,72 @@ fn run_unit_row(selected: Option<&str>) {
         leftovers: vec![], duration_ms: 1, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
     };
-    let partial = || Err(RunError::Partial(vec![Some(run("fail")), None]));
+    let partial = || Err(RunError::from(Ending::Partial).with_kept(vec![Some(run("fail")), None]));
     let met = MetFault::new("swift", "swift test", "wait failed", "tool-failed", std::time::Instant::now());
-    let faulted = |count| Err(RunError::Bounded {
-        message: "time".into(), stop: StopKind::Bound, kept: vec![None; count], fault: Some(met.clone()),
-    });
+    let faulted = |count| Err(RunError::from(Ending::Bounded {
+        message: "time".into(), stop: StopKind::Bound,
+    }).with_kept(vec![None; count]).with_fault(Some(met.clone())));
     for (label, count, script, expected) in [
-        ("never started on both cases", 2, vec![Err(RunError::NeverStarted {
-            message: "time".into(), stop: StopKind::Bound, fault: Some(met.clone()),
-        })], "run a,b; stop; save a:never:Bound+fault,b:never:Bound+fault"),
-        ("never started on retry", 2, vec![partial(), Err(RunError::NeverStarted {
-            message: "time".into(), stop: StopKind::Refused, fault: None,
-        })], "run a,b; save a:fail; run b; stop; save b:never:Refused"),
+        ("never started on both cases", 2, vec![Err(RunError::from(Ending::NeverStarted {
+            message: "time".into(), stop: StopKind::Bound,
+        }).with_fault(Some(met.clone())))], "run a,b; stop; save a:never:Bound+fault,b:never:Bound+fault"),
+        ("never started on retry", 2, vec![partial(), Err(RunError::from(Ending::NeverStarted {
+            message: "time".into(), stop: StopKind::Refused,
+        }))], "run a,b; save a:fail; run b; stop; save b:never:Refused"),
         ("bound fault on both cases", 2, vec![faulted(2)], "run a,b; stop; save a:Bound+fault,b:Bound+fault"),
         ("bound fault on retry", 2, vec![partial(), faulted(1)], "run a,b; save a:fail; run b; stop; save b:Bound+fault"),
-        ("unfinished", 3, vec![Err(RunError::Unfinished {
+        ("unfinished", 3, vec![Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![Some(run("pass")), None, None], fault: Some(met.clone()),
-        })], "run a,b,c; save a:pass,b:unfinished+fault,c:unfinished"),
-        ("unfinished all reported", 2, vec![Err(RunError::Unfinished {
+        }).with_kept(vec![Some(run("pass")), None, None]).with_fault(Some(met.clone())))], "run a,b,c; save a:pass,b:unfinished+fault,c:unfinished"),
+        ("unfinished all reported", 2, vec![Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![Some(run("pass")), Some(run("pass"))], fault: Some(met.clone()),
-        })], "run a,b; save a:pass+fault,b:pass"),
-        ("unfinished retry reported", 3, vec![partial(), Err(RunError::Unfinished {
+        }).with_kept(vec![Some(run("pass")), Some(run("pass"))]).with_fault(Some(met.clone())))], "run a,b; save a:pass+fault,b:pass"),
+        ("unfinished retry reported", 3, vec![partial(), Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![Some(run("pass"))], fault: Some(met.clone()),
-        }), Ok(vec![run("pass")])], "run a,b,c; save a:fail; run b; save b:pass+fault; run c; save c:pass"),
-        ("unfinished retry unreported", 3, vec![partial(), Err(RunError::Unfinished {
+        }).with_kept(vec![Some(run("pass"))]).with_fault(Some(met.clone()))), Ok(vec![run("pass")])], "run a,b,c; save a:fail; run b; save b:pass+fault; run c; save c:pass"),
+        ("unfinished retry unreported", 3, vec![partial(), Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![None], fault: Some(met.clone()),
-        }), Ok(vec![run("pass")])], "run a,b,c; save a:fail; run b; save b:unfinished+fault; run c; save c:pass"),
-        ("unfinished short kept", 3, vec![Err(RunError::Unfinished {
+        }).with_kept(vec![None]).with_fault(Some(met.clone()))), Ok(vec![run("pass")])], "run a,b,c; save a:fail; run b; save b:unfinished+fault; run c; save c:pass"),
+        ("unfinished short kept", 3, vec![Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![Some(run("pass"))], fault: Some(met.clone()),
-        })], "run a,b,c; save a:pass,b:unfinished+fault,c:unfinished"),
-        ("unfinished long kept", 2, vec![Err(RunError::Unfinished {
+        }).with_kept(vec![Some(run("pass"))]).with_fault(Some(met.clone())))], "run a,b,c; save a:pass,b:unfinished+fault,c:unfinished"),
+        ("unfinished long kept", 2, vec![Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![Some(run("pass")), Some(run("pass")), Some(run("fail"))], fault: Some(met.clone()),
-        })], "run a,b; stop; save a:fatal; final b:none"),
-        ("unfinished retry long kept", 2, vec![partial(), Err(RunError::Unfinished {
+        }).with_kept(vec![Some(run("pass")), Some(run("pass")), Some(run("fail"))]).with_fault(Some(met.clone())))], "run a,b; stop; save a:fatal; final b:none"),
+        ("unfinished retry long kept", 2, vec![partial(), Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![Some(run("pass")), Some(run("fail"))], fault: Some(met.clone()),
-        })], "run a,b; save a:fail; run b; stop; save b:fatal"),
-        ("unfinished retry empty kept", 2, vec![partial(), Err(RunError::Unfinished {
+        }).with_kept(vec![Some(run("pass")), Some(run("fail"))]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; stop; save b:fatal"),
+        ("unfinished retry empty kept", 2, vec![partial(), Err(RunError::from(Ending::Unfinished {
             message: "wait failed: no result; the next call runs it".into(),
-            kept: vec![], fault: Some(met.clone()),
-        })], "run a,b; save a:fail; run b; save b:unfinished+fault"),
+        }).with_kept(vec![]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; save b:unfinished+fault"),
+        ("changed file", 3, vec![Err(RunError::from(Ending::Pending {
+            message: "changed".into(), fault: None, tracer_fault: false, changed: Some("x.py".into()),
+            retry_on_change: None, reads: Vec::new(),
+        }))], "run a,b,c; save a:unkept:x.py,b:unkept:x.py,c:unkept:x.py"),
         ("attempt refused", 2, vec![], "run a,b; final a:none,b:none"),
         ("partial", 2, vec![partial(), Ok(vec![run("pass")])],
             "run a,b; save a:fail; run b; save b:pass"),
         ("split", 3, vec![Ok(vec![run("pass")]), Ok(vec![run("pass"), run("pass")])],
             "run a,b,c; save a:pass; run b,c; save b:pass,c:pass"),
-        ("later part fatal", 3, vec![Ok(vec![run("pass")]), Err(RunError::Fatal("lost".into()))],
+        ("later part fatal", 3, vec![Ok(vec![run("pass")]), Err(RunError::from(Ending::Fatal("lost".into())))],
             "run a,b,c; save a:pass; run b,c; stop; save b:fatal; final c:none"),
         ("relearn keeps only failure", 2, vec![partial(), Ok(vec![run("fail")])],
             "run a,b; save a:fail; run b; save b:fail"),
-        ("bound", 2, vec![Err(RunError::Bounded {
-            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), None], fault: None,
-        })], "run a,b; stop; save a:pass,b:Bound"),
-        ("bound after every case kept", 2, vec![Err(RunError::Bounded {
-            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), Some(run("pass"))], fault: None,
-        })], "run a,b; stop; save a:pass,b:pass"),
-        ("bound fault after every case kept", 2, vec![Err(RunError::Bounded {
-            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass")), Some(run("pass"))], fault: Some(met.clone()),
-        })], "run a,b; stop; save a:pass,b:pass late"),
-        ("bound fault keeps the retried run", 2, vec![partial(), Err(RunError::Bounded {
-            message: "time".into(), stop: StopKind::Bound, kept: vec![Some(run("pass"))], fault: Some(met.clone()),
-        })], "run a,b; save a:fail; run b; stop; save b:pass late"),
-        ("refused retry", 2, vec![partial(), Err(RunError::Bounded {
-            message: "time".into(), stop: StopKind::Refused, kept: vec![None], fault: None,
-        })], "run a,b; save a:fail; run b; stop; save b:Refused"),
+        ("bound", 2, vec![Err(RunError::from(Ending::Bounded {
+            message: "time".into(), stop: StopKind::Bound,
+        }).with_kept(vec![Some(run("pass")), None]))], "run a,b; stop; save a:pass,b:Bound"),
+        ("bound after every case kept", 2, vec![Err(RunError::from(Ending::Bounded {
+            message: "time".into(), stop: StopKind::Bound,
+        }).with_kept(vec![Some(run("pass")), Some(run("pass"))]))], "run a,b; stop; save a:pass,b:pass"),
+        ("bound fault after every case kept", 2, vec![Err(RunError::from(Ending::Bounded {
+            message: "time".into(), stop: StopKind::Bound,
+        }).with_kept(vec![Some(run("pass")), Some(run("pass"))]).with_fault(Some(met.clone())))], "run a,b; stop; save a:pass,b:pass late"),
+        ("bound fault keeps the retried run", 2, vec![partial(), Err(RunError::from(Ending::Bounded {
+            message: "time".into(), stop: StopKind::Bound,
+        }).with_kept(vec![Some(run("pass"))]).with_fault(Some(met.clone())))], "run a,b; save a:fail; run b; stop; save b:pass late"),
+        ("refused retry", 2, vec![partial(), Err(RunError::from(Ending::Bounded {
+            message: "time".into(), stop: StopKind::Refused,
+        }).with_kept(vec![None]))], "run a,b; save a:fail; run b; stop; save b:Refused"),
         ("no clear result, retried alone, then pass", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("pass")]), Ok(vec![run("pass")])],
             "run a,b; run a; save a:pass; run b; save b:pass"),
         ("no clear result, retried alone, then error", 2, vec![Err(RunError::unknown("a")), Ok(vec![run("error")]), Ok(vec![run("fail")])],
@@ -118,6 +114,7 @@ fn run_unit_row(selected: Option<&str>) {
         let log = |kind: &str, batch: Batch, late: Option<MetFault>| {
             let entries = batch.into_iter().map(|(at, result)| {
                 let outcome = match result {
+                    Some(Err(RunError { ending: Ending::Pending { changed: Some(file), .. }, .. })) => format!("unkept:{file}"),
                     Some(Ok(run)) => match run.fault {
                         Some(fault) => {
                             assert_eq!(fault, met, "{label}");
@@ -125,7 +122,7 @@ fn run_unit_row(selected: Option<&str>) {
                         }
                         None => run.outcome,
                     },
-                    Some(Err(RunError::Fatal(message))) => {
+                    Some(Err(RunError { ending: Ending::Fatal(message), .. })) => {
                         if label == "unfinished long kept" || label == "unfinished retry long kept" {
                             assert!(message.starts_with("4:"), "{label}: {message}");
                             assert_eq!(message.lines().last(), Some(cjin_cases::ToolFault::internal().line().as_str()), "{label}: {message}");
@@ -140,24 +137,24 @@ fn run_unit_row(selected: Option<&str>) {
                         }
                         "fatal".into()
                     },
-                    Some(Err(RunError::Bounded { stop, kept, fault, .. })) if kept.is_empty() => match fault {
+                    Some(Err(RunError { ending: Ending::Bounded { stop, .. }, kept, faults, .. })) if kept.is_empty() => match faults.into_iter().next() {
                         Some(fault) => {
                             assert_eq!(fault, met, "{label}");
                             format!("{stop:?}+fault")
                         }
                         None => format!("{stop:?}"),
                     },
-                    Some(Err(RunError::NeverStarted { stop, fault, .. })) => match fault {
+                    Some(Err(RunError { ending: Ending::NeverStarted { stop, .. }, faults, .. })) => match faults.into_iter().next() {
                         Some(fault) => {
                             assert_eq!(fault, met, "{label}");
                             format!("never:{stop:?}+fault")
                         }
                         None => format!("never:{stop:?}"),
                     },
-                    Some(Err(RunError::Unfinished { message, kept, fault })) => {
+                    Some(Err(RunError { ending: Ending::Unfinished { message }, kept, faults, .. })) => {
                         assert_eq!(message, "wait failed: no result; the next call runs it", "{label}");
                         assert!(kept.is_empty(), "{label}");
-                        match fault {
+                        match faults.into_iter().next() {
                             Some(fault) => { assert_eq!(fault, met, "{label}"); "unfinished+fault".into() },
                             None => "unfinished".into(),
                         }

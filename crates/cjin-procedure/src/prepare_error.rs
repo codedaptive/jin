@@ -1,23 +1,27 @@
 use crate::add_met_faults::add_met_faults;
 use cjin_report::Report;
-use cjin_runner::{RunError, RunFault};
+use cjin_runner::{Ending, RunError, RunFault};
 
 pub(crate) fn prepare_error(error: RunError, report: &mut Report) -> RunFault {
-    match error {
-        RunError::Bounded { message, stop, fault, .. } | RunError::NeverStarted { message, stop, fault } => {
-            add_met_faults(report, fault, cjin_discovery::work_stopped_at(true));
+    let RunError { ending, faults, .. } = error;
+    match ending {
+        Ending::Bounded { message, stop } | Ending::NeverStarted { message, stop } => {
+            add_met_faults(report, faults.into_iter().next(), cjin_discovery::work_stopped_at(true));
             RunFault::Stopped(stop, message)
         }
-        RunError::Unfinished { message, fault, .. } => {
-            add_met_faults(report, fault, cjin_discovery::work_stopped_at(true));
+        Ending::Unfinished { message } => {
+            add_met_faults(report, faults.into_iter().next(), cjin_discovery::work_stopped_at(true));
             RunFault::Failed(message)
         }
-        RunError::Fatal(message)
-        | RunError::LeftOut(message)
-        | RunError::Unknown { message, .. }
-        | RunError::Gone { message }
-        | RunError::FileNotFound { message, .. }
-        | RunError::Pending { message, .. } => RunFault::Failed(message),
-        RunError::Learned(_) | RunError::Partial(_) => RunFault::Failed(cjin_cases::ToolFault::internal().line()),
+        Ending::Fatal(message) => {
+            add_met_faults(report, faults.into_iter().next(), cjin_discovery::work_stopped_at(true));
+            RunFault::Failed(message)
+        }
+        Ending::LeftOut(message)
+        | Ending::Unknown { message, .. }
+        | Ending::Gone { message }
+        | Ending::FileNotFound { message, .. }
+        | Ending::Pending { message, .. } => RunFault::Failed(message),
+        Ending::Learned(_) | Ending::Partial => RunFault::Failed(cjin_cases::ToolFault::internal().line()),
     }
 }

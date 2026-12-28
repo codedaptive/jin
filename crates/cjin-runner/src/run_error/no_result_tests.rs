@@ -1,5 +1,5 @@
 // codechi:test zut
-use crate::RunError;
+use crate::{Ending, RunError};
 use cjin_rows::Reason;
 
 #[test]
@@ -14,9 +14,9 @@ fn no_result_preserves_the_reason() {
         ("last twenty", Reason::Exit(3), "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n", "unknown test p:t\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25"),
     ] {
         let row = std::panic::catch_unwind(|| {
-            assert_eq!(RunError::no_result("p:t", reason.clone(), output), RunError::Unknown {
+            assert_eq!(RunError::no_result("p:t", reason.clone(), output), RunError::from(Ending::Unknown {
                 message: expected.into(), reason,
-            }, "{label}");
+            }), "{label}");
         });
         if row.is_err() { failed.push(label); }
     }

@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
 use cjin_rows::{Row, RowSource, GROUP, LIST, OUT, WT};
-use cjin_runner::{RunError, TestRun};
+use cjin_runner::{Ending, RunError, TestRun};
 use cjin_tracer::Traced;
 use std::{collections::BTreeSet, path::Path};
 use tracer_fake::Fake;
@@ -48,10 +48,10 @@ fn run(
 }
 
 fn pending(result: Result<(TestRun, Vec<String>), RunError>, changed: bool) -> String {
-    let RunError::Pending { message, tracer_fault, tree_changed, fault, retry_on_change, .. } = result.unwrap_err() else { panic!("fatal error") };
+    let Ending::Pending { message, tracer_fault, changed: file, fault, retry_on_change, .. } = result.unwrap_err().ending else { panic!("fatal error") };
     assert_eq!(fault, None);
     assert_eq!(retry_on_change, None, "{message}");
-    assert_eq!((tracer_fault, tree_changed), (false, changed), "{message}");
+    assert_eq!((tracer_fault, file.is_some()), (false, changed), "{message}");
     message
 }
 
@@ -213,6 +213,33 @@ fn broken_traces_keep_the_result_and_name_the_program() {
         let [error] = faults.as_slice() else { panic!("{faults:?}") };
         assert!(error.contains(unseen), "{error}");
         assert!(!unseen.ends_with("(NotInjected)") || error.contains("killed before the tracer loaded"), "{error}");
+    }
+}
+
+#[test]
+fn a_tracer_that_cannot_start_runs_untraced_names_the_fault_and_keeps_the_verdict() {
+    for (label, code, output, fault, outcome) in [
+        ("passing", Some(0), "1 passed in 0.01s", None, "pass"),
+        ("failing", Some(1), "1 failed in 0.01s", None, "fail"),
+        ("passing with start fault", Some(0), "1 passed in 0.01s", Some(cjin_tracer::StartFault {
+            reason: "tool-failed".into(),
+            cause: "could not prepare the trace folder".into(),
+            met: std::time::Instant::now(),
+        }), "pass"),
+    ] {
+        let trace = Traced {
+            code,
+            output: output.into(),
+            unseen: vec!["python (TracerCannotStart: could not make the scratch TMPDIR: x)".into()],
+            fault,
+            ..Default::default()
+        };
+        let result = run(Path::new("."), trace, &[], Default::default(), |_, _| {});
+        assert!(result.is_ok(), "{label}: {:?}", result.as_ref().err());
+        let (result, faults) = result.unwrap();
+        assert_eq!(result.outcome, outcome, "{label}");
+        assert_eq!(result.fault, None, "{label}");
+        assert_eq!(faults, ["p:test: the tracer could not see python (TracerCannotStart: could not make the scratch TMPDIR: x). The results of p:test stand without those reads."], "{label}");
     }
 }
 

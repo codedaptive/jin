@@ -2,7 +2,7 @@
 use super::{execute, Command, Execution, RunError, TestCase};
 use cjin_cases::TestKind;
 use cjin_rows::{ReadRows, Row, RowSource, ABSENT, LIST, OUT, WT};
-use cjin_runner::StopKind;
+use cjin_runner::{Ending, StopKind};
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -50,6 +50,44 @@ impl RowSource for Source {
 }
 
 #[test]
+fn execute_refuses_no_temp_folder_before_classification() {
+    let met = std::time::Instant::now();
+    let tracer = Fake::new([Traced {
+        code: None,
+        no_temp_folder: Some(cjin_tracer::NoTempFolder {
+            folder: "/tmp/x".into(), kind: std::io::ErrorKind::NotADirectory,
+            message: "Not a directory (os error 20)".into(), met,
+        }),
+        ..Default::default()
+    }]);
+    let ctx = Execution {
+        config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source::default(),
+        state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+    };
+    let case = TestCase {
+        id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+    };
+    let command = Command {
+        program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
+        args: vec![], cwd: "/repo".into(), env: vec![], rows: vec![], graph: None, quiet: None,
+        grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+    };
+    let refused = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| panic!("classify"),
+        &|_| panic!("protected"), &|_| panic!("inputs_not_known"), &|_| panic!("faulted")).unwrap_err();
+    let line = "4:Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)\n\
+        tool fault: no-temp-folder; slower path: The same command once the temporary folder is one Jin can write";
+    assert_eq!(refused.error.ending, Ending::Fatal(line.into()));
+    assert_eq!(refused.error.faults, vec![cjin_runner::MetFault {
+        fault: cjin_cases::ToolFault::new("no-temp-folder", "The same command once the temporary folder is one Jin can write"),
+        cause: "Jin cannot make a scratch home in the temporary folder /tmp/x: Not a directory (os error 20)".into(), met,
+    }]);
+    assert!(!refused.error.started);
+    assert!(refused.error.kept.is_empty());
+    assert!(refused.inputs.is_empty());
+    assert_eq!(refused.error.fatal_line().as_deref(), Some(line));
+}
+
+#[test]
 fn execute_carries_start_faults_met_at_or_after_the_bound() {
     cjin_runner::bound_invocation(std::time::Instant::now() + Duration::from_secs(3600));
     let deadline = cjin_runner::deadline().unwrap();
@@ -84,7 +122,8 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
             let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
             match result {
                 Err(refused) => match refused.error {
-                    RunError::NeverStarted { message, stop, fault: Some(fault) } => {
+                    RunError { ending: Ending::NeverStarted { message, stop }, faults, .. } if !faults.is_empty() => {
+                        let fault = &faults[0];
                         assert_eq!(Some(stop), expected_stop, "{label}");
                         assert_eq!(message, cjin_runner::stop_text(stop, "c:test"), "{label}");
                         assert_eq!(fault.met, met, "{label}");
@@ -197,7 +236,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
     assert_eq!(stop, Some(crate::Stop::Cut(StopKind::Ended)));
     assert_eq!(ended, Some(StopKind::Ended));
     if let Err(refused) = result {
-        assert!(matches!(refused.error, RunError::Bounded { stop: StopKind::Ended, .. }));
+        assert!(matches!(refused.error, RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, .. }));
     }
 }
 
@@ -300,7 +339,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
             Err(refused) if pending => {
-                assert!(matches!(refused.error, RunError::Pending { tree_changed: true, retry_on_change: None, .. }),
+                assert!(matches!(refused.error, RunError { ending: Ending::Pending { changed: Some(_), retry_on_change: None, .. }, .. }),
                     "{label}: {:?}", refused.error);
             }
             Ok(_) if !pending => {}
@@ -375,7 +414,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
             match result {
                 Ok(_) if accepted => {}
                 Err(refused) if !accepted => match refused.error {
-                    RunError::Pending { message, .. } => assert!(message.contains(NAME), "{label}: {message}"),
+                    RunError { ending: Ending::Pending { message, .. }, .. } => assert!(message.contains(NAME), "{label}: {message}"),
                     error => panic!("{label}: {error:?}"),
                 },
                 Ok(_) => panic!("{label}: expected refusal"),
@@ -429,7 +468,7 @@ fn execute_dates_an_own_lock_by_its_record() {
             match execute(&ctx, &case, at(10), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
                 Ok(_) => assert!(accepted, "{label}: expected refusal"),
                 Err(refused) => match refused.error {
-                    RunError::Pending { message, .. } => {
+                    RunError { ending: Ending::Pending { message, .. }, .. } => {
                         assert!(!accepted && message.starts_with(&format!("{name} changed while ")), "{label}: {message}");
                     }
                     error => panic!("{label}: {error:?}"),
@@ -492,7 +531,7 @@ fn a_held_batch_keeps_the_stop_kind_and_reports_untraced_reads() {
         Err("lost trace".into())
     });
     let refused = result.unwrap_err();
-    assert!(matches!(refused.error, RunError::Bounded { stop: StopKind::Ended, ref kept, .. } if kept == &[None, None]));
+    assert!(matches!(refused.error, RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, ref kept, .. } if kept == &[None, None]));
     assert_eq!(faults.len(), 1);
 }
 
@@ -535,7 +574,9 @@ fn interpreter_starts_cover_every_tracked_file() {
     let same = "/usr/bin/python (NotInjected)";
     let windows = "C:/Python/python.exe (NotInjected)";
     let other = "/opt/x/python (NotInjected)";
-    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 18] = [
+    let child_startup = "/usr/bin/python3 (TracerCannotStart: No such file or directory (os error 2))";
+    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 19] = [
+        ("python child with a nested tracer startup error", true, None, &[child_startup], Some("/usr/bin/python3"), Some(child_startup), &[]),
         ("untraced python child under a traced root", true, None, &["/usr/bin/python3 (NotInjected)"], Some("/usr/bin/python3"), None, &["/usr/bin/python3 (NotInjected)"]),
         ("same-named child before the tool's own entry", false, None, &[same, "python (TracerCannotStart)"], Some("/usr/bin/python"), Some("python (TracerCannotStart)"), &[same]),
         ("same-named child of an untraced tool", false, None, &[same, same], Some("/usr/bin/python"), Some(same), &[]),
@@ -663,40 +704,55 @@ fn interpreter_notes_are_limited_to_each_launch() {
 #[test]
 fn execute_keeps_results_without_a_trace() {
     use std::cell::RefCell;
-    for (untracked, unseen, expected, named, programs) in [
-        (vec![], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
-        (vec![], "echo (TraceForbidden)", Ok("fail"), false, vec!["echo"]),
-        (vec!["other".into()], "test (TracerCannotStart)", Ok("fail"), true, vec![]),
+    let mut failed = Vec::new();
+    for (label, untracked, unseen, ids, code, over_limit, expected, named, programs, names_results) in [
+        ("startup", vec![], "test (TracerCannotStart)", &["p:test"][..], Some(1), false, Some("fail"), true, vec![], false),
+        ("protected", vec![], "echo (TraceForbidden)", &["p:test"][..], Some(1), false, Some("fail"), false, vec!["echo"], false),
+        ("untracked", vec!["other".into()], "test (TracerCannotStart)", &["p:test"][..], Some(1), false, Some("fail"), true, vec![], false),
+        ("shared trace", vec![], "python (TracerCannotStart: could not make the scratch TMPDIR: x)", &["p:a", "p:b"][..], Some(1), false, Some("fail"), true, vec![], true),
+        ("own limit", vec![], "child (ReadLost)", &["p:test"][..], None, true, None, true, vec![], false),
     ] {
-        let tracer = Fake::new([Traced {
-            code: Some(1), output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
-        }]);
-        let ctx = Execution {
-            config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
-            state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
-        };
-        let case = TestCase {
-            id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
-        };
-        let command = Command {
-            program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
-        };
-        let protected = RefCell::new(Vec::new());
-        let faulted = RefCell::new(Vec::new());
-        let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
-            &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
-            &|fault| faulted.borrow_mut().push(fault.to_owned()));
-        let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
-            RunError::Pending { .. } => "Pending",
-            other => panic!("{other:?}"),
+        let row = std::panic::catch_unwind(|| {
+            let tracer = Fake::new([Traced {
+                code, over_limit, output: "1 failed in 0.01s".into(), unseen: vec![unseen.into()], ..Default::default()
+            }]);
+            let ctx = Execution {
+                config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &Source { untracked, ..Default::default() },
+                state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
+            };
+            let case = TestCase {
+                id: ids[0].into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+            };
+            let command = Command {
+                program: "python".into(), tool_run: true, cases: ids.len(), ids: ids.iter().map(|id| (*id).into()).collect(), file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
+                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+            };
+            let protected = RefCell::new(Vec::new());
+            let faulted = RefCell::new(Vec::new());
+            let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()),
+                &|program| protected.borrow_mut().push(program.to_owned()), &|_inputs_not_known| {},
+                &|fault| faulted.borrow_mut().push(fault.to_owned()));
+            let actual = result.as_ref().map(|run| run.outcome.as_str()).map_err(|e| match &e.error {
+                RunError { ending: Ending::Pending { .. }, .. } => "Pending",
+                other => panic!("{other:?}"),
+            });
+            let faulted = faulted.into_inner();
+            assert_eq!(faulted.len(), usize::from(named), "{label}: {faulted:?}");
+            assert!(faulted.iter().all(|fault| fault.contains(unseen)), "{label}: {faulted:?}");
+            if names_results {
+                for id in ids {
+                    assert!(faulted[0].contains(id), "{label}: {:?}", faulted[0]);
+                }
+                assert!(!faulted[0].contains("Its reads are unknown."), "{label}: {:?}", faulted[0]);
+            }
+            if let Some(expected) = expected {
+                assert_eq!(actual, Ok(expected), "{label}");
+            }
+            assert_eq!(protected.into_inner(), programs, "{label}");
         });
-        assert_eq!(actual, expected, "{unseen}");
-        let faulted = faulted.into_inner();
-        assert_eq!(faulted.len(), usize::from(named), "{unseen}: {faulted:?}");
-        assert!(faulted.iter().all(|fault| fault.contains(unseen)), "{unseen}: {faulted:?}");
-        assert_eq!(protected.into_inner(), programs, "{unseen}");
+        if row.is_err() { failed.push(label); }
     }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 #[test]
@@ -725,9 +781,9 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         assert!(named.is_empty(), "{reason}: {named:?}");
         let refused = result.unwrap_err();
         assert!(match (expected, &refused.error) {
-            ("file", RunError::FileNotFound { file, .. }) => file == "test.py",
-            ("gone", RunError::Gone { .. }) => true,
-            ("told", RunError::Bounded { stop: StopKind::Ended, .. }) => true,
+            ("file", RunError { ending: Ending::FileNotFound { file, .. }, .. }) => file == "test.py",
+            ("gone", RunError { ending: Ending::Gone { .. }, .. }) => true,
+            ("told", RunError { ending: Ending::Bounded { stop: StopKind::Ended, .. }, .. }) => true,
             _ => false,
         }, "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");
@@ -772,10 +828,10 @@ fn execute_keeps_results_beside_an_untraced_program_and_holds_only_on_edit_or_re
             let result = result.as_ref().map_err(|refused| &refused.error);
             match hold {
                 Some(why) => {
-                    let message = if why == "edited" { cjin_rows::changed_while("src/x.py", "p:test") } else { why.to_owned() };
-                    assert!(matches!(result, Err(RunError::Pending {
-                        fault: None, tracer_fault: false, retry_on_change: None, message: held, tree_changed, ..
-                    }) if held == &message && *tree_changed == (why == "edited")), "{label}: {result:?}");
+                    let message = if why == "edited" { "src/x.py changed while p:test ran; tests left: p:test (1)." } else { why };
+                    assert!(matches!(result, Err(RunError { ending: Ending::Pending {
+                        fault: None, tracer_fault: false, retry_on_change: None, message: held, changed, ..
+                    }, .. }) if held == message && changed.is_some() == (why == "edited")), "{label}: {result:?}");
                 }
                 None => {
                     let run = result.unwrap();

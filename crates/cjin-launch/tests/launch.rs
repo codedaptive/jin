@@ -3,7 +3,7 @@ use cjin_cases::{TestCase, TestKind};
 use cjin_launch::{Launch, Ready};
 use cjin_report::{finish::exit_code, Report};
 use cjin_rows::{Row, WT};
-use cjin_runner::{RunError, RunFault, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, TestRun};
 use cjin_store::{Observations, RegistrationIndex};
 use store_memory::Memory;
 
@@ -11,14 +11,14 @@ use store_memory::Memory;
 mod newest_read;
 use newest_read::newest_read;
 
-fn pending(message: &str, tracer_fault: bool, tree_changed: bool) -> RunError {
-    RunError::Pending {
+fn pending(message: &str, tracer_fault: bool, changed: bool) -> RunError {
+    RunError::from(Ending::Pending {
         message: message.into(),
-        fault: (!tree_changed).then(|| message.into()),
+        fault: (!changed).then(|| message.into()),
         tracer_fault,
-        tree_changed, retry_on_change: None,
+        changed: changed.then(|| "x".into()), retry_on_change: None,
         reads: Vec::new(),
-    }
+    })
 }
 
 fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit: i32) -> Report {
@@ -66,7 +66,7 @@ fn fixture(errors: &[(&str, RunError)], expected: &[&str], calls: &[&str], exit:
     );
     assert_eq!(launched.into_inner().unwrap(), calls);
     for (test, error) in errors {
-        if let RunError::Pending { fault, .. } = error {
+        if let Ending::Pending { fault, .. } = &error.ending {
             assert_eq!(launch.faults.get(*test), fault.as_ref());
         }
     }
@@ -100,10 +100,10 @@ fn pending_tests_report_each_diagnosis_once_and_allow_later_launches() {
         (vec![("lost", pending("ReadLost", true, false))], vec!["ReadLost"], 5),
         (vec![("lost", pending("NotInjected", true, false))], vec!["NotInjected"], 5),
         (vec![("unseen", pending("reader (NotInjected)", false, false))], vec!["reader (NotInjected)"], 5),
-        (vec![("edit", pending("target-t2/debug changed", false, true))], vec!["target-t2/debug changed"], 5),
+        (vec![("edit", pending("target-t2/debug changed", false, true))], vec!["x changed while edit ran; tests left: edit (1)."], 5),
         (vec![lost.clone(), unseen.clone()], vec!["a lost", "b unseen"], 5),
         (vec![unseen, lost], vec!["b unseen", "a lost"], 5),
-        (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec!["edited"], 5),
+        (vec![("one", pending("edited", false, true)), ("two", pending("edited", false, true))], vec!["x changed while one ran; tests left: one (1).", "x changed while two ran; tests left: two (1)."], 5),
     ] {
         let ids: Vec<_> = errors.iter().map(|(id, _)| *id).collect();
         let calls = [&["first"][..], &ids, &["last"]].concat();
@@ -126,7 +126,7 @@ fn a_run_during_which_a_file_changed_is_pending_and_the_next_call_runs_it_again_
     launch.run(&store, "host", &cases, &mut first, 1, |_| Ready::Yes, |_| (".".to_string(), None), |_| Err(pending("x changed while edit ran", false, true))).unwrap();
     assert_eq!(exit_code(&first), 5);
     assert_eq!(first.refusal, None);
-    assert_eq!(first.findings, ["x changed while edit ran"]);
+    assert_eq!(first.findings, ["x changed while edit ran; tests left: edit (1)."]);
     assert_eq!(first.pending.len(), 1);
     let ids = ["edit".to_string()];
     assert!(store.registrations_of(&ids).unwrap().latest_key.is_empty());
@@ -184,7 +184,7 @@ fn each_launch_saves_caller_env_without_reporting_values_or_digests() {
 
 #[test]
 fn a_global_fault_stops_immediately() {
-    let error = RunError::Fatal("4:startup failed".into());
+    let error = RunError::from(Ending::Fatal("4:startup failed".into()));
     fixture(&[("start", error)], &["first"], &["first", "start"], 4);
 }
 
@@ -199,7 +199,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
         let mut calls = calls.lock().unwrap();
         *calls += 1;
         if *calls == 1 {
-            return Err(RunError::Learned(vec!["app/bin/tool".into()]));
+            return Err(RunError::from(Ending::Learned(vec!["app/bin/tool".into()])));
         }
         Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(), duration_ms: 1,
             leftovers: vec![], rows: vec![Row::new(WT, "new", "h")], group: None, untracked: Vec::new(), fault: None }])
@@ -213,7 +213,7 @@ fn a_learned_program_is_rebuilt_and_its_test_run_again_in_the_same_invocation() 
 
 #[test]
 fn a_test_that_starts_a_new_program_every_run_is_left_pending_with_a_finding() {
-    let failure = RunError::Learned(vec!["tool".into()]);
+    let failure = RunError::from(Ending::Learned(vec!["tool".into()]));
     let report = fixture(&[("new", failure)], &["first", "last"], &["first", "new", "new", "new", "new", "new", "last"], 5);
     let message = "new: each of its runs started a program Jin had not seen (tool), even after rebuilding it under the tracer and running the test again; its reads cannot be told. Make the test start the programs it builds the same way on every run.";
     assert_eq!(report.refusal, None);
@@ -227,10 +227,10 @@ fn a_test_that_starts_a_new_program_every_run_is_left_pending_with_a_finding() {
 fn unreported_single_test_is_an_error() {
     let rows = [
         ("unknown", Err(RunError::unknown("new")), vec!["first", "new", "last"]),
-        ("partial_one_none", Err(RunError::Partial(vec![None])), vec!["first", "new", "new", "last"]),
+        ("partial_one_none", Err(RunError::from(Ending::Partial).with_kept(vec![None])), vec!["first", "new", "new", "last"]),
         ("empty_ok", Ok(vec![]), vec!["first", "new", "last"]),
-        ("partial_empty", Err(RunError::Partial(vec![])), vec!["first", "new", "last"]),
-        ("partial_two_none", Err(RunError::Partial(vec![None, None])), vec!["first", "new", "last"]),
+        ("partial_empty", Err(RunError::from(Ending::Partial).with_kept(vec![])), vec!["first", "new", "last"]),
+        ("partial_two_none", Err(RunError::from(Ending::Partial).with_kept(vec![None, None])), vec!["first", "new", "last"]),
     ];
     let mut failed = Vec::new();
     for (label, response, expected_calls) in rows {
@@ -329,7 +329,7 @@ fn a_failure_for_good_starts_nothing_new_and_still_saves_the_runs_that_finished(
         launched.lock().unwrap().push(id.clone());
         if id == "fatal" {
             std::thread::sleep(std::time::Duration::from_millis(50));
-            return Err(RunError::Fatal("4:startup failed".into()));
+            return Err(RunError::from(Ending::Fatal("4:startup failed".into())));
         }
         std::thread::sleep(std::time::Duration::from_millis(400));
         Ok(vec![TestRun {

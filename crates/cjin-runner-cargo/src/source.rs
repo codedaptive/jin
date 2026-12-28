@@ -5,7 +5,7 @@ use cjin_cases::{TestCase, TestKind};
 use std::path::Path;
 
 impl Cargo<'_> {
-    pub fn test_file(&self, case: &TestCase) -> Result<String, cjin_runner::RunFault> {
+    pub fn test_file(&self, case: &TestCase) -> Result<String, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, name, .. } = &case.kind else { return Ok(case.file()) };
         if kind == "doc" {
             let path = name.split(" - ").next().unwrap_or_default().replace('\\', "/");
@@ -29,7 +29,7 @@ impl Cargo<'_> {
         self.kept_place(root, id)
     }
 
-    pub(super) fn current(&self, case: &TestCase) -> Result<TestCase, cjin_runner::RunFault> {
+    pub(super) fn current(&self, case: &TestCase) -> Result<TestCase, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, target, name } = &case.kind else { return Ok(case.clone()) };
         if kind != "unit" {
             return Ok(case.clone());
@@ -51,7 +51,7 @@ impl Cargo<'_> {
         cjin_cases::is_test_module_file(file) || self.modules.lock().unwrap_or_else(|e| e.into_inner()).contains(file)
     }
 
-    pub(super) fn target_folder(&self, case: &TestCase) -> Result<String, cjin_runner::RunFault> {
+    pub(super) fn target_folder(&self, case: &TestCase) -> Result<String, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, .. } = &case.kind else { return Ok(case.file()) };
         let folder = match self.target_source(case)? {
             Some(source) => source.rsplit_once('/').map_or(String::new(), |(dir, _)| dir.to_string()),
@@ -60,12 +60,12 @@ impl Cargo<'_> {
         Ok(format!("{folder}/"))
     }
 
-    pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, cjin_runner::RunFault> {
+    pub(super) fn target_source(&self, case: &TestCase) -> Result<Option<String>, cjin_runner::StepFault> {
         let TestKind::Cargo { root, kind, target, .. } = &case.kind else { return Ok(None) };
         Ok(super::target_src::target_src(&self.package_targets(root)?, self.ctx.evaluator.top(), kind, target))
     }
 
-    pub(super) fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, cjin_runner::RunFault> {
+    pub(super) fn package_targets(&self, root: &str) -> Result<Vec<serde_json::Value>, cjin_runner::StepFault> {
         let manifest = self.ctx.evaluator.top().join(root).join("Cargo.toml");
         if !manifest.is_file() {
             return Ok(Vec::new());
@@ -76,7 +76,7 @@ impl Cargo<'_> {
             .and_then(|p| p["targets"].as_array()).cloned().unwrap_or_default())
     }
 
-    pub(super) fn guess(&self, case: &TestCase) -> Result<Option<String>, cjin_runner::RunFault> {
+    pub(super) fn guess(&self, case: &TestCase) -> Result<Option<String>, cjin_runner::StepFault> {
         let TestKind::Cargo { name, .. } = &case.kind else { return Ok(Some(case.file())) };
         let Some(source) = self.target_source(case)? else { return Ok(Some(case.file())) };
         let mut file = source.clone();

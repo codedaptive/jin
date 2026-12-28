@@ -26,7 +26,7 @@ fn a_tool_that_cannot_start_is_the_tool_fault_naming_it() {
             } else {
                 cjin_runner::run_bounded(&command)
             };
-            assert_eq!(result.err().as_deref(), Some(expected.as_str()), "{program} merged={merged}");
+            assert_eq!(result.err().map(|met| met.fault.error(&met.cause)).as_deref(), Some(expected.as_str()), "{program} merged={merged}");
         }
     }
 }

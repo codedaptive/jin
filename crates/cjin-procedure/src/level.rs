@@ -25,10 +25,13 @@ impl Run<'_> {
     pub(crate) fn level(&mut self, id: &str, level: &str, children: Vec<String>, report: &mut Report) -> Result<Step, RunFault> {
         let key = (id.to_string(), level.to_string());
         let uncovered = || Step::Blocked(format!("{level} did not hold in {id} (a changed file in it no runner covers)"));
-        let listing_block = |source: &str| Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} failed)"));
+        let listing_block = |run: &Self, source: &str| {
+            let status = if run.unkept_roots.contains(source) { "was not kept" } else { "failed" };
+            Step::Blocked(format!("{level} did not hold in {id} (the listing of {source} {status})"))
+        };
         let picked = match self.decided.get(&key) {
             Some(Decision::Holds { receipt, .. }) => return Ok(match self.blocked_nodes.get(id) {
-                Some(source) => listing_block(source),
+                Some(source) => listing_block(self, source),
                 None if self.uncovered.as_ref().is_some_and(|nodes| nodes.contains(id)) => uncovered(),
                 None => Step::Holds(receipt.clone()),
             }),
@@ -50,6 +53,13 @@ impl Run<'_> {
         report.answered.extend(stored.answered.iter().chain(&stored.spared).cloned());
         if self.proved.launched == 0 {
             crate::store_ready::store_ready(self.missing)?;
+            if let Some((text, _)) = self.temp_fault.as_ref().filter(|_| {
+                !stored.to_run.is_empty() || self.wants.get(&key).is_some_and(|roots| !roots.is_disjoint(&self.temp_sources))
+            }) {
+                report.first_stop(answered_before, ran);
+                report.pending.extend(stored.to_run);
+                return Err(RunFault::Failed(text.clone()));
+            }
         }
         let read = self.run_files(&stored.to_run, &stored.estimates, stored.candidates.clone(), &stored.claims, report);
         report.first_stop(answered_before, ran);
@@ -95,7 +105,7 @@ impl Run<'_> {
             return Ok(uncovered());
         }
         if let Some(source) = self.blocked_nodes.get(id) {
-            return Ok(listing_block(source));
+            return Ok(listing_block(self, source));
         }
         if self.no_receipt.contains(&key) || !stored.left_out.is_empty() || !taken.is_empty() {
             return Ok(Step::Blocked(format!("{level} has no receipt in {id}: this folder does not hold the inputs of tests it left out")));

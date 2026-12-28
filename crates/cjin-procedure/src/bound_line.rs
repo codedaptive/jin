@@ -5,10 +5,10 @@ pub(crate) fn bound_line(head: &str, reason: &str, launched: usize, says_none_st
     let BoundLeft { roots, tests } = &report.bound_left;
     let mut parts: Vec<String> = Vec::new();
     if report.bound_left_unknown {
-        parts.push("how many tests are left is not yet known".to_owned());
+        parts.push(cjin_rows::tests_left(&[]));
     }
     if !tests.is_empty() {
-        parts.push(format!("tests left: {} ({})", tests.join(", "), tests.len()));
+        parts.push(cjin_rows::tests_left(tests));
     }
     if !roots.is_empty() {
         parts.push(format!("roots not listed: {}", roots.join(", ")));

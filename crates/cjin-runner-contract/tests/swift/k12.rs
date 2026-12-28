@@ -119,7 +119,7 @@ fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
     let case = |name: &str| TestCase::parse(&format!("r:app/Tests/ATests/ATests.swift::ATests.{name}()"), &runner_config).unwrap();
     let (bad, gone) = (case("bad"), case("gone"));
     match runner.run_file(&[&bad, &gone]) {
-        Err(RunError::Partial(kept)) => {
+        Err(RunError { ending: Ending::Partial, kept, .. }) => {
             assert_eq!(kept[0].as_ref().map(|r| r.outcome.as_str()), Some("fail"), "{kept:?}");
             assert!(kept[0].as_ref().is_some_and(|r| r.output.contains("only_bad")), "{kept:?}");
             assert!(kept[1].is_none(), "{kept:?}");
@@ -145,7 +145,7 @@ fn a_swift_failure_is_kept_for_the_code_built_when_a_source_changes_during_the_r
     let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
     let before = evaluator.now(cjin_rows::WT, "app/Sources/A/A.swift");
     match runner.run_file(&[&case]) {
-        Err(RunError::Partial(kept)) => {
+        Err(RunError { ending: Ending::Partial, kept, .. }) => {
             let failed = kept[0].as_ref().unwrap_or_else(|| panic!("{kept:?}"));
             assert_eq!(failed.outcome, "fail", "{failed:?}");
             let (_, _, members) = failed.group.clone().expect("what the failure was built from");
@@ -204,7 +204,7 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         let runner = Swift::new(ctx, Some(&ting));
         let case = TestCase::parse("r:app/Tests/ATests/ATests.swift::ATests.ATests/testA", &runner_config).unwrap();
         match (pending, runner.run_file(&[&case])) {
-            (true, Err(RunError::Pending { tree_changed: true, retry_on_change: None, .. })) => {}
+            (true, Err(RunError { ending: Ending::Pending { changed: Some(_), retry_on_change: None, .. }, .. })) => {}
             (false, Ok(runs)) if runs.len() == 1 && runs[0].outcome == "pass" => {}
             (_, other) => wrong.push(format!("{label}: {other:?}")),
         }

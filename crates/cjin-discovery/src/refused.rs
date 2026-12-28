@@ -5,6 +5,7 @@ use cjin_runner::StopKind;
 pub struct Refused {
     pub failed: Vec<String>,
     pub faulted: Vec<(String, String)>,
+    pub temp_met: Option<std::time::Instant>,
     pub pending: Vec<(TestCase, Vec<String>)>,
     pub messages: Vec<String>,
     pub whole: Vec<String>,
@@ -18,4 +19,5 @@ pub struct Refused {
     pub met_faults: Vec<cjin_runner::MetFault>,
     pub unreadable: Vec<String>,
     pub uncollected: Vec<crate::UncollectedFile>,
+    pub unkept: Vec<(String, String, Vec<TestCase>)>,
 }

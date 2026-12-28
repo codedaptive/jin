@@ -16,6 +16,6 @@ fn git_environment_is_noninteractive_and_disables_lazy_fetch() {
         env::set_var("GIT_TERMINAL_PROMPT", "1");
         env::set_var("GIT_NO_LAZY_FETCH", "0");
     }
-    let run = cjin_runner::git_call(dir.path(), &["status"], None).unwrap();
+    let (run, _) = cjin_runner::git_call_met(dir.path(), &["status"], None).unwrap();
     assert_eq!(String::from_utf8(run.stdout).unwrap(), "C 0 1");
 }

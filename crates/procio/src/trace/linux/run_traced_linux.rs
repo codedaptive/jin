@@ -24,7 +24,7 @@ pub(crate) fn run_traced_linux(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     }
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
-        crate::trace::untraced::untraced(spec, clean)
+        crate::trace::untraced::untraced(spec, clean, None)
     }
 }
 
@@ -59,13 +59,19 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let home = if clean.scratch_home {
         match make_scratch_home() {
             Ok(home) => Some(home),
-            Err(error) => {
+            Err(fault) => {
                 let start_failed = Some(Instant::now());
-                let reason = format!("could not make the scratch home: {error}");
-                let outcome = Outcome::CouldNotStart { reason };
                 let report = RunReport {
-                    outcome, wall: start.elapsed(), cpu: None, seen: None, start_failed, ended_by_jin: false,
+                    outcome: Outcome::CouldNotStart {
+                        reason: format!("could not make the scratch home: {}", fault.message),
+                    },
+                    wall: start.elapsed(),
+                    cpu: None,
+                    seen: None,
+                    start_failed,
+                    ended_by_jin: false,
                     tracer_fault: None,
+                    no_temp_folder: Some(fault),
                 };
                 return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unseen }, other_load: None };
             }
@@ -89,7 +95,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
         }
         Ok(TracedStart::Unread(mut child, error)) => {
             tracer_fault = Some((Instant::now(), format!("could not read the tracer's pipe: {error}")));
-            unseen.push(untraced(UnseenWhy::TracerCannotStart));
+            unseen.push(untraced(UnseenWhy::TracerCannotStart(None)));
             hand_off_unread(spec, &mut child, start)
         }
         Ok(TracedStart::Traced(mut child)) => match Tracer::start(child.id() as i32) {
@@ -103,7 +109,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                 watched
             }
             None => {
-                unseen.push(untraced(UnseenWhy::TracerCannotStart));
+                unseen.push(untraced(UnseenWhy::TracerCannotStart(None)));
                 watch_run(spec, &mut child, start, &|| vec![])
             }
         },
@@ -117,6 +123,6 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let wall = start.elapsed();
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
-    let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault };
+    let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault, no_temp_folder: None };
     Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
 }

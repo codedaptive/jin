@@ -15,6 +15,7 @@ macro_rules! listing_cases {
             let runner = Fake { listing_error: Some(ListingError::Pending { fault: None,
                 message: $message.into(), tracer_fault: false, tests: vec![$test.into()],
                 stop: $cut.then_some(StopKind::Bound),
+                changed: None,
             }), ..Default::default() };
             let (tests, listed, _, refused) = discover_picked(
                 &configs, &|_| &runner, &|_| {}, &|_| "1".into(), &db, &|_| true,

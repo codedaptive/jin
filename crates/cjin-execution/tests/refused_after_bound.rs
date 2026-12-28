@@ -2,7 +2,7 @@
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
-use cjin_runner::{RunError, StopKind};
+use cjin_runner::{Ending, RunError, StopKind};
 use cjin_tracer::{Traced, Tracer};
 use std::ffi::OsStr;
 use std::path::Path;
@@ -38,8 +38,8 @@ fn a_launch_the_tracer_refused_after_the_bound_passed_is_stopped_by_the_bound() 
         untracked: vec![], rewrites: None };
     let error = execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
         .map_err(|refused| refused.error).unwrap_err();
-    assert!(matches!(&error, RunError::NeverStarted { stop: StopKind::Bound, fault: None, .. }), "{error:?}");
-    let RunError::NeverStarted { message, stop, fault: None } = error else { unreachable!() };
+    assert!(matches!(&error, RunError { ending: Ending::NeverStarted { stop: StopKind::Bound, .. }, faults, .. } if faults.is_empty()), "{error:?}");
+    let Ending::NeverStarted { message, stop } = error.ending else { unreachable!() };
     assert_eq!(stop, StopKind::Bound, "{message}");
     assert!(message.starts_with("p:test ") && message.contains(cjin_runner::BOUND_STOP), "{message}");
     assert_eq!(tracer.0.calls.lock().unwrap().len(), 1);

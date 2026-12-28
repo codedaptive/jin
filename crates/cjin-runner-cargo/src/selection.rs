@@ -1,4 +1,5 @@
 use super::{program_owner::program_owner, execute, Cargo, Command, RunError, TestCase, TestKind, TestRun};
+use cjin_runner::Ending;
 use cjin_execution::{Refused, Stop};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -18,11 +19,11 @@ impl Cargo<'_> {
                 }
             }
         }
-        self.prebuild_roots(roots.clone(), "build-timeout");
+        self.prebuild_roots(roots.clone(), "build-timeout", false);
         let stopped = self.builds.lock().unwrap_or_else(|e| e.into_inner()).iter()
             .filter(|(root, _)| roots.contains(*root))
             .find_map(|(_, build)| match build {
-                Err(stop @ cjin_runner::RunFault::Stopped(..)) => Some(stop.clone()),
+                Err(cjin_runner::StepFault::Run(stop @ cjin_runner::RunFault::Stopped(..))) => Some(stop.clone()),
                 _ => None,
             });
         if let Some(stop) = stopped {
@@ -75,24 +76,26 @@ impl Cargo<'_> {
                 return Err(kept);
             }
             self.prepare(root, &new)?;
-            return Err(RunError::Learned(new.into_iter().collect()));
+            return Err(RunError::from(Ending::Learned(new.into_iter().collect())));
         }
         run.input_gap = run.gap(&mut named);
         Ok((run, code, stop))
     }
 
     fn keep_finished(error: RunError, run: Option<TestRun>, count: usize, names: &[&str]) -> RunError {
-        let RunError::Bounded { message, stop, fault, .. } = error else { return error };
+        let RunError { ending: Ending::Bounded { message, stop }, faults, .. } = error else { return error };
+        let bounded = RunError::from(Ending::Bounded { message, stop });
+        let fault = faults.into_iter().next();
         let Some(mut run) = run else {
-            return RunError::Bounded { message, stop, kept: Vec::new(), fault };
+            return bounded.with_fault(fault);
         };
         if count == 1 && run.fault.is_none() {
-            return RunError::Bounded { message, stop, kept: vec![Some(run)], fault };
+            return bounded.with_kept(vec![Some(run)]).with_fault(fault);
         }
         let mut kept = Self::reported(&run, cjin_outcome::cargo_finished(&run.output, names).0);
         let mut left = run.fault.take();
         cjin_runner::fault_on_first(&mut kept, &mut left);
-        RunError::Bounded { message, stop, kept, fault: fault.or(left) }
+        bounded.with_kept(kept).with_fault(fault.or(left))
     }
 }
 

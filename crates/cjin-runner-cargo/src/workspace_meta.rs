@@ -1,10 +1,10 @@
 use super::Cargo;
-use cjin_runner::RunFault;
+use cjin_runner::{RunFault, StepFault};
 use serde_json::Value;
 use std::sync::Arc;
 
 impl Cargo<'_> {
-    pub fn workspace_meta(&self, root: &str) -> Result<Arc<Value>, RunFault> {
+    pub fn workspace_meta(&self, root: &str) -> Result<Arc<Value>, StepFault> {
         let workspace = self.workspace_of(root)?;
         if let Some(meta) = self.metadata.lock().unwrap_or_else(|e| e.into_inner()).get(&workspace) {
             return Ok(meta.clone());
@@ -22,6 +22,7 @@ impl Cargo<'_> {
         let absent = !locked && !lock.exists();
         let result = super::run_cargo::run_cargo(&args, top, &self.target_env(&workspace), "listing-timeout",
             &self.bound_faults, &super::fault_key::fault_key(&workspace));
+        let seen = std::time::Instant::now();
         let ended = std::time::SystemTime::now();
         if absent && lock.is_file() {
             let path = cjin_cases::normal_path(&lock.strip_prefix(top).unwrap_or(&lock).to_string_lossy());
@@ -35,14 +36,14 @@ impl Cargo<'_> {
                     .insert(path, cjin_execution::OwnWrite { hash, mode: written.mode, ended });
             }
         }
-        if let Err(RunFault::Failed(error)) = &result {
+        if let Err(StepFault::Run(RunFault::Failed(error))) = &result {
             if let Some(why) = super::lock_absent::lock_absent(self.store.read_only, locked, error) {
-                return Err(RunFault::Failed(why));
+                return Err(why.into());
             }
         }
         let meta = Arc::new(super::metadata_fault::metadata_fault(
             &format!("cargo {}", args.join(" ")),
-            result.map_err(|e| super::workspace_run_fault::workspace_run_fault(top, locked, e)),
+            result, top, locked, seen,
         )?);
         self.metadata.lock().unwrap_or_else(|e| e.into_inner()).insert(workspace, meta.clone());
         Ok(meta)

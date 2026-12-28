@@ -2,6 +2,12 @@
 use super::*;
 use cjin_cases::ToolFault;
 
+fn assert_left_out(met: cjin_runner::MetFault) -> String {
+    assert_eq!(met.fault, ToolFault::new("left-out", "prove in a folder that holds it: w/b/Cargo.toml"));
+    assert_eq!(met.cause, "this folder leaves out a member manifest of the Cargo workspace, so the workspace is left out");
+    met.fault.error(&met.cause)
+}
+
 fn left_out_workspace(root_discovery: bool) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
@@ -27,8 +33,10 @@ fn left_out_workspace(root_discovery: bool) {
         let runner = Cargo::new(ctx);
         runner.prebuild_cargo(&["w/a".into()]);
         let result = runner.list(&config, "w/a");
-        let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
-        message
+        let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) = result
+            else { panic!("{:?}", result.err()) };
+        assert_eq!(message, met.cause);
+        assert_left_out(met)
     };
     let fault = ToolFault::from_text(&error).expect(&error);
     assert_eq!(fault.reason, "left-out", "{error}");
@@ -82,12 +90,14 @@ esac"#));
     let error = if build {
         runner.prebuild_cargo(&["w/a".into()]);
         let result = runner.list(&config, "w/a");
-        let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
-        message
+        let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) = result
+            else { panic!("{:?}", result.err()) };
+        assert_eq!(message, met.cause);
+        assert_left_out(met)
     } else {
         let result = runner.workspace_meta("w/a");
-        let Err(cjin_runner::RunFault::Failed(message)) = result else { panic!("{result:?}") };
-        message
+        let Err(cjin_runner::StepFault::Tool(met)) = result else { panic!("{result:?}") };
+        assert_left_out(met)
     };
     let calls = fs::read_to_string(top.join("calls")).unwrap();
     assert!(calls.lines().any(|line| line.contains("--no-deps")), "{calls}");
@@ -145,8 +155,10 @@ esac"#));
     runner.prebuild_cargo(&["w/a".into()]);
     let result = runner.list(&config, "w/a");
     let error = match result {
-        Err(cjin_runner::ListingError::Fatal(message)) if !fallback => message,
-        Err(cjin_runner::ListingError::Pending { message, .. }) if fallback => message,
+        Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, .. }) => {
+            assert_eq!(message, met.cause);
+            assert_left_out(met)
+        }
         other => panic!("{:?}", other.err()),
     };
     let calls = fs::read_to_string(top.join("calls")).unwrap();

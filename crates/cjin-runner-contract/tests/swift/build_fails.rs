@@ -44,7 +44,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         let runner = Swift::new(ctx, Some(&ting));
         let case = TestCase::parse("r:app/Tests/ATests/T.swift::ATests.ATests/testA", &config).unwrap();
         match runner.run(&case) {
-            Err(RunError::Fatal(message)) => {
+            Err(RunError { ending: Ending::Fatal(message), .. }) => {
                 assert!(message.starts_with(prefix), "{body:?}: expected {prefix:?}, got {message:?}");
                 assert!(!message.starts_with("4:1:"), "{message}");
             }

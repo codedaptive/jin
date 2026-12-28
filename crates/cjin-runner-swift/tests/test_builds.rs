@@ -632,7 +632,8 @@ fn a_git_fault_in_the_cache_choice_is_the_git_tool_fault() {
     file(&slot, "product");
     first.place("pkg", &record());
     let second = TestBuilds::new(&dir.0, &dir.0, Some("b".repeat(40)));
-    let cjin_runner::RunFault::Failed(fault) = second.hold("pkg").unwrap_err() else { panic!("expected a git failure") };
-    assert!(fault.starts_with("4:git cat-file -e"), "{fault}");
-    assert!(fault.contains("tool fault: git; slower path: the same command once git answers"), "{fault}");
+    let cjin_runner::StepFault::Tool(met) = second.hold("pkg").unwrap_err() else { panic!("expected a git failure") };
+    assert!(met.cause.starts_with("git cat-file -e"), "{}", met.cause);
+    assert_eq!(met.fault.reason, "git");
+    assert_eq!(met.fault.slower_path, "the same command once git answers");
 }

@@ -40,13 +40,14 @@ pub struct TestBuilds {
     base: Option<String>,
     slots: Mutex<BTreeMap<String, Slot>>,
     pub(crate) fallback: OnceLock<String>,
+    pub(crate) bound_faults: cjin_runner::BoundFaults,
 }
 
 impl TestBuilds {
     pub fn new(state: &Path, top: &Path, base: Option<String>) -> Self {
         Self {
             state: state.join("swift"), top: top.into(), base,
-            slots: Mutex::default(), fallback: OnceLock::new(),
+            slots: Mutex::default(), fallback: OnceLock::new(), bound_faults: cjin_runner::BoundFaults::default(),
         }
     }
 }

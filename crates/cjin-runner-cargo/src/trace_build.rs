@@ -1,0 +1,57 @@
+use super::{cargo, Cargo};
+use cjin_runner::{stopped_fault, StepFault};
+use cjin_tracer::Traced;
+use std::path::Path;
+
+impl Cargo<'_> {
+    pub(super) fn trace_build(&self, workspace: &Path, args: &[String], reason: &str,
+        classify: impl FnOnce(&str, std::time::Instant) -> Option<StepFault>) -> Result<(Traced, bool), StepFault> {
+        let (limit, bounded) = cjin_runner::build_limit();
+        if let Some(kind) = cjin_runner::launch_refused() {
+            return Err(stopped_fault(kind, "the Cargo build").into());
+        }
+        let mut keep = super::rebuild::flags(&self.ctx);
+        keep.retain(|key| !super::wrappers::WRAPPERS.contains(&key.as_str()));
+        keep.extend(["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR", "CARGO_NET_OFFLINE", "CARGO_BUILD_TARGET",
+            "CARGO_INCREMENTAL", "SDKROOT", "MACOSX_DEPLOYMENT_TARGET"].map(String::from));
+        let env = self.workspace_env(workspace)?;
+        let mut trace = self.ctx.tracer.trace(&cargo(), args, self.ctx.evaluator.top(), &keep, &env, limit, self.ctx.tools);
+        if let Some(met) = cjin_execution::no_temp_folder(&trace) {
+            return Err(met.into());
+        }
+        let unseen = !trace.unseen.is_empty();
+        trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
+        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
+        if !trace.unseen.is_empty() {
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
+                "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
+            ));
+        }
+        let seen = trace.seen.unwrap_or_else(std::time::Instant::now);
+        self.check_build_stop(&trace, workspace, limit, bounded, reason, seen)?;
+        if trace.code != Some(0) {
+            return Err(failed_build(trace, seen, classify));
+        }
+        Ok((trace, unseen))
+    }
+}
+
+fn failed_build(trace: Traced, seen: std::time::Instant,
+    classify: impl FnOnce(&str, std::time::Instant) -> Option<StepFault>) -> StepFault {
+    if let Some(fault) = classify(&format!("{}\n{}", trace.why, trace.output), seen) {
+        return fault;
+    }
+    if trace.code.is_none() && trace.signal.is_none() {
+        return cjin_runner::MetFault {
+            met: seen, fault: cjin_cases::ToolFault::internal(), cause: format!("cargo: cargo build: {}", trace.why),
+        }.into();
+    }
+    let tail: Vec<_> = trace.output.lines().filter(|l| !l.starts_with("{\"reason\":\"compiler-artifact\"")).rev().take(10).collect();
+    let prefix = cjin_runner::build_prefix(trace.code, trace.signal);
+    let cause = trace.signal.map_or(trace.why, |n| format!("signal {}", cjin_runner::signal_name(n)));
+    format!("{prefix}Cargo build failed {cause}: {}", tail.join("\n")).into()
+}
+
+#[cfg(test)]
+#[path = "trace_build_tests.rs"]
+mod tests;

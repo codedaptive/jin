@@ -7,6 +7,7 @@ pub enum ListingError {
         tests: Vec<String>,
         stop: Option<crate::StopKind>,
         fault: Option<crate::MetFault>,
+        changed: Option<String>,
     },
 }
 

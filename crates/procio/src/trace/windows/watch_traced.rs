@@ -42,7 +42,7 @@ pub(crate) fn watch_traced(
     let port = match NewProcessPort::attach(&job) {
         Ok(port) => Some(port),
         Err(_) => {
-            unseen.push(Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart });
+            unseen.push(Unseen { program: PathBuf::from(&spec.cmd.program), why: UnseenWhy::TracerCannotStart(None) });
             None
         }
     };

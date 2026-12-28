@@ -6,7 +6,7 @@ mod fake;
 use cjin_cases::TestCase;
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
-use cjin_runner::{RunError, Runner};
+use cjin_runner::{Ending, RunError, Runner};
 use cjin_runner_swift::Swift;
 use cjin_tracer_procio::Procio;
 use fake::{config, driver, tree, Answer};
@@ -44,14 +44,14 @@ fn a_stopped_swift_run_launches_no_more_tests() {
     let before = fs::read_to_string(&log).unwrap();
     assert_eq!(before.lines().filter(|line| line.contains(" test --skip-build ")).count(), 1, "{before}");
     cjin_runner::request_stop();
-    assert_eq!(unbuilt.prepare(&[(case.clone(), vec![])]).unwrap_err(), RunError::NeverStarted {
+    assert_eq!(unbuilt.prepare(&[(case.clone(), vec![])]).unwrap_err(), RunError::from(Ending::NeverStarted {
         message: "the Swift build was not started, because Jin was told to stop; it runs again on the next call.".into(),
-        stop: cjin_runner::StopKind::Refused, fault: None,
-    });
+        stop: cjin_runner::StopKind::Refused,
+    }));
     let stopped = runner.run_file(&[&case]);
     let after = fs::read_to_string(&log).unwrap();
     assert_eq!(after, before, "a program was launched after the stop");
-    assert_eq!(stopped, Err(RunError::NeverStarted {
-        message: cjin_runner::refused_by_stop(&case.id), stop: cjin_runner::StopKind::Refused, fault: None,
-    }));
+    assert_eq!(stopped, Err(RunError::from(Ending::NeverStarted {
+        message: cjin_runner::refused_by_stop(&case.id), stop: cjin_runner::StopKind::Refused,
+    })));
 }

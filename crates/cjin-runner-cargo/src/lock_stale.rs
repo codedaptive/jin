@@ -1,6 +1,6 @@
 use cjin_cases::ToolFault;
 
-pub(super) fn lock_stale(tracked: bool, error: &str) -> Option<String> {
+pub(super) fn lock_stale(tracked: bool, error: &str, met: std::time::Instant) -> Option<cjin_runner::MetFault> {
     if !tracked {
         return None;
     }
@@ -15,7 +15,7 @@ pub(super) fn lock_stale(tracked: bool, error: &str) -> Option<String> {
             let dir = lock.rsplit_once(['/', '\\']).map_or(".", |(dir, _)| dir);
             let cause = format!("cargo could not use {lock} as it is under --locked; git tracks it, so Jin left it unchanged.");
             let slower = format!("cargo update --workspace --manifest-path {dir}/Cargo.toml, then commit {dir}/Cargo.lock, then the same command");
-            return Some(ToolFault::new("lock-stale", slower).error(&cause));
+            return Some(cjin_runner::MetFault { fault: ToolFault::new("lock-stale", slower), cause, met });
         }
     }
     None

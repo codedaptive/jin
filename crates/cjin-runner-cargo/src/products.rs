@@ -53,7 +53,7 @@ impl Producer {
             rows
         };
         for row in rows.iter().chain(&self.linked) {
-            if !cjin_runner::rows_current(runner.ctx.evaluator, [row]) {
+            if !super::stored_current::stored_current(runner.ctx.evaluator, runner.ctx.tracked, row) {
                 return Err(format!("stored build reads changed at {}", row.name));
             }
         }

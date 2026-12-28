@@ -75,15 +75,23 @@ impl Run<'_> {
             );
             discovery?
         };
-        crate::add_met_faults::add_met_faults(report, refused.met_faults.iter().cloned(), cjin_discovery::work_stopped_at(true));
+        crate::report_listing_faults::report_listing_faults(report, &refused);
         if !refused.tracer_faulted.is_empty() {
             report.add_slower_path(cjin_report::SlowerReason::Untraced, self.bound.now());
         }
-        for (_, message) in &refused.faulted {
-            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
+        if let Some(((text, sources), met)) = crate::temp_fault::temp_fault(&refused).zip(refused.temp_met) {
+            self.temp_fault.get_or_insert((text, met));
+            self.temp_sources.extend(sources);
         }
-        if !refused.faulted.is_empty() {
-            let lines = refused.faulted.iter().map(|(source, message)| format!("{source}: {message}"));
+        let mut lines = Vec::new();
+        for (source, message) in &refused.faulted {
+            if self.temp_sources.contains(source) {
+                continue;
+            }
+            report.add_fault(cjin_cases::ToolFault::from_text(message).unwrap_or_else(cjin_cases::ToolFault::internal));
+            lines.push(format!("{source}: {message}"));
+        }
+        if !lines.is_empty() {
             report.refusal = Some(report.refusal.take().into_iter().chain(lines).collect::<Vec<_>>().join("\n"));
         }
         let stopped = refused.stopped.clone();
@@ -92,6 +100,7 @@ impl Run<'_> {
         }
         self.remember_listings(&configs, &refused, &relisted)?;
         crate::record_whole_listings::record_whole_listings(&mut self.listed, &refused);
+        refused.failed.retain(|source| !self.temp_sources.contains(source));
         self.refused_roots.extend(crate::refused_roots::refused_roots(&refused));
         self.failed.extend(refused.failed.iter().filter(|source| stopped.as_ref().is_none_or(|(root, _, _)| root != *source)).cloned());
         let mut picked = None;
@@ -104,6 +113,10 @@ impl Run<'_> {
         let (stop_source, gone) = name_listing_stops(&mut refused, picked, &mut report.findings).unzip();
         self.unreadable_files.extend(refused.unreadable);
         self.uncollected_files.extend(refused.uncollected.into_iter().map(|file| file.path));
+        for (source, _, cases) in refused.unkept {
+            self.unkept_roots.insert(source);
+            self.unlisted.extend(cases);
+        }
         self.unlisted.extend(refused.pending.iter().map(|(case, _)| case.clone()));
         report.pending.extend(refused.pending);
         let cut = stopped.is_some();
@@ -117,7 +130,8 @@ impl Run<'_> {
         for runner in &configs {
             for root in &runner.roots {
                 let source = format!("{}:{}", runner.name, root.path);
-                if !cut || self.listing_cut.visited.contains(&source) && !refused.failed.contains(&source) {
+                if !self.temp_sources.contains(&source) && !self.unkept_roots.contains(&source)
+                    && (!cut || self.listing_cut.visited.contains(&source) && !refused.failed.contains(&source)) {
                     self.listed.entry(source).or_default();
                 }
             }

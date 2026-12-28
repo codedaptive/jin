@@ -2,7 +2,7 @@
 use cjin_launch::{Launch, Ready};
 use cjin_cases::{TestCase, TestKind};
 use cjin_report::Report;
-use cjin_runner::{RunError, RunFault, StopKind, TestRun};
+use cjin_runner::{Ending, RunError, RunFault, StopKind, TestRun};
 use std::sync::Mutex;
 use store_memory::Memory;
 
@@ -59,7 +59,7 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
 }
 
 #[test]
-fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
+fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     use cjin_rows::{Row, WT};
     use cjin_store::{History, Observations};
 
@@ -73,22 +73,34 @@ fn an_edit_in_a_file_holds_only_its_reader_and_the_launches_go_on() {
     launch.run(&db, "host", &cases, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |unit| {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
-            return Err(RunError::Pending {
-                message: "edited".into(), fault: None, tracer_fault: false, tree_changed: true,
+            return Err(RunError::from(Ending::Pending {
+                message: "edited".into(), fault: None, tracer_fault: false, changed: Some("x".into()),
                 retry_on_change: Some(inputs.clone()),
                 reads: Vec::new(),
-            });
+            }));
         }
         Ok(vec![passed()])
     }).unwrap();
 
-    assert_eq!(calls.into_inner().unwrap(), [2, 1, 1, 1]);
-    assert!(report.findings.iter().any(|line| line == "edited"));
-    assert_eq!(report.pending, [(reader.clone(), vec!["edited".into()])]);
-    assert_eq!(db.pending_of(std::slice::from_ref(&reader.id)).unwrap()[&reader.id], ("edited".into(), inputs));
-    assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[1].0.id, &cases[2].0.id]);
+    assert_eq!(calls.into_inner().unwrap(), [2, 1]);
+    assert!(!report.findings.iter().any(|line| line == "edited"));
+    assert_eq!(report.pending, [
+        (cases[0].0.clone(), vec!["edited".into()]),
+        (cases[1].0.clone(), vec!["edited".into()]),
+    ]);
     let ids: Vec<String> = cases.iter().map(|(case, _)| case.id.clone()).collect();
-    assert_eq!(db.observations_of(&ids).unwrap().len(), 2);
+    let pending = db.pending_of(&ids[..2]).unwrap();
+    for id in &ids[..2] {
+        assert_eq!(pending[id], ("edited".into(), inputs.clone()));
+    }
+    assert_eq!(report.ran.iter().map(|r| &r.case.id).collect::<Vec<_>>(), [&cases[2].0.id]);
+    assert_eq!(db.observations_of(&ids).unwrap().len(), 1);
+    assert_eq!(report.unkept_line.as_deref(), Some(
+        "x changed while p:pair.py::test_1 ran; tests left: p:pair.py::test_1, p:pair.py::test_2 (2)."
+    ));
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() ==
+        "x changed while p:pair.py::test_1 ran; tests left: p:pair.py::test_1, p:pair.py::test_2 (2)."
+    ).count(), 1);
 }
 
 #[test]
@@ -114,7 +126,7 @@ fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one
     launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
         if group.len() > 1 {
-            return Err(RunError::Partial(vec![Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
+            return Err(RunError::from(Ending::Partial).with_kept(vec![Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
         }
         Ok(vec![passed()])
     }).unwrap();
@@ -137,7 +149,7 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
     let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, ready, |_| (".".to_string(), None), |group| {
         launches.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         if group.len() > 1 {
-            return Err(RunError::Partial(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
+            return Err(RunError::from(Ending::Partial).with_kept(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
         }
         Ok(vec![passed()])
     });
@@ -154,9 +166,9 @@ fn a_reported_failure_is_kept_after_a_fatal_retry_before_it() {
     let mut report = Report::default();
     let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, |_| Ready::Yes, |_| (".".to_string(), None), |group| {
         if group.len() > 1 {
-            return Err(RunError::Partial(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() })]));
+            return Err(RunError::from(Ending::Partial).with_kept(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() })]));
         }
-        Err(RunError::Fatal("the machine ran out of disk".into()))
+        Err(RunError::from(Ending::Fatal("the machine ran out of disk".into())))
     });
     assert_eq!(result, Err(RunFault::Failed("the machine ran out of disk".into())));
     let outcomes: Vec<(&str, &str)> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str())).collect();

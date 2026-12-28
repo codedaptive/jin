@@ -51,12 +51,12 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
                 tracer_fake::settle(&top, Some(top.join("state").as_path()));
             }
             match (expected, runner.run(&case("ATests/testT", config))) {
-                (Expected::Unknown, Err(RunError::Unknown { message, reason: Reason::Exit(3) })) => {
+                (Expected::Unknown, Err(RunError { ending: Ending::Unknown { message, reason: Reason::Exit(3) }, .. })) => {
                     assert_eq!(message.lines().next(), Some(format!("unknown test {id}").as_str()));
                     assert_eq!(message.lines().last(), Some("k13 last line marker"), "{message}");
                 }
-                (Expected::Gone, Err(RunError::Gone { message })) => assert!(message.contains(id), "{message}"),
-                (Expected::Fatal, Err(RunError::Fatal(message))) => assert!(message.starts_with("1:"), "{message}"),
+                (Expected::Gone, Err(RunError { ending: Ending::Gone { message }, .. })) => assert!(message.contains(id), "{message}"),
+                (Expected::Fatal, Err(RunError { ending: Ending::Fatal(message), .. })) => assert!(message.starts_with("1:"), "{message}"),
                 other => panic!("listing {list:?}: {other:?}"),
             }
         });
@@ -68,8 +68,6 @@ fn case(id: &str, runner: &RunnerConfig) -> TestCase {
     TestCase::parse(&format!("r:app/Tests/ATests/Main/T.swift::ATests.{id}"), runner).unwrap()
 }
 
-/// What the run of `names` (one run of `run`, which never writes Swift Testing's xUnit file) kept, test by test: a
-/// result for each when each has one, else what the partial result keeps (None: that test runs again alone).
 fn kept(run: &str, names: &[&str]) -> Vec<Option<TestRun>> {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
@@ -78,7 +76,7 @@ fn kept(run: &str, names: &[&str]) -> Vec<Option<TestRun>> {
         let cases: Vec<TestCase> = names.iter().map(|name| case(name, config)).collect();
         out = Some(match runner.run_file(&cases.iter().collect::<Vec<_>>()) {
             Ok(runs) if runs.len() == names.len() => runs.into_iter().map(Some).collect(),
-            Err(RunError::Partial(kept)) => kept,
+            Err(RunError { ending: Ending::Partial, kept, .. }) => kept,
             other => panic!("the failure Swift Testing said was lost: {other:?}"),
         });
     });

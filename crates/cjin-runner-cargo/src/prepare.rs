@@ -86,13 +86,13 @@ impl Cargo<'_> {
         Ok(())
     }
 
-    fn rebuild_programs(&self, root: &str, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), cjin_runner::RunFault> {
+    fn rebuild_programs(&self, root: &str, roots: BTreeSet<String>, programs: &BTreeSet<String>) -> Result<(), cjin_runner::StepFault> {
         let mut builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for r in &roots {
             builds.remove(r);
         }
         drop(builds);
-        self.prebuild_roots(roots, "build-timeout");
+        self.prebuild_roots(roots, "build-timeout", false);
         let builds = self.builds.lock().unwrap_or_else(|e| e.into_inner());
         for program in programs {
             let owner = program_owner(program).ok_or_else(|| "invalid cargo program".to_owned())?;

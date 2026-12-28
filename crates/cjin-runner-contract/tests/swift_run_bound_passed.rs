@@ -6,7 +6,7 @@ mod fake;
 use cjin_cases::TestCase;
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
-use cjin_runner::{RunError, Runner, StopKind};
+use cjin_runner::{Ending, RunError, Runner, StopKind};
 use cjin_runner_swift::Swift;
 use cjin_tracer_procio::Procio;
 use fake::{config, driver, tree, Answer};
@@ -53,7 +53,7 @@ fn a_swift_run_after_the_bound_has_passed_launches_nothing() {
         let bounded = runner.run_file(&[&a, &b]);
         assert_eq!(fs::read_to_string(&log).unwrap(), before, "{label}: a program was launched after the bound");
         match bounded {
-            Err(RunError::NeverStarted { message, stop: StopKind::Bound, fault: None }) => {
+            Err(RunError { ending: Ending::NeverStarted { message, stop: StopKind::Bound }, faults, .. }) if faults.is_empty() => {
                 assert_eq!(message, cjin_runner::stop_text(StopKind::Bound, &a.id), "{label}");
             }
             other => panic!("{label}: expected a stop at the bound, got {other:?}"),

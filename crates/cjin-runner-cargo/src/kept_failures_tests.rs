@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::Cargo;
-use cjin_runner::{MetFault, RunError, StopKind, TestRun};
+use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
 use std::time::Instant;
 
 macro_rules! after_learning_rows {
@@ -37,42 +37,33 @@ fn after_learning_row(row: u8) {
     let failures = vec![None, Some(("fail".into(), "test b ... FAILED".into())), None];
     let pass = || reported("pass", "test a ... ok", None);
     let fail = |fault| reported("fail", "test b ... FAILED", fault);
-    let bounded = || RunError::Bounded {
-        message: "time".into(), stop: StopKind::Bound, kept: vec![], fault: None,
-    };
+    let bounded = || RunError::from(Ending::Bounded { message: "time".into(), stop: StopKind::Bound });
     let (input_fault, preparation, expected) = match row {
-        0 => (Some(fault.clone()), Ok(()), RunError::Unfinished {
+        0 => (Some(fault.clone()), Ok(()), RunError::from(Ending::Unfinished {
             message: "cargo: cargo test: wait failed: no result; the next call runs it".into(),
-            kept: vec![Some(pass()), Some(fail(None)), None], fault: Some(fault.clone()),
-        }),
-        1 => (None, Ok(()), RunError::Partial(vec![None, Some(fail(None)), None])),
-        2 => (Some(fault.clone()), Err(bounded()), RunError::Bounded {
-            message: "time".into(), stop: StopKind::Bound,
-            kept: vec![Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None], fault: None,
-        }),
-        3 => (Some(fault.clone()), Err(RunError::Fatal("lost".into())), RunError::Fatal("lost".into())),
-        4 => (None, Err(bounded()), RunError::Bounded {
-            message: "time".into(), stop: StopKind::Bound,
-            kept: vec![None, Some(fail(None)), None], fault: None,
-        }),
-        5 => (Some(fault.clone()), Err(RunError::NeverStarted {
-            message: "never".into(), stop: StopKind::Bound, fault: None,
-        }), RunError::Bounded {
+        }).with_kept(vec![Some(pass()), Some(fail(None)), None]).with_fault(Some(fault.clone()))),
+        1 => (None, Ok(()), RunError::from(Ending::Partial).with_kept(vec![None, Some(fail(None)), None])),
+        2 => (Some(fault.clone()), Err(bounded()), bounded().with_kept(vec![
+            Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None,
+        ])),
+        3 => (Some(fault.clone()), Err(RunError::from(Ending::Fatal("lost".into()))), RunError::from(Ending::Fatal("lost".into()))),
+        4 => (None, Err(bounded()), bounded().with_kept(vec![None, Some(fail(None)), None])),
+        5 => (Some(fault.clone()), Err(RunError::from(Ending::NeverStarted {
             message: "never".into(), stop: StopKind::Bound,
-            kept: vec![Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None], fault: None,
-        }),
-        6 => (Some(fault.clone()), Err(RunError::NeverStarted {
-            message: "never".into(), stop: StopKind::Bound, fault: Some(other.clone()),
-        }), RunError::Bounded {
+        })), RunError::from(Ending::Bounded {
             message: "never".into(), stop: StopKind::Bound,
-            kept: vec![Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None], fault: Some(other.clone()),
-        }),
-        7 => (None, Err(RunError::NeverStarted {
-            message: "never".into(), stop: StopKind::Bound, fault: None,
-        }), RunError::Bounded {
+        }).with_kept(vec![Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None])),
+        6 => (Some(fault.clone()), Err(RunError::from(Ending::NeverStarted {
             message: "never".into(), stop: StopKind::Bound,
-            kept: vec![None, Some(fail(None)), None], fault: None,
-        }),
+        }).with_fault(Some(other.clone()))), RunError::from(Ending::Bounded {
+            message: "never".into(), stop: StopKind::Bound,
+        }).with_kept(vec![Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None])
+            .with_fault(Some(other.clone()))),
+        7 => (None, Err(RunError::from(Ending::NeverStarted {
+            message: "never".into(), stop: StopKind::Bound,
+        })), RunError::from(Ending::Bounded {
+            message: "never".into(), stop: StopKind::Bound,
+        }).with_kept(vec![None, Some(fail(None)), None])),
         _ => unreachable!(),
     };
     assert_eq!(Cargo::after_learning(&run, input_fault, preparation, &["a", "b", "c"], failures), expected);

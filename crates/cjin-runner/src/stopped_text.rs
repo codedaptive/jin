@@ -4,10 +4,8 @@ pub fn stopped_text(what: &str, limit: Duration, bounded: bool, reason: &str) ->
     if bounded {
         return crate::stop_text(crate::StopKind::Bound, what);
     }
-    let s = limit.as_secs();
-    let m = crate::longer_minutes::longer_minutes(limit);
-    format!("4:{what} was stopped at the {s} s deadline, with every process it started.\n\
-             tool fault: {reason}; slower path: [limits] build = \"{m}m\" in jin.toml")
+    let met = crate::own_limit_fault(what, limit, reason, std::time::Instant::now());
+    met.fault.error(&met.cause)
 }
 
 #[cfg(test)]

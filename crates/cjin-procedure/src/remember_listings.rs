@@ -8,7 +8,8 @@ impl Run<'_> {
         for runner in configs {
             for target in &runner.roots {
                 let source = format!("{}:{}", runner.name, target.path);
-                if !refused.visited.contains(&source) || refused.stopped.as_ref().is_some_and(|(root, _, _)| root == &source) {
+                if !refused.visited.contains(&source) || refused.stopped.as_ref().is_some_and(|(root, _, _)| root == &source)
+                    || refused.unkept.iter().any(|(root, _, _)| root == &source) {
                     continue;
                 }
                 let failed = refused.failed.contains(&source);

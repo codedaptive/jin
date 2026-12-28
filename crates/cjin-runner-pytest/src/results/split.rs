@@ -1,7 +1,7 @@
 use super::Reports;
 use cjin_cases::{TestCase, TestKind};
 use cjin_rows::Reason;
-use cjin_runner::{run_reason, RunError, StopKind, TestRun};
+use cjin_runner::{run_reason, Ending, RunError, StopKind, TestRun};
 use std::collections::BTreeSet;
 
 pub(crate) fn split(
@@ -44,15 +44,15 @@ fn stray_error(cases: &[&TestCase], reports: &Reports, run: TestRun, stray: &str
     let partial = reported(cases, reports, &run);
     if let Some(fault) = run.fault {
         return RunError::unfinished(fault, match partial {
-            Some(RunError::Partial(kept)) => kept,
+            Some(RunError { ending: Ending::Partial, kept, .. }) => kept,
             _ => vec![None; cases.len()],
         });
     }
-    partial.unwrap_or_else(|| RunError::Pending {
+    partial.unwrap_or_else(|| RunError::from(Ending::Pending {
         message: format!("{}: pytest also gave a result for {stray}, which was not asked for, so the run's other results are not kept.", cases[0].id),
-        fault: None, tracer_fault: false, tree_changed: false, retry_on_change: None,
+        fault: None, tracer_fault: false, changed: None, retry_on_change: None,
         reads: run.rows,
-    })
+    }))
 }
 
 fn kept_reports(asked: &[&str], mut reports: Reports, run: &TestRun) -> Vec<Option<TestRun>> {
@@ -71,12 +71,12 @@ fn stopped(cases: &[&TestCase], asked: &[&str], reports: Reports, run: &TestRun,
     if let Some(stop) = stop {
         let ran = std::time::Duration::from_millis(run.duration_ms.max(0) as u64);
         let message = cjin_execution::stop_message(&cases[0].id, ran, stop);
-        return RunError::Bounded { stop, message, kept, fault: None };
+        return RunError::from(Ending::Bounded { stop, message }).with_kept(kept);
     }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);
     }
-    RunError::Partial(kept)
+    RunError::from(Ending::Partial).with_kept(kept)
 }
 
 fn fits(reports: &Reports, code: Option<i32>) -> bool {
@@ -117,7 +117,7 @@ fn reported(cases: &[&TestCase], reports: &Reports, run: &TestRun) -> Option<Run
         let why = if outcome == "error" { super::error_why(output) } else { String::new() };
         Some(TestRun { reason: Some(Reason::Reported), outcome: outcome.clone(), output: output.clone(), why, duration_ms: *duration, input_gap: 0, fault: None, ..run.clone() })
     }).collect();
-    kept.iter().any(Option::is_some).then_some(RunError::Partial(kept))
+    kept.iter().any(Option::is_some).then_some(RunError::from(Ending::Partial).with_kept(kept))
 }
 
 #[cfg(test)]

@@ -1,11 +1,11 @@
 // codechi:test rit
 use super::*;
-use cjin_runner::RunError;
+use cjin_runner::{Ending, RunError};
 use cjin_tracer::Traced;
 pub(super) use super::command_fixture::{report, run_fixture, run_fixture_with_tracer, workspace};
 
 pub(super) fn local(result: Result<cjin_runner::TestRun, RunError>, reason: &str) {
-    assert!(matches!(&result, Err(RunError::Pending { tree_changed: false, fault: None, message, .. })
+    assert!(matches!(&result, Err(RunError { ending: Ending::Pending { changed: None, fault: None, message, .. }, .. })
         if message.contains(reason)), "{result:?}");
 }
 
@@ -29,7 +29,7 @@ fn each_workspace_program_is_learned_even_when_its_bytes_are_identical() {
     run_fixture(|runner, case, _, _| {
         for owner in ["a", "b"] {
             let expected = format!("{owner}/bin/the-program");
-            assert!(matches!(runner.run(case), Err(RunError::Learned(names)) if names == [expected.clone()]));
+            assert!(matches!(runner.run(case), Err(RunError { ending: Ending::Learned(names), .. }) if names == [expected.clone()]));
         }
     }, |a, b, _, _, _| [a, b].map(|d| report(&d.join("debug/the-program"))).into());
 }
@@ -43,7 +43,7 @@ fn a_write_and_an_external_replacement_refuse_only_the_reader() {
         fs::rename(replacement, bin).unwrap();
         command_fixture::settled();
         local(runner.run(case), "for writing");
-        assert!(matches!(runner.run(case), Err(RunError::Pending { tree_changed: true, retry_on_change: None, .. })));
+        assert!(matches!(runner.run(case), Err(RunError { ending: Ending::Pending { changed: Some(_), retry_on_change: None, .. }, .. })));
     }, |_, dir, _, _, _| {
         let path = dir.join("debug/the-program");
         vec![Traced { writes: [path.clone()].into(), ..report(&path) }, report(&path)]

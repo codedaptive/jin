@@ -1,15 +1,14 @@
 // codechi:test rit
 use super::*;
-use cjin_runner::RunError;
 use cjin_store::BuildReads;
 use cjin_tracer::{Process, Traced};
 use store_memory::Memory;
 
 fn script_run(read: &str, expected: Option<&str>) {
-    script_run_storing(read, expected, &[], &[], false);
+    script_run_storing(read, expected, &[], &[]);
 }
 
-fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row], tracked: &[&str], pending: bool) {
+fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::Row], tracked: &[&str]) {
     let Some(dir) = fixture() else { return };
     let top = dir.join("work");
     let work = dir.join("work-targets");
@@ -59,20 +58,33 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
         store.save_build_reads(unit, &cjin_rows::blob_id(b"built"), &rows).unwrap();
         vec![]
     });
-    let tracer = BuildTracer::new([build, Traced::default()]);
+    let rebuild = !stored.is_empty() && tracked.is_empty();
+    let mut replies = vec![build];
+    if rebuild {
+        let mut rebuilt = rebuild::recompiled(&fresh);
+        rebuilt.processes.get_mut(&2).unwrap().paths.insert(top.join("a/main.rs"), WT);
+        replies.push(rebuilt);
+    }
+    replies.push(Traced::default());
+    let tracer = BuildTracer::new(replies);
     let tracked = tracked.iter().map(|name| (*name).to_owned()).collect();
     let ctx = Execution { config: &config, evaluator: &evaluator, state: &dir, tracer: &tracer,
         tracked: &tracked, events: None, tools: None };
     tracer_fake::settle(&dir, None);
     let runner = Cargo::new(ctx).with_build_reads(&store);
     let result = runner.run(&TestCase::parse("r:a/test/suite::one", &config.runners[0]).unwrap());
-    if pending {
-        assert!(matches!(&result, Err(RunError::Pending { tree_changed: true, message, .. })
-            if message.contains("Cargo.lock")), "{result:?}");
+    if rebuild {
+        let run = result.unwrap_or_else(|error| panic!("{error:?}"));
+        let calls = tracer.fake.calls.lock().unwrap();
+        assert_eq!(calls.iter().filter(|call| call.program.as_os_str() == top.join("cargo").as_os_str()
+            && call.args.first().is_some_and(|arg| arg == "build")).count(), 2, "{calls:?}");
+        let members = run.group.iter().flat_map(|(_, _, members)| members.iter());
+        assert!(!run.rows.iter().chain(members).any(|row| row == &stored[0]), "{run:?}");
         return;
     }
     match expected {
         Some(input) => {
+            assert!(result.is_ok(), "{result:?}");
             let run = result.unwrap();
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
             assert!(built.contains(&evaluator.now(WT, input)), "a compiler input is not among what the test is built from: {built:?}");
@@ -95,14 +107,14 @@ fn build_script_launching_a_workspace_program_inherits_its_build_reads() {
 fn a_settled_row_never_makes_stored_build_reads_stale() {
     let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
     let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
-    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &["Cargo.lock"], false);
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &["Cargo.lock"]);
 }
 
 #[test]
 fn an_untracked_missing_lock_makes_stored_build_reads_stale() {
     let lock = cjin_rows::Row::new(WT, "Cargo.lock", "an older lock");
     let toolchain = cjin_rows::Row::new(cjin_rows::DECL, "version:rustc -vV", "an older compiler");
-    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &[], true);
+    script_run_storing("debug/the-program", Some("program-input"), &[lock, toolchain], &[]);
 }
 
 #[test]

@@ -2,8 +2,17 @@ use crate::{bounded_listing::bounded_listing, gone_files::gone_files, gone_tests
 use cjin_cases::{RunnerConfig, TestCase};
 use cjin_rows::Row;
 use cjin_runner::{ListingError, Runner};
-use cjin_store::Inventories;
+use cjin_store::{Inventories, StoredInventory};
 use crate::MissingStore;
+
+fn extend_from_stored(
+    tests: &mut Vec<String>, stored: Vec<StoredInventory>, tool: &dyn Runner,
+    runner: &RunnerConfig, current: &dyn Fn(&Row) -> String,
+) -> Result<(), String> {
+    let gone = gone_tests(tool, runner, &stored, current)?;
+    tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
+    Ok(())
+}
 
 impl Refused {
     pub(crate) fn refuse_listing(
@@ -12,6 +21,18 @@ impl Refused {
     ) -> Result<Vec<TestCase>, String> {
         let source = format!("{}:{root}", runner.name);
         match error {
+            ListingError::Pending { fault: Some(met), .. } if met.fault.reason == cjin_cases::NO_TEMP_FOLDER => {
+                self.temp_met.get_or_insert(met.met);
+                self.failed.push(source.clone());
+                self.faulted.push((source, format!("{}\n{}", met.cause, met.fault.line())));
+            }
+            ListingError::Pending { message, mut tests, fault, changed: Some(_), .. } => {
+                self.met_faults.extend(fault);
+                let line = format!("{source}: {}", message.lines().next().unwrap_or_default());
+                extend_from_stored(&mut tests, db.inventories_of(&source)?, tool, runner, current)?;
+                self.unkept.push((source, line, unique_cases(&tests, runner).collect()));
+                return Ok(Vec::new());
+            }
             ListingError::Fatal(error) => self.refuse_fatal(&runner.name, root, error, db, current)?,
             ListingError::Pending { message, tests, tracer_fault: true, fault, .. } => {
                 self.met_faults.extend(fault);
@@ -25,8 +46,7 @@ impl Refused {
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
                 let reason = self.pending_reason(&source, message, gone_files(current, db, &stored), picked);
-                let gone = gone_tests(tool, runner, &stored, current)?;
-                tests.extend(stored.into_iter().flat_map(|inv| inv.tests).filter(|id| !gone.contains(id)));
+                extend_from_stored(&mut tests, stored, tool, runner, current)?;
                 self.pending.extend(unique_cases(&tests, runner).map(|case| (case, vec![reason.clone()])));
             }
         }

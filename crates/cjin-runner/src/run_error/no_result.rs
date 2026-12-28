@@ -1,4 +1,4 @@
-use crate::RunError;
+use crate::{Ending, RunError};
 use cjin_rows::Reason;
 
 impl RunError {
@@ -9,7 +9,7 @@ impl RunError {
             message.push('\n');
             message.push_str(line);
         }
-        Self::Unknown { message, reason }
+        Self::from(Ending::Unknown { message, reason })
     }
 }
 

@@ -38,6 +38,7 @@ pub(crate) struct Run<'a> {
     pub proved: Proved,
     pub wants: BTreeMap<(String, String), BTreeSet<String>>,
     pub failed: BTreeSet<String>,
+    pub unkept_roots: BTreeSet<String>,
     pub skipped_listings: BTreeSet<String>,
     pub unkept_listings: BTreeMap<String, String>,
     pub unlistable_nodes: BTreeMap<String, Vec<(String, String)>>,
@@ -48,6 +49,8 @@ pub(crate) struct Run<'a> {
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
     pub listing_cut: crate::listing_cut::ListingCut,
+    pub temp_fault: Option<(String, Instant)>,
+    pub temp_sources: BTreeSet<String>,
     pub wait_cut: Option<String>,
     pub told: Option<(StopKind, String)>,
     pub placement_causes: Vec<String>,
@@ -118,7 +121,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
         report.total_unknown = true;
         report.exit = 1;
     }
-    crate::drain_faults_left::drain_faults_left(world, report);
+    let result = crate::drain_faults_left::drain_faults_left(world, report, result, ask.plan);
     report.told = cjin_runner::stop_requested();
     (proved, result)
 }
@@ -226,7 +229,8 @@ impl Run<'_> {
                 }
             }
             crate::store_ready::store_ready(self.missing)?;
-            self.run_nodes(&nodes, report)
+            self.run_nodes(&nodes, report)?;
+            self.temp_fault.as_ref().map_or(Ok(()), |(text, _)| Err(RunFault::Failed(text.clone())))
         })();
         gone.map_or(rest, |failure| Err(RunFault::Failed(failure)))
     }

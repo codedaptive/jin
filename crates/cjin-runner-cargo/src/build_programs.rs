@@ -3,10 +3,10 @@ use std::path::Path;
 
 impl Cargo<'_> {
     pub(super) fn build_programs(&self, root: &str, workspace: &Path, owners: &[(String, String)], reason: &str)
-        -> Result<(), cjin_runner::RunFault> {
+        -> Result<(), cjin_runner::StepFault> {
         let was_pending = self.unpend_cache(workspace);
         if self.store.read_only {
-            return Err(cjin_runner::RunFault::Failed(super::needs_build::needs_build(root)));
+            return Err(super::needs_build::needs_build(root).into());
         }
         self.ask_versions(root, reason).inspect_err(|_| {
             self.bound_faults.move_to(root, &[root.to_owned(), super::fault_key::fault_key(workspace)]);
@@ -26,7 +26,7 @@ impl Cargo<'_> {
             args.extend(["-p".into(), id.clone()]);
         }
         args.push("--bins".into());
-        let (out, unobserved, _) = self.compile_args(workspace, &manifest, &meta, args, reason)?;
+        let (out, unobserved, _) = self.compile_args(workspace, &manifest, &meta, args, reason, (&wanted, false))?;
         let compiled = compiled_inputs(&out, workspace, target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
         self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, &wanted, &unobserved)?;

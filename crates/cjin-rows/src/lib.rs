@@ -39,6 +39,16 @@ mod unreadable_name;
 pub use unreadable_name::unreadable_name;
 mod changed_files;
 pub use changed_files::changed_files;
+mod tests_left;
+pub use tests_left::tests_left;
+#[cfg(test)]
+mod tests_left_tests;
+mod ran;
+pub use ran::Ran;
+mod changed_while;
+pub use changed_while::changed_while;
+#[cfg(test)]
+mod changed_while_tests;
 mod change_margin;
 pub use change_margin::change_margin;
 mod whole_second;
@@ -61,6 +71,8 @@ pub use row_source::RowSource;
 pub mod session;
 mod settled;
 pub use settled::{settled, COMPILER_ENV};
+mod pinned;
+pub use pinned::pinned;
 use sha1::{Digest, Sha1};
 use std::collections::BTreeSet;
 /// A worktree path (relative, `/`-separated); its hash is its `path_state`.
@@ -149,11 +161,6 @@ pub struct ReadRows {
     pub untracked: Vec<String>,
     /// Worktree names owned by this process tree, even if already removed.
     pub outputs: BTreeSet<String>,
-}
-
-/// Explain an edit detected during execution or final review.
-pub fn changed_while(file: &str, id: &str) -> String {
-    format!("{file} changed while {id} ran. Prove again when nothing is editing the tree.")
 }
 
 /// Hash the sorted, distinct rows so identical inputs share a key.

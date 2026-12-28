@@ -4,6 +4,7 @@ use crate::scope::Scope;
 use crate::{Ask, BoundedRows, World};
 use cjin_discovery::MissingStore;
 use cjin_report::Report;
+use cjin_runner::{MetFault, RunFault};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn attempt(
@@ -36,11 +37,11 @@ pub(crate) fn attempt(
         world, ask, scope, decided: BTreeMap::new(), order: Vec::new(), listed: BTreeMap::new(), unlisted: Vec::new(), prepared: BTreeMap::new(), product: BTreeSet::new(),
         proved: std::mem::take(state.proved), wants: BTreeMap::new(), failed: BTreeSet::new(), uncovered: None, unsettled,
         named: BTreeSet::new(), unlistable_nodes: BTreeMap::new(), blocked_nodes: BTreeMap::new(), holds_reported: false,
-        no_receipt: BTreeSet::new(),
+        no_receipt: BTreeSet::new(), unkept_roots: BTreeSet::new(),
         spared: BTreeMap::new(), skipped_listings: BTreeSet::new(), unkept_listings: BTreeMap::new(), listing_cut: Default::default(), wait_cut: None,
         told: None, placement_causes: Vec::new(), refused_roots: BTreeSet::new(), unreadable_named: BTreeSet::new(),
         unreadable_holders: Vec::new(), unreadable_files: BTreeSet::new(), uncollected_files: BTreeSet::new(),
-        picked_uncollected: BTreeSet::new(),
+        picked_uncollected: BTreeSet::new(), temp_fault: None, temp_sources: BTreeSet::new(),
     };
     let walked = run.walk(report);
     run.name_unsaid(report);
@@ -57,17 +58,33 @@ pub(crate) fn attempt(
     report.inventory = report.answered.len() + report.held + report.ran.len() + report.pending.len();
     run.left_out_names.extend(report.left_out.iter().map(|(_, path)| path.clone()));
     let incomplete = !run.failed.is_empty() || !run.unlisted.is_empty();
+    let temp = temp_at_stop(&mut run, &walked);
     let (cut, wait_cut) = (std::mem::take(&mut run.listing_cut), run.wait_cut.take());
     state.told = state.told.take().or(run.told.take());
     state.placement_causes.append(&mut run.placement_causes);
     *state.unlisted = crate::unlisted_in_scope::unlisted_in_scope(world, state).unwrap_or_default();
-    if let Err(error) = walked {
-        crate::walk_stop::walk_stop(world, state, error, cut, wait_cut, report)?;
+    let ended = walked.or_else(|error| crate::walk_stop::walk_stop(world, state, error, cut, wait_cut, report));
+    if let Some(fault) = temp {
+        state.placement_causes.push(fault.cause.clone());
+        crate::add_met_faults::add_met_faults(report, [fault], cjin_discovery::work_stopped_at(true));
     }
+    ended?;
     report.total_unknown = report.total_unknown || incomplete;
     report.exit = cjin_report::finish::exit_code(report);
     if report.refusal.is_some() && report.faults.is_empty() {
         report.add_fault(cjin_cases::ToolFault::internal());
     }
     Ok(())
+}
+
+fn temp_at_stop(run: &mut Run, walked: &Result<(), RunFault>) -> Option<MetFault> {
+    let (text, _) = run.temp_fault.as_ref()?;
+    if matches!(walked, Err(RunFault::Failed(error)) if error == text)
+        && run.listing_cut.end.is_none() && run.told.is_none() {
+        let kind = cjin_runner::launch_refused()?;
+        run.listing_cut.end = Some((kind, cjin_runner::stop_text(kind, "the next test run")));
+    }
+    let (text, met) = run.temp_fault.take()?;
+    let (fault, cause) = crate::failed_fault::failed_fault(&text);
+    Some(MetFault { fault, cause: cause.unwrap_or_default(), met })
 }

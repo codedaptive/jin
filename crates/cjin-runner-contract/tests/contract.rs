@@ -14,7 +14,7 @@ use cjin_cases::{JinConfig, RunnerConfig, TestCase};
 use cjin_evaluator::Evaluator;
 use cjin_execution::Execution;
 use cjin_rows::{Row, DECL};
-use cjin_runner::{RunError, Runner, TestRun};
+use cjin_runner::{Ending, RunError, Runner, TestRun};
 use cjin_tracer::Traced;
 use cjin_tracer_procio::Procio;
 use fixture::{config, fixture};
@@ -36,7 +36,7 @@ fn check(runner: &dyn Runner, config: &RunnerConfig, id: &str, extra: &[&str], i
     assert!(result.rows.contains(row) || built.contains(row), "{:?} {built:?}", result.rows);
     let unknown = TestCase::parse(&format!("{id}_missing"), config).unwrap();
     match runner.run(&unknown) {
-        Err(RunError::Gone { message }) => {
+        Err(RunError { ending: Ending::Gone { message }, .. }) => {
             assert!(message.contains(&unknown.id), "{message}");
         }
         Err(other) => panic!("{other:?}"),
@@ -58,7 +58,7 @@ fn assert_fault_note(notes: &[String], id: &str, cause: &str) {
 }
 
 fn assert_unknown(result: Result<TestRun, RunError>, id: &str) {
-    assert!(matches!(&result, Err(RunError::Unknown { message, .. }) if message.contains(id)), "{id}: {result:?}");
+    assert!(matches!(&result, Err(RunError { ending: Ending::Unknown { message, .. }, .. }) if message.contains(id)), "{id}: {result:?}");
 }
 
 fn check_fault(runner: &dyn Runner, config: &RunnerConfig, id: &str, cause: &str) {

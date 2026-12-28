@@ -1,6 +1,6 @@
 use super::{build_level_rows, Cargo, RunError, TestCase, TestKind, TestRun};
 use cjin_cases::RunnerConfig;
-use cjin_runner::{Chain, Discovery, ListingError, MetFault, RunFault, Runner, UncollectedBuild};
+use cjin_runner::{Chain, Discovery, Ending, ListingError, MetFault, RunFault, Runner, UncollectedBuild};
 
 impl Runner for Cargo<'_> {
     fn tool_versions(&self, _runner: &RunnerConfig, root: &std::path::Path) -> Option<Vec<(String, String)>> {
@@ -14,7 +14,10 @@ impl Runner for Cargo<'_> {
     fn ting_not_ready(&self) -> Option<cjin_ting::TingError> { self.ting_failed.get().cloned() }
 
     fn file_of(&self, case: &TestCase) -> Result<String, RunFault> {
-        self.test_file(case)
+        self.test_file(case).map_err(|error| match error {
+            cjin_runner::StepFault::Run(run) => run,
+            cjin_runner::StepFault::Tool(met) => RunFault::Failed(met.fault.error(&met.cause)),
+        })
     }
 
     fn stored_file_of(&self, case: &TestCase) -> Result<Option<String>, String> {
@@ -47,7 +50,7 @@ impl Runner for Cargo<'_> {
         }).collect::<Result<Vec<_>, _>>()?;
         if kind == "doc" && names.len() != 1 { return Err("rustdoc requires an isolated example".to_string().into()); }
         let runs = self.trace(cases, &names).map_err(|e| self.bound_faults.attach_run(root, e))?;
-        self.store.refusal().map_or(Ok(runs), |text| Err(RunError::Fatal(text)))
+        self.store.refusal().map_or(Ok(runs), |text| Err(RunError::from(Ending::Fatal(text))))
     }
 
     fn builds_from(&self, case: &TestCase, file: &str) -> Option<bool> {
@@ -65,6 +68,11 @@ impl Runner for Cargo<'_> {
     }
 
     fn faults_left(&self) -> Vec<MetFault> {
+        self.build_started.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.build_changes.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        for batch in self.listing_builds.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
+            self.store.drop_build_reads(batch.reads);
+        }
         self.bound_faults.drain()
     }
 }

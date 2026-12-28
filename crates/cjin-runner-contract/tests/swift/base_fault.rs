@@ -41,12 +41,18 @@ fn a_base_git_cannot_resolve_is_the_git_tool_fault() {
         tracer_fake::settle(ctx.evaluator.top(), Some(ctx.state));
         let config = ctx.config.runners[0].clone();
         let ting = ting();
+        let before = std::time::Instant::now();
         let runner = Swift::new(ctx, Some(&ting)).with_base(Some("HEAD".into()));
-        let Err(ListingError::Fatal(fault)) = runner.list(&config, "sample") else {
+        let resolved = std::time::Instant::now();
+        let Err(ListingError::Pending { fault: Some(met), stop: None, message, .. }) = runner.list(&config, "sample") else {
             panic!("a base git cannot resolve was not the git tool fault")
         };
-        assert!(fault.starts_with("4:git rev-parse"), "{fault}");
-        assert!(fault.contains("tool fault: git; slower path: the same command once git answers"), "{fault}");
+        assert!((before..=resolved).contains(&met.met));
+        assert_eq!(met.fault.reason, "git");
+        assert_eq!(met.fault.slower_path, "the same command once git answers");
+        assert!(met.cause.starts_with("git rev-parse --verify --end-of-options HEAD^{commit}: exited with "), "{}", met.cause);
+        assert!(!met.cause.contains("tool fault:"), "{}", met.cause);
+        assert_eq!(message, met.cause);
     });
 }
 
@@ -91,8 +97,8 @@ fn a_stale_swift_target_that_cannot_be_removed_is_an_internal_fault() {
     assert!(locked.is_ok_and(|status| status.success()));
     assert!(unlocked);
     assert_eq!(targets.len(), 1, "the cached target was not copied to the working folder");
-    let Err(ListingError::Fatal(message)) = result else { panic!("expected an internal fault") };
-    assert!(message.starts_with("4:"), "{message}");
-    assert!(message.contains(&format!("could not remove {}: ", targets[0].display())), "{message}");
-    assert!(message.contains(&std::io::Error::from_raw_os_error(1).to_string()), "{message}");
+    let Err(ListingError::Pending { fault: Some(met), stop: None, .. }) = result else { panic!("expected an internal fault") };
+    assert_eq!(met.fault.reason, "internal");
+    assert!(met.cause.contains(&format!("could not remove {}: ", targets[0].display())), "{}", met.cause);
+    assert!(met.cause.contains(&std::io::Error::from_raw_os_error(1).to_string()), "{}", met.cause);
 }

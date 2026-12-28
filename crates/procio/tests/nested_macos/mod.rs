@@ -111,7 +111,7 @@ pub(super) fn substitutions() {
             assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
             let names = if tools { &["/tools/missing"][..] } else { &["/work/script", "/work/other"] };
             let why = if tools { UnseenWhy::ReadLost } else { UnseenWhy::Protected };
-            let mut expected: Vec<_> = names.iter().map(|p| Unseen { program: p.into(), why }).collect();
+            let mut expected: Vec<_> = names.iter().map(|p| Unseen { program: p.into(), why: why.clone() }).collect();
             if lost {
                 expected.push(Unseen { program: env::current_exe().unwrap(), why: UnseenWhy::ReadLost });
             }

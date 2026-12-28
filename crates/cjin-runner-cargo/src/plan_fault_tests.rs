@@ -3,18 +3,27 @@ use cjin_runner::{ListingError, RunFault::{Failed, Stopped}, StopKind::{Bound, E
 
 #[test]
 fn cargo_listing_faults_in_plan_and_prove() {
+    for (read_only, reason, slower, cause) in [
+        (true, "tool-failed", "retry", ""),
+        (true, "tool-missing", "install cargo", ""),
+        (true, "lock-stale", "cargo update", ""),
+        (true, "left-out", "include sample", ""),
+        (true, "build-output-missing", "rebuild", ""),
+        (true, "listing-timeout", "a longer limit", "cargo stopped"),
+        (true, "internal", "cargo test", "metadata failed"),
+        (false, "internal", "cargo test", "metadata failed"),
+    ] {
+        let met = cjin_runner::MetFault { fault: cjin_cases::ToolFault::new(reason, slower), cause: cause.into(), met: std::time::Instant::now() };
+        assert_eq!(plan_fault(read_only, met.clone().into()), ListingError::Pending {
+            message: cause.into(), fault: Some(met), changed: None, stop: None, tracer_fault: false, tests: vec![],
+        }, "{reason}");
+    }
     let failed = "1:cargo metadata failed: error: broken\nCaused by: x";
     let stop = "Cargo stopped because Jin was told to stop";
     let refused = "Cargo was not started, because Jin was told to stop";
     let bound = "Cargo was stopped at the bound --within gave this invocation";
     for (read_only, fault, pending) in [
-        (true, Failed("4:tool fault: tool-failed; slower path: retry".into()), None),
-        (true, Failed("4:tool fault: tool-missing; slower path: install cargo".into()), None),
-        (true, Failed("4:tool fault: lock-stale; slower path: cargo update".into()), None),
-        (true, Failed("4:tool fault: left-out; slower path: include sample".into()), None),
-        (true, Failed("4:tool fault: build-output-missing; slower path: rebuild".into()), None),
-        (true, Failed("4:cargo stopped\ntool fault: listing-timeout; slower path: a longer limit".into()), None),
-        (true, Failed("4:metadata failed\ntool fault: internal; slower path: cargo test".into()), None),
+        (true, Failed("4:tool fault: tool-failed; slower path: retry".into()), Some(("4:tool fault: tool-failed; slower path: retry\nNext: cjin prove.", None))),
         (true, Failed(failed.into()), Some(("cargo metadata failed: error: broken\nCaused by: x\nNext: cjin prove.", None))),
         (true, Failed("Cargo needs a build.".into()), Some(("Cargo needs a build.\nNext: cjin prove.", None))),
         (true, Failed("a: not yet known. Next: cjin prove.".into()), Some(("a: not yet known. Next: cjin prove.", None))),
@@ -30,9 +39,9 @@ fn cargo_listing_faults_in_plan_and_prove() {
         (false, Stopped(Refused, refused.into()), Some((refused, Some(Refused)))),
         (false, Stopped(Bound, bound.into()), Some((bound, Some(Bound)))),
     ] {
-        match (plan_fault(read_only, fault.clone()), pending) {
+        match (plan_fault(read_only, fault.clone().into()), pending) {
             (ListingError::Fatal(text), None) => assert_eq!(text, fault.message()),
-            (ListingError::Pending { message, tracer_fault: false, tests, stop, fault: None }, Some(expected)) if tests.is_empty() => {
+            (ListingError::Pending { message, tracer_fault: false, changed: None, tests, stop, fault: None }, Some(expected)) if tests.is_empty() => {
                 assert_eq!((message.as_str(), stop), expected);
             }
             (other, _) => panic!("read_only={read_only}, {fault:?}: {other:?}"),

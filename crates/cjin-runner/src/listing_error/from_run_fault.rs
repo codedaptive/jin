@@ -5,7 +5,7 @@ impl From<RunFault> for ListingError {
     fn from(fault: RunFault) -> Self {
         match fault {
             RunFault::Stopped(stop, message) => {
-                Self::Pending { message, tracer_fault: false, tests: vec![], stop: Some(stop), fault: None }
+                Self::Pending { message, tracer_fault: false, tests: vec![], stop: Some(stop), fault: None, changed: None }
             }
             RunFault::Failed(message) => Self::Fatal(message),
         }

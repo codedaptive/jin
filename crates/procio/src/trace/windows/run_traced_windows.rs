@@ -1,20 +1,16 @@
-//! `run_traced_windows`: `run_traced` on Windows, a clean run with the tracer's library loaded into its program and
-//! the processes the program starts through a hooked call.
-//!
-//! No sibling unit tests: it starts a real program and makes and removes real folders, which a unit test may not.
-//! Its pure parts (`parse_report`, `resolve_against`, `collect_trace`) have their own; it is proved on Windows by
-//! `tests/trace_windows.rs`.
-
 use std::collections::BTreeSet;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
+use std::time::Instant;
 
 use crate::clean_run::CleanRun;
 use crate::make_scratch_home::make_scratch_home;
 use crate::measured::Measured;
+use crate::outcome::Outcome;
 use crate::read_kind::ReadKind;
 use crate::remove_entry::remove_entry;
 use crate::run_clean_watched::run_clean_watched;
+use crate::run_report::RunReport;
 use crate::run_spec::RunSpec;
 use crate::trace::untraced::untraced;
 use crate::trace::windows::collect_trace::collect_trace;
@@ -26,13 +22,39 @@ use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 
 pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
+    let start = Instant::now();
     let program = Path::new(&spec.cmd.program);
-    let Ok(folder) = make_scratch_home() else {
-        return untraced(spec, clean);
+    let folder = match make_scratch_home() {
+        Ok(folder) => folder,
+        Err(fault) => {
+            let start_failed = Some(Instant::now());
+            let report = RunReport {
+                outcome: Outcome::CouldNotStart {
+                    reason: format!("could not make the scratch home: {}", fault.message),
+                },
+                wall: start.elapsed(),
+                cpu: None,
+                seen: None,
+                start_failed,
+                ended_by_jin: false,
+                tracer_fault: None,
+                no_temp_folder: Some(fault),
+            };
+            return Measured {
+                run: TracedRun {
+                    report,
+                    processes: Default::default(),
+                    read: BTreeSet::new(),
+                    kinds: Default::default(),
+                    unseen: Vec::new(),
+                },
+                other_load: None,
+            };
+        }
     };
     let Ok(library) = write_tracelib(&folder) else {
         remove_entry(&folder, true);
-        return untraced(spec, clean);
+        return untraced(spec, clean, None);
     };
     let library: Vec<u16> = library.as_os_str().encode_wide().chain([0]).collect();
     let mut root = None;

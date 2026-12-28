@@ -1,10 +1,10 @@
-use crate::RunFault;
+use crate::StepFault;
 
 pub fn cache_choice(
     base: &str, cached: &[String],
-    exists: &dyn Fn(&str) -> Result<bool, RunFault>,
-    is_ancestor: &dyn Fn(&str, &str) -> Result<bool, RunFault>,
-) -> Result<Option<String>, RunFault> {
+    exists: &dyn Fn(&str) -> Result<bool, StepFault>,
+    is_ancestor: &dyn Fn(&str, &str) -> Result<bool, StepFault>,
+) -> Result<Option<String>, StepFault> {
     if cached.iter().any(|name| name == base) {
         return Ok(Some(base.to_owned()));
     }

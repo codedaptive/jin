@@ -39,6 +39,7 @@ fn swift_list_records_evaluator_states_for_covered_source_files() {
         ("unreadable", 0o000, None),
     ] {
         fs::set_permissions(top.join(source), fs::Permissions::from_mode(mode)).unwrap();
+        tracer_fake::settle(&top, Some(&top.join("state")));
         let state = top.join("state").join(label);
         let evaluator = Evaluator::new(&top).excluding(state.clone());
         let context = Execution {

@@ -47,7 +47,7 @@ fn git_calls_report_held_output() {
     let path = std::env::var_os("PATH").unwrap();
     std::env::set_var("PATH", std::env::join_paths(std::iter::once(shim).chain(std::env::split_paths(&path))).unwrap());
 
-    assert_eq!(cjin_runner::commit_of(&repo, "HEAD"), Ok(sha.clone()));
+    assert_eq!(cjin_runner::commit_met(&repo, "HEAD"), Ok(sha.clone()));
     assert_eq!(cjin_runner::is_ancestor(&repo, &sha, &sha), Ok(true));
     let mut pids: Vec<u32> = fs::read_to_string(&pidfile).unwrap().lines().map(|p| p.parse().unwrap()).collect();
     pids.sort_unstable();
@@ -56,8 +56,11 @@ fn git_calls_report_held_output() {
         "git exited with its output held open by processes it left (sleep, pid {a}; sleep, pid {b}); what came later was not read"
     )));
 
-    let err = cjin_runner::git_call(&repo, &["rev-parse", "HEAD"], Some(vec![b'x'; 1 << 20])).unwrap_err();
-    assert_eq!(err, cjin_runner::RunFault::Failed("4:git rev-parse HEAD: ended without reading all the input it was given; tool fault: git; slower path: the same command once git answers".into()));
+    let err = cjin_runner::git_call_met(&repo, &["rev-parse", "HEAD"], Some(vec![b'x'; 1 << 20])).unwrap_err();
+    let cjin_runner::StepFault::Tool(met) = err else { panic!("unexpected {err:?}") };
+    assert_eq!(met.cause, "git rev-parse HEAD: ended without reading all the input it was given");
+    assert_eq!(met.fault.reason, "git");
+    assert_eq!(met.fault.slower_path, "the same command once git answers");
     let c: u32 = fs::read_to_string(&pidfile).unwrap().lines().nth(2).unwrap().parse().unwrap();
     assert_eq!(cjin_runner::take_held_open_line(), Some(format!(
         "git exited with its output held open by a process it left (sleep, pid {c}); what came later was not read"

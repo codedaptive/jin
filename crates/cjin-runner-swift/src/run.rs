@@ -2,15 +2,8 @@ use super::*;
 use crate::finished::finished;
 use crate::reported::reported;
 use cjin_rows::{Reason, DECL, ENV};
-use cjin_runner::{wait_watched, Waited};
+use cjin_runner::{wait_watched, Ending, RunFault, StepFault, Waited};
 use std::time::Instant;
-
-fn tool_fault(fault: RunFault) -> RunFault {
-    match fault {
-        RunFault::Failed(message) => RunFault::Failed(cjin_runner::tool_fault(message)),
-        stop => stop,
-    }
-}
 
 impl Swift<'_> {
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
@@ -26,8 +19,8 @@ impl Swift<'_> {
             .map_err(cjin_runner::before_start)?;
         let found = package.test_target_of(&file).ok_or_else(|| RunError::unknown(&case.id))?;
         let (target, module) = (found.name.clone(), found.module.clone());
-        let (built, mut inputs) = self.build(runner, &package, "build-timeout").map_err(tool_fault).map_err(attach)
-            .map_err(cjin_runner::before_start)?;
+        let (built, mut inputs) = self.build(runner, &package, "build-timeout")
+            .map_err(tool_fault).map_err(attach).map_err(cjin_runner::before_start)?;
         let scratch = self.scratch(&package.root)?;
         std::fs::create_dir_all(ctx.state).map_err(|e| format!("4:cannot prepare a swift run: {e}"))?;
         static NEXT: AtomicUsize = AtomicUsize::new(0);
@@ -95,10 +88,10 @@ impl Swift<'_> {
         let input_error = || match coverage {
             Err(e) => Some(attach(e)),
             Ok(None) => None,
-            Ok(Some(moved)) => Some(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::Pending {
+            Ok(Some(moved)) => Some(reported(&ids, &ended, &base).unwrap_or_else(|| RunError::from(Ending::Pending {
                 message: format!("{}: {moved} changed after the Swift build; its tests run again on the next build.", case.id),
-                fault: None, tracer_fault: false, tree_changed: true, retry_on_change: None, reads: Vec::new(),
-            })),
+                fault: None, tracer_fault: false, changed: Some(moved), retry_on_change: None, reads: Vec::new(),
+            }))),
         };
         if let Some(error) = interrupted::interrupted(
             waited, by_bound, &case.id, limit, limited_at, cjin_runner::stop_requested_at(), input_error,
@@ -121,6 +114,13 @@ impl Swift<'_> {
                 .map(|listed| listed.lines().any(|line| line.trim() == name))
                 .map_err(tool_fault).map_err(attach)
         })
+    }
+}
+
+fn tool_fault(fault: StepFault) -> StepFault {
+    match fault {
+        StepFault::Run(RunFault::Failed(message)) => StepFault::Run(RunFault::Failed(cjin_runner::tool_fault(message))),
+        other => other,
     }
 }
 

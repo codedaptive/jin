@@ -52,7 +52,9 @@ fn host_probe_start_fault() {
         tracer: &tracer_fake::Fake::new([]), tracked: &Default::default(), events: None, tools: None,
     };
     let result = Cargo::new(ctx).workspace_meta("a");
-    assert_eq!(result.unwrap_err(), cjin_runner::RunFault::Failed("4:rustc: rustc -vV: not installed\ntool fault: tool-missing; slower path: rustc installed, then the same command".into()));
+    let Err(cjin_runner::StepFault::Tool(met)) = result else { panic!("{result:?}") };
+    assert_eq!(met.cause, "rustc: rustc -vV: not installed");
+    assert_eq!(met.fault, cjin_cases::ToolFault::new("tool-missing", "rustc installed, then the same command"));
 }
 
 #[test]
@@ -68,13 +70,15 @@ fn host_probe_answer_fault() {
     };
     for (body, expected) in [
         ("echo 'error: broken' >&2; exit 3",
-         "4:rustc: rustc -vV: a: exited with 3: error: broken\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
+         "rustc: rustc -vV: a: exited with 3: error: broken"),
         ("echo 'release: 1.0'",
-         "4:rustc: rustc -vV: printed no host: line\ntool fault: tool-failed; slower path: rustc -vV run by hand until it answers, then the same command"),
+         "rustc: rustc -vV: printed no host: line"),
     ] {
         script(&top.join("rustc"), body);
         let result = Cargo::new(ctx).workspace_meta("a");
-        assert_eq!(result.unwrap_err(), cjin_runner::RunFault::Failed(expected.into()), "{body}");
+        let Err(cjin_runner::StepFault::Tool(met)) = result else { panic!("{result:?}") };
+        assert_eq!(met.cause, expected, "{body}");
+        assert_eq!(met.fault, cjin_cases::ToolFault::new("tool-failed", "rustc -vV run by hand until it answers, then the same command"));
     }
 }
 
@@ -96,18 +100,19 @@ fn cargo_metadata_fault() {
     ] {
         script(&top.join("cargo"), &format!("[[ $1 == metadata ]]\n{body}"));
         let result = Cargo::new(ctx).workspace_meta("a");
-        let Err(cjin_runner::RunFault::Failed(text)) = result else { panic!("{body}: {result:?}") };
-        match reason {
-            None => {
+        match (reason, result.unwrap_err()) {
+            (None, cjin_runner::StepFault::Run(cjin_runner::RunFault::Failed(text))) => {
                 assert!(text.starts_with("1:"), "{body}: {text}");
                 assert!(text.contains(&command), "{body}: {text}");
                 assert!(text.contains("error: broken"), "{body}: {text}");
                 assert!(text.contains("details"), "{body}: {text}");
                 assert!(cjin_cases::ToolFault::from_text(&text).is_none(), "{body}: {text}");
             }
-            Some(reason) => {
-                assert_eq!(cjin_cases::ToolFault::from_text(&text).map(|fault| fault.reason), Some(reason.into()), "{body}: {text}");
+            (Some(reason), cjin_runner::StepFault::Tool(met)) => {
+                assert_eq!(met.fault, cjin_cases::ToolFault::new(reason, "the tests run by their own tool, without Jin"));
+                assert_eq!(met.cause, format!("cargo: {command}: expected value at line 1 column 1"));
             }
+            other => panic!("{body}: {other:?}"),
         }
     }
 }
@@ -135,10 +140,14 @@ fn cargo_build_start_fault() {
     tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let result = runner.list(&config, "a");
-    let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
+    let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, tests }) = result
+        else { panic!("{:?}", result.err()) };
+    assert!(tests.is_empty());
+    assert_eq!(message, met.cause);
     let cargo = cargo.display();
     let command = format!("{cargo} build --profile test --tests --bins --examples --keep-going --message-format=json --manifest-path {} -p a", manifest.display());
-    assert_eq!(message, format!("4:{cargo}: {command}: Permission denied (os error 13)\ntool fault: tool-failed; slower path: {command} run by hand until it answers, then the same command"));
+    assert_eq!(message, format!("{cargo}: {command}: Permission denied (os error 13)"));
+    assert_eq!(met.fault, cjin_cases::ToolFault::new("tool-failed", format!("{command} run by hand until it answers, then the same command")));
 }
 
 #[test]
@@ -168,14 +177,14 @@ fn doctest_listing_start_fault() {
     tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let result = runner.list(&config, "a");
-    let Err(cjin_runner::ListingError::Fatal(message)) = result else { panic!("{:?}", result.err()) };
+    let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, tests }) = result
+        else { panic!("{:?}", result.err()) };
+    assert!(tests.is_empty());
+    assert_eq!(message, met.cause);
     let cargo = cargo.display();
-    let lines: Vec<_> = message.lines().collect();
-    assert_eq!(lines.len(), 2, "{message}");
-    assert!(lines[0].starts_with(&format!("4:{cargo}: {cargo} test --doc")), "{message}");
-    assert!(lines[0].ends_with("Permission denied (os error 13)"), "{message}");
-    assert!(lines[1].starts_with(&format!("tool fault: tool-failed; slower path: {cargo} test --doc")), "{message}");
-    assert!(lines[1].ends_with(" run by hand until it answers, then the same command"), "{message}");
+    let command = format!("{cargo} test --doc --no-fail-fast --manifest-path {} -p alpha -- --list --format terse", top.join("a/Cargo.toml").display());
+    assert_eq!(message, format!("{cargo}: {command}: Permission denied (os error 13)"));
+    assert_eq!(met.fault, cjin_cases::ToolFault::new("tool-failed", format!("{command} run by hand until it answers, then the same command")));
 }
 
 #[test]

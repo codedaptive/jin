@@ -70,6 +70,40 @@ fn trace_helper() {
 }
 
 #[test]
+fn run_traced_reports_unusable_temp_folder_without_launching() {
+    let Some(root) = std::env::var_os("PROCIO_TRACE_BROKEN_TEMP_ROOT") else {
+        let dir = TempDir::new();
+        let file = dir.path("not-a-directory");
+        fs::write(&file, b"").unwrap();
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", std::thread::current().name().unwrap()])
+            .env("PROCIO_TRACE_BROKEN_TEMP_ROOT", &dir.0)
+            .env("TMP", &file)
+            .env("TEMP", &file)
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        return;
+    };
+    let root = Path::new(&root);
+    let folder = root.join("not-a-directory");
+    let error = fs::create_dir(folder.join("probe")).unwrap_err();
+    let mut cmd = common::shell("", "echo started > launched");
+    cmd.cwd = Some(root.to_owned());
+    let traced = run_traced(
+        &RunSpec::new(cmd, root.join("output.log")),
+        &CleanRun { keep_env: None, scratch_home: true },
+    );
+    assert_eq!(traced.report.no_temp_folder, Some(procio::NoTempFolder {
+        folder, kind: error.kind(), message: error.to_string(),
+    }));
+    assert!(matches!(traced.report.outcome, Outcome::CouldNotStart { .. }));
+    assert!(traced.report.start_failed.is_some());
+    assert!(traced.unseen.is_empty());
+    assert!(traced.processes.is_empty());
+    assert!(!root.join("launched").try_exists().unwrap());
+}
+
+#[test]
 fn traces_parent_and_child_reads() {
     let dir = TempDir::new();
     for name in ["first.txt", "second.txt", "third.txt"] {
