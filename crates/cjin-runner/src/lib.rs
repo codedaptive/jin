@@ -112,6 +112,7 @@ mod ending;
 mod run_error;
 mod before_start;
 mod listing_error;
+mod untracked_detail;
 pub use self::ended_after_stop::ended_after_stop;
 pub use self::{
     before_start::before_start, own_limit_fault::own_limit_fault, step_fault::StepFault,
@@ -140,7 +141,7 @@ pub use self::{
     take_held_open_line::take_held_open_line, test_deadline::test_deadline, test_run::TestRun,
     ting_wait_end::ting_wait_end,
     ting_failed_name::ting_failed_name, ting_passed_over::ting_passed_over, told_to_stop::told_to_stop,
-    uncollected::Uncollected, uncollected_build::UncollectedBuild, version_question::version_question, wait_end::WaitEnd,
+    uncollected::Uncollected, uncollected_build::UncollectedBuild, untracked_detail::untracked_detail, version_question::version_question, wait_end::WaitEnd,
 };
 pub use procio::{first_reached, take_removals as take_removal_lines, Holder, RunFault, StopCause, StopKind};
 use cjin_rows::Row;

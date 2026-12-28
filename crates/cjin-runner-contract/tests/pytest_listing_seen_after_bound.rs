@@ -42,11 +42,11 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
         std::thread::scope(|scope| {
             let cases = [
                 ("failure seen before", Traced { code: Some(1), ..Default::default() }, Instant::now(), None,
-                    "Listing sample failed (exit 1)", false, None),
+                    "1:Listing sample failed (exit 1)", false, None),
                 ("missing python seen before", missing(), Instant::now(), None, "not installed", true, Some("tool-missing")),
                 ("complete answer seen after", Traced { code: Some(5), ..Default::default() }, after, None, at_bound, false, None),
                 ("exit seen before, returned after", Traced { code: Some(1), ..Default::default() }, after,
-                    Some(bound - Duration::from_millis(100)), "Listing sample failed (exit 1)", false, None),
+                    Some(bound - Duration::from_millis(100)), "1:Listing sample failed (exit 1)", false, None),
                 ("missing python seen after", missing(), after, None, at_bound, false, Some("tool-missing")),
                 ("missing python met before, seen after", Traced {
                     fault: Some(StartFault { reason: "tool-missing".into(), cause: "not installed".into(),

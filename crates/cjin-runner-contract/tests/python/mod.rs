@@ -102,15 +102,20 @@ fn bare_test_modules_with_the_same_name_collect_separately() {
 #[test]
 fn incomplete_or_failed_listings_are_not_tracer_faults() {
     fixture("pytest", &[], |ctx| {
-        for (code, output, prefix) in [
-            (0, "CJIN_NODE sample/test_a.py::test_one\n", "incomplete"),
-            (0, "CJIN_COUNT 10000\n", "incomplete"),
-            (1, "collection failed\n", "Listing"),
+        let mut failures = Vec::new();
+        for (name, code, output, prefix) in [
+            ("missing count", 0, "CJIN_NODE sample/test_a.py::test_one\n", "1:incomplete"),
+            ("wrong count", 0, "CJIN_COUNT 10000\n", "1:incomplete"),
+            ("failed exit", 1, "collection failed\n", "1:Listing"),
         ] {
             let tracer = Fake::new([Traced { code: Some(code), output: output.into(), ..Default::default() }]);
             let runner = Pytest::new(Execution { tracer: &tracer, ..ctx });
-            assert!(matches!(runner.list(&ctx.config.runners[0], "sample"), Err(cjin_runner::ListingError::Pending { message, tracer_fault: false, .. }) if message.starts_with(prefix)));
+            match runner.list(&ctx.config.runners[0], "sample").err() {
+                Some(cjin_runner::ListingError::Fatal(message)) if message.starts_with(prefix) => {}
+                other => failures.push(format!("{name}: expected Fatal starting with {prefix:?}, got {other:?}")),
+            }
         }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     });
 }
 

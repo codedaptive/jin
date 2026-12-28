@@ -2368,8 +2368,10 @@ never absent.
   root this call could not list. What made it fail can lie outside every file Jin could compare, so no file being the same shows that
   it still holds: kept, it would go on answering after the tool was installed.
   - **A Cargo build that fails is kept,** in `prove` and in listing, unless a signal Jin did not send ended it, it
-    read a file git does not track (below), or Jin saw it read no file: with no read to compare, nothing could ever
-    show it stale. Each way it is still a failed build: a stop, named with its errors.
+    read a file git does not track (below), or Jin saw it read no file that could make it stale: no file of the
+    repository and no declared `outside` file (rule 8.1). A tool's own program, an interpreter or a package outside
+    the repository never counts. With no such read to compare, nothing could ever show it stale. Each way it is still
+    a failed build: a stop, named with its errors.
     `init` builds Cargo untraced and keeps nothing.
     Jin traces Cargo's builds (rule 11.8), so it saw what the failed build read,
     and the listing is kept with those reads. A compiler that changes later never makes it stale, as with any result

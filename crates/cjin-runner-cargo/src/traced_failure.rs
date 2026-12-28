@@ -1,6 +1,5 @@
 use super::{changed_pending::changed_pending, Cargo};
 use cjin_runner::{ListingError, RunFault, StepFault};
-use std::collections::BTreeSet;
 
 impl Cargo<'_> {
     pub(super) fn traced_failure(&self, root: &str, failure: &StepFault) -> Option<ListingError> {
@@ -10,15 +9,7 @@ impl Cargo<'_> {
         let evaluator = self.ctx.evaluator;
         let mut read = evaluator.rows_from_reads(&stashed.reads, &stashed.kinds, self.ctx.tracked, &stashed.created);
         if !read.untracked.is_empty() {
-            let mut detail = message.clone();
-            let mut seen = BTreeSet::new();
-            for path in &read.untracked {
-                if seen.insert(path) {
-                    detail.push('\n');
-                    detail.push_str(path);
-                    detail.push_str(" was read by the Cargo build, and git does not track it.");
-                }
-            }
+            let detail = cjin_runner::untracked_detail(message, &read.untracked, "Cargo build");
             self.untracked_failed.lock().unwrap_or_else(|e| e.into_inner()).insert(root.to_owned());
             return Some(ListingError::Fatal(detail));
         }

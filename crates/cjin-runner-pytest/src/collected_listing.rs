@@ -70,6 +70,17 @@ impl Pytest<'_> {
             return Err(judge(&carried, MetFault::new(&python, &command, "not installed", "tool-missing",
                 run.fault.as_ref().map_or_else(Instant::now, |start| start.met))));
         }
+        if run.code.is_none() && run.signal.is_none() {
+            let met = match &run.fault {
+                Some(start) => MetFault::new(&python, &command, &start.cause, &start.reason, start.met),
+                None => MetFault {
+                    fault: cjin_cases::ToolFault::internal(),
+                    cause: format!("{python}: {command}: {}", run.why),
+                    met: run.seen.unwrap_or_else(Instant::now),
+                },
+            };
+            return Err(judge(&carried, met));
+        }
         let (nodes, reports) = match collection(&run.output, run.code) {
             Ok(found) => (found.nodes, Ok(found.uncollected)),
             Err(error) => (nodes::nodes(&run.output), Err(error)),
@@ -79,6 +90,7 @@ impl Pytest<'_> {
             message, stop: None, tracer_fault: false, tests, fault: None, changed: None,
         };
         let mut rows = Vec::new();
+        let missed = !run.unseen.is_empty();
         ctx.register_utilities(&mut run, &mut rows);
         let met = cjin_execution::take_protected(&mut run.unseen);
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
@@ -88,6 +100,16 @@ impl Pytest<'_> {
             ));
         }
         let read = ctx.read_rows(&run);
+        let reports = reports.map_err(|error| {
+            let message = match error {
+                Failed::Exit => {
+                    let signal = run.signal.map(|n| format!("signal {}", cjin_runner::signal_name(n)));
+                    listing_failed(root, run.code, signal.as_deref().unwrap_or(&run.why), &run.output)
+                }
+                Failed::Incomplete => format!("incomplete pytest listing for {root}."),
+            };
+            (format!("1:{message}"), read.untracked.clone(), read.rows.is_empty())
+        });
         rows.extend(listing_reads::listing_reads(read, &|file| ctx.evaluator.now(cjin_rows::WT, file)));
         rows.extend(ctx.evaluator.list_rows(root));
         for data in run.output.lines().filter_map(|line| line.strip_prefix("CJIN_ENV ")) {
@@ -97,14 +119,26 @@ impl Pytest<'_> {
         }
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
-        let discovery = ctx.kept_listing(started, root, Discovery { rows, tests, ignored: vec![], uncollected: vec![] })?;
-        let uncollected = reports.map_err(|error| {
-            let message = match error {
-                Failed::Exit => listing_failed(root, run.code, &run.why, &run.output),
-                Failed::Incomplete => format!("incomplete pytest listing for {root}."),
-            };
-            pending(message, discovery.tests.clone())
-        })?;
-        Ok(Discovery { uncollected, ..discovery })
+        let keep = |uncollected| ctx.kept_listing(started, root, Discovery { rows, tests, ignored: vec![], uncollected });
+        match reports {
+            Ok(uncollected) => keep(uncollected),
+            Err((message, untracked, no_reads)) => failed_collection(
+                message, &untracked, run.signal.is_some() || no_reads || missed, || keep(vec![]),
+            ),
+        }
     }
+}
+
+fn failed_collection(
+    message: String, untracked: &[String], unreliable: bool,
+    keep: impl FnOnce() -> Result<Discovery, ListingError>,
+) -> Result<Discovery, ListingError> {
+    if !untracked.is_empty() {
+        return Err(ListingError::Fatal(cjin_runner::untracked_detail(&message, untracked, "pytest collection")));
+    }
+    let discovery = keep()?;
+    if unreliable {
+        return Err(ListingError::Fatal(message));
+    }
+    Err(ListingError::Failed { message, reads: discovery.rows })
 }
