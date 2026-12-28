@@ -1,5 +1,3 @@
-use crate::bound_line::bound_line;
-use crate::later_stop::later_stop;
 use crate::record_late_store::record_late_store;
 use crate::stop_ending::stop_ending;
 use crate::store_met_late::store_met_late;
@@ -27,9 +25,4 @@ fn end_on_first_stop(saved: bool, roots: &[String], ended: usize, report: &mut R
     let bound_first = cjin_runner::deadline() == cjin_discovery::work_stopped_at(true);
     let kind = if bound_first { StopKind::Bound } else { StopKind::Told };
     stop_ending(kind, AFTER_STOP, roots, 0, ended, saved, report);
-    if bound_first && saved {
-        let line = bound_line(cjin_report::ENDING_STARTS[1], AFTER_STOP, 0, true, report);
-        later_stop(report, StopKind::Bound, line);
-        report.total_unknown = true;
-    }
 }

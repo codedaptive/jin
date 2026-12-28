@@ -38,7 +38,7 @@ impl Evaluator {
     }
 
     pub(super) fn filtered_listing(&self, dir: &str, excluded: &str) -> String {
-        let key = if dir == "." { "" } else { dir.trim_end_matches('/') };
+        let key = dir.trim_end_matches('/');
         let disk;
         let names = if let Some(tree) = self.commit.as_ref().or(self.visible.as_ref()) {
             if self.commit.is_none() && super::denied_now::denied_now(LIST, &self.top.join(dir)) {
@@ -68,7 +68,7 @@ impl Evaluator {
             };
             !self.passes_over(&child, folder) && !omit.contains(name.as_str())
         }).peekable();
-        if kept.peek().is_none() && !key.is_empty() && self.visible.is_some() {
+        if kept.peek().is_none() && key != "." && self.visible.is_some() {
             ABSENT.to_owned()
         } else {
             cjin_tree::names_hash(kept.map(|name| (name.as_str(), None)))

@@ -2,7 +2,7 @@ use crate::CommitTree;
 
 impl CommitTree {
     pub fn is_folder(&self, rel: &str) -> bool {
-        self.members.contains_key(if rel == "." { "" } else { rel.trim_end_matches('/') })
+        self.members.contains_key(rel.trim_end_matches('/'))
     }
 }
 

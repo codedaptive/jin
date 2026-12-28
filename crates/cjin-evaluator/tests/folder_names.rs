@@ -46,7 +46,7 @@ fn a_tool_cache_written_in_a_folder_leaves_its_folder_rows_unchanged() {
 }
 
 #[test]
-fn a_real_file_added_in_a_folder_changes_only_its_worktree_row() {
+fn a_real_file_added_in_a_folder_keeps_its_kind_rows() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     std::fs::create_dir(top.join("src")).unwrap();
@@ -60,28 +60,36 @@ fn a_real_file_added_in_a_folder_changes_only_its_worktree_row() {
         (kind, row.hash == "d", row.hash.starts_with("names:"), row.hash == listing,
             evaluator.changed_since(&[row], started))
     });
-    assert_eq!(actual, [(STAT, true, false, false, None), (WT, false, true, true, Some("src".into()))]);
+    assert_eq!(actual, [(STAT, true, false, false, None), (WT, true, false, false, None)]);
 }
 
 #[test]
-fn old_worktree_directory_rows_change_once_to_names_form() {
-    let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
-    std::fs::create_dir(top.join("src")).unwrap();
-    let evaluator = Evaluator::new(&top);
-    settle(&top.join("src"));
-    let started = SystemTime::now();
-    let actual = [STAT, WT].map(|kind| {
-        let old = evaluator.changed_since(&[Row::new(kind, "src", "d")], started);
-        evaluator.forget();
-        let current = evaluator.changed_since(&[evaluator.now(kind, "src")], started);
-        (kind, old, current)
-    });
-    assert_eq!(actual, [(STAT, None, None), (WT, Some("src".into()), None)]);
+fn changed_since_judges_a_look_or_open_folder_row_by_kind() {
+    let mut failures = Vec::new();
+    for kind in [WT, STAT] {
+        for hash in ["d", "names:x", "unreadable:names:"] {
+            let tmp = tempfile::tempdir().unwrap();
+            let folder = tmp.path().join("src");
+            std::fs::create_dir(&folder).unwrap();
+            let evaluator = Evaluator::new(tmp.path());
+            let row = Row::new(kind, "src", hash);
+            let started = SystemTime::now();
+            std::fs::write(folder.join("new.rs"), "new").unwrap();
+            let while_folder = evaluator.changed_since(&[row.clone()], started);
+            std::fs::remove_file(folder.join("new.rs")).unwrap();
+            std::fs::remove_dir(&folder).unwrap();
+            std::fs::write(&folder, "file").unwrap();
+            let while_file = evaluator.changed_since(&[row], started);
+            if (while_folder.clone(), while_file.clone()) != (None, Some("src".into())) {
+                failures.push((kind, hash, while_folder, while_file));
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
 }
 
 #[test]
-fn committed_folder_stat_is_directory_and_worktree_equals_listing() {
+fn committed_folder_kind_rows_are_directory_and_listing_has_names() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
     let tree = cjin_tree::CommitTree {
@@ -96,7 +104,7 @@ fn committed_folder_stat_is_directory_and_worktree_equals_listing() {
         (kind, hash == "d", hash == listing)
     });
     assert!(listing.starts_with("names:"), "listing: {listing}");
-    assert_eq!(actual, [(STAT, true, false), (WT, false, true)]);
+    assert_eq!(actual, [(STAT, true, false), (WT, true, false)]);
 }
 
 #[cfg(unix)]
@@ -105,9 +113,9 @@ fn unlistable_folder_during_the_whole_run_keeps_the_run() {
     use std::os::unix::fs::PermissionsExt;
 
     let mut failures = Vec::new();
-    for (case, becomes_listable, expected_wt_change) in [
-        ("unlistable throughout", false, None),
-        ("listable during run", true, Some("src")),
+    for (case, becomes_listable) in [
+        ("unlistable throughout", false),
+        ("listable during run", true),
     ] {
         let tmp = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
@@ -129,8 +137,7 @@ fn unlistable_folder_during_the_whole_run_keeps_the_run() {
         let wt_changed = evaluator.changed_since(&[wt_row.clone()], started);
         std::fs::set_permissions(&folder, permissions).unwrap();
         let actual = (unlistable, stat_row.hash, wt_row.hash, stat_changed, wt_changed);
-        let expected = (true, "d".to_owned(), "unreadable:names:".to_owned(), None,
-            expected_wt_change.map(str::to_owned));
+        let expected = (true, "d".to_owned(), "d".to_owned(), None, None);
         if actual != expected {
             failures.push((case, actual, expected));
         }

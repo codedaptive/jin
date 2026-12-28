@@ -12,6 +12,13 @@ macro_rules! told_ending_rows {
                     fault: ToolFault::new("wait-error", "retry"), met: Instant::now(),
                 }),
                 "early" => report.add_fault(ToolFault::new("wait-error", "retry")),
+                "bound" => {
+                    report.total_unknown = true;
+                    report.stop_line = Some("the bound passed; work remains. Repeat the same command.".into());
+                }
+                "already told" => {
+                    report.stop_line = Some("Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command.".into());
+                }
                 "failed" => {
                     report.ran.push(Ran {
                         case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
@@ -33,6 +40,9 @@ macro_rules! told_ending_rows {
                 assert_eq!(text.matches("tool fault: wait-error; slower path: retry").count(), 1, "{text}");
                 assert!(text.find("tool fault: wait-error; slower path: retry").unwrap() < text.rfind($last).unwrap(), "{text}");
             }
+            if $case == "bound" {
+                assert!(text.find("Jin was told to stop; it ended 0 runs and launched nothing more.").unwrap() < text.rfind($last).unwrap(), "{text}");
+            }
         })+
     };
 }
@@ -42,6 +52,13 @@ told_ending_rows! {
         Some("Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command."),
         Vec::<&str>::new(), "Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command."),
     told_late_fault: (true, "late", 5,
+        Some("Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command."),
+        Vec::<&str>::new(), "Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command."),
+    bound_first_then_told: (true, "bound", 5,
+        Some("the bound passed; work remains. Repeat the same command."),
+        vec!["Jin was told to stop; it ended 0 runs and launched nothing more."],
+        "the bound passed; work remains. Repeat the same command."),
+    told_stop_already_named: (true, "already told", 5,
         Some("Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command."),
         Vec::<&str>::new(), "Jin was told to stop; it ended 0 runs and launched nothing more. Repeat the same command."),
     told_early_fault: (true, "early", 4, None,

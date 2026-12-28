@@ -9,6 +9,6 @@ fn pick_reason_distinguishes_holding_and_unverified_results() {
         ("disputed", false, "disputed not shown to hold"),
         ("unreadable", false, "result Jin cannot read"),
     ] {
-        assert_eq!(Failure { outcome: outcome.into(), holds }.to_string(), reason);
+        assert_eq!(Failure { outcome: outcome.into(), holds, result_id: None }.to_string(), reason);
     }
 }

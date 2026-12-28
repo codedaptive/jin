@@ -26,6 +26,7 @@ pub(super) fn changed_since(evaluator: &Evaluator, rows: &[Row], started: System
                     !r.hash.starts_with(UNREADABLE) && !left_out_read(r, &evaluator.left_out, &evaluator.tracked)
                 }
                 _ if r.kind == OUT && r.hash == ABSENT => true,
+                shape if matches!(r.kind.as_str(), STAT | WT) && folder_hash(&r.hash) => shape != PathShape::Directory,
                 _ if folder_row(r) => names_changed(evaluator, r, &path),
                 _ => match change_time(&path) {
                     Some(time) => kept_since(Some(time), started)
@@ -39,7 +40,6 @@ pub(super) fn changed_since(evaluator: &Evaluator, rows: &[Row], started: System
 
 fn folder_row(r: &Row) -> bool {
     r.kind == LIST
-        || (matches!(r.kind.as_str(), STAT | WT) && folder_hash(&r.hash))
         || (r.kind == OUT && (r.hash.starts_with("names:") || r.hash.starts_with(UNREADABLE_NAMES)))
 }
 

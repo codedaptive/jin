@@ -89,7 +89,9 @@ fn excludes_private_state_and_tools_but_not_neighbors() {
     let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
     assert_eq!(result.rows, [Row::new(WT, "state-other", "-")]);
     assert_eq!(result.untracked, ["neighbor"]);
-    assert_eq!(eval.list_rows(".").iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["."]);
+    for root in [".", "", "./"] {
+        assert_eq!(eval.list_rows(root).iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["."], "{root:?}");
+    }
 }
 
 #[test]

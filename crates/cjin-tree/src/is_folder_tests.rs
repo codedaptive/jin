@@ -11,6 +11,7 @@ fn is_folder_is_true_only_for_a_folder_of_the_tree() {
         ("d/f", false),
         ("x", false),
         (".", true),
+        ("", false),
     ] {
         assert_eq!(tree.is_folder(rel), expected, "{rel}");
     }

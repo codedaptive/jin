@@ -27,6 +27,7 @@ impl Run<'_> {
         let changed = self.scope.changed.get(&(id.to_string(), level.to_string())).cloned().unwrap_or_default();
         let unrun = if self.ask.include_ignored { self.unrun_ignored(id, level)? } else { Vec::new() };
         let (failing, unread) = failing(world, &self.scope, id, level, &changed, &self.unsettled)?;
+        self.hold_results(&failing.iter().filter_map(|(_, f)| f.result_id.clone()).collect::<Vec<_>>())?;
         crate::name_unread::name_unread(&unread, self.missing, report);
         let stored_receipt = if cjin_rows::never_equal(&code) { None } else {
             world.store.receipt_for(id, level, &code).map_err(|e| format!("4:{e}"))?

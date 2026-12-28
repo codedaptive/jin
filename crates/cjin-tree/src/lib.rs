@@ -15,19 +15,16 @@ pub struct CommitTree {
 }
 
 impl CommitTree {
-    /// The member names of every folder holding one of `paths` (worktree-relative files), for listing rows of a
-    /// worktree: git's view (tracked and untracked files that are not ignored), so build output and git's own
-    /// folders never change a listing, and a worktree lists the same names its commit would.
     pub fn from_paths<'a>(paths: impl Iterator<Item = &'a String>) -> CommitTree {
         let mut tree = CommitTree { states: BTreeMap::new(), members: BTreeMap::new() };
-        tree.members.insert(String::new(), BTreeSet::new());
+        tree.members.insert(".".to_string(), BTreeSet::new());
         for path in paths {
             let mut child = path.trim_end_matches('/');
             while let Some((parent, name)) = child.rsplit_once('/') {
                 tree.members.entry(parent.to_string()).or_default().insert(name.to_string());
                 child = parent;
             }
-            tree.members.entry(String::new()).or_default().insert(child.to_string());
+            tree.members.entry(".".to_string()).or_default().insert(child.to_string());
         }
         tree
     }
