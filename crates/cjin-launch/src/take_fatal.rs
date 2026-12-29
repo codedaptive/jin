@@ -14,7 +14,7 @@ impl Left {
         let line = error.fatal_line().ok_or(())?;
         let every = match FatalReach::of(&line) {
             FatalReach::Root => {
-                if self.build_failed.is_some() { report.findings.push(line.strip_prefix("1:").unwrap_or(&line).to_owned()); } else { self.build_failed = Some(line); }
+                if self.build_failed.is_some() { report.findings.push(FatalReach::strip_build_failed(&line).to_owned()); } else { self.build_failed = Some(line); }
                 return Ok(None);
             }
             FatalReach::Runner => false,

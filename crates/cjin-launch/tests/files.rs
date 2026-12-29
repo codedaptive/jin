@@ -171,6 +171,37 @@ fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one
     assert_eq!(outcomes, [(units[0].0.id.as_str(), "fail"), (units[1].0.id.as_str(), "pass")]);
 }
 
+fn unknown_once_started<'a, T: 'a, E: From<RunError> + 'a>(
+    permit: &'a dyn Permit, calls: &'a Mutex<Vec<usize>>,
+) -> impl Fn(&[&TestCase]) -> Result<T, E> + Sync + 'a {
+    move |group| {
+        permit.start(group)?;
+        permit.started();
+        calls.lock().unwrap().push(group.len());
+        Err(RunError::unknown(&group[0].id).into())
+    }
+}
+
+#[test]
+fn grouped_unknown_does_not_blame_a_case_when_the_bound_stops_retries() {
+    use cjin_store::Observations;
+
+    let units = [case("g.py", 1), case("g.py", 2)];
+    let store = Memory::default();
+    let mut report = Report::default();
+    let budget = LimitBudget(AtomicUsize::new(1));
+    let permit = Allowance::new(&budget, &ChecksPassed);
+    let calls = Mutex::new(Vec::new());
+    let result = Launch { files: files_of(&units), ..Launch::default() }.run(
+        &store, "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), unknown_once_started(&permit, &calls),
+    );
+    assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
+    assert_eq!(calls.into_inner().unwrap(), [2]);
+    assert_eq!(report.pending, units);
+    assert!(report.ran.is_empty());
+    assert!(store.observations_of(&[units[0].0.id.clone(), units[1].0.id.clone()]).unwrap().is_empty());
+}
+
 #[test]
 fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
     let units = [case("g.py", 1), case("g.py", 2), case("g.py", 3)];

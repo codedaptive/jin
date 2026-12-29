@@ -31,3 +31,17 @@ reach_rows! {
     prefixed_text_is_not_a_read_only_refusal:ToolFault::internal().error("database error: store opened read-only, write refused: save_runs") => FatalReach::Runner;
     build_takes_precedence: "1:build\ntool fault: store-not-ready; slower path: x".to_string() => FatalReach::Root;
 }
+
+macro_rules! strip_rows {
+    ($($name:ident: $line:expr => $expected:expr;)+) => {$ (
+        #[test]
+        fn $name() {
+            assert_eq!(FatalReach::strip_build_failed($line), $expected);
+        }
+    )+};
+}
+
+strip_rows! {
+    strips_one_build_tag: "1:1:Cargo build failed" => "1:Cargo build failed";
+    keeps_an_untagged_line: "4:runner failed" => "4:runner failed";
+}

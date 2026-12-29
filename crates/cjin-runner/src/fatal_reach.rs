@@ -10,6 +10,10 @@ pub enum FatalReach {
 }
 
 impl FatalReach {
+    pub fn strip_build_failed(line: &str) -> &str {
+        line.strip_prefix(BUILD_FAILED).unwrap_or(line)
+    }
+
     pub fn of(line: &str) -> FatalReach {
         if line.starts_with(BUILD_FAILED) {
             return Self::Root;
