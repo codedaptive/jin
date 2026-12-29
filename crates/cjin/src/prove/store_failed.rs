@@ -3,17 +3,16 @@ use cjin_procedure::Proved;
 use cjin_runner::RunFault;
 
 pub(super) fn store_failed(
-    error: &RunFault, launched: usize, stopped: usize, listings_saved: usize,
+    error: &RunFault, launched: usize, stopped: usize, listings_saved: usize, kept: Option<bool>,
 ) -> Option<(Proved, String)> {
+    let lost = crate::save_failed::save_failed(kept);
     let text = match error {
         RunFault::Failed(text) => text,
-        RunFault::Stopped(_, text) if crate::save_failed::save_failed(text) => text,
+        RunFault::Stopped(_, text) if lost => text,
         RunFault::Stopped(..) => return None,
     };
     let split = cjin_cases::fault_and_cause(text);
-    if !crate::save_failed::save_failed(text)
-        && split.as_ref().is_none_or(|(fault, _)| fault.reason != STORE_NOT_READY)
-    {
+    if !lost && split.as_ref().is_none_or(|(fault, _)| fault.reason != STORE_NOT_READY) {
         return None;
     }
     let cause = split.map_or_else(|| ToolFault::cause(text), |(_, cause)| cause)?;

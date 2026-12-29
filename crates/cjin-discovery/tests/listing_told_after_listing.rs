@@ -13,7 +13,7 @@ impl Runner for Fake {
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         cjin_runner::request_stop();
-        Ok(Discovery { tests: vec!["s:a/x".into()], ignored: vec![], rows: vec![], uncollected: vec![] })
+        Ok(Discovery { tests: vec!["s:a/x".into()], ..Discovery::default() })
     }
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

@@ -12,7 +12,7 @@ fn failed_listing_build_names_the_root_not_listed_when_a_file_changed() {
         cargo.build_changes.lock().unwrap().insert("r".into(), (failure.clone(), "src/lib.rs".into()));
         assert_eq!(cargo.failed_listing_build("r", SystemTime::now(), since, failure), ListingError::Pending {
             message: "src/lib.rs changed while r's listing was built; r is not listed, and how many tests are left is not yet known.".into(),
-            changed: Some("src/lib.rs".into()), tests: Vec::new(), stop: None, fault: None, tracer_fault: false,
+            changed: Some("src/lib.rs".into()), tests: Vec::new(), stop: None, fault: None, tracer_reason: None,
         });
     });
 }
@@ -117,7 +117,7 @@ fn failed_listing_case(case: &str) {
         },
         "edited" => assert_eq!(result, ListingError::Pending {
             message: "src/lib.rs changed while r's listing was built; r is not listed, and how many tests are left is not yet known.".into(),
-            changed: Some("src/lib.rs".into()), stop: None, fault: None, tracer_fault: false, tests: Vec::new(),
+            changed: Some("src/lib.rs".into()), stop: None, fault: None, tracer_reason: None, tests: Vec::new(),
         }),
         "deadline" | "no_status" => match result {
             ListingError::Pending { fault: Some(met), tests, .. } => {
@@ -129,7 +129,7 @@ fn failed_listing_case(case: &str) {
         "different_fault" | "second_failure" | "no_reads" => assert_eq!(result, ListingError::Fatal("1:build failed".into())),
         "no_reads_read_only" => assert_eq!(result, ListingError::Pending {
             message: "build failed\nNext: cjin prove.".into(),
-            changed: None, stop: None, fault: None, tracer_fault: false, tests: Vec::new(),
+            changed: None, stop: None, fault: None, tracer_reason: None, tests: Vec::new(),
         }),
         _ => unreachable!(),
     }

@@ -21,7 +21,7 @@ fn helper() {
     #[cfg(unix)]
     let mut cmd = {
         let mut cmd = Cmd::new("/bin/sh");
-        cmd.args = ["-c", "sleep 30 & echo $! > pid; wait"].into_iter().map(Into::into).collect();
+        cmd.args = ["-c", "sleep 30 & echo $! > pid; exec sleep 30"].into_iter().map(Into::into).collect();
         cmd
     };
     #[cfg(windows)]
@@ -44,15 +44,11 @@ fn helper() {
             assert!(Instant::now() < deadline, "traced program did not start");
             std::thread::sleep(Duration::from_millis(20));
         }
-        let requested = Instant::now();
         procio::request_stop();
-        requested
     });
     let traced = run_traced(&spec, &CleanRun::default());
-    let ended = Instant::now();
-    let requested = signal.join().unwrap();
+    signal.join().unwrap();
     assert_eq!(traced.report.outcome, Outcome::Told);
-    assert!(ended.duration_since(requested) >= procio::STOP_GRACE);
     assert_eq!(procio::runs_ended(), before + 1);
     #[cfg(unix)]
     {

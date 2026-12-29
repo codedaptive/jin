@@ -4,6 +4,12 @@ mod add_met_faults;
 #[cfg(test)]
 mod add_met_faults_tests;
 mod answer_of;
+mod answering_note;
+#[cfg(test)]
+mod answering_note_tests;
+mod answering_roles;
+#[cfg(test)]
+mod answering_roles_tests;
 mod ask;
 mod asked_nodes;
 mod attempt;
@@ -97,6 +103,9 @@ mod current_declared;
 mod decide;
 mod declaration;
 mod declaration_edits;
+mod declaration_free_code;
+#[cfg(test)]
+mod declaration_free_code_tests;
 mod declared;
 mod declared_level;
 mod declared_levels;
@@ -162,14 +171,32 @@ mod ignored_owner;
 mod is_ting_wait_line;
 #[cfg(test)]
 mod is_ting_wait_line_tests;
+mod kept_failure;
+#[cfg(test)]
+mod kept_failure_tests;
 mod kept_listings;
 #[cfg(test)]
 mod kept_listings_tests;
+mod kept_test_files;
+#[cfg(test)]
+mod kept_test_files_tests;
+mod keyed_listing_note;
+#[cfg(test)]
+mod keyed_listing_note_tests;
 mod keys_judged;
 mod known;
 mod late_ending;
 mod live_unread;
+mod newest_kept_roles;
+#[cfg(test)]
+mod newest_kept_roles_tests;
+mod newest_listing_why;
+#[cfg(test)]
+mod newest_listing_why_tests;
 mod newest_own;
+mod notes_for;
+#[cfg(test)]
+mod notes_for_tests;
 mod left_by;
 #[cfg(test)]
 mod left_by_tests;
@@ -189,11 +216,17 @@ mod picks_uncollected;
 mod uncollected_in;
 mod unreadable_in;
 mod listing;
+#[cfg(test)]
+mod listing_tests;
 mod listing_failed;
 mod listing_failures;
+mod listing_holds;
+#[cfg(test)]
+mod listing_holds_tests;
 mod listing_placement;
 #[cfg(test)]
 mod listing_placement_tests;
+mod listing_why;
 mod builds_from_once;
 #[cfg(test)]
 mod builds_from_once_tests;
@@ -284,9 +317,20 @@ mod receipt_scope;
 mod record_fault;
 #[cfg(test)]
 mod record_fault_tests;
+mod reach_feedback;
+mod reach_listed;
 mod refuse_uncovered;
+mod settle_uncovered;
 mod uncovered;
+mod carried_fields;
+#[cfg(test)]
+mod carried_fields_tests;
+mod remember_listing_note;
+mod remember_listing_roles;
 mod remember_listings;
+mod save_listing_note;
+#[cfg(test)]
+mod save_listing_note_tests;
 mod replacements;
 mod report_holds;
 mod report_listing_faults;
@@ -625,6 +669,11 @@ pub use holding_keys::holding_keys;
 pub use known::Known;
 pub use listed_as::listed_as;
 pub use listing::{remember_listing, LISTING};
+pub use listing_why::ListingWhy;
+pub use newest_kept_roles::newest_kept_roles;
+pub use newest_listing_why::newest_listing_why;
+pub use remember_listing_note::remember_listing_note;
+pub use remember_listing_roles::remember_listing_roles;
 pub use present_roots::present_roots;
 pub use git_fault::git_fault;
 pub use proved::Proved;

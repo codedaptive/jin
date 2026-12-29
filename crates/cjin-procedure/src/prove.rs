@@ -45,6 +45,8 @@ pub(crate) struct Run<'a> {
     pub blocked_nodes: BTreeMap<String, String>,
     pub holds_reported: bool,
     pub uncovered: Option<BTreeSet<String>>,
+    pub known_uncovered: BTreeSet<String>,
+    pub deferred: BTreeMap<String, String>,
     pub ignored: BTreeSet<String>,
     pub unsettled: BTreeSet<String>,
     pub spared: BTreeMap<(String, String), Vec<(cjin_cases::TestCase, cjin_report::Answer)>>,
@@ -169,7 +171,7 @@ impl Run<'_> {
                 self.scope.zone_reach(self.world, &zone.id)?;
             }
         }
-        self.uncovered = Some(crate::refuse_uncovered::refuse_uncovered(self.world, &self.scope, report)?);
+        self.settle_uncovered(report)?;
         if self.ask.plan {
             self.report_holds(report, false)?;
             report_ignored(self, report)?;
@@ -186,6 +188,7 @@ impl Run<'_> {
             listed => listed?,
         };
         let rest = (|| -> Result<(), RunFault> {
+            self.settle_uncovered(report)?;
             self.report_unlistable(&nodes, report)?;
             report_ignored(self, report)?;
             if self.place_after_listing(&mut gone, &picks, report)? {
@@ -227,7 +230,7 @@ impl Run<'_> {
     pub(crate) fn plan(
         &self, report: &mut Report, unlistable: &BTreeMap<(String, String), String>, failed: &crate::failed_roots::FailedRoots,
         known: &BTreeMap<String, Known>,
-    ) {
+    ) -> Result<(), RunFault> {
         let none = BTreeMap::new();
         let mut named = BTreeSet::new();
         let reached = |file: &String| self.scope.guessed.contains(file) || self.scope.reach.values().any(|r| r.tests.contains_key(file));
@@ -236,7 +239,7 @@ impl Run<'_> {
         for (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
             let failed = failed.get(&(id.clone(), level.clone())).unwrap_or(&none);
-            let stood_in = |pick: &str| crate::stood_in::stood_in(&self.world.config.runners, failed, pick);
+            let stood_in = |pick: &str| crate::stood_in::stood_in(&self.world.config.runners, failed, &self.scope.answering, pick);
             report.planned.extend(failed.values().cloned());
             if let Some(why) = unlistable.get(&(id.clone(), level.clone())) {
                 report.planned.push(format!("{id} {level}: {why}"));
@@ -294,6 +297,7 @@ impl Run<'_> {
         if !self.decided.is_empty() {
             report.findings.push("--plan lists nothing and builds nothing: stored results are judged when the tests are listed.".into());
         }
+        Ok(())
     }
 
     pub(crate) fn undeclared_planned(&self) -> BTreeSet<String> {

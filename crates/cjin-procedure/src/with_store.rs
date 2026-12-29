@@ -23,17 +23,13 @@ pub(crate) fn with_store(
         let launched = proved.launched != 0 || !report.ran.is_empty();
         let passed_over = matches!(result, Err(RunFault::Stopped(RunStop::PassedOver, _)))
             || (result.is_ok() && report.passed_over);
-        let store_first = passed_over && !launched && missing.unusable_reason().is_some() && !missing.read_budget_passed();
-        if store_first {
-            report.add_fault(ToolFault::store_not_ready());
-        }
+        let store_first = passed_over && !launched && missing.unusable() && !missing.read_budget_passed();
+        if store_first { report.add_fault(ToolFault::store_not_ready()); }
         if launched || passed_over {
             launch_stop(report, &result, proved.launched, &unlisted, saved_work(proved.listings_saved, &report.ran));
         }
         if passed_over { result = Ok(()); }
-        if launched {
-            return (proved, launched_ending(world, missing, ask, report, result));
-        }
+        if launched { return (proved, work_ending(world, missing, ask, report, result)); }
         let stopped = passed_over || stop_met(report, &result);
         if stopped { probe_store(missing); }
         let Err(error) = store_ready(missing) else { return (proved, result) };
@@ -42,6 +38,7 @@ pub(crate) fn with_store(
             result = restart_report(report, |report| attempt(report, &mut proved, &mut unlisted));
             continue;
         }
+        if report.saveable_work() { return (proved, work_ending(world, missing, ask, report, result)); }
         let (now, end) = (bound.now(), cjin_discovery::work_stopped_at(true));
         let cut = (!stopped && store_only(&result)).then(|| {
             (cjin_runner::deadline() == end, saved_work(proved.listings_saved, &report.ran), unlisted.as_slice(), crate::runs_ended_since::runs_ended_since(runs_from))
@@ -65,20 +62,31 @@ pub(crate) fn with_store(
     }
 }
 
-fn launched_ending(
+fn work_ending(
     world: &World, missing: &MissingStore, ask: &Ask, report: &mut Report, result: Result<(), RunFault>,
 ) -> Result<(), RunFault> {
-    let ended = match (missing.unusable_reason(), result) {
-        (Some(reason), result) => unkept_ending(report, result, &reason),
-        (None, Err(RunFault::Stopped(_, text))) => {
+    let reason = missing.unusable_reason();
+    let lost = reason.is_some() && report.saveable_work();
+    let result = match result {
+        Err(RunFault::Stopped(_, text)) if !lost => {
             report.add_finding(text);
-            report.exit = cjin_report::finish::exit_code(report);
+            if reason.is_none() { report.exit = cjin_report::finish::exit_code(report); }
             Ok(())
         }
-        (None, result) => result,
+        other => other,
     };
-    let kept = missing.unusable_reason().is_none() && results_kept(report, &ended);
-    stop_kept(report, kept);
+    let ended = match reason {
+        Some(reason) if lost => unkept_ending(report, result, &reason),
+        Some(reason) => {
+            let cause = crate::nothing_run::nothing_run(&reason);
+            let fault = report.faults.iter().find(|fault| !report.is_late(&fault.reason)).cloned().unwrap_or_else(ToolFault::store_not_ready);
+            let only = store_only(&result);
+            let ended = named_with_stop(report, result, &fault.error(&cause));
+            if report.exit == 1 && only { report.add_finding(cause); Ok(()) } else { ended }
+        }
+        None => result,
+    };
+    stop_kept(report, report.receipt_written != Some(false) && results_kept(report, &ended));
     prune_slow_store(world, missing, ask, report);
     ended
 }
@@ -115,18 +123,14 @@ fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &st
     let failed = ends_failed(report, &result);
     let store_only = store_only(&result);
     if !store_only {
-        if let Some(cause) = ToolFault::cause(error) {
-            report.add_finding(cause);
-        }
+        if let Some(cause) = ToolFault::cause(error) { report.add_finding(cause); }
     }
     if let Some(stop) = found_failure(&result)
         .filter(|_| (report.stop_line.is_none() && report.stop_kind.is_empty()) || report.ending_held()) {
         result_stop(report, stop);
     }
     report.exit = if failed { 1 } else { 4 };
-    if !store_only {
-        return result;
-    }
+    if !store_only { return result; }
     if !failed && report.ending_held() {
         if let Some(line) = report.stop_line.take() {
             let wait = report.findings.iter()
@@ -139,10 +143,7 @@ fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &st
 }
 
 fn store_only(result: &Result<(), RunFault>) -> bool {
-    match result {
-        Ok(()) => true,
-        Err(RunFault::Failed(text)) => ToolFault::from_text(text).is_some_and(|fault| fault.reason == STORE_NOT_READY),
-        Err(RunFault::Stopped(..)) => false,
-    }
+    result.is_ok() || matches!(result, Err(RunFault::Failed(text))
+        if ToolFault::from_text(text).is_some_and(|fault| fault.reason == STORE_NOT_READY))
 }
 

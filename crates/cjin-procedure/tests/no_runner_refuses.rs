@@ -115,6 +115,52 @@ fn no_runner_refuses() {
     }
 }
 
+macro_rules! reach_into_runner_rows {
+    ($($test:ident: ($plan:expr, $listed:expr, $kept:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $test() {
+            let mut repo = Repo::new();
+            repo.zones.push(("c".into(), vec!["c".into()]));
+            repo.roots.retain(|root| root != "b");
+            repo.states.insert("a/helper.py".into(), "1".into());
+            repo.base.insert("a/helper.py".into(), "1".into());
+            repo.edit("c/lib.rs", "2");
+            repo.reaches.insert("c/lib.rs".into(), vec!["a/helper.py".into()]);
+            if $listed {
+                repo.outcomes.insert(id("a/helper.py"), "pass".into());
+            }
+            repo.materialise();
+            if $kept {
+                use cjin_store::History;
+                let states = cjin_repo::FileStates(repo.states.clone());
+                let code = states.code_hash(&["a".into()]);
+                let mut free = states;
+                free.0.insert("a/helper.py".into(), cjin_rows::declaration_free_hash(b"1"));
+                let roles = cjin_cases::FileRoles([("a/helper.py".into(), cjin_cases::FileRole::TestFile)].into());
+                let note = format!("py:a\t{code}\t\t{}\t{}", roles.note_field(), free.code_hash(&["a".into()]));
+                repo.store.save_feedback(cjin_procedure::LISTING, &["py:a".into()], &note).unwrap();
+            }
+            let (report, result) = repo.prove("zut", None, $plan, false);
+            result.unwrap_or_else(|e| panic!("{e:?} {}", report.text()));
+            let fault = report.faults.iter().find(|fault| fault.reason == "no-runner");
+            if $plan || $listed || $kept {
+                assert!(fault.is_none(), "{}", report.text());
+            } else {
+                assert_eq!(report.exit, 4, "{}", report.text());
+                assert_eq!(fault.map(|fault| fault.paths.as_slice()), Some(["c/lib.rs".to_string()].as_slice()));
+            }
+        })+
+    };
+}
+
+reach_into_runner_rows! {
+    reach_without_listed_test: (false, false, false),
+    plan_reach_without_listed_test: (true, false, false),
+    reach_with_listed_test: (false, true, false),
+    reach_with_kept_listing: (false, false, true),
+    plan_reach_with_kept_listing: (true, false, true),
+}
+
 fn store_result(repo: &mut Repo, name: &str) {
     repo.edit("c/lib.rs", "1");
     repo.base.insert("c/lib.rs".into(), "1".into());

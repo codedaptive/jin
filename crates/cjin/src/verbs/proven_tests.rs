@@ -35,7 +35,7 @@ fn proven_told_to_stop_says_the_told_line_once() {
     ] {
         let said = AtomicBool::new(false);
         let exit = crate::stop_exit::stop_exit(report.exit, true);
-        let out = format!("{}{}", super::said_text(&report, false, &said), crate::stopped_line::stopped_line(&said, exit).unwrap_or_default());
+        let out = format!("{}{}", super::said_text(&report, false, &said), crate::stopped_line::stopped_line(&said, exit, 0, None).unwrap_or_default());
         assert_eq!(exit, expected_exit, "{name}");
         assert_eq!(out.lines().filter(|line| line.contains("Jin was told to stop")).count(), 1, "{name}: {out}");
         assert_eq!(out.lines().filter(|line| line.contains(told)).count(), 1, "{name}: {out}");

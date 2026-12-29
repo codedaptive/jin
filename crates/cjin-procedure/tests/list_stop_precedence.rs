@@ -32,7 +32,7 @@ impl Runner for ToldListing<'_> {
         cjin_runner::request_stop();
         cjin_runner::note_run_end();
         Err(ListingError::Pending {
-            message: cjin_runner::told_to_stop("py:b listing"), tracer_fault: false, tests: vec![], stop: Some(StopKind::Ended), fault: None,
+            message: cjin_runner::told_to_stop("py:b listing"), tracer_reason: None, tests: vec![], stop: Some(StopKind::Ended), fault: None,
             changed: None,
         })
     }
@@ -539,15 +539,16 @@ fn told_stop_before_kept_failed_listing_ends_on_told_line() {
     assert!(!report.stop_kind.contains(&cjin_report::StopKind::Listing), "{text}");
 }
 
-#[test]
-fn kept_listing_before_fatal_and_told_stop_ends_on_kept_root() {
+fn fatal_and_told_after_kept_failure(source: &str) -> (Report, Result<(), RunFault>) {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
     repo.edit("a/src.py", "2");
     repo.edit("b/src.py", "2");
     cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached",
         &[Row::new(WT, "a/src.py", "2")], &[stand_ins::id("a/test_one.py")], &[], None).unwrap();
-    cjin_procedure::remember_listing(&repo.store, &cjin_repo::FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    cjin_store::Inventories::save_failed_inventory(&repo.store, source, "failure",
+        &[Row::new(WT, "a/src.py", "2")], "a cannot be listed").unwrap();
+    cjin_procedure::remember_listing(&repo.store, &cjin_repo::FileStates(repo.states.clone()), source, Some("a cannot be listed")).unwrap();
     repo.broken.push("1:py:b".into());
     repo.stopping.push("py:top".into());
 
@@ -555,14 +556,35 @@ fn kept_listing_before_fatal_and_told_stop_ends_on_kept_root() {
     let text = report.text();
     assert_eq!(*repo.listed.lock().unwrap(), ["py:b", "py:top"], "{result:?}: {text}");
     assert_eq!(report.exit, 1, "{result:?}: {text}");
+    assert_eq!(text.matches("b does not compile").count(), 1, "{text}");
+    assert!(!report.findings.iter().any(|line| line.contains("last listing of py:b failed")), "{text}");
+    assert_eq!(text.matches("Jin was told to stop; it ended 0 runs and launched nothing more.").count(), 1, "{text}");
+    (report, result)
+}
+
+#[test]
+fn replayed_listing_before_fatal_and_told_stop_returns_the_first_failure() {
+    let (mut report, result) = fatal_and_told_after_kept_failure("py:a");
+    let text = report.text();
+    assert!(matches!(&result, Err(cjin_runner::RunFault::Failed(message)) if message == "1:a cannot be listed"), "{result:?}: {text}");
+    assert_eq!(report.findings.iter().filter(|line| line.as_str() == "py:b: 1:b does not compile").count(), 1, "{text}");
+    cjin_procedure::result_stop(&mut report, stand_ins::failed(result).strip_prefix("1:").unwrap());
+    let text = report.text();
+    assert_eq!(text.lines().last(), Some("a cannot be listed"), "{text}");
+    assert_eq!(text.matches("a cannot be listed").count(), 1, "{text}");
+}
+
+#[test]
+fn kept_listing_before_fatal_and_told_stop_ends_on_kept_root() {
+    let (report, result) = fatal_and_told_after_kept_failure("py:a/test_one.py");
+    let text = report.text();
     assert!(result.is_ok(), "{result:?}: {text}");
     let lines: Vec<_> = text.lines().collect();
     let root = "zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (a cannot be listed). Fix what stopped it, then prove.";
     assert_eq!(lines.last().copied(), Some(root), "{result:?}: {text}");
     assert_eq!(text.matches(root).count(), 1, "{text}");
+    assert_eq!(text.matches("a cannot be listed").count(), 1, "{text}");
     assert_eq!(report.findings.iter().filter(|line| line.as_str() == "b does not compile").count(), 1, "{text}");
-    assert_eq!(text.matches("b does not compile").count(), 1, "{text}");
-    assert!(!report.findings.iter().any(|line| line.contains("last listing of py:b failed")), "{text}");
     assert!(lines.iter().position(|line| line.contains("Jin was told to stop; ")).is_some_and(|index| index < lines.len() - 1), "{text}");
 }
 

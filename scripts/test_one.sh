@@ -30,6 +30,7 @@ case "$tier" in ""|zit|rit) ;; *) echo "test-one: TIER must be zit or rit (unset
 case "$dir" in crates/?*) ;; "") echo "test-one: set DIR"; exit 2 ;; *) echo "test-one: DIR must start with crates/"; exit 2 ;; esac
 
 d=$(printf '%s\n' "$dir" | sed 's|//*|/|g'); d=${d%/}; p=${d#crates/}; p=${p%%/*}; rest=${d#crates/$p}; root=crates/$p
+case "$rest" in /tests/*/*) ;; /tests/?*.rs) rest=${rest%.rs} ;; esac
 
 case "$rest" in
     /tests/*/*)

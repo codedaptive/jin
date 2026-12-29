@@ -1,5 +1,7 @@
 // codechi:test zit
 #![cfg(unix)]
+mod fixture;
+
 use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
 
 struct KillHolders(PathBuf);
@@ -29,10 +31,10 @@ fn git_calls_report_held_output() {
         vec!["config", "user.email", "test@example.invalid"],
         vec!["commit", "--allow-empty", "-m", "initial"],
     ] {
-        let out = Command::new(&git).env("GIT_CONFIG_GLOBAL", "/dev/null").arg("-C").arg(&repo).args(args).output();
+        let out = fixture::git(&repo).args(args).output();
         assert!(out.unwrap().status.success());
     }
-    let head = Command::new(&git).arg("-C").arg(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
+    let head = fixture::git(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
     assert!(head.status.success());
     let sha = String::from_utf8(head.stdout).unwrap().trim().to_owned();
     let shim = dir.path().join("shim");

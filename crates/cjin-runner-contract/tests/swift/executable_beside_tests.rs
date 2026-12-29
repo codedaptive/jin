@@ -1,14 +1,8 @@
 // codechi:test zit
 use super::*;
+use super::build_folders::git;
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
-use std::process::Command;
-
-fn git(top: &Path, args: &[&str]) {
-    let output = Command::new("git").current_dir(top).args(args).output().unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-}
 
 #[test]
 fn swift_tests_find_the_executable_products_beside_the_test_bundle() {
@@ -60,7 +54,7 @@ import Testing
     git(&first, &["init", "-q"]);
     git(&first, &["add", "app"]);
     git(&first, &["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "app"]);
-    let commit = super::build_folders::git(&first, &["rev-parse", "HEAD"]);
+    let commit = git(&first, &["rev-parse", "HEAD"]);
     tracer_fake::settle(&first, Some(state.as_path()));
     let tracked: BTreeSet<String> = files.iter().map(|(file, _)| (*file).to_owned()).collect();
     let ting = ting_fake::Fake::default();

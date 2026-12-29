@@ -1,8 +1,11 @@
-use cjin_cases::TestCase;
+use cjin_cases::{FileRoles, TestCase};
 use cjin_runner::StopKind;
+use std::collections::BTreeMap;
 
 #[derive(Default, Debug)]
 pub struct Refused {
+    pub roles: BTreeMap<String, FileRoles>,
+    pub inventory_keys: BTreeMap<String, String>,
     pub failed: Vec<String>,
     pub seen: Vec<String>,
     pub faulted: Vec<(String, String)>,

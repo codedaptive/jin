@@ -109,7 +109,9 @@ fn remember(
     with_store(ctx, OpenMode::Write, call, &mut |db| {
         let (result, lines) = with_call(db, Some(CallKind::Init), &ctx.repo.top, || head.clone(), || {
             for (source, why) in &kept {
-                cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
+                cjin_procedure::remember_listing_note(
+                    db, &cjin_repo_git::Git, &ctx.repo.top, &states, source, why.as_deref(), refused.roles.get(source),
+                )?;
                 for inv in refused.failed_inventories.iter().filter(|inv| inv.source == *source) {
                     db.save_failed_inventory(&inv.source, &inv.key, &inv.rows, &inv.failure)?;
                 }

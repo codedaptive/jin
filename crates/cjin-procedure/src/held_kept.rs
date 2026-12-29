@@ -14,7 +14,7 @@ use std::path::Path;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn held_kept(
     config: &JinConfig, top: &Path, repo: &dyn cjin_repo::Repository, states: &FileStates, runners: &dyn crate::Runners,
-    store: &dyn cjin_store::Store, (tree, places): (&Tree, &[(String, String)]), test: &str, rows: &[Row],
+    store: &dyn cjin_store::Store, test_files: &BTreeSet<String>, (tree, places): (&Tree, &[(String, String)]), test: &str, rows: &[Row],
 ) -> Result<BTreeSet<Row>, cjin_runner::RunFault> {
     let zone = |id: &str| tree.children(ROOT).into_iter().find(|n| n.id == id);
     let zone_now = |id: &str| zone(id).map(|node| states.code_hash(&node.paths));
@@ -30,12 +30,12 @@ pub(crate) fn held_kept(
     let own_now = states.file(&own);
     declaration_only(
         rows, (&own, own_now),
-        &mut |then| own_kept(repo, top, config, tree, (&own, then, own_now), places),
+        &mut |then| own_kept(repo, top, config, tree, test_files, (&own, then, own_now), places),
         &zone_now,
         &mut |id, code| {
             let Some(node) = zone(id) else { return Ok(Vec::new()) };
             zone_edits(store, &config.levels, id, code, &node_files(node, states))
         },
-        &mut |e| declaration_edits(repo, top, &config.runners, &e),
+        &mut |e| declaration_edits(repo, top, test_files, &e),
     )
 }

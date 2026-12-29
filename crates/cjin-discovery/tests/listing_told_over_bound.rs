@@ -16,7 +16,7 @@ impl Runner for Fake {
         cjin_runner::request_stop();
         Err(ListingError::Pending { fault: Some(self.1.clone()),
             message: "swift listing was stopped at the bound --within gave this invocation, with every process it started. Give a larger --within, or none.".into(),
-            tracer_fault: false,
+            tracer_reason: None,
             tests: vec![],
             stop: Some(StopKind::Bound),
             changed: None,

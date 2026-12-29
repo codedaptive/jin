@@ -370,7 +370,7 @@ fn r70_init_asks_ting_in_batches_and_says_what_it_measures() {
 
 #[cfg(unix)]
 #[test]
-fn init_told_to_stop_during_pytest_listing_says_finished_is_saved() {
+fn init_told_to_stop_during_pytest_listing_has_no_save_clause() {
     use std::time::{Duration, Instant};
 
     let dir = tempfile::tempdir().unwrap();
@@ -398,7 +398,7 @@ fn init_told_to_stop_during_pytest_listing_says_finished_is_saved() {
     let told: Vec<_> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
     assert_eq!(told.len(), 1, "{text}");
     assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(told[0]), "{text}");
-    assert_eq!(told[0], "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.", "{text}");
+    assert_eq!(told[0], "Jin was told to stop; it ended 1 run and launched nothing more. Repeat the same command.", "{text}");
     assert!(!text.contains("not kept") && !text.contains("tool fault:"), "{text}");
 }
 
@@ -455,7 +455,7 @@ fn init_told_to_stop_after_one_root_listed_keeps_that_listing_and_exits_5() {
     let text = output_text(&out);
     assert_eq!(out.status.code(), Some(5), "{text}");
     let told: Vec<_> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
-    let expected = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.";
+    let expected = "Jin was told to stop; it ended 1 run and launched nothing more. Repeat the same command.";
     assert_eq!(told, [expected], "{text}");
     assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(expected), "{text}");
     assert!(!text.lines().any(|line| line.starts_with("4:")), "{text}");
@@ -604,7 +604,7 @@ fn init_told_to_stop_while_it_waits_for_ting_exits_5_with_the_told_line() {
     assert_eq!(out.status.code(), Some(5), "{text}");
     let told: Vec<&str> = text.lines().filter(|line| line.starts_with("Jin was told to stop; ")).collect();
     assert_eq!(told.len(), 1, "{text}");
-    assert_eq!(told[0], "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.", "{text}");
+    assert_eq!(told[0], "Jin was told to stop; it ended 1 run and launched nothing more. Repeat the same command.", "{text}");
     assert_eq!(text.lines().rfind(|line| !line.trim().is_empty()), Some(told[0]), "{text}");
     assert!(!text.contains("tool fault:") && !text.contains("Ting is not ready"), "{text}");
     assert_eq!(std::fs::read_to_string(top.join("jin.toml")).unwrap(), config, "{text}");

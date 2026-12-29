@@ -119,7 +119,7 @@ fn incomplete_or_failed_listings_are_not_tracer_faults() {
             let error = runner.list(&ctx.config.runners[0], "sample").err();
             match (&expected, &error) {
                 (Expected::Pending(reason), Some(ListingError::Pending {
-                    fault: Some(met), tracer_fault: false, stop: None, changed: None, ..
+                    fault: Some(met), tracer_reason: None, stop: None, changed: None, ..
                 })) if met.fault.reason == *reason => {}
                 (Expected::Fatal(prefix), Some(ListingError::Fatal(message))) if message.starts_with(*prefix) => {}
                 _ => failures.push(format!("{name}: expected {expected:?}, got {error:?}")),

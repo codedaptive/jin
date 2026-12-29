@@ -15,7 +15,6 @@ fn a_traced_run_has_its_limit_and_no_hang_window() {
             stderr_log: None,
             limit: Some(limit),
             hang_window: Duration::ZERO,
-            kill_grace: Duration::from_secs(2),
             tick: Duration::from_millis(50),
             alive_every: None,
             pass_through: false,

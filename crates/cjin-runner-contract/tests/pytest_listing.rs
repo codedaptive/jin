@@ -18,7 +18,7 @@ fn a_missing_python_is_the_tool_missing_fault() {
             ..ctx.config.runners[0].clone()
         };
         let error = Pytest::new(ctx).list(&config, "sample").err().expect("listing should fail");
-        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } = error else {
+        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } = error else {
             panic!("{error:?}");
         };
         assert_eq!(message, met.cause);
@@ -90,7 +90,7 @@ fn list_reports_listing_deadline_when_unbounded() {
         }]);
         let config = &ctx.config.runners[0];
         let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
-        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } = error else {
+        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } = error else {
             panic!("{error:?}");
         };
         assert_eq!(message, met.cause);

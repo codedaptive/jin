@@ -65,6 +65,8 @@ fn told_after_a_holding_receipt_leaves_the_next_listing_unnamed() {
 fn a_miss_met_first_stands_before_a_later_nodes_listing_stop() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();
+    cjin_store::Inventories::save_failed_inventory(&repo.store, "py:b", "failure",
+        &[cjin_rows::Row::new(cjin_rows::WT, "b/src.py", &repo.states["b/src.py"])], "b cannot be listed").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:b", Some("b cannot be listed")).unwrap();
     let (report, result) = repo.proven("zut", None);
     assert_eq!(result, Ok(()));
@@ -82,6 +84,8 @@ fn unlistable_node_never_claims_a_receipt_holds_or_an_extra_miss() {
     let (first, result) = repo.prove("zut", Some("a"), false, true);
     result.unwrap();
     assert_eq!(first.exit, 0, "{}", first.text());
+    cjin_store::Inventories::save_failed_inventory(&repo.store, "py:a", "failure",
+        &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", &repo.states["a/src.py"])], "a cannot be listed").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
     let (report, result) = repo.proven("zut", Some("a"));
     assert_eq!(result, Ok(()));
@@ -105,6 +109,8 @@ fn a_listing_stop_met_first_survives_a_later_non_store_error() {
         test: "py:b/test_b.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
     }]).unwrap();
+    cjin_store::Inventories::save_failed_inventory(&repo.store, "py:a", "failure",
+        &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", &repo.states["a/src.py"])], "a cannot be listed").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
     repo.file_of_error = Some(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into()));
     let (report, result) = repo.proven("zut", None);
@@ -129,6 +135,8 @@ fn a_fault_that_does_not_end_the_walk_leaves_a_later_unlistable_node_exit_1() {
         test: "py:a/test_one.py::other", key: "stored", rows: &[], duration_ms: 1, platform: "test",
         outcome: "fail", output: "", caller: "prove", group: None, reason: None,
     }]).unwrap();
+    cjin_store::Inventories::save_failed_inventory(&repo.store, "py:b", "failure",
+        &[cjin_rows::Row::new(cjin_rows::WT, "b/src.py", &repo.states["b/src.py"])], "b cannot be listed").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:b", Some("b cannot be listed")).unwrap();
     repo.file_of_error = Some(cjin_runner::RunFault::Failed("4:cannot place test\ntool fault: internal".into()));
     let (report, result) = repo.proven("zut", None);

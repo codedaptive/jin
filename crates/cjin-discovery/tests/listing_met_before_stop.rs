@@ -18,7 +18,7 @@ impl Runner for Fake {
         Err(ListingError::Pending {
             message: "listing failed".into(),
             tests: vec![],
-            tracer_fault: false,
+            tracer_reason: None,
             fault: Some(self.fault.clone()),
             stop: Some(StopKind::Bound),
             changed: None,

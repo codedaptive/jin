@@ -7,7 +7,7 @@ pub enum ListingError {
     },
     Pending {
         message: String,
-        tracer_fault: bool,
+        tracer_reason: Option<String>,
         tests: Vec<String>,
         stop: Option<crate::StopKind>,
         fault: Option<crate::MetFault>,

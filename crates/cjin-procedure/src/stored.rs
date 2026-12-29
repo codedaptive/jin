@@ -80,7 +80,7 @@ pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, change
         let judged: Vec<_> = keys.into_iter().flatten()
             .filter(|(key, _)| !unchecked && !unusable && (!cargo || key.starts_with(CARGO_EVIDENCE))).collect();
         let kept = held_kept(
-            world.config, world.top, world.repo, &scope.states, world.runners, world.store,
+            world.config, world.top, world.repo, &scope.states, world.runners, world.store, &scope.kept_test_files,
             (&scope.tree, &[(id.to_string(), level.to_string())]), &case.id,
             &judged.iter().flat_map(|(_, rows)| cjin_diff::expand_groups(rows, &groups)).collect::<Vec<_>>(),
         )?;

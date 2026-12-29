@@ -28,25 +28,24 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             &|_| {},
         );
     };
-    let mut feedback = Vec::new();
+    let mut report = Report::default();
     let done = open_context(true).and_then(|ctx| {
         if ctx.repo.id.is_none() { return Ok((None, None)); }
         let states = Git.file_states(&ctx.repo.top).map_err(cjin_procedure::git_fault)?;
-        forget_in(ctx, &states, test, because, &mut feedback)
+        forget_in(ctx, &states, test, because, &mut report)
     });
     match done {
         Ok((count, stop)) => {
             let mut text = format!("{}\n", super::forgot_line::forgot_line(test, count.unwrap_or(0)));
-            text.extend(feedback.iter().map(|line| crate::finding_line::finding_line(line) + "\n"));
+            text.extend(report.findings.iter().map(|line| crate::finding_line::finding_line(line) + "\n"));
             let Some(e) = stop else {
                 return crate::answer::answer(&text, 0);
             };
-            let (exit, message) = crate::error_exit::error_exit(&e, false, false);
+            let (exit, message) = crate::error_exit::error_exit(&e, false, false, report.receipt_written);
             if exit != 5 {
-                return super::problem(Report { findings: feedback, ..Default::default() }, &e, false, false, &|_| {});
+                return super::problem(report, &e, false, false, &|_| {});
             }
-            let lost = crate::SAVE_LOST.load(std::sync::atomic::Ordering::SeqCst);
-            let told = super::error_told::error_told(e.message(), lost, cjin_runner::runs_ended(), &crate::stop_said::stop_said)
+            let told = super::error_told::error_told(report.receipt_written, cjin_runner::runs_ended(), &crate::stop_said::stop_said)
                 .and_then(super::stop_ending::stop_ending)
                 .map(|line| line + "\n")
                 .unwrap_or_default();
@@ -56,12 +55,12 @@ pub(crate) fn forget(args: &[String]) -> i32 {
             }
             crate::answer::answer(&(text + &told), 5)
         }
-        Err(e) => super::problem(Report { findings: feedback, ..Default::default() }, &e, false, true, &|_| {}),
+        Err(e) => super::problem(report, &e, false, true, &|_| {}),
     }
 }
 
 fn forget_in(
-    ctx: Context, states: &FileStates, test: &str, because: &str, feedback: &mut Vec<String>,
+    ctx: Context, states: &FileStates, test: &str, because: &str, report: &mut Report,
 ) -> Result<(Option<usize>, Option<RunFault>), RunFault> {
     let started = Instant::now();
     let clock = move || started.elapsed();
@@ -114,20 +113,18 @@ fn forget_in(
                     crate::unusable_reason::unusable_reason(&e)
                 ))
             })?;
-            let mut said = Report::default();
             let pruned = join(&mut |runners| {
                 with_prune_context(&ctx, Some(runners), |prune| {
-                    crate::prune_ended::prune_ended(crate::prune_saved::prune_saved(prune, db, &call, &mut said))
+                    crate::prune_ended::prune_ended(crate::prune_saved::prune_saved(prune, db, &call, report))
                 })
             });
-            feedback.extend(said.findings);
-            crate::removal_findings::removal_findings(feedback);
+            crate::removal_findings::removal_findings(&mut report.findings);
             match pruned {
                 Err(e @ RunFault::Stopped(..)) => Ok((Some(count), Some(e))),
                 other => other.map(|()| (Some(count), None)),
             }
         });
-        feedback.extend(lines);
+        report.findings.extend(lines);
         result
     })
 }

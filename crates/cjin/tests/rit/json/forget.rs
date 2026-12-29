@@ -244,7 +244,7 @@ fn forget_told_to_stop_while_pruning_says_what_it_forgot_then_one_stop_line() {
         .args([test, "--because", "flaky machine"]).output().unwrap();
     assert_eq!(out.status.code(), Some(5), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let told = "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command.";
+    let told = "Jin was told to stop; it ended 1 run and launched nothing more. Repeat the same command.";
     assert_eq!(stdout.lines().collect::<Vec<_>>(), ["forgot 1 observation of p:tests/test_forget.py::test_error.", told], "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     let lines = stdout.lines().chain(stderr.lines());

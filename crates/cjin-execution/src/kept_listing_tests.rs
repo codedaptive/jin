@@ -33,7 +33,8 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
     let rows = vec![Row::new(WT, "src/a.rs", "a"), Row::new(LIST, "src", "b"), Row::new(ENV, "CI", "c")];
     let tests = vec!["r:sample::test".to_string()];
     let ignored = vec!["r:ignored".to_string()];
-    let discovery = Discovery { rows: rows.clone(), tests: tests.clone(), ignored: ignored.clone(), uncollected: vec![] };
+    let roles = cjin_cases::FileRoles([("src/a.rs".to_string(), cjin_cases::FileRole::ProductWithTests)].into());
+    let discovery = Discovery { rows: rows.clone(), tests: tests.clone(), ignored: ignored.clone(), uncollected: vec![], roles: roles.clone() };
     let source = Source { changed: changed.map(str::to_owned), seen: Mutex::new(Vec::new()), top: top.to_path_buf() };
     let tracer = Fake::new([]);
     let event_fn = |_| cjin_rows::WatchedChanges {
@@ -50,8 +51,9 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
             assert_eq!(found.rows, rows, "{label}");
             assert_eq!(found.tests, tests, "{label}");
             assert_eq!(found.ignored, ignored, "{label}");
+            assert_eq!(found.roles, roles, "{label}");
         }
-        (Err(ListingError::Pending { message, tracer_fault: false, changed: Some(changed), tests: found, stop: None, fault: None }), Some(file)) => {
+        (Err(ListingError::Pending { message, tracer_reason: None, changed: Some(changed), tests: found, stop: None, fault: None }), Some(file)) => {
             assert_eq!(changed, file, "{label}");
             assert_eq!(message, format!("{file} changed while Listing sample ran; tests left: r:sample::test (1)."), "{label}");
             assert_eq!(found, tests, "{label}");

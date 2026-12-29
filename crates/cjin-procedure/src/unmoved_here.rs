@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 impl Scope {
     pub(crate) fn unmoved_here(&self, world: &World, id: &str, level: &str, edited: Vec<(String, String, String)>)
         -> Result<BTreeSet<String>, cjin_runner::RunFault> {
-        let edits = declaration_edits(world.repo, world.top, &world.config.runners, &edited)?;
+        let edits = declaration_edits(world.repo, world.top, &self.kept_test_files, &edited)?;
         let mut same: BTreeSet<String> = edits.iter().filter(|(_, moved)| !**moved).map(|(file, _)| file.clone()).collect();
         let moved: Vec<&String> = edits.iter().filter(|(_, moved)| **moved).map(|(file, _)| file).collect();
         if moved.is_empty() {

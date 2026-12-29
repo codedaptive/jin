@@ -2,13 +2,13 @@ use crate::fault_line::fault_line;
 use crate::internal_path::INTERNAL_PATH;
 use cjin_runner::RunFault;
 
-pub(crate) fn error_exit(error: &RunFault, allow_finding: bool, outranked: bool) -> (i32, String) {
+pub(crate) fn error_exit(error: &RunFault, allow_finding: bool, outranked: bool, kept: Option<bool>) -> (i32, String) {
     let text = error.message();
     let (tag, detail) = text.split_once(':')
         .filter(|(tag, _)| !tag.is_empty() && tag.bytes().all(|b| b.is_ascii_digit()))
         .unwrap_or(("", text));
     let faulted = detail.lines().any(fault_line);
-    let unsaved = crate::save_failed::save_failed(text);
+    let unsaved = crate::save_failed::save_failed(kept);
     if matches!(error, RunFault::Stopped(..)) && !faulted && !unsaved {
         return (if outranked { 4 } else { 5 }, detail.to_owned());
     }

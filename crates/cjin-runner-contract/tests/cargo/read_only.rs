@@ -89,7 +89,7 @@ fn read_only() {
             let listing = cargo.list(config, "sample");
             if read_only {
                 assert_eq!(counting.writes.load(Ordering::Relaxed), 0, "{case}");
-                let Err(ListingError::Pending { message, tracer_fault: false, fault: None, stop: None, changed: None, .. }) = listing else {
+                let Err(ListingError::Pending { message, tracer_reason: None, fault: None, stop: None, changed: None, .. }) = listing else {
                     panic!("expected a pending build refusal");
                 };
                 assert!(message.contains("sample"));
@@ -158,12 +158,12 @@ fn read_only_listing_faults() {
             tracer_fake::settle(top, Some(ctx.state));
             let listing = Cargo::new(ctx).read_only().list(&ctx.config.runners[0], "sample");
             match (listing, reason) {
-                (Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }), Some(reason)) => {
+                (Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. }), Some(reason)) => {
                     assert_eq!(met.fault.reason, reason, "{case}: {message}");
                     assert_eq!(message, met.cause);
                     assert!(met.cause.contains(token), "{case}: {message}");
                 }
-                (Err(ListingError::Pending { message, tracer_fault: false, fault: None, stop: None, changed: None, .. }), None) => {
+                (Err(ListingError::Pending { message, tracer_reason: None, fault: None, stop: None, changed: None, .. }), None) => {
                     assert!(message.contains(token), "{case}: {message}");
                     if case == "invalid-manifest" {
                         assert!(message.contains("unclosed table"), "{case}: {message}");
@@ -233,7 +233,7 @@ fn metadata_leaves_lock_absent() {
 
         for (root, missing_lock) in [("sample", true), ("locked", false)] {
             let listing = cargo.list(&config, root);
-            let Err(ListingError::Pending { message, tracer_fault: false, fault: None, stop: None, changed: None, .. }) = listing else {
+            let Err(ListingError::Pending { message, tracer_reason: None, fault: None, stop: None, changed: None, .. }) = listing else {
                 panic!("expected a pending listing for {root}");
             };
             assert!(message.contains("Next: cjin prove"), "{root}: {message}");

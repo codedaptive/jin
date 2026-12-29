@@ -1,4 +1,6 @@
+use crate::answering_roles::answering_roles;
 use crate::current_declared::current_declared;
+use crate::kept_test_files::kept_test_files;
 use crate::ting_error::ting_error;
 use crate::declaration_edits::declaration_edits;
 use crate::lost_result::lost_result;
@@ -43,6 +45,8 @@ pub(crate) struct Scope {
     pub undeclared: BTreeSet<String>,
     pub reach: BTreeMap<Vec<String>, Reach>,
     pub moved: BTreeSet<String>,
+    pub answering: BTreeMap<String, cjin_cases::FileRoles>,
+    pub kept_test_files: BTreeSet<String>,
     declared_only: BTreeMap<String, bool>,
     per_file: RefCell<BTreeMap<String, BTreeSet<String>>>,
     whole_zone: RefCell<BTreeMap<String, BTreeMap<String, bool>>>,
@@ -74,7 +78,9 @@ impl Scope {
         let crate::left_out_paths::LeftOutPaths { left_out, tracked, folders: left_out_folders } = paths;
         let test_paths = (!query_ting).then(|| files.into_iter()
             .filter(|file| world.config.runners.iter().any(|runner| runner.lists(file))).collect());
+        let answering = answering_roles(world.store, world.repo, world.top, &states, &world.config.runners)?;
         let mut scope = Scope {
+            kept_test_files: kept_test_files(&answering, &states), answering,
             no_ting, left_out, tracked, left_out_folders,
             tree, states, zone_levels, repo_levels, zones: Vec::new(), root: false, changed: BTreeMap::new(),
             unread: BTreeMap::new(), undeclared: BTreeSet::new(), elsewhere: BTreeSet::new(),
@@ -83,7 +89,7 @@ impl Scope {
         };
         let edited: Vec<(String, String, String)> = scope.states.0.iter().filter(|(f, s)| base.0.get(*f).is_some_and(|b| b != *s))
             .map(|(f, s)| (f.clone(), base.file(f).to_string(), s.clone())).collect();
-        scope.declared_only = declaration_edits(world.repo, world.top, &world.config.runners, &edited)?;
+        scope.declared_only = declaration_edits(world.repo, world.top, &scope.kept_test_files, &edited)?;
         scope.moved = cjin_rows::changed_files(&base.0, &scope.states.0).into_iter()
             .filter(|f| scope.declared_only.get(f) != Some(&false)).collect();
         let ignored = if ask.include_ignored {

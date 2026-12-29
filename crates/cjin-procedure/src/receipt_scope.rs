@@ -23,7 +23,7 @@ pub(crate) fn receipt_scope<'a>(
     let overlaps = |id: &str, root: &str| scope.overlaps(id, root);
     let parts = |id: &str, runner: &cjin_cases::RunnerConfig, root: &str| crate::node_parts::node_parts(&scope.tree, id, runner, root);
     let failures = crate::unlistable_nodes::unlistable_nodes(
-        world.store, &scope.states, &world.config.runners, &present,
+        world.store, &|row| world.rows.current(row), &world.config.runners, &present,
         nodes.iter().map(String::as_str), &overlaps, &parts, &Default::default(),
     )?;
     let unkept = crate::unkept_roots::unkept_roots(

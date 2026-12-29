@@ -23,7 +23,6 @@ fn spec(cmd: Cmd, dir: &TempDir) -> RunSpec {
     let mut spec = RunSpec::new(cmd, dir.path("output.log"));
     spec.hang_window = Duration::from_secs(2);
     spec.limit = Some(Duration::from_secs(60));
-    spec.kill_grace = Duration::from_secs(1);
     spec.tick = Duration::from_millis(100);
     spec.alive_every = None;
     spec

@@ -5,6 +5,7 @@ use super::told_kept::told_kept;
 use super::unsaid_faults::unsaid_faults;
 use crate::error_exit::error_exit;
 use crate::fault_ending::fault_ending;
+use crate::read_only_refused::read_only_refused;
 use cjin_cases::ToolFault;
 use cjin_report::{Report, ENDING_STARTS};
 use cjin_runner::RunFault;
@@ -20,14 +21,13 @@ pub(crate) fn problem_report(
     log: &dyn Fn(&str) -> Option<String>,
     ending: &dyn Fn(&mut Report),
 ) -> Result<Report, String> {
-    let refused = crate::read_only_refused::read_only_refused(error.message());
-    let kept = crate::ending_kept::ending_kept(&report, crate::save_failed::save_failed(error.message()), refused);
-    let stop = told_kept(told(ended), ended, kept);
+    let kept = crate::ending_kept::ending_kept(&report, report.receipt_written == Some(false), read_only_refused(error.message()));
+    let stop = told_kept(told(ended), kept);
     let outranking = outranking(&report);
     let late = unsaid_faults(&report, &[error.message(), report.refusal.as_deref().unwrap_or_default()]);
-    let (exit, message) = error_exit(error, allow_finding, report.faults_outrank());
+    let (exit, message) = error_exit(error, allow_finding, report.faults_outrank(), report.receipt_written);
     let (exit, message, earlier) = match (exit, report.refusal.take()) {
-        (5, Some(fault)) => (4, error_exit(&RunFault::Failed(fault), false, false).1, Some(message).filter(|s| !s.is_empty())),
+        (5, Some(fault)) => (4, error_exit(&RunFault::Failed(fault), false, false, report.receipt_written).1, Some(message).filter(|s| !s.is_empty())),
         (exit, earlier) => (exit, message, earlier),
     };
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };

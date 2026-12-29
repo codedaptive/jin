@@ -16,12 +16,8 @@ use std::time::{Duration, Instant};
 fn spec(mut cmd: Cmd, dir: &TempDir) -> RunSpec {
     cmd.cwd = Some(dir.0.clone());
     let mut spec = RunSpec::new(cmd, dir.path("output.log"));
-    // On Windows the CPU of starting cmd and ping counts against Hung's 1% rule, so the window is long enough for
-    // the idle tree's start-up to slide out of it, and for the ticker parent, silent while it waits for its writer's
-    // first tick, not to be Hung before it exits.
     spec.hang_window = Duration::from_secs(if cfg!(windows) { 10 } else { 2 });
     spec.limit = Some(Duration::from_secs(60));
-    spec.kill_grace = Duration::from_secs(1);
     spec.tick = Duration::from_millis(100);
     spec.alive_every = None;
     spec
@@ -161,6 +157,7 @@ macro_rules! stop_logged_rows {
                 .output().unwrap();
             assert!(output.status.success(), "{}: {} {}", $row,
                 String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(String::from_utf8_lossy(&output.stdout).contains("running 1 test"), "{}: helper did not run", $row);
         }
     )*};
 }
@@ -169,6 +166,7 @@ macro_rules! stop_logged_rows {
 stop_logged_rows!(
     (stop_requested_logged_tree, "tree"),
     (stop_requested_logged_finished, "finished"),
+    (stop_requested_logged_first_seen_late, "first_seen_late"),
     (stop_requested_logged_second, "second"),
     (stop_requested_logged_late, "late"),
 );
@@ -191,48 +189,145 @@ fn stop_requested_logged_helper() {
         return;
     }
     let command = match row.as_str() {
-        "tree" => "sleep 30 & echo $! > pid; wait",
-        "finished" => "echo $$ > pid; while [ ! -e gate ]; do sleep 0.05; done; sleep 1; exit 3",
-        "second" => "trap '' TERM; echo $$ > pid; sleep 60",
+        "tree" => concat!(
+            "trap 'while [ ! -e term ]; do sleep 0.05; done; echo completed; exit 3' TERM; ",
+            "sh -c 'trap \"echo term > term\" TERM; echo ready > ready; ",
+            "while [ ! -e gate ]; do sleep 0.05; done; echo survived > survived; ",
+            "while :; do sleep 1; done' & child=$!; ",
+            "while [ ! -e ready ]; do sleep 0.05; done; echo $$ > rootpid; echo $child > pid; wait"
+        ),
+        "finished" => "trap 'echo completed; exit 3' TERM; echo $$ > pid; while :; do sleep 0.05; done",
+        "first_seen_late" => "echo $$ > pid; while [ ! -e gate ]; do sleep 0.05; done; echo completed; exit 7",
+        "second" => "trap 'echo term > term; while [ ! -e gate ]; do sleep 0.05; done; echo survived > survived' TERM; echo $$ > pid; while :; do sleep 0.05; done",
         _ => panic!("unexpected row"),
     };
     let mut run_spec = spec(shell(command, ""), &dir);
     run_spec.hang_window = Duration::from_secs(120);
-    run_spec.kill_grace = if row == "second" { Duration::from_secs(60) } else { Duration::from_secs(1) };
+    if row == "first_seen_late" {
+        run_spec.tick = Duration::from_secs(10);
+    }
     let before = procio::runs_ended();
     let handle = thread::spawn(move || run_logged(&run_spec));
     let deadline = Instant::now() + Duration::from_secs(30);
     let pid = loop {
         if let Ok(pid) = fs::read_to_string(dir.path("pid")) {
-            if !pid.trim().is_empty() { break pid; }
+            if !pid.trim().is_empty() && (row != "tree" || dir.path("rootpid").exists()) { break pid; }
         }
         assert!(!handle.is_finished());
         assert!(Instant::now() < deadline);
         thread::sleep(Duration::from_millis(20));
     };
     let mut guard = LeftoverGuard(Some(pid));
-    let requested = Instant::now();
+    if row == "first_seen_late" {
+        thread::sleep(Duration::from_millis(300));
+        fs::write(dir.path("gate"), b"").unwrap();
+        assert_gone(guard.0.as_deref().unwrap().trim());
+        assert!(!handle.is_finished(), "exit was observed before the stop");
+    }
     procio::request_stop();
-    if row == "finished" { fs::write(dir.path("gate"), b"").unwrap(); }
+    if row == "tree" {
+        assert_gone(fs::read_to_string(dir.path("rootpid")).unwrap().trim());
+        thread::sleep(Duration::from_millis(300));
+        fs::write(dir.path("gate"), b"").unwrap();
+    }
     if row == "second" {
-        thread::sleep(procio::STOP_GRACE + Duration::from_millis(500));
-        let second = Instant::now();
-        procio::request_stop();
-        let report = handle.join().unwrap();
-        assert_eq!(report.outcome, Outcome::Told);
-        assert!(second.elapsed() < Duration::from_secs(30));
-    } else {
-        let report = handle.join().unwrap();
-        if row == "tree" {
-            assert_eq!(report.outcome, Outcome::Told);
-            assert!(requested.elapsed() >= procio::STOP_GRACE);
-            assert_gone(guard.0.as_deref().unwrap().trim());
-        } else {
-            assert_eq!(report.outcome, Outcome::Exited { code: 3 });
+        while !dir.path("term").exists() {
+            assert!(!handle.is_finished(), "run ended before handling TERM");
+            thread::sleep(Duration::from_millis(20));
         }
+        procio::request_stop();
+        thread::sleep(Duration::from_secs(1));
+        fs::write(dir.path("gate"), b"").unwrap();
+    }
+    let report = handle.join().unwrap();
+    if row == "second" {
+        assert!(!dir.path("survived").exists(), "run survived the second stop");
+    }
+    assert_eq!(report.outcome, Outcome::Told);
+    assert!(report.ended_by_jin);
+    if row == "finished" || row == "tree" || row == "first_seen_late" {
+        assert!(report.seen.is_some(), "{row}: completed exit was not seen");
+        assert!(fs::read_to_string(dir.path("output.log")).unwrap().lines().any(|line| line == "completed"));
+    }
+    if row == "tree" {
+        assert_eq!(fs::read_to_string(dir.path("survived")).ok().as_deref(), Some("survived\n"));
+    }
+    if row != "finished" {
+        assert_gone(guard.0.as_deref().unwrap().trim());
     }
     assert_eq!(procio::runs_ended() - before, 1);
     guard.0 = None;
+}
+
+#[cfg(unix)]
+macro_rules! term_at_signal_rows {
+    ($(($name:ident, $row:literal)),* $(,)?) => {$(
+        #[test]
+        fn $name() {
+            let output = Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact", "term_at_signal_helper", "--test-threads=1"])
+                .env("PROCIO_TERM_ROW", $row)
+                .output().unwrap();
+            assert!(output.status.success(), "{}: {} {}", $row,
+                String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(String::from_utf8_lossy(&output.stdout).contains("running 1 test"), "{}: helper did not run", $row);
+        }
+    )*};
+}
+
+#[cfg(unix)]
+term_at_signal_rows!(
+    (term_at_signal_told, "told"),
+    (term_at_signal_then_limit, "overlap"),
+    (term_at_signal_plain_limit, "limit"),
+);
+
+#[cfg(unix)]
+#[test]
+#[ignore]
+fn term_at_signal_helper() {
+    let row = std::env::var("PROCIO_TERM_ROW").unwrap();
+    let dir = TempDir::new();
+    let command = concat!(
+        "trap ':' TERM; sh -c '",
+        "trap \"if [ ! -e term ]; then if [ -e checkpoint ]; then echo late > term; else echo early > term; fi; fi\" TERM; ",
+        "echo ready > ready; while [ ! -e gate ]; do sleep 0.05; done; ",
+        "echo survived > survived; while :; do sleep 1; done' & child=$!; echo $child > pid; ",
+        "while kill -0 $child 2>/dev/null; do wait $child; done"
+    );
+    let mut run_spec = spec(shell(command, ""), &dir);
+    run_spec.hang_window = Duration::from_secs(120);
+    run_spec.limit = Some(Duration::from_secs(match row.as_str() {
+        "limit" => 1, "overlap" => 4, _ => 60,
+    }));
+    let root = dir.0.clone();
+    let signal_row = row.clone();
+    let signal = thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while !root.join("ready").exists() || !root.join("pid").exists() {
+            assert!(Instant::now() < deadline, "child did not become ready");
+            thread::sleep(Duration::from_millis(10));
+        }
+        if signal_row == "overlap" { thread::sleep(Duration::from_millis(3200)); }
+        if signal_row != "limit" { procio::request_stop(); }
+        thread::sleep(Duration::from_millis(500));
+        fs::write(root.join("checkpoint"), b"").unwrap();
+        thread::sleep(if signal_row == "overlap" { Duration::from_millis(900) } else { Duration::from_secs(3) });
+        fs::write(root.join("gate"), b"").unwrap();
+        if signal_row == "overlap" { thread::sleep(Duration::from_secs(1)); }
+    });
+    let report = run_logged(&run_spec);
+    signal.join().unwrap();
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(dir.path("pid")).unwrap()));
+    assert_eq!(report.outcome, if row == "limit" { Outcome::OverLimit } else { Outcome::Told });
+    if row == "limit" {
+        assert!(!dir.path("term").exists(), "limit sent TERM");
+    } else {
+        assert_eq!(fs::read_to_string(dir.path("term")).ok().as_deref(), Some("early\n"));
+    }
+    assert!(!dir.path("survived").exists(), "child survived the kill boundary");
+    assert_gone(pid.0.as_deref().unwrap().trim());
+    pid.0 = None;
 }
 
 #[test]
@@ -277,21 +372,16 @@ fn leftover_after_failure_is_stopped_and_exit_code_is_preserved() {
     assert_ticker_stopped(&dir, "tick1.txt");
 }
 
-// SIGTERM traps are Unix-only; Windows terminates the job immediately.
 #[cfg(unix)]
 #[test]
-fn leftover_ignoring_term_is_killed_after_grace() {
+fn leftover_ignoring_term_is_killed() {
     let dir = TempDir::new();
-    let pidfile = dir.path("pid");
-    let cmd = shell("(trap \"\" TERM; while :; do sleep 1; done) & echo $! > pid; exit 0", "");
-    let mut run_spec = spec(cmd, &dir);
-    run_spec.kill_grace = Duration::from_secs(1);
-    let report = run_logged(&run_spec);
-    let mut pid = LeftoverGuard(Some(fs::read_to_string(pidfile).unwrap()));
+    let cmd = shell("trap '' TERM; sleep 60 & echo $! > pid; exit 0", "");
+    let report = run_logged(&spec(cmd, &dir));
+    let mut pid = LeftoverGuard(Some(fs::read_to_string(dir.path("pid")).unwrap()));
     assert_eq!(report.outcome, Outcome::Exited { code: 0 });
     assert_gone(pid.0.as_deref().unwrap().trim());
     pid.0 = None;
-    assert!(report.wall >= Duration::from_secs(1));
 }
 
 #[test]
@@ -560,24 +650,18 @@ fn silent_busy_process_is_over_limit_not_hung_and_reports_cpu() {
     assert!(report.wall >= Duration::from_secs(10));
 }
 
-// TERM then KILL after grace is Unix-only; Windows terminates the job immediately.
 #[cfg(unix)]
 #[test]
-fn term_ignoring_process_is_killed_after_grace() {
+fn term_ignoring_process_tree_is_killed_at_limit() {
     let dir = TempDir::new();
-    let pidfile = dir.path("pid");
-    let cmd = shell(
-        "trap '' TERM; echo $$ > pid; while :; do sleep 1 & echo $! >> pid; wait $!; done",
-        "",
-    );
+    let cmd = shell("trap '' TERM; sleep 60 & echo $$ > pid; echo $! >> pid; wait", "");
     let mut run_spec = spec(cmd, &dir);
     run_spec.limit = Some(Duration::from_secs(1));
     run_spec.hang_window = Duration::from_secs(600);
     assert_eq!(run_logged(&run_spec).outcome, Outcome::OverLimit);
-    let recorded = fs::read_to_string(pidfile).unwrap();
-    let pids: Vec<_> = recorded.lines().collect();
-    assert!(pids.len() >= 2, "expected the shell and at least one child");
-    for pid in pids {
+    let recorded = fs::read_to_string(dir.path("pid")).unwrap();
+    assert_eq!(recorded.lines().count(), 2, "expected the shell and its child");
+    for pid in recorded.lines() {
         assert_gone(pid);
     }
 }

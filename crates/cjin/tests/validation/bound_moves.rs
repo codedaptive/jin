@@ -29,7 +29,6 @@ pub(crate) fn run_bounded(ting: &ScratchTing, top: &Path, args: &[&str], extra_e
     spec.stderr_log = Some(logs.join("stderr"));
     spec.limit = Some(limit);
     spec.tick = Duration::from_millis(100);
-    spec.kill_grace = Duration::from_millis(200);
     let result = run_logged_measured(&spec).run;
     let out = std::fs::read_to_string(stdout).unwrap();
     let err = std::fs::read_to_string(logs.join("stderr")).unwrap();

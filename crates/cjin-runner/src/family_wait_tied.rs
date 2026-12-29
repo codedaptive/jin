@@ -5,14 +5,14 @@ use std::time::Instant;
 
 impl Family {
     pub(crate) fn wait_tied(
-        &mut self, child: &mut Child, until: Option<Instant>, tie: fn(Instant, Instant) -> bool,
+        &mut self, child: &mut Child, until: Option<Instant>, tie: fn(Instant, Instant) -> bool, owns_family: bool,
     ) -> Result<WaitEnd, String> {
         let mut watched = Watched { child, family: self };
         wait_on(
             &mut watched,
-            until,
-            crate::deadline(),
+            (until, crate::deadline()),
             tie,
+            owns_family,
             || (crate::stop_requested(), crate::stop_due()),
             crate::stop_requested_at,
             |after_stop| {

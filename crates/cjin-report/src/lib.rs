@@ -87,6 +87,9 @@ mod skipped;
 mod complete_ending;
 #[cfg(test)]
 mod complete_ending_tests;
+mod saveable_work;
+#[cfg(test)]
+mod saveable_work_tests;
 mod ending_faults;
 #[cfg(test)]
 mod ending_faults_tests;
@@ -184,6 +187,9 @@ pub struct Report {
     pub stop_line: Option<String>,
     pub stop_kind: std::collections::BTreeSet<StopKind>,
     pub stop_kept: Option<bool>,
+    pub receipt_written: Option<bool>,
+    pub receipt_to_write: bool,
+    pub saved_runs: usize,
     pub slower_paths: Vec<SlowerPath>,
     pub wide: Option<String>,
     pub refusal: Option<String>,

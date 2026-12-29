@@ -15,9 +15,9 @@ impl Runner for Fake {
     fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
         match root {
-            "a" if self.1 => Err(ListingError::Pending { fault: None, message: STOP.into(), tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound), changed: None }),
-            "a" => Ok(Discovery { tests: vec!["s:a/Tests/Example.swift::Example/test".into()], ignored: vec![], rows: vec![], uncollected: vec![] }),
-            "b" => Err(ListingError::Pending { fault: self.2.clone(), message: STOP.into(), tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound), changed: None }),
+            "a" if self.1 => Err(ListingError::Pending { fault: None, message: STOP.into(), tracer_reason: None, tests: vec![], stop: Some(StopKind::Bound), changed: None }),
+            "a" => Ok(Discovery { tests: vec!["s:a/Tests/Example.swift::Example/test".into()], ..Discovery::default() }),
+            "b" => Err(ListingError::Pending { fault: self.2.clone(), message: STOP.into(), tracer_reason: None, tests: vec![], stop: Some(StopKind::Bound), changed: None }),
             _ => panic!("unexpected listing of {}", root),
         }
     }
@@ -38,7 +38,7 @@ struct PrefixedBound(AtomicUsize);
 impl Runner for PrefixedBound {
     fn list(&self, _: &RunnerConfig, _: &str) -> Result<Discovery, ListingError> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Err(ListingError::Pending { fault: None, message: format!("4:{STOP}"), tracer_fault: false, tests: vec![], stop: Some(StopKind::Bound), changed: None })
+        Err(ListingError::Pending { fault: None, message: format!("4:{STOP}"), tracer_reason: None, tests: vec![], stop: Some(StopKind::Bound), changed: None })
     }
 
     fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }

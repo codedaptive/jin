@@ -26,11 +26,11 @@ impl RowSource for Source {
 fn changed_first_judges_supplied_and_listing_rows() {
     let listing = ListingError::Fatal("1:cargo build failed".into());
     let bound = ListingError::Pending {
-        message: "bound reached".into(), tracer_fault: false, tests: vec![],
+        message: "bound reached".into(), tracer_reason: None, tests: vec![],
         stop: Some(StopKind::Bound), fault: None, changed: None,
     };
     let tool = ListingError::Pending {
-        message: "cargo unavailable".into(), tracer_fault: true, tests: vec!["r:carried".into()],
+        message: "cargo unavailable".into(), tracer_reason: Some("tracer lost input".into()), tests: vec!["r:carried".into()],
         stop: None, fault: Some(MetFault { fault: ToolFault::new("tool-missing", "run manually"),
             cause: "cargo unavailable".into(), met: Instant::now() }), changed: None,
     };
@@ -57,7 +57,7 @@ fn changed_first_judges_supplied_and_listing_rows() {
             None => assert_eq!(&actual, error, "{label}"),
             Some(file) => assert_eq!(actual, ListingError::Pending {
                 message: format!("{file} changed while Listing sample ran; tests left: r:sample::test (1)."),
-                tracer_fault: false, tests: vec!["r:sample::test".into()],
+                tracer_reason: None, tests: vec!["r:sample::test".into()],
                 stop: None, fault: None, changed: Some(file.into()),
             }, "{label}"),
         }
@@ -75,19 +75,19 @@ mod integration {
         let since = Instant::now();
         let met = MetFault { fault: ToolFault::new("tool-missing", "run manually"),
             cause: "cargo unavailable".into(), met: Instant::now() };
-        let tool = ListingError::Pending { message: "cargo unavailable".into(), tracer_fault: true,
+        let tool = ListingError::Pending { message: "cargo unavailable".into(), tracer_reason: Some("tracer lost input".into()),
             tests: vec!["r:carried".into()], stop: None, fault: Some(met.clone()), changed: None };
-        let stop = ListingError::Pending { message: "bound reached".into(), tracer_fault: false,
+        let stop = ListingError::Pending { message: "bound reached".into(), tracer_reason: None,
             tests: vec!["r:carried".into()], stop: Some(StopKind::Bound), fault: Some(met.clone()), changed: None };
         let mut failed = Vec::new();
         for (label, event, error, expected_file) in [
             ("source", "src/a.rs", ListingError::Fatal("1:cargo build failed".into()), Some("src/a.rs")),
             ("listing", "sample/new.rs", ListingError::Fatal("1:cargo build failed".into()), Some("sample")),
-            ("own-end fault", "src/a.rs", ListingError::Pending { message: "cargo unavailable".into(), tracer_fault: false,
+            ("own-end fault", "src/a.rs", ListingError::Pending { message: "cargo unavailable".into(), tracer_reason: None,
                 tests: vec!["r:carried".into()], stop: None, fault: Some(met.clone()), changed: None }, Some("src/a.rs")),
-            ("fault at listing start", "src/a.rs", ListingError::Pending { message: "listing failed".into(), tracer_fault: false,
+            ("fault at listing start", "src/a.rs", ListingError::Pending { message: "listing failed".into(), tracer_reason: None,
                 tests: vec![], stop: None, fault: Some(MetFault { met: since, ..met.clone() }), changed: None }, Some("src/a.rs")),
-            ("listing fault", "src/a.rs", ListingError::Pending { message: "listing failed".into(), tracer_fault: false,
+            ("listing fault", "src/a.rs", ListingError::Pending { message: "listing failed".into(), tracer_reason: None,
                 tests: vec![], stop: None, fault: None, changed: None }, Some("src/a.rs")),
             ("tool fault", "src/a.rs", tool.clone(), Some("src/a.rs")),
             ("stop", "src/a.rs", stop.clone(), None),
@@ -110,13 +110,13 @@ mod integration {
             let expected = match expected_file {
                 None => error,
                 Some(file) if label == "tool fault" => ListingError::Pending {
-                    message: "src/a.rs changed while Listing sample ran; tests left: r:sample::test (1).\ncargo unavailable".into(),
-                    tracer_fault: true, tests: vec!["r:carried".into()], stop: None,
+                    message: "src/a.rs changed while Listing sample ran; tests left: r:sample::test (1).".into(),
+                    tracer_reason: Some("tracer lost input".into()), tests: vec!["r:carried".into()], stop: None,
                     fault: Some(met.clone()), changed: Some(file.into()),
                 },
                 Some(file) => ListingError::Pending {
                     message: format!("{file} changed while Listing sample ran; tests left: r:sample::test (1)."),
-                    tracer_fault: false, tests, stop: None, fault: None, changed: Some(file.into()),
+                    tracer_reason: None, tests, stop: None, fault: None, changed: Some(file.into()),
                 },
             };
             assert_eq!(actual, expected, "{label}");

@@ -3,6 +3,18 @@ use cjin_runner::{ListingError, MetFault, StepFault};
 use std::time::{Duration, Instant, SystemTime};
 
 #[test]
+fn inputs_unknown_keeps_the_full_tracer_reason_and_message() {
+    let message = "inputs are unknown\nfirst detail\nsecond detail";
+    let tests = vec!["cargo:r/test/example::works".to_string()];
+    let error = super::inputs_unknown(message.to_string(), tests.clone());
+    let ListingError::Pending { message: actual, tracer_reason, tests: actual_tests, .. } = error
+        else { panic!("{error:?}") };
+    assert_eq!(actual, message);
+    assert_eq!(tracer_reason.as_deref(), Some(message));
+    assert_eq!(actual_tests, tests);
+}
+
+#[test]
 fn a_prebuild_belongs_to_its_listing_but_an_earlier_fault_is_carried() {
     let first = Instant::now();
     let build = first + Duration::from_secs(1);
@@ -20,11 +32,11 @@ fn a_prebuild_belongs_to_its_listing_but_an_earlier_fault_is_carried() {
             assert_eq!(cargo.listing_since("r", now), now);
             assert_eq!(cargo.listing_since("other", now), now);
             let error = cargo.failed_listing_build("r", SystemTime::now(), since, failure);
-            let ListingError::Pending { changed, message, fault, stop: None, tracer_fault: false, .. } = error
+            let ListingError::Pending { changed, message, fault, stop: None, tracer_reason: None, .. } = error
                 else { panic!("{error:?}") };
             assert_eq!(changed.as_deref(), Some("src/lib.rs"));
             assert!(message.starts_with("src/lib.rs changed while r's listing was built; r is not listed, and how many tests are left is not yet known."));
-            assert_eq!(message.ends_with("\ncargo: cargo build: failed"), carried);
+            assert!(!message.contains("cargo: cargo build: failed"));
             assert_eq!(fault, carried.then_some(met));
         });
     }

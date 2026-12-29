@@ -226,7 +226,7 @@ fn errors_respect_findings_stops_and_failed_runs() {
         assert_eq!(result.as_ref().map(|r| r.exit).map_err(|_| ()), expected, "{row}");
         if forget_before_clear {
             let text = result.as_ref().unwrap().text();
-            assert_eq!(text.lines().last(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command."), "{row}: {text}");
+            assert_eq!(text.lines().last(), Some("Jin was told to stop; it ended 1 run and launched nothing more. Repeat the same command."), "{row}: {text}");
             assert!(!text.contains("not kept"), "{row}: {text}");
         }
         if pending_fault && json {
@@ -307,7 +307,7 @@ fn a_save_that_failed_after_launch_ends_on_store_not_ready() {
     let stopped = "the save was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
     for (error, ended, stop_line) in [
         (failed(&format!("4:{store}\n{fault}")), 0, "Jin was told to stop; it ended 0 runs and launched nothing more."),
-        (told(&format!("4:{store}\n{stopped}\n{fault}")), 1, "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."),
+        (told(&format!("4:{store}\n{stopped}\n{fault}")), 1, "Jin was told to stop; it ended 1 run and launched nothing more."),
     ] {
         for json in [false, true] {
             let row = format!("{error:?} json={json}");
@@ -478,8 +478,8 @@ fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
             assert!(!text.contains("is saved"), "{row}: {text}");
         } else {
             let text = result.err().expect("text mode must return an error");
-            assert!(text.lines().any(|line| line == not_kept), "{row}: {text}");
-            assert!(!text.lines().any(|line| line.contains("is saved")), "{row}: {text}");
+            assert!(text.lines().any(|line| line == "Jin was told to stop; it ended 1 run and launched nothing more."), "{row}: {text}");
+            assert!(!text.lines().any(|line| line.contains("What finished")), "{row}: {text}");
             assert!(text.lines().last().is_some_and(|line| line.starts_with("cjin: tool fault: ")), "{row}: {text}");
         }
     }
@@ -800,12 +800,13 @@ fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
     ] {
         let mut report = Report::default();
         if run_failed {
+            report.stop_kept = Some(true);
             report.ran.push(Ran {
                 case: TestCase {
                     id: "py:test_a.py::test_a".into(), runner: "py".into(),
                     kind: TestKind::Pytest { node: "test_a.py::test_a".into() },
                 },
-                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: String::new(),
+                outcome: "fail".into(), reason: None, why_error: String::new(), seconds: 0.0, result_id: "result".into(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(),
                 why: vec![], duration_ms: 0,
             });
@@ -828,18 +829,18 @@ fn a_told_line_made_after_the_ending_says_whether_what_finished_is_kept() {
     let missing_said = missing_said.as_str();
     let internal = "tool fault: internal; slower path: the tests run by their own tool, without Jin";
     for (row, error, ended, stop_kept, expected) in [
-        ("ended 1, saved", told(PYTEST_STOPPED), 1, Some(true), vec![
-            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", PYTEST_STOPPED, missing_said,
+        ("ended 1, mark without finished work", told(PYTEST_STOPPED), 1, Some(true), vec![
+            "Jin was told to stop; it ended 1 run and launched nothing more.", PYTEST_STOPPED, missing_said,
         ]),
-        ("ended 1, no mark", told(PYTEST_STOPPED), 1, None, vec![
-            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", PYTEST_STOPPED, missing_said,
+        ("ended 1, no mark or finished work", told(PYTEST_STOPPED), 1, None, vec![
+            "Jin was told to stop; it ended 1 run and launched nothing more.", PYTEST_STOPPED, missing_said,
         ]),
-        ("ended 1, save failed, no mark", unsaved.clone(), 1, None, vec![
-            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.",
+        ("ended 1, save failed before work finished", unsaved.clone(), 1, None, vec![
+            "Jin was told to stop; it ended 1 run and launched nothing more.",
             PYTEST_STOPPED, "store not ready, results not kept: r", "cjin: tool fault: store-not-ready; slower path: p",
         ]),
-        ("ended 1, core did not keep it", told(PYTEST_STOPPED), 1, Some(false), vec![
-            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.", PYTEST_STOPPED, missing_said,
+        ("ended 1, unkept mark without finished work", told(PYTEST_STOPPED), 1, Some(false), vec![
+            "Jin was told to stop; it ended 1 run and launched nothing more.", PYTEST_STOPPED, missing_said,
         ]),
         ("ended 0, no clause", failed("4:x"), 0, None, vec![
             "Jin was told to stop; it ended 0 runs and launched nothing more.", "x", internal, missing_said,
@@ -850,6 +851,27 @@ fn a_told_line_made_after_the_ending_says_whether_what_finished_is_kept() {
         let said = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
         let Err(text) = problem_report(report, &error, false, true, ended, &said, &|| None, &|_| None, &|_| {}) else { panic!("{row}: text gave a report") };
         assert_eq!(text.lines().collect::<Vec<_>>(), expected, "{row}");
+    }
+}
+
+#[test]
+fn receipt_state_without_a_run_controls_the_stop_clause_on_error() {
+    let saved = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is saved.";
+    let lost = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is not kept.";
+    let bare = "Jin was told to stop; it ended 0 runs and launched nothing more.";
+    for (receipt_written, error, expected) in [
+        (Some(true), failed("4:git failed\ntool fault: git; slower path: retry"), saved),
+        (Some(false), failed("4:store not ready, results not kept: r\ntool fault: store-not-ready; slower path: retry"), lost),
+        (Some(false), told(PYTEST_STOPPED), lost),
+        (Some(true), failed("4:store not ready, results not kept: r"), saved),
+        (None, failed("4:store not ready, results not kept: r"), bare),
+    ] {
+        let report = problem_report(
+            Report { receipt_written, ..Report::default() }, &error, true, false, 0,
+            &|ended| Some(cjin_report::told_stop_line(ended)), &|| None, &|_| None, &|_| {},
+        ).unwrap();
+        assert_eq!(report.exit, 4, "{receipt_written:?} {error:?}");
+        assert_eq!(report.refusal.as_deref().unwrap().lines().next(), Some(expected), "{receipt_written:?} {error:?}");
     }
 }
 

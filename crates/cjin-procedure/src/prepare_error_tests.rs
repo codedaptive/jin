@@ -64,7 +64,6 @@ fn check_prepare_error(case: u8) {
     } else if case == 13 {
         assert_eq!(report.findings, vec!["unknown test py:t"]);
     } else if case == 14 {
-        report.complete_ending(false, 1);
         assert_eq!(report.findings, vec!["unknown test py:t\nthe bound passed. cut"]);
     }
 }

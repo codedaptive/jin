@@ -1,15 +1,15 @@
 use cjin_rows::{header_declaration, without_declaration};
 use crate::split::split;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn declaration_edits(
     repo: &dyn cjin_repo::Repository,
     top: &std::path::Path,
-    runners: &[cjin_cases::RunnerConfig],
+    test_files: &BTreeSet<String>,
     edits: &[(String, String, String)],
 ) -> Result<BTreeMap<String, bool>, cjin_runner::RunFault> {
     let edits: Vec<(&String, &str, &str)> = edits.iter()
-        .filter(|(file, _, _)| runners.iter().any(|runner| runner.lists(file)))
+        .filter(|(file, _, _)| test_files.contains(file))
         .filter_map(|(file, before, now)| {
             let (old_id, old_mark) = split(before);
             let (new_id, new_mark) = split(now);

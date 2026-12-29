@@ -28,7 +28,7 @@ fn forget_in_starts_with_the_repository_head() {
                 "commit missing" => crate::context::unresolved_tests::missing_head(top.path()),
                 _ => {}
             }
-            let result = super::forget_in(ctx, &states, "example", "reason", &mut Vec::new());
+            let result = super::forget_in(ctx, &states, "example", "reason", &mut Default::default());
             let captured: Vec<(String, Option<String>)> = sql.prepare("SELECT kind, head FROM test_started_calls").unwrap()
                 .query_map([], |row| Ok((row.get(0)?, row.get(1)?))).unwrap().map(Result::unwrap).collect();
             if head == "git fails" {
@@ -73,9 +73,9 @@ fn forget_in_sets_up_rows_only_for_stored_registrations() {
             let registrations = db.registrations_of(std::slice::from_ref(&test)).unwrap();
             assert!(registrations.by_test.get(&test).is_some_and(|keys| keys.contains_key("key")), "{case}");
         }
-        let mut feedback = Vec::new();
-        let result = super::forget_in(ctx, &Default::default(), &test, &String::from("reason"), &mut feedback);
+        let mut report = cjin_report::Report::default();
+        let result = super::forget_in(ctx, &Default::default(), &test, &String::from("reason"), &mut report);
         assert_eq!(result, expected, "{case}");
-        assert!(feedback.is_empty(), "{case}: {feedback:?}");
+        assert!(report.findings.is_empty(), "{case}: {:?}", report.findings);
     }
 }

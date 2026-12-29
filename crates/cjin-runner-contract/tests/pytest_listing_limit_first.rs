@@ -30,7 +30,7 @@ fn listing_limit_wins_before_a_later_stop() {
             let error = Pytest::new(Execution { tracer: &tracer, ..ctx })
                 .list(&ctx.config.runners[0], "sample").err().expect(name);
             match error {
-                ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } => {
+                ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } => {
                     assert_eq!(message, met.cause, "{name}");
                     assert_eq!(met.fault.reason, "listing-timeout", "{name}");
                     assert_eq!(met.cause, "Listing sample was stopped at the 360 s deadline, with every process it started.", "{name}");

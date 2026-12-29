@@ -2,18 +2,16 @@
 use super::told_kept::told_kept;
 
 #[test]
-fn a_told_line_says_whether_what_finished_is_kept_only_when_a_run_ended() {
-    let told = "Jin was told to stop; it ended 1 run and launched nothing more.";
-    let none = "Jin was told to stop; it ended 0 runs and launched nothing more.";
-    for (row, line, ended, kept, expected) in [
-        ("ended 0, kept", Some(none), 0, true, Some(none)),
-        ("ended 0, not kept", Some(none), 0, false, Some(none)),
-        ("ended 1, kept", Some(told), 1, true,
-            Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.")),
-        ("ended 1, not kept", Some(told), 1, false,
-            Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.")),
-        ("no line", None, 1, true, None),
+fn told_kept_uses_the_finished_state_not_the_run_count() {
+    for (row, line, kept, expected) in [
+        ("none ended, nothing finished", "Jin was told to stop; it ended 0 runs and launched nothing more.", None, "Jin was told to stop; it ended 0 runs and launched nothing more."),
+        ("none ended, saved", "Jin was told to stop; it ended 0 runs and launched nothing more.", Some(true), "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is saved."),
+        ("none ended, not kept", "Jin was told to stop; it ended 0 runs and launched nothing more.", Some(false), "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is not kept."),
+        ("one ended, nothing finished", "Jin was told to stop; it ended 1 run and launched nothing more.", None, "Jin was told to stop; it ended 1 run and launched nothing more."),
+        ("one ended, saved", "Jin was told to stop; it ended 1 run and launched nothing more.", Some(true), "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved."),
+        ("one ended, not kept", "Jin was told to stop; it ended 1 run and launched nothing more.", Some(false), "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."),
     ] {
-        assert_eq!(told_kept(line.map(str::to_owned), ended, kept).as_deref(), expected, "{row}");
+        assert_eq!(told_kept(Some(line.into()), kept).as_deref(), Some(expected), "{row}");
     }
+    assert_eq!(told_kept(None, Some(true)), None);
 }

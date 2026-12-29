@@ -41,10 +41,8 @@ impl Bound {
     }
 
     fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
-        let Some(within) = self.within.filter(|_| listings_saved == 0 && report.ran.iter().all(|ran| ran.result_id.is_empty()))
-        else {
-            return;
-        };
+        let saved = super::saved_progress::saved_progress(report, listings_saved);
+        let Some(within) = self.within.filter(|_| !saved) else { return };
         let Some(explanation) = self.explanation(within, launched, stopped, report) else { return };
         report.exit = 4;
         report.refusal = Some(explanation);
@@ -53,7 +51,8 @@ impl Bound {
 
     fn explanation(&self, within: Duration, launched: usize, stopped: usize, report: &Report) -> Option<String> {
         let denied = self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some();
-        let unended = report.ran.is_empty().then(|| self.unended(within, launched, stopped, denied)).flatten();
+        let unended = report.ran.iter().all(|ran| ran.outcome == "skipped")
+            .then(|| self.unended(within, launched, stopped, denied)).flatten();
         unended.or_else(|| {
             let cut = denied || (report.stop_kind.contains(&StopKind::Bound) && report.bound_left_work());
             cut.then(|| {

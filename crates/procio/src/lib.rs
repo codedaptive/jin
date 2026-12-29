@@ -14,6 +14,7 @@
 
 mod alive_line;
 mod clean_run;
+mod clear_git_overrides;
 mod cmd;
 mod cmd_new;
 mod command_for;
@@ -33,6 +34,8 @@ mod exit_outcome;
 mod failed_wait;
 mod find_program;
 mod first_reached;
+#[cfg(unix)]
+mod grace_end;
 mod hang_watch;
 mod hang_watch_new;
 mod hang_watch_observe;
@@ -56,6 +59,7 @@ mod kill_group_cmd;
 mod kill_requested;
 #[cfg(unix)]
 mod kill_timeout;
+mod limit_reached;
 #[cfg(any(target_os = "linux", test))]
 mod linux;
 #[cfg(unix)]
@@ -197,7 +201,10 @@ mod spawn_writer;
 mod stop_before;
 mod stop_by;
 mod stop_cause;
+mod stop_cause_nap;
 mod stop_cause_now;
+#[cfg(any(windows, test))]
+mod stop_cause_unless_held;
 mod note_run_end;
 mod runs_ended;
 mod stop_clock;
@@ -256,6 +263,7 @@ use linux::read_process_table;
 use windows::watch_run;
 
 pub use clean_run::CleanRun;
+pub use clear_git_overrides::clear_git_overrides;
 pub use cmd::Cmd;
 pub use command_for::command_for;
 pub use drain_pipes::drain_pipes;
@@ -339,6 +347,8 @@ pub use windows::process_started::process_started;
 #[cfg(test)]
 mod alive_line_tests;
 #[cfg(test)]
+mod clear_git_overrides_tests;
+#[cfg(test)]
 mod cmd_new_tests;
 #[cfg(test)]
 mod cmd_tests;
@@ -362,6 +372,8 @@ mod find_program_tests;
 mod hang_watch_new_tests;
 #[cfg(test)]
 mod hang_watch_observe_tests;
+#[cfg(all(test, unix))]
+mod grace_end_tests;
 #[cfg(test)]
 mod held_open_line_by_tests;
 #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
@@ -427,6 +439,8 @@ mod spawn_writer_tests;
 mod stale_tests;
 #[cfg(test)]
 mod stop_cause_now_tests;
+#[cfg(test)]
+mod stop_cause_unless_held_tests;
 #[cfg(test)]
 mod stop_due_at_tests;
 #[cfg(test)]

@@ -90,20 +90,24 @@ fn close() {
     let mut failures = Vec::new();
     let git_stop = "git rev-parse was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
     let args = ProveArgs::parse(&["--level", "zut", "--within", "1s"].map(String::from)).unwrap();
-    for (signal, launched, ended, saved, listings, initial, stop_text, total_unknown, expected, stop_token) in [
-        (RUNNING, 1, 0, false, 0, 0, false, false, 0, None),
-        (STOPPED, 0, 0, false, 0, 0, false, false, 5, Some("ended 0 runs")),
-        (STOPPED, 1, 1, false, 0, 5, false, false, 5, Some("ended 1 run")),
-        (RUNNING, 0, 0, false, 0, 5, false, false, 4, None),
-        (RUNNING, 1, 1, false, 0, 5, false, false, 4, None),
-        (RUNNING, 1, 0, false, 0, 5, false, false, 4, None),
-        (RUNNING, 2, 0, false, 0, 5, false, false, 4, None),
-        (RUNNING, 1, 0, true, 0, 5, false, false, 5, None),
-        (RUNNING, 0, 0, false, 1, 5, false, false, 5, None),
-        (RUNNING, 1, 1, false, 1, 5, false, false, 5, None),
-        (RUNNING, 1, 0, false, 1, 5, false, false, 5, None),
-        (RUNNING, 0, 0, false, 0, 5, true, false, 4, None),
-        (STOPPED, 0, 0, false, 0, 5, false, true, 5, Some("ended 0 runs")),
+    for (signal, launched, stopped, result, listings, initial, stop_text, total_unknown, expected, stop_token) in [
+        (RUNNING, 1, 0, None, 0, 0, false, false, 0, None),
+        (STOPPED, 0, 0, None, 0, 0, false, false, 5, Some("ended 0 runs")),
+        (STOPPED, 1, 1, None, 0, 5, false, false, 5, Some("ended 1 run")),
+        (RUNNING, 0, 0, None, 0, 5, false, false, 4, None),
+        (RUNNING, 1, 1, None, 0, 5, false, false, 4, None),
+        (RUNNING, 1, 0, None, 0, 5, false, false, 4, None),
+        (RUNNING, 2, 0, None, 0, 5, false, false, 4, None),
+        (RUNNING, 1, 0, Some(("pass", "r")), 0, 5, false, false, 5, None),
+        (RUNNING, 1, 0, Some(("pass", "")), 0, 5, false, false, 4, None),
+        (RUNNING, 2, 1, Some(("pass", "")), 0, 5, false, false, 4, None),
+        (RUNNING, 1, 0, Some(("skipped", "r")), 0, 5, false, false, 4, None),
+        (RUNNING, 2, 1, Some(("skipped", "r")), 0, 5, false, false, 4, None),
+        (RUNNING, 0, 0, None, 1, 5, false, false, 5, None),
+        (RUNNING, 1, 1, None, 1, 5, false, false, 5, None),
+        (RUNNING, 1, 0, None, 1, 5, false, false, 5, None),
+        (RUNNING, 0, 0, None, 0, 5, true, false, 4, None),
+        (STOPPED, 0, 0, None, 0, 5, false, true, 5, Some("ended 0 runs")),
     ] {
         let bound = Bound::new(args.within, Instant::now() - Duration::from_secs(2));
         if launched == 0 {
@@ -112,17 +116,17 @@ fn close() {
             assert!(!Budget::fits(&bound, Duration::ZERO));
         }
         let mut report = Report { exit: initial, remaining: usize::from(!total_unknown), total_unknown, ..Report::default() };
-        if saved {
+        if let Some((outcome, id)) = result {
             report.ran.push(Ran {
                 case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-                outcome: "pass".into(), reason: None, seconds: 0.0, why_error: String::new(), result_id: "saved-result".into(),
+                outcome: outcome.into(), reason: None, seconds: 0.0, why_error: String::new(), result_id: id.into(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
             });
         }
         if stop_text {
             report.findings.push(git_stop.to_owned());
         }
-        bound.with_stop(signal).close(None, launched, ended, listings, &mut report);
+        bound.with_stop(signal).close(None, launched, stopped, listings, &mut report);
         assert_eq!(report.exit, expected, "{stop_token:?}");
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();
@@ -132,9 +136,23 @@ fn close() {
                 assert!(refusal.contains("0 test runs started"), "{refusal}");
                 assert!(!refusal.contains("the bound passed"), "{refusal}");
             } else {
-                let runs = if launched == 1 && ended == 0 { "run was" } else { "runs were" };
+                let runs = if launched == 1 && stopped == 0 { "run was" } else { "runs were" };
                 assert!(refusal.contains(&format!("{launched} test {runs} started")), "{refusal}");
                 assert!(!refusal.contains("Nothing was launched"), "{refusal}");
+                match (result, stopped) {
+                    (Some(("pass", "")), _) => {
+                        assert!(refusal.contains("no test result or listing was saved"), "{refusal}");
+                        assert!(!refusal.contains("before any test ended") && !refusal.contains("none ended"), "{refusal}");
+                    }
+                    (_, 0) => {
+                        assert!(refusal.contains("held back the next run"), "{refusal}");
+                        assert!(refusal.contains("none ended with a result") && refusal.contains("no test result was saved"), "{refusal}");
+                    }
+                    _ => {
+                        assert!(refusal.contains("stopped 1 test"), "{refusal}");
+                        assert!(refusal.contains("before any test ended") && refusal.contains("nothing was saved"), "{refusal}");
+                    }
+                }
             }
             assert!(!refusal.starts_with("4:"));
         }
@@ -150,19 +168,21 @@ fn close() {
         }
         assert!(!lines.contains("repeat: cjin prove --level zut --within 1s"), "{lines}");
     }
-    for (row, listings, result_id, expected) in [
-        ("launched without a saved result or listing", 0, None, 4),
-        ("finished but not saved", 0, Some(""), 4),
-        ("finished and saved", 0, Some("saved-result"), 5),
-        ("launched with a saved listing", 1, None, 5),
+    for (row, listings, result_id, stopped, left, expected) in [
+        ("launched without a saved result or listing", 0, None, 0, true, 4),
+        ("finished but not saved", 0, Some(""), 0, true, 4),
+        ("finished and saved", 0, Some("saved-result"), 0, true, 5),
+        ("launched with a saved listing", 1, None, 0, true, 5),
+        ("finished unsaved and another stopped with bound work left", 0, Some(""), 1, true, 4),
+        ("finished unsaved and another stopped without bound work left", 0, Some(""), 1, false, 5),
     ] {
         let bound = Bound::new(Some(Duration::from_secs(1)), Instant::now() - Duration::from_secs(2)).with_stop(RUNNING);
-        let mut report = Report {
-            exit: 5, remaining: 1,
-            bound_left: BoundLeft { roots: vec![], tests: vec!["py:t".into()] },
-            stop_line: Some("the bound passed; tests left: py:t (1).".into()),
-            stop_kind: BTreeSet::from([StopKind::Bound]), ..Report::default()
-        };
+        let mut report = Report { exit: 5, stop_kind: BTreeSet::from([StopKind::Bound]), ..Report::default() };
+        if left {
+            report.remaining = 1;
+            report.bound_left.tests.push("py:t".into());
+            report.stop_line = Some("the bound passed; tests left: py:t (1).".into());
+        }
         if let Some(id) = result_id {
             report.ran.push(Ran {
                 case: TestCase { id: "py:finished".into(), runner: "py".into(), kind: TestKind::Pytest { node: "finished".into() } },
@@ -170,11 +190,12 @@ fn close() {
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
             });
         }
-        bound.close(None, 1, 0, listings, &mut report);
+        let launched = 1 + stopped;
+        bound.close(None, launched, stopped, listings, &mut report);
         assert_eq!(report.exit, expected, "{row}");
         if expected == 4 {
             let text = report.text();
-            assert!(text.contains("1 test run") && !text.contains("Nothing was launched"), "{row}: {text}");
+            assert!(text.contains(&format!("{launched} test run")) && !text.contains("Nothing was launched"), "{row}: {text}");
             assert_eq!(report.faults, [ToolFault::new(NO_PROGRESS, "a longer --within, or none")], "{row}: {text}");
             assert_eq!(text.matches("tool fault: no-progress").count(), 1, "{row}: {text}");
         } else {

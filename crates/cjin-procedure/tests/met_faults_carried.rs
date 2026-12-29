@@ -60,7 +60,7 @@ impl Runner for Faulting<'_> {
             | (Source::TracerWholeFeedback, "top/test_loose.py")) {
             self.tracer_listed.store(true, Ordering::SeqCst);
             return Err(ListingError::Pending {
-                message: "trace lost".into(), tracer_fault: true, tests: vec![], stop: None,
+                message: "trace lost".into(), tracer_reason: Some("trace lost".into()), tests: vec![], stop: None,
                 fault: Some(self.fault.lock().unwrap().clone()), changed: None,
             });
         }
@@ -68,7 +68,7 @@ impl Runner for Faulting<'_> {
             self.tracer_listed.store(true, Ordering::SeqCst);
             return Err(ListingError::Pending {
                 message: "b/src.py changed while Listing b ran; tests left: none (0).".into(),
-                tracer_fault: true, tests: vec![], stop: None,
+                tracer_reason: Some("trace lost".into()), tests: vec![], stop: None,
                 fault: Some(self.fault.lock().unwrap().clone()), changed: Some("b/src.py".into()),
             });
         }
@@ -89,7 +89,8 @@ impl Runner for Faulting<'_> {
             }
             return Err(ListingError::Pending {
                 message: format!("py:{root} listing was stopped at the bound --within gave this invocation"),
-                tracer_fault: self.source == Source::TracerStopped, tests: vec![], stop: Some(StopKind::Bound), fault: Some(self.fault.lock().unwrap().clone()),
+                tracer_reason: (self.source == Source::TracerStopped).then(|| "trace lost".into()),
+                tests: vec![], stop: Some(StopKind::Bound), fault: Some(self.fault.lock().unwrap().clone()),
                 changed: None,
             });
         }

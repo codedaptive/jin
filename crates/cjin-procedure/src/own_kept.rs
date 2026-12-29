@@ -6,14 +6,14 @@ use crate::Declared;
 use cjin_nodes::Tree;
 use cjin_repo::Repository;
 use cjin_runner::RunFault;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub(crate) fn own_kept(
     repo: &dyn Repository, top: &Path, config: &cjin_cases::JinConfig, tree: &Tree,
-    (file, then, now): (&str, &str, &str), places: &[(String, String)],
+    test_files: &BTreeSet<String>, (file, then, now): (&str, &str, &str), places: &[(String, String)],
 ) -> Result<bool, RunFault> {
-    match declaration_edits(repo, top, &config.runners, &[(file.to_owned(), then.to_owned(), now.to_owned())])?.get(file) {
+    match declaration_edits(repo, top, test_files, &[(file.to_owned(), then.to_owned(), now.to_owned())])?.get(file) {
         None => Ok(false),
         Some(false) => Ok(true),
         Some(true) => {

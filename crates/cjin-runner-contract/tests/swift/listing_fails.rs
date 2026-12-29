@@ -123,7 +123,7 @@ fn unplaced_listed_name_stays_listing_incomplete() {
     tracer_fake::settle(&top, Some(state.as_path()));
     let runner = Swift::new(ctx, Some(&ting));
     let result = runner.list(&config, "app");
-    assert!(matches!(&result, Err(ListingError::Pending { message, stop: None, fault: None, tracer_fault: false, .. })
+    assert!(matches!(&result, Err(ListingError::Pending { message, stop: None, fault: None, tracer_reason: None, .. })
         if message.contains("listing is incomplete")), "{:?}", result.map(|found| found.tests));
 }
 
@@ -149,7 +149,7 @@ fn missing_swift_is_a_tool_fault_at_each_learn_site() {
             }
         } else {
             match runner.list(&config, "app") {
-                Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }) => {
+                Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. }) => {
                     assert_eq!(message, met.cause);
                     assert_eq!(met.fault.reason, "tool-missing");
                     assert!(met.cause.contains(command), "{message}");

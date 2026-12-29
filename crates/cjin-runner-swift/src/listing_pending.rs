@@ -3,7 +3,7 @@ use cjin_runner::{ListingError, RunFault, StepFault};
 pub(super) fn listing_pending(fault: StepFault) -> ListingError {
     match fault {
         StepFault::Run(RunFault::Failed(message)) => ListingError::Pending {
-            message, stop: None, tracer_fault: false, tests: Vec::new(), fault: None, changed: None,
+            message, stop: None, tracer_reason: None, tests: Vec::new(), fault: None, changed: None,
         },
         other => other.into(),
     }

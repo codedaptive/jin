@@ -1,5 +1,7 @@
 // codechi:test zit
 #![cfg(unix)]
+mod fixture;
+
 use std::time::{Duration, Instant};
 use std::{env, fs, os::unix::fs::PermissionsExt, path::PathBuf, process::Command};
 
@@ -24,10 +26,10 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
         vec!["config", "user.email", "test@example.invalid"],
         vec!["commit", "--allow-empty", "-m", "initial"],
     ] {
-        let out = Command::new("git").env("GIT_CONFIG_GLOBAL", "/dev/null").arg("-C").arg(&repo).args(args).output().unwrap();
+        let out = fixture::git(&repo).args(args).output().unwrap();
         assert!(out.status.success());
     }
-    let head = Command::new("git").arg("-C").arg(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
+    let head = fixture::git(&repo).args(["rev-parse", "HEAD"]).output().unwrap();
     assert!(head.status.success());
     let head = String::from_utf8(head.stdout).unwrap();
     for (name, expected) in [(head.trim(), true), ("0000000000000000000000000000000000000000", false)] {
@@ -35,7 +37,7 @@ fn git_failures_are_tool_faults_and_the_bound_is_not() {
     }
     let broken = dir.path().join("broken");
     fs::create_dir(&broken).unwrap();
-    assert!(Command::new("git").arg("-C").arg(&broken).arg("init").status().unwrap().success());
+    assert!(fixture::git(&broken).arg("init").status().unwrap().success());
     fs::write(broken.join(".git/HEAD"), "garbage\n").unwrap();
     let fault = cjin_runner::commit_exists(&broken, head.trim()).unwrap_err();
     let cjin_runner::StepFault::Tool(fault) = fault else { panic!("unexpected {fault:?}") };

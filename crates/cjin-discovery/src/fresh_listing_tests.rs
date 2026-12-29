@@ -7,12 +7,12 @@ use cjin_runner::{Discovery, ListingError, StopKind};
 fn fresh_listing_rows() {
     let changed = |stop| ListingError::Pending {
         message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
-        tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()], stop, fault: None,
+        tracer_reason: None, tests: vec!["py:a/test_one.py::test_one".into()], stop, fault: None,
         changed: Some("a/x.py".into()),
     };
     let fault = cjin_runner::MetFault::new("pytest", "collect", "failed", "tool-missing", std::time::Instant::now());
     let untraced = |fault| ListingError::Pending {
-        message: "listing stopped".into(), tracer_fault: true, tests: vec![], stop: Some(StopKind::Ended), fault,
+        message: "listing stopped".into(), tracer_reason: Some("trace unavailable".into()), tests: vec![], stop: Some(StopKind::Ended), fault,
         changed: None,
     };
     for (name, error) in [

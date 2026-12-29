@@ -25,7 +25,8 @@ fn dep_info_gone(listing: bool, restored: bool) {
             if restored {
                 assert!(matches!(&result, Ok(found) if found.tests == ["r:a/test/suite::one"]), "{:?}", result.as_ref().err());
             } else {
-                assert!(matches!(&result, Err(cjin_runner::ListingError::Pending { tracer_fault: true, .. })), "{:?}", result.as_ref().err());
+                assert!(matches!(&result, Err(cjin_runner::ListingError::Pending { message, tracer_reason: Some(reason), .. })
+                    if reason == message), "{:?}", result.as_ref().err());
             }
         } else {
             let result = runner.run(case);
@@ -91,8 +92,9 @@ fn dep_info_unreadable_listing_is_inputs_not_known() {
         command_fixture::settled();
         let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None };
         let result = runner.list(&config, "a");
-        let Err(cjin_runner::ListingError::Pending { message, tracer_fault: true, .. }) = &result
+        let Err(cjin_runner::ListingError::Pending { message, tracer_reason: Some(reason), .. }) = &result
             else { panic!("{:?}", result.as_ref().err()) };
+        assert_eq!(reason, message);
         for part in ["(inputs not known)", harness.to_str().unwrap(), info.to_str().unwrap()] {
             assert!(message.contains(part), "{message}");
         }

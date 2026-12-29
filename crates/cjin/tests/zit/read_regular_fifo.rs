@@ -39,7 +39,6 @@ fn config_fifo_is_a_bad_config_fault_without_waiting() {
         let mut spec = RunSpec::new(cmd, log.clone());
         spec.limit = Some(Duration::from_secs(15));
         spec.tick = Duration::from_millis(100);
-        spec.kill_grace = Duration::from_millis(200);
         let result = run_logged_measured(&spec).run;
         let output = std::fs::read_to_string(log).unwrap();
         assert_eq!(result.outcome, Outcome::Exited { code: 4 }, "{args:?}: {result:?}\n{output}");

@@ -23,8 +23,9 @@ impl Runner for Listing<'_> {
                 message: "1:collection failed".into(), reads: vec![Row::new(WT, "a/x.py", "1")],
             }),
             "fresh" => Ok(Discovery {
-                tests: vec!["py:a/test_one.py::test_one".into()], ignored: vec![],
-                rows: vec![Row::new(WT, "a/x.py", "2")], uncollected: vec![],
+                tests: vec!["py:a/test_one.py::test_one".into()],
+                rows: vec![Row::new(WT, "a/x.py", "2")],
+                ..Discovery::default()
             }),
             _ => { assert_ne!(self.mode, "never", "listed again"); unreachable!() },
         }

@@ -121,7 +121,7 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
                 (Fatal(want), Some(ListingError::Fatal(message))) if message == *want => {}
                 (Changed(want), Some(ListingError::Pending { message, changed: Some(_), .. })) if message == *want => {}
                 (ListingIncomplete(why), Some(ListingError::Pending {
-                    message, fault: Some(met), stop: None, changed: None, tracer_fault: false, tests,
+                    message, fault: Some(met), stop: None, changed: None, tracer_reason: None, tests,
                 })) if {
                     let python = fixture::PYTHON;
                     let cause = format!("{python}: {python} --collect-only sample: {why}");
@@ -161,7 +161,7 @@ fn pytest_listing_without_an_exit_or_a_signal_is_a_tool_fault() {
             let error = Pytest::new(Execution { tracer: &tracer, ..ctx }).list(&ctx.config.runners[0], "sample").err();
             let cause = format!("{python}: {python} --collect-only sample: {why}");
             match &error {
-                Some(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. })
+                Some(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. })
                     if *message == cause && met.cause == cause && met.fault.reason == reason => {}
                 _ => failures.push(format!("{name}: expected a {reason} fault with {cause:?}, got {error:?}")),
             }

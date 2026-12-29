@@ -66,7 +66,7 @@ fn deadline_after_launch() {
         };
         let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
         work_left(&mut report, cause.into(), &bound, 2);
-        report.complete_ending(true, 2);
+        report.complete_ending(Some(true));
         if report.findings != expected_findings || report.stop_line.as_deref() != expected_stop
             || report.exit != 5 || report.stop_kind != expected_kind
         {

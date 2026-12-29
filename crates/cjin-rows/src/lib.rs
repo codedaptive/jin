@@ -148,6 +148,7 @@ pub const ABSENT: &str = "-";
 pub const UNCHECKED: &str = "unchecked";
 pub const UNREADABLE: &str = "unreadable:";
 pub const UNREADABLE_NAMES: &str = "unreadable:names:";
+pub const NO_READS: &str = "unreadable:none";
 pub const DIRECTORY: &str = "d";
 
 /// The git blob id of `bytes`: the SHA-1 of `blob <length>\0` and the bytes, in hex, as `git hash-object` gives.

@@ -13,7 +13,7 @@ fn listing_pending_keeps_the_message_and_the_stop_kind() {
         (StepFault::Tool(met.clone()), "1:no scratch", None, Some(met)),
     ] {
         assert_eq!(listing_pending(step), ListingError::Pending {
-            message: message.into(), stop, tracer_fault: false, changed: None, tests: vec![], fault,
+            message: message.into(), stop, tracer_reason: None, changed: None, tests: vec![], fault,
         }, "{message}");
     }
 }

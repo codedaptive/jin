@@ -556,7 +556,7 @@ impl Repo {
             uncollected_builds: self.uncollected_builds.clone(),
             results: self.results(), inline: self.inline.clone(), failing: self.failing.clone(), seen_failing: self.seen_failing.clone(), broken: self.broken.clone(), faulting: self.faulting.clone(), untagged_faulting: self.untagged_faulting.clone(), faulting_once: self.faulting_once.clone(), untraced_once: self.untraced_once.clone(), stopping: self.stopping.clone(), bounded_listings: self.bounded_listings.clone(), file_of_faults: self.file_of_faults.clone(), file_of_error: self.file_of_error.clone(), file_of_error_after_listing: self.file_of_error_after_listing.clone(), file_of_error_clock: self.file_of_error_clock.clone(), listed: &self.listed,
             stop_on_listing: self.stop_on_listing, other_ends_at_listing: &self.other_ends_at_listing,
-            kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files,
+            kill: self.kill.clone(), active: Default::default(), peak: &self.peak, started: Default::default(), files, listing_states: &self.states,
             parallel: self.jobs > 1, prepared: &self.prepared, holders: self.holders.clone(), holder_calls: &self.holder_calls, sparse: self.sparse.iter().cloned().collect(),
             compiled: self.compiled.clone(), answers: self.answers.clone(), chains: self.chains.clone(), bound_at: self.bound_at.clone(),
             ting_once: self.ting_once.iter().cloned().collect(), ting_failed: Mutex::default(), started_cases: &self.started_cases,
@@ -1054,6 +1054,7 @@ struct Fakes<'a> {
     peak: &'a std::sync::atomic::AtomicUsize,
     started: std::sync::atomic::AtomicUsize,
     files: BTreeMap<String, Row>,
+    listing_states: &'a BTreeMap<String, String>,
     prepared: &'a Mutex<Vec<usize>>,
     holders: BTreeMap<String, String>,
     holder_calls: &'a AtomicUsize,
@@ -1135,10 +1136,12 @@ impl Runner for Fakes<'_> {
             listed.iter().filter(|entry| *entry == &key).count() == 1
         };
         if listing_matches(&self.seen_failing, &key) {
-            return Err(ListingError::Failed { message: format!("{root} does not compile"), reads: Vec::new() });
+            let file = format!("{root}/src.py");
+            let reads = self.listing_states.get(&file).map(|state| Row::new(WT, &file, state)).into_iter().collect();
+            return Err(ListingError::Failed { message: format!("{root} does not compile"), reads });
         }
         if listing_matches(&self.failing, &key) {
-            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new(), stop: None, fault: None, changed: None });
+            return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_reason: None, tests: Vec::new(), stop: None, fault: None, changed: None });
         }
         if self.broken.contains(&format!("4:{key}")) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
@@ -1169,7 +1172,7 @@ impl Runner for Fakes<'_> {
             }
             cjin_runner::note_run_end();
             return Err(ListingError::Pending {
-                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_fault: false, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None, changed: None,
+                message: cjin_runner::told_to_stop(&format!("{root} listing")), tracer_reason: None, tests: Vec::new(), stop: Some(StopKind::Ended), fault: None, changed: None,
             });
         }
         let tests: Vec<String> = self.results.keys().filter(|id| {
@@ -1182,17 +1185,31 @@ impl Runner for Fakes<'_> {
             })
         }).cloned().collect();
         if first && self.untraced_once.contains(&key) {
-            return Err(ListingError::Pending { message: "listing pending".into(), tracer_fault: true, tests, stop: None, fault: None, changed: None });
+            return Err(ListingError::Pending { message: "listing pending".into(), tracer_reason: Some("listing pending".into()), tests, stop: None, fault: None, changed: None });
         }
         let mut rows: Vec<Row> = tests.iter().filter_map(|test| self.files.get(test).cloned()).collect();
         let folders: Vec<Row> = rows.iter().map(|row| Row::new(cjin_rows::LIST, row.name.rsplit_once('/').map_or(".", |(f, _)| f), "-")).collect();
         rows.extend(folders);
         rows.sort();
         rows.dedup();
+        let mut roles = cjin_cases::FileRoles::default();
+        for test in &tests {
+            let path = test.split_once(':').unwrap().1.split("::").next().unwrap();
+            let path = self.inline.get(test).map_or(path, String::as_str);
+            if runner.kind == "pytest" && !path.ends_with(".py") && !path.ends_with('/') {
+                continue;
+            }
+            let role = if runner.kind == "cargo" && !path.ends_with('/') {
+                cjin_cases::FileRole::ProductWithTests
+            } else {
+                cjin_cases::FileRole::TestFile
+            };
+            roles.place(path, role);
+        }
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
         let uncollected = self.uncollected.iter().filter(|(source, _, _)| source == &key)
             .map(|(_, path, unreadable)| Uncollected { path: path.clone(), output: "ImportError".into(), unreadable: *unreadable }).collect();
-        Ok(Discovery { ignored, rows, tests, uncollected })
+        Ok(Discovery { ignored, rows, tests, uncollected, roles })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {

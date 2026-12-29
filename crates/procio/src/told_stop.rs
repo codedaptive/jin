@@ -13,7 +13,7 @@ impl ToldStop {
     }
 
     pub fn step(&mut self, requested: bool, due: bool, term: impl FnOnce()) -> bool {
-        if requested && !self.termed {
+        if requested && !due && !self.termed {
             self.termed = true;
             term();
         }

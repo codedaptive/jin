@@ -6,7 +6,7 @@ impl From<StepFault> for ListingError {
             StepFault::Run(run) => run.into(),
             StepFault::Tool(met) => Self::Pending {
                 message: met.cause.clone(), fault: Some(met), stop: None,
-                tracer_fault: false, tests: vec![], changed: None,
+                tracer_reason: None, tests: vec![], changed: None,
             },
         }
     }

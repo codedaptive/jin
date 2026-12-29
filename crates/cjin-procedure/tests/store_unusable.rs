@@ -420,7 +420,7 @@ newest_rows! {
     newest_built_from_unusable: newest_built_from_result(true),
 }
 
-fn failure_during_proof(method: &str) {
+fn failure_during_proof(method: &str, prefix: &str, receipt_written: Option<bool>) {
     let reason = format!("store failed at {method}");
     let repository = method == "kept_children";
     let (level, zone, node) = if repository { ("rit", None, "repo") } else { ("zit", Some("a"), "zone:a") };
@@ -447,8 +447,18 @@ fn failure_during_proof(method: &str) {
     }
     let (report, proved) = repo.prove(level, zone, false, false);
     let error = stand_ins::failed(proved);
-    let prefix = if report.ran.is_empty() { "store not ready, nothing run" } else { "store not ready, results not kept" };
+    if repository {
+        assert_eq!(report.ran.len(), 1, "{method}: {}", report.text());
+        assert_eq!(report.ran[0].case.id, "py:top/test_all.py::test_all", "{method}: {}", report.text());
+        assert_eq!(report.ran[0].outcome, "pass", "{method}: {}", report.text());
+    } else {
+        assert!(report.ran.is_empty(), "{method}: {}", report.text());
+    }
     assert!(error.starts_with(&format!("4:{prefix}: {reason}")), "{method}: {error}");
+    assert_eq!(report.receipt_written, receipt_written, "{method}: {}", report.text());
+    if method != "save_fails" {
+        assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "{method}: {}", report.text());
+    }
     assert!(!repo.said.lock().unwrap().iter().any(|line| line.contains(Unusable::TAG)), "{method}: {}", report.text());
     if method == "receipt" {
         assert!(!report.findings.iter().any(|finding| finding.contains("receipt  written")), "{}", report.text());
@@ -461,17 +471,17 @@ fn failure_during_proof(method: &str) {
 }
 
 macro_rules! failure_rows {
-    ($($name:ident: $method:literal),+ $(,)?) => {
-        $(#[test] fn $name() { failure_during_proof($method); })+
+    ($($name:ident: ($method:literal, $prefix:literal, $written:expr)),+ $(,)?) => {
+        $(#[test] fn $name() { failure_during_proof($method, $prefix, $written); })+
     };
 }
 
 failure_rows! {
-    groups_of_becomes_unusable: "groups_of",
-    save_receipt_becomes_unusable: "save_receipt_with_config",
-    receipt_after_save_becomes_unusable: "receipt",
-    save_receipt_plain_failure: "save_fails",
-    kept_child_receipt_for_becomes_unusable: "kept_children",
+    groups_of_becomes_unusable: ("groups_of", "store not ready, results not kept", Some(false)),
+    save_receipt_becomes_unusable: ("save_receipt_with_config", "store not ready, results not kept", Some(false)),
+    receipt_after_save_becomes_unusable: ("receipt", "store not ready, nothing run", None),
+    save_receipt_plain_failure: ("save_fails", "store not ready, nothing run", None),
+    kept_child_receipt_for_becomes_unusable: ("kept_children", "store not ready, results not kept", Some(false)),
 }
 
 fn remember_listing_result(fails: bool) {

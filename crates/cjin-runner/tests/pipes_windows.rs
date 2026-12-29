@@ -4,10 +4,19 @@
 use std::env;
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 const HELPER: [&str; 4] = ["--exact", "pipe_helper", "--ignored", "--nocapture"];
+
+struct ChildCleanup(Child);
+
+impl Drop for ChildCleanup {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
 
 #[test]
 #[ignore]
@@ -25,7 +34,9 @@ fn pipe_helper() {
             fs::write(&tmp, pid.to_string()).unwrap();
             fs::rename(tmp, pid_file).unwrap();
             println!("\ndone");
+            std::thread::sleep(Duration::from_secs(3));
         }
+        Ok("plain") => println!("\nunowned"),
         Ok("sleeper") => std::thread::sleep(Duration::from_secs(30)),
         other => panic!("unexpected helper mode: {other:?}"),
     }
@@ -48,14 +59,11 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
         };
         let elapsed = started.elapsed();
         let pid: u32 = fs::read_to_string(pid_file).unwrap().trim().parse().unwrap();
-        let listing = Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/NH", "/FO", "CSV"])
-            .output()
-            .unwrap();
-        let alive = listing.status.success() && String::from_utf8_lossy(&listing.stdout).contains(&format!("\"{pid}\""));
-        let stopped = alive && Command::new("taskkill").args(["/F", "/PID", &pid.to_string()]).output().unwrap().status.success();
-        assert!(alive, "merged={merged}: holder {pid} already ended");
-        assert!(stopped, "merged={merged}: could not clean up holder {pid}");
+        let until = Instant::now() + Duration::from_secs(2);
+        while !procio::stale(pid, u128::MAX) {
+            assert!(Instant::now() < until, "merged={merged}: owned holder survived after drain");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         assert!(elapsed < Duration::from_secs(10), "merged={merged}: waited {elapsed:?}");
         let ended = ended.unwrap();
         assert!(ended.status.is_some_and(|s| s.success()), "merged={merged}");
@@ -63,7 +71,28 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
         assert!(ended.held, "merged={merged}");
     }
     let line = cjin_runner::take_held_open_line().unwrap();
+    let empty_line = cjin_runner::take_held_open_line();
+
+    let (reader, writer) = std::io::pipe().unwrap();
+    let mut holder = ChildCleanup(Command::new(env::current_exe().unwrap())
+        .args(HELPER).env("JIN_PIPE_HELPER", "sleeper")
+        .stdout(writer.try_clone().unwrap()).stderr(Stdio::null()).spawn().unwrap());
+    let (mut child, mut family) = cjin_runner::held_spawn(
+        Command::new(env::current_exe().unwrap()).args(HELPER).env("JIN_PIPE_HELPER", "plain")
+            .stdout(writer).stderr(Stdio::null()),
+    ).unwrap();
+    let pipes = cjin_runner::Pipes::merged(reader, None);
+    let status = family.wait(&mut child, Some(Instant::now() + Duration::from_secs(10))).unwrap();
+    let drained = pipes.drain();
+    let unowned_alive = holder.0.try_wait().unwrap().is_none();
+    drop(holder);
+    drop(family);
+    assert!(matches!(status, cjin_runner::WaitEnd::Exited(status) if status.success()));
+    assert!(String::from_utf8(drained.stdout).unwrap().lines().any(|line| line == "unowned"));
+    assert!(drained.held);
+    assert!(unowned_alive, "unowned holder was stopped");
+
     assert!(line.contains(" exited with its output held open by "), "{line}");
     assert!(line.ends_with("; what came later was not read"), "{line}");
-    assert_eq!(cjin_runner::take_held_open_line(), None);
+    assert_eq!(empty_line, None);
 }

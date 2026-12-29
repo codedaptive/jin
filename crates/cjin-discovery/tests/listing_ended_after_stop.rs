@@ -16,7 +16,7 @@ impl Runner for Stop {
         Err(ListingError::Pending {
             message: cjin_runner::told_to_stop("s:a listing"),
             stop: Some(StopKind::Ended),
-            tracer_fault: false,
+            tracer_reason: None,
             tests: vec![],
             fault: None,
             changed: None,

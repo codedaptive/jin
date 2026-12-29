@@ -10,7 +10,7 @@ impl ScriptedWait {
         let bound = self.bound;
         let tie = self.tie.unwrap_or(procio::stop_before);
         let end = crate::wait_stoppable::wait_on(
-            self, until, bound, tie, signals, move || stop_at, |after_stop| ends.push(after_stop));
+            self, (until, bound), tie, true, signals, move || stop_at, |after_stop| ends.push(after_stop));
         (end, ends)
     }
 }

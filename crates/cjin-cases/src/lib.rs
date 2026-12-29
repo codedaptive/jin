@@ -12,6 +12,21 @@ mod fault_and_cause;
 #[cfg(test)]
 mod fault_and_cause_tests;
 pub use fault_and_cause::fault_and_cause;
+mod file_role;
+mod file_roles;
+mod file_roles_from_note_field;
+#[cfg(test)]
+mod file_roles_from_note_field_tests;
+mod file_roles_note_field;
+#[cfg(test)]
+mod file_roles_note_field_tests;
+mod file_roles_place;
+#[cfg(test)]
+mod file_roles_place_tests;
+mod file_roles_role_of;
+#[cfg(test)]
+mod file_roles_role_of_tests;
+pub use self::{file_role::FileRole, file_roles::FileRoles};
 mod folders_between;
 #[cfg(test)]
 mod folders_between_tests;

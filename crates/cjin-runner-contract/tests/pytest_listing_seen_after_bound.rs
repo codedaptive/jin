@@ -78,13 +78,13 @@ fn a_listing_is_judged_by_when_its_exit_is_seen() {
                 }
                 assert!(tracer.reply.lock().unwrap().is_none(), "{name}: listing never ran");
                 match error {
-                    ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } if missing_tool => {
+                    ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } if missing_tool => {
                         let python = fixture::PYTHON;
                         assert_eq!(message, met.cause, "{name}");
                         assert_eq!(met.cause, format!("{python}: {python} --collect-only sample: {expected}"), "{name}");
                         assert_eq!(Some(met.fault.reason.as_str()), reason, "{name}");
                     }
-                    ListingError::Pending { message, stop, fault, .. } if !missing_tool => {
+                    ListingError::Pending { message, stop, fault, tracer_reason: None, .. } if !missing_tool => {
                         assert_eq!(message, expected, "{name}");
                         if wake > bound && seen.is_none() {
                             assert_eq!(stop, Some(cjin_runner::StopKind::Bound), "{name}: {message}");

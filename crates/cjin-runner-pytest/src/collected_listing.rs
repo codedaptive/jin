@@ -62,7 +62,7 @@ impl Pytest<'_> {
         if let Some(start) = run.fault.as_ref().filter(|start| cjin_runner::deadline().is_some_and(|end| start.met >= end)) {
             let message = cjin_runner::cut_text(&format!("Listing {root}"));
             let fault = Some(MetFault::new(&python, &command, &start.cause, &start.reason, start.met));
-            return Err(ListingError::Pending { message, stop: Some(StopKind::Bound), tracer_fault: false, tests: Vec::new(), fault, changed: None });
+            return Err(ListingError::Pending { message, stop: Some(StopKind::Bound), tracer_reason: None, tests: Vec::new(), fault, changed: None });
         }
         if run.fault.is_none() && run.seen.is_some_and(|seen| cjin_runner::past_bound(seen, cjin_runner::deadline())) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::cut_text(&format!("Listing {root}"))).into());
@@ -129,7 +129,8 @@ impl Pytest<'_> {
         }
         rows.extend(carried);
         rows.push(ctx.evaluator.now(DECL, "platform"));
-        let keep = |uncollected| ctx.kept_listing(started, root, Discovery { rows, tests, ignored: vec![], uncollected });
+        let roles = cjin_runner::test_file_roles(runner, &tests, &Default::default());
+        let keep = |uncollected| ctx.kept_listing(started, root, Discovery { rows, tests, ignored: vec![], uncollected, roles });
         match reports {
             Ok(uncollected) => keep(uncollected),
             Err((message, untracked, no_reads)) => failed_collection(

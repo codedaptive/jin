@@ -14,7 +14,7 @@ pub(super) fn ended_feedback(
 ) {
     super::full_reason::full_reason(args, report);
     let counted = (matches!(error, RunFault::Stopped(StopKind::Bound, _))
-        && report.ran.is_empty() && proved.listings_saved == 0)
+        && !super::saved_progress::saved_progress(report, proved.listings_saved))
         || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
     bound.said_first(first, report.findings.len(), proved.launched, counted, report);
     if args.plan { return; }

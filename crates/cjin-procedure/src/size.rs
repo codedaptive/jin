@@ -47,7 +47,7 @@ impl Run<'_> {
         for node @ (id, level) in &self.order {
             let Some(Decision::Picked(picked)) = self.decided.get(node) else { continue };
             let failed = failed.get(node).unwrap_or(&none);
-            let stood_in = |pick: &str| crate::stood_in::stood_in(&world.config.runners, failed, pick);
+            let stood_in = |pick: &str| crate::stood_in::stood_in(&world.config.runners, failed, &self.scope.answering, pick);
             size.unknown.extend(failed.keys().cloned());
             let mut tests: BTreeMap<String, Vec<String>> = BTreeMap::new();
             if let Some(all) = &picked.all {

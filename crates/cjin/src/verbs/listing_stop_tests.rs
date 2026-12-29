@@ -22,7 +22,7 @@ fn listing_stop_preserves_the_kind_unless_a_build_failed() {
         let result = super::listing_stop::listing_stop(&refused, prune);
         assert_eq!(result, expected, "{row}");
         if let Some(code) = exit {
-            assert_eq!(crate::error_exit::error_exit(result.as_ref().unwrap(), true, false).0, code, "{row}");
+            assert_eq!(crate::error_exit::error_exit(result.as_ref().unwrap(), true, false, None).0, code, "{row}");
         }
     }
 }

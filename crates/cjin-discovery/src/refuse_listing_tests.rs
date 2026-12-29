@@ -68,29 +68,33 @@ fn refuse_listing_rows() {
         ("fatal", ListingError::Fatal(diagnosis.clone())),
         ("failed", ListingError::Failed { message: diagnosis.clone(), reads: vec![Row::new(WT, "a/x.py", "1")] }),
         ("pending finding", ListingError::Pending { fault: None, stop: None,
-            message: format!("1:{diagnosis}"), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
+            message: format!("1:{diagnosis}"), tracer_reason: None, tests: vec!["py:a/test_one.py::test_one".into()],
             changed: None,
         }),
         ("pending message", ListingError::Pending { fault: Some(fault.clone()), stop: None,
-            message: diagnosis.clone(), tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()],
+            message: diagnosis.clone(), tracer_reason: None, tests: vec!["py:a/test_one.py::test_one".into()],
             changed: None,
         }),
         ("tracer fault", ListingError::Pending {
-            fault: Some(fault.clone()), stop: None, message: diagnosis.clone(), tracer_fault: true, tests: vec![],
+            fault: Some(fault.clone()), stop: None, message: diagnosis.clone(), tracer_reason: Some(diagnosis.clone()), tests: vec![],
             changed: None,
         }),
-        ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
-        ("per-file pending names root chain", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
-        ("per-file pending names other file's test", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_fault: false, tests: vec![], changed: None }),
+        ("inputs unknown", ListingError::Pending {
+            fault: None, stop: None, message: "inputs unknown".into(), tracer_reason: Some("inputs unknown".into()),
+            tests: vec![], changed: None,
+        }),
+        ("picked gone", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_reason: None, tests: vec![], changed: None }),
+        ("per-file pending names root chain", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_reason: None, tests: vec![], changed: None }),
+        ("per-file pending names other file's test", ListingError::Pending { fault: None, stop: None, message: diagnosis.clone(), tracer_reason: None, tests: vec![], changed: None }),
         ("not kept", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
             message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
-            tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()] }),
+            tracer_reason: None, tests: vec!["py:a/test_one.py::test_one".into()] }),
         ("not kept untraced", ListingError::Pending { fault: Some(fault.clone()), stop: None, changed: Some("a/x.py".into()),
             message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
-            tracer_fault: true, tests: vec!["py:a/test_one.py::test_one".into()] }),
+            tracer_reason: Some("trace unavailable".into()), tests: vec!["py:a/test_one.py::test_one".into()] }),
         ("not kept untraced without a fault", ListingError::Pending { fault: None, stop: None, changed: Some("a/x.py".into()),
             message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).\na second line".into(),
-            tracer_fault: true, tests: vec!["py:a/test_one.py::test_one".into()] }),
+            tracer_reason: Some("trace unavailable".into()), tests: vec!["py:a/test_one.py::test_one".into()] }),
     ];
     let mut failures = Vec::new();
     for (name, error) in rows {
@@ -159,13 +163,20 @@ fn refuse_listing_rows() {
                 ("findings", refused.findings == ["pytest: collect: failed"]),
                 ("failed", refused.failed.is_empty()),
             ],
+            "inputs unknown" => vec![
+                ("messages", refused.messages == ["py:a: inputs unknown"]),
+                ("whole", refused.whole == ["py:a: inputs unknown"]),
+                ("unkept", refused.unkept.is_empty()),
+            ],
             "not kept" | "not kept untraced" | "not kept untraced without a fault" => vec![
                 ("unkept", refused.unkept == [("py:a".into(),
                     "py:a: a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
                     vec![cjin_cases::TestCase::parse("py:a/test_one.py::test_one", &config).unwrap()])]),
                 ("failed", refused.failed.is_empty()),
                 ("pending", refused.pending.is_empty()),
-                ("messages", refused.messages.is_empty()),
+                ("messages", if name == "not kept" { refused.messages.is_empty() } else {
+                    refused.messages == ["py:a: trace unavailable"]
+                }),
                 ("whole", refused.whole.is_empty()),
                 ("findings", if name == "not kept untraced" { refused.findings == ["pytest: collect: failed"] } else { refused.findings.is_empty() }),
                 ("tracer_faulted", if name == "not kept" { refused.tracer_faulted.is_empty() } else { refused.tracer_faulted == ["py:a"] }),
@@ -212,9 +223,9 @@ fn refuse_listing_unkept_beside_met_fault() {
     let calls = [
         ("a", ListingError::Pending { fault: Some(unkept.clone()), stop: None, changed: Some("a/x.py".into()),
             message: "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into(),
-            tracer_fault: false, tests: vec!["py:a/test_one.py::test_one".into()] }),
+            tracer_reason: None, tests: vec!["py:a/test_one.py::test_one".into()] }),
         ("b", ListingError::Pending { fault: Some(other.clone()), stop: None, changed: None,
-            message: "collect failed".into(), tracer_fault: false, tests: vec!["py:b/test_two.py::test_two".into()] }),
+            message: "collect failed".into(), tracer_reason: None, tests: vec!["py:b/test_two.py::test_two".into()] }),
     ];
     for (root, error) in calls {
         refused.refuse_listing(error, &config, root, &runner, &MissingStore::new(&db), &|_| "1".into(), &|_| false).unwrap();

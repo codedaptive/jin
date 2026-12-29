@@ -32,11 +32,11 @@ settlement_rows! {
     unmarked_list_failure => (ListingError::Fatal("failed".into()), false, false, true),
     failed_build => (ListingError::Fatal("1:failed".into()), false, false, true),
     traced_failed_build => (ListingError::Failed { message: "1:failed".into(), reads: vec![] }, false, false, true),
-    tracer_pending => (ListingError::Pending { message: "missing harness".into(), tracer_fault: true, tests: vec![],
+    tracer_pending => (ListingError::Pending { message: "missing harness".into(), tracer_reason: Some("missing harness".into()), tests: vec![],
         changed: None, fault: None, stop: None }, false, false, false),
-    plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_fault: false, tests: vec![],
+    plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_reason: None, tests: vec![],
         changed: None, fault: None, stop: None }, false, false, true),
-    unread_plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_fault: false, tests: vec![],
+    unread_plain_pending => (ListingError::Pending { message: "build failed".into(), tracer_reason: None, tests: vec![],
         changed: None, fault: None, stop: None }, false, true, false),
 }
 
@@ -51,7 +51,7 @@ fn a_refused_listing_that_ended_whole_is_listed_and_its_reads_held() {
         };
         batch.stage(cargo, store, (&["r".into()], true), None);
         assert_eq!(cargo.store.build_reads(store, "other", "a"), None);
-        let listed = Discovery { rows: vec![], tests: vec!["r:sample::test".into()], ignored: vec![], uncollected: vec![] };
+        let listed = Discovery { rows: vec![], tests: vec!["r:sample::test".into()], ignored: vec![], uncollected: vec![], roles: Default::default() };
         cargo.settle_listing("r", &Ok(listed));
         assert_eq!(cargo.store.build_reads(store, "u", "a"), Some(rows));
     });

@@ -2,8 +2,16 @@
 mod stand_ins;
 
 use cjin_repo::FileStates;
-use cjin_store::{History, Receipts};
+use cjin_store::{History, Inventories, Receipts};
 use stand_ins::Repo;
+
+fn kept_failure(repo: &Repo, source: &str, why: &str) {
+    let root = source.split_once(':').unwrap().1;
+    let file = format!("{root}/src.py");
+    let rows = [cjin_rows::Row::new(cjin_rows::WT, &file, &repo.states[&file])];
+    repo.store.save_failed_inventory(source, "failure", &rows, why).unwrap();
+    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), source, Some(why)).unwrap();
+}
 
 #[test]
 fn an_unlistable_root_leaves_its_node_without_a_receipt() {
@@ -27,9 +35,9 @@ fn an_unlistable_root_leaves_its_node_without_a_receipt() {
     }
 
     let (report, result, writes) = repo.counted_prove("zut", Some("a"), false);
-    result.unwrap();
+    assert_eq!(stand_ins::failed(result), "1:a does not compile");
     let (again, result) = repo.prove("zut", Some("a"), false, false);
-    result.unwrap();
+    assert_eq!(stand_ins::failed(result), "1:a does not compile");
     assert_eq!(report.exit, 1, "{}; writes: {writes:?}", report.text());
     assert!(report.total_unknown, "{}", report.text());
     assert!(!writes.iter().any(|write| write.starts_with("save_receipt")), "{writes:?}");
@@ -51,7 +59,7 @@ fn a_receipt_is_not_answered_for_a_node_whose_listing_failed() {
     let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().expect("zone:a zut receipt");
     let id = receipt.id();
 
-    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    kept_failure(&repo, "py:a", "a cannot be listed");
     let (report, result, writes) = repo.counted_prove("zit", Some("a"), false);
     result.unwrap();
     assert_eq!(report.exit, 1, "{}", report.text());
@@ -79,7 +87,7 @@ fn an_uncut_walk_names_a_shared_failed_root_once_on_the_repository_and_its_zone_
     result.unwrap();
     assert_eq!(initial.exit, 0, "{}", initial.text());
 
-    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    kept_failure(&repo, "py:a", "a cannot be listed");
     let (report, result) = repo.prove("rit", None, false, true);
     result.unwrap();
     let reasons: Vec<_> = report.stop_line.iter().chain(&report.findings)
@@ -105,7 +113,7 @@ fn a_plan_does_not_report_a_hold_over_a_standing_failed_listing() {
     result.unwrap();
     assert_eq!(initial.exit, 0, "{}", initial.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
-    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    kept_failure(&repo, "py:a", "a cannot be listed");
 
     let (report, result) = repo.prove("zit", Some("a"), true, false);
     result.unwrap();
@@ -127,7 +135,9 @@ fn a_stopped_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
     repo.listed.lock().unwrap().clear();
     repo.edit("b/src.py", "2");
-    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    repo.edit("a/src.py", "1");
+    kept_failure(&repo, "py:a", "a cannot be listed");
+    repo.edit("a/src.py", "2");
     repo.failing = vec!["py:a".into()];
     repo.stopping.push("py:b".into());
 
@@ -165,7 +175,9 @@ fn a_bounded_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
     repo.listed.lock().unwrap().clear();
     repo.edit("b/src.py", "2");
-    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+    repo.edit("a/src.py", "1");
+    kept_failure(&repo, "py:a", "a cannot be listed");
+    repo.edit("a/src.py", "2");
     repo.failing = vec!["py:a".into()];
     repo.bounded_listings.push("py:b".into());
 
@@ -262,7 +274,11 @@ fn a_fatal_fault_listing_still_runs_the_listed_roots() {
     assert!(report.refusal.as_deref().is_some_and(|refusal| refusal.contains("listing-timeout")), "{}", report.text());
     assert_eq!(report.exit, 4, "{}", report.text());
     let notes = repo.store.findings().unwrap();
-    assert!(!notes.iter().any(|(kind, message)| kind == "listing" && message.starts_with("py:a\t")), "{notes:?}");
+    assert!(notes.iter().any(|(kind, message)| {
+        let fields: Vec<_> = message.split('\t').collect();
+        kind == "listing" && fields.len() == 3 && fields[0] == "py:a" && fields[1] == cjin_rows::NO_READS
+            && fields[2].contains("listing-timeout")
+    }), "{notes:?}");
 }
 
 #[test]
@@ -385,7 +401,7 @@ macro_rules! cut_walk_keeps_kept_failed_listing {
             assert_eq!(initial.exit, 0, "{}", initial.text());
             let id = repo.store.latest_receipt("zone:a", "zut").unwrap().expect("zone:a zut receipt").id();
             repo.edit("0/src.py", "3");
-            cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("a cannot be listed")).unwrap();
+            kept_failure(&repo, "py:a", "a cannot be listed");
             repo.listed.lock().unwrap().clear();
             if $told {
                 repo.stopping.push("py:0".into());
@@ -401,7 +417,7 @@ macro_rules! cut_walk_keeps_kept_failed_listing {
             assert!(report.text().lines().any(|line| line.contains($cut)), "{}", report.text());
             let notes = repo.store.findings().unwrap();
             let last = notes.iter().rev().find(|(kind, message)| kind == "listing" && message.starts_with("py:a\t"));
-            assert_eq!(last.and_then(|(_, message)| message.splitn(3, '\t').nth(2)), Some("a cannot be listed"), "{notes:?}");
+            assert_eq!(last.and_then(|(_, message)| message.split('\t').nth(2)), Some("a cannot be listed"), "{notes:?}");
 
             repo.stopping.clear();
             repo.bounded_listings.clear();
@@ -449,9 +465,9 @@ fn an_uncut_walk_names_each_stop_and_ends_on_the_first_met() {
             };
             repo.listed.lock().unwrap().clear();
             repo.edit(file, "2");
-            repo.edit(&format!("{fatal_root}/src.py"), "2");
             let source = format!("py:{fatal_root}");
-            cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), &source, Some("cannot be listed")).unwrap();
+            kept_failure(&repo, &source, "cannot be listed");
+            repo.edit(&format!("{fatal_root}/src.py"), "2");
             repo.broken.push(format!("1:{source}"));
             let uncollected_root = if fatal_first { "b" } else { "a" };
             repo.uncollected = vec![(format!("py:{uncollected_root}"), file.into(), false)];
@@ -499,9 +515,9 @@ fn a_cut_walk_ends_on_a_picked_file_met_before_a_fatal_root() {
     repo.outcomes.insert(stand_ins::id(file), "pass".into());
     repo.listed.lock().unwrap().clear();
     repo.edit(file, "2");
+    kept_failure(&repo, "py:b", "cannot be listed");
     repo.edit("b/src.py", "2");
     repo.edit("c/src.py", "2");
-    cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:b", Some("cannot be listed")).unwrap();
     repo.broken.push("1:py:b".into());
     repo.uncollected = vec![("py:a".into(), file.into(), false)];
     repo.bounded_listings.push("py:c".into());

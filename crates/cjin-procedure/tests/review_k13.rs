@@ -111,9 +111,11 @@ macro_rules! listing_retention {
                 assert!(stand_ins::failed(result).contains("a does not compile"), "{}", report.text());
             }
             let notes = repo.store.findings().unwrap();
-            let failed_note = notes.iter().any(|(kind, note)| kind == cjin_procedure::LISTING
-                && note.strip_prefix("py:a\t").and_then(|s| s.split_once('\t')).is_some_and(|(_, why)| !why.is_empty()));
-            assert_eq!(failed_note, $kept, "{notes:?}");
+            let failed_note = notes.iter().find_map(|(kind, note)| (kind == cjin_procedure::LISTING)
+                .then(|| note.strip_prefix("py:a\t").and_then(|s| s.split_once('\t'))).flatten()
+                .filter(|(_, why)| !why.is_empty()));
+            let (code, _) = failed_note.unwrap_or_else(|| panic!("{notes:?}"));
+            assert_eq!(code == cjin_rows::NO_READS, !$kept, "{notes:?}");
             let (plan, _) = repo.prove("zut", Some("a"), true, false);
             assert!(plan.refusal.is_none(), "{}", plan.text());
             assert_eq!(plan.exit, 0, "{}", plan.text());

@@ -1,8 +1,13 @@
 // codechi:test zit
+mod common;
+
 use cjin_runner::FILLING;
 use cjin_runner_swift::{Built, Record, TestBuilds};
+use common::git;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::{fs, path::{Path, PathBuf}, process::Command, time::{Duration, SystemTime, UNIX_EPOCH}};
+use std::{fs, path::{Path, PathBuf}, time::{Duration, SystemTime, UNIX_EPOCH}};
+#[cfg(unix)]
+use std::process::Command;
 
 struct Sandbox(PathBuf);
 
@@ -19,15 +24,6 @@ impl Sandbox {
 
 impl Drop for Sandbox {
     fn drop(&mut self) { fs::remove_dir_all(&self.0).unwrap(); }
-}
-
-fn git(top: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").current_dir(top).args(args).env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_AUTHOR_NAME", "Test")
-        .env("GIT_AUTHOR_EMAIL", "test@example.invalid").env("GIT_COMMITTER_NAME", "Test")
-        .env("GIT_COMMITTER_EMAIL", "test@example.invalid").output().unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8(output.stdout).unwrap().trim().to_string()
 }
 
 fn file(root: &Path, path: &str) {

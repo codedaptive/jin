@@ -18,7 +18,7 @@ fn list_reports_own_build_limit_when_invocation_bound_is_later() {
         }]);
         let config = &ctx.config.runners[0];
         let error = Pytest::new(Execution { tracer: &fake, ..ctx }).list(config, "sample").err().expect("listing should fail");
-        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } = error else {
+        let ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } = error else {
             panic!("{error:?}");
         };
         assert_eq!(message, met.cause);

@@ -20,7 +20,7 @@ impl Execution<'_> {
         };
         Err(ListingError::Pending {
             message: cjin_rows::changed_while(&file, cjin_rows::Ran::Listing { root, tests_left: &discovery.tests }),
-            tracer_fault: false,
+            tracer_reason: None,
             tests: discovery.tests,
             stop: None,
             fault: None,

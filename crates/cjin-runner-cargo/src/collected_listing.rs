@@ -34,8 +34,7 @@ impl Cargo<'_> {
             stopped(listing_fault(e, tests.to_vec()))
         };
         let mut listed = BinaryListings::default();
-        let pending = |message, tests| ListingError::Pending { message, tracer_fault: false, tests, stop: None, fault: None, changed: None };
-        let inputs_unknown = |message, tests| ListingError::Pending { message, tracer_fault: true, tests, stop: None, fault: None, changed: None };
+        let pending = |message, tests| ListingError::Pending { message, tracer_reason: None, tests, stop: None, fault: None, changed: None };
         let faulted = |error, tests| self.bound_faults.attach_listing(root, stopped(listing_fault(error, tests)));
         let mut rows = build.graph.clone();
         rows.extend(build.library.iter().cloned());
@@ -97,8 +96,8 @@ impl Cargo<'_> {
         rows.extend(build_level_rows(ctx, root));
         rows.extend(ctx.evaluator.list_rows(root));
         let keep = listing_untracked(&mut rows, &build.untracked, ctx.tracked, ctx.evaluator);
-        let discovery = ctx.kept_listing(started, root, Discovery {
-            rows, tests: listed.tests, ignored: listed.ignored, uncollected: listed.uncollected,
+        let mut discovery = ctx.kept_listing(started, root, Discovery {
+            rows, tests: listed.tests, ignored: listed.ignored, uncollected: listed.uncollected, roles: Default::default(),
         })?;
         self.place(runner, &discovery.tests, &compiled)
             .map_err(|e| ctx.changed_first(started, since, root, &discovery.rows, &discovery.tests, faulted(e, Vec::new())))?;
@@ -110,7 +109,14 @@ impl Cargo<'_> {
             self.keep_places(root, &discovery.tests, &discovery.rows)
                 .map_err(|e| ctx.changed_first(started, since, root, &discovery.rows, &discovery.tests, pending(e, Vec::new())))?;
         }
+        discovery.roles = self.kept_roles(runner, &discovery.tests);
         Ok(discovery)
+    }
+}
+
+fn inputs_unknown(message: String, tests: Vec<String>) -> ListingError {
+    ListingError::Pending {
+        tracer_reason: Some(message.clone()), message, tests, stop: None, fault: None, changed: None,
     }
 }
 

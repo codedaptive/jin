@@ -13,5 +13,6 @@ fn term_goes_once_at_the_first_request_and_the_kill_waits_for_due() {
     let mut at_once = ToldStop::default();
     let mut terms = 0;
     assert!(at_once.step(true, true, || terms += 1));
-    assert_eq!(terms, 1);
+    assert_eq!(terms, 0);
+    assert!(!at_once.sent());
 }

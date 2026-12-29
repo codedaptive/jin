@@ -50,7 +50,6 @@ fn hand_off_unread_runs_the_child_and_counts_requested_stops() {
     let mut spec = RunSpec::new(Cmd::new("/bin/sh"), log.clone());
     spec.limit = Some(Duration::from_secs(20));
     spec.tick = Duration::from_millis(50);
-    spec.kill_grace = Duration::from_millis(200);
     spec.alive_every = None;
     let start = Instant::now();
     let mut child = command.spawn().unwrap();
@@ -85,7 +84,6 @@ fn detach_leaves_a_killed_child_for_watch_run() {
     let mut spec = RunSpec::new(Cmd::new("/bin/sh"), log.clone());
     spec.limit = Some(Duration::from_secs(20));
     spec.tick = Duration::from_millis(50);
-    spec.kill_grace = Duration::from_millis(200);
     spec.alive_every = None;
     let start = Instant::now();
     let mut child = command.spawn().unwrap();

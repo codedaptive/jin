@@ -49,6 +49,26 @@ fn lookup(files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(V
     lookup_in(crate::context::open_context(false)?, files, level, call)
 }
 
+type Known = BTreeMap<String, (String, bool)>;
+
+fn placements<'a>(
+    db: &dyn cjin_store::Store,
+    configs: &[cjin_cases::RunnerConfig],
+    runners: &dyn cjin_procedure::Runners,
+    tests: impl Iterator<Item = &'a str>,
+) -> Result<(Known, usize), String> {
+    let mut known = Known::new();
+    let mut left_out = 0;
+    for test in tests.collect::<BTreeSet<_>>() {
+        if let Some(place) = stored_place(db, configs, runners, test)? {
+            known.insert(test.to_owned(), place);
+        } else {
+            left_out += 1;
+        }
+    }
+    Ok((known, left_out))
+}
+
 fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreCall) -> Result<(Vec<Value>, usize), RunFault> {
     let config = &ctx.config;
     let keep = level_filter(&config.levels, level)?;
@@ -75,22 +95,16 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
         let reads = MissingReads::new(db, call, OpenMode::ReadOnly);
         let events = |_| cjin_rows::WatchedChanges::default();
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, None, true, crate::look_permit::look_permit());
-        let mut known = BTreeMap::new();
-        let ids = stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();
-        let count = ids.len();
-        for test in ids {
-            let Some((file, product)) = stored_place(&config.runners, &runners, test)? else { continue };
-            known.insert(test.clone(), (file, product));
-        }
+        let (known, left_out) = placements(db, &config.runners, &runners, stored.iter().map(|(_, test, _)| test.as_str()))?;
         if known.is_empty() {
-            return Ok((Vec::new(), count));
+            return Ok((Vec::new(), left_out));
         }
         let paths: BTreeSet<_> = known.values().map(|(file, _)| file.clone()).collect();
         let mut declared = BTreeMap::new();
         let (declarations, unreadable) = super::declared_now::declared_now(&ctx.repo.top, &paths, &config.levels)?;
         for path in &unreadable {
             let tests = super::unreadable_tests::unreadable_tests(db, &config.runners,
-                &|test| super::stored_placement::stored_placement(&config.runners, &runners, test), &known, path)?;
+                &|test| super::stored_placement::stored_placement(db, &config.runners, &runners, test), &known, path)?;
             eprintln!("{}", cjin_report::unreadable_line(&super::unreadable_kind_of::unreadable_kind_of(path, &BTreeSet::new()), path, &tests));
         }
         for (path, declaration) in declarations {
@@ -123,7 +137,7 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
             tests.push(json!({"test": test, "file": file, "level": levels[0], "levels": levels,
                 "result_id": id, "outcome": outcome, "reason": reason.map(|reason| reason.to_string()), "time": 0}));
         }
-        Ok((tests, count - known.len()))
+        Ok((tests, left_out))
     })
 }
 

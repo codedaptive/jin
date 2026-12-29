@@ -1,7 +1,7 @@
 use std::collections::{HashMap, hash_map::Entry};
+use std::io;
 use std::os::unix::process::ExitStatusExt;
-use std::process::Child;
-use std::thread;
+use std::process::{Child, ExitStatus};
 use std::time::Instant;
 
 use crate::exit_outcome::exit_outcome;
@@ -13,6 +13,7 @@ use crate::root_state::RootState;
 use crate::run_spec::RunSpec;
 use crate::stop_cause::StopCause;
 use crate::stop_tree::stop_tree;
+use crate::grace_end::grace_end;
 use crate::tick::Tick;
 
 pub(crate) fn watch_run(
@@ -25,25 +26,18 @@ pub(crate) fn watch_run(
     let program = spec.cmd.program.to_string_lossy();
     let mut tick = Tick::new(spec.hang_window);
     let mut starts = HashMap::new();
-    let (waited, cause, initial) = monitor(spec, child, start, &program, &mut tick, &mut starts);
+    let (waited, cause, initial, kill_due) = monitor(spec, child, start, &program, &mut tick, &mut starts);
     let observed = Instant::now();
     let stop_at = crate::stop_requested_at();
     let requested = stop_at.is_some_and(|at| at <= observed);
-    let first = first_reached(limit_at, None, stop_at, observed).0 == Some(StopCause::OverLimit);
-    let stopped = cause.or(first.then_some(StopCause::OverLimit));
     let seen = waited.as_ref().map_or(initial.is_some(), Result::is_ok).then_some(observed);
-    let status = match waited {
-        Some(status) => {
-            if first || requested {
-                let _ = stop_tree(child, spec, initial.as_deref(), traced, status.is_ok(), &mut starts);
-            }
-            status
-        }
-        None => stop_tree(child, spec, initial.as_deref(), traced, false, &mut starts),
-    };
+    let (status, stopped, ended, exited) = finish_tree(
+        waited, cause, stop_at, limit_at, observed, kill_due || crate::kill_requested(),
+        |reaped, grace| stop_tree(child, spec, initial.as_deref(), traced, reaped, &mut starts, grace),
+    );
     let met = Instant::now();
+    let seen = seen.or(exited.then_some(met));
     let cpu = tick.finish(spec);
-    let ended = crate::ended_by_jin::ended_by_jin(requested, first);
     if ended {
         crate::note_run_end();
     }
@@ -54,10 +48,40 @@ pub(crate) fn watch_run(
     Watched { outcome, cpu, seen, ended_by_jin: ended }
 }
 
+fn finish_tree(
+    waited: Option<io::Result<ExitStatus>>,
+    cause: Option<StopCause>,
+    stop_at: Option<Instant>,
+    limit_at: Option<Instant>,
+    observed: Instant,
+    kill_due: bool,
+    stop: impl FnOnce(bool, Option<Instant>) -> io::Result<(ExitStatus, bool)>,
+) -> (io::Result<ExitStatus>, Option<StopCause>, bool, bool) {
+    let (limit, ended) = first_reached(limit_at, None, stop_at, observed);
+    let grace = grace_end(cause, stop_at, limit_at, observed, kill_due);
+    let mut early = false;
+    let status = match waited {
+        Some(status) => {
+            if status.is_ok() || limit.is_some() || ended {
+                let _ = stop(status.is_ok(), grace);
+            }
+            status
+        }
+        None => stop(false, grace).map(|(status, ended_first)| {
+            early = ended_first;
+            status
+        }),
+    };
+    let stopped = cause.or(limit).or(ended.then_some(StopCause::Told));
+    let exited = early && stopped == Some(StopCause::Told) && matches!(&status, Ok(status) if status.code().is_some());
+    (status, stopped, ended, exited)
+}
+
 type Observation = (
-    Option<std::io::Result<std::process::ExitStatus>>,
+    Option<io::Result<ExitStatus>>,
     Option<StopCause>,
     Option<Vec<crate::process_row::ProcessRow>>,
+    bool,
 );
 
 fn monitor(
@@ -69,12 +93,13 @@ fn monitor(
     starts: &mut HashMap<u32, u128>,
 ) -> Observation {
     let root = child.id();
+    let limit_at = spec.limit.map(|limit| start + limit);
     loop {
         let read_from = start.elapsed();
         let rows = read_process_table();
         record_starts(rows.as_deref().unwrap_or_default(), root, starts);
         match rows.as_deref().map(|r| RootState::of(r, root)) {
-            Some(RootState::Ended) => break (None, None, rows),
+            Some(RootState::Ended) => break (None, None, rows, false),
             Some(RootState::Running) => {}
             _ => {
                 #[cfg(target_os = "macos")]
@@ -82,20 +107,20 @@ fn monitor(
                 #[cfg(not(target_os = "macos"))]
                 let ended = None;
                 if ended == Some(true) {
-                    break (None, None, Some(Vec::new()));
+                    break (None, None, Some(Vec::new()), false);
                 }
                 if ended.is_none() {
                     if let Some(status) = child.try_wait().transpose() {
-                        break (Some(status), None, rows);
+                        break (Some(status), None, rows, false);
                     }
                 }
             }
         }
-        let (cause, _) = tick.sample(spec, program, root, rows, read_from, start);
+        let (cause, kill_due, _) = tick.sample(spec, program, root, rows, read_from, start);
         if cause.is_some() {
-            break (None, cause, None);
+            break (None, cause, None, kill_due);
         }
-        thread::sleep(spec.tick);
+        StopCause::nap(spec.tick, limit_at, crate::stop_requested);
     }
 }
 
@@ -107,3 +132,7 @@ fn record_starts(rows: &[crate::process_row::ProcessRow], root: u32, starts: &mu
         }
     }
 }
+
+#[cfg(test)]
+#[path = "watch_run_tests.rs"]
+mod tests;

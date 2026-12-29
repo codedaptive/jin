@@ -35,6 +35,9 @@ mod internal_path;
 mod look_permit;
 #[cfg(test)]
 mod look_permit_tests;
+mod may_save;
+#[cfg(test)]
+mod may_save_tests;
 mod missing_reads;
 mod named_fault;
 #[cfg(test)]
@@ -123,7 +126,7 @@ use std::sync::atomic::AtomicBool;
 
 pub(crate) static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 pub(crate) static STOP_SAID: AtomicBool = AtomicBool::new(false);
-pub(crate) static SAVE_LOST: AtomicBool = AtomicBool::new(false);
+pub(crate) static SAVE_STATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
 
 fn main() {
     if std::env::var_os("CJIN_RUSTC_ROUTE").is_some() {
@@ -137,7 +140,12 @@ fn main() {
     let exit = stop_exit::stop_exit(code, stopped);
     tool_fault_log::log_on_stderr();
     if stopped {
-        if let Some(line) = stopped_line::stopped_line(&STOP_SAID, exit) {
+        if let Some(line) = stopped_line::stopped_line(
+            &STOP_SAID,
+            exit,
+            usize::try_from(cjin_runner::runs_ended()).unwrap_or(usize::MAX),
+            SAVE_STATE.get().copied(),
+        ) {
             eprintln!("{line}");
         }
     }

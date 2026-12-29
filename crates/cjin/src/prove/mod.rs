@@ -59,6 +59,9 @@ mod repeat_line;
 mod repeat_line_tests;
 mod save_lost;
 mod save_outcome;
+mod saved_progress;
+#[cfg(test)]
+mod saved_progress_tests;
 mod store_failed;
 mod store_feedback;
 mod work_left;

@@ -1,5 +1,7 @@
 #[path = "python/fixture.rs"]
 mod fixture;
+#[path = "fixture/mod.rs"]
+mod git_fixture;
 
 use cjin_cases::TestCase;
 use cjin_runner::Runner;
@@ -45,7 +47,7 @@ fn cargo_run_folders_and_staged_programs_last_one_run() {
 
     fixture::fixture("cargo", &[".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/src/lib.rs"], |ctx| {
         let top = ctx.evaluator.top();
-        assert!(Command::new("git").args(["init", "--quiet"]).current_dir(top).status().unwrap().success());
+        git_fixture::git(top, &["init", "--quiet"]);
         fs::create_dir_all(top.join(".cargo")).unwrap();
         fs::create_dir_all(top.join("sample/src")).unwrap();
         let bin = Path::new(env!("CARGO")).parent().unwrap();

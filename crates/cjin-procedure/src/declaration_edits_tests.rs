@@ -1,10 +1,9 @@
 // codechi:test zit
 use super::declaration_edits;
-use cjin_cases::RunnerConfig;
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_runner::RunFault;
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 
@@ -35,19 +34,18 @@ impl Repository for Repo {
 fn declaration_edits_blob_or_disk() {
     let top = std::env::temp_dir().join(format!("declaration_edits_blob_or_disk-{}", std::process::id()));
     let edits = ["a.rs", "b.rs"].map(|file| (file.into(), OLD.into(), NEW.into()));
-    for (root, expected, reads_blobs) in [
-        ("", BTreeMap::from([("a.rs".into(), false)]), true),
-        ("other", BTreeMap::new(), false),
+    for (test_files, expected, reads_blobs) in [
+        (BTreeSet::from(["a.rs".into(), "b.rs".into()]), BTreeMap::from([("a.rs".into(), false)]), true),
+        (BTreeSet::new(), BTreeMap::new(), false),
     ] {
         let repo = Repo { blobs_read: Cell::new(false) };
-        let runners = [RunnerConfig { name: "cargo".into(), kind: "cargo".into(), roots: vec![root.into()], program: None }];
         std::fs::create_dir(&top).unwrap();
         let socket = UnixListener::bind(top.join("a.rs"));
         std::fs::write(top.join("b.rs"), "fn y() {}\n").unwrap();
-        let result = declaration_edits(&repo, &top, &runners, &edits);
+        let result = declaration_edits(&repo, &top, &test_files, &edits);
         std::fs::remove_dir_all(&top).unwrap();
         socket.unwrap();
-        assert_eq!(result, Ok(expected), "root {root:?}");
-        assert_eq!(repo.blobs_read.get(), reads_blobs, "root {root:?}");
+        assert_eq!(result, Ok(expected), "{test_files:?}");
+        assert_eq!(repo.blobs_read.get(), reads_blobs, "{test_files:?}");
     }
 }

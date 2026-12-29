@@ -1,5 +1,7 @@
 // codechi:test zit
-use std::{env, fs, process::Command};
+mod fixture;
+
+use std::{env, fs};
 
 #[test]
 fn git_call_keeps_the_callers_global_and_system_config_choice() {
@@ -22,18 +24,8 @@ fn git_call_keeps_the_callers_global_and_system_config_choice() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let repo = dir.path();
-        let git = |args: &[&str]| {
-            let mut command = Command::new("git");
-            for (name, _) in env::vars_os() {
-                if name.to_ascii_uppercase().as_encoded_bytes().starts_with(b"GIT_") {
-                    command.env_remove(name);
-                }
-            }
-            let output = command.current_dir(repo).args(args).output().unwrap();
-            assert!(output.status.success(), "{output:?}");
-            output
-        };
-        git(&["init"]);
+        let output = fixture::git(repo).arg("init").output().unwrap();
+        assert!(output.status.success(), "{output:?}");
         fs::write(repo.join("kept.txt"), b"kept\n").unwrap();
         let ignore = repo.join("ignore");
         fs::write(&ignore, b"kept.txt\n").unwrap();

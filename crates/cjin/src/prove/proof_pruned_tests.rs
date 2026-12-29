@@ -12,24 +12,29 @@ const RUNNING: fn() -> bool = || false;
 #[test]
 fn only_a_bound_cut_checks_for_a_later_signal() {
     let told = Err(RunFault::Stopped(StopKind::Ended, String::new()));
+    let said = "Jin was told to stop; it ended 0 runs and launched nothing more.";
+    let lost = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is not kept.";
     let saved = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is saved.";
     let mut failures = Vec::new();
-    for (row, pruned, signal, exit, expected, expected_exit, line, kept) in [
-        ("pruned", Ok(()), STOPPED, 0, Ok(()), 0, None, None),
-        ("told", Err(PruneCut::Told), STOPPED, 0, told, 0, None, None),
-        ("bound, running", Err(PruneCut::Bound), RUNNING, 0, Ok(()), 0, None, None),
-        ("bound, then told to stop", Err(PruneCut::Bound), STOPPED, 0, Ok(()), 5, Some(saved), Some(true)),
-        ("bound, exit 1", Err(PruneCut::Bound), RUNNING, 1, Ok(()), 1, None, None),
+    for (row, pruned, signal, exit, carried, expected, expected_exit, line, kept) in [
+        ("pruned", Ok(()), STOPPED, 0, None, Ok(()), 0, None, None),
+        ("told", Err(PruneCut::Told), STOPPED, 0, None, told, 0, None, None),
+        ("bound, running", Err(PruneCut::Bound), RUNNING, 0, None, Ok(()), 0, None, None),
+        ("bound, then told to stop", Err(PruneCut::Bound), STOPPED, 0, None, Ok(()), 5, Some(said), None),
+        ("bound, then told after a kept save", Err(PruneCut::Bound), STOPPED, 0, Some(true), Ok(()), 5, Some(saved), Some(true)),
+        ("bound, then told after a lost save", Err(PruneCut::Bound), STOPPED, 0, Some(false), Ok(()), 5, Some(lost), Some(false)),
+        ("bound, exit 1", Err(PruneCut::Bound), RUNNING, 1, None, Ok(()), 1, None, None),
     ] {
         let bound = Bound::new(None, Instant::now()).with_stop(signal);
         let proved = Proved { launched: 1, stopped: 0, ..Default::default() };
         let mut report = Report { exit, remaining: 0, findings: vec![], ..Default::default() };
-        let ended = proof_pruned(pruned, &mut report, &bound, &proved, false);
+        let ended = proof_pruned(pruned, &mut report, &bound, &proved, carried);
         if ended != expected || report.exit != expected_exit || report.remaining != 0 || !report.findings.is_empty()
             || !report.faults.is_empty() || report.refusal.is_some() || report.stop_line.as_deref() != line || report.stop_kept != kept
+            || report.receipt_written != carried
         {
-            failures.push(format!("{row}: ended={ended:?}, exit={}, remaining={}, findings={:?}, faults={:?}, refusal={:?}, stop_line={:?}, stop_kept={:?}",
-                report.exit, report.remaining, report.findings, report.faults, report.refusal, report.stop_line, report.stop_kept));
+            failures.push(format!("{row}: ended={ended:?}, exit={}, remaining={}, findings={:?}, faults={:?}, refusal={:?}, stop_line={:?}, stop_kept={:?}, receipt_written={:?}",
+                report.exit, report.remaining, report.findings, report.faults, report.refusal, report.stop_line, report.stop_kept, report.receipt_written));
         }
     }
     for (row, remaining, saved_listing) in [
@@ -49,10 +54,10 @@ fn only_a_bound_cut_checks_for_a_later_signal() {
         let proved = Proved { launched: remaining, stopped: remaining, listings_saved: usize::from(saved_listing), ..Default::default() };
         report.exit = cjin_report::finish::exit_code(&report);
         bound.close(None, proved.launched, proved.stopped, proved.listings_saved, &mut report);
-        report.complete_ending(true, proved.launched);
+        report.complete_ending(None);
         bound.stopped = STOPPED;
         bound.stop_requested_at = || Some(Instant::now());
-        assert!(proof_pruned(Err(PruneCut::Bound), &mut report, &bound, &proved, false).is_ok(), "{row}");
+        assert!(proof_pruned(Err(PruneCut::Bound), &mut report, &bound, &proved, None).is_ok(), "{row}");
         let text = report.text();
         let told = text.find("Jin was told to stop;").unwrap_or_else(|| panic!("{row}: {text}"));
         if remaining == 0 {

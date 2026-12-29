@@ -132,7 +132,7 @@ fn keep_moves_the_fault_out_of_the_ended_process() {
 fn attach_listing_adds_the_keys_fault_to_a_bound_cut_without_one() {
     let met = Instant::now();
     let pending = |stop, fault, changed: Option<&str>| ListingError::Pending {
-        message: BOUND.into(), tracer_fault: true, tests: vec!["t".into()], stop, fault, changed: changed.map(str::to_owned),
+        message: BOUND.into(), tracer_reason: Some("tracer lost input".into()), tests: vec!["t".into()], stop, fault, changed: changed.map(str::to_owned),
     };
     let recorded = Some(fault("recorded", met));
     let own = Some(fault("own", met));

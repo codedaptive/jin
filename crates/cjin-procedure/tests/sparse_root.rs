@@ -207,6 +207,7 @@ fn a_sparse_no_zone_undeclared_test_is_not_listed_or_named() {
 #[test]
 fn plan_names_the_root_holding_a_failed_sub_target_listing() {
     let mut repo = repo(&[], &[]);
+    repo.edit("a/v2/src.py", "1");
     repo.seen_failing = vec!["py:a/v2".into()];
     repo.roots.retain(|root| root != "a/v2");
     repo.zones.push(("v".into(), vec!["a/v2".into()]));
@@ -236,6 +237,7 @@ fn plan_does_not_apply_a_failed_root_listing_to_its_sub_target() {
 #[test]
 fn a_failed_listing_of_a_present_sub_target_still_makes_the_root_holding_it_unlistable() {
     let mut repo = repo(&[], &[]);
+    repo.edit("a/v2/src.py", "1");
     repo.seen_failing = vec!["py:a/v2".into()];
     repo.roots.retain(|root| root != "a/v2");
     repo.zones.push(("v".into(), vec!["a/v2".into()]));

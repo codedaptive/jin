@@ -47,7 +47,7 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     let questions: Vec<&str> = calls.lines().filter(|line| line.ends_with(" --version")).collect();
     assert_eq!(questions, [format!("{}/app --version", top.display())], "{calls}");
     if version.is_none() {
-        let Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. }) = listed else {
+        let Err(ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. }) = listed else {
             panic!("the listing did not stop at the tool fault: {calls}")
         };
         assert_eq!(message, met.cause);
@@ -75,7 +75,7 @@ fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>
     drop(runner);
     let planning = Swift::new(ctx, Some(&ting)).planning();
     assert_eq!(planning.builds_from(&case, "app/Sources/L/L.swift"), Some(true));
-    let Err(ListingError::Pending { message, tracer_fault: false, .. }) = planning.list(&runner_config, "app") else {
+    let Err(ListingError::Pending { message, tracer_reason: None, .. }) = planning.list(&runner_config, "app") else {
         panic!("a planning listing built")
     };
     assert!(message.contains("app") && message.contains("Next: cjin prove"), "{message}");

@@ -39,9 +39,31 @@ fn a_failed_save_at_exit_4_names_the_stop_once() {
         };
         assert_eq!(unkept_ending(&mut report, result, "database unavailable"), Err(RunFault::Failed(error)), "{label}");
         assert_eq!(report.exit, 4, "{label}");
+        assert_eq!(report.receipt_written, Some(false), "{label}");
         assert_eq!(report.stop_line, expected_line, "{label}");
         assert_eq!(report.findings, expected_findings, "{label}");
     }
+}
+
+#[test]
+fn an_unkept_ending_survives_a_later_saved_ending() {
+    let mut run = failing_run();
+    run.outcome = "pass".into();
+    run.reads = vec![cjin_rows::Row::isolation("t", &BTreeSet::new(), false)];
+    let mut report = Report {
+        exit: 1, stop_line: Some(TOLD.into()), stop_kind: BTreeSet::from([StopKind::Told]),
+        stop_kept: Some(true), ran: vec![run], findings: vec!["the bound passed. cut".into()], ..Report::default()
+    };
+    assert_eq!(unkept_ending(&mut report, Ok(()), "database unavailable"), Ok(()));
+    assert_eq!(report.receipt_written, Some(false));
+    assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."));
+    assert_eq!(report.stop_kept, Some(false));
+    assert_eq!(report.findings, ["the bound passed. cut. What finished is not kept.", SAVE]);
+    report.complete_ending(Some(true));
+    assert_eq!(report.receipt_written, Some(false));
+    assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."));
+    assert_eq!(report.stop_kept, Some(false));
+    assert_eq!(report.findings, ["the bound passed. cut. What finished is not kept.", SAVE]);
 }
 
 #[test]
@@ -79,6 +101,7 @@ fn a_found_failure_in_the_result_exits_1_and_names_it_without_its_tag() {
         let mut report = Report { exit, stop_line: stop_line.map(String::from), stop_kind: kind.into_iter().collect(), ..Report::default() };
         assert_eq!(unkept_ending(&mut report, result, reason), Ok(()), "{label}");
         assert_eq!(report.exit, 1, "{label}");
+        assert_eq!(report.receipt_written, Some(false), "{label}");
         assert_eq!(report.stop_line.as_deref(), Some(expected_stop), "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{label}");
         assert_eq!(report.findings, expected_findings, "{label}");

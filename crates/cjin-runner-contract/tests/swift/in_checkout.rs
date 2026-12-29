@@ -1,18 +1,11 @@
 // codechi:test zit
 use super::*;
+use super::build_folders::git;
 use cjin_rows::RowSource;
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::path::PathBuf;
 
 const FALLBACK: &str = "Swift builds use Jin's state folder";
-
-fn git(top: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").current_dir(top).args(args)
-        .env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_CONFIG_GLOBAL", "/dev/null").output().unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8(output.stdout).unwrap().trim().to_string()
-}
 
 fn run_from_checkout(worktree: bool, ignored: bool) {
     let tmp = tempfile::tempdir().unwrap();

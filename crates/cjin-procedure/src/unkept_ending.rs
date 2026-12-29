@@ -15,6 +15,8 @@ pub(crate) fn unkept_ending(report: &mut Report, result: Result<(), RunFault>, r
     let fault = cjin_cases::ToolFault::store_not_ready();
     report.add_fault(fault.clone());
     let cause = format!("{STORE_NOT_READY_NOT_KEPT}{reason}");
+    report.receipt_written = Some(false);
+    crate::stop_kept::stop_kept(report, false);
     unkept_endings(report);
     if let Err(RunFault::Stopped(_, text)) = result {
         report.add_finding(text);

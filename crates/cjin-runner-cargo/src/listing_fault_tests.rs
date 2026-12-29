@@ -7,7 +7,7 @@ fn listing_fault_stops_a_failure_and_keeps_tests_and_stop_kind() {
         fault: cjin_cases::ToolFault::internal(), cause: "1:no list".into(), met: std::time::Instant::now(),
     };
     let pending = |message: &str, tests: Vec<String>, stop| ListingError::Pending {
-        message: message.into(), tracer_fault: false, tests, stop, fault: None, changed: None,
+        message: message.into(), tracer_reason: None, tests, stop, fault: None, changed: None,
     };
     let rows = [
         ("failed", RunFault::Failed("broken".into()).into(), vec!["r:a".into(), "r:b".into()],
@@ -17,7 +17,7 @@ fn listing_fault_stops_a_failure_and_keeps_tests_and_stop_kind() {
         ("ended", RunFault::Stopped(StopKind::Ended, "ended".into()).into(), vec!["r:a".into()],
             pending("ended", vec!["r:a".into()], Some(StopKind::Ended))),
         ("tool", StepFault::Tool(met.clone()), vec!["r:a".into()],
-            ListingError::Pending { message: "1:no list".into(), tracer_fault: false, tests: vec![], stop: None, fault: Some(met), changed: None }),
+            ListingError::Pending { message: "1:no list".into(), tracer_reason: None, tests: vec![], stop: None, fault: Some(met), changed: None }),
     ];
     for (name, fault, listed, expected) in rows {
         assert_eq!(listing_fault(fault, listed), expected, "{name}");

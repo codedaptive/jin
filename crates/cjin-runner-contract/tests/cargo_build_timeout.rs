@@ -46,7 +46,7 @@ fn traced_build_distinguishes_listing_deadline_from_invocation_bound() {
                 ListingError::Pending { message, stop: Some(cjin_runner::StopKind::Bound), .. } if bounded => {
                     assert!(!message.starts_with("4:"), "{message}");
                 }
-                ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } if !bounded => {
+                ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } if !bounded => {
                     assert_eq!(message, met.cause);
                     assert_eq!(met.fault.reason, "listing-timeout");
                     assert_eq!(met.cause, "the Cargo build was stopped at the 360 s deadline, with every process it started.");

@@ -73,6 +73,8 @@ fn proven_unlistable_root_ends_on_the_listing_failure() {
     result.unwrap();
     assert_eq!(initial.exit, 0, "{}", initial.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().unwrap().complete);
+    cjin_store::Inventories::save_failed_inventory(&repo.store, "py:a", "failure",
+        &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", &repo.states["a/src.py"])], "a cannot be listed").unwrap();
     cjin_procedure::remember_listing(
         &repo.store, &cjin_repo::FileStates(repo.states.clone()), "py:a", Some("a cannot be listed"),
     ).unwrap();

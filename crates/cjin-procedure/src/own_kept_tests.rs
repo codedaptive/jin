@@ -4,7 +4,7 @@ use cjin_cases::{JinConfig, RunnerConfig, ZoneConfig};
 use cjin_nodes::Tree;
 use cjin_repo::{CommitAnswer, FileStates, Files, Repository};
 use cjin_runner::RunFault;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 struct Repo;
@@ -39,16 +39,18 @@ fn relevel_drops_only_newly_gained_placements() {
     let tree = Tree::build(&config.levels, &config.zones, &[file.into()]);
     let zone = ("zone:a", "zut");
     let root = ("repo", "rit");
-    for (label, then, now, places, expected) in [
-        ("spacing only", "a0", "a1", vec![root], true),
-        ("body changed", "a0", "a2", vec![zone], false),
-        ("undeclared, placed there before", "a0", "a3", vec![zone], true),
-        ("undeclared, newly placed there", "a0", "a3", vec![root], false),
-        ("undeclared, one place of two new", "a0", "a3", vec![zone, root], false),
-        ("undeclared, placed there neither then nor now", "a0", "a3", vec![("zone:a", "zit")], true),
-        ("absent then", "-", "a3", vec![zone], false),
+    let listed = &BTreeSet::from([file.to_owned()]);
+    for (label, test_files, then, now, places, expected) in [
+        ("spacing only", listed, "a0", "a1", vec![root], true),
+        ("spacing only, no test role", &BTreeSet::new(), "a0", "a1", vec![root], false),
+        ("body changed", listed, "a0", "a2", vec![zone], false),
+        ("undeclared, placed there before", listed, "a0", "a3", vec![zone], true),
+        ("undeclared, newly placed there", listed, "a0", "a3", vec![root], false),
+        ("undeclared, one place of two new", listed, "a0", "a3", vec![zone, root], false),
+        ("undeclared, placed there neither then nor now", listed, "a0", "a3", vec![("zone:a", "zit")], true),
+        ("absent then", listed, "-", "a3", vec![zone], false),
     ] {
         let places: Vec<_> = places.into_iter().map(|(node, level)| (node.to_owned(), level.to_owned())).collect();
-        assert_eq!(own_kept(&Repo, top, &config, &tree, (file, then, now), &places), Ok(expected), "{label}");
+        assert_eq!(own_kept(&Repo, top, &config, &tree, test_files, (file, then, now), &places), Ok(expected), "{label}");
     }
 }

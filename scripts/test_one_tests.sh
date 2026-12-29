@@ -49,6 +49,8 @@ check "a path inside a test target refuses" crates/cli/tests/across_kits/main.rs
 check "a double slash inside a target names the target" crates/cli/tests//across_kits/main.rs integration 2 "$target_refusal"
 check "a double and trailing slash runs the target" crates/cli/tests//across_kits/ integration 0 "test --manifest-path crates/cli/Cargo.toml --test across_kits"
 check "a plain target runs" crates/cli/tests/across_kits integration 0 "test --manifest-path crates/cli/Cargo.toml --test across_kits"
+check "a top-level target file runs its target" crates/cli/tests/across_kits.rs integration 0 "test --manifest-path crates/cli/Cargo.toml --test across_kits"
+check "a top-level validation file runs one test at a time" crates/cjin/tests/validation.rs integration 0 "test --manifest-path crates/cjin/Cargo.toml --release --test validation -- --test-threads=1"
 check "validation runs one test at a time" crates/cjin validation 0 "test --manifest-path crates/cjin/Cargo.toml --release --test validation -- --test-threads=1"
 check "a validation target runs one test at a time" crates/cjin/tests/validation integration 0 "test --manifest-path crates/cjin/Cargo.toml --release --test validation -- --test-threads=1"
 

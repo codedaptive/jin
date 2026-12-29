@@ -10,7 +10,7 @@ impl Run<'_> {
         self.holds_reported = true;
         let uncovered: BTreeSet<String> = match &self.uncovered {
             Some(nodes) => nodes.clone(),
-            None => match crate::uncovered::uncovered(self.world, &self.scope, false) {
+            None => match crate::uncovered::uncovered(self.world, &self.scope, None, None) {
                 Ok(found) => found.into_iter().map(|(node, _, _)| node).collect(),
                 Err(error) => {
                     if let cjin_runner::RunFault::Failed(text) = &error {

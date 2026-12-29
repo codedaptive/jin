@@ -24,10 +24,10 @@ fn listing_keeps_the_fault_and_its_time() {
     let met = missing();
     for (step, expected) in [
         (StepFault::Tool(met.clone()), ListingError::Pending {
-            message: "absent".into(), fault: Some(met), stop: None, tracer_fault: false, tests: vec![], changed: None,
+            message: "absent".into(), fault: Some(met), stop: None, tracer_reason: None, tests: vec![], changed: None,
         }),
         (StepFault::Run(RunFault::Stopped(StopKind::Refused, "stop".into())), ListingError::Pending {
-            message: "stop".into(), fault: None, stop: Some(StopKind::Refused), tracer_fault: false, tests: vec![], changed: None,
+            message: "stop".into(), fault: None, stop: Some(StopKind::Refused), tracer_reason: None, tests: vec![], changed: None,
         }),
         (StepFault::Run(RunFault::Failed("4:x".into())), ListingError::Fatal("4:x".into())),
     ] {

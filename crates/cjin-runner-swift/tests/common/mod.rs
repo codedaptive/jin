@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 use cjin_runner_swift::{Built, Record, TestBuilds};
 use std::{fs, path::{Path, PathBuf}, process::Command, time::{SystemTime, UNIX_EPOCH}};
 
@@ -16,8 +17,10 @@ impl Drop for Sandbox {
     fn drop(&mut self) { fs::remove_dir_all(&self.0).unwrap(); }
 }
 
-fn git(top: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").current_dir(top).args(args).env("GIT_CONFIG_NOSYSTEM", "1")
+pub fn git(top: &Path, args: &[&str]) -> String {
+    let mut command = Command::new("git");
+    procio::clear_git_overrides(&mut command);
+    let output = command.arg("-C").arg(top).args(args).env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_AUTHOR_NAME", "Test")
         .env("GIT_AUTHOR_EMAIL", "test@example.invalid").env("GIT_COMMITTER_NAME", "Test")
         .env("GIT_COMMITTER_EMAIL", "test@example.invalid").output().unwrap();

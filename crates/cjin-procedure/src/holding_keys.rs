@@ -1,4 +1,6 @@
+use crate::answering_roles::answering_roles;
 use crate::chain_of::chain_of;
+use crate::kept_test_files::kept_test_files;
 use crate::claimed::file_checked;
 use crate::claimed_files::claimed_files;
 use crate::current_declared::current_declared;
@@ -71,7 +73,9 @@ pub fn holding_keys(
     let cargo = matches!(case.kind, TestKind::Cargo { .. });
     let judged: Vec<_> = keys.iter().filter(|(key, _)| !cargo || key.starts_with(CARGO_EVIDENCE)).collect();
     let kept = held_kept(
-        config, top, repo, states, runners, store, (&tree, &locations), test,
+        config, top, repo, states, runners, store,
+        &kept_test_files(&answering_roles(store, repo, top, states, &config.runners)?, states),
+        (&tree, &locations), test,
         &judged.iter().flat_map(|(_, stored)| cjin_diff::expand_groups(stored, &groups)).collect::<Vec<_>>(),
     )?;
     let observations = store.observations_of(&[test.to_owned()]).map_err(|e| format!("4:{e}"))?;

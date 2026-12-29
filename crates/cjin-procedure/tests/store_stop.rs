@@ -19,7 +19,7 @@ fn bound_after_launch_names_the_roots_not_listed() {
     let (mut report, _) = repo.prove("zut", Some("a"), false, false);
     assert_eq!(*repo.listed.lock().unwrap(), ["py:a"], "{}", report.text());
     assert_eq!(report.stop_line.as_deref(), Some("the bound passed; tests left: py:a/test_three.py::test_three (1); roots not listed: py:a/other."));
-    report.complete_ending(true, 1);
+    report.complete_ending(Some(true));
     assert_eq!(report.stop_line.as_deref(), Some("the bound passed; tests left: py:a/test_three.py::test_three (1); roots not listed: py:a/other. What finished is saved."));
 }
 
@@ -178,7 +178,7 @@ macro_rules! saved_stop_rows {
                 assert!(!call_line.contains("test runs started"), "{call_line}");
                 assert!(!call_line.contains("What finished is"), "{call_line}");
                 assert_eq!(report.text().matches("the bound passed").count(), 1, "{}", report.text());
-                report.complete_ending(true, report.ran.len().max(1));
+                report.complete_ending(Some(true));
                 let call_line = report.stop_line.as_deref().unwrap_or("");
                 assert!(call_line.ends_with(" What finished is saved."), "{call_line}");
                 assert_eq!(call_line.matches("What finished is saved.").count(), 1, "{call_line}");
@@ -299,6 +299,44 @@ fn store_not_ready_before_launch_is_named_with_an_earlier_listing_stop() {
     let error = failed(result);
     assert!(error.starts_with("1:"), "{error}; {}", report.text());
     assert_eq!(error.trim_start_matches("1:").lines().last(), Some("a does not compile"), "{error}");
+}
+
+macro_rules! saved_before_late_store_failure_rows {
+    ($($name:ident: $runs:expr),+ $(,)?) => {
+        $(#[test] fn $name() {
+            let mut repo = Repo::new();
+            repo.edit("a/src.py", "2");
+            if !$runs {
+                repo.reaches.insert("a/src.py".into(), vec!["a/test_two.py".into()]);
+            }
+            repo.unusable_at = Some(("receipt", "database unavailable".into()));
+            let (report, proved, result) = repo.prove_carried("zit", Some("a"), false, false);
+            let text = report.text();
+            assert!(repo.reads_window.failure_seen.load(std::sync::atomic::Ordering::SeqCst), "{result:?}; {text}");
+            let receipt = repo.store.latest_receipt("zone:a", "zut").unwrap().expect("zut receipt was not saved");
+            assert!(repo.store.latest_receipt("zone:a", "zit").unwrap().is_none(), "{text}");
+            assert_eq!(failed(result), "4:store not ready, nothing run: database unavailable\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first", "{text}");
+            assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{text}");
+            assert_eq!(report.ran.len(), usize::from($runs), "{text}");
+            assert_eq!(proved.launched, usize::from($runs), "{text}");
+            assert_eq!(repo.started_cases.lock().unwrap().len(), usize::from($runs), "{text}");
+            if $runs {
+                let run = &report.ran[0];
+                assert_eq!(run.case.id, id("a/test_one.py"), "{text}");
+                assert!(!run.result_id.is_empty(), "{text}");
+                assert!(receipt.tests.iter().any(|test| test.test == run.case.id && test.result == run.result_id), "{text}");
+                assert!(repo.store.observation_of(&run.result_id).unwrap().is_some(), "{text}");
+            } else {
+                assert!(receipt.tests.is_empty(), "{text}");
+            }
+            assert_eq!(report.receipt_written, None, "{text}");
+        })+
+    };
+}
+
+saved_before_late_store_failure_rows! {
+    receipt_saved_before_late_store_failure_is_not_lost: false,
+    runs_saved_before_late_store_failure_are_not_lost: true,
 }
 
 #[test]

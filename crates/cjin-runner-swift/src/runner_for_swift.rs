@@ -33,7 +33,7 @@ impl Runner for Swift<'_> {
         let mut rows = vec![self.ctx.evaluator.now(WT, &cjin_cases::path_join(&package.root, "Package.swift"))];
         let pending = listing_pending::listing_pending;
         if targets.is_empty() {
-            return self.ctx.kept_listing(started, root, Discovery { rows, tests: Vec::new(), ignored: Vec::new(), uncollected: Vec::new() });
+            return self.ctx.kept_listing(started, root, Discovery { rows, tests: Vec::new(), ignored: Vec::new(), uncollected: Vec::new(), roles: Default::default() });
         }
         if self.planning {
             return Err(self.ctx.changed_first(started, since, root, &rows, &[], pending(format!(
@@ -85,7 +85,8 @@ impl Runner for Swift<'_> {
         rows.push(self.ctx.evaluator.now(cjin_rows::DECL, "platform"));
         rows.sort();
         rows.dedup();
-        let discovery = self.ctx.kept_listing(started, root, Discovery { rows, tests, ignored: Vec::new(), uncollected: Vec::new() })?;
+        let roles = cjin_runner::test_file_roles(runner, &tests, &new_holders);
+        let discovery = self.ctx.kept_listing(started, root, Discovery { rows, tests, ignored: Vec::new(), uncollected: Vec::new(), roles })?;
         if untracked.is_empty() {
             let folders: Vec<String> = targets.iter().map(|t| t.folder.clone()).collect();
             holders::save(self.ctx.state, &package.root, &manifest_hash(self.ctx.evaluator.top(), &package.root), &folders, &new_holders);

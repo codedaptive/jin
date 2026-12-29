@@ -17,7 +17,7 @@ impl Tick {
         rows: Option<Vec<ProcessRow>>,
         read_from: Duration,
         start: Instant,
-    ) -> (Option<StopCause>, Duration) {
+    ) -> (Option<StopCause>, bool, Duration) {
         let elapsed = start.elapsed();
         let tree_cpu = rows.map(|rows| sample_tree_cpu(&mut self.ledger, &rows, root));
         self.table_read |= tree_cpu.is_some();
@@ -28,10 +28,11 @@ impl Tick {
         }
         let told_at = crate::stop_requested_at().map(|at| at.saturating_duration_since(start));
         let due = crate::stop_due();
-        let cause = StopCause::now(spec, &mut self.watch, read_from..elapsed, output_len, tree_cpu, told_at, due);
+        let (cause, kill_due) =
+            StopCause::now(spec, &mut self.watch, read_from..elapsed, output_len, tree_cpu, told_at, due);
         if cause.is_none() {
             self.alive(spec, program, elapsed, |_| output_len);
         }
-        (cause, elapsed)
+        (cause, kill_due, elapsed)
     }
 }

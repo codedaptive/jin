@@ -58,7 +58,7 @@ mod held_open_by;
 #[cfg(test)] mod held_open_tests;
 mod pipes;
 mod judge; mod judged_wait;
-mod run_judged; mod run_bounded;
+mod finish_owned; mod run_judged; mod run_bounded;
 mod exit_cause;
 mod met_fault; mod met_in_order; mod own_limit_fault; mod step_fault;
 #[cfg(test)] mod step_fault_tests;
@@ -85,6 +85,7 @@ mod ting_wait_end; mod ting_wait_end_at;
 mod ting_passed_over;
 mod ting_failed_name;
 mod left_out_folder;
+mod test_file_roles;
 mod longer_minutes;
 mod set_limits;
 mod slow_test;
@@ -111,12 +112,12 @@ mod protected_untraced;
 mod test_run; mod ending; mod unknown_message; mod run_error; mod fatal_reach;
 mod before_start; mod listing_error;
 mod untracked_detail;
-pub use self::discovery::Discovery;
+pub use self::{discovery::Discovery, test_file_roles::test_file_roles};
 pub use self::{
     before_start::before_start, own_limit_fault::own_limit_fault, step_fault::StepFault,
     arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited}, build_prefix::build_prefix,
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
-    clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists,
+    clone_folder::clone_folder,cmd::cmd, command_line::command_line, commit_exists::commit_exists,
     cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, ended_after_stop::ended_after_stop, ending::Ending,
     evicted::evicted, exit_fault::exit_fault, exit_signal::exit_signal, family::Family, fatal_reach::FatalReach,
     fault::{passes_through, tool_fault}, fault_on_first::fault_on_first, fed::Fed, fill_marked::fill_marked,

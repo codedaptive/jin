@@ -50,6 +50,27 @@ fn place_listed_keeps_a_unique_source_for_a_bare_declaration() {
     }
 }
 
+#[test]
+fn two_sources_give_target_folder_role() {
+    let level = "Tests/V/Level.swift";
+    let passage = "Tests/V/Passage.swift";
+    let target = Target {
+        name: "V".into(), module: "V".into(), test: true, folder: "Tests/V".into(),
+        files: vec![level.into(), passage.into()], ..Target::default()
+    };
+    let (tests, holders, _) = place_listed(
+        Some(&BareName(vec![level, passage], None)), "r", "Tests", std::slice::from_ref(&target),
+        &[("V.explicitFirst()", &target)], &Mutex::default(), &|_| false,
+    );
+    assert_eq!(tests, ["r:Tests/V/::V.explicitFirst()"]);
+    let runner = cjin_cases::RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec![], program: None };
+    let roles = cjin_runner::test_file_roles(&runner, &tests, &holders);
+    assert_eq!(roles, cjin_cases::FileRoles(BTreeMap::from([("Tests/V/".into(), cjin_cases::FileRole::TestFile)])));
+    for source in [level, passage] {
+        assert!(roles.0.keys().any(|folder| source.starts_with(folder.as_str())), "{source}");
+    }
+}
+
 struct ByName(RefCell<Vec<(Vec<String>, String)>>);
 
 impl Ting for ByName {

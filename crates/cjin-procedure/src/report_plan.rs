@@ -7,7 +7,7 @@ impl Run<'_> {
         let unlistable = self.unlistable()?;
         let known = self.known(&self.undeclared_planned(), self.ask.include_ignored)?;
         let failed = self.failed_roots()?;
-        self.plan(report, &unlistable, &failed, &known);
+        self.plan(report, &unlistable, &failed, &known)?;
         for ((id, level), why) in unlistable {
             let line = format!("{id} {level}: {why}");
             if !report.findings.contains(&line) {

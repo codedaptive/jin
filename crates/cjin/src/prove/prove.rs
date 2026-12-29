@@ -7,7 +7,7 @@ use cjin_procedure::{Ask, DefaultBase, Proved, World};
 use cjin_repo_git::{open_repo, Git};
 use cjin_runner::{Allowance, Permit, RunFault};
 use notify::Watcher;
-use std::{sync::atomic::{AtomicBool, Ordering}, time::Instant};
+use std::{sync::atomic::AtomicBool, time::Instant};
 
 pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let mut report = Report::default();
@@ -16,10 +16,10 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     let bound = Bound::new(args.within, started);
     let mut proved = Proved::default();
     if let Err(fault) = prove_inner(args, &bound, &mut report, &mut proved).or_else(|fault| {
-        let refused = crate::read_only_refused::read_only_refused(fault.message());
-        let cut = super::bound_cut::bound_cut(fault, proved.launched, !report.ran.is_empty() || proved.listings_saved > 0)
+        let cut = super::bound_cut::bound_cut(fault, proved.launched,
+            super::saved_progress::saved_progress(&report, proved.listings_saved))
             .map(|cause| super::work_left::work_left(&mut report, cause, &bound, proved.stopped));
-        report.complete_ending(ending_kept(&report, crate::SAVE_LOST.load(Ordering::SeqCst), refused), proved.launched);
+        report.complete_ending(crate::SAVE_STATE.get().copied());
         cut
     }) {
         return crate::verbs::problem(report, &fault, args.json, true, &|report| super::count_line::count_line(args, report));
@@ -72,24 +72,27 @@ fn prove_in(
 ) -> Result<(), RunFault> {
     ctx.evaluator.set_up()?;
     let call = if args.json { StoreCall::reporting() } else { StoreCall::new() };
+    let mut kept = None;
     let ended = with_store(&ctx, if args.plan { OpenMode::ReadOnly } else { OpenMode::Write }, &call, &mut |store| {
-        *report = Report { default_base: default.line(&base), ..Report::default() };
+        (*report, kept) = (Report { default_base: default.line(&base), ..Report::default() }, None);
         let kind = super::prove_call_kind::prove_call_kind(args.plan);
         let head = || cjin_repo::Repository::head(&Git, &ctx.repo.top).map_err(cjin_procedure::git_fault);
         let (result, lines) = with_call(store, kind, &ctx.repo.top, head, || {
-            prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, &call, proved)
+            prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, &call, proved, &mut kept)
         });
         super::close_finding::close_finding(&mut report.findings, lines);
         result
     });
     report.set_aside = call.set_aside_to_name();
     if !args.plan { crate::removal_findings::removal_findings(&mut report.findings); }
+    if ended.is_err() { kept = kept.or_else(|| ending_kept(report, call.unusable(), call.refusal().is_some())); }
+    if let Some(kept) = kept { let _ = crate::SAVE_STATE.set(kept); }
     ended
 }
 
 fn prove_with(
     args: &ProveArgs, bound: &Bound, (base, commit, default_base): (String, String, DefaultBase),
-    report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved,
+    report: &mut Report, ctx: &Context, db: &(dyn Store + Sync), call: &StoreCall, proved: &mut Proved, kept: &mut Option<bool>,
 ) -> Result<(), RunFault> {
     let changes = cjin_evaluator::watch::Changes::new(&ctx.repo.top)?.tracking(&ctx.tracked);
     let error = |e| format!("4:cannot watch {}: {e}", ctx.repo.top.display());
@@ -112,12 +115,12 @@ fn prove_with(
             plan: args.plan, full: args.full, because: args.because.clone().unwrap_or_default(), jobs: args.jobs,
             include_ignored: args.include_ignored, default_base,
         };
-        let prune = |report: &mut Report| with_prune_context(ctx, Some(runners),
-            |prune| crate::prune_saved::prune_saved(prune, db, call, report));
+        let prune = |report: &mut Report| with_prune_context(ctx, Some(runners), |prune| crate::prune_saved::prune_saved(prune, db, call, report));
         let (attempted, ended) = cjin_procedure::prove_within(&world, &ask, report, bounded);
         let stored = ended.as_ref().err().and_then(|error| {
             super::store_failed::store_failed(
                 error, report.ran.len(), proved.stopped + attempted.stopped, proved.listings_saved + attempted.listings_saved,
+                report.receipt_written,
             ).map(|(counted, cause)| (counted, cause, ToolFault::from_text(error.message())))
         });
         let build_stop = super::build_stop(args.plan, report);
@@ -126,11 +129,8 @@ fn prove_with(
             (_, Some((counted, cause, fault))) => (counted, Some(cause), fault, false),
             (Ok(counted), None) => (counted, None, None, false),
             (Err(error), None) if build_stop => {
-                let Proved { launched, stopped, listings_saved, ref faults } = *proved;
-                let copy = Proved { launched, stopped, listings_saved, faults: faults.clone() };
-                if super::finish_proof::finish_proof(args, bound, permit.first_granted(), report, ctx, db, call, (copy, None, None, true)) {
-                    prune(report).ok();
-                }
+                let copy = Proved { faults: proved.faults.clone(), ..*proved };
+                if super::finish_proof::finish_proof(args, bound, permit.first_granted(), report, ctx, db, call, (copy, None, None, true), kept) { prune(report).ok(); }
                 return Err(error);
             }
             (Err(error), None) => {
@@ -139,8 +139,8 @@ fn prove_with(
                 return Err(error);
             }
         };
-        if !super::finish_proof::finish_proof(args, bound, permit.first_granted(), report, ctx, db, call, proof) { return Ok(()); }
-        super::proof_pruned::proof_pruned(prune(report), report, bound, proved, call.refusal().is_some())
+        if !super::finish_proof::finish_proof(args, bound, permit.first_granted(), report, ctx, db, call, proof, kept) { return Ok(()); }
+        super::proof_pruned::proof_pruned(prune(report), report, bound, proved, *kept)
     })
 }
 

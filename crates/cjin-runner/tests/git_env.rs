@@ -1,18 +1,14 @@
 // codechi:test zit
-use std::{env, process::Command};
+mod fixture;
+
+use std::env;
 
 #[test]
 fn git_call_uses_the_requested_repository_and_its_config() {
     let dir = tempfile::tempdir().unwrap();
     let repo = dir.path();
     let git = |args: &[&str]| {
-        let mut command = Command::new("git");
-        for (name, _) in env::vars_os() {
-            if name.to_ascii_uppercase().as_encoded_bytes().starts_with(b"GIT_") {
-                command.env_remove(name);
-            }
-        }
-        let out = command.current_dir(repo).args(args).output().unwrap();
+        let out = fixture::git(repo).args(args).output().unwrap();
         assert!(out.status.success(), "{out:?}");
         out.stdout
     };

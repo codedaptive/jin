@@ -15,7 +15,7 @@ pub fn run_bounded_merged(cmd: &procio::Cmd) -> Result<Ended, MetFault> {
     let error = writer.try_clone().map_err(pipe_fault)?;
     let spawned = held_spawn(procio::command_for(cmd, None, &[], false)
         .stdin(Stdio::null()).stdout(writer).stderr(error));
-    let (mut child, mut family) = match spawned {
+    let (child, family) = match spawned {
         Ok(spawned) => spawned,
         Err(e) => return crate::spawn_failed::spawn_failed(cmd, e, crate::deadline(), limit),
     };
@@ -27,9 +27,5 @@ pub fn run_bounded_merged(cmd: &procio::Cmd) -> Result<Ended, MetFault> {
     #[cfg(not(unix))]
     let id = None;
     let pipes = Pipes::merged(reader, id);
-    let judged = crate::judged_wait(
-        crate::Judge::Build, crate::deadline(), cmd,
-        || family.wait_tied(&mut child, Some(std::time::Instant::now() + limit), crate::stop_tie::stop_tie(bounded)),
-    )?;
-    Ok(Ended::from_drained(&program, judged, pipes.drain(), limit, bounded))
+    crate::finish_owned::finish_owned(cmd, crate::Judge::Build, child, family, pipes, limit, bounded)
 }

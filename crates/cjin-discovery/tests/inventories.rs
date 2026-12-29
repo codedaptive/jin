@@ -38,7 +38,7 @@ fn failed_root_cannot_use_a_matching_inventory() {
         fn tool_versions(&self, _: &RunnerConfig, _: &std::path::Path) -> Option<Vec<(String, String)>> { None }
         fn list(&self, _: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
             assert_eq!(root, "b");
-            Ok(Discovery { tests: vec!["r:b/unit/lib::two".into()], ignored: vec![], rows: vec![Row::new(WT, "b", "new")], uncollected: vec![] })
+            Ok(Discovery { tests: vec!["r:b/unit/lib::two".into()], rows: vec![Row::new(WT, "b", "new")], ..Discovery::default() })
         }
         fn run_file(&self, _: &[&TestCase]) -> Result<Vec<TestRun>, RunError> { unreachable!() }
         fn stored_file_of(&self, _: &TestCase) -> Result<Option<String>, String> { unreachable!() }
@@ -166,7 +166,7 @@ fn a_told_stop_during_a_listing_ends_the_call_as_the_stop() {
     let stopped = Fake {
         listing_error: Some(cjin_runner::ListingError::Pending { fault: None,
             message: cjin_runner::told_to_stop("swift package describe"),
-            tracer_fault: false,
+            tracer_reason: None,
             tests: vec![],
             stop: Some(cjin_runner::StopKind::Ended),
             changed: None,
@@ -194,7 +194,7 @@ fn a_trace_fault_runs_listed_tests_without_pending_or_saving_inventory() {
     db.save_inventory_needing("r:a", "old", &[Row::new(WT, "a", "old")], &["r:stale".into()], &[], None).unwrap();
     db.save_inventory_needing("r:b", "match", &[Row::new(WT, "b", "now")], &["r:current".into()], &[], None).unwrap();
     let error = cjin_runner::ListingError::Pending { fault: None, stop: None,
-        message: "trace lost".into(), tracer_fault: true, tests: vec!["r:a/test_sample.py::test_listed".into()],
+        message: "trace lost".into(), tracer_reason: Some("trace lost".into()), tests: vec!["r:a/test_sample.py::test_listed".into()],
         changed: None,
     };
     let runner = Fake { listing_error: Some(error), ..Default::default() };
@@ -221,7 +221,7 @@ fn discovery_reports_when_a_listing_lost_its_trace() {
             let config = RunnerConfig { name: "r".into(), kind: "pytest".into(), roots: vec!["a".into()], program: None };
             let runner = Fake {
                 listing_error: fault.map(|tracer_fault| cjin_runner::ListingError::Pending { fault: None, stop: None,
-                    message: "listing incomplete".into(), tracer_fault, tests: vec![],
+                    message: "listing incomplete".into(), tracer_reason: tracer_fault.then(|| "listing incomplete".into()), tests: vec![],
                     changed: None,
                 }),
                 ..Default::default()

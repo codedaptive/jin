@@ -105,6 +105,7 @@ impl Run<'_> {
             return Ok(Step::Blocked(format!("{level} has no receipt in {id}: this folder does not hold the inputs of tests it left out")));
         }
         if let Some(reason) = self.missing.unusable_reason() {
+            report.receipt_to_write |= ran == report.ran.len();
             return Ok(not_kept(level, id, &reason));
         }
         if let Some(step) = self.unreadable_hold(id, level, report) {
@@ -122,10 +123,18 @@ impl Run<'_> {
         let held = Held { ignored: self.ignored.clone(), results, dropped, whole, rows, children,
             untold: self.listed.values().flatten().filter(|l| l.kind == FileKind::Untold).map(|l| l.case.id.clone()).collect(),
             full: picked.all.is_some() && left_out + skipped + uncollected == 0, left_out: left_out + skipped + uncollected };
+        let had_receipt_to_write = report.receipt_to_write;
+        report.receipt_to_write |= ran == report.ran.len();
         match write(self, id, level, &changed, held, &files)? {
-            Ok(rid) if rid.is_empty() => Ok(self.missing.unusable_reason().map_or(Step::Holds(rid), |reason| not_kept(level, id, &reason))),
+            Ok(rid) if rid.is_empty() => {
+                let reason = self.missing.unusable_reason();
+                if reason.is_none() { report.receipt_to_write = had_receipt_to_write; }
+                Ok(reason.map_or(Step::Holds(rid), |reason| not_kept(level, id, &reason)))
+            }
             Ok(rid) => {
                 let receipt = world.store.receipt(&rid).map_err(|e| format!("4:{e}"))?;
+                report.receipt_to_write = had_receipt_to_write;
+                report.saved_runs = report.ran.len();
                 if left_out > 0 {
                     report.findings.push(format!(
                         "{id} {level}: {left_out} listed tests in {left_files} files were left out: they declare no level and have no level to run at, \

@@ -63,7 +63,9 @@ fn unusable_store_stops(mid_call: bool) {
         repo.unusable = Some(reason.into());
     }
     let (report, proved) = repo.prove("zit", Some("a"), false, false);
-    assert_eq!(stand_ins::failed(proved), format!("4:store not ready, nothing run: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
+    let cause = if mid_call { "results not kept" } else { "nothing run" };
+    assert_eq!(report.receipt_to_write, mid_call, "{}", report.text());
+    assert_eq!(stand_ins::failed(proved), format!("4:store not ready, {cause}: {reason}\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"));
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zit").unwrap().is_none());
 }

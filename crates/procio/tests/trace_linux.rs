@@ -17,7 +17,6 @@ fn spec(mut cmd: Cmd, dir: &Path, log: &str) -> RunSpec {
     let mut spec = RunSpec::new(cmd, dir.join(log));
     spec.hang_window = Duration::from_secs(600);
     spec.limit = Some(Duration::from_secs(60));
-    spec.kill_grace = Duration::from_millis(200);
     spec.tick = Duration::from_millis(100);
     spec.alive_every = None;
     spec
@@ -38,6 +37,80 @@ fn traced_exit_first_seen_after_the_own_limit_is_over_limit() {
     run_spec.tick = Duration::from_secs(3);
     run_spec.hang_window = Duration::from_secs(120);
     assert_eq!(run_traced(&run_spec, &CleanRun::default()).report.outcome, Outcome::OverLimit);
+}
+
+macro_rules! traced_term_at_signal_rows {
+    ($(($name:ident, $row:literal)),* $(,)?) => {$(
+        #[test]
+        fn $name() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--ignored", "--exact", "traced_term_at_signal_helper", "--test-threads=1"])
+                .env("PROCIO_TRACED_TERM_ROW", $row)
+                .output().unwrap();
+            assert!(output.status.success(), "{}: {} {}", $row,
+                String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+            assert!(String::from_utf8_lossy(&output.stdout).contains("running 1 test"), "{}: helper did not run", $row);
+        }
+    )*};
+}
+
+traced_term_at_signal_rows!(
+    (traced_term_at_signal_told, "told"),
+    (traced_term_at_signal_numeric_exit, "numeric_exit"),
+    (traced_term_at_signal_then_limit, "overlap"),
+    (traced_term_at_signal_plain_limit, "limit"),
+);
+
+#[test]
+#[ignore]
+fn traced_term_at_signal_helper() {
+    let row = std::env::var("PROCIO_TRACED_TERM_ROW").unwrap();
+    let dir = TempDir::new();
+    let root = fs::canonicalize(&dir.0).unwrap();
+    let command = if row == "numeric_exit" {
+        "trap 'echo completed; exit 7' TERM; echo $$ > pid; echo ready > ready; while :; do sleep 0.05; done"
+    } else { concat!(
+        "trap ':' TERM; sh -c '",
+        "trap \"if [ ! -e term ]; then if [ -e checkpoint ]; then echo late > term; else echo early > term; fi; fi\" TERM; ",
+        "echo ready > ready; while [ ! -e gate ]; do sleep 0.05; done; ",
+        "echo survived > survived; while :; do sleep 1; done' & child=$!; echo $child > pid; ",
+        "while kill -0 $child 2>/dev/null; do wait $child; done"
+    ) };
+    let mut run_spec = spec(shell(command), &root, "output.log");
+    run_spec.limit = Some(Duration::from_secs(match row.as_str() {
+        "limit" => 1, "overlap" => 4, _ => 60,
+    }));
+    let signal_root = root.clone();
+    let signal_row = row.clone();
+    let signal = std::thread::spawn(move || {
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while !signal_root.join("ready").exists() || !signal_root.join("pid").exists() {
+            assert!(std::time::Instant::now() < deadline, "child did not become ready");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if signal_row == "overlap" { std::thread::sleep(Duration::from_millis(3200)); }
+        if signal_row != "limit" { procio::request_stop(); }
+        if signal_row == "numeric_exit" { return; }
+        std::thread::sleep(Duration::from_millis(500));
+        fs::write(signal_root.join("checkpoint"), b"").unwrap();
+        std::thread::sleep(if signal_row == "overlap" { Duration::from_millis(900) } else { Duration::from_secs(3) });
+        fs::write(signal_root.join("gate"), b"").unwrap();
+        if signal_row == "overlap" { std::thread::sleep(Duration::from_secs(1)); }
+    });
+    let traced = run_traced(&run_spec, &CleanRun::default());
+    signal.join().unwrap();
+    assert!(!traced.processes.is_empty(), "ptrace did not trace the run");
+    assert_eq!(traced.report.outcome, if row == "limit" { Outcome::OverLimit } else { Outcome::Told });
+    if row == "numeric_exit" {
+        assert!(traced.report.ended_by_jin);
+        assert!(traced.report.seen.is_some());
+        assert!(fs::read_to_string(root.join("output.log")).unwrap().lines().any(|line| line == "completed"));
+    } else if row == "limit" {
+        assert!(!root.join("term").exists(), "limit sent TERM");
+    } else {
+        assert_eq!(fs::read_to_string(root.join("term")).ok().as_deref(), Some("early\n"));
+    }
+    assert!(!root.join("survived").exists(), "child survived the kill boundary");
 }
 
 #[test]

@@ -37,7 +37,7 @@ impl Runner for Changing<'_> {
                 } else {
                     "a/x.py changed while Listing a ran; tests left: py:a/test_one.py::test_one (1).".into()
                 },
-                tracer_fault: false, tests: self.tests.clone(), stop: None, fault: self.fault.clone(),
+                tracer_reason: None, tests: self.tests.clone(), stop: None, fault: self.fault.clone(),
                 changed: Some("a/x.py".into()),
             });
         }

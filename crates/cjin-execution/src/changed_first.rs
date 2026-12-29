@@ -18,6 +18,7 @@ impl Execution<'_> {
             tests: tests.to_vec(),
             ignored: vec![],
             uncollected: vec![],
+            roles: Default::default(),
         }) else { return error };
         rank_change(since, error, unkept)
     }

@@ -26,12 +26,13 @@ impl Refused {
                 self.failed.push(source.clone());
                 self.faulted.push((source, format!("{}\n{}", met.cause, met.fault.line())));
             }
-            ListingError::Pending { message, mut tests, fault, tracer_fault, changed: Some(_), .. } => {
+            ListingError::Pending { message, mut tests, fault, tracer_reason, changed: Some(_), .. } => {
                 match fault {
-                    Some(met) if !tracer_fault => self.went_around.push(met),
-                    fault => self.add_fault(fault, tracer_fault),
+                    Some(met) if tracer_reason.is_none() => self.went_around.push(met),
+                    fault => self.add_fault(fault, tracer_reason.as_deref()),
                 }
-                if tracer_fault {
+                if let Some(reason) = &tracer_reason {
+                    self.messages.push(format!("{source}: {}", bounded_listing(reason)));
                     self.tracer_faulted.push(source.clone());
                 }
                 let line = format!("{source}: {}", message.lines().next().unwrap_or_default());
@@ -51,15 +52,15 @@ impl Refused {
                 self.seen.push(source);
                 self.refuse_fatal(runner, root, message, db, current)?
             }
-            ListingError::Pending { message, tests, tracer_fault: true, fault, .. } => {
-                self.add_fault(fault, true);
+            ListingError::Pending { message, tests, tracer_reason: Some(reason), fault, .. } => {
+                self.add_fault(fault, Some(&reason));
                 self.messages.push(format!("{source}: {}", bounded_listing(&message)));
                 self.whole.push(format!("{source}: {message}"));
                 self.tracer_faulted.push(source);
                 return Ok(unique_cases(&tests, runner).collect());
             }
-            ListingError::Pending { message, mut tests, tracer_fault: false, fault, .. } => {
-                self.add_fault(fault, false);
+            ListingError::Pending { message, mut tests, tracer_reason: None, fault, .. } => {
+                self.add_fault(fault, None);
                 self.failed.push(source.clone());
                 let stored = db.inventories_of(&source)?;
                 let reason = self.pending_reason(&source, message, stranded_lines(current, db, runner, root), picked);

@@ -39,6 +39,7 @@ pub fn discover_picked<'a>(
             refused.visited.push(source.clone());
             let (ids, excluded) = match found_stored.remove(&source).flatten() {
                 Some(inventory) => {
+                    refused.inventory_keys.insert(source.clone(), inventory.key.clone());
                     db.hold_answered(&[], &[], &[(source, inventory.key)])?;
                     if let Some(message) = inventory.failure {
                         tests.extend(refused.refuse_listing(
@@ -70,9 +71,11 @@ pub fn discover_picked<'a>(
                             continue;
                         }
                     };
+                    refused.roles.insert(source.clone(), std::mem::take(&mut found.roles));
                     if !carry_uncollected(&look, &mut found, named, &mut refused)? {
-                        db.save_inventory_needing(&source, &registration_key(&found.rows), &found.rows,
-                            &found.tests, &found.ignored, None)?;
+                        let key = registration_key(&found.rows);
+                        db.save_inventory_needing(&source, &key, &found.rows, &found.tests, &found.ignored, None)?;
+                        refused.inventory_keys.insert(source.clone(), key);
                         relisted.push(source);
                     }
                     (found.tests, found.ignored)

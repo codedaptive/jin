@@ -1,18 +1,46 @@
 use super::shown_id::shown_id;
+use cjin_cases::{source_key, RunnerConfig};
+use cjin_procedure::{ListingWhy, LISTING};
 use cjin_store::Store;
 
-pub(super) fn shown(db: &(dyn Store + Sync), result: Option<&str>) -> Result<String, String> {
+pub(super) fn shown(
+    db: &(dyn Store + Sync), result: Option<&str>, runners: &[RunnerConfig],
+    listing_why: &dyn Fn(&str) -> Result<Option<ListingWhy>, String>,
+) -> Result<String, String> {
     match result {
         Some(id) => shown_id(id, db.observation_of(id), &|| db.output_for(id)),
-        None => Ok(db.findings()?.into_iter().filter_map(|(kind, message)| {
-            if kind != "listing" {
-                return Some(format!("{kind}: {message}\n"));
-            }
-            let mut parts = message.splitn(3, '\t');
-            let (root, _, why) = (parts.next()?, parts.next()?, parts.next()?);
-            (!why.is_empty()).then(|| format!("listing: the tests of {root} could not be listed: {why}\n"))
-        }).collect()),
+        None => findings_shown(db.findings()?, runners, listing_why),
     }
+}
+
+fn findings_shown(
+    findings: Vec<(String, String)>, runners: &[RunnerConfig],
+    listing_why: &dyn Fn(&str) -> Result<Option<ListingWhy>, String>,
+) -> Result<String, String> {
+    let mut text = String::new();
+    let mut has_listing = false;
+    for (kind, message) in findings {
+        if kind == LISTING {
+            has_listing = true;
+            continue;
+        }
+        text.push_str(&format!("{kind}: {message}\n"));
+    }
+    if !has_listing {
+        return Ok(text);
+    }
+    let mut clean = String::new();
+    for runner in runners {
+        for root in &runner.roots {
+            let source = source_key(&runner.name, &root.path);
+            match listing_why(&source)? {
+                Some(ListingWhy::Failed(why)) => text.push_str(&format!("{LISTING}: the tests of {source} could not be listed: {why}\n")),
+                Some(ListingWhy::Clean) => clean.push_str(&format!("{LISTING}: the tests of {source} were listed\n")),
+                None => {}
+            }
+        }
+    }
+    Ok(text + &clean)
 }
 
 #[cfg(test)]

@@ -1,8 +1,40 @@
 // codechi:test zit
 mod stand_ins;
+use cjin_cases::{FileRole, FileRoles};
 use cjin_repo::FileStates;
 use cjin_store::{History, Inventories, Receipts};
 use stand_ins::Repo;
+
+#[test]
+fn a_fresh_prove_writes_roles_and_inventory_key_in_its_listing_note() {
+    let repo = Repo::new();
+    repo.materialise();
+    let (report, result) = repo.prove("rit", None, false, true);
+    result.unwrap_or_else(|e| panic!("{e:?} {}", report.text()));
+    let note = repo.store.findings().unwrap().into_iter().rev().find(|(kind, message)|
+        kind == cjin_procedure::LISTING && message.starts_with("py:a\t")).unwrap().1;
+    let fields: Vec<_> = note.split('\t').collect();
+    let code = FileStates(repo.states.clone()).code_hash(&["a".into()]);
+    assert_eq!(fields.len(), 6, "{note:?}");
+    assert_eq!(fields[1], code);
+    assert_eq!(fields[2], "");
+    let roles = FileRoles([
+        ("a/test_one.py".into(), FileRole::TestFile),
+        ("a/test_three.py".into(), FileRole::TestFile),
+        ("a/test_two.py".into(), FileRole::TestFile),
+    ].into());
+    assert_eq!(fields[3], roles.note_field());
+    let mut free = FileStates(repo.states.clone());
+    for (file, text) in [
+        ("a/test_one.py", "# codechi:test zut\npass\n"),
+        ("a/test_three.py", "# codechi:test zut\npass\n"),
+        ("a/test_two.py", "# codechi:test zit\npass\n"),
+    ] {
+        free.0.insert(file.into(), cjin_rows::declaration_free_hash(text.as_bytes()));
+    }
+    assert_eq!(fields[4], free.code_hash(&["a".into()]));
+    assert_eq!(fields[5], repo.store.inventories_of("py:a").unwrap().last().unwrap().key);
+}
 
 #[test]
 fn old_top_source_does_not_answer_a_fresh_listing() {
@@ -30,11 +62,11 @@ fn old_top_source_does_not_answer_a_fresh_listing() {
     assert!(old[0].needs_features.is_none());
 }
 
-#[test]
-fn skipped_listing_uses_this_calls_answer_and_preserves_the_older_failure() {
-    let mut failures = Vec::new();
-    for (name, source) in [("tracer fault", "py:a"), ("tool fault", "py:a"), ("swift failed", "sw:a")] {
-        let result = std::panic::catch_unwind(|| {
+macro_rules! skipped_listing_rows {
+    ($( $test:ident: ($name:literal, $source:literal, $has_failure:literal) ),+ $(,)?) => {
+        $(#[test]
+        fn $test() {
+            let (name, source, has_failure) = ($name, $source, $has_failure);
             let mut repo = Repo::new();
             repo.cargo_roots.clear();
             repo.roots = vec!["a".into()];
@@ -58,18 +90,36 @@ fn skipped_listing_uses_this_calls_answer_and_preserves_the_older_failure() {
             } else {
                 repo.untraced_once.push(source.into());
             }
+            if has_failure {
+                repo.store.save_failed_inventory(source, "older-failure", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1")], "1:cannot list a").unwrap();
+            }
             cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), source, Some("cannot list a")).unwrap();
             let notes = repo.store.findings().unwrap();
             let (report, result) = repo.prove("zut", Some("a"), false, true);
             result.unwrap();
             let after = repo.store.findings().unwrap();
+            if has_failure {
+                repo.edit("a/src.py", "1");
+            }
             repo.edit("Makefile", "2");
             let (later, result) = repo.prove("zut", Some("a"), true, true);
             result.unwrap();
             let finding = format!("the last listing of {source} failed");
-            assert!(later.findings.iter().any(|line| line.contains(&finding)), "{name}: {}", later.text());
-            assert_eq!(after.iter().filter(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t"))).collect::<Vec<_>>(),
-                notes.iter().filter(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t"))).collect::<Vec<_>>(), "{name}");
+            assert_eq!(later.findings.iter().any(|line| line.contains(&finding)), has_failure, "{name}: {}", later.text());
+            let old: Vec<_> = notes.iter().filter(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t"))).collect();
+            let kept: Vec<_> = after.iter().filter(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t"))).collect();
+            assert_eq!(old.len(), 1, "{name}");
+            assert_eq!(kept.len(), 2, "{name}: {kept:?}");
+            assert_eq!(kept[0], old[0], "{name}");
+            let fields: Vec<_> = kept[1].1.split('\t').collect();
+            assert_eq!(fields.len(), 3, "{name}: {:?}", kept[1]);
+            assert_eq!(fields[1], "unreadable:none", "{name}");
+            let why = match name {
+                "tracer fault" => "listing pending",
+                "tool fault" => "listing-timeout",
+                _ => "a cannot be listed",
+            };
+            assert!(fields[2].contains(why), "{name}: {:?}", kept[1]);
             assert!(!report.findings.iter().any(|line| line.contains(&finding)), "{name}: {}", report.text());
             assert!(repo.listed.lock().unwrap().iter().any(|listed| listed == source), "{name}: {}", report.text());
             match name {
@@ -77,12 +127,17 @@ fn skipped_listing_uses_this_calls_answer_and_preserves_the_older_failure() {
                 "tool fault" => assert!(report.text().contains("listing-timeout"), "{name}: {}", report.text()),
                 _ => assert!(report.text().contains("a cannot be listed"), "{name}: {}", report.text()),
             }
-        });
-        if result.is_err() {
-            failures.push(name);
-        }
-    }
-    assert!(failures.is_empty(), "failed rows: {failures:?}");
+        })+
+    };
+}
+
+skipped_listing_rows! {
+    skipped_listing_tracer_fault_note_only: ("tracer fault", "py:a", false),
+    skipped_listing_tool_fault_note_only: ("tool fault", "py:a", false),
+    skipped_listing_swift_failed_note_only: ("swift failed", "sw:a", false),
+    skipped_listing_tracer_fault_with_failed_inventory: ("tracer fault", "py:a", true),
+    skipped_listing_tool_fault_with_failed_inventory: ("tool fault", "py:a", true),
+    skipped_listing_swift_failed_with_failed_inventory: ("swift failed", "sw:a", true),
 }
 
 #[test]
@@ -97,6 +152,7 @@ fn tracer_fault_before_a_stop_does_not_reuse_an_older_failure() {
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_some());
     repo.listed.lock().unwrap().clear();
     repo.edit("b/src.py", "2");
+    repo.store.save_failed_inventory("py:a", "failure", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1")], "1:cannot list a").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("cannot list a")).unwrap();
     repo.untraced_once.push("py:a".into());
     repo.stopping.push("py:b".into());
@@ -113,11 +169,11 @@ fn tracer_fault_before_a_stop_does_not_reuse_an_older_failure() {
     assert!(report.receipts.iter().any(|line| line.starts_with("zone:a zut:") && line.contains(" holds")), "{}", report.text());
 }
 
-#[test]
-fn failed_untraced_listings_are_not_kept() {
-    let mut failures = Vec::new();
-    for (name, source) in [("swift failed", "sw:a"), ("tracer fault", "py:a")] {
-        let result = std::panic::catch_unwind(|| {
+macro_rules! failed_untraced_listing_rows {
+    ($( $test:ident: ($name:literal, $source:literal) ),+ $(,)?) => {
+        $(#[test]
+        fn $test() {
+            let (name, source) = ($name, $source);
             let mut repo = Repo::new();
             if source == "sw:a" {
                 repo.swift_roots = vec!["a".into()];
@@ -145,12 +201,18 @@ fn failed_untraced_listings_are_not_kept() {
             assert!(!plan.findings.iter().any(|finding| finding.contains(&forbidden)),
                 "{name}: plan retained {forbidden}: {}", plan.text());
             let notes = repo.store.findings().unwrap();
-            assert!(!notes.iter().any(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t"))),
-                "{name}: a listing note for {source} was kept: {notes:?}");
-        });
-        if result.is_err() {
-            failures.push(name);
-        }
-    }
-    assert!(failures.is_empty(), "failed rows: {failures:?}");
+            let note = notes.iter().rev().find(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t")))
+                .unwrap_or_else(|| panic!("{name}: no listing note for {source}: {notes:?}"));
+            let fields: Vec<_> = note.1.split('\t').collect();
+            assert_eq!(fields.len(), 3, "{name}: {note:?}");
+            assert_eq!(fields[1], "unreadable:none", "{name}");
+            let why = if source == "sw:a" { "a cannot be listed" } else { "listing pending" };
+            assert!(fields[2].contains(why), "{name}: {note:?}");
+        })+
+    };
+}
+
+failed_untraced_listing_rows! {
+    failed_untraced_listing_swift: ("swift failed", "sw:a"),
+    failed_untraced_listing_tracer_fault: ("tracer fault", "py:a"),
 }

@@ -41,7 +41,7 @@ impl Runner for Faulting<'_> {
                 let met = MetFault { fault, cause, met: Instant::now() };
                 ListingError::Pending {
                     message: met.cause.clone(), fault: Some(met), stop: self.stop,
-                    tracer_fault: false,
+                    tracer_reason: None,
                     tests: if self.pending_tests { vec!["py:a/test_one.py::test_one".into()] } else { vec![] }, changed: self.changed.clone(),
                 }
             } else {

@@ -162,6 +162,7 @@ fn removing_a_zit_line_runs_nothing_at_zit() {
     let mut repo = holder_repo(Some("zit"));
     repo.undeclared.clear();
     repo.declared.push((HOLDER.into(), "zit".into()));
+    repo.inline.insert(LOST.into(), HOLDER.into());
     repo.blobs.insert("c0de01".into(), "# codechi:test zit\npass\n".into());
     repo.states.insert(HOLDER.into(), "c0de01".into());
     repo.base = repo.states.clone();
@@ -411,6 +412,7 @@ fn declaration_only_edits_are_exempt_only_in_runner_listed_files() {
     for (row, file, ting_lists, own, reads_file, holds, picked) in [
         ("Ting lists a non-runner file", "a/product.txt", true, false, true, false, true),
         ("runner lists a file Ting does not", HOLDER, false, true, true, true, false),
+        ("runner-listed file read by another test", HOLDER, false, false, true, true, false),
         ("product file is the test's own file", "a/product.txt", false, true, true, false, true),
         ("product file changes the zone claim", "a/product.txt", false, false, false, false, true),
     ] {
@@ -425,6 +427,9 @@ fn declaration_only_edits_are_exempt_only_in_runner_listed_files() {
             }
             if !reads_file {
                 repo.ting_fails = Some((stand_ins::Question::Fresh, cjin_ting::TingError::NotReady(cjin_ting::NotReady::Missing)));
+            }
+            if holds {
+                repo.undeclared.clear();
             }
             if ting_lists {
                 repo.declared.push((file.into(), "zut".into()));

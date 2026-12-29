@@ -11,7 +11,9 @@ use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, process::Command};
 use store_memory::Memory;
 
 pub fn git(top: &Path, args: &[&str]) -> String {
-    let out = Command::new("git").arg("-C").arg(top).args(args)
+    let mut command = Command::new("git");
+    procio::clear_git_overrides(&mut command);
+    let out = command.arg("-C").arg(top).args(args)
         .env("GIT_AUTHOR_NAME", "Fixture").env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
         .env("GIT_COMMITTER_NAME", "Fixture").env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
         .output().unwrap();

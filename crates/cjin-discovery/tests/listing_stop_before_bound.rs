@@ -21,7 +21,7 @@ impl Runner for Fake {
         Err(ListingError::Pending {
             stop: Some(StopKind::Ended),
             tests: vec![],
-            tracer_fault: false,
+            tracer_reason: None,
             fault: None,
             message: "listing stopped".into(),
             changed: None,

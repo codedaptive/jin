@@ -4,6 +4,16 @@ use cjin_rows::{blob_id, Row, WT};
 use cjin_store::{Observations, SavedRun};
 use cjin_store_db::open_store;
 
+fn remember_test_file(db: &cjin_store_db::Database, repo: &std::path::Path) {
+    use cjin_repo::Repository as _;
+    let top = cjin_repo_git::open_repo(repo).unwrap().top;
+    let states = cjin_repo_git::Git.file_states(&top).unwrap();
+    let roles = cjin_cases::FileRoles([("z/test_a.py".into(), cjin_cases::FileRole::TestFile)].into());
+    cjin_procedure::remember_listing_note(
+        db, &cjin_repo_git::Git, &top, &states, &cjin_cases::source_key("py", "z"), None, Some(&roles),
+    ).unwrap();
+}
+
 fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::TempDir, String) {
     let (fixture, repo) = python_repo();
     let id = cjin_repo_git::open_repo(repo.path()).unwrap().id.expect("fixture repository has a commit");
@@ -22,6 +32,7 @@ fn unreadable_results(tests: &[(&str, &str, &[Row])]) -> (Fixture, tempfile::Tem
             group: None,
         }).unwrap();
     }
+    remember_test_file(&db, repo.path());
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for (test, key, _) in tests {
@@ -226,6 +237,7 @@ fn tests_for_selects_one_result_across_keys_on_the_same_content() {
         let [id1, id2] = [("k1", k1), ("k2", k2)].map(|(key, outcome)| db.save_run(&SavedRun {
             test: "py:z/test_a.py::test_a", key, rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
         }).unwrap());
+        remember_test_file(&db, repo.path());
         drop(db);
         let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
         for (time, result) in [(time1, &id1), (time2, &id2)] {
@@ -252,6 +264,7 @@ fn older_then_newer(outcomes: [&str; 2], change_newer: Option<&str>) -> ([String
     let [older, newer] = outcomes.map(|outcome| db.save_run(&SavedRun {
         test: "py:z/test_a.py::test_a", key: "k", rows: &rows, duration_ms: 1, platform: "p", outcome, reason: None, output: "ran", caller: "test", group: None,
     }).unwrap());
+    remember_test_file(&db, repo.path());
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for (time, result) in [(10, &older), (20, &newer)] {
@@ -308,6 +321,7 @@ fn tests_for_json_gives_each_stored_results_reason_or_null() {
             rewrites.push((result, *text));
         }
     }
+    remember_test_file(&db, repo.path());
     drop(db);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
     for (result, text) in rewrites {

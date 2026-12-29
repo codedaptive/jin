@@ -60,6 +60,7 @@ impl Run<'_> {
         for (key, sources) in wants {
             self.wants.entry(key).or_default().extend(sources);
         }
+        self.reach_feedback(&wanted, &mut feedback)?;
         let configs = self.unlisted_configs(&wanted);
         let feedback_configs = self.unlisted_configs(&feedback);
         if configs.is_empty() && feedback_configs.is_empty() {
@@ -175,7 +176,8 @@ impl Run<'_> {
 
     pub(crate) fn listing_failed(&self, source: &str) -> Result<Option<String>, String> {
         crate::listing_failed::listing_failed(
-            self.world.store, &self.scope.states, &self.world.config.runners, source, &self.skipped_listings,
+            self.world.store, &|row: &Row| self.world.rows.current(row), &self.world.config.runners, source,
+            &self.skipped_listings,
         )
     }
 

@@ -11,19 +11,23 @@ pub(crate) fn unkept_roots<'a>(
     parts: &dyn Fn(&str, &RunnerConfig, &str) -> Vec<String>,
 ) -> Result<BTreeMap<String, Vec<String>>, String> {
     let mut last = BTreeMap::new();
-    for (source, code, why) in kept_listings(store)? {
-        last.insert(source, (code, why.is_empty()));
+    for note in kept_listings(store)? {
+        if note.why.is_empty() && !cjin_rows::never_equal(&note.code) {
+            last.insert(note.source, note.code);
+        } else {
+            last.remove(&note.source);
+        }
     }
     let mut current = BTreeMap::<_, Vec<_>>::new();
-    for (source, (code, clean)) in &last {
+    for (source, code) in &last {
         let Some(at) = path_of(source) else { continue };
         if *code == states.code_hash(&[at.to_owned()]) {
-            current.entry(own_root(configured, source)).or_default().push((at, *clean));
+            current.entry(own_root(configured, source)).or_default().push(at);
         }
     }
     let answered = |runner: &RunnerConfig, part: &str| {
         current.get(&own_root(configured, &cjin_cases::source_key(&runner.name, part))).into_iter().flatten()
-            .any(|&(at, clean)| if clean { path_within(at, part) } else { path_within(part, at) })
+            .any(|at| path_within(at, part))
     };
     let mut unkept = BTreeMap::new();
     for id in nodes {

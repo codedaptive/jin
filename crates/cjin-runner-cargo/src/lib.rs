@@ -130,6 +130,7 @@ mod choose;
 mod ask_ting;
 mod place_names;
 mod kept_places;
+mod kept_roles;
 mod body_row;
 mod listing_holds;
 mod builds_from;

@@ -145,7 +145,7 @@ fn cargo_build_start_fault() {
     tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let result = runner.list(&config, "a");
-    let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, tests }) = result
+    let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, tests }) = result
         else { panic!("{:?}", result.err()) };
     assert!(tests.is_empty());
     assert_eq!(message, met.cause);
@@ -183,7 +183,7 @@ fn doctest_listing_start_fault() {
     tracer_fake::settle(&dir, None);
     runner.prebuild_cargo(&["a".into()]);
     let result = runner.list(&config, "a");
-    let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, tests }) = result
+    let Err(cjin_runner::ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, tests }) = result
         else { panic!("{:?}", result.err()) };
     assert!(tests.is_empty());
     assert_eq!(message, met.cause);

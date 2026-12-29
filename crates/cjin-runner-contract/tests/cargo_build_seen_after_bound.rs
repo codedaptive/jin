@@ -79,7 +79,7 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
         let error = missing_before.list(&ctx.config.runners[0], "sample").err().unwrap();
         assert!(tracers[4].reply.lock().unwrap().is_none(), "missing before the bound: the build never ran");
         match error {
-            ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } => {
+            ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } => {
                 assert_eq!(met.fault.reason, "tool-missing");
                 assert_eq!(message, met.cause);
                 assert!(met.cause.contains("not installed"), "{message}");
@@ -97,7 +97,7 @@ fn a_failed_build_is_judged_by_when_its_exit_is_seen() {
                 assert!(tracers[5].reply.lock().unwrap().is_none(), "missing met before, seen after: the build never ran");
                 assert!(missing_met_before_seen_after.faults_left().is_empty());
                 match error {
-                    ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_fault: false, .. } => {
+                    ListingError::Pending { message, fault: Some(met), stop: None, changed: None, tracer_reason: None, .. } => {
                         assert_eq!(met.fault.reason, "tool-missing");
                         assert_eq!(message, met.cause);
                         assert!(met.cause.contains("not installed"), "{message}");

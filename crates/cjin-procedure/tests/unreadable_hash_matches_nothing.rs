@@ -1,9 +1,10 @@
 // codechi:test zit
 mod stand_ins;
 
+use cjin_cases::{FileRole, FileRoles};
 use cjin_repo::FileStates;
-use cjin_rows::{Row, NODE};
-use cjin_store::{History, Observations, Receipt, Receipts, SavedRun};
+use cjin_rows::{Row, NODE, WT};
+use cjin_store::{History, Inventories, Observations, Receipt, Receipts, SavedRun};
 use stand_ins::{id, Repo};
 use std::collections::BTreeMap;
 
@@ -153,11 +154,35 @@ fn proven_does_not_hold_a_preexisting_unreadable_receipt() {
 }
 
 #[test]
-fn remember_listing_does_not_save_an_unreadable_listing() {
+fn remember_listing_saves_an_unreadable_failure_that_never_answers() {
     let repo = unreadable_repo();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("why")).unwrap();
     let findings = repo.store.findings().unwrap();
-    assert!(!findings.iter().any(|(kind, note)| kind == "listing" && note.starts_with("py:a\t")), "{findings:?}");
+    assert!(findings.iter().any(|(kind, note)| kind == "listing" && note == "py:a\tunreadable:none\twhy"), "{findings:?}");
+    let (report, result) = repo.proven("zut", Some("a"));
+    result.unwrap();
+    assert!(!report.text().contains("the last listing of py:a failed"), "{}", report.text());
+}
+
+#[test]
+fn remember_listing_keeps_roles_for_unreadable_clean_code_that_never_answers() {
+    let repo = unreadable_repo();
+    let roles = FileRoles(BTreeMap::from([("a/test_one.py".into(), FileRole::TestFile)]));
+    repo.materialise();
+    repo.with_world(|world| cjin_procedure::remember_listing_note(
+        world.store, world.repo, world.top, &FileStates(repo.states.clone()), "py:a", None, Some(&roles),
+    )).unwrap();
+    let findings = repo.store.findings().unwrap();
+    let note = &findings.iter().rev().find(|(kind, note)| kind == "listing" && note.starts_with("py:a\t")).unwrap().1;
+    let fields: Vec<_> = note.split('\t').collect();
+    assert_eq!(fields.len(), 5, "{note:?}");
+    assert_eq!(fields[1], cjin_rows::NO_READS);
+    assert!(cjin_rows::never_equal(fields[1]), "{note:?}");
+    assert_eq!(fields[2], "");
+    assert_eq!(fields[3], roles.note_field());
+    let (report, result) = repo.proven("zut", Some("a"));
+    result.unwrap();
+    assert!(!report.text().contains("the last listing of py:a failed"), "{}", report.text());
 }
 
 #[test]
@@ -176,6 +201,7 @@ fn proven_keeps_a_readable_listing_failure_after_an_unreadable_clear() {
     for states in [&mut repo.states, &mut repo.base] {
         states.insert("a/input.txt".into(), "1".into());
     }
+    repo.store.save_failed_inventory("py:a", "failure", &[Row::new(WT, "a/input.txt", "1")], "1:why").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a", Some("why")).unwrap();
     for states in [&mut repo.states, &mut repo.base] {
         states.insert("a/input.txt".into(), "unreadable:3:x".into());
@@ -196,11 +222,13 @@ fn proven_keeps_an_inner_listing_failure_past_a_stored_unreadable_clear() {
         states.insert("a/input.txt".into(), "1".into());
         states.insert("a/sub/inner.txt".into(), "1".into());
     }
+    repo.roots.push("a/sub".into());
+    repo.store.save_failed_inventory("py:a/sub", "failure", &[Row::new(WT, "a/sub/inner.txt", "1")], "1:boom").unwrap();
     cjin_procedure::remember_listing(&repo.store, &FileStates(repo.states.clone()), "py:a/sub", Some("boom")).unwrap();
     repo.store.save_feedback("listing", &["py:a".into()], "py:a\tunreadable:3:x\t").unwrap();
     let (report, result) = repo.proven("zut", Some("a"));
     result.unwrap();
-    assert!(report.text().contains("the last listing of py:a failed for the files it holds now (boom)"), "{}", report.text());
+    assert!(report.text().contains("the last listing of py:a/sub failed for the files it holds now (boom)"), "{}", report.text());
 }
 
 #[test]

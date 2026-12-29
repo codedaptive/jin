@@ -5,11 +5,9 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-pub(super) fn git(top: &Path, args: &[&str]) -> String {
-    let output = Command::new("git").current_dir(top).args(args).output().unwrap();
-    assert!(output.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&output.stderr));
-    String::from_utf8(output.stdout).unwrap().trim().to_owned()
-}
+#[path = "../fixture/mod.rs"]
+mod git_fixture;
+pub(super) use git_fixture::git;
 
 #[test]
 fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
