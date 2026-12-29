@@ -31,7 +31,7 @@ fn r46_init_drafts_one_zone_per_package_and_says_which_to_merge_the_same_every_r
     write(top, "jin.toml", config);
     std::fs::write(top.join(".gitignore"), ".ccting/\ntarget/\n").unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let indexed = ting.call("init", top);
     let first = init(top, &ting);
@@ -101,7 +101,7 @@ fn r46_init_finds_a_python_package_beside_its_tests_folder_and_shows_every_build
     write(top, "jin.toml", config);
     std::fs::write(top.join(".gitignore"), ".ccting/\n").unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let indexed = ting.call("init", top);
     let out = init(top, &ting);
@@ -127,7 +127,7 @@ pub(crate) fn swift_package(top: &Path) {
     write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"sw\"\nkind = \"swift\"\nroots = [\".\"]\n");
     std::fs::write(top.join(".gitignore"), ".ccting/\n.build/\n.swiftpm/\n").unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
 }
 
@@ -175,7 +175,7 @@ fn init_takes_test_files_from_the_runners_listing_and_never_changes_a_zone_that_
     write(top, "jin.toml", config);
     std::fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let indexed = ting.call("init", top);
     let run = |args: &[&str]| ting.cjin().current_dir(top).arg("init").args(args).output().unwrap();

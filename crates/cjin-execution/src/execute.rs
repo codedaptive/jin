@@ -69,10 +69,11 @@ pub fn execute(
     let (mut changed, mut refusal, mut notes) = (None, None, Vec::new());
     let scans = classify(super::TraceInputs {
         code: run.code, stop, ended, named: &run.named, processes: &run.processes, created: &run.created,
-        writes: &run.writes, reads: &mut run.reads, kinds: &mut run.kinds, shared: &mut shared,
+        writes: &run.writes, reads: &mut run.reads, failed_reads: &mut run.unresolved, kinds: &mut run.kinds, shared: &mut shared,
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
+    run.unresolved.retain(|path| run.reads.contains(path));
     let unknown_bases = causes.iter().filter_map(|entry| entry.strip_suffix(" (UnknownBase)").map(std::path::Path::new));
     notes.extend(interpreters.iter().map(|image| image.as_path()).chain(unknown_bases).map(|image|
         super::interpreter_note::interpreter_note(image, &ids, &file, &ctx.config.feedback.per_case)));

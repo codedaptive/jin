@@ -4,7 +4,6 @@
 use procio::{run_logged_measured, Cmd, Outcome, RunSpec};
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileTypeExt;
-use std::process::Command;
 use std::time::Duration;
 
 #[test]
@@ -15,13 +14,13 @@ fn config_fifo_is_a_bad_config_fault_without_waiting() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let top = dir.path();
-        assert!(Command::new("git").current_dir(top).args(["init", "-q"]).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(["init", "-q"]).status().unwrap().success());
         std::fs::write(top.join("tracked"), "fixture\n").unwrap();
         for command in [
             &["add", "tracked"][..],
             &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"][..],
         ] {
-            assert!(Command::new("git").current_dir(top).args(command).status().unwrap().success());
+            assert!(scratch_procs::git(top).args(command).status().unwrap().success());
         }
         let path = top.join("jin.toml");
         let fifo = std::ffi::CString::new(path.as_os_str().as_bytes()).unwrap();

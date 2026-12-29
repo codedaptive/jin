@@ -106,6 +106,7 @@ mod proc_error_source;
 // Test builds keep `process_row` on every host, since the `linux` module they build reads into it.
 #[cfg(any(unix, test))]
 mod process_row;
+mod process_reads;
 mod protected_folders;
 mod read_kind;
 #[cfg(all(unix, not(target_os = "linux")))]

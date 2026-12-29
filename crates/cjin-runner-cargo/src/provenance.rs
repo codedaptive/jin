@@ -27,27 +27,7 @@ impl Cargo<'_> {
             }
         }
         let writes = unit_writes(&owners, trace, units.len(), evaluator.top())?;
-        let mut paths = vec![BTreeMap::new(); units.len()];
-        for (&pid, process) in &trace.processes {
-            let mut parent = pid;
-            let mut seen = BTreeSet::new();
-            while seen.insert(parent) {
-                if let Some(&index) = owners.get(&parent) {
-                    let inputs = &mut paths[index];
-                    for (path, &kind) in &process.paths {
-                        inputs.entry(crate::cargo_path(path, plain_path::key)?).and_modify(|k| {
-                            if kind == WT || *k == cjin_rows::STAT { *k = kind; }
-                        }).or_insert(kind);
-                    }
-                    if process.image.is_absolute() {
-                        inputs.insert(crate::cargo_path(&process.image, plain_path::key)?, WT);
-                    }
-                    break;
-                }
-                let Some(p) = trace.processes.get(&parent) else { break };
-                parent = p.parent;
-            }
-        }
+        let (paths, mut unresolved) = unit_paths::unit_paths(&owners, trace, units.len());
         let mut seen = vec![BTreeMap::new(); units.len()];
         let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| String::from("missing target directory"))?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
@@ -92,6 +72,7 @@ impl Cargo<'_> {
                 ));
             }
             kinds.retain(|p, _| !evaluator.private(p) || evaluator.declared_outside(p));
+            unresolved[index].retain(|p| kinds.contains_key(p));
             for &other in &edges[index] {
                 let producer = &units[other];
                 if super::compilation::product(&producer.message).is_some() && !producer.fresh {
@@ -99,7 +80,7 @@ impl Cargo<'_> {
                 }
             }
             let reads = kinds.keys().cloned().collect();
-            let inputs = self.unit_reads(&reads, &kinds);
+            let inputs = self.unit_reads(&reads, &kinds, &unresolved[index]);
             let mut rows = inputs.rows;
             rows.extend(denied);
             for path in inputs.untracked {
@@ -145,3 +126,5 @@ impl Cargo<'_> {
 mod built_unchanged;
 #[path = "untraced_inputs.rs"]
 mod untraced_inputs;
+#[path = "unit_paths.rs"]
+mod unit_paths;

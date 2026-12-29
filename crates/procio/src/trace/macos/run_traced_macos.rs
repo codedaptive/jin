@@ -63,7 +63,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         _ => Some(root_program(spec, kept.as_deref())),
     };
     let (records, complete, unknown_base) = read_reports(&reports, requested);
-    let (mut read, mut kinds, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
+    let (mut read, mut kinds, unresolved, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
     for record in records.iter().flat_map(|(_, events)| events) {
         if let ReportRecord::Start { exe, ppid } = record {
             if *ppid != std::process::id() && exe.is_absolute() {
@@ -84,7 +84,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         }
     }
     remove_entry(&folder, true);
-    Measured { run: TracedRun { report, processes, read, kinds, unseen, tool_copies }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen, tool_copies }, other_load }
 }
 
 fn make_trace_folder() -> io::Result<PathBuf> {

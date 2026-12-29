@@ -10,41 +10,31 @@ pub(crate) fn traced_result(
     reports: &[(u32, Vec<ReportRecord>)],
     parent: u32,
     root: Option<&Path>,
-) -> (BTreeSet<PathBuf>, BTreeMap<PathBuf, crate::ReadKind>, Vec<Unseen>) {
-    let mut read = BTreeSet::new();
+) -> (BTreeSet<PathBuf>, BTreeMap<PathBuf, crate::ReadKind>, BTreeSet<PathBuf>, Vec<Unseen>) {
+    let mut unresolved = BTreeSet::new();
     let mut kinds: BTreeMap<PathBuf, crate::ReadKind> = BTreeMap::new();
-    let mut unseen = Vec::new();
+    let mut unseen: Vec<_> = root.and_then(|program| unseen_root(reports, parent, program)).into_iter().collect();
     let mut note = |program: PathBuf, why| {
         let found = Unseen { program, why };
         if !unseen.contains(&found) {
             unseen.push(found);
         }
     };
-    if let Some(root) = root {
-        let started = reports
-            .iter()
-            .flat_map(|(_, records)| records)
-            .any(|record| matches!(record, ReportRecord::Start { ppid, .. } if *ppid == parent));
-        if under_protected_folder(root) {
-            note(root.to_path_buf(), UnseenWhy::Protected);
-        } else if !started {
-            note(root.to_path_buf(), UnseenWhy::ReadLost);
-        }
-    }
     for (owner, records) in reports {
         for (index, record) in records.iter().enumerate() {
             match record {
-                ReportRecord::Read { path, kind } => {
+                ReportRecord::Read { path, kind, unresolved: failed } => {
                     kinds.entry(path.clone()).and_modify(|k| *k = (*k).max(*kind)).or_insert(*kind);
-                    read.insert(path.clone());
+                    if *failed {
+                        unresolved.insert(path.clone());
+                    }
                 }
                 ReportRecord::Protected(program) => note(program.clone(), UnseenWhy::Protected),
                 ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => {
                     let later = &records[index + 1..];
                     match launch(reports, *pid, *owner, record, later) {
                         Launch::Probe(path) => {
-                            kinds.entry(path.clone()).or_insert(crate::ReadKind::Probe);
-                            read.insert(path);
+                            kinds.entry(path).or_insert(crate::ReadKind::Probe);
                         }
                         Launch::Unseen(program, why) => note(program, why),
                         Launch::Seen => {}
@@ -54,7 +44,16 @@ pub(crate) fn traced_result(
             }
         }
     }
-    (read, kinds, unseen)
+    (kinds.keys().cloned().collect(), kinds, unresolved, unseen)
+}
+
+fn unseen_root(reports: &[(u32, Vec<ReportRecord>)], parent: u32, root: &Path) -> Option<Unseen> {
+    if under_protected_folder(root) {
+        return Some(Unseen { program: root.to_owned(), why: UnseenWhy::Protected });
+    }
+    let started = reports.iter().flat_map(|(_, records)| records)
+        .any(|record| matches!(record, ReportRecord::Start { ppid, .. } if *ppid == parent));
+    (!started).then(|| Unseen { program: root.to_owned(), why: UnseenWhy::ReadLost })
 }
 
 enum Launch {

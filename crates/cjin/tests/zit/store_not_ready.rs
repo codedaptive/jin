@@ -61,9 +61,9 @@ case "$1" in
 esac
 "##).unwrap();
         fs::set_permissions(&ting, fs::Permissions::from_mode(0o700)).unwrap();
-        assert!(Command::new("git").current_dir(top).args(["init", "-q", "-b", "main"]).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(["init", "-q", "-b", "main"]).status().unwrap().success());
         for args in [&["add", "-A"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"]] {
-            assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+            assert!(scratch_procs::git(top).args(args).status().unwrap().success());
         }
         let id = cjin_repo_git::open_repo(top).unwrap().id.expect("fixture repository has a commit");
         let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
@@ -78,7 +78,7 @@ esac
 
     fn commit(&self) {
         for args in [&["add", "-A"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-            assert!(Command::new("git").current_dir(self.repo.path()).args(args).status().unwrap().success());
+            assert!(scratch_procs::git(self.repo.path()).args(args).status().unwrap().success());
         }
     }
 

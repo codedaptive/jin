@@ -24,7 +24,7 @@ fn tool_copies_returns_the_tools_folder_without_homebrew_links() {
                     symlink(target, tools.join(name)).unwrap();
                 }
             }
-            assert_eq!(tool_copies(state.path()), Some(tools.canonicalize().unwrap()), "{case}: return path");
+            assert_eq!(tool_copies(state.path()), Some(plain_path::canonical(&tools, |_| false).unwrap()), "{case}: return path");
             assert_eq!(std::fs::read_link(tools.join("keep")).unwrap(), keep_target, "{case}: keep");
             assert_eq!(std::fs::read(tools.join("notes")).unwrap(), b"notes", "{case}: notes");
             let offenders: Vec<_> = std::fs::read_dir(&tools).unwrap().map(|entry| entry.unwrap().path())

@@ -1,0 +1,11 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+#[derive(Default, Clone)]
+pub struct Process {
+    pub parent: u32,
+    pub image: PathBuf,
+    pub paths: BTreeMap<PathBuf, &'static str>,
+    pub writes: BTreeSet<PathBuf>,
+    pub unresolved: BTreeSet<PathBuf>,
+}

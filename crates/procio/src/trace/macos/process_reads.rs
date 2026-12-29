@@ -1,5 +1,5 @@
 use super::report_record::ReportRecord;
-use crate::traced_run::ProcessReads;
+use crate::process_reads::ProcessReads;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -13,7 +13,10 @@ pub(super) fn processes(reports: &[(u32, Vec<ReportRecord>)]) -> BTreeMap<u32, P
                 ReportRecord::Named { thread, path } => {
                     process.named.entry(thread.clone()).or_default().insert(path.clone());
                 }
-                ReportRecord::Read { path, kind } => {
+                ReportRecord::Read { path, kind, unresolved } => {
+                    if *unresolved {
+                        process.unresolved.insert(path.clone());
+                    }
                     process.paths.entry(path.clone())
                         .and_modify(|k| *k = (*k).max(*kind)).or_insert(*kind);
                 }

@@ -19,7 +19,7 @@ fn init_reports_unavailable_ting_as_a_tool_fault_without_changing_config() {
             write(top, "crates/a/src/lib.rs", "pub fn one() -> u32 { 1 }\n");
             write(top, "jin.toml", "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"rs\"\nkind = \"cargo\"\nroots = [\"crates/a\"]\n\n[[zone]]\nname = \"a\"\npaths = [\"crates/a\"]\n");
             for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-                assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success(), "{case}: git {args:?}");
+                assert!(scratch_procs::git(top).args(args).status().unwrap().success(), "{case}: git {args:?}");
             }
             let mut ting = top.join("no-such-ccting");
             if case == "no index" {

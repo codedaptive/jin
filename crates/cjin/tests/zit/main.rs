@@ -46,7 +46,6 @@ mod throwaway_repo;
 mod write;
 
 mod bad_base;
-mod batch_path;
 mod build_failure_stop;
 mod damaged_calls_named;
 mod default_base_line;

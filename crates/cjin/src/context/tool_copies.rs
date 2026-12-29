@@ -9,7 +9,7 @@ pub(crate) fn tool_copies(state: &Path) -> Option<PathBuf> {
     }
     let dir = state.join("tools");
     fs::create_dir_all(&dir).ok()?;
-    let dir = dir.canonicalize().ok()?;
+    let dir = plain_path::canonical(&dir, |_| false).ok()?;
     drop_homebrew_links(&dir);
     Some(dir)
 }

@@ -95,6 +95,7 @@ pub struct TraceInputs<'a> {
     pub created: &'a BTreeSet<std::path::PathBuf>,
     pub writes: &'a BTreeSet<std::path::PathBuf>,
     pub reads: &'a mut BTreeSet<std::path::PathBuf>,
+    pub failed_reads: &'a mut BTreeSet<std::path::PathBuf>,
     pub kinds: &'a mut std::collections::BTreeMap<std::path::PathBuf, &'static str>,
     pub rows: &'a mut Vec<cjin_rows::Row>,
     pub built: &'a mut Vec<cjin_rows::Row>,

@@ -15,4 +15,7 @@ fn linked() {
         assert_eq!(with_reads(reply, |runner| runner.linked(&meta, &message, &units, false)),
             Ok((vec![], None)), "{case}");
     }
+    let unreadable = Row::new(cjin_rows::WT, "blocked\0parent/input", cjin_rows::UNREADABLE);
+    assert_eq!(with_reads(Ok(Some(vec![unreadable])), |runner| runner.linked(&meta, &message, &units, false)),
+        Ok((vec![], Some(BTreeSet::new()))));
 }

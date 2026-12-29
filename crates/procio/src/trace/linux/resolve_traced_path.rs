@@ -2,7 +2,7 @@ use read_regular::PathKind;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub(crate) fn resolve_traced_path(path: &Path, base: Option<&Path>, empty_is_base: bool) -> io::Result<Option<PathBuf>> {
+pub(crate) fn resolve_traced_path(path: &Path, base: Option<&Path>, empty_is_base: bool) -> io::Result<Option<(PathBuf, bool)>> {
     let path = if path.has_root() {
         path.to_path_buf()
     } else if path.as_os_str().is_empty() {
@@ -21,7 +21,7 @@ pub(crate) fn resolve_traced_path(path: &Path, base: Option<&Path>, empty_is_bas
         PathBuf::from(full)
     };
     if !path.is_absolute() {
-        return Ok(Some(plain_path::plain(&path)));
+        return Ok(Some((plain_path::plain(&path), false)));
     }
-    plain_path::key(&path, |e| PathKind::from(e) == PathKind::Absent).map(Some)
+    Ok(Some(plain_path::key_or_named(&path, |e| PathKind::from(e) == PathKind::Absent)))
 }

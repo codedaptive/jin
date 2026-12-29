@@ -23,7 +23,7 @@ fn a_database_jin_cannot_open_stops_prove_before_launch() {
     let body = format!("# codechi:test zut\ndef test_a():\n    open({:?}, 'w').write('started')\n", marker.to_str().unwrap());
     fs::write(&test, &body).unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let ting = state.path().join("ccting");
     fs::write(&ting, r##"#!/bin/sh

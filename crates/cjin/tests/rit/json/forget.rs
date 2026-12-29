@@ -136,7 +136,7 @@ fn forget_clears_an_error_when_the_default_base_cannot_be_read() {
         &["config", "branch.main.remote", "."],
         &["config", "branch.main.merge", "refs/heads/other"],
     ] {
-        let out = std::process::Command::new("git").current_dir(repo.path()).args(args).output().unwrap();
+        let out = scratch_procs::git(repo.path()).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}: {out:?}");
     }
     add_pytest_runner(repo.path());

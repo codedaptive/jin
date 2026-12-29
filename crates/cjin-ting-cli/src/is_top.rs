@@ -1,10 +1,14 @@
-use std::fs::canonicalize;
-use std::path::{Path, PathBuf};
+use read_regular::PathKind;
+use std::path::Path;
 
 pub(crate) fn is_top(folder: &str, top: &Path) -> bool {
-    canonical(Path::new(folder)) == canonical(top)
+    let [folder, top] = [Path::new(folder), top].map(|path| {
+        plain_path::canonical(path, |e| PathKind::from(e) == PathKind::Absent)
+            .unwrap_or_else(|_| path.to_path_buf())
+    });
+    folder == top
 }
 
-fn canonical(path: &Path) -> PathBuf {
-    canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
-}
+#[cfg(test)]
+#[path = "is_top_tests.rs"]
+mod is_top_tests;

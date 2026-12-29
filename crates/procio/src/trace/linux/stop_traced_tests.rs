@@ -57,6 +57,7 @@ fn signal_tracees_kills_at_the_first_boundary() {
             },
             read: Default::default(),
             kinds: Default::default(),
+            unresolved: Default::default(),
             unseen: Vec::new(),
             root_end: ended,
         };
@@ -106,6 +107,7 @@ fn only_a_root_that_exited_before_the_kill_is_reported_exited() {
             tracees: [(11, false)].into(),
             read: Default::default(),
             kinds: Default::default(),
+            unresolved: Default::default(),
             unseen: Vec::new(),
             root_end: None,
         };

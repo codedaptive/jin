@@ -1,7 +1,8 @@
-use crate::{compilation::Compilation, listing_build::ListingBuild, Cargo};
+use crate::{artifacts::Artifacts, compilation::Compilation, listing_build::ListingBuild, Cargo};
+use cjin_tracer::Process;
 use serde_json::Value;
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 impl Cargo<'_> {
@@ -26,10 +27,7 @@ impl Cargo<'_> {
             let (mut trace, explained) = self.trace_build(workspace, listing_roots, &args, reason,
                 |error, seen| crate::workspace_fault::workspace_fault(top, locked, error, seen))?;
             let ended = SystemTime::now();
-            let written = cjin_execution::record_written(
-                trace.processes.values().flat_map(|process| &process.writes)
-                    .map(|path| crate::cargo_path(path, plain_path::canonical)).collect::<Result<BTreeSet<_>, _>>()?,
-            );
+            let written = cjin_execution::record_written(build_writes(&trace.processes));
             self.made.lock().unwrap_or_else(|e| e.into_inner())
                 .extend(written.into_iter().map(|(path, record)| (path, (ended, record))));
             trace.output = crate::library::archives(&trace.output, Some(&trace))?;
@@ -52,3 +50,12 @@ impl Cargo<'_> {
         }
     }
 }
+
+fn build_writes(processes: &BTreeMap<u32, Process>) -> BTreeSet<PathBuf> {
+    let unresolved = processes.values().flat_map(|process| &process.unresolved).collect();
+    Artifacts::write_set(processes.values().flat_map(|process| &process.writes), &unresolved)
+}
+
+#[cfg(all(test, unix))]
+#[path = "compile_args_tests.rs"]
+mod tests;

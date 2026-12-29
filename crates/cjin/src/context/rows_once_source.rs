@@ -71,9 +71,9 @@ impl RowSource for RowsOnce {
 
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
-        tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
+        failed_reads: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
     ) -> ReadRows {
-        rows(self).rows_from_reads(reads, kinds, tracked, created)
+        rows(self).rows_from_reads(reads, kinds, failed_reads, tracked, created)
     }
 
     fn changed_since(&self, rows_now: &[Row], started: SystemTime) -> Option<String> {

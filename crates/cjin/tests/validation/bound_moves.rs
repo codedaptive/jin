@@ -3,12 +3,11 @@ use crate::{ready_ting, scratch_ting::ScratchTing, write};
 use procio::{run_logged_measured, Cmd, Outcome, RunReport, RunSpec};
 use std::ffi::OsString;
 use std::path::Path;
-use std::process::Command;
 use std::time::Duration;
 
 pub(crate) fn commit_all(top: &Path) {
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
 }
 

@@ -2,12 +2,11 @@
 use super::declared_now::declared_now;
 use cjin_procedure::Declared;
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::Command;
 
 #[test]
 fn classifies_absent_files_from_committed_blobs() {
     let dir = tempfile::tempdir().unwrap();
-    let git = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(dir.path()).status().unwrap().success(), "{args:?}");
+    let git = |args: &[&str]| assert!(scratch_procs::git(dir.path()).args(args).status().unwrap().success(), "{args:?}");
     git(&["init", "-q"]);
     std::fs::create_dir(dir.path().join("tests")).unwrap();
     std::fs::write(dir.path().join("tests/a.rs"), "// codechi:test zit\n").unwrap();

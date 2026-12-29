@@ -33,7 +33,7 @@ impl RowSource for Source {
     fn current(&self, _: &Row) -> String { unreachable!() }
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
+        _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
 }
 
@@ -77,8 +77,9 @@ fn register_keeps_an_unreadable_target_read_as_a_row_instead_of_refusing() {
         let mut shared = BTreeSet::new();
         let trace = TraceInputs {
             code: None, stop: None, ended: None, named: &named, processes: &processes, created: &created, writes: &writes,
-            reads: &mut reads, kinds: &mut kinds, rows: &mut rows, built: &mut built, programs: &mut programs,
-            changed: &mut changed, refusal: &mut refusal, inputs_not_known: &mut inputs_not_known, shared: &mut shared,
+            reads: &mut reads, failed_reads: &mut BTreeSet::new(), kinds: &mut kinds, rows: &mut rows, built: &mut built,
+            programs: &mut programs, changed: &mut changed, refusal: &mut refusal,
+            inputs_not_known: &mut inputs_not_known, shared: &mut shared,
         };
         let mut learned = BTreeSet::new();
         let registered = Artifacts::register(&artifacts, &cargo, &[&case], &launched, trace, &mut learned);
@@ -89,6 +90,51 @@ fn register_keeps_an_unreadable_target_read_as_a_row_instead_of_refusing() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn register_keeps_an_unresolved_write_in_partial_form() {
+    let output = PathBuf::from(r"C:\repo\target\nul\output");
+    let probe = PathBuf::from(r"C:\repo\target\nul\probe");
+    let writes = BTreeSet::from([output.clone()]);
+    let unresolved = BTreeSet::from([&output, &probe]);
+    assert_eq!(Artifacts::write_set(&writes, &unresolved), BTreeSet::from([output]));
+}
+
+#[test]
+fn register_preserves_unresolved_reads_for_the_rows_source() {
+    let top = Path::new(TOP);
+    let ctx = Execution {
+        config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &Source, state: top,
+        tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+    };
+    let case = TestCase {
+        id: "rs:p/unit/lib::t".into(), runner: "rs".into(),
+        kind: TestKind::Cargo { root: "p".into(), kind: "unit".into(), target: "lib".into(), name: "t".into() },
+    };
+    let mut artifacts = Artifacts::default();
+    artifacts.targets.insert(top.join("target"));
+    let probe = top.join("target/blocked\0parent/probe");
+    let write = top.join("target/blocked\0parent/output");
+    let program = top.join("target/tool");
+    let mut reads = BTreeSet::from([probe.clone(), write.clone(), program.clone()]);
+    let mut kinds = BTreeMap::from([(probe.clone(), STAT), (write.clone(), WT), (program.clone(), WT)]);
+    let mut programs = BTreeMap::from([(program.clone(), "hash".into())]);
+    let process = cjin_tracer::Process {
+        paths: kinds.clone(), unresolved: [program.clone()].into(), ..Default::default()
+    };
+    let mut refusal = None;
+    let trace = TraceInputs {
+        code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::from([(1, process)]),
+        created: &BTreeSet::new(), writes: &BTreeSet::from([write.clone()]), reads: &mut reads,
+        failed_reads: &mut BTreeSet::new(), kinds: &mut kinds, programs: &mut programs, rows: &mut Vec::new(), built: &mut Vec::new(), changed: &mut None,
+        refusal: &mut refusal, inputs_not_known: &mut Vec::new(), shared: &mut BTreeSet::new(),
+    };
+    artifacts.register(&Cargo::new(ctx), &[&case], &top.join("harness"), trace, &mut BTreeSet::new()).unwrap();
+    assert!(refusal.unwrap().contains("output"));
+    assert_eq!(reads, BTreeSet::from([probe, write, program.clone()]));
+    assert!(programs.contains_key(&program));
 }
 
 struct Present(PathBuf);
@@ -104,7 +150,7 @@ impl RowSource for Present {
     fn current(&self, _: &Row) -> String { unreachable!() }
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
+        _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
 }
 
@@ -181,8 +227,9 @@ fn register_configured(
     let mut shared = BTreeSet::new();
     let trace = TraceInputs {
         code: None, stop: None, ended: None, named: &named, processes: &processes, created: &created, writes: &writes,
-        reads: &mut reads, kinds: &mut kinds, rows: &mut rows, built: &mut built, programs: &mut programs,
-        changed: &mut changed, refusal: &mut refusal, inputs_not_known: &mut inputs_not_known, shared: &mut shared,
+        reads: &mut reads, failed_reads: &mut BTreeSet::new(), kinds: &mut kinds, rows: &mut rows, built: &mut built,
+        programs: &mut programs, changed: &mut changed, refusal: &mut refusal,
+        inputs_not_known: &mut inputs_not_known, shared: &mut shared,
     };
     let mut learned = BTreeSet::new();
     let launched = if cargo_process { PathBuf::from(crate::cargo()) } else { output };
@@ -295,6 +342,20 @@ fn register_keeps_a_tracked_link_when_its_output_target_is_written() {
     assert!(found.result.is_ok());
     assert!(found.refusal.is_none(), "{:?}", found.refusal);
     assert_eq!(found.reads, BTreeSet::from([link]));
+}
+
+#[cfg(unix)]
+#[test]
+fn register_refuses_a_write_to_a_looping_final_link_under_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = std::fs::canonicalize(dir.path()).unwrap();
+    let link = top.join("target/loop");
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink("loop", &link).unwrap();
+    let found = register_with_paths(&top, &link, WT, &[], &[], std::slice::from_ref(&link), false, |_| {});
+    assert!(found.result.is_ok());
+    let refusal = found.refusal.as_deref().unwrap_or("");
+    assert!(refusal.contains(&link.display().to_string()) && refusal.contains("Cargo did not attribute"), "{refusal}");
 }
 
 #[cfg(unix)]

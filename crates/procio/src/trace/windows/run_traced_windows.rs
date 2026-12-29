@@ -45,6 +45,7 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
                     report,
                     processes: Default::default(),
                     read: BTreeSet::new(),
+                    unresolved: BTreeSet::new(),
                     kinds: Default::default(),
                     unseen: Vec::new(),
                 },
@@ -66,12 +67,15 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     });
     let reports = read_reports(&folder.join("reports"));
     remove_entry(&folder, true);
-    let (read, mut unseen) = match root {
+    let (mut read, unresolved, mut unseen) = match root {
         Some(pid) => collect_trace(&reports, &joined, (pid, program)),
-        None => (BTreeSet::new(), vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }]),
+        None => (
+            BTreeSet::new(),
+            BTreeSet::new(),
+            vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }],
+        ),
     };
-    let mut processes = std::collections::BTreeMap::<u32, crate::traced_run::ProcessReads>::new();
-    let mut read = read;
+    let mut processes = std::collections::BTreeMap::<u32, crate::process_reads::ProcessReads>::new();
     let mut kinds = std::collections::BTreeMap::<std::path::PathBuf, ReadKind>::new();
     for (pid, owner) in reports {
         for (child, image) in owner.children {
@@ -85,11 +89,12 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         let process = processes.entry(pid).or_default();
         process.image = owner.image.unwrap_or_default();
         process.paths = owner.read;
+        process.unresolved = owner.unresolved;
         process.named = owner.named;
         if Some(pid) == root {
             process.parent = std::process::id();
         }
     }
     unseen.extend(watch_unseen);
-    Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen }, other_load }
 }

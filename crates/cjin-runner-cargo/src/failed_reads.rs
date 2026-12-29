@@ -10,4 +10,5 @@ pub(super) struct FailedReads {
     pub(super) reads: BTreeSet<PathBuf>,
     pub(super) kinds: BTreeMap<PathBuf, &'static str>,
     pub(super) created: BTreeSet<PathBuf>,
+    pub(super) unresolved: BTreeSet<PathBuf>,
 }

@@ -223,6 +223,7 @@ dependencies = [
  "cjin-zonemap",
  "libc",
  "notify",
+ "plain-path",
  "procio",
  "read-regular",
  "rusqlite",
@@ -237,6 +238,8 @@ dependencies = [
 name = "cjin-acceptance"
 version = "2.0.15"
 dependencies = [
+ "plain-path",
+ "procio",
  "scratch-procs",
  "serde_json",
  "tempfile",
@@ -290,6 +293,7 @@ dependencies = [
  "cjin-rows",
  "cjin-tree",
  "notify",
+ "plain-path",
  "read-regular",
  "tempfile",
 ]
@@ -363,9 +367,11 @@ dependencies = [
  "cjin-store",
  "cjin-store-contract",
  "cjin-ting",
+ "plain-path",
  "read-regular",
  "repo-fake",
  "store-memory",
+ "tempfile",
  "ting-fake",
 ]
 
@@ -407,6 +413,7 @@ dependencies = [
  "cjin-rows",
  "cjin-runner",
  "cjin-tree",
+ "plain-path",
  "read-regular",
  "tempfile",
 ]
@@ -573,7 +580,9 @@ dependencies = [
  "cjin-runner",
  "cjin-ting",
  "libc",
+ "plain-path",
  "procio",
+ "read-regular",
  "serde",
  "serde_json",
  "tempfile",
@@ -1589,6 +1598,8 @@ name = "scratch-procs"
 version = "2.0.15"
 dependencies = [
  "libc",
+ "plain-path",
+ "procio",
  "tempfile",
 ]
 

@@ -19,7 +19,7 @@ fn a_pytest_test_that_starts_an_interpreter_says_its_inputs_are_not_known() {
     fs::write(top.join("z/__init__.py"), "").unwrap();
     fs::write(top.join("z/test_a.py"), "# codechi:test zut\nimport subprocess, sys\ndef test_a():\n    subprocess.run([sys.executable, '-c', 'pass'], check=True)\n").unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let ting = state.path().join("ccting");
     fs::write(&ting, r##"#!/bin/sh

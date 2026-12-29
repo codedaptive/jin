@@ -55,6 +55,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let mut processes = Default::default();
     let mut read = BTreeSet::new();
     let mut kinds = std::collections::BTreeMap::new();
+    let mut unresolved = BTreeSet::new();
     let mut unseen = Vec::new();
     let home = if clean.scratch_home {
         match make_scratch_home() {
@@ -73,7 +74,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                     tracer_fault: None,
                     no_temp_folder: Some(fault),
                 };
-                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unseen }, other_load: None };
+                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unresolved, unseen }, other_load: None };
             }
         }
     } else {
@@ -105,6 +106,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                 processes = tracer.processes;
                 read = tracer.read;
                 kinds = tracer.kinds;
+                unresolved = tracer.unresolved;
                 unseen.append(&mut tracer.unseen);
                 watched
             }
@@ -124,5 +126,5 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
     let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault, no_temp_folder: None };
-    Measured { run: TracedRun { report, processes, read, kinds, unseen }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen }, other_load }
 }

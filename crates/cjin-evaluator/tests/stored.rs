@@ -310,7 +310,7 @@ fn rows_from_reads_preserves_declared_outside_probes() {
     let eval = Evaluator::new(tmp.path()).with_outside(&declared, None);
     for (path, name, expected) in cases {
         let reads = [path].into_iter().collect();
-        let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
+        let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
         let declared_name = outside.path().join(name).to_string_lossy().into_owned();
         match expected {
             None => assert!(rows.is_empty(), "{name}: {rows:?}"),
@@ -343,7 +343,7 @@ fn rows_from_reads_names_a_declared_link_folder_and_its_members() {
     let member = link.join("f").to_string_lossy().into_owned();
     let eval = Evaluator::new(&top).with_outside(&[name.clone()], None);
     let reads = [real.join("f")].into();
-    let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
+    let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
     let outside_rows: Vec<_> = rows.iter().filter(|row| row.kind == OUT).collect();
     let folders: Vec<_> = outside_rows.iter().filter(|row| row.name == name).collect();
     assert_eq!(folders.len(), 1, "declared folder: {outside_rows:?}");
@@ -369,7 +369,7 @@ fn rows_from_reads_names_a_folder_under_a_link_and_its_member() {
     let member = link.join("sub/f").to_string_lossy().into_owned();
     let eval = Evaluator::new(&top).with_outside(&[name.clone()], None);
     let reads = [real.join("sub/f")].into();
-    let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
+    let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
     let outside_rows: Vec<_> = rows.iter().filter(|row| row.kind == OUT).collect();
     let folders: Vec<_> = outside_rows.iter().filter(|row| row.name == name).collect();
     assert_eq!(folders.len(), 1, "declared folder: {outside_rows:?}");
@@ -392,7 +392,7 @@ fn a_file_declared_outside_makes_a_result_stale() {
     std::fs::write(&other, "x").unwrap();
     assert!(!eval.declared_outside(&other));
     let reads = [file.clone(), other].into_iter().collect();
-    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
+    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &Default::default());
     let names: Vec<_> = read.rows.iter().filter(|r| r.kind == OUT).map(|r| r.name.clone()).collect();
     assert_eq!(names, [
         data.to_string_lossy().into_owned(),
@@ -442,7 +442,7 @@ fn a_declaration_wins_over_lock_toolchain_and_every_exclusion() {
     let eval = Evaluator::new(&top).with_outside(&declared, None);
     let rows: Vec<Row> = declared.iter().map(|name| eval.now(WT, name)).collect();
     let reads = declared.iter().map(|name| top.join(name)).collect();
-    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
+    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &Default::default());
     assert_eq!(read.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Cargo.lock", "rust-toolchain.toml", "target/model.bin"]);
     assert!(read.untracked.is_empty());
     for name in &declared {
@@ -463,9 +463,9 @@ fn a_declared_file_the_command_created_is_still_a_row() {
     let created = [top.join("made.bin")].into();
     let reads = [top.join("made.bin")].into();
     let plain = Evaluator::new(&top);
-    assert!(plain.rows_from_reads(&reads, &Default::default(), &Default::default(), &created).rows.is_empty());
+    assert!(plain.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &created).rows.is_empty());
     let eval = Evaluator::new(&top).with_outside(&declared, None);
-    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &created);
+    let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &created);
     assert_eq!(read.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["made.bin"]);
     assert!(read.outputs.is_empty());
 }

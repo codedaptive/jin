@@ -42,7 +42,7 @@ pub trait RowSource {
     fn list_rows(&self, root: &str) -> Vec<Row>;
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
-        tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
+        failed_reads: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
     ) -> ReadRows;
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String>;
 }

@@ -3,7 +3,6 @@
 
 use super::fixture::{checked, Repo};
 use std::fs;
-use std::process::Command;
 
 /// Writes `text` to `file` as it is, with no declaration line added.
 fn raw(repo: &Repo, file: &str, text: &str) {
@@ -69,16 +68,12 @@ fn paths(dir: &std::path::Path) -> Vec<String> {
     out
 }
 
-/// k13 review, should fix (`verbs/remaining.rs`): `cjin new-test --print` on a Swift file only prints. It writes no
-/// file and no folder, in the checkout (no SwiftPM build folder or state there, nothing git would see, ignored or
-/// not) or in Jin's state; and what it prints puts the tests below the declaration line and says what becomes of a
-/// test Ting cannot place (ruling 81), never that the listing is refused.
 #[test]
 fn new_test_print_on_a_swift_file_writes_nothing() {
     let repo = package(false);
     let state = repo.target.parent().unwrap().join("state");
     let status = || {
-        let out = Command::new("git").current_dir(&repo.root).args(["status", "--porcelain", "--ignored", "--untracked-files=all"]).output().unwrap();
+        let out = scratch_procs::git(&repo.root).args(["status", "--porcelain", "--ignored", "--untracked-files=all"]).output().unwrap();
         String::from_utf8_lossy(&out.stdout).into_owned()
     };
     let (checkout, kept) = (status(), paths(&state));

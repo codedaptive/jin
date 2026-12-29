@@ -46,8 +46,10 @@ impl Cargo<'_> {
         let run = execute(&self.ctx, case, started, command, |trace| {
             code = trace.code;
             stop = trace.stop;
-            if names.len() > 1 {
-                named = super::case_reads::case_reads(trace.named, names, self.ctx.evaluator.top())?;
+            if !trace.named.is_empty() {
+                named = super::case_reads::case_reads(
+                    trace.named, names, self.ctx.evaluator.top(), trace.reads, trace.failed_reads, trace.kinds,
+                )?;
             }
             registration = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())

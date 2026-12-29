@@ -40,7 +40,7 @@ fn sample_repo(temp: &Path, case: &str) -> PathBuf {
     write(&top, "pkg/Cargo.lock", "version = 3\n\n[[package]]\nname = 'sample'\nversion = '0.1.0'\n");
     write(&top, "pkg/src/lib.rs", "// codechi:test zut\n#[test] fn sample() { assert!(true); }\n");
     for git_args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
-        let out = Command::new("git").current_dir(&top).args(git_args).output().unwrap();
+        let out = scratch_procs::git(&top).args(git_args).output().unwrap();
         assert!(out.status.success(), "{case}: git {git_args:?}: {out:?}");
     }
     top
@@ -241,7 +241,7 @@ fn unwritable_fault_log_precedes_a_told_stop() {
     write(&top, "jin.toml", &format!("levels=['zut','zit','rit']\n[[runner]]\nname='py'\nkind='pytest'\nprogram={}\nroots=['z']\n[[zone]]\nname='z'\npaths=['z']\n", serde_json::to_string(&python).unwrap()));
     write(&top, "z/__init__.py", "");
     write(&top, "z/test_slow.py", &format!("# codechi:test zut\nimport os, time\n\ndef test_slow():\n    open({:?}, 'w').write(str(os.getpid()))\n    time.sleep(600)\n", pid.to_str().unwrap()));
-    let staged = Command::new("git").current_dir(&top).args(["add", "-A"]).output().unwrap();
+    let staged = scratch_procs::git(&top).args(["add", "-A"]).output().unwrap();
     assert!(staged.status.success(), "{case}: {staged:?}");
     std::fs::write(temp.path().join("home/.local"), b"not a directory").unwrap();
     let child = command(&top, temp.path()).args(["prove", "--level", "zut"])

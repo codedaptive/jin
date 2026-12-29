@@ -3,7 +3,7 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ReportRecord {
     Start { ppid: u32, exe: PathBuf },
-    Read { path: PathBuf, kind: crate::ReadKind },
+    Read { path: PathBuf, kind: crate::ReadKind, unresolved: bool },
     Named { thread: String, path: PathBuf },
     Exec { pid: u32, program: PathBuf },
     Tool { pid: u32, original: PathBuf, copy: Result<PathBuf, String> },

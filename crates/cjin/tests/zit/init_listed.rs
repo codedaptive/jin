@@ -4,7 +4,6 @@ use crate::init_command::init_command;
 use crate::scratch_ting::ScratchTing;
 use crate::sparse_repo::sparse_repo;
 use std::path::Path;
-use std::process::Command;
 use crate::write::write;
 
 const ZONE_A: &str = "name = \"a\" paths = [\"crates/a\"]";
@@ -24,7 +23,8 @@ fn init_drafting(top: &Path, ting: &ScratchTing, runners: &str, manifest: &str, 
 }
 
 fn full_and_sparse(sparse: &Path, full: &Path, runners: &str, manifest: &str) -> [Vec<String>; 2] {
-    assert!(Command::new("git").arg("clone").arg("-q").arg(sparse).arg(full).status().unwrap().success());
+    assert!(scratch_procs::git(full.parent().unwrap())
+        .args(["clone", "-q"]).arg(sparse).arg(full).status().unwrap().success());
     let ting = ScratchTing::new();
     [init_drafting(full, &ting, runners, manifest, 0), init_drafting(sparse, &ting, runners, manifest, 1)]
 }

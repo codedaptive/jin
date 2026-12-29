@@ -3,7 +3,7 @@
 
 use crate::ready_ting::ready_ting;
 use crate::scratch_ting::ScratchTing;
-use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+use std::{fs, os::unix::fs::PermissionsExt};
 
 #[test]
 fn package_listing_uses_the_configured_build_limit() {
@@ -22,7 +22,7 @@ roots = ["crates"]
 build = "1s"
 "#).unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        assert!(scratch_procs::git(top).args(["-c", "user.name=t", "-c", "user.email=t@t"])
             .args(args).status().unwrap().success(), "git {args:?}");
     }
     let cargo = top.join("cargo");

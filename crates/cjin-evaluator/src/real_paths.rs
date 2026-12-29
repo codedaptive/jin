@@ -20,7 +20,7 @@ impl RealPaths {
 
     pub(super) fn on_disk() -> Self {
         Self::new(
-            |p| p.canonicalize().ok(),
+            |p| plain_path::canonical(p, |_| false).ok(),
             |p| std::fs::symlink_metadata(p).ok().map(|m| m.file_type().is_symlink()),
         )
     }

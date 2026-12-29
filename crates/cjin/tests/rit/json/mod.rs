@@ -47,7 +47,7 @@ fn python_repo() -> (Fixture, tempfile::TempDir) {
         &["add", "-A"],
         &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"],
     ] {
-        assert!(std::process::Command::new("git").current_dir(repo.path()).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(repo.path()).args(args).status().unwrap().success());
     }
     (fixture, repo)
 }

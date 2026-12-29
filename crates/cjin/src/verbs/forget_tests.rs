@@ -59,7 +59,7 @@ fn forget_in_sets_up_rows_only_for_stored_registrations() {
     ] {
         let temp = tempfile::tempdir().unwrap();
         let unborn = tempfile::tempdir().unwrap();
-        assert!(std::process::Command::new("git").current_dir(unborn.path()).args(["init", "-q"]).status().unwrap().success());
+        assert!(scratch_procs::git(unborn.path()).args(["init", "-q"]).status().unwrap().success());
         let mut ctx = unresolved(temp.path());
         ctx.repo.top = unborn.path().into();
         let test = String::from("example");

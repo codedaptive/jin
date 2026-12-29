@@ -18,7 +18,8 @@ fn resolve_traced_path_makes_the_named_path_absolute() {
     ];
     for (name, path, base, empty_is_base, expected) in cases {
         let actual = resolve_traced_path(Path::new(path), base.map(Path::new), empty_is_base).unwrap();
-        assert_eq!(actual.as_deref().map(Path::as_os_str), expected.map(std::ffi::OsStr::new), "{name}");
+        let actual = actual.map(|(path, unresolved)| (path.into_os_string(), unresolved));
+        assert_eq!(actual, expected.map(|path| (std::ffi::OsString::from(path), false)), "{name}");
     }
 }
 
@@ -36,6 +37,20 @@ fn resolve_traced_path_unknown_folder_is_a_lost_read() {
             assert!(matches!(result, Ok(None)), "{name}: {result:?}");
         }
     }
+}
+
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+#[test]
+fn unresolved_creating_open_remains_a_write() {
+    use crate::trace::linux::{arch::Arch, read_kind_of::read_kind_of, syscall_regs::SyscallRegs};
+    let root = std::env::temp_dir().join(format!("procio-create-loop-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
+    for (arch, nr) in [(Arch::X86_64, 257), (Arch::Aarch64, 56)] {
+        let regs = SyscallRegs { nr, args: [0, 0, 0o101, 0, 0, 0] };
+        assert_eq!(read_kind_of(0, arch, &regs, &root.join("loop/child")), Ok(crate::ReadKind::Write));
+    }
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[cfg(unix)]
@@ -62,10 +77,11 @@ fn resolve_traced_path_keys_paths_through_existing_ancestors() {
     });
     std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
     let unreadable = resolve_traced_path(Path::new("loop/child"), Some(&root), false);
-    std::fs::remove_dir_all(root).unwrap();
-    assert!(unreadable.is_err(), "a link loop is not a missing parent");
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(unreadable.is_ok(), "unresolved read must be kept: {unreadable:?}");
+    assert_eq!(unreadable.unwrap(), Some((root.join("loop/child"), true)));
     let failed = results.into_iter().filter(|(_, actual, expected)| {
-        actual.as_deref().map(Path::as_os_str) != Some(expected.as_os_str())
+        actual.as_ref().map(|(path, unresolved)| (path.as_os_str(), *unresolved)) != Some((expected.as_os_str(), false))
     }).collect::<Vec<_>>();
     assert!(failed.is_empty(), "failed rows (path, actual, expected): {failed:#?}");
 }

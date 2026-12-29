@@ -35,10 +35,10 @@ impl Cargo<'_> {
         if trace.code != Some(0) {
             let (roots, for_listing) = listing_roots;
             let observed = trace.code.filter(|_| for_listing && !missed && !forbidden)
-                .map(|_| (trace.reads.clone(), trace.kinds.clone(), trace.created.clone()));
+                .map(|_| (trace.reads.clone(), trace.kinds.clone(), trace.created.clone(), trace.unresolved.clone()));
             let fault = failed_build(trace, seen, classify);
-            if let (Some((reads, kinds, created)), StepFault::Run(RunFault::Failed(_))) = (observed, &fault) {
-                let saved = FailedReads { fault: fault.clone(), started, reads, kinds, created };
+            if let (Some((reads, kinds, created, unresolved)), StepFault::Run(RunFault::Failed(_))) = (observed, &fault) {
+                let saved = FailedReads { fault: fault.clone(), started, reads, kinds, created, unresolved };
                 self.failed_reads.lock().unwrap_or_else(|e| e.into_inner())
                     .extend(roots.iter().cloned().zip(std::iter::repeat_n(saved, roots.len())));
             }

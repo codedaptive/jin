@@ -39,7 +39,7 @@ impl RowSource for Source {
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(
-        &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
+        &self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         ReadRows {
             rows: self.reads.clone(),
@@ -455,7 +455,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
         ("mode changed", false, "none", "fixed", true, 5, Some(crate::Written { mode: 0o600, ..record }), false),
         ("other writer", false, "process", "fixed", true, 5, Some(record), false),
         ("other flat writer", false, "flat", "fixed", true, 5, Some(record), false),
-        ("writer that cannot be resolved", false, "unreadable", "fixed", true, 5, Some(record), false),
+        ("unrelated unresolved writer", false, "unreadable", "fixed", true, 5, Some(record), true),
         ("different bytes", false, "none", "other", true, 5, Some(record), false),
         ("not made by build", false, "none", "fixed", false, 5, Some(record), false),
         ("record not before start", false, "none", "fixed", true, 10, Some(record), false),

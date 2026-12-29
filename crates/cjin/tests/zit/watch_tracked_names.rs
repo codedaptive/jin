@@ -34,7 +34,7 @@ case "$1" in
 esac
 "##).unwrap();
         fs::set_permissions(&ting, fs::Permissions::from_mode(0o700)).unwrap();
-        let out = Command::new("git").current_dir(top).args(["init", "-q", "-b", "main"]).output().unwrap();
+        let out = scratch_procs::git(top).args(["init", "-q", "-b", "main"]).output().unwrap();
         assert!(out.status.success(), "{label}: stdout={}\nstderr={}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         let fixture = Self { repo, state, label };
         fixture.commit();
@@ -50,7 +50,7 @@ esac
 
     fn commit(&self) {
         for args in [&["-c", "core.excludesfile=/dev/null", "add", "-A"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
-            let out = Command::new("git").current_dir(self.repo.path()).args(args).output().unwrap();
+            let out = scratch_procs::git(self.repo.path()).args(args).output().unwrap();
             assert!(out.status.success(), "{}: stdout={}\nstderr={}", self.label, String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         }
     }

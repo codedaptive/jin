@@ -62,9 +62,9 @@ impl RowSource for SignalOnEnv<'_> {
     fn list_rows(&self, root: &str) -> Vec<Row> { self.inner.list_rows(root) }
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
-        tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
+        failed_reads: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
     ) -> ReadRows {
-        self.inner.rows_from_reads(reads, kinds, tracked, created)
+        self.inner.rows_from_reads(reads, kinds, failed_reads, tracked, created)
     }
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
         self.inner.changed_since(rows, started)

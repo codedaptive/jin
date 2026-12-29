@@ -4,12 +4,12 @@
 use crate::cjin_under_test::cjin_under_test;
 use crate::ready_ting::ready_ting;
 use crate::scratch_ting::ScratchTing;
-use std::{fs, os::unix::fs::PermissionsExt, process::Command};
+use std::{fs, os::unix::fs::PermissionsExt};
 
 #[test]
 fn init_names_unreadable_test_file_with_held_and_stored_tests_once() {
     let repo = tempfile::tempdir().unwrap();
-    assert!(Command::new("git").current_dir(repo.path()).args(["init", "-q"]).status().unwrap().success());
+    assert!(scratch_procs::git(repo.path()).args(["init", "-q"]).status().unwrap().success());
     fs::create_dir_all(repo.path().join("sample")).unwrap();
     fs::write(repo.path().join("jin.toml"), format!(
         "levels = [\"zut\", \"zit\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"sample\"]\n",
@@ -20,8 +20,8 @@ fn init_names_unreadable_test_file_with_held_and_stored_tests_once() {
     fs::write(&test_file, "from lib import one\ndef test_one(): assert one() == 1\n").unwrap();
     fs::write(repo.path().join("sample/test_b.py"),
         "from lib import one\ndef test_two(): assert open('sample/test_a.py').read() and one() == 1\n").unwrap();
-    assert!(Command::new("git").current_dir(repo.path()).args(["add", "."]).status().unwrap().success());
-    assert!(Command::new("git").current_dir(repo.path())
+    assert!(scratch_procs::git(repo.path()).args(["add", "."]).status().unwrap().success());
+    assert!(scratch_procs::git(repo.path())
         .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
         .status().unwrap().success());
     let ting = ScratchTing::new();

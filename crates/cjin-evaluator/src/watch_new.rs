@@ -2,7 +2,7 @@ use std::path::Path;
 
 impl super::Changes {
     pub fn new(top: &Path) -> Result<Self, String> {
-        let root = top.canonicalize().map_err(|e| format!("{}: {e}", top.display()))?;
+        let root = plain_path::canonical(top, |_| false).map_err(|e| format!("{}: {e}", top.display()))?;
         Ok(Self {
             root,
             tracked: None,

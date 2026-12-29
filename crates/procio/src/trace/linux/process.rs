@@ -1,6 +1,6 @@
 //! All of rustc's worker threads belong to the same compiled unit.
 use super::tracer::Tracer;
-use crate::traced_run::ProcessReads;
+use crate::process_reads::ProcessReads;
 
 impl Tracer {
     /// Read the thread group once, while the thread is stopped at its first path operation.

@@ -20,7 +20,7 @@ impl Repo {
     pub fn new(config: &str) -> Self {
         let base = env::temp_dir();
         #[cfg(unix)]
-        let base = fs::canonicalize(base).unwrap();
+        let base = plain_path::canonical(&base, |_| false).unwrap();
         let home = tempfile::tempdir_in(base).unwrap();
         let root = home.path().join("repo");
         fs::create_dir(&root).unwrap();
@@ -51,9 +51,7 @@ impl Repo {
     }
 
     pub fn git(&self, args: &[&str]) {
-        let mut git = Command::new("git");
-        git.current_dir(&self.root).args(args);
-        run(&mut git, 0);
+        run(scratch_procs::git(&self.root).args(args), 0);
     }
 
     /// Track the inputs before discovery, including the fixture's own Cargo lock file.

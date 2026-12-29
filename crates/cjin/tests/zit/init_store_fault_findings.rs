@@ -2,12 +2,12 @@
 use crate::cjin_under_test::cjin_under_test;
 use crate::ready_ting::ready_ting;
 use crate::scratch_ting::ScratchTing;
-use std::{fs, process::Command};
+use std::fs;
 
 #[test]
 fn init_keeps_uncollected_finding_when_listing_store_write_fails() {
     let repo = tempfile::tempdir().unwrap();
-    assert!(Command::new("git").current_dir(repo.path()).args(["init", "-q"]).status().unwrap().success());
+    assert!(scratch_procs::git(repo.path()).args(["init", "-q"]).status().unwrap().success());
     fs::create_dir_all(repo.path().join("sample")).unwrap();
     fs::write(repo.path().join("jin.toml"), format!(
         "levels = [\"zut\", \"zit\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"sample\"]\n",
@@ -15,8 +15,8 @@ fn init_keeps_uncollected_finding_when_listing_store_write_fails() {
     )).unwrap();
     fs::write(repo.path().join("sample/test_broken.py"), "import no_such_module_xyz\ndef test_never(): pass\n").unwrap();
     fs::write(repo.path().join("sample/test_good.py"), "def test_good(): pass\n").unwrap();
-    assert!(Command::new("git").current_dir(repo.path()).args(["add", "."]).status().unwrap().success());
-    assert!(Command::new("git").current_dir(repo.path())
+    assert!(scratch_procs::git(repo.path()).args(["add", "."]).status().unwrap().success());
+    assert!(scratch_procs::git(repo.path())
         .args(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "initial"])
         .status().unwrap().success());
     let ting = ScratchTing::new();

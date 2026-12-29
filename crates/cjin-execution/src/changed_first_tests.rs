@@ -18,7 +18,7 @@ impl RowSource for Source {
     fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "hash") }
     fn current(&self, row: &Row) -> String { row.hash.clone() }
     fn list_rows(&self, root: &str) -> Vec<Row> { vec![Row::new(LIST, root, "hash")] }
-    fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
+    fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>, _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
 }
 

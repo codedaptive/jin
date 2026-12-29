@@ -85,10 +85,10 @@ fn place(config: &JinConfig, file: &str, level: &str) -> Result<(String, String)
 }
 
 fn relative(top: &Path, cwd: &Path, path: &str) -> Option<String> {
-    let tops = [top.to_path_buf(), top.canonicalize().unwrap_or_else(|_| top.to_path_buf())];
-    let cwds = [cwd.to_path_buf(), cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf())];
+    let tops = [top.to_path_buf(), plain_path::canonical(top, |_| false).unwrap_or_else(|_| top.to_path_buf())];
+    let cwds = [cwd.to_path_buf(), plain_path::canonical(cwd, |_| false).unwrap_or_else(|_| cwd.to_path_buf())];
     for cwd in &cwds {
-        let full = normal(&cwd.join(path));
+        let full = normal(&plain_path::plain(&cwd.join(path)));
         for top in &tops {
             if let Ok(rest) = full.strip_prefix(top) {
                 let parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();

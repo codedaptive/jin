@@ -140,7 +140,7 @@ fn an_untracked_folder_read_is_a_row_not_an_untracked_file() {
     std::fs::create_dir(top.join("src")).unwrap();
     let evaluator = Evaluator::new(&top);
     let result = evaluator.rows_from_reads(&[top.join("src")].into(), &Default::default(),
-        &Default::default(), &Default::default());
+        &Default::default(), &Default::default(), &Default::default());
     assert_eq!(result.rows, [evaluator.now(WT, "src")]);
     assert!(result.untracked.is_empty(), "untracked: {:?}", result.untracked);
 }
@@ -179,7 +179,7 @@ fn a_tool_cache_written_in_a_declared_outside_folder_is_a_change() {
     settle(&file);
     let started = SystemTime::now();
     make_folders_with_files(&ext, &["__pycache__", ".pytest_cache"]);
-    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default()).rows;
+    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
     assert_eq!(evaluator.changed_since(&rows, started), Some(ext.to_string_lossy().into_owned()));
 }
 
@@ -197,7 +197,7 @@ fn a_real_file_added_in_a_declared_outside_folder_is_a_change() {
     settle(&file);
     let started = SystemTime::now();
     std::fs::write(ext.join("new.bin"), "new").unwrap();
-    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default()).rows;
+    let rows = evaluator.rows_from_reads(&[file].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default()).rows;
     let folder_row = rows.iter().any(|row| row.kind == OUT && row.name == name);
     let changed = evaluator.changed_since(&rows, started);
     assert_eq!((folder_row, changed), (true, Some(name)), "outside folder row and change");
@@ -214,7 +214,7 @@ fn walking_outside_again_refreshes_the_folder_row_after_a_new_name() {
     let name = ext.to_string_lossy().into_owned();
     let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
     let folder_hash = || {
-        evaluator.rows_from_reads(&[file.clone()].into(), &Default::default(), &Default::default(), &Default::default())
+        evaluator.rows_from_reads(&[file.clone()].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default())
             .rows.into_iter().find(|row| row.kind == OUT && row.name == name).unwrap().hash
     };
     let first = folder_hash();

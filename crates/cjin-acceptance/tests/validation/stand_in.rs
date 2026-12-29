@@ -40,10 +40,7 @@ fn stand_in_logs_its_call_and_answers_as_the_real_program_does() {
             hide: None,
             args: &["--version"],
             code: 0,
-            check: |stdout, log| {
-                assert!(stdout.starts_with("git version"), "{stdout}");
-                assert_eq!(log, "--version\n");
-            },
+            check: |stdout, _| assert!(stdout.starts_with("git version"), "{stdout}"),
         },
         Row {
             case: "hidden group",
@@ -74,8 +71,17 @@ fn stand_in_logs_its_call_and_answers_as_the_real_program_does() {
         if let Some(path) = row.hide {
             fs::write(home.path().join("hide"), path).unwrap();
         }
-        let out = std::process::Command::new(program).args(row.args).output().unwrap();
+        let mut command = std::process::Command::new(program);
+        if row.real == "git" {
+            procio::clear_git_overrides(&mut command);
+            command.arg("-C").arg(home.path());
+        }
+        let out = command.args(row.args).output().unwrap();
         assert_eq!(out.status.code(), Some(row.code), "{}: {out:?}", row.case);
-        (row.check)(&String::from_utf8(out.stdout).unwrap(), &fs::read_to_string(log).unwrap());
+        let log = fs::read_to_string(log).unwrap();
+        if row.real == "git" {
+            assert_eq!(log, format!("-C {} --version\n", home.path().display()));
+        }
+        (row.check)(&String::from_utf8(out.stdout).unwrap(), &log);
     }
 }

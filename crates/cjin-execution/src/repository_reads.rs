@@ -2,7 +2,7 @@ use crate::Execution;
 
 impl Execution<'_> {
     pub fn repository_reads(&self, run: &cjin_tracer::Traced) -> cjin_rows::ReadRows {
-        self.evaluator.rows_from_reads(&run.reads, &run.kinds, self.tracked, &run.created)
+        self.evaluator.rows_from_reads(&run.reads, &run.kinds, &run.unresolved, self.tracked, &run.created)
     }
 }
 

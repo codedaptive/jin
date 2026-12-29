@@ -4,7 +4,6 @@ use crate::scratch_ting;
 use crate::scratch_ting::ScratchTing;
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
 fn workspace(top: &Path) {
     let write = |path: &str, text: &str| {
@@ -23,7 +22,7 @@ fn workspace(top: &Path) {
 }
 
 fn git(top: &Path, args: &[&str]) -> String {
-    let out = Command::new("git").current_dir(top).args(args).output().unwrap();
+    let out = scratch_procs::git(top).args(args).output().unwrap();
     assert!(out.status.success(), "{args:?}: {out:?}");
     String::from_utf8(out.stdout).unwrap()
 }
@@ -355,7 +354,7 @@ fn sparse_init_repo(top: &Path) {
     write("zone/left/Package.swift", "// swift-tools-version:5.9\n");
     write("zone/left/src/lib.rs", "pub fn left() {}\n");
     let git = |args: &[&str]| {
-        let out = Command::new("git").current_dir(top).args(args).output().unwrap();
+        let out = scratch_procs::git(top).args(args).output().unwrap();
         assert!(out.status.success(), "{args:?}: {out:?}");
         out.stdout
     };
@@ -376,7 +375,7 @@ fn prove_names_a_left_out_cargo_root_as_the_left_out_fault() {
     let text = fs::read_to_string(&config).unwrap();
     fs::write(config, text.replace("\npaths = ['crates/a']\n", "\npaths = ['crates/a', 'zone/left']\n")).unwrap();
     fs::write(top.join("crates/a/tests/value.rs"), "// codechi:test zut\n#[test]\nfn one() { assert!(a::one() > 0); }\n").unwrap();
-    let staged = Command::new("git").current_dir(top).args(["add", "-A"]).output().unwrap();
+    let staged = scratch_procs::git(top).args(["add", "-A"]).output().unwrap();
     assert!(staged.status.success(), "{staged:?}");
     let ting = ScratchTing::new();
     let indexed = ting.call("init", top);

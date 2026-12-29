@@ -1,4 +1,4 @@
-use std::{fs, process::Command};
+use std::fs;
 
 pub(super) fn throwaway_repo(files: &[(&str, &str)]) -> tempfile::TempDir {
     let repo = tempfile::tempdir().unwrap();
@@ -8,7 +8,7 @@ pub(super) fn throwaway_repo(files: &[(&str, &str)]) -> tempfile::TempDir {
         fs::write(file, contents).unwrap();
     }
     let git = |args: &[&str]| {
-        assert!(Command::new("git").current_dir(repo.path()).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(repo.path()).args(args).status().unwrap().success());
     };
     git(&["init", "-q", "-b", "main"]);
     git(&["add", "."]);

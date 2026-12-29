@@ -16,7 +16,7 @@ fn tracked_build_output_is_a_worktree_row_but_untracked_build_output_is_ignored(
     }
     let reads = [top.join("target/kept.txt"), top.join("target/built.bin")].into();
     let tracked = ["target/kept.txt".to_string()].into();
-    let read = Evaluator::new(&top).rows_from_reads(&reads, &Default::default(), &tracked, &Default::default());
+    let read = Evaluator::new(&top).rows_from_reads(&reads, &Default::default(), &Default::default(), &tracked, &Default::default());
     assert_eq!(read.rows.iter().map(|row| (row.kind.as_str(), row.name.as_str())).collect::<Vec<_>>(), [(WT, "target/kept.txt")]);
     assert!(read.untracked.is_empty());
 }
@@ -78,7 +78,7 @@ fn a_traced_listing_of_a_tracked_build_folder_stores_its_list_row() {
         let reads = [top.join("target")].into();
         let kinds: BTreeMap<PathBuf, &'static str> = [(top.join("target"), LIST)].into();
         let eval = Evaluator::with_visible(&top, CommitTree::from_paths(tracked.iter()), &tracked);
-        let rows = eval.rows_from_reads(&reads, &kinds, &tracked, &Default::default()).rows;
+        let rows = eval.rows_from_reads(&reads, &kinds, &Default::default(), &tracked, &Default::default()).rows;
         assert_eq!(rows.iter().map(|row| (row.kind.as_str(), row.name.as_str())).collect::<Vec<_>>(), expected, "{case}");
         if case == "tracked" {
             std::fs::write(top.join("target/added.txt"), "data").unwrap();

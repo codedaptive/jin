@@ -91,7 +91,8 @@ fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Tra
     let mut candidates = std::collections::BTreeSet::new();
     for process in trace.processes.values().filter(|p| p.image.file_stem().is_some_and(|s| s == "cargo")) {
         for path in process.paths.keys().filter(|p| p.extension() == published.extension()) {
-            let path = crate::cargo_path(path, plain_path::key)?;
+            if process.unresolved.contains(path) { continue; }
+            let (path, false) = plain_path::key_or_named(path, crate::path_missing) else { continue };
             let Some(hash) = path.file_stem().and_then(|s| s.to_str())
                 .and_then(|s| super::compilation::suffix(s, stem)) else { continue };
             let Ok(relative) = path.strip_prefix(&dir) else { continue };

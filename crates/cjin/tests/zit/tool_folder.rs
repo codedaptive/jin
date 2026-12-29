@@ -20,7 +20,7 @@ fn write_context_leaves_no_homebrew_links_in_tools() {
         &["add", "-A"],
         &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"],
     ] {
-        let output = Command::new("git").current_dir(repo.path()).args(args).output().unwrap();
+        let output = scratch_procs::git(repo.path()).args(args).output().unwrap();
         assert!(output.status.success(), "git {args:?}: {output:?}");
     }
 

@@ -1,4 +1,5 @@
 mod end_owned;
+mod git;
 mod isolated;
 #[cfg(unix)]
 mod lsof_cwd;
@@ -18,6 +19,7 @@ mod state_temp_state_dir;
 mod stop_daemon;
 
 pub use end_owned::end_owned;
+pub use git::git;
 pub use isolated::isolated;
 pub use output_via_files::output_via_files;
 pub use owned_pids::owned_pids;
@@ -25,7 +27,9 @@ pub use running_under::running_under;
 pub use state_temp::StateTemp;
 pub use stop_daemon::stop_daemon;
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
+mod git_tests;
+#[cfg(test)]
 mod isolated_tests;
 #[cfg(all(test, unix))]
 mod owned_pids_tests;

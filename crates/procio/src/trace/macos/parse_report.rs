@@ -4,12 +4,11 @@ use std::path::Path;
 
 use crate::trace::macos::report_record::ReportRecord;
 use crate::trace::macos::resolve_read::resolve_read;
-use crate::ReadKind;
+use crate::{ReadKind, UnseenWhy};
 
 pub(crate) fn parse_report(bytes: &[u8], requested: bool) -> (Vec<ReportRecord>, bool, bool) {
     let mut records = Vec::new();
     let mut rest = bytes;
-    let mut complete = true;
     let mut unknown_base = false;
     while let Some((&kind, after)) = rest.split_first() {
         let Some(count) = field_count(kind) else { break };
@@ -22,14 +21,13 @@ pub(crate) fn parse_report(bytes: &[u8], requested: bool) -> (Vec<ReportRecord>,
             fields.push(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        let Some(event) = record(kind, &fields, requested) else { return (records, false, unknown_base) };
-        match event {
-            Ok(event) => records.push(event),
-            Err(error) if error.kind() == std::io::ErrorKind::InvalidData => unknown_base = true,
-            Err(_) => complete = false,
+        match record(&mut records, kind, &fields, requested) {
+            Ok(()) => {}
+            Err(UnseenWhy::UnknownBase) => unknown_base = true,
+            Err(_) => return (records, false, unknown_base),
         }
     }
-    (records, complete && rest.is_empty(), unknown_base)
+    (records, rest.is_empty(), unknown_base)
 }
 
 fn field_count(kind: u8) -> Option<usize> {
@@ -54,53 +52,68 @@ fn read_kind(kind: u8) -> Option<ReadKind> {
     }
 }
 
-fn record(kind: u8, fields: &[&[u8]], requested: bool) -> Option<std::io::Result<ReportRecord>> {
-    let key = |base: &[u8], name: &[u8]| resolve_read(path(base), path(name));
-    Some(match (kind, fields) {
-        (b'B', [thread, base, read]) => key(base, read).map(|path| ReportRecord::Named {
-            thread: String::from_utf8_lossy(thread).into_owned(), path,
-        }),
-        (b'N', [child]) => Ok(ReportRecord::NoStart(pid(child)?)),
+fn record(records: &mut Vec<ReportRecord>, kind: u8, fields: &[&[u8]], requested: bool) -> Result<(), UnseenWhy> {
+    match (kind, fields) {
+        (b'B', [thread, base, read]) => observed(records, path(base), path(read), ReadKind::Probe, |path| {
+            ReportRecord::Named { thread: String::from_utf8_lossy(thread).into_owned(), path }
+        })?,
+        (b'N', [child]) => records.push(ReportRecord::NoStart(pid(child)?)),
         (b'S', [parent, exe]) => {
             let ppid = pid(parent)?;
-            key(b"", exe).map(|exe| ReportRecord::Start { ppid, exe })
+            observed(records, Path::new(""), path(exe), ReadKind::Open, |exe| ReportRecord::Start { ppid, exe })?;
         }
         (_, [base, read]) => {
-            let kind = read_kind(kind)?;
-            key(base, read).map(|path| ReportRecord::Read { path, kind })
+            let kind = read_kind(kind).ok_or(UnseenWhy::ReadLost)?;
+            let (path, unresolved) = resolve_read(path(base), path(read))?;
+            records.push(ReportRecord::Read { path, kind, unresolved });
         }
         (b'X', [runner, program, base]) => {
             let pid = pid(runner)?;
-            key(base, program).map(|program| ReportRecord::Exec { pid, program })
+            observed(records, path(base), path(program), ReadKind::Open, |program| ReportRecord::Exec { pid, program })?;
         }
         (b'Y' | b'D', [runner, detail, base, asked]) => {
-            tool(pid(runner)?, kind, detail, path(base), path(asked), requested)
+            tool(records, pid(runner)?, kind, detail, path(base), path(asked), requested)?;
         }
-        (b'F', []) => Ok(ReportRecord::ExecFailed),
-        _ => return None,
-    })
+        (b'F', []) => records.push(ReportRecord::ExecFailed),
+        _ => return Err(UnseenWhy::ReadLost),
+    }
+    Ok(())
+}
+
+fn observed(
+    records: &mut Vec<ReportRecord>, base: &Path, name: &Path, kind: ReadKind,
+    event: impl FnOnce(std::path::PathBuf) -> ReportRecord,
+) -> Result<(), UnseenWhy> {
+    let (path, unresolved) = resolve_read(base, name)?;
+    if unresolved {
+        records.push(event(path.clone()));
+        records.push(ReportRecord::Read { path, kind, unresolved });
+    } else {
+        records.push(event(path));
+    }
+    Ok(())
 }
 
 fn tool(
-    pid: u32, kind: u8, detail: &[u8], base: &Path, asked: &Path, requested: bool,
-) -> std::io::Result<ReportRecord> {
+    records: &mut Vec<ReportRecord>, pid: u32, kind: u8, detail: &[u8], base: &Path, asked: &Path, requested: bool,
+) -> Result<(), UnseenWhy> {
     if kind == b'Y' && requested {
-        return resolve_read(base, asked).map(ReportRecord::Protected);
+        return observed(records, base, asked, ReadKind::Open, ReportRecord::Protected);
     }
     let copy = if kind == b'D' {
         Err(String::from_utf8_lossy(detail).into_owned())
     } else if path(detail).ancestors().nth(2).is_some_and(|dir| dir.ends_with(super::tool_image::HARDENED)) {
         Ok(path(detail).to_owned())
     } else {
-        return resolve_read(base, path(detail)).map(|program| ReportRecord::Exec { pid, program });
+        return observed(records, base, path(detail), ReadKind::Open, |program| ReportRecord::Exec { pid, program });
     };
-    Ok(ReportRecord::Tool { pid, original: resolve_read(base, asked)?, copy })
+    observed(records, base, asked, ReadKind::Open, |original| ReportRecord::Tool { pid, original, copy })
 }
 
 fn path(field: &[u8]) -> &Path {
     Path::new(OsStr::from_bytes(field))
 }
 
-fn pid(field: &[u8]) -> Option<u32> {
-    std::str::from_utf8(field).ok()?.parse().ok()
+fn pid(field: &[u8]) -> Result<u32, UnseenWhy> {
+    std::str::from_utf8(field).ok().and_then(|text| text.parse().ok()).ok_or(UnseenWhy::ReadLost)
 }

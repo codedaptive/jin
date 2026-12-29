@@ -1,5 +1,5 @@
-use super::{canonical::canonical, child_rel::child_rel, folder_hash::folder_hash, has_tracked::has_tracked, is_noise::is_noise, resolved::resolved, Evaluator};
-use cjin_rows::{is_build_output, ReadRows, Row, RowSource, ABSENT, LIST, OUT, UNREADABLE, WT};
+use super::{child_rel::child_rel, lookup_key::lookup_key, missing::missing, resolved::resolved, Evaluator};
+use cjin_rows::{ReadRows, Row, RowSource, LIST, WT};
 use read_regular::PathShape;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -11,9 +11,8 @@ impl RowSource for Evaluator {
     fn is_output(&self, path: &Path, created: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>) -> bool {
         cjin_rows::is_output_under(&[self.top.as_path(), resolved(&self.real_top, &self.top)], path, created, tracked)
     }
-    /// Returns true for a path inside Jin’s own state folder.
     fn private(&self, path: &Path) -> bool {
-        self.private.as_ref().is_some_and(|dir| path.starts_with(dir))
+        self.private.as_ref().is_some_and(|dir| plain_path::plain(path).starts_with(dir))
     }
 
     fn declared_outside(&self, path: &Path) -> bool {
@@ -87,46 +86,25 @@ impl RowSource for Evaluator {
         &self,
         reads: &BTreeSet<PathBuf>,
         kinds: &BTreeMap<PathBuf, &'static str>,
+        failed_reads: &BTreeSet<PathBuf>,
         tracked: &BTreeSet<String>,
         created: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         let mut out = ReadRows { rows: Vec::new(), untracked: Vec::new(), outputs: BTreeSet::new() };
         let temp = std::env::temp_dir();
-        let temp = temp.canonicalize().unwrap_or(temp);
-        let owned: BTreeSet<_> = created.iter().map(|p| canonical(p)).collect();
+        let temp = plain_path::canonical(&temp, missing).unwrap_or(temp);
+        let owned: BTreeSet<_> = created
+            .iter()
+            .map(|p| plain_path::canonical(p, missing).unwrap_or_else(|_| plain_path::key_or_named(p, missing).0))
+            .collect();
         for raw in reads {
             let kind = kinds.get(raw).copied().unwrap_or(WT);
-            let read = canonical(raw);
-            let declared = self.declared_outside(&read);
-            if declared {
-                out.rows.extend(self.folder_rows(&read));
-            }
-            if !declared && (self.private(&read) || is_noise(&read, &temp, || resolved(&self.real_top, &self.top))) {
-                continue;
-            }
-            let real_top = resolved(&self.real_top, &self.top);
-            let output = !declared && self.is_output(&read, &owned, tracked);
-            if let Ok(rel) = read.strip_prefix(real_top) {
-                let rel = rel.to_string_lossy().replace('\\', "/");
-                if rel.is_empty() || !declared && !has_tracked(&rel, tracked) && is_build_output(&rel, tracked) {
-                    continue;
-                }
-                if output {
-                    out.outputs.insert(rel);
-                    continue;
-                }
-                let row = self.now(kind, &rel);
-                if row.kind == WT && row.hash != ABSENT && !folder_hash(&row.hash) && !row.hash.starts_with(UNREADABLE) && !declared && !tracked.contains(&rel) && !self.ignored.contains(&rel) {
-                    out.untracked.push(rel);
-                    continue;
-                }
-                out.rows.push(row);
-            } else if declared {
-                let row = self.now(OUT, &super::declared_name::declared_name(&self.entries, &read).to_string_lossy());
-                if row.hash != cjin_rows::DIRECTORY {
-                    out.rows.push(row);
-                }
-            }
+            let read = if failed_reads.contains(&plain_path::plain(raw)) {
+                Err(plain_path::plain(raw))
+            } else {
+                lookup_key(raw)
+            };
+            self.add_read(&mut out, kind, read, &temp, &owned, tracked);
         }
         self.exclude_outputs(&mut out.rows, &out.outputs);
         out.rows.sort();
@@ -135,6 +113,6 @@ impl RowSource for Evaluator {
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "source_tests.rs"]
 mod source_tests;

@@ -37,8 +37,33 @@ fn live_set_contains_existing_worktrees_and_local_branch_tips() {
         folders: [worktree_top(&top).unwrap(), worktree_top(&linked).unwrap(), worktree_top(&detached).unwrap()].into(),
         commits: [git(&top, &["rev-parse", "main"]), git(&top, &["rev-parse", "feature"])].into(),
     };
+    #[cfg(windows)]
+    let expected_spelling: std::collections::BTreeSet<std::ffi::OsString> = {
+        use std::os::windows::ffi::{OsStrExt, OsStringExt};
+        let unc = r"\\?\UNC\".encode_utf16().collect::<Vec<_>>();
+        let verbatim = r"\\?\".encode_utf16().collect::<Vec<_>>();
+        [&top, &linked, &detached].into_iter().map(|path| {
+            let canonical = path.canonicalize().unwrap();
+            let wide = canonical.as_os_str().encode_wide().collect::<Vec<_>>();
+            let plain = if let Some(rest) = wide.strip_prefix(unc.as_slice()) {
+                r"\\".encode_utf16().chain(rest.iter().copied()).collect::<Vec<_>>()
+            } else if let Some(rest) = wide.strip_prefix(verbatim.as_slice()) {
+                rest.to_vec()
+            } else {
+                wide
+            };
+            std::ffi::OsString::from_wide(&plain)
+        }).collect()
+    };
     for from in [&top, &linked] {
-        assert_eq!(Git.live_set(from).unwrap(), Some(expected.clone()), "from {}", from.display());
+        let answer = Git.live_set(from).unwrap();
+        assert_eq!(answer, Some(expected.clone()), "from {}", from.display());
+        #[cfg(windows)]
+        assert_eq!(
+            answer.unwrap().folders.into_iter().map(|path| path.into_os_string()).collect::<std::collections::BTreeSet<_>>(),
+            expected_spelling,
+            "from {}", from.display()
+        );
     }
 }
 

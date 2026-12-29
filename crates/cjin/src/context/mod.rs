@@ -116,7 +116,7 @@ pub(crate) fn open_context_in(write: bool, config: Option<(JinConfig, FailedRoot
     if let Some(dir) = writable {
         std::fs::create_dir_all(dir).map_err(|e| format!("4:{}: {e}", dir.display()))?;
     }
-    let private = state_folder.canonicalize().unwrap_or_else(|_| state_folder.clone());
+    let private = plain_path::canonical(&state_folder, |_| false).unwrap_or_else(|_| state_folder.clone());
     visible.retain(|p| !repo.top.join(p).starts_with(&private));
     let evaluator = Evaluator::with_visible(&repo.top, CommitTree::from_paths(visible.iter()), &tracked)
         .excluding(private)

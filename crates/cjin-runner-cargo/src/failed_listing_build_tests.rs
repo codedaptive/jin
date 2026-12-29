@@ -37,7 +37,7 @@ impl cjin_rows::RowSource for ListingRows {
     fn rows_from_reads(
         &self, reads: &std::collections::BTreeSet<std::path::PathBuf>,
         kinds: &std::collections::BTreeMap<std::path::PathBuf, &'static str>,
-        tracked: &std::collections::BTreeSet<String>, created: &std::collections::BTreeSet<std::path::PathBuf>,
+        _: &std::collections::BTreeSet<std::path::PathBuf>, tracked: &std::collections::BTreeSet<String>, created: &std::collections::BTreeSet<std::path::PathBuf>,
     ) -> cjin_rows::ReadRows {
         assert_eq!(reads, &std::collections::BTreeSet::from([std::path::PathBuf::from("/repo/src/lib.rs")]));
         assert_eq!(kinds, &std::collections::BTreeMap::from([(std::path::PathBuf::from("/repo/src/lib.rs"), "wt")]));
@@ -92,6 +92,7 @@ fn failed_listing_case(case: &str) {
         reads: ["/repo/src/lib.rs".into()].into(),
         kinds: [("/repo/src/lib.rs".into(), "wt")].into(),
         created: ["/repo/target/generated".into()].into(),
+        unresolved: Default::default(),
     });
     let result = cargo.failed_listing_build("r", SystemTime::now(), since, failure.clone());
     let result = if case == "second_failure" {

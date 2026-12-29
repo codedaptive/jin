@@ -1,4 +1,8 @@
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+#[cfg(windows)]
+use plain_path::key_or_named as key;
 
 use crate::trace::windows::parse_report::parse_report;
 use crate::trace::windows::process_report::ProcessReport;
@@ -14,11 +18,63 @@ fn report(
     ProcessReport {
         image: image.map(PathBuf::from),
         read_loss: None,
+        unresolved: Default::default(),
         read: read.iter().map(|(path, kind)| (PathBuf::from(path), *kind)).collect(),
         named: Default::default(),
         children: children.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
         unseen: unseen.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
     }
+}
+
+#[cfg(not(windows))]
+fn key(path: &Path, _: fn(&std::io::Error) -> bool) -> (PathBuf, bool) {
+    (path.to_path_buf(), path.to_string_lossy().contains(r"\nul\"))
+}
+
+#[test]
+fn parse_report_keeps_reads_and_names_under_reserved_parents() {
+    #[cfg(windows)]
+    let root = plain_path::plain(&std::env::temp_dir().canonicalize().unwrap());
+    #[cfg(windows)]
+    let outside = root.ancestors().last().unwrap().join("nul/file.txt");
+    #[cfg(not(windows))]
+    let (root, outside) = (PathBuf::from(r"C:\work"), PathBuf::from(r"C:\nul\file.txt"));
+    let inside = PathBuf::from(format!(r"{}\nul\file.txt", root.display()));
+    let cwd = format!("cwd\t{}\n", root.display());
+    for (name, prefix, input, path) in [
+        ("inside", "", inside.as_path(), &inside),
+        ("outside", "", outside.as_path(), &outside),
+        ("relative", cwd.as_str(), Path::new(r"nul\file.txt"), &inside),
+    ] {
+        let text = format!("{prefix}path\t{0}\nnamed\tcase_one\t{0}\n", input.display());
+        let actual = parse_report(&text, key);
+        assert_eq!(actual.read_loss, None, "{name}");
+        assert_eq!(actual.read.get(path), Some(&Open), "{name}");
+        assert_eq!(actual.unresolved, BTreeSet::from([path.clone()]), "{name}");
+        assert!(actual.named.get("case_one").is_some_and(|paths| paths.contains(path)), "{name}");
+    }
+}
+
+#[test]
+fn parse_report_keeps_partial_keys_and_access_kinds_beside_a_lost_read() {
+    let actual = parse_report(
+        "path\t\nimage\tC:\\alias\\app\nchild\t42\tC:\\alias\\tool\nnamed\tone\tC:\\alias\\a\n\
+         named\tone\tC:\\alias\\b\nprobe\tC:\\alias\\b\nlist\tC:\\alias\\c\nwrite\tC:\\alias\\d\nprobe\tC:\\alias\\d\n",
+        |path, _| (path.to_string_lossy().replace(r"C:\alias", r"D:\real").into(), true),
+    );
+    let mut expected = report(
+        Some(r"D:\real\app"),
+        &[
+            (r"D:\real\app", Open), (r"D:\real\tool", Open), (r"D:\real\a", Open),
+            (r"D:\real\b", Probe), (r"D:\real\c", List), (r"D:\real\d", Write),
+        ],
+        &[(42, r"D:\real\tool")],
+        &[],
+    );
+    expected.read_loss = Some(ReadLost);
+    expected.named.insert("one".into(), [r"D:\real\a".into(), r"D:\real\b".into()].into());
+    expected.unresolved = expected.read.keys().cloned().collect();
+    assert_eq!(actual, expected);
 }
 
 #[test]
@@ -89,7 +145,7 @@ fn parse_report_reads_each_line_kind() {
     ];
     let mut failures = Vec::new();
     for (name, text, expected) in cases {
-        let actual = parse_report(text);
+        let actual = parse_report(text, key);
         if actual != expected {
             failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
         }
@@ -144,7 +200,7 @@ fn parse_report_reads_each_line_kind() {
         });
         let read = expected_path.as_deref().map(|path| (path, Open));
         let expected = report(None, read.as_slice(), &[], &[]);
-        let actual = parse_report(&format!("cwd\tC:\\work\npath\t{path}\n"));
+        let actual = parse_report(&format!("cwd\tC:\\work\npath\t{path}\n"), key);
         if actual != expected {
             failures.push(format!("{path:?}: expected {expected:?}, got {actual:?}"));
         }

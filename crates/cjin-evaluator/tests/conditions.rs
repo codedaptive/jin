@@ -46,7 +46,7 @@ fn skips_scratch_and_registers_missing_probes() {
     let path = cwd.join("absent-probe");
     let reads = [path.clone(), std::env::temp_dir().join("scratch")].into();
     let kinds = [(path, STAT)].into();
-    let result = Evaluator::new(&cwd).rows_from_reads(&reads, &kinds, &Default::default(), &Default::default());
+    let result = Evaluator::new(&cwd).rows_from_reads(&reads, &kinds, &Default::default(), &Default::default(), &Default::default());
     assert_eq!(result.rows, [Row::new(STAT, "absent-probe", "-")]);
     assert!(result.untracked.is_empty());
 }
@@ -86,7 +86,7 @@ fn excludes_private_state_and_tools_but_not_neighbors() {
     std::fs::write(top.join("neighbor"), "visible").unwrap();
     let eval = Evaluator::new(&top).excluding(state.clone());
     let reads = [state.join("db"), state.join("id/tools/bash"), top.join("state-other"), top.join("neighbor")].into();
-    let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
+    let result = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default(), &Default::default());
     assert_eq!(result.rows, [Row::new(WT, "state-other", "-")]);
     assert_eq!(result.untracked, ["neighbor"]);
     for root in [".", "", "./"] {
@@ -104,7 +104,7 @@ fn temporary_worktree_keeps_tracked_inputs_but_skips_sibling_scratch() {
     std::fs::write(&input, "tracked").unwrap();
     std::fs::write(&scratch, "temporary").unwrap();
     let eval = Evaluator::new(&repo.canonicalize().unwrap());
-    let result = eval.rows_from_reads(&[input, scratch].into(), &Default::default(), &["input".into()].into(), &Default::default());
+    let result = eval.rows_from_reads(&[input, scratch].into(), &Default::default(), &Default::default(), &["input".into()].into(), &Default::default());
     assert_eq!(result.rows, [Row::new(WT, "input", blob_id(b"tracked"))]);
     assert!(result.untracked.is_empty());
 }
@@ -115,7 +115,7 @@ fn a_read_of_jin_ones_state_folder_is_neither_a_row_nor_refused() {
     std::fs::create_dir(repo.join(".jin")).unwrap();
     let ignore = repo.join(".jin/.gitignore");
     std::fs::write(&ignore, "*").unwrap();
-    let result = Evaluator::new(&repo).rows_from_reads(&[ignore].into(), &Default::default(), &Default::default(), &Default::default());
+    let result = Evaluator::new(&repo).rows_from_reads(&[ignore].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default());
     assert!(result.rows.is_empty() && result.untracked.is_empty(), "{:?} {:?}", result.rows, result.untracked);
 }
 #[test]
@@ -151,7 +151,7 @@ fn cache_names_must_match_a_whole_component_in_reads_and_events() {
         changes.handle_event(Ok(Event::new(EventKind::Any).add_path(path.clone())));
     }
     let visible = paths[2..].iter().map(|s| s.to_string()).collect();
-    let result = Evaluator::new(&top).rows_from_reads(&reads.into(), &Default::default(), &visible, &Default::default());
+    let result = Evaluator::new(&top).rows_from_reads(&reads.into(), &Default::default(), &Default::default(), &visible, &Default::default());
     let actual = changes.take();
     assert_eq!(actual.written, visible);
     assert!(!actual.lost);

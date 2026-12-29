@@ -1,4 +1,4 @@
-use super::real_paths::RealPaths;
+use super::{entry_forms::entry_forms, real_paths::RealPaths};
 use cjin_rows::{pinned, Row, OUT, STAT, WT};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -21,15 +21,7 @@ pub(super) fn declared(outside: &[PathBuf], path: &Path, real: &RealPaths) -> bo
 }
 
 pub(super) fn resolve(paths: &[PathBuf]) -> Vec<PathBuf> {
-    paths.iter().flat_map(|path| real_path(path).into_iter().chain([path.clone()])).collect()
-}
-
-pub(super) fn real_path(path: &Path) -> Option<PathBuf> {
-    path.ancestors().find_map(|dir| {
-        let real = dir.canonicalize().ok()?;
-        let rest = path.strip_prefix(dir).ok()?;
-        Some(if rest.as_os_str().is_empty() { real } else { real.join(rest) })
-    })
+    paths.iter().flat_map(|path| entry_forms(path).into_iter().chain([path.clone()])).collect()
 }
 
 #[cfg(test)]

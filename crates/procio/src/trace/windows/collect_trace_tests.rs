@@ -23,11 +23,23 @@ fn not_injected(programs: &[&str]) -> Vec<Unseen> {
 }
 
 #[test]
+fn collect_trace_keeps_unresolved_reads_across_processes() {
+    let mut root = seen(100, &[r"C:\a", r"C:\b"], &[], &[]);
+    let mut child = seen(200, &[r"C:\b", r"C:\c", r"C:\d"], &[], &[]);
+    root.1.unresolved = reads(&[r"C:\b"]);
+    child.1.unresolved = reads(&[r"C:\c"]);
+    let (read, unresolved, unseen) = collect_trace(&[root, child], &[], (100, Path::new(APP)));
+    assert_eq!(unresolved, reads(&[r"C:\b", r"C:\c"]));
+    assert!(unresolved.is_subset(&read));
+    assert!(unseen.is_empty());
+}
+
+#[test]
 fn collect_trace_unions_reads_and_names_each_process_not_seen() {
     let cases = [
         ("root with no report: the injection failed", vec![], vec![], reads(&[]), not_injected(&[APP])),
         (
-            "unreadable parent loses the read, not the process",
+            "a lost read still names the reporting process",
             vec![(100, ProcessReport { read_loss: Some(UnseenWhy::ReadLost), ..Default::default() })],
             vec![],
             reads(&[]),
@@ -106,8 +118,9 @@ fn collect_trace_unions_reads_and_names_each_process_not_seen() {
         ),
     ];
     for (name, reports, job, expected_read, expected_unseen) in cases {
-        let (read, unseen) = collect_trace(&reports, &job, (100, Path::new(APP)));
+        let (read, unresolved, unseen) = collect_trace(&reports, &job, (100, Path::new(APP)));
         assert_eq!(read, expected_read, "{name}: read");
+        assert!(unresolved.is_empty(), "{name}: unresolved");
         assert_eq!(unseen, expected_unseen, "{name}: unseen");
     }
 }

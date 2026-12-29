@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 const CALLS: [(&str, &[&str]); 3] = [
     ("plan (wiring)", &["prove", "--level", "zut", "--full", "--because", "fixture", "--zone", "z", "--plan"]),
@@ -60,7 +60,7 @@ esac
             "exit /b 0\r\n",
         ));
         for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
-            let out = Command::new("git").current_dir(top).args(args).output().unwrap();
+            let out = scratch_procs::git(top).args(args).output().unwrap();
             assert!(out.status.success(), "git {args:?}: {out:?}");
         }
         let seed = fixture.run(&["prove", "--level", "zut", "--full", "--because", "fixture", "--zone", "z", "--json"]);

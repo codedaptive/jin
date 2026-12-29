@@ -43,6 +43,8 @@ fn live_set() -> LiveSet {
 
 #[test]
 fn newest_call_in_top_keeps_its_old_result() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = plain_path::plain(&tmp.path().canonicalize().unwrap());
     let repo = Repo(Ok(Some(live_set())));
     let config = config();
     let store = Memory::default();
@@ -56,10 +58,53 @@ fn newest_call_in_top_keeps_its_old_result() {
             output: "new", caller: "prove", group: None, reason: None,
         }).unwrap();
     }
-    store.start_call(&CallStart { pid: 1, started_ms: 1, folder: "/work/top".into(), commit: None, kind: CallKind::Prove }).unwrap();
+    store.start_call(&CallStart { pid: 1, started_ms: 1, folder: top.clone(), commit: None, kind: CallKind::Prove }).unwrap();
     store.hold_answered(&[saved.clone()], &[], &[]).unwrap();
-    store.close_call(Some(&Holder { folder: PathBuf::from("/work/top"), commit: None, results: vec![saved.clone()], receipts: vec![], listings: vec![] })).unwrap();
-    let request = prune_request(&PruneContext { top: Path::new("/work/top"), config: &config, repo: &repo, runners: &DefaultVersions }).unwrap();
+    store.close_call(Some(&Holder { folder: top.clone(), commit: None, results: vec![saved.clone()], receipts: vec![], listings: vec![] })).unwrap();
+    let request = prune_request(&PruneContext { top: &top, config: &config, repo: &repo, runners: &DefaultVersions }).unwrap();
     store.prune(&request).unwrap();
     assert_eq!(store.output_for(&saved).unwrap().as_deref(), Some(""));
+}
+
+#[cfg(unix)]
+macro_rules! prune_link_cases {
+    ($( $name:ident: ($top:literal, $expected:literal) ),+ $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            use std::os::unix::fs::symlink;
+
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            std::fs::create_dir(root.join("real")).unwrap();
+            symlink(root.join("real"), root.join("link")).unwrap();
+            let top = root.join($top);
+            let repo = Repo(Ok(Some(live_set())));
+            let config = config();
+            let request = prune_request(&PruneContext { top: &top, config: &config, repo: &repo, runners: &DefaultVersions }).unwrap();
+            let folders: std::collections::BTreeSet<_> = request.live.unwrap().folders.into_iter().collect();
+            assert_eq!(folders, [PathBuf::from("/work/w1"), root.join($expected)].into());
+        }
+    )+};
+}
+
+#[cfg(unix)]
+prune_link_cases! {
+    prune_request_resolves_parent_of_missing_top: ("link/missing", "real/missing"),
+    prune_request_resolves_final_link_top: ("link", "real"),
+}
+
+#[cfg(windows)]
+#[test]
+fn prune_request_keeps_the_canonical_top_in_plain_form() {
+    let tmp = tempfile::tempdir().unwrap();
+    let top = tmp.path().join("work");
+    std::fs::create_dir(&top).unwrap();
+    let verbatim = top.canonicalize().unwrap();
+    assert_ne!(top, verbatim, "fixture must distinguish plain and verbatim paths");
+    let repo = Repo(Ok(Some(live_set())));
+    let config = config();
+    let request = prune_request(&PruneContext { top: &verbatim, config: &config, repo: &repo, runners: &DefaultVersions }).unwrap();
+    let folders = request.live.unwrap().folders;
+    assert!(folders.contains(&top), "canonical top must be plain: {folders:?}");
+    assert!(!folders.contains(&verbatim));
 }

@@ -3,7 +3,6 @@
 use crate::scratch_ting::ScratchTing;
 use crate::sparse_repo::sparse_repo;
 use std::fs;
-use std::process::Command;
 
 #[test]
 fn a_sparse_prove_names_a_left_out_cargo_root_once_and_exits_4() {
@@ -14,7 +13,7 @@ fn a_sparse_prove_names_a_left_out_cargo_root_once_and_exits_4() {
     fs::write(top.join("jin.toml"), "levels = ['zut', 'zit', 'rit']\n\n[[runner]]\nname = 'rs'\nkind = 'cargo'\n\
         roots = ['crates/a', 'crates/b']\n\n[[zone]]\nname = 'a'\npaths = ['crates/a']\n").unwrap();
     let git = |args: &[&str]| {
-        let out = Command::new("git").current_dir(top).args(args).output().unwrap();
+        let out = scratch_procs::git(top).args(args).output().unwrap();
         assert!(out.status.success(), "{args:?}: {out:?}");
     };
     git(&["add", "jin.toml"]);

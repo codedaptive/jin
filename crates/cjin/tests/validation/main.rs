@@ -24,7 +24,6 @@ use prove::prove;
 use ready_ting::ready_ting;
 use scratch_ting::ScratchTing;
 use write::write;
-use std::process::Command;
 
 #[test]
 fn a_stop_after_the_bound_keeps_no_progress() {
@@ -153,7 +152,7 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
         [[zone]]\nname = \"z\"\npaths = [\"z\"]\n");
     write(top, "z/__init__.py", "");
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert True\n");
     let slow = tools.path().join("ccting");
@@ -218,7 +217,7 @@ fn the_first_file_is_launched_whatever_it_needs_and_a_later_one_is_held_back() {
     write(top, "z/test_a.py", &slow(21));
     write(top, "z/test_b.py", &slow(21));
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let indexed = ting.call("init", top);
     let (_, full) = prove(top, &ting, &["--full", "--because", "stored durations", "--jobs", "2"]);

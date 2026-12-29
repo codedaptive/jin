@@ -4,10 +4,9 @@
 use crate::ready_ting::ready_ting;
 use crate::scratch_ting::ScratchTing;
 use std::path::Path;
-use std::process::Command;
 
 fn git(top: &Path, args: &[&str]) {
-    let ok = Command::new("git").current_dir(top).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).status().unwrap().success();
+    let ok = scratch_procs::git(top).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).status().unwrap().success();
     assert!(ok, "git {args:?}");
 }
 

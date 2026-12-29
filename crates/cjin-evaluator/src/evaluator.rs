@@ -65,9 +65,8 @@ impl Evaluator {
         self
     }
 
-    /// Omits Jin's state directory from discovery and traced inputs.
     pub fn excluding(mut self, state: PathBuf) -> Self {
-        self.private = Some(state);
+        self.private = Some(plain_path::plain(&state));
         self
     }
 

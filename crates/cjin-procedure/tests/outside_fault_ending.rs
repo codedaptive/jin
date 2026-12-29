@@ -40,9 +40,9 @@ impl RowSource for Faulted<'_> {
     fn list_rows(&self, root: &str) -> Vec<Row> { self.rows.list_rows(root) }
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, kinds: &BTreeMap<PathBuf, &'static str>,
-        tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
+        failed_reads: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>, created: &BTreeSet<PathBuf>,
     ) -> ReadRows {
-        self.rows.rows_from_reads(reads, kinds, tracked, created)
+        self.rows.rows_from_reads(reads, kinds, failed_reads, tracked, created)
     }
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {
         self.rows.changed_since(rows, started)

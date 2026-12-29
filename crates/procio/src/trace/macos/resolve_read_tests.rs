@@ -12,7 +12,8 @@ fn resolve_read_joins_a_relative_path_to_its_base() {
         ("parent steps are kept", "/w/sub", "../a", "/w/sub/../a"),
         ("an absolute path ignores the base", "/w", "/abs/f", "/abs/f"),
     ] {
-        let actual = resolve_read(Path::new(base), Path::new(path)).unwrap();
+        let (actual, unresolved) = resolve_read(Path::new(base), Path::new(path)).unwrap();
+        assert!(!unresolved, "{name}");
         assert_eq!(actual.as_os_str(), expected, "{name}");
     }
 }
@@ -56,10 +57,12 @@ fn resolve_read_keys_paths_through_existing_ancestors() {
     std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
     let unreadable = resolve_read(&root, Path::new("loop/child"));
     std::fs::remove_dir_all(&root).unwrap();
-    assert!(unreadable.is_err(), "a link loop is not a missing parent");
-    let failed = results.into_iter().filter(|(_, actual, expected)| {
-        actual.as_os_str() != expected.as_os_str()
+    assert!(unreadable.is_ok(), "unresolved read must be kept: {unreadable:?}");
+    assert_eq!(unreadable.unwrap(), (root.join("loop/child"), true));
+    let failed = results.into_iter().filter(|(_, (actual, unresolved), expected)| {
+        *unresolved || actual.as_os_str() != expected.as_os_str()
     }).collect::<Vec<_>>();
     assert!(failed.is_empty(), "failed rows (path, actual, expected): {failed:#?}");
-    assert_eq!(absolute.as_os_str(), root.join("real/target").as_os_str());
+    assert!(!absolute.1);
+    assert_eq!(absolute.0.as_os_str(), root.join("real/target").as_os_str());
 }

@@ -7,7 +7,9 @@ impl Cargo<'_> {
         let stashed = self.failed_reads.lock().unwrap_or_else(|e| e.into_inner())
             .remove(root).filter(|saved| &saved.fault == failure)?;
         let evaluator = self.ctx.evaluator;
-        let mut read = evaluator.rows_from_reads(&stashed.reads, &stashed.kinds, self.ctx.tracked, &stashed.created);
+        let mut read = evaluator.rows_from_reads(
+            &stashed.reads, &stashed.kinds, &stashed.unresolved, self.ctx.tracked, &stashed.created,
+        );
         if !read.untracked.is_empty() {
             return Some(self.untracked_failure(root, message, &read.untracked));
         }

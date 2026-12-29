@@ -20,7 +20,7 @@ impl Cargo<'_> {
         let roots = library_roots(meta, &reached)?;
         let paths: BTreeSet<PathBuf> = roots.values().cloned().collect();
         let mut reads = RootReads::new(top, cargo_path(top, plain_path::canonical)?, target, &paths, self.ctx.tracked,
-            &|p| cargo_path(p, plain_path::key));
+            &|p| Ok(plain_path::key_or_named(p, crate::path_missing).0));
         let build_reads = |unit: &Compilation| -> Result<_, String> {
             Ok(self.store.build_reads(store, &key(&unit.message, top, target)?, &unit.hash))
         };

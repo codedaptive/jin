@@ -79,7 +79,7 @@ fn state_folder_is_canonical_unique_and_isolated() {
     let st = StateTemp::new(tempfile::tempdir().unwrap());
     let folder = st.state_dir();
     assert!(folder.is_absolute());
-    assert_eq!(folder, std::fs::canonicalize(&folder).unwrap());
+    assert_eq!(folder, plain_path::canonical(&folder, |_| false).unwrap());
     assert_eq!(folder, st.path().join("ting"));
     assert_eq!(folder, st.state_dir());
     assert!(folder.is_dir());

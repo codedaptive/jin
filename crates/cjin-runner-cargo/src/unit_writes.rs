@@ -10,7 +10,12 @@ pub(super) fn unit_writes(owners: &BTreeMap<u32, usize>, trace: &Traced, count: 
     for (&pid, process) in &trace.processes {
         let Some(index) = unit_of(owners, trace, pid) else { continue };
         for path in &process.writes {
-            if let Ok(rest) = cargo_path(path, canonical)?.strip_prefix(&real) {
+            let written = if process.unresolved.contains(path) {
+                path.clone()
+            } else {
+                plain_path::canonical_or_named(path, crate::path_missing).0
+            };
+            if let Ok(rest) = written.strip_prefix(&real) {
                 writes[index].insert(rest.to_string_lossy().replace('\\', "/"));
             }
         }

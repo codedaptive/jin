@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -174,7 +174,7 @@ fn measure(repo: &Repo, path: &str) -> Measured {
 }
 
 fn git_t(repo: &Repo, path: &str) -> String {
-    let out = Command::new("git").current_dir(&repo.root).args(["ls-files", "-t", "--", path]).output().unwrap();
+    let out = scratch_procs::git(&repo.root).args(["ls-files", "-t", "--", path]).output().unwrap();
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 

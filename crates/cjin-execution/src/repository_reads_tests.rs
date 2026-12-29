@@ -15,10 +15,13 @@ impl cjin_rows::RowSource for Source {
     fn list_rows(&self, _: &str) -> Vec<cjin_rows::Row> { vec![] }
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
+        failed_reads: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> cjin_rows::ReadRows {
         cjin_rows::ReadRows {
-            rows: reads.iter().map(|path| cjin_rows::Row::new(cjin_rows::WT, path.to_string_lossy(), "read-hash")).collect(),
+            rows: reads.iter().map(|path| cjin_rows::Row::new(
+                cjin_rows::WT, path.to_string_lossy(),
+                if failed_reads.contains(path) { cjin_rows::UNREADABLE } else { "read-hash" },
+            )).collect(),
             untracked: vec![], outputs: BTreeSet::new(),
         }
     }
@@ -33,6 +36,18 @@ fn repository_reads_excludes_programs_while_read_rows_keeps_them() {
         state: Path::new("/state"), tracer: &tracer, tools: None, events: None,
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
+    let mixed = cjin_tracer::Traced {
+        reads: BTreeSet::from([PathBuf::from("/repo/nul/data"), PathBuf::from("/repo/test.py")]),
+        unresolved: BTreeSet::from([PathBuf::from("/repo/nul/data")]),
+        ..Default::default()
+    };
+    assert_eq!(
+        ctx.repository_reads(&mixed).rows,
+        [
+            cjin_rows::Row::new(cjin_rows::WT, "/repo/nul/data", cjin_rows::UNREADABLE),
+            cjin_rows::Row::new(cjin_rows::WT, "/repo/test.py", "read-hash"),
+        ],
+    );
     for (label, reads, expected) in [
         ("repository read and program", BTreeSet::from([PathBuf::from("/repo/test.py")]),
             vec![cjin_rows::Row::new(cjin_rows::WT, "/repo/test.py", "read-hash")]),

@@ -19,7 +19,7 @@ impl RowSource for Source {
     fn list_rows(&self, _: &str) -> Vec<Row> { vec![] }
     fn rows_from_reads(
         &self, reads: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        tracked: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
+        _: &BTreeSet<PathBuf>, tracked: &BTreeSet<String>, _: &BTreeSet<PathBuf>,
     ) -> ReadRows {
         let mut inputs = ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() };
         for path in reads {
@@ -45,7 +45,8 @@ fn unit_reads_name_files_outside_the_tracked_set() {
     };
     let runner = Cargo::new(ctx);
     for (path, expected) in [("/repo/new.rs", vec!["new.rs"]), ("/repo/lib.rs", vec![])] {
-        let inputs = runner.unit_reads(&BTreeSet::from([path.into()]), &BTreeMap::from([(path.into(), WT)]));
+        let reads = BTreeSet::from([path.into()]);
+        let inputs = runner.unit_reads(&reads, &BTreeMap::from([(path.into(), WT)]), &BTreeSet::new());
         assert_eq!(inputs.untracked, expected, "{path}");
     }
 }

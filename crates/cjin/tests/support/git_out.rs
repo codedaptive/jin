@@ -1,9 +1,7 @@
 use std::path::Path;
-use std::process::Command;
 
 pub(super) fn git_out(top: &Path, args: &[&str]) -> String {
-    let out = Command::new("git")
-        .current_dir(top)
+    let out = scratch_procs::git(top)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
         .args(args)
         .output()

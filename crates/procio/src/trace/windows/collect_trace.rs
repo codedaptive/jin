@@ -9,8 +9,9 @@ pub(crate) fn collect_trace(
     reports: &[(u32, ProcessReport)],
     job: &[(u32, Option<PathBuf>)],
     root: (u32, &Path),
-) -> (BTreeSet<PathBuf>, Vec<Unseen>) {
+) -> (BTreeSet<PathBuf>, BTreeSet<PathBuf>, Vec<Unseen>) {
     let read = reports.iter().flat_map(|(_, report)| report.read.keys().cloned()).collect();
+    let unresolved = reports.iter().flat_map(|(_, report)| report.unresolved.iter().cloned()).collect();
     let started = || reports.iter().flat_map(|(_, report)| report.children.iter().chain(&report.unseen));
     let mut programs: BTreeMap<u32, PathBuf> = BTreeMap::new();
     for (pid, image) in job {
@@ -39,5 +40,5 @@ pub(crate) fn collect_trace(
             })
         }))
         .collect();
-    (read, unseen)
+    (read, unresolved, unseen)
 }

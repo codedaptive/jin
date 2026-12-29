@@ -19,7 +19,7 @@ impl RowSource for Repo {
     fn current(&self, _: &Row) -> String { unreachable!() }
     fn list_rows(&self, _: &str) -> Vec<Row> { unreachable!() }
     fn rows_from_reads(&self, _: &BTreeSet<PathBuf>, _: &BTreeMap<PathBuf, &'static str>,
-        _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
+        _: &BTreeSet<PathBuf>, _: &BTreeSet<String>, _: &BTreeSet<PathBuf>) -> ReadRows { unreachable!() }
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
 }
 
@@ -90,8 +90,9 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
     let reads: BTreeSet<PathBuf> = ["/repo/src/lib.rs".into()].into();
     let kinds: BTreeMap<PathBuf, &'static str> = [("/repo/src/lib.rs".into(), "wt")].into();
     let created: BTreeSet<PathBuf> = ["/repo/target/output".into()].into();
+    let unresolved = reads.clone();
     let tracer = tracer_fake::Fake::new([Traced {
-        code, signal, reads: reads.clone(), kinds: kinds.clone(), created: created.clone(),
+        code, signal, reads: reads.clone(), kinds: kinds.clone(), created: created.clone(), unresolved: unresolved.clone(),
         why: "build exit".into(), output: "compile error".into(),
         unseen: unseen.iter().map(|entry| (*entry).into()).collect(), ..Default::default()
     }]);
@@ -130,6 +131,7 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
             assert_eq!(saved.reads, reads);
             assert_eq!(saved.kinds, kinds);
             assert_eq!(saved.created, created);
+            assert_eq!(saved.unresolved, unresolved);
             assert!((before..=after).contains(&saved.started));
         }
     } else {

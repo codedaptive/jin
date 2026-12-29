@@ -14,7 +14,7 @@ fn settle(path: &Path) {
 
 fn folder_rows(evaluator: &Evaluator, read: &Path, name: &str) -> Vec<Row> {
     evaluator
-        .rows_from_reads(&[read.to_path_buf()].into(), &Default::default(), &Default::default(), &Default::default())
+        .rows_from_reads(&[read.to_path_buf()].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default())
         .rows
         .into_iter()
         .filter(|row| row.kind == OUT && row.name == name)

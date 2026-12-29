@@ -5,7 +5,7 @@ use std::path::PathBuf;
 #[test]
 fn processes_keep_the_strongest_kind_per_pid() {
     let path = PathBuf::from("/work/script");
-    let read = |kind| ReportRecord::Read { path: path.clone(), kind };
+    let read = |kind| ReportRecord::Read { path: path.clone(), kind, unresolved: false };
     let exec = || ReportRecord::Exec { pid: 1, program: path.clone() };
     let tool = || ReportRecord::Tool { pid: 1, original: path.clone(), copy: Ok("/copy".into()) };
     let rows = [
@@ -19,6 +19,25 @@ fn processes_keep_the_strongest_kind_per_pid() {
     for (label, reports, pid, expected) in rows {
         assert_eq!(processes(&reports)[&pid].paths.get(&path).copied(), expected, "{label}");
     }
+}
+
+#[test]
+fn unresolved_reads_stay_with_their_process_and_thread() {
+    let path = PathBuf::from("/w/loop/child");
+    let reports = [
+        (1, vec![
+            ReportRecord::Read { path: path.clone(), kind: ReadKind::List, unresolved: true },
+            ReportRecord::Named { thread: "worker".into(), path: path.clone() },
+            ReportRecord::Read { path: path.clone(), kind: ReadKind::Probe, unresolved: true },
+        ]),
+        (2, vec![ReportRecord::Read { path: path.clone(), kind: ReadKind::Open, unresolved: false }]),
+    ];
+    let result = processes(&reports);
+    let first = &result[&1];
+    assert_eq!(first.paths.get(&path), Some(&ReadKind::List));
+    assert_eq!(first.unresolved, std::collections::BTreeSet::from([path.clone()]));
+    assert_eq!(first.named["worker"], std::collections::BTreeSet::from([path]));
+    assert!(result[&2].unresolved.is_empty());
 }
 
 #[test]

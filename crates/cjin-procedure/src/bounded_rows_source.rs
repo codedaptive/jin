@@ -65,10 +65,11 @@ impl RowSource for BoundedRows<'_> {
         &self,
         reads: &BTreeSet<PathBuf>,
         kinds: &BTreeMap<PathBuf, &'static str>,
+        failed_reads: &BTreeSet<PathBuf>,
         tracked: &BTreeSet<String>,
         created: &BTreeSet<PathBuf>,
     ) -> ReadRows {
-        self.rows.rows_from_reads(reads, kinds, tracked, created)
+        self.rows.rows_from_reads(reads, kinds, failed_reads, tracked, created)
     }
 
     fn changed_since(&self, rows: &[Row], started: SystemTime) -> Option<String> {

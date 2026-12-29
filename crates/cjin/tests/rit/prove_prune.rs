@@ -33,7 +33,7 @@ exec "$CJIN_TEST_REAL_GIT" "$@"
         write(top, ".gitignore", ".ccting/\n__pycache__/\nz/ran\n");
         commit_all(top);
         write(top, "z/test_a.py", "# codechi:test zut\nfrom pathlib import Path\n\ndef test_a():\n    Path(__file__).with_name('ran').touch()\n");
-        assert!(Command::new("git").current_dir(top).args(["add", "-A"]).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(["add", "-A"]).status().unwrap().success());
         let indexed = ting.call("init", top);
         assert!(indexed.status.success(), "{indexed:?}");
         let marker = bin.path().join(cut);

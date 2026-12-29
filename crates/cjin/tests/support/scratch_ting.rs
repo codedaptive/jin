@@ -113,12 +113,7 @@ pub fn batch_safe(path: &str) -> &str {
 
 #[allow(dead_code)]
 pub fn batch_path(path: &Path) -> String {
-    let text = path.to_str().unwrap();
-    let plain = match text.strip_prefix(r"\\?\UNC\") {
-        Some(rest) => format!(r"\\{rest}"),
-        None => text.strip_prefix(r"\\?\").unwrap_or(text).to_string(),
-    };
-    batch_safe(&plain).to_string()
+    batch_safe(plain_path::plain(path).to_str().unwrap()).to_string()
 }
 
 fn keep_toolchains(command: &mut Command) {

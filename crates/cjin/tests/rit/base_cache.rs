@@ -1,7 +1,7 @@
 // codechi:test rit
 
 use crate::scratch_ting::ScratchTing;
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 fn write(top: &Path, file: &str, text: &str) {
     let path = top.join(file);
@@ -10,7 +10,7 @@ fn write(top: &Path, file: &str, text: &str) {
 }
 
 fn git(top: &Path, args: &[&str]) -> String {
-    let out = Command::new("git").current_dir(top)
+    let out = scratch_procs::git(top)
         .args(["-c", "user.name=Test", "-c", "user.email=test@example.invalid"])
         .args(args).output().unwrap();
     assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));

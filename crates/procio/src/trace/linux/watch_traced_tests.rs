@@ -17,6 +17,7 @@ fn watch_traced_records_a_failed_wait_after_start() {
         tracees: Default::default(),
         read: Default::default(),
         kinds: Default::default(),
+        unresolved: Default::default(),
         unseen: Vec::new(),
         root_end: None,
     };

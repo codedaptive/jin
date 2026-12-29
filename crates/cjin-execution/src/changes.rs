@@ -3,6 +3,7 @@ use super::Execution;
 use cjin_rows::{Row, LIST, OUT, STAT, WT};
 use read_regular::PathKind;
 use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 pub(super) const LOST: &str = "the worktree (a file event was lost)";
@@ -26,15 +27,12 @@ pub(super) fn edited(
     };
     changes.written.retain(|name| own(name) != Some(true));
     changes.named.retain(|name| own(name).is_none());
+    let canonical = |path: &Path| plain_path::canonical_or_named(path, |e| PathKind::from(e) == PathKind::Absent);
+    let (top, _) = canonical(ctx.evaluator.top());
     let mut parents: BTreeSet<_> = outputs.iter().map(|name| parent(name).to_owned()).collect();
-    for path in run.created.iter().chain(&run.writes) {
-        if let Ok(rel) = path.strip_prefix(ctx.evaluator.top()) {
-            if let Some(dir) = cache_parent(&rel.to_string_lossy()) {
-                parents.insert(dir.to_owned());
-            }
-        }
-    }
+    let writes = write_names(run, &top, &mut parents, canonical);
     settled_events(ctx, &mut changes, outputs, &mut parents, started);
+    let made = rewrites.filter(|r| !r.made.is_empty());
     inputs.iter().find_map(|row| {
         match row.kind.as_str() {
             OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
@@ -48,12 +46,10 @@ pub(super) fn edited(
                         return (!same).then(|| row.name.clone());
                     }
                 }
-                if row.kind == WT {
-                    match unchanged_rewrite(ctx, rewrites, row, run, started) {
-                        Ok(true) => return None,
-                        Ok(false) => {}
-                        Err(_) => return Some(row.name.clone()),
-                    }
+                if row.kind == WT && made.is_some_and(|r| {
+                    unchanged_rewrite(r, &top, &row.name, &writes, started, || ctx.evaluator.now(WT, &row.name).hash)
+                }) {
+                    return None;
                 }
                 if super::named_by_events::named_by_events(row, &changes) {
                     return Some(row.name.clone());
@@ -68,35 +64,64 @@ pub(super) fn edited(
     })
 }
 
-fn unchanged_rewrite(
-    ctx: &Execution<'_>, rewrites: Option<&crate::Rewrites>, row: &Row, run: &cjin_tracer::Traced, started: SystemTime,
-) -> std::io::Result<bool> {
-    let Some(rewrites) = rewrites.filter(|rewrites| !rewrites.made.is_empty()) else { return Ok(false) };
-    let absent = |e: &std::io::Error| PathKind::from(e) == PathKind::Absent;
-    let path = ctx.evaluator.top().join(&row.name);
-    let real = match plain_path::canonical(&path, absent) {
-        Ok(real) => real,
-        Err(_) if row.hash.starts_with(cjin_rows::UNREADABLE) => return Ok(false),
-        Err(error) => return Err(error),
+#[derive(Default)]
+struct WriteNames {
+    paths: BTreeSet<PathBuf>,
+    unresolved: bool,
+}
+
+fn write_names(
+    run: &cjin_tracer::Traced, top: &Path, parents: &mut BTreeSet<String>, canonical: impl Fn(&Path) -> (PathBuf, bool),
+) -> WriteNames {
+    let partial: BTreeSet<_> = run.processes.values()
+        .flat_map(|process| process.writes.intersection(&process.unresolved))
+        .chain(&run.unresolved).map(|path| path.as_path()).collect();
+    let named = |path: &Path| {
+        if partial.contains(path) { (path.to_owned(), true) } else { canonical(path) }
     };
-    let Some((found, record)) = rewrites.made.get_key_value(&path).or_else(|| rewrites.made.get_key_value(&real))
-    else {
-        return Ok(false);
+    let mut writes = WriteNames::default();
+    let mut record = |(name, unresolved)| {
+        writes.unresolved |= unresolved;
+        writes.paths.insert(name);
     };
-    let Some(current) = (rewrites.stamp)(found.as_path()).filter(|current| current == record) else { return Ok(false) };
-    if rewrites.modes.get(&row.name) != Some(&current.mode) {
-        return Ok(false);
-    }
-    let mut others = false;
-    for write in run.processes.values().flat_map(|process| &process.writes).chain(&run.writes) {
-        if *write == path || plain_path::canonical(write, absent)? == real {
-            others = true;
-            break;
+    for path in run.created.union(&run.writes) {
+        let write = named(path);
+        if let Ok(rel) = write.0.strip_prefix(top) {
+            if let Some(dir) = cache_parent(&rel.to_string_lossy()) {
+                parents.insert(dir.to_owned());
+            }
+        }
+        if run.writes.contains(path) {
+            record(write);
         }
     }
-    Ok(crate::same_bytes(rewrites.before.recorded(&row.name, started), &ctx.evaluator.now(WT, &row.name).hash, others))
+    for process in run.processes.values() {
+        for path in process.writes.difference(&run.writes) {
+            record(named(path));
+        }
+    }
+    writes
+}
+
+fn unchanged_rewrite(
+    rewrites: &crate::Rewrites, top: &Path, name: &str, writes: &WriteNames, started: SystemTime,
+    now: impl FnOnce() -> String,
+) -> bool {
+    if writes.unresolved {
+        return false;
+    }
+    let key = top.join(name);
+    let Some(record) = rewrites.made.get(&key) else { return false };
+    if (rewrites.stamp)(&key).as_ref() != Some(record) || rewrites.modes.get(name) != Some(&record.mode) {
+        return false;
+    }
+    crate::same_bytes(rewrites.before.recorded(name, started), &now(), writes.paths.contains(&key))
 }
 
 pub(super) fn parent(name: &str) -> &str {
     name.rsplit_once('/').map_or(".", |(dir, _)| dir)
 }
+
+#[cfg(test)]
+#[path = "changes_tests.rs"]
+mod tests;

@@ -8,7 +8,7 @@ use crate::trace::linux::resolve_traced_path::resolve_traced_path;
 use crate::trace::linux::traced_call::TracedCall;
 use crate::unseen_why::UnseenWhy;
 
-pub(crate) fn record_call(pid: i32, call: TracedCall) -> Result<Option<PathBuf>, UnseenWhy> {
+pub(crate) fn record_call(pid: i32, call: TracedCall) -> Result<Option<(PathBuf, bool)>, UnseenWhy> {
     let link = |name: String| seen(fs::read_link(format!("/proc/{pid}/{name}")).map(Some));
     match call {
         TracedCall::Path { dirfd, addr } => {

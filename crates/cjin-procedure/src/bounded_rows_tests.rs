@@ -65,6 +65,7 @@ impl RowSource for Rows {
         &self,
         _reads: &BTreeSet<PathBuf>,
         _kinds: &BTreeMap<PathBuf, &'static str>,
+        _failed_reads: &BTreeSet<PathBuf>,
         _tracked: &BTreeSet<String>,
         _created: &BTreeSet<PathBuf>,
     ) -> ReadRows {

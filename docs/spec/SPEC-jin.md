@@ -2868,7 +2868,17 @@ change time, such as Windows, the look at the end of a run dates a file by when 
 compares its bytes, read afresh, with the bytes Jin recorded for it before the run: the file has changed when it was
 modified at or after the start (as the margin allows), when its bytes differ, or when it cannot be dated or read.
 The date alone would miss a tool that sets that time back, and the bytes alone would miss a file changed and put back
-while the run read it. A file passed over is
+while the run read it.
+The system's reports are never the only proof, on any system: a system may drop a report and give no sign that it
+did, even ahead of a mark that arrives in time. So the look at the end of every run also dates, as above and with
+the same margin, each file the run read, each folder the run listed, and the folder that holds each path the run
+read as absent. A file whose change time moved during the run has changed. A folder whose change time moved has had
+a name added or removed, so it has changed, as a reported name would show, unless the run's trace explains the move:
+every name the trace shows added to or removed from that folder during the run is one the run itself made or removed
+(rule 11.8) or one the walk passes over, and the folder's names at the end, less those, are the names the run
+listed. A run Jin does not trace cannot explain such a move, so a move in a folder it listed leaves it not kept. A
+report still counts where it came: a name another process added or removed is a change even in a folder the run's
+own work explains. A file passed over is
 not one the run read here: a lock or toolchain file git tracks is a pinned tool version (rule 11.8), so an edit to it
 while the run runs is no change, as an edit to it between calls is none (rule 4.16).
 A `Cargo.lock` git does not track is read as any untracked file (rule 11.8), with one difference in how it is dated.

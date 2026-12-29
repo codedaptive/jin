@@ -3,7 +3,7 @@
 
 use crate::scratch_ting::ScratchTing;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 
 struct Scratch(tempfile::TempDir, ScratchTing);
 
@@ -17,7 +17,7 @@ impl Scratch {
             [[zone]]\nname = \"store\"\npaths = [\"crates/store\"]\n";
         std::fs::write(dir.path().join("jin.toml"), config).unwrap();
         for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-            assert!(Command::new("git").current_dir(dir.path()).args(args).status().unwrap().success());
+            assert!(scratch_procs::git(dir.path()).args(args).status().unwrap().success());
         }
         let ting = ScratchTing::stand_in();
         Scratch(dir, ting)

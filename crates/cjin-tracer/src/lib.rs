@@ -1,8 +1,7 @@
 //! A traced command and the inputs it observed.
-use std::collections::BTreeSet;
 use std::ffi::OsStr;
-use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::time::Duration;
 
 mod cannot_start_entry;
 #[cfg(test)]
@@ -22,12 +21,16 @@ mod interpreter_tests;
 pub use interpreter::interpreter;
 mod no_temp_folder;
 pub use no_temp_folder::NoTempFolder;
+mod process;
+pub use process::Process;
 mod protected_program;
 #[cfg(test)]
 mod protected_program_tests;
 pub use protected_program::protected_program;
 mod start_fault;
 pub use start_fault::StartFault;
+mod traced;
+pub use traced::Traced;
 mod unfinished;
 pub use unfinished::Unfinished;
 
@@ -42,40 +45,6 @@ pub fn accepted_unseen(entry: &str) -> Option<&str> {
     let path = entry.strip_suffix(" (Protected)")?;
     let name = Path::new(path).file_name()?.to_str()?;
     ACCEPTED_UNSEEN.contains(&name).then_some(path)
-}
-
-#[derive(Default, Clone)]
-pub struct Process {
-    pub parent: u32,
-    pub image: PathBuf,
-    pub paths: std::collections::BTreeMap<PathBuf, &'static str>,
-    pub writes: BTreeSet<PathBuf>,
-}
-
-#[derive(Default, Clone)]
-pub struct Traced {
-    pub named: std::collections::BTreeMap<String, BTreeSet<PathBuf>>,
-    pub signal: Option<i32>,
-    pub code: Option<i32>,
-    pub processes: std::collections::BTreeMap<u32, Process>,
-    pub why: String,
-    pub told: bool,
-    pub ended_by_jin: bool,
-    pub refused: bool,
-    pub not_installed: bool,
-    pub fault: Option<StartFault>,
-    pub no_temp_folder: Option<NoTempFolder>,
-    pub unfinished: Option<Unfinished>,
-    pub over_limit: bool,
-    pub output: String,
-    pub wall: Duration,
-    pub seen: Option<Instant>,
-    pub created: BTreeSet<PathBuf>,
-    pub writes: BTreeSet<PathBuf>,
-    pub reads: BTreeSet<PathBuf>,
-    pub kinds: std::collections::BTreeMap<PathBuf, &'static str>,
-    pub programs: std::collections::BTreeMap<PathBuf, String>,
-    pub unseen: Vec<String>,
 }
 
 /// Executes commands with a fixed environment and a time limit.

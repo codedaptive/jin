@@ -75,36 +75,87 @@ fn outside_files_prefers_the_direct_name_to_a_linked_subfolder() {
 }
 
 #[cfg(unix)]
+macro_rules! declared_file_links {
+    ($( $name:ident: ($declarations:expr, $expected:expr) ),+ $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            use std::os::unix::fs::symlink;
+            let tmp = tempfile::tempdir().unwrap();
+            let outside = tempfile::tempdir().unwrap();
+            let top = tmp.path().canonicalize().unwrap();
+            let root = outside.path().canonicalize().unwrap();
+            fs::create_dir(root.join("links")).unwrap();
+            fs::create_dir(root.join("other")).unwrap();
+            fs::write(root.join("other/f.bin"), b"hello\n").unwrap();
+            symlink(root.join("other/f.bin"), root.join("links/l")).unwrap();
+            let entries: Vec<String> = $declarations.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
+            let evaluator = Evaluator::new(&top).with_outside(&entries, None);
+            let wanted: Vec<String> = $expected.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
+            assert_eq!(evaluator.outside_files(), wanted);
+            for name in &wanted {
+                assert_eq!(evaluator.now(OUT, name).hash, "ce013625030ba8dba906f756967f9e9ca394464a", "{name}");
+            }
+        }
+    )+};
+}
+
+#[cfg(unix)]
+declared_file_links! {
+    outside_files_link_alone: (["links/l"], ["links/l"]),
+    outside_files_explicit_link_and_target: (["links/l", "other/f.bin"], ["links/l", "other/f.bin"]),
+    outside_files_walked_link_and_target: (["links", "other"], ["links/l", "other/f.bin"]),
+}
+
+#[cfg(unix)]
 #[test]
-fn outside_files_lists_a_declared_link_under_the_fewest_links() {
+fn outside_files_deduplicates_missing_declarations_under_linked_and_real_parents() {
     use std::os::unix::fs::symlink;
 
-    let cases: &[(&str, &[&str], &str)] = &[
-        ("link alone", &["l"], "l"),
-        ("link and folder", &["l", "other"], "other/f.bin"),
-    ];
-    let mut failures = Vec::new();
-    for (label, declarations, expected) in cases {
-        let tmp = tempfile::tempdir().unwrap();
-        let outside = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
-        let root = outside.path().canonicalize().unwrap();
-        fs::create_dir(root.join("other")).unwrap();
-        fs::write(root.join("other/f.bin"), b"hello\n").unwrap();
-        symlink(root.join("other/f.bin"), root.join("l")).unwrap();
-        let entries: Vec<String> = declarations.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
-        let evaluator = Evaluator::new(&top).with_outside(&entries, None);
-        let name = root.join(expected).to_string_lossy().into_owned();
-        let actual = evaluator.outside_files();
-        let hash = evaluator.now(OUT, &name).hash;
-        if actual != vec![name.clone()] {
-            failures.push(format!("{label}: expected {name:?}, got {actual:?}"));
-        }
-        if hash != "ce013625030ba8dba906f756967f9e9ca394464a" {
-            failures.push(format!("{label}: {name} has hash {hash:?}"));
-        }
-    }
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    let top = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let root = outside.path().canonicalize().unwrap();
+    fs::create_dir(root.join("real")).unwrap();
+    symlink(root.join("real"), root.join("link")).unwrap();
+    let entries: Vec<String> = ["link/missing", "real/missing"].map(|name| root.join(name).to_string_lossy().into_owned()).into();
+    let evaluator = Evaluator::new(top.path()).with_outside(&entries, None);
+    let name = root.join("real/missing").to_string_lossy().into_owned();
+    assert_eq!(evaluator.outside_files(), vec![name.clone()]);
+    assert_eq!(evaluator.now(OUT, &name).hash, "-");
+}
+
+#[cfg(unix)]
+#[test]
+fn rows_from_reads_matches_missing_real_name_to_linked_declaration() {
+    use cjin_rows::Row;
+    use std::os::unix::fs::symlink;
+
+    let top = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let root = outside.path().canonicalize().unwrap();
+    fs::create_dir(root.join("real")).unwrap();
+    symlink(root.join("real"), root.join("link")).unwrap();
+    let name = root.join("link/missing").to_string_lossy().into_owned();
+    let evaluator = Evaluator::new(top.path()).with_outside(&[name.clone()], None);
+    let read = root.join("real/missing");
+    let result = evaluator.rows_from_reads(&[read].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default());
+    assert_eq!(result.rows, vec![Row::new(OUT, name, "-")]);
+    assert!(result.untracked.is_empty());
+    assert!(result.outputs.is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn declared_outside_does_not_resolve_a_dangling_link_to_its_missing_target() {
+    use std::os::unix::fs::symlink;
+
+    let top = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let root = outside.path().canonicalize().unwrap();
+    let target = root.join("missing");
+    let link = root.join("link");
+    symlink(&target, &link).unwrap();
+    let evaluator = Evaluator::new(top.path()).with_outside(&[target.to_string_lossy().into_owned()], None);
+    assert!(!evaluator.declared_outside(&link));
 }
 
 #[cfg(unix)]

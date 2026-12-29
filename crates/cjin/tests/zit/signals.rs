@@ -45,13 +45,13 @@ esac
         std::fs::write(top.join("z/__init__.py"), "").unwrap();
         std::fs::write(top.join(".gitignore"), ".ccting/\n__pycache__/\n").unwrap();
         for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-            assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+            assert!(scratch_procs::git(top).args(args).status().unwrap().success());
         }
         let ignore = if ignore_term { "    signal.signal(signal.SIGTERM, signal.SIG_IGN)\n" } else { "" };
         std::fs::write(top.join("z/test_slow.py"), format!(
             "# codechi:test zut\nimport os, signal, time\n\ndef test_slow():\n{ignore}    open({:?}, 'w').write(str(os.getpid()))\n    time.sleep(600)\n", pid.to_str().unwrap()
         )).unwrap();
-        assert!(Command::new("git").current_dir(top).args(["add", "-A"]).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(["add", "-A"]).status().unwrap().success());
         Self { repo, state, pid, child: None }
     }
 

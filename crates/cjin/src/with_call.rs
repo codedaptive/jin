@@ -2,6 +2,7 @@ use crate::store_call::StoreCall;
 use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 use cjin_runner::RunFault;
 use cjin_store::{CallKind, CallStart, History};
+use read_regular::PathKind;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -34,7 +35,8 @@ fn call_start(kind: CallKind, folder: &Path, commit: Option<String>) -> Result<C
     Ok(CallStart {
         pid: std::process::id(),
         started_ms: i64::try_from(since.as_millis()).map_err(|e| format!("4:clock: {e}"))?,
-        folder: folder.to_path_buf(),
+        folder: plain_path::canonical(folder, |e| PathKind::from(e) == PathKind::Absent)
+            .unwrap_or_else(|_| folder.to_path_buf()),
         commit,
         kind,
     })

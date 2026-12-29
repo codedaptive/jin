@@ -12,7 +12,7 @@ fn start(ppid: u32) -> ReportRecord {
 }
 
 fn read(base: &str, path: &str) -> ReportRecord {
-    ReportRecord::Read { path: Path::new(base).join(path), kind: crate::ReadKind::Open }
+    ReportRecord::Read { path: Path::new(base).join(path), kind: crate::ReadKind::Open, unresolved: false }
 }
 
 fn exec(pid: u32, program: &str, base: &str) -> ReportRecord {
@@ -42,7 +42,7 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
         ("/opt/tool", Ok("/t/.hardened/h/copy"), "the signed copy did not load the tracer"),
     ] {
         let record = ReportRecord::Tool { pid: 201, original: program.into(), copy: copy.map(PathBuf::from).map_err(String::from) };
-        let (_, _, unseen) = traced_result(&[(200, vec![start(parent), record])], parent, Some(Path::new("/w/tool")));
+        let (.., unseen) = traced_result(&[(200, vec![start(parent), record])], parent, Some(Path::new("/w/tool")));
         assert_eq!(unseen, vec![Unseen { program: program.into(), why: UnseenWhy::TracerCannotStart(Some(reason.into())) }], "{program}: {reason}");
     }
     for (name, root, reports, read_expected, unseen_expected) in [
@@ -154,8 +154,23 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
         ),
     ] {
         let read_expected: BTreeSet<PathBuf> = read_expected.into_iter().map(PathBuf::from).collect();
-        let (read, kinds, unseen) = traced_result(&reports, parent, root.map(Path::new));
+        let (read, kinds, unresolved, unseen) = traced_result(&reports, parent, root.map(Path::new));
+        assert!(unresolved.is_empty(), "{name}");
         assert!(kinds.values().all(|k| *k == crate::ReadKind::Open), "{name}");
         assert_eq!((read, unseen), (read_expected, expected(&unseen_expected)), "{name}");
     }
+}
+
+#[test]
+fn unresolved_reads_keep_the_strongest_kind_without_hiding_a_lost_launch() {
+    let path = PathBuf::from("/w/loop/child");
+    let reports = [
+        (200, vec![start(100), ReportRecord::Read { path: path.clone(), kind: crate::ReadKind::Write, unresolved: true }]),
+        (201, vec![start(100), read("/w", "loop/child"), read("/w", "safe"), exec(202, "/opt/lost", "")]),
+    ];
+    let (read, kinds, unresolved, unseen) = traced_result(&reports, 100, Some(Path::new("/w/tool")));
+    assert_eq!(unresolved, BTreeSet::from([path.clone()]));
+    assert!(unresolved.is_subset(&read));
+    assert_eq!(kinds.get(&path), Some(&crate::ReadKind::Write));
+    assert_eq!(unseen, expected(&["/opt/lost"]));
 }

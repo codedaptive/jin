@@ -133,7 +133,7 @@ fn old_config_needs_migration_but_missing_levels_default_with_a_warning() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();
     for args in [&["init", "-q"][..], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--allow-empty", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     std::fs::write(top.join("jin.toml"), "[[check]]\nid = \"all\"\nkind = \"command\"\nrun = \"make test\"\n").unwrap();
     let out = cjin(&ting).current_dir(top).args(["prove", "--level", "zut", "--plan"]).output().unwrap();
@@ -167,7 +167,7 @@ fn tests_for_respects_the_levels() {
     let top = dir.path();
     std::fs::write(top.join("jin.toml"), "[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n").unwrap();
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "one"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let run = |args: &[&str]| cjin(&ting).current_dir(top).args(args).output().unwrap();
     let out = run(&["tests-for", "z/a.py"]);

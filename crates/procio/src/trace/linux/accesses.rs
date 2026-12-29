@@ -9,11 +9,15 @@ impl Tracer {
         let seen = get_regs(pid).and_then(|regs| {
             let Some((regs, _)) = regs else { return Ok(()) };
             let Some(call) = traced_call_of(HOST, &regs) else { return Ok(()) };
-            if let Some(path) = record_call(pid, call)? {
+            if let Some((path, unresolved)) = record_call(pid, call)? {
                 let mut kind = read_kind_of(pid, HOST, &regs, &path)?;
                 if kind >= ReadKind::Write {
                     self.pending.insert(pid, (path.clone(), kind));
                     kind = ReadKind::Open;
+                }
+                if unresolved {
+                    self.unresolved.insert(path.clone());
+                    self.process(pid).unresolved.insert(path.clone());
                 }
                 self.access(pid, path, kind);
             }

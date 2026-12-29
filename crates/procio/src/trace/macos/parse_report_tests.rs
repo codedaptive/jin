@@ -9,7 +9,7 @@ fn start(ppid: u32, exe: &str) -> ReportRecord {
 }
 
 fn read(path: &str) -> ReportRecord {
-    ReportRecord::Read { path: PathBuf::from(path), kind: crate::ReadKind::Open }
+    ReportRecord::Read { path: PathBuf::from(path), kind: crate::ReadKind::Open, unresolved: false }
 }
 
 fn exec(pid: u32, program: &str) -> ReportRecord {
@@ -40,6 +40,28 @@ fn parse_report_reads_each_kind_and_stops_at_a_bad_record() {
     ] {
         assert_eq!(parse_report(bytes, false).0, expected, "{name}");
     }
+}
+
+#[test]
+fn parse_report_keeps_an_unresolved_read() {
+    let root = std::env::temp_dir().join(format!("procio-report-loop-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
+    let bytes = format!("R{}\0loop/child\0", root.display());
+    let (records, complete, unknown_base) = parse_report(bytes.as_bytes(), false);
+    let named = format!("Bworker\0{}\0loop/child\0", root.display());
+    let (named_records, whole, unknown) = parse_report(named.as_bytes(), false);
+    std::fs::remove_dir_all(&root).unwrap();
+    assert!(complete);
+    assert!(!unknown_base);
+    let path = root.join("loop/child");
+    assert_eq!(records, vec![ReportRecord::Read { path: path.clone(), kind: crate::ReadKind::Open, unresolved: true }]);
+    assert_eq!((whole, unknown), (true, false));
+    assert!(named_records.contains(&ReportRecord::Named { thread: "worker".into(), path: path.clone() }));
+    assert!(named_records.iter().any(|record| matches!(record,
+        ReportRecord::Read { path: read, unresolved: true, .. } if read == &path
+    )));
 }
 
 #[test]

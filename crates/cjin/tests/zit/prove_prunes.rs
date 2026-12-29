@@ -5,7 +5,7 @@ use crate::scratch_ting;
 use ccsrv_db::OpenMode;
 use cjin_store::{Observations, SavedRun};
 use crate::scratch_ting::ScratchTing;
-use std::{fs, process::Command, time::Duration};
+use std::{fs, time::Duration};
 
 #[test]
 fn a_saving_prove_keeps_only_the_two_newest_codes() {
@@ -46,7 +46,7 @@ esac
         "exit /b 0\r\n",
     ));
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "code"]] {
-        assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
+        assert!(scratch_procs::git(top).args(args).status().unwrap().success());
     }
     let test = "py:z/test_pass.py::test_pass";
     let repo = cjin_repo_git::open_repo(top).unwrap();

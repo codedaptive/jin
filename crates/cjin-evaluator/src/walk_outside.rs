@@ -1,4 +1,4 @@
-use super::{canonical::canonical, once_each::once_each, reached::Reached, Evaluator};
+use super::{lookup_key::lookup_key, once_each::once_each, reached::Reached, Evaluator};
 use cjin_rows::OUT;
 use read_regular::PathShape;
 use std::collections::BTreeMap;
@@ -21,7 +21,8 @@ impl Evaluator {
         for entry in &self.entries {
             if read_regular::shape(entry) == PathShape::Directory {
                 let linked = entry.symlink_metadata().is_ok_and(|m| m.is_symlink());
-                groups.entry(if linked { entry.clone() } else { canonical(entry) }).or_default().push(entry);
+                let key = if linked { entry.clone() } else { lookup_key(entry).unwrap_or_else(|partial| partial) };
+                groups.entry(key).or_default().push(entry);
             }
         }
         for names in groups.into_values() {
@@ -38,10 +39,8 @@ impl Evaluator {
             }
         }
         for entry in self.entries.iter().filter(|entry| read_regular::shape(entry) != PathShape::Directory) {
-            let name = entry.clone();
-            let links = links_on(entry);
-            let key = entry.canonicalize().unwrap_or_else(|_| name.clone());
-            candidates.push(Reached { name, links, key });
+            let key = lookup_key(entry).unwrap_or_else(|partial| partial);
+            candidates.push(Reached { name: entry.clone(), links: links_on(entry), key });
         }
         *self.walks.lock().unwrap_or_else(|e| e.into_inner()) = walks;
         *self.outside_files.lock().unwrap_or_else(|e| e.into_inner()) = once_each(candidates);

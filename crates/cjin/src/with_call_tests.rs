@@ -49,7 +49,9 @@ impl History for Recorder {
 
 #[test]
 fn with_call_opens_before_the_body_and_closes_whatever_it_returned() {
-    let folder = Path::new("/no-such-folder/with-call");
+    let folder = Path::new("./missing-name/with-call");
+    let current = std::env::current_dir().unwrap().canonicalize().unwrap();
+    let stored = plain_path::plain(&current).join("missing-name").join("with-call");
     let whole = vec!["start", "body", "close", "unread"];
     let fail = |text: &str| Err::<(), String>(text.into());
     let failed = |text: &str| RunFault::Failed(text.to_owned());
@@ -104,7 +106,7 @@ fn with_call_opens_before_the_body_and_closes_whatever_it_returned() {
         assert_eq!(started.iter().map(|call| call.kind).collect::<Vec<_>>(), Vec::from_iter(kind.filter(|_| order.contains(&"start"))), "{name}");
         for call in started {
             assert_eq!(call.pid, std::process::id(), "{name}");
-            assert_eq!(call.folder, folder, "{name}");
+            assert_eq!(call.folder, stored, "{name}");
             assert_eq!(call.commit.as_deref(), Some("c1"), "{name}");
             assert!(call.started_ms > 1_700_000_000_000, "{name}: {}", call.started_ms);
         }

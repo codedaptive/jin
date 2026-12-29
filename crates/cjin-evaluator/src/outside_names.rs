@@ -1,4 +1,4 @@
-use super::{child_rel::child_rel, reached::Reached};
+use super::{child_rel::child_rel, missing::missing, reached::Reached};
 use cjin_rows::{ABSENT, UNREADABLE};
 use read_regular::PathShape;
 use std::collections::HashMap;
@@ -22,7 +22,7 @@ pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> (Stri
     let mut files = Vec::new();
     let mut stack = vec![(dir.to_path_buf(), String::new(), Vec::new(), 0)];
     while let Some((path, prefix, mut chain, links)) = stack.pop() {
-        let folder = path.canonicalize().unwrap_or(path);
+        let folder = plain_path::canonical_or_named(&path, missing).0;
         if chain.contains(&folder) {
             continue;
         }
@@ -38,7 +38,7 @@ pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> (Stri
             if member.folder == Some(true) {
                 stack.push((path, rel.clone(), chain.clone(), links));
             } else {
-                let key = if member.link { path.canonicalize().unwrap_or(path) } else { path };
+                let key = if member.link { plain_path::key_or_named(&path, missing).0 } else { path };
                 files.push(Reached { name: dir.join(&rel), links, key });
             }
             records.push((rel, member.target.clone()));
