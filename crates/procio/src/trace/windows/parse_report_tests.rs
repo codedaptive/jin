@@ -69,6 +69,30 @@ fn parse_report_keeps_keyed_removes_and_renames_out_of_reads() {
 }
 
 #[test]
+fn parse_report_marks_device_rename_source() {
+    let actual = parse_report(
+        "cwd\tC:\\alias\nrename\t\\dEvIcE\\HarddiskVolume3\\before.txt\tC:\\alias\\resolved_after.txt\n",
+        |path, _| (path.to_string_lossy().replace(r"C:\alias", r"D:\real").into(), false),
+    );
+    let mut expected = report(None, &[], &[], &[]);
+    expected.renamed.insert(r"D:\real\resolved_after.txt".into(), r"\dEvIcE\HarddiskVolume3\before.txt".into());
+    expected.unresolved_rename_from.insert(r"\dEvIcE\HarddiskVolume3\before.txt".into());
+    assert_eq!(actual, expected);
+}
+
+#[test]
+fn parse_report_marks_device_rename_destination() {
+    let actual = parse_report(
+        "cwd\tC:\\alias\nrename\tC:\\alias\\resolved_before.txt\t\\Device\\HarddiskVolume3\\after.txt\n",
+        |path, _| (path.to_string_lossy().replace(r"C:\alias", r"D:\real").into(), false),
+    );
+    let mut expected = report(None, &[], &[], &[]);
+    expected.renamed.insert(r"\Device\HarddiskVolume3\after.txt".into(), r"D:\real\resolved_before.txt".into());
+    expected.unresolved_rename_to.insert(r"\Device\HarddiskVolume3\after.txt".into());
+    assert_eq!(actual, expected);
+}
+
+#[test]
 fn parse_report_keeps_reads_and_names_under_reserved_parents() {
     #[cfg(windows)]
     let root = plain_path::plain(&std::env::temp_dir().canonicalize().unwrap());

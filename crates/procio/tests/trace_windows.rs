@@ -296,9 +296,16 @@ fn native_rename_row(form: &str) {
         to.to_string_lossy().to_lowercase() == expected && normalized(source) == from)), "{form}");
     if form == "device" {
         assert!(!traced.unresolved.iter().any(|path| path.to_string_lossy().eq_ignore_ascii_case(native)), "{form}");
-        assert!(traced.unresolved_rename_to.is_empty(), "{form}: {:?}", traced.unresolved_rename_to);
+        let (destination, _) = traced.renamed.iter().find(|(to, source)| {
+            to.to_string_lossy().to_lowercase() == expected && normalized(source) == from
+        }).unwrap();
+        assert!(traced.unresolved_rename_to.contains(destination), "{form}: {:?}", traced.unresolved_rename_to);
         for process in traced.processes.values() {
-            assert!(process.unresolved_rename_to.is_empty(), "{form}: {:?}", process.unresolved_rename_to);
+            for (to, source) in &process.renamed {
+                if to.to_string_lossy().to_lowercase() == expected && normalized(source) == from {
+                    assert!(process.unresolved_rename_to.contains(to), "{form}: {:?}", process.unresolved_rename_to);
+                }
+            }
         }
     }
 }
