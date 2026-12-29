@@ -2,6 +2,7 @@ mod deadline;
 mod found_set_aside;
 mod heard;
 mod missing;
+mod named;
 mod new;
 mod newest_missing;
 mod opened;
@@ -20,17 +21,11 @@ mod unusable;
 mod why_unusable;
 
 use cjin_store::{Deadline, SetAside};
+use named::Named;
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use std::time::Instant;
-
-#[derive(PartialEq, Eq, Hash)]
-enum Named {
-    Newest(String, String),
-    Forget(String),
-    Result(String),
-}
 
 pub(crate) struct StoreCall {
     deadline: Deadline,

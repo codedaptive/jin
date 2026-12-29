@@ -47,6 +47,7 @@ fn item_3_the_declaration_check_reads_the_changed_test_files_in_one_batch() {
     }
     repo.commit();
     repo.index();
+    checked(repo.cjin(&["init"]).output().unwrap(), 0);
     let (dir, log) = counting_git(&repo);
     let inherited = std::env::var_os("PATH").unwrap_or_default();
     let path = std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&inherited))).unwrap();

@@ -14,12 +14,12 @@ fn read(id: &str, time: i64) -> Recorded {
 #[test]
 fn the_latest_unusable_keys_reason_joins_its_newest_own_record_or_stands_alone() {
     let newest = damaged("new", 20, "unknown outcome");
-    for (mut records, lost, gone, expected) in [
-        (vec![damaged("old", 10, "unreadable inputs")], true, false, "unknown outcome; unreadable inputs; unreadable inputs"),
-        (vec![], true, false, "unknown outcome; unreadable inputs"),
-        (vec![], true, true, "unreadable inputs"),
-        (vec![read("old", 10)], true, false, "unknown outcome; unreadable inputs; bad output"),
-        (vec![read("old", 10)], false, false, "unknown outcome; bad output"),
+    for (mut records, lost, gone, expected, ids) in [
+        (vec![damaged("old", 10, "unreadable inputs")], true, false, "unknown outcome; unreadable inputs; unreadable inputs", vec!["new", "old"]),
+        (vec![], true, false, "unknown outcome; unreadable inputs", vec!["new"]),
+        (vec![], true, true, "unreadable inputs", vec![]),
+        (vec![read("old", 10)], true, false, "unknown outcome; unreadable inputs; bad output", vec!["new", "old"]),
+        (vec![read("old", 10)], false, false, "unknown outcome; bad output", vec!["new", "old"]),
     ] {
         records.push(newest.clone());
         let mut regs = Registrations::default();
@@ -38,7 +38,7 @@ fn the_latest_unusable_keys_reason_joins_its_newest_own_record_or_stands_alone()
             }))
         }).unwrap();
         assert_eq!(result.reasons, expected);
-        assert_eq!(result.ids.is_empty(), gone, "{expected}");
+        assert_eq!(result.ids, ids, "{expected}");
     }
 }
 

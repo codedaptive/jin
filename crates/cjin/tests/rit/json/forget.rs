@@ -354,7 +354,7 @@ fn forget_clears_only_the_readable_error_when_the_newest_key_is_unusable() {
 }
 
 #[test]
-fn forget_leaves_tied_unreadable_errors_and_names_the_reason_once() {
+fn forget_leaves_tied_unreadable_errors_and_reports_each_distinct_records_reason() {
     let test = "p:tied";
     let (fixture, repo, id) = two_errors(test);
     let sql = rusqlite::Connection::open(cjin_store_db::store_path(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)))).unwrap();
@@ -749,7 +749,7 @@ forget_cargo_pass_chain_cases!(
 );
 
 #[test]
-fn forget_says_once_which_results_it_cannot_read() {
+fn forget_reports_unreadable_results_on_one_line_with_one_reason_per_record() {
     let (fixture, repo, id) = doc_test_repo();
     add_pytest_runner(repo.path());
     let test = "p:tests/test_forget.py::test_unreadable";
@@ -886,7 +886,7 @@ fn forget_says_once_which_result_has_an_unknown_outcome() {
 }
 
 #[test]
-fn forget_names_a_missing_reason_once_and_clears_a_readable_error() {
+fn forget_reports_the_same_missing_reason_for_two_records_and_clears_a_readable_error() {
     let (fixture, repo, id) = doc_test_repo();
     let test = "p:multiple-unknown";
     seed(&fixture, &id, test, &[("first", "error"), ("second", "error"), ("readable", "error")], "failed");
