@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::StoreCall;
+use crate::store_call::StoreCall;
 use cjin_store::{OpenError, SetAside};
 use std::sync::mpsc;
 use store_memory::Memory;
@@ -28,7 +28,7 @@ fn opened_names_the_store_only_on_the_open_that_set_it_aside() {
         ("opened after set-aside, reporting", Ok(set_aside_memory()), true, vec![line], paths),
     ] {
         let (send, lines) = mpsc::channel();
-        let call = StoreCall { reporting, ..StoreCall::saying(move |line| send.send(line.to_owned()).unwrap()) };
+        let call = StoreCall::saying_with_reporting(reporting, move |line| send.send(line.to_owned()).unwrap());
         call.opened(&opened);
         assert_eq!(lines.try_iter().collect::<Vec<_>>(), said, "{case}");
         assert_eq!(call.set_aside_to_name(), to_name, "{case}");

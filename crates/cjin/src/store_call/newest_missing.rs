@@ -8,7 +8,3 @@ impl StoreCall {
         );
     }
 }
-
-#[cfg(test)]
-#[path = "newest_missing_tests.rs"]
-mod tests;

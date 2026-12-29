@@ -9,7 +9,3 @@ impl StoreCall {
         );
     }
 }
-
-#[cfg(test)]
-#[path = "record_unreadable_tests.rs"]
-mod tests;

@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::store_not_ready_nothing_run;
+use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 
 #[test]
 fn store_not_ready_nothing_run_names_the_bare_cause() {

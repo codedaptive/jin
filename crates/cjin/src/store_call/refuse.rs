@@ -26,7 +26,3 @@ fn refused_call(why: &str) -> Option<String> {
     let cause = ToolFault::cause(why)?;
     cause.strip_prefix(READ_ONLY_REFUSAL)?.strip_prefix(" (")?.strip_suffix(").").map(String::from)
 }
-
-#[cfg(test)]
-#[path = "refuse_tests.rs"]
-mod tests;

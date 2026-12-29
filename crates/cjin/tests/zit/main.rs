@@ -1,4 +1,5 @@
 // codechi:test zit
+#[allow(dead_code)]
 #[path = "../../src/store_call/mod.rs"]
 mod store_call;
 #[path = "../../src/store_not_ready_nothing_run.rs"]
@@ -71,6 +72,8 @@ mod init_unread_product;
 mod json_closed_reader;
 mod json_whole;
 mod metadata_stop;
+#[cfg(windows)]
+mod new_test;
 mod no_commit;
 mod prove_left_out_root;
 mod prove_prunes;

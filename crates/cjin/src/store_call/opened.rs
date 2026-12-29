@@ -12,7 +12,3 @@ impl StoreCall {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "opened_tests.rs"]
-mod tests;

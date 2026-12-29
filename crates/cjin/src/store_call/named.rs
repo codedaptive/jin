@@ -1,5 +1,5 @@
 #[derive(PartialEq, Eq, Hash)]
-pub(super) enum Named {
+pub(crate) enum Named {
     Newest(String, String),
     Forget(String),
     Result(String),

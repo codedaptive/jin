@@ -99,7 +99,7 @@ fn relative(top: &Path, cwd: &Path, path: &str) -> Option<String> {
     None
 }
 
-fn normal(path: &Path) -> PathBuf {
+pub(super) fn normal(path: &Path) -> PathBuf {
     let mut out = PathBuf::new();
     for part in path.components() {
         match part {
@@ -112,7 +112,3 @@ fn normal(path: &Path) -> PathBuf {
     }
     out
 }
-
-#[cfg(test)]
-#[path = "new_test_tests.rs"]
-mod tests;

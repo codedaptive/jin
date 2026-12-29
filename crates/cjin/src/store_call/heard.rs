@@ -13,7 +13,3 @@ impl StoreCall {
         false
     }
 }
-
-#[cfg(test)]
-#[path = "heard_tests.rs"]
-mod tests;

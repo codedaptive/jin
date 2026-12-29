@@ -12,7 +12,3 @@ impl StoreCall {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "or_missing_tests.rs"]
-mod tests;

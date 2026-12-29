@@ -131,6 +131,8 @@ mod needs_declaring;
 #[cfg(test)]
 mod needs_declaring_tests;
 mod new_test;
+#[cfg(test)]
+mod new_test_tests;
 mod own_uses;
 mod panic_fault;
 #[cfg(test)]

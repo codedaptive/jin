@@ -1,6 +1,6 @@
 // codechi:test zut
-use super::*;
-use cjin_store::ReadOnlyRefusal;
+use crate::store_call::StoreCall;
+use cjin_store::{ReadOnlyRefusal, Unusable};
 
 #[test]
 fn heard() {

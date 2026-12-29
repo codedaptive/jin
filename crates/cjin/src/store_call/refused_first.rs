@@ -6,7 +6,3 @@ impl StoreCall {
         self.refused_first.load(Ordering::SeqCst)
     }
 }
-
-#[cfg(test)]
-#[path = "refused_first_tests.rs"]
-mod tests;

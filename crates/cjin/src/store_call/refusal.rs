@@ -5,7 +5,3 @@ impl StoreCall {
         self.refused.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 }
-
-#[cfg(test)]
-#[path = "refusal_tests.rs"]
-mod tests;

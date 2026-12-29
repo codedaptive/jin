@@ -14,7 +14,3 @@ impl StoreCall {
             .collect()
     }
 }
-
-#[cfg(test)]
-#[path = "unread_findings_tests.rs"]
-mod tests;

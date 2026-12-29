@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::StoreCall;
+use crate::store_call::StoreCall;
 use cjin_store::Unusable;
 use std::sync::mpsc;
 

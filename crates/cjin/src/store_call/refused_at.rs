@@ -6,7 +6,3 @@ impl StoreCall {
         *self.refused_at.lock().unwrap_or_else(|e| e.into_inner())
     }
 }
-
-#[cfg(test)]
-#[path = "refused_at_tests.rs"]
-mod tests;

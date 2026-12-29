@@ -10,7 +10,3 @@ impl StoreCall {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "found_set_aside_tests.rs"]
-mod tests;

@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::StoreCall;
+use crate::store_call::StoreCall;
 
 #[test]
 fn why_unusable() {

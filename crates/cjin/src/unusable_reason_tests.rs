@@ -5,6 +5,6 @@ fn unusable_reason() {
         ("4:save: boom", "save: boom"),
         ("plain", "plain"),
     ] {
-        assert_eq!(super::unusable_reason(error), expected, "{error}");
+        assert_eq!(crate::unusable_reason::unusable_reason(error), expected, "{error}");
     }
 }

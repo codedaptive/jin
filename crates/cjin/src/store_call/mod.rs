@@ -15,13 +15,15 @@ mod refused_first;
 mod reporting;
 mod say_once;
 mod saying;
+#[cfg(test)]
+mod saying_with_reporting;
 mod set_aside_to_name;
 mod unread_findings;
 mod unusable;
 mod why_unusable;
 
 use cjin_store::{Deadline, SetAside};
-use named::Named;
+pub(crate) use named::Named;
 use std::collections::HashSet;
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;

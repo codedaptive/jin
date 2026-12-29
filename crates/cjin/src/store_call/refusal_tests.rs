@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::*;
+use crate::store_call::StoreCall;
 use cjin_store::ReadOnlyRefusal;
 
 #[test]

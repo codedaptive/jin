@@ -79,6 +79,8 @@ mod stopped_line_tests;
 mod store_call;
 mod store_not_ready_nothing_run;
 mod store_opened;
+#[cfg(test)]
+mod store_tests;
 mod ting_refusal;
 #[cfg(test)]
 mod ting_refusal_tests;
@@ -119,13 +121,10 @@ mod worktree_unresolved_tests;
 mod write_whole;
 #[cfg(test)]
 mod write_whole_tests;
-
 use std::sync::atomic::AtomicBool;
-
 pub(crate) static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
 pub(crate) static STOP_SAID: AtomicBool = AtomicBool::new(false);
 pub(crate) static SAVE_STATE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-
 fn main() {
     if std::env::var_os("CJIN_RUSTC_ROUTE").is_some() {
         std::process::exit(cjin_runner_cargo::route_rustc(std::env::args_os().collect()));

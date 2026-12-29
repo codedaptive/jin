@@ -13,7 +13,3 @@ impl StoreCall {
         (self.say)(&format!("Jin cannot use its store for this call ({reason}); this call saves nothing to it."));
     }
 }
-
-#[cfg(test)]
-#[path = "missing_tests.rs"]
-mod tests;

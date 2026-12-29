@@ -1,5 +1,6 @@
 // codechi:test zut
-use super::*;
+use crate::store_call::StoreCall;
+use cjin_store::SetAside;
 use std::sync::mpsc;
 
 #[test]
@@ -15,7 +16,7 @@ fn a_set_aside_store_is_said_once_at_the_open_and_kept_for_a_reporting_ending() 
         (true, 2, vec![line], paths),
     ] {
         let (send, lines) = mpsc::channel();
-        let call = StoreCall { reporting, ..StoreCall::saying(move |line| send.send(line.to_owned()).unwrap()) };
+        let call = StoreCall::saying_with_reporting(reporting, move |line| send.send(line.to_owned()).unwrap());
         for _ in 0..finds {
             call.found_set_aside(&SetAside { old: "/r/.cjin/store.db".into(), new: "/r/.cjin/store-2.db".into() });
         }
