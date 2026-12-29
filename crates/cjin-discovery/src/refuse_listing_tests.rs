@@ -1,5 +1,5 @@
 // codechi:test zit
-use crate::{MissingStore, Refused};
+use crate::{FailedInventory, MissingStore, Refused};
 use cjin_cases::RunnerConfig;
 use cjin_rows::{Row, ABSENT, WT};
 use cjin_runner::ListingError;
@@ -30,6 +30,10 @@ fn refuse_listing_keeps_a_failed_listing() {
             ).unwrap();
             let source = format!("{name}:a");
             assert!(refused.failed.contains(&source));
+            assert_eq!(refused.failed_inventories, if kept {
+                vec![FailedInventory { source: format!("{name}:a"), key: cjin_rows::registration_key(&rows),
+                    rows: rows.clone(), failure: "1:collection failed".into() }]
+            } else { vec![] });
             let inventories = db.inventories_of(&source).unwrap();
             assert_eq!(inventories.len(), usize::from(kept));
             if kept {

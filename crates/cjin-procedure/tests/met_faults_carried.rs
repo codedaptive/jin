@@ -108,7 +108,7 @@ impl Runner for Faulting<'_> {
             } else {
                 Ending::Unfinished { message: "run unfinished".into() }
             };
-            let fault = (self.source == Source::RunUnfinished).then(|| self.fault.lock().unwrap().clone());
+            let fault = matches!(self.source, Source::RunUnfinished | Source::RunFatal).then(|| self.fault.lock().unwrap().clone());
             return Err(RunError::from(ending).with_kept(runs.into_iter().map(Some).collect()).with_fault(fault));
         }
         Ok(runs)
@@ -169,13 +169,11 @@ fn check_carried(source: Source) {
             assert!(report.late_faults.iter().all(|late| late.fault != fault.fault), "{}", report.text());
             assert_eq!(report.findings.iter().filter(|finding| **finding == fault.cause).count(), 1, "{}", report.text());
         } else {
-            if source != Source::RunFatal {
-                assert!(report.faults.contains(&fault.fault), "{}", report.text());
-            }
+            assert!(report.faults.contains(&fault.fault), "{}", report.text());
             if source == Source::FinishAfterBound {
                 assert_eq!(report.late_faults.iter().map(|late| late.fault.reason.as_str()).collect::<Vec<_>>(), vec!["wait-error"], "{}", report.text());
                 assert!(report.late_faults.iter().all(|late| late.fault == fault.fault && late.met >= bound), "{}", report.text());
-            } else if source != Source::RunFatal {
+            } else {
                 let late = if matches!(source, Source::ListingLate | Source::Feedback | Source::PrepareAfterBound) {
                     vec![LateFault { fault: fault.fault, met: fault.met }]
                 } else {

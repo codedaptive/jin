@@ -11,6 +11,7 @@ mod earlier_of;
 #[cfg(test)]
 mod earlier_of_tests;
 mod enclosing;
+mod failed_inventory;
 mod fresh_listing;
 #[cfg(test)]
 mod fresh_listing_tests;
@@ -65,6 +66,7 @@ mod went_around_in_order;
 mod went_around_in_order_tests;
 mod work_stopped_at;
 pub use discover_picked::discover_picked;
+pub use failed_inventory::FailedInventory;
 pub use matching_inventory::matching_inventory;
 pub use matching_listing::matching_listing;
 pub use met_before_stop::met_before_stop;

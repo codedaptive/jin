@@ -22,4 +22,5 @@ pub struct Refused {
     pub unreadable: Vec<String>,
     pub uncollected: Vec<crate::UncollectedFile>,
     pub unkept: Vec<(String, String, Vec<TestCase>)>,
+    pub failed_inventories: Vec<crate::FailedInventory>,
 }

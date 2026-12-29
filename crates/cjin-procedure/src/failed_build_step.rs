@@ -1,4 +1,4 @@
-use crate::level::Step;
+use crate::step::Step;
 use cjin_report::Report;
 use cjin_runner::RunFault;
 

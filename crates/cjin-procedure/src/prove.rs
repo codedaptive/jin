@@ -3,7 +3,7 @@ use crate::bounded_rows::{BoundedRows, CHECK_BUDGET};
 use crate::cases::Listed;
 use crate::spare::spare_unlisted;
 use crate::known::Known;
-use crate::level::Step;
+use crate::step::Step;
 use crate::scope::Scope;
 use crate::selection::Selection;
 use crate::{Ask, Proved, World};

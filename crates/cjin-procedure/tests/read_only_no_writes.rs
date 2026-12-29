@@ -238,6 +238,21 @@ fn counting_read_only_build_reads_contract() {
 }
 
 #[test]
+fn missing_store_read_only_build_reads_contract() {
+    let memory = store_memory::Memory::default();
+    let saved = vec!["b".to_string(), "a".to_string()];
+    let reads = vec![cjin_rows::Row::new("file", "input", "hash-input")];
+    memory.save_build_writes("unit", &saved).unwrap();
+    memory.save_build_reads("unit", "artifact", &reads).unwrap();
+    let refusing = stand_ins::counting::Counting::refusing(&memory);
+    let store = cjin_discovery::MissingStore::new(&refusing);
+    assert_eq!(store.save_build_reads("unit", "artifact", &[]), Err("4:a write reached a store Jin opened read-only and the store refused it (save_build_reads).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()));
+    assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(reads)));
+    assert_eq!(store.build_writes("unit"), Ok(saved));
+    assert!(!store.unusable());
+}
+
+#[test]
 fn missing_store_read_only_build_reads_refuse_as_tool_faults() {
     let memory = store_memory::Memory::default();
     let saved = vec!["b".to_string(), "a".to_string()];

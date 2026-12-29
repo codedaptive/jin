@@ -42,6 +42,22 @@ fn plan_does_not_treat_failed_listing_reads_as_coverage() {
 }
 
 #[test]
+fn failed_cargo_listing_is_needed_for_a_pick_outside_its_root() {
+    let mut repo = Repo::new();
+    repo.roots.clear();
+    repo.cargo_roots = vec!["a/target".into()];
+    repo.base.insert("a/target/src.rs".into(), "1".into());
+    repo.states.insert("a/target/src.rs".into(), "1".into());
+    repo.edit("a/test_one.py", "2");
+    repo.store.save_failed_inventory(
+        "rs:a/target", "failed", &[Row::new(WT, "a/target/src.rs", "1")], "1:target listing failed",
+    ).unwrap();
+    let (report, result) = repo.prove("zut", Some("a"), false, false);
+    assert!(matches!(result, Err(cjin_runner::RunFault::Failed(ref message)) if message.contains("target listing failed")),
+        "{result:?} {}", report.text());
+}
+
+#[test]
 fn plan_keeps_ignored_from_stale_listing_when_matching_listing_failed() {
     let mut failures = Vec::new();
     for (name, failed) in [("no failed listing", false), ("matching failed listing", true)] {

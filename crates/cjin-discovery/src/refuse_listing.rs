@@ -42,7 +42,11 @@ impl Refused {
             ListingError::Fatal(error) => self.refuse_fatal(runner, root, error, db, current)?,
             ListingError::Failed { message, reads } => {
                 if !reads.is_empty() && runner.kind != "swift" && cjin_cases::ToolFault::from_text(&message).is_none() {
-                    db.save_failed_inventory(&source, &cjin_rows::registration_key(&reads), &reads, &message)?;
+                    let key = cjin_rows::registration_key(&reads);
+                    db.save_failed_inventory(&source, &key, &reads, &message)?;
+                    self.failed_inventories.push(crate::FailedInventory {
+                        source: source.clone(), key, rows: reads, failure: message.clone(),
+                    });
                 }
                 self.seen.push(source);
                 self.refuse_fatal(runner, root, message, db, current)?

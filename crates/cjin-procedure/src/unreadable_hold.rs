@@ -1,4 +1,4 @@
-use crate::level::Step;
+use crate::step::Step;
 use crate::prove::Run;
 use cjin_report::Report;
 

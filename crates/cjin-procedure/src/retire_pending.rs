@@ -7,5 +7,6 @@ impl Judged {
             return Ok(());
         }
         world.store.clear_pending(&self.retired.iter().map(String::as_str).collect::<Vec<_>>())
+            .map_err(|e| crate::store_write_fault::store_write_fault(&e))
     }
 }

@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_cases::{RunnerConfig, TestCase};
-use cjin_discovery::discover_picked;
+use cjin_discovery::{discover_picked, FailedInventory};
 use cjin_rows::{Row, WT};
 use cjin_runner::{Chain, Discovery, ListingError, RunError, Runner, TestRun};
 use cjin_store::Inventories;
@@ -54,6 +54,11 @@ fn failed_listing_answers_only_while_its_reads_match() {
                 let (_, _, _, refused) = discover_picked(&configs, &|_| &first, &|_| {}, &|_| "1".into(), &db, &|_| false).unwrap();
                 assert_eq!(first.calls.get(), 1, "{row}");
                 assert!(refused.failed.iter().any(|source| source == "py:a"), "{row}: {refused:?}");
+                let rows = vec![Row::new(WT, "a/x.py", "1")];
+                assert_eq!(refused.failed_inventories, vec![FailedInventory {
+                    source: "py:a".into(), key: cjin_rows::registration_key(&rows), rows,
+                    failure: "1:collection failed".into(),
+                }], "{row}");
             } else {
                 db.save_failed_inventory("rs:a", "k", &[Row::new(WT, "a/lib.rs", "1")], "1:build failed").unwrap();
             }
@@ -62,6 +67,7 @@ fn failed_listing_answers_only_while_its_reads_match() {
                 &configs, &|_| &second, &|roots| assert!(!roots.iter().any(|root| root == "a"), "{row}"),
                 &|_| current.into(), &db, &|_| false,
             ).unwrap();
+            assert!(refused.failed_inventories.is_empty(), "{row}: {refused:?}");
             if let Some(id) = expected_test {
                 assert_eq!(second.calls.get(), 1, "{row}");
                 assert_eq!(tests.iter().map(|test| test.id.as_str()).collect::<Vec<_>>(), [id], "{row}");

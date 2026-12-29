@@ -176,6 +176,7 @@ mod left_by_tests;
 mod left_out_fault;
 #[cfg(test)]
 mod left_out_fault_tests;
+mod left_out;
 mod left_out_picks;
 mod level;
 mod refused_receipt;
@@ -253,6 +254,7 @@ mod place_cover_tests;
 mod places;
 #[cfg(test)]
 mod places_tests;
+mod prepare;
 mod prepare_error;
 #[cfg(test)]
 mod prepare_error_tests;
@@ -400,6 +402,7 @@ mod launch_look_tests;
 mod launch_stop;
 #[cfg(test)]
 mod bound_call_line_tests;
+mod step;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;

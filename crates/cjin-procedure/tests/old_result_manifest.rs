@@ -3,7 +3,7 @@ mod stand_ins;
 use stand_ins::{ran, Repo};
 
 macro_rules! manifest_cases {
-    ($( $name:ident: ($edit:literal, $answer:expr, $listing:literal, $picked:literal, $unusable:literal) ),+ $(,)?) => {
+    ($( $name:ident: ($edit:literal, $answer:expr, $listing:literal, $picked:literal, $unusable:literal, $failed:literal) ),+ $(,)?) => {
         $(
             #[test]
             fn $name() {
@@ -30,10 +30,23 @@ macro_rules! manifest_cases {
                 if $edit {
                     repo.edit(file, "2");
                 }
-                let (report, proved) = repo.prove("zut", Some("a"), false, false);
+                if $failed {
+                    repo.states.insert("a/one_tests.rs".into(), "2".into());
+                    repo.base.insert("a/one_tests.rs".into(), "2".into());
+                    cjin_store::Inventories::save_failed_inventory(
+                        &repo.store, "rs:a", "failed", &[cjin_rows::Row::new(cjin_rows::WT, file, "2")], "1:collection failed",
+                    ).unwrap();
+                }
+                let (report, proved) = repo.prove("zut", Some("a"), $failed, false);
                 proved.unwrap();
-                assert_eq!(ran(&report).contains(&test.to_string()), $picked, "{}", report.text());
-                if $picked {
+                if $failed {
+                    assert!(report.planned.iter().any(|line| line.contains(test) && line.contains(
+                        "its stored result was recorded before its runner read a/Cargo.toml, which changed"
+                    )), "{}", report.text());
+                } else {
+                    assert_eq!(ran(&report).contains(&test.to_string()), $picked, "{}", report.text());
+                }
+                if $picked && !$failed {
                     let reason = match $answer {
                         Some(true) => "its stored result was recorded before its runner read a/Cargo.toml, which changed",
                         None => "Jin cannot tell whether its stored result read a/Cargo.toml, which changed",
@@ -49,13 +62,14 @@ macro_rules! manifest_cases {
 }
 
 manifest_cases! {
-    old_result_manifest_edit_picks: (true, Some(true), true, true, false),
-    old_result_manifest_edit_picks_when_listing_rows_absent: (true, Some(true), false, true, false),
-    old_result_no_manifest_edit_not_picked: (false, Some(true), true, false, false),
-    no_build_record_picks: (true, None::<bool>, true, true, false),
-    not_built_from_not_picked: (true, Some(false), true, false, false),
-    unusable_result_manifest_edit_picks_unknown: (true, None::<bool>, true, true, true),
-    unusable_result_manifest_edit_picks_built: (true, Some(true), true, true, true),
+    old_result_manifest_edit_picks: (true, Some(true), true, true, false, false),
+    old_result_manifest_edit_picks_when_listing_rows_absent: (true, Some(true), false, true, false, false),
+    old_result_no_manifest_edit_not_picked: (false, Some(true), true, false, false, false),
+    no_build_record_picks: (true, None::<bool>, true, true, false, false),
+    not_built_from_not_picked: (true, Some(false), true, false, false, false),
+    unusable_result_manifest_edit_picks_unknown: (true, None::<bool>, true, true, true, false),
+    unusable_result_manifest_edit_picks_built: (true, Some(true), true, true, true, false),
+    old_result_manifest_edit_picks_when_current_listing_failed: (true, Some(true), true, true, false, true),
 }
 
 macro_rules! manifest_without_result_cases {

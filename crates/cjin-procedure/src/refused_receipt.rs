@@ -1,4 +1,4 @@
-use crate::level::Step;
+use crate::step::Step;
 use cjin_report::{Report, StopKind};
 
 pub(crate) fn refused_receipt(report: &mut Report, id: &str, level: &str, why: &str) -> Step {
