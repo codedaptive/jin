@@ -132,3 +132,36 @@ fn init_ends_a_short_count_with_its_init_slower_path() {
         "{out:?}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn init_keeps_a_failed_listing_with_its_reads_in_the_store() {
+    use cjin_store::Inventories;
+
+    let dir = tempfile::tempdir().unwrap();
+    let top = dir.path();
+    let ting = ScratchTing::new();
+    write(top, "src/shop.py", "def value():\n    return 1\n");
+    write(top, "tests/a/test_a.py", "def test_a():\n    assert True\n");
+    write(top, "tests/a/conftest.py", "raise RuntimeError('cjin-conftest-boom')\n");
+    write(top, ".gitignore", ".ccting/\n__pycache__/\n");
+    write(top, "jin.toml", &format!(
+        "levels = [\"zut\", \"zit\", \"rit\"]\n\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nprogram = {}\nroots = [\"tests/a\"]\n\n[[zone]]\nname = \"shop\"\npaths = [\"src\"]\n",
+        serde_json::to_string(&crate::interpreter::interpreter()).unwrap()
+    ));
+    commit_all(top);
+    let indexed = ting.call("init", top);
+    assert!(indexed.status.success(), "{indexed:?}");
+    let out = init_command(top, &ting).output().unwrap();
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+
+    let id = cjin_repo_git::open_repo(top).unwrap().id.unwrap();
+    let name = cjin_store_db::repo_folder_name(&id, cfg!(windows));
+    let store = cjin_store_db::open_store(&ting.jin_state(), name, &id, ccsrv_db::OpenMode::Write).unwrap();
+    let inventories = store.inventories_of("py:tests/a").unwrap();
+    assert_eq!(inventories.len(), 1);
+    let inventory = &inventories[0];
+    assert!(inventory.failure.as_deref().is_some_and(|failure| failure.contains("cjin-conftest-boom")));
+    assert!(inventory.rows.iter().any(|row| row.name == "tests/a/conftest.py"), "{:?}", inventory.rows);
+    assert_eq!(inventory.key, cjin_rows::registration_key(&inventory.rows));
+}

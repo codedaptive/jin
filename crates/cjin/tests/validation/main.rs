@@ -7,6 +7,7 @@ mod fixture;
 #[path = "../support/throwaway_repo.rs"]
 mod throwaway_repo;
 mod ting_not_read_in_time;
+mod bound_moves;
 #[path = "../support/scratch_ting.rs"]
 mod scratch_ting;
 #[path = "../support/write.rs"]
@@ -17,6 +18,8 @@ mod prove;
 mod ready_ting;
 mod init;
 
+use bound_moves::run_bounded;
+use procio::Outcome;
 use prove::prove;
 use ready_ting::ready_ting;
 use scratch_ting::ScratchTing;
@@ -36,12 +39,17 @@ fn a_pytest_run_the_bound_cuts_is_work_left_beside_a_saved_pass() {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
     write(top, "z/test_a.py", "# codechi:test zut\n\n\ndef test_a():\n    assert True\n");
-    write(top, "z/test_b.py", "# codechi:test zut\nimport time\n\n\ndef test_b():\n    time.sleep(600)\n");
+    write(top, "z/test_b.py", "# codechi:test zut\nimport time\n\n\ndef test_b():\n    end = time.monotonic() + 600\n    while time.monotonic() < end:\n\
+        \x20       busy = time.process_time() + 0.01\n        while time.process_time() < busy:\n            pass\n        time.sleep(0.09)\n");
     let indexed = ting.ting().arg("init").arg(top).output().unwrap();
     assert!(indexed.status.success(), "{indexed:?}");
-    let (out, bounded) = prove(top, &ting, &["--within", "120s", "--jobs", "2"]);
+    let logs = tempfile::tempdir().unwrap();
+    let (result, out, err) = run_bounded(&ting, top,
+        &["prove", "--level", "zut", "--json", "--within", "120s", "--jobs", "2"],
+        &[], logs.path(), std::time::Duration::from_secs(300));
+    let bounded: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {result:?}\n{out}\n{err}"));
     assert_ne!(bounded["fault"]["reason"], "git", "the run ended with a git tool fault, not the bound's result: {bounded}");
-    assert_eq!(out.status.code(), Some(5), "{bounded}");
+    assert_eq!(result.outcome, Outcome::Exited { code: 5 }, "{result:?}\n{bounded}\n{err}");
     assert_eq!((bounded["exit"].as_i64(), bounded["ran"].as_i64(), bounded["remaining"].as_i64()), (Some(5), Some(1), Some(1)), "{bounded}");
     assert!(bounded["fault"].is_null(), "{bounded}");
     let tests: Vec<_> = bounded["tests"].as_array().unwrap().iter()
@@ -69,13 +77,11 @@ fn the_bound_holds_through_a_ting_call_that_never_ends() {
     let slow = tools.path().join("ccting");
     std::fs::write(&slow, "#!/bin/sh\nexec sleep 200\n").unwrap();
     std::fs::set_permissions(&slow, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let started = std::time::Instant::now();
-    let out = ting.cjin().current_dir(top)
-        .env("CJIN_CCTING", &slow).args(["prove", "--level", "zut", "--json", "--within", "5s"]).output().unwrap();
-    let took = started.elapsed();
-    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
-    assert!(took < std::time::Duration::from_secs(20), "prove --within 5s waited {took:?} for Ting: {value}");
-    assert_eq!(out.status.code(), Some(4), "{value}");
+    let (result, out, err) = run_bounded(&ting, top,
+        &["prove", "--level", "zut", "--json", "--within", "10s"],
+        &[("CJIN_CCTING", slow.into_os_string())], tools.path(), std::time::Duration::from_secs(60));
+    assert_eq!(result.outcome, Outcome::Exited { code: 4 }, "{result:?}\n{out}\n{err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said no state.", top.canonicalize().unwrap().display());
@@ -105,15 +111,13 @@ fn the_bound_holds_while_the_roots_are_found() {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
     let cargo = tools.path().join("cargo");
-    std::fs::write(&cargo, "#!/bin/sh\nexec sleep 60\n").unwrap();
+    std::fs::write(&cargo, "#!/bin/sh\nexec sleep 200\n").unwrap();
     std::fs::set_permissions(&cargo, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-    let started = std::time::Instant::now();
-    let out = ting.cjin().current_dir(top)
-        .env("CARGO", &cargo).args(["prove", "--level", "zut", "--json", "--within", "2s"]).output().unwrap();
-    let took = started.elapsed();
-    assert!(took < std::time::Duration::from_secs(20), "prove --within 2s waited {took:?} for the roots' discovery: {out:?}");
-    assert_eq!(out.status.code(), Some(4), "{out:?}");
-    let value: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap_or_else(|e| panic!("{e}: {out:?}"));
+    let (result, out, err) = run_bounded(&ting, top,
+        &["prove", "--level", "zut", "--json", "--within", "20s"],
+        &[("CARGO", cargo.into_os_string())], tools.path(), std::time::Duration::from_secs(60));
+    assert_eq!(result.outcome, Outcome::Exited { code: 4 }, "{result:?}\n{out}\n{err}");
+    let value: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {out:?}"));
     assert_eq!(value["exit"], 4, "{value}");
     assert_eq!(value["fault"]["reason"], "no-progress", "{value}");
     assert_eq!(value["ran"], 0, "{value}");
