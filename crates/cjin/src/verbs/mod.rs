@@ -127,12 +127,16 @@ mod lost_reason_tests;
 mod met_fault_ending;
 #[cfg(test)]
 mod met_fault_ending_tests;
+mod named_from_top;
+#[cfg(test)]
+mod named_from_top_tests;
 mod needs_declaring;
 #[cfg(test)]
 mod needs_declaring_tests;
 mod new_test;
+mod normal;
 #[cfg(test)]
-mod new_test_tests;
+mod normal_tests;
 mod own_uses;
 mod panic_fault;
 #[cfg(test)]
