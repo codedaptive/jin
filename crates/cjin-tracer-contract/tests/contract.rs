@@ -202,6 +202,14 @@ fn removes_and_renames_are_recorded_on_unix() {
     assert_eq!(run.renamed.get(&to), Some(&from));
     assert!(run.processes.values().any(|p| p.removed.contains(&removed)));
     assert!(run.processes.values().any(|p| p.renamed.get(&to) == Some(&from)));
+    assert!(!run.unresolved_removed.contains(&removed));
+    assert!(!run.unresolved_rename_from.contains(&from));
+    assert!(!run.unresolved_rename_to.contains(&to));
+    for process in run.processes.values() {
+        assert!(!process.unresolved_removed.contains(&removed));
+        assert!(!process.unresolved_rename_from.contains(&from));
+        assert!(!process.unresolved_rename_to.contains(&to));
+    }
 }
 
 #[cfg(unix)]

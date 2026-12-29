@@ -27,12 +27,12 @@ fn parse_report_reads_each_kind_and_stops_at_a_bad_record() {
         ]),
         ("absolute read", b"R\0/jin-fixture/hosts\0", vec![read("/jin-fixture/hosts")]),
         ("exec", b"X42\0tool\0/w\0", vec![exec(42, "/w/tool")]),
-        ("remove absent", b"U/w\0gone\0", vec![ReportRecord::Remove { path: "/w/gone".into() }]),
+        ("remove absent", b"U/w\0gone\0", vec![ReportRecord::Remove { path: "/w/gone".into(), unresolved: false }]),
         ("rename absent source", b"M/w\0before\0/w\0after\0", vec![ReportRecord::Rename {
-            from: "/w/before".into(), to: "/w/after".into(),
+            from: "/w/before".into(), to: "/w/after".into(), unresolved_from: false, unresolved_to: false,
         }]),
         ("rename between directories", b"M/src\0before\0/dst\0after\0", vec![ReportRecord::Rename {
-            from: "/src/before".into(), to: "/dst/after".into(),
+            from: "/src/before".into(), to: "/dst/after".into(), unresolved_from: false, unresolved_to: false,
         }]),
         ("exec failed", b"F", vec![ReportRecord::ExecFailed]),
         (
@@ -69,6 +69,32 @@ fn parse_report_keeps_an_unresolved_read() {
     assert!(named_records.iter().any(|record| matches!(record,
         ReportRecord::Read { path: read, unresolved: true, .. } if read == &path
     )));
+}
+
+#[test]
+fn parse_report_keeps_unresolved_changes_separate_from_reads() {
+    let root = std::env::temp_dir().join(format!("procio-report-change-loop-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let root = root.canonicalize().unwrap();
+    std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
+    let loop_path = root.join("loop/child");
+    let plain_path = root.join("plain");
+    let cases = [
+        (format!("U{}\0loop/child\0", root.display()), ReportRecord::Remove {
+            path: loop_path.clone(), unresolved: true,
+        }),
+        (format!("M{}\0loop/child\0{}\0plain\0", root.display(), root.display()), ReportRecord::Rename {
+            from: loop_path.clone(), to: plain_path.clone(), unresolved_from: true, unresolved_to: false,
+        }),
+        (format!("M{}\0plain\0{}\0loop/child\0", root.display(), root.display()), ReportRecord::Rename {
+            from: plain_path, to: loop_path, unresolved_from: false, unresolved_to: true,
+        }),
+    ];
+    for (bytes, expected) in cases {
+        let (records, complete, unknown_base) = parse_report(bytes.as_bytes(), false);
+        assert_eq!((records, complete, unknown_base), (vec![expected], true, false), "{bytes:?}");
+    }
+    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[test]

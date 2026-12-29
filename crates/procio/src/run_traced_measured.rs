@@ -13,6 +13,9 @@ pub fn run_traced_measured(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedR
             unresolved: Default::default(),
             removed: Default::default(),
             renamed: Default::default(),
+            unresolved_removed: Default::default(),
+            unresolved_rename_from: Default::default(),
+            unresolved_rename_to: Default::default(),
             unseen: vec![],
             #[cfg(target_os = "macos")]
             tool_copies: Default::default(),

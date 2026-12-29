@@ -7,16 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Once;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::clean_run::CleanRun;
 use crate::find_program::{find_program, seen};
 use crate::is_executable::is_executable;
 use crate::kept_env::kept_env;
-use crate::measured::Measured;
-use crate::own_start::own_start;
-use crate::remove_entry::remove_entry;
-use crate::outcome::Outcome;
 use crate::run_clean_watched::run_clean_watched;
-use crate::sweep_temp::sweep_temp;
 use crate::watch_run::watch_run;
 use crate::trace::macos::parse_report::parse_report;
 use crate::trace::macos::protect_hardened::protect_hardened;
@@ -26,8 +20,7 @@ use crate::trace::macos::trace_env::{trace_env, INTACT, LIBRARY, REPORTS};
 use crate::trace::macos::traced_result::traced_result;
 use crate::trace::macos::tracer_library::TRACER_LIBRARY;
 use crate::trace::untraced::untraced;
-use crate::traced_run::TracedRun;
-use crate::{RunSpec, Unseen, UnseenWhy};
+use crate::{own_start, remove_entry, sweep_temp, CleanRun, Measured, Outcome, RunSpec, TracedRun, Unseen, UnseenWhy};
 
 static NEXT_TRACE: AtomicU64 = AtomicU64::new(0);
 static SWEPT: Once = Once::new();
@@ -68,7 +61,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         }
     }
     let processes = super::process_reads::processes(&records);
-    let tool_copies = super::report_record::copies(records, &mut unseen);
+    let tool_copies = super::copies::copies(records, &mut unseen);
     unseen = protect_hardened(unseen, system_protects);
     if let Some(program) = root {
         if !complete {
@@ -79,12 +72,15 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         }
     }
     remove_entry(&folder, true);
-    let removed = processes.values().flat_map(|p| p.removed.iter().cloned()).collect();
-    let renamed = processes.values().flat_map(|p| p.renamed.iter()).map(|(to, from)| (to.clone(), from.clone())).collect();
-    Measured {
-        run: TracedRun { report, processes, read, kinds, removed, renamed, unresolved, unseen, tool_copies },
-        other_load,
-    }
+    let run = TracedRun {
+        removed: processes.values().flat_map(|p| &p.removed).cloned().collect(),
+        renamed: processes.values().flat_map(|p| &p.renamed).map(|(to, from)| (to.clone(), from.clone())).collect(),
+        unresolved_removed: processes.values().flat_map(|p| &p.unresolved_removed).cloned().collect(),
+        unresolved_rename_from: processes.values().flat_map(|p| &p.unresolved_rename_from).cloned().collect(),
+        unresolved_rename_to: processes.values().flat_map(|p| &p.unresolved_rename_to).cloned().collect(),
+        report, processes, read, kinds, unresolved, unseen, tool_copies,
+    };
+    Measured { run, other_load }
 }
 
 fn make_trace_folder() -> io::Result<PathBuf> {

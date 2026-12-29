@@ -62,13 +62,15 @@ fn record(records: &mut Vec<ReportRecord>, kind: u8, fields: &[&[u8]], requested
             let ppid = pid(parent)?;
             observed(records, Path::new(""), path(exe), ReadKind::Open, |exe| ReportRecord::Start { ppid, exe })?;
         }
-        (b'U', [base, name]) => records.push(ReportRecord::Remove {
-            path: resolve_read(path(base), path(name))?.0,
-        }),
-        (b'M', [from_base, from, to_base, to]) => records.push(ReportRecord::Rename {
-            from: resolve_read(path(from_base), path(from))?.0,
-            to: resolve_read(path(to_base), path(to))?.0,
-        }),
+        (b'U', [base, name]) => {
+            let (path, unresolved) = resolve_read(path(base), path(name))?;
+            records.push(ReportRecord::Remove { path, unresolved });
+        }
+        (b'M', [from_base, from, to_base, to]) => {
+            let (from, unresolved_from) = resolve_read(path(from_base), path(from))?;
+            let (to, unresolved_to) = resolve_read(path(to_base), path(to))?;
+            records.push(ReportRecord::Rename { from, to, unresolved_from, unresolved_to });
+        }
         (_, [base, read]) => {
             let kind = read_kind(kind).ok_or(UnseenWhy::ReadLost)?;
             let (path, unresolved) = resolve_read(path(base), path(read))?;

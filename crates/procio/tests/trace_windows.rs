@@ -53,6 +53,7 @@ fn trace_helper() {
         Ok("denied") => {
             assert!(fs::read("denied.txt").is_err());
         }
+        Ok("native rename") => native_rename_helper(),
         Ok("remove rename") => {
             fs::remove_file("removed.txt").unwrap();
             fs::rename("from.txt", "to.txt").unwrap();
@@ -201,6 +202,120 @@ fn traced_job_stop_grace_helper() {
         assert!(!dir.path("done").exists(), "child survived the kill boundary");
     }
 }
+
+#[repr(C)]
+struct NativeRename {
+    flags: u32,
+    root: *mut std::ffi::c_void,
+    name_bytes: u32,
+    name: [u16; 1],
+}
+
+#[link(name = "ntdll")]
+extern "system" {
+    fn NtSetInformationFile(file: *mut std::ffi::c_void, io: *mut std::ffi::c_void,
+        information: *mut std::ffi::c_void, length: u32, class: u32) -> i32;
+}
+
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetFinalPathNameByHandleW(file: *mut std::ffi::c_void, name: *mut u16, length: u32, flags: u32) -> u32;
+}
+
+fn native_rename_helper() {
+    use std::os::windows::io::AsRawHandle;
+
+    let form = std::env::var("JIN_NATIVE_RENAME_FORM").unwrap();
+    let folder = fs::OpenOptions::new().read(true).custom_flags(0x0200_0000).open("dest").unwrap();
+    let mut buffer = vec![0u16; 32768];
+    // SAFETY: the open folder handle and writable buffer are valid for this call.
+    let length = unsafe { GetFinalPathNameByHandleW(folder.as_raw_handle(), buffer.as_mut_ptr(), buffer.len() as u32, 2) };
+    assert!(length > 0 && (length as usize) < buffer.len(), "native folder: {}", std::io::Error::last_os_error());
+    let native = String::from_utf16(&buffer[..length as usize]).unwrap();
+    assert!(native.starts_with(r"\Device\HarddiskVolume"), "native folder: {native}");
+    let volume_relative = &native[native[r"\Device\".len()..].find('\\').unwrap() + r"\Device\".len()..];
+    let dos = plain_path::plain(&std::env::current_dir().unwrap().join("dest").canonicalize().unwrap());
+    let name = match form.as_str() {
+        "device" => format!(r"{native}\to.txt"),
+        "volume" => format!(r"{volume_relative}\to.txt"),
+        "dos" => format!(r"\??\{}\to.txt", dos.display()),
+        "root" => "to.txt".to_owned(),
+        _ => panic!("unknown rename form: {form}"),
+    };
+    let source = fs::OpenOptions::new().access_mode(0x0011_0000).open("from.txt").unwrap();
+    let name: Vec<u16> = name.encode_utf16().collect();
+    let bytes = name.len() * 2;
+    let length = std::mem::offset_of!(NativeRename, name) + bytes;
+    let mut information = vec![0usize; length.div_ceil(std::mem::size_of::<usize>())];
+    let info = information.as_mut_ptr().cast::<NativeRename>();
+    let mut io = [0usize; 2];
+    // SAFETY: the aligned buffer covers the header and UTF-16 name, and both handles remain open through the call.
+    let status = unsafe {
+        (*info).root = if form == "root" { folder.as_raw_handle() } else { std::ptr::null_mut() };
+        (*info).name_bytes = bytes as u32;
+        std::ptr::copy_nonoverlapping(name.as_ptr(), std::ptr::addr_of_mut!((*info).name).cast::<u16>(), name.len());
+        NtSetInformationFile(source.as_raw_handle(), io.as_mut_ptr().cast(), info.cast(), length as u32, 10)
+    };
+    drop(source);
+    drop(folder);
+    fs::write("native-result.txt", format!("{status}\n{native}\\to.txt\n")).unwrap();
+}
+
+fn native_rename_row(form: &str) {
+    let dir = TempDir::new();
+    fs::create_dir(dir.path("dest")).unwrap();
+    fs::write(dir.path("from.txt"), b"data").unwrap();
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "trace_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("JIN_TRACE_HELPER".into(), "native rename".into()));
+    cmd.env.push(("JIN_NATIVE_RENAME_FORM".into(), form.into()));
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 }, "{form}");
+    assert!(traced.unseen.is_empty(), "{form}: {:?}", traced.unseen);
+    let result = fs::read_to_string(dir.path("native-result.txt")).unwrap();
+    let mut lines = result.lines();
+    let status: i32 = lines.next().unwrap().parse().unwrap();
+    let native = lines.next().unwrap();
+    eprintln!("native rename {form}: NTSTATUS {:#010x}, destination {native}", status as u32);
+    if status != 0 {
+        assert!(status < 0, "{form}: unexpected non-error NTSTATUS {status:#x}");
+        assert!(dir.path("from.txt").is_file(), "{form}: source vanished after refusal");
+        assert!(!dir.path("dest/to.txt").exists(), "{form}: destination exists after refusal");
+        assert!(traced.renamed.is_empty(), "{form}: {:?}", traced.renamed);
+        return;
+    }
+    assert!(!dir.path("from.txt").exists(), "{form}");
+    assert_eq!(fs::read(dir.path("dest/to.txt")).unwrap(), b"data", "{form}");
+    let from = normalized(&dir.path("from.txt"));
+    let expected = if form == "device" { native.to_lowercase() } else { normalized(&dir.path("dest/to.txt")) };
+    let renamed: BTreeMap<_, _> = traced.renamed.iter().map(|(to, from)| {
+        (to.to_string_lossy().to_lowercase(), normalized(from))
+    }).collect();
+    assert_eq!(renamed, [(expected.clone(), from.clone())].into(), "{form}");
+    assert!(traced.processes.values().any(|p| p.renamed.iter().any(|(to, source)|
+        to.to_string_lossy().to_lowercase() == expected && normalized(source) == from)), "{form}");
+    if form == "device" {
+        assert!(!traced.unresolved.iter().any(|path| path.to_string_lossy().eq_ignore_ascii_case(native)), "{form}");
+        assert!(traced.unresolved_rename_to.is_empty(), "{form}: {:?}", traced.unresolved_rename_to);
+        for process in traced.processes.values() {
+            assert!(process.unresolved_rename_to.is_empty(), "{form}: {:?}", process.unresolved_rename_to);
+        }
+    }
+}
+
+macro_rules! native_rename_rows {
+    ($(($test:ident, $form:literal)),* $(,)?) => {$(
+        #[test]
+        fn $test() { native_rename_row($form); }
+    )*};
+}
+
+native_rename_rows!(
+    (native_rename_device, "device"),
+    (native_rename_volume, "volume"),
+    (native_rename_dos, "dos"),
+    (native_rename_root, "root"),
+);
 
 #[test]
 fn traced_run_records_removes_and_renames() {

@@ -1,4 +1,5 @@
 use read_regular::PathKind;
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::device_name::is_device;
@@ -15,7 +16,9 @@ pub(crate) fn parse_report(text: &str, key: Key) -> ProcessReport {
     for line in whole_lines.split('\n') {
         let mut fields = line.split('\t');
         match (fields.next(), fields.next(), fields.next()) {
-            (Some("image"), Some(image), _) => report.image = report.resolve(cwd, image).map(|path| report.key(path, key)),
+            (Some("image"), Some(image), _) => {
+                report.image = report.resolve(cwd, image).map(|path| tracked_key(path, key, &mut report.unresolved));
+            }
             (Some("cwd"), Some(folder), _) => cwd = Some(folder),
             (Some(kind @ ("child" | "unseen")), Some(pid), Some(image)) => {
                 report.process(kind, pid, cwd, image, key);
@@ -40,8 +43,7 @@ impl ProcessReport {
         if kind == "unseen" {
             self.unseen.push((pid, image));
         } else {
-            let image = self.key(image, key);
-            self.children.push((pid, image));
+            self.children.push((pid, tracked_key(image, key, &mut self.unresolved)));
         }
     }
 
@@ -76,7 +78,7 @@ impl ProcessReport {
             return None;
         }
         let path = self.resolve(cwd, named)?;
-        Some(self.key(path, key))
+        Some(tracked_key(path, key, &mut self.unresolved))
     }
 
     fn resolve(&mut self, cwd: Option<&str>, named: &str) -> Option<PathBuf> {
@@ -96,23 +98,25 @@ impl ProcessReport {
         if from.is_empty() || to == Some("") {
             return;
         }
-        let mut changed = |name: &str| self.resolve(cwd, name).map(|path| key_form(path, key).0);
-        let Some(from) = changed(from) else { return };
+        let Some(from) = self.resolve(cwd, from) else { return };
         if let Some(to) = to {
-            let Some(to) = changed(to) else { return };
-            self.renamed.insert(to, from);
+            let Some(to) = self.resolve(cwd, to) else { return };
+            self.renamed.insert(
+                tracked_key(to, key, &mut self.unresolved_rename_to),
+                tracked_key(from, key, &mut self.unresolved_rename_from),
+            );
         } else {
-            self.removed.insert(from);
+            self.removed.insert(tracked_key(from, key, &mut self.unresolved_removed));
         }
     }
+}
 
-    fn key(&mut self, path: PathBuf, key: Key) -> PathBuf {
-        let (path, unresolved) = key_form(path, key);
-        if unresolved {
-            self.unresolved.insert(path.clone());
-        }
-        path
+fn tracked_key(path: PathBuf, key: Key, unresolved: &mut BTreeSet<PathBuf>) -> PathBuf {
+    let (path, partial) = key_form(path, key);
+    if partial {
+        unresolved.insert(path.clone());
     }
+    path
 }
 
 fn key_form(path: PathBuf, key: Key) -> (PathBuf, bool) {

@@ -46,16 +46,39 @@ impl Tracer {
     fn commit(&mut self, pid: i32, change: Change) {
         match change {
             Change::Write(path, kind) => self.access(pid, path, kind),
-            Change::Remove(path) => {
+            Change::Remove { path, unresolved } => {
+                if unresolved {
+                    self.process(pid).unresolved_removed.insert(path.clone());
+                }
                 self.process(pid).removed.insert(path);
             }
-            Change::Rename { from, to, effect } => {
+            Change::Rename { from, to, unresolved_from, unresolved_to, effect } => {
+                let exchange = effect == RenameEffect::Exchange;
+                let process = self.process(pid);
+                if unresolved_from {
+                    process.unresolved_rename_from.insert(from.clone());
+                    if exchange {
+                        process.unresolved_rename_to.insert(from.clone());
+                    }
+                }
+                if unresolved_to {
+                    process.unresolved_rename_to.insert(to.clone());
+                    if exchange {
+                        process.unresolved_rename_from.insert(to.clone());
+                    }
+                }
                 match effect {
                     RenameEffect::Ordinary => {}
                     RenameEffect::Exchange => {
                         self.process(pid).renamed.insert(from.clone(), to.clone());
                     }
-                    RenameEffect::Whiteout => self.access(pid, from.clone(), ReadKind::Create),
+                    RenameEffect::Whiteout => {
+                        if unresolved_from {
+                            self.unresolved.insert(from.clone());
+                            self.process(pid).unresolved.insert(from.clone());
+                        }
+                        self.access(pid, from.clone(), ReadKind::Create);
+                    }
                 }
                 self.process(pid).renamed.insert(to, from);
             }
@@ -80,3 +103,7 @@ impl Tracer {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "accesses_tests.rs"]
+mod tests;

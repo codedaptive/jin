@@ -24,10 +24,11 @@ fn processes_keep_the_strongest_kind_per_pid() {
 #[test]
 fn processes_keep_removes_and_renames_with_their_pid() {
     for (label, records, removed, renamed) in [
-        ("remove", vec![ReportRecord::Remove { path: "/w/gone".into() }],
+        ("remove", vec![ReportRecord::Remove { path: "/w/gone".into(), unresolved: false }],
             vec!["/w/gone"], vec![]),
-        ("rename", vec![ReportRecord::Rename { from: "/w/before".into(), to: "/w/after".into() }],
-            vec![], vec![("/w/after", "/w/before")]),
+        ("rename", vec![ReportRecord::Rename {
+            from: "/w/before".into(), to: "/w/after".into(), unresolved_from: false, unresolved_to: false,
+        }], vec![], vec![("/w/after", "/w/before")]),
     ] {
         let result = processes(&[(1, records), (2, vec![])]);
         let first = &result[&1];
@@ -38,6 +39,32 @@ fn processes_keep_removes_and_renames_with_their_pid() {
         assert!(result[&2].removed.is_empty(), "{label}");
         assert!(result[&2].renamed.is_empty(), "{label}");
     }
+}
+
+#[test]
+fn unresolved_changes_keep_each_partial_name_only_on_the_owning_process() {
+    use crate::process_reads::ProcessReads;
+
+    let records = vec![
+        ReportRecord::Remove { path: "/loop/gone".into(), unresolved: true },
+        ReportRecord::Remove { path: "/w/gone".into(), unresolved: false },
+        ReportRecord::Rename {
+            from: "/loop/a".into(), to: "/w/b".into(), unresolved_from: true, unresolved_to: false,
+        },
+        ReportRecord::Rename {
+            from: "/w/c".into(), to: "/loop/d".into(), unresolved_from: false, unresolved_to: true,
+        },
+    ];
+    let result = processes(&[(1, records), (2, vec![])]);
+    assert_eq!(result[&1], ProcessReads {
+        removed: ["/loop/gone".into(), "/w/gone".into()].into(),
+        renamed: [("/w/b".into(), "/loop/a".into()), ("/loop/d".into(), "/w/c".into())].into(),
+        unresolved_removed: ["/loop/gone".into()].into(),
+        unresolved_rename_from: ["/loop/a".into()].into(),
+        unresolved_rename_to: ["/loop/d".into()].into(),
+        ..Default::default()
+    });
+    assert_eq!(result[&2], ProcessReads::default());
 }
 
 #[test]

@@ -6,6 +6,10 @@ mod system_protects;
 #[cfg(all(test, target_os = "macos"))]
 mod system_protects_tests;
 #[cfg(target_os = "macos")]
+mod copies;
+#[cfg(all(test, target_os = "macos"))]
+mod copies_tests;
+#[cfg(target_os = "macos")]
 mod detached;
 #[cfg(target_os = "macos")]
 mod process_reads;

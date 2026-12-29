@@ -74,7 +74,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                     tracer_fault: None,
                     no_temp_folder: Some(fault),
                 };
-                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unresolved, removed: Default::default(), renamed: Default::default(), unseen }, other_load: None };
+                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unresolved, removed: Default::default(), renamed: Default::default(), unresolved_removed: Default::default(), unresolved_rename_from: Default::default(), unresolved_rename_to: Default::default(), unseen }, other_load: None };
             }
         }
     } else {
@@ -128,5 +128,8 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault, no_temp_folder: None };
     let removed = processes.values().flat_map(|p| p.removed.iter().cloned()).collect();
     let renamed = processes.values().flat_map(|p| p.renamed.iter()).map(|(to, from)| (to.clone(), from.clone())).collect();
-    Measured { run: TracedRun { report, processes, read, kinds, unresolved, removed, renamed, unseen }, other_load }
+    let unresolved_removed = processes.values().flat_map(|p| p.unresolved_removed.iter().cloned()).collect();
+    let unresolved_rename_from = processes.values().flat_map(|p| p.unresolved_rename_from.iter().cloned()).collect();
+    let unresolved_rename_to = processes.values().flat_map(|p| p.unresolved_rename_to.iter().cloned()).collect();
+    Measured { run: TracedRun { report, processes, read, kinds, unresolved, removed, renamed, unresolved_removed, unresolved_rename_from, unresolved_rename_to, unseen }, other_load }
 }

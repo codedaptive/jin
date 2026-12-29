@@ -10,6 +10,8 @@ fn process(parent: u32, image: PathBuf, paths: &[(PathBuf, &'static str)], unres
         parent, image, paths: paths.iter().cloned().collect(), writes: Default::default(),
         unresolved: unresolved.iter().cloned().collect(),
         removed: Default::default(), renamed: Default::default(),
+        unresolved_removed: Default::default(),
+        unresolved_rename_from: Default::default(), unresolved_rename_to: Default::default(),
     }
 }
 

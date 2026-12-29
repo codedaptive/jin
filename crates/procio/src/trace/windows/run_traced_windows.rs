@@ -48,6 +48,9 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
                     unresolved: BTreeSet::new(),
                     removed: BTreeSet::new(),
                     renamed: Default::default(),
+                    unresolved_removed: BTreeSet::new(),
+                    unresolved_rename_from: BTreeSet::new(),
+                    unresolved_rename_to: BTreeSet::new(),
                     kinds: Default::default(),
                     unseen: Vec::new(),
                 },
@@ -69,16 +72,11 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     });
     let reports = read_reports(&folder.join("reports"));
     remove_entry(&folder, true);
-    let (mut read, unresolved, mut unseen, removed, renamed) = match root {
-        Some(pid) => collect_trace(&reports, &joined, (pid, program)),
-        None => (
-            BTreeSet::new(),
-            BTreeSet::new(),
-            vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }],
-            BTreeSet::new(),
-            Default::default(),
-        ),
-    };
+    let (mut read, unresolved, mut unseen, removed, renamed, unresolved_removed, unresolved_rename_from, unresolved_rename_to) =
+        root.map(|pid| collect_trace(&reports, &joined, (pid, program))).unwrap_or_default();
+    if root.is_none() {
+        unseen.push(Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected });
+    }
     let mut processes = std::collections::BTreeMap::<u32, crate::process_reads::ProcessReads>::new();
     let mut kinds = std::collections::BTreeMap::<std::path::PathBuf, ReadKind>::new();
     for (pid, owner) in reports {
@@ -96,11 +94,20 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         process.unresolved = owner.unresolved;
         process.removed = owner.removed;
         process.renamed = owner.renamed;
+        process.unresolved_removed = owner.unresolved_removed;
+        process.unresolved_rename_from = owner.unresolved_rename_from;
+        process.unresolved_rename_to = owner.unresolved_rename_to;
         process.named = owner.named;
         if Some(pid) == root {
             process.parent = std::process::id();
         }
     }
     unseen.extend(watch_unseen);
-    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen, removed, renamed }, other_load }
+    Measured {
+        run: TracedRun {
+            report, processes, read, kinds, unresolved, unseen, removed, renamed,
+            unresolved_removed, unresolved_rename_from, unresolved_rename_to,
+        },
+        other_load,
+    }
 }

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 fn process(parent: u32, writes: &[PathBuf]) -> Process {
-    Process { parent, image: PathBuf::new(), paths: BTreeMap::new(), writes: writes.iter().cloned().collect(), unresolved: Default::default(), removed: Default::default(), renamed: Default::default() }
+    Process { parent, image: PathBuf::new(), paths: BTreeMap::new(), writes: writes.iter().cloned().collect(), unresolved: Default::default(), removed: Default::default(), renamed: Default::default(), unresolved_removed: Default::default(), unresolved_rename_from: Default::default(), unresolved_rename_to: Default::default() }
 }
 
 #[test]

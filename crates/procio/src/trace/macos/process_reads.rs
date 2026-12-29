@@ -1,7 +1,13 @@
 use super::report_record::ReportRecord;
 use crate::process_reads::ProcessReads;
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+fn mark_unresolved(names: &mut BTreeSet<PathBuf>, path: &Path, unresolved: bool) {
+    if unresolved {
+        names.insert(path.to_owned());
+    }
+}
 
 pub(super) fn processes(reports: &[(u32, Vec<ReportRecord>)]) -> BTreeMap<u32, ProcessReads> {
     let mut result = BTreeMap::new();
@@ -13,16 +19,17 @@ pub(super) fn processes(reports: &[(u32, Vec<ReportRecord>)]) -> BTreeMap<u32, P
                 ReportRecord::Named { thread, path } => {
                     process.named.entry(thread.clone()).or_default().insert(path.clone());
                 }
-                ReportRecord::Remove { path } => {
+                ReportRecord::Remove { path, unresolved } => {
+                    mark_unresolved(&mut process.unresolved_removed, path, *unresolved);
                     process.removed.insert(path.clone());
                 }
-                ReportRecord::Rename { from, to } => {
+                ReportRecord::Rename { from, to, unresolved_from, unresolved_to } => {
+                    mark_unresolved(&mut process.unresolved_rename_from, from, *unresolved_from);
+                    mark_unresolved(&mut process.unresolved_rename_to, to, *unresolved_to);
                     process.renamed.insert(to.clone(), from.clone());
                 }
                 ReportRecord::Read { path, kind, unresolved } => {
-                    if *unresolved {
-                        process.unresolved.insert(path.clone());
-                    }
+                    mark_unresolved(&mut process.unresolved, path, *unresolved);
                     process.paths.entry(path.clone())
                         .and_modify(|k| *k = (*k).max(*kind)).or_insert(*kind);
                 }

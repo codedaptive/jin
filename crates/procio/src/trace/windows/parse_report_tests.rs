@@ -21,6 +21,9 @@ fn report(
         unresolved: Default::default(),
         removed: Default::default(),
         renamed: Default::default(),
+        unresolved_removed: Default::default(),
+        unresolved_rename_from: Default::default(),
+        unresolved_rename_to: Default::default(),
         read: read.iter().map(|(path, kind)| (PathBuf::from(path), *kind)).collect(),
         named: Default::default(),
         children: children.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
@@ -36,16 +39,29 @@ fn key(path: &Path, _: fn(&std::io::Error) -> bool) -> (PathBuf, bool) {
 #[test]
 fn parse_report_keeps_keyed_removes_and_renames_out_of_reads() {
     let cases = [
-        ("remove", "remove\tC:\\alias\\gone\n", vec![r"D:\real\gone"], vec![]),
+        ("remove", "remove\tC:\\alias\\gone\n", vec![r"D:\real\gone"], vec![],
+            vec![r"D:\real\gone"], vec![], vec![]),
         ("rename", "rename\tC:\\alias\\before\tC:\\alias\\after\n", vec![],
-            vec![(r"D:\real\after", r"D:\real\before")]),
+            vec![(r"D:\real\after", r"D:\real\before")], vec![], vec![r"D:\real\before"], vec![r"D:\real\after"]),
         ("relative", "cwd\tC:\\alias\nremove\tgone\nrename\tbefore\tafter\n",
-            vec![r"D:\real\gone"], vec![(r"D:\real\after", r"D:\real\before")]),
+            vec![r"D:\real\gone"], vec![(r"D:\real\after", r"D:\real\before")],
+            vec![r"D:\real\gone"], vec![r"D:\real\before"], vec![r"D:\real\after"]),
+        ("source only", "rename\tC:\\alias\\before\tC:\\alias\\resolved_after\n", vec![],
+            vec![(r"D:\real\resolved_after", r"D:\real\before")], vec![], vec![r"D:\real\before"], vec![]),
+        ("destination only", "rename\tC:\\alias\\resolved_before\tC:\\alias\\after\n", vec![],
+            vec![(r"D:\real\after", r"D:\real\resolved_before")], vec![], vec![], vec![r"D:\real\after"]),
+        ("resolved remove", "remove\tC:\\alias\\resolved_gone\n", vec![r"D:\real\resolved_gone"], vec![],
+            vec![], vec![], vec![]),
     ];
-    for (label, text, removed, renamed) in cases {
-        let actual = parse_report(text, |path, _| (path.to_string_lossy().replace(r"C:\alias", r"D:\real").into(), true));
+    for (label, text, removed, renamed, unresolved_removed, unresolved_from, unresolved_to) in cases {
+        let actual = parse_report(text, |path, _| {
+            (path.to_string_lossy().replace(r"C:\alias", r"D:\real").into(), !path.to_string_lossy().contains("resolved_"))
+        });
         assert_eq!(actual.removed, removed.into_iter().map(PathBuf::from).collect(), "{label}");
         assert_eq!(actual.renamed, renamed.into_iter().map(|(to, from)| (to.into(), from.into())).collect(), "{label}");
+        assert_eq!(actual.unresolved_removed, unresolved_removed.into_iter().map(PathBuf::from).collect(), "{label}");
+        assert_eq!(actual.unresolved_rename_from, unresolved_from.into_iter().map(PathBuf::from).collect(), "{label}");
+        assert_eq!(actual.unresolved_rename_to, unresolved_to.into_iter().map(PathBuf::from).collect(), "{label}");
         assert!(actual.read.is_empty(), "{label}");
         assert!(actual.unresolved.is_empty(), "{label}");
         assert_eq!(actual.read_loss, None, "{label}");

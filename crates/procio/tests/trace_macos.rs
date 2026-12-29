@@ -57,6 +57,30 @@ fn helper_reads_files() {
             assert!(fs::remove_file(root.join("missing")).is_err());
             assert!(fs::rename(root.join("missing-from"), root.join("missing-to")).is_err());
         },
+        Ok("relative mutations") => {
+            use std::os::fd::AsRawFd;
+            let case = std::env::var("JIN_MUTATION_CASE").unwrap();
+            let from = fs::File::open("from-dir").unwrap();
+            let to = fs::File::open("to-dir").unwrap();
+            let file = std::ffi::CString::new("file").unwrap();
+            let dir = std::ffi::CString::new("dir").unwrap();
+            let missing = std::ffi::CString::new("missing").unwrap();
+            let target = std::ffi::CString::new("target").unwrap();
+            let rc = unsafe {
+                match case.as_str() {
+                    "unlink_cwd" => libc::unlinkat(libc::AT_FDCWD, file.as_ptr(), 0),
+                    "unlink_dirfd" => libc::unlinkat(from.as_raw_fd(), file.as_ptr(), 0),
+                    "unlink_dir" => libc::unlinkat(from.as_raw_fd(), dir.as_ptr(), libc::AT_REMOVEDIR),
+                    "unlink_failed" => libc::unlinkat(from.as_raw_fd(), missing.as_ptr(), 0),
+                    "rename" => libc::renameat(from.as_raw_fd(), file.as_ptr(), to.as_raw_fd(), target.as_ptr()),
+                    "rename_failed" => libc::renameat(from.as_raw_fd(), missing.as_ptr(), to.as_raw_fd(), target.as_ptr()),
+                    "renamex" => libc::renameatx_np(from.as_raw_fd(), file.as_ptr(), to.as_raw_fd(), target.as_ptr(), 0),
+                    "renamex_failed" => libc::renameatx_np(from.as_raw_fd(), missing.as_ptr(), to.as_raw_fd(), target.as_ptr(), 0),
+                    _ => panic!("unknown mutation case: {case}"),
+                }
+            };
+            assert_eq!(rc, if case.ends_with("_failed") { -1 } else { 0 });
+        }
         Ok("renameatx") => {
             use std::os::unix::ffi::OsStrExt;
             let root = PathBuf::from(std::env::var_os("JIN_MUTATION_ROOT").unwrap());
@@ -187,6 +211,49 @@ macro_rules! renameatx_rows {
 }
 
 renameatx_rows!((traced_renameatx_swap, 2u32, true), (traced_renameatx_excl, 4u32, false));
+
+mod native_relative_mutations {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    macro_rules! rows {
+        ($(($name:ident, $case:literal, $removed:expr, $rename:expr)),* $(,)?) => {$ (
+            #[test]
+            fn $name() {
+                let files = TempDir::new();
+                let root = files.canonical();
+                fs::create_dir(root.join("from-dir")).unwrap();
+                fs::create_dir(root.join("to-dir")).unwrap();
+                fs::create_dir(root.join("from-dir/dir")).unwrap();
+                fs::write(root.join("file"), b"cwd").unwrap();
+                fs::write(root.join("from-dir/file"), b"source").unwrap();
+                let mut cmd = helper_cmd("relative mutations");
+                cmd.cwd = Some(root.clone());
+                cmd.env.push(("JIN_MUTATION_CASE".into(), $case.into()));
+                let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+                assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+                assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+                let removed: BTreeSet<_> = $removed.into_iter().map(|p: &str| root.join(p)).collect();
+                let renamed: BTreeMap<_, _> = $rename.into_iter()
+                    .map(|(from, to): (&str, &str)| (root.join(to), root.join(from))).collect();
+                assert_eq!(result.removed, removed);
+                assert_eq!(result.renamed, renamed);
+                assert!(result.processes.values().any(|p| p.removed == removed && p.renamed == renamed));
+            }
+        )*};
+    }
+
+    rows!(
+        (unlinkat_cwd, "unlink_cwd", Some("file"), None),
+        (unlinkat_dirfd, "unlink_dirfd", Some("from-dir/file"), None),
+        (unlinkat_removedir, "unlink_dir", Some("from-dir/dir"), None),
+        (unlinkat_failed, "unlink_failed", None, None),
+        (renameat_dirfds, "rename", None, Some(("from-dir/file", "to-dir/target"))),
+        (renameat_failed, "rename_failed", None, None),
+        (renameatx_dirfds, "renamex", None, Some(("from-dir/file", "to-dir/target"))),
+        (renameatx_failed, "renamex_failed", None, None),
+    );
+}
 
 #[test]
 fn traced_run_records_removes_and_renames() {

@@ -1,6 +1,7 @@
 // codechi:test zit
+use super::copies::copies;
 use super::parse_report::parse_report;
-use super::report_record::{copies, ReportRecord};
+use super::report_record::ReportRecord;
 use std::path::Path;
 
 fn tool(original: &Path, copy: &str) -> ReportRecord {

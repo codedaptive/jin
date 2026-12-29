@@ -35,11 +35,13 @@ pub(crate) fn record_call(pid: i32, call: TracedCall) -> Result<Option<Recorded>
                 .map(read)
         }
         TracedCall::Remove { dirfd, addr } => {
-            named(dirfd, addr)?.map(|(path, _)| Recorded::Change(Change::Remove(path)))
+            named(dirfd, addr)?.map(|(path, unresolved)| Recorded::Change(Change::Remove { path, unresolved }))
         }
         TracedCall::Rename { from_dirfd, from_addr, to_dirfd, to_addr, effect } => named(from_dirfd, from_addr)?
             .zip(named(to_dirfd, to_addr)?)
-            .map(|((from, _), (to, _))| Recorded::Change(Change::Rename { from, to, effect })),
+            .map(|((from, unresolved_from), (to, unresolved_to))| {
+                Recorded::Change(Change::Rename { from, to, unresolved_from, unresolved_to, effect })
+            }),
     })
 }
 

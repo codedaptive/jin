@@ -55,6 +55,14 @@ fn removes_and_renames_are_recorded_on_windows() {
     assert!(run.renamed.iter().any(|(dst, src)| key(dst) == key(&to) && key(src) == key(&from)));
     assert!(run.processes.values().any(|p| p.removed.iter().any(|path| key(path) == key(&removed))));
     assert!(run.processes.values().any(|p| p.renamed.iter().any(|(dst, src)| key(dst) == key(&to) && key(src) == key(&from))));
+    assert!(run.unresolved_removed.is_empty());
+    assert!(run.unresolved_rename_from.is_empty());
+    assert!(run.unresolved_rename_to.is_empty());
+    for process in run.processes.values() {
+        assert!(process.unresolved_removed.is_empty());
+        assert!(process.unresolved_rename_from.is_empty());
+        assert!(process.unresolved_rename_to.is_empty());
+    }
 }
 
 #[test]

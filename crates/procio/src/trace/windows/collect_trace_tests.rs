@@ -26,12 +26,20 @@ fn not_injected(programs: &[&str]) -> Vec<Unseen> {
 fn collect_trace_unions_removes_and_renames_across_processes() {
     let mut root = seen(100, &[], &[], &[]);
     let mut child = seen(200, &[], &[], &[]);
-    root.1.removed = reads(&[r"C:\gone-a"]);
+    root.1.removed = reads(&[r"C:\gone-a", r"C:\resolved"]);
     root.1.renamed = [(r"C:\after-a".into(), r"C:\before-a".into())].into();
+    root.1.unresolved_removed = reads(&[r"C:\gone-a"]);
+    root.1.unresolved_rename_from = reads(&[r"C:\before-a"]);
     child.1.removed = reads(&[r"C:\gone-b"]);
     child.1.renamed = [(r"C:\after-b".into(), r"C:\before-b".into())].into();
-    let (read, unresolved, unseen, removed, renamed) = collect_trace(&[root, child], &[], (100, Path::new(APP)));
-    assert_eq!(removed, reads(&[r"C:\gone-a", r"C:\gone-b"]));
+    child.1.unresolved_removed = reads(&[r"C:\gone-b"]);
+    child.1.unresolved_rename_to = reads(&[r"C:\after-b"]);
+    let (read, unresolved, unseen, removed, renamed, unresolved_removed, unresolved_rename_from, unresolved_rename_to) =
+        collect_trace(&[root, child], &[], (100, Path::new(APP)));
+    assert_eq!(unresolved_removed, reads(&[r"C:\gone-a", r"C:\gone-b"]));
+    assert_eq!(unresolved_rename_from, reads(&[r"C:\before-a"]));
+    assert_eq!(unresolved_rename_to, reads(&[r"C:\after-b"]));
+    assert_eq!(removed, reads(&[r"C:\gone-a", r"C:\gone-b", r"C:\resolved"]));
     assert_eq!(renamed, [
         (PathBuf::from(r"C:\after-a"), PathBuf::from(r"C:\before-a")),
         (PathBuf::from(r"C:\after-b"), PathBuf::from(r"C:\before-b")),

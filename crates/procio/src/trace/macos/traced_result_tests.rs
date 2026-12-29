@@ -93,8 +93,10 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
             Some("/w/tool"),
             vec![(200, vec![
                 start(100), exec(200, "/w/next", ""),
-                ReportRecord::Remove { path: "/w/gone".into() },
-                ReportRecord::Rename { from: "/w/before".into(), to: "/w/after".into() },
+                ReportRecord::Remove { path: "/w/gone".into(), unresolved: false },
+                ReportRecord::Rename {
+                    from: "/w/before".into(), to: "/w/after".into(), unresolved_from: false, unresolved_to: false,
+                },
                 start(100),
             ])],
             vec![],

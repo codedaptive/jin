@@ -5,7 +5,8 @@ use super::process_report::ProcessReport;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 
-type Collected = (BTreeSet<PathBuf>, BTreeSet<PathBuf>, Vec<Unseen>, BTreeSet<PathBuf>, BTreeMap<PathBuf, PathBuf>);
+type Paths = BTreeSet<PathBuf>;
+type Collected = (Paths, Paths, Vec<Unseen>, Paths, BTreeMap<PathBuf, PathBuf>, Paths, Paths, Paths);
 
 pub(crate) fn collect_trace(
     reports: &[(u32, ProcessReport)],
@@ -13,7 +14,9 @@ pub(crate) fn collect_trace(
     root: (u32, &Path),
 ) -> Collected {
     let read = reports.iter().flat_map(|(_, report)| report.read.keys().cloned()).collect();
-    let unresolved = reports.iter().flat_map(|(_, report)| report.unresolved.iter().cloned()).collect();
+    let union = |paths: fn(&ProcessReport) -> &Paths| -> Paths {
+        reports.iter().flat_map(|(_, report)| paths(report).iter().cloned()).collect()
+    };
     let started = || reports.iter().flat_map(|(_, report)| report.children.iter().chain(&report.unseen));
     let mut programs: BTreeMap<u32, PathBuf> = BTreeMap::new();
     for (pid, image) in job {
@@ -42,8 +45,16 @@ pub(crate) fn collect_trace(
             })
         }))
         .collect();
-    let removed = reports.iter().flat_map(|(_, report)| report.removed.iter().cloned()).collect();
     let renamed = reports.iter().flat_map(|(_, report)| &report.renamed)
         .map(|(to, from)| (to.clone(), from.clone())).collect();
-    (read, unresolved, unseen, removed, renamed)
+    (
+        read,
+        union(|p| &p.unresolved),
+        unseen,
+        union(|p| &p.removed),
+        renamed,
+        union(|p| &p.unresolved_removed),
+        union(|p| &p.unresolved_rename_from),
+        union(|p| &p.unresolved_rename_to),
+    )
 }
