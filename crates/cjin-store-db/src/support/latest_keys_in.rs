@@ -1,38 +1,36 @@
-use super::among::among;
-use super::chunk::CHUNK;
-use super::predicates::eq;
-use super::usable_sets::usable_sets;
+use super::{chunk::CHUNK, predicates::eq, usable_sets::usable_sets};
 use crate::calls::readable_call::TypedRow;
-use crate::calls::unmet::{unread_input, Unmet};
+use crate::calls::unmet::{unread_stored, Unmet, MISSING};
+use crate::observed::{key_times, keyless, keyless_missing, newest_time, observation_rows, output_rows, output_text, unreadable_time};
 use crate::Database;
-use ccsrv_db::persistence_kit::{RowStore, StoragePredicate};
-use crate::observed::key_times;
-use crate::observed::unreadable_time;
-use ccsrv_db::{text_of, Db, DbError};
-use cjin_store::{Newest, RecordTime};
+use ccsrv_db::persistence_kit::{RowStore, StorageRow};
+use ccsrv_db::{Db, DbError};
+use cjin_store::{made_missing, test_kind, Newest, RecordTime, RunnerKinds};
 use std::collections::{HashMap, HashSet};
 
+#[path = "registration_rows.rs"]
+mod registration_rows;
+#[path = "selected_links.rs"]
+mod selected_links;
+use self::{registration_rows::registration_rows, selected_links::selected_links};
+
 type Candidates = (Option<RecordTime>, Vec<String>);
-type SelectedLink = ((String, String), Option<String>);
 
 impl Database {
-    pub(crate) fn latest_keys_in(
-        &self, store: &dyn RowStore, tests: &[&str],
-    ) -> Result<HashMap<String, Newest>, DbError> {
+    pub(crate) fn latest_keys_in(&self, store: &dyn RowStore, tests: &[&str]) -> Result<HashMap<String, Newest>, DbError> {
         let mut best = HashMap::new();
         let mut unusable = HashMap::new();
         for chunk in tests.chunks(CHUNK) {
-            select_chunk(store, chunk, &mut best, &mut unusable)?;
+            self.meet(select_chunk(store, chunk, &mut best, &mut unusable, &self.8)?);
         }
-        if !best.is_empty() {
-            let (selected, unread) = selected_links(store, &best)?;
-            self.meet(unread);
-            let digests: HashSet<_> = selected.iter().filter_map(|(_, digest)| digest.as_deref()).collect();
-            let usable = usable_sets(store, &digests.into_iter().collect::<Vec<_>>())?;
-            for ((test, key), digest) in selected {
-                if !digest.is_some_and(|digest| usable.contains(&digest)) {
-                    unusable.entry(test).or_insert_with(Vec::new).push(key);
-                }
+        if best.is_empty() { return Ok(HashMap::new()) }
+        let (selected, unread) = selected_links(store, &best)?;
+        self.meet(unread);
+        let digests: HashSet<_> = selected.iter().filter_map(|(_, digest)| digest.as_deref()).collect();
+        let usable = usable_sets(store, &digests.into_iter().collect::<Vec<_>>())?;
+        for ((test, key), digest) in selected {
+            if digest.is_none_or(|digest| !usable.contains(&digest)) {
+                unusable.entry(test).or_default().push(key);
             }
         }
         Ok(best.into_iter().filter_map(|(test, (_, keys))| {
@@ -47,72 +45,73 @@ impl Database {
     }
 }
 
-fn selected_links(
-    store: &dyn RowStore, best: &HashMap<String, Candidates>,
-) -> Result<(Vec<SelectedLink>, Vec<Unmet>), DbError> {
-    let mut selected = Vec::new();
-    let mut unread = Vec::new();
-    let owners: Vec<_> = best.keys().map(String::as_str).collect();
-    for batch in owners.chunks(CHUNK) {
-        let keys: Vec<_> = batch.iter().flat_map(|owner| &best[*owner].1).map(String::as_str).collect();
-        for chunk in keys.chunks(CHUNK) {
-            let which = StoragePredicate::And(vec![
-                eq("input_links", "scope", "test"),
-                among("input_links", "owner", batch),
-                among("input_links", "key", chunk),
-            ]);
-            let columns = ["scope", "owner", "key", "digest"];
-            let links = store.query_projected("input_links", &columns, Some(&which), &[], None, None).map_err(Db::kit)?;
-            for link in links {
-                let (owner, key) = (text_of(&link, "owner"), text_of(&link, "key"));
-                if !best.get(&owner).is_some_and(|(_, keys)| keys.contains(&key)) { continue }
-                let digest = match link.text_in("digest", "digest") {
-                    Ok(digest) => Some(digest.to_owned()),
-                    Err(reason) => {
-                        let identity = ["scope", "owner", "key"].map(|column| link.get(column).cloned());
-                        unread.push(unread_input("input_links", identity.into(), &owner, &reason));
-                        None
-                    }
-                };
-                selected.push(((owner, key), digest));
-            }
-        }
-    }
-    Ok((selected, unread))
-}
-
 fn select_chunk(
     store: &dyn RowStore, chunk: &[&str], best: &mut HashMap<String, Candidates>,
-    unusable: &mut HashMap<String, Vec<String>>,
-) -> Result<(), DbError> {
-    let observations = crate::observed::observation_rows(store, chunk)?;
-    let which = among("registrations", "test", chunk);
-    let registrations = store.query("registrations", Some(&which), &[], None, None).map_err(Db::kit)?;
-    let mut by_test = HashMap::new();
-    for row in &registrations {
-        by_test.entry(text_of(row, "test")).or_insert_with(Vec::new).push(row);
-    }
-    for (test, rows) in by_test {
+    unusable: &mut HashMap<String, Vec<String>>, kinds: &RunnerKinds,
+) -> Result<Vec<Unmet>, DbError> {
+    let observations = observation_rows(store, chunk)?;
+    let mut unread = Vec::new();
+    for (test, rows) in registration_rows(store, chunk)? {
         let obs = observations.get(&test).map(Vec::as_slice).unwrap_or_default();
-        let times = key_times(obs);
-        let lost = crate::observed::keyless_missing(&crate::observed::keyless(obs, &times).0);
-        let mut candidates = Candidates::default();
-        let mut flagged = HashSet::new();
-        for row in rows {
-            let key = text_of(row, "key");
-            let Some(time) = times.get(&key).copied().flatten() else { continue };
-            if unreadable_time(Some(time), row) || lost.contains(key.as_str()) {
-                flagged.insert(key.clone());
+        let (newest, mut lost, mut damage) = candidates(&test, obs, &rows);
+        damage.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
+        if !damage.is_empty() && newest.0.is_some() {
+            let results = result_times(store, &test, test_kind(kinds, &test))?;
+            let mut named = 0;
+            for key in &newest.1 {
+                let time = results.get(key).copied().flatten();
+                let count = damage.partition_point(|(at, _)| made_missing(time, Some(*at)));
+                if count > 0 { lost.push(key.clone()); }
+                named = named.max(count);
             }
-            consider(&mut candidates, time, || key);
+            damage.truncate(named);
         }
-        if candidates.0.is_none() { continue }
-        for key in candidates.1.iter().filter(|key| flagged.contains(*key)) {
-            unusable.entry(test.clone()).or_default().push(key.clone());
-        }
-        best.insert(test, candidates);
+        unread.extend(damage.into_iter().map(|(_, issue)| issue));
+        if newest.0.is_none() { continue }
+        if !lost.is_empty() { unusable.insert(test.clone(), lost); }
+        best.insert(test, newest);
     }
-    Ok(())
+    Ok(unread)
+}
+
+fn result_times(store: &dyn RowStore, test: &str, kind: Option<&str>) -> Result<HashMap<String, Option<RecordTime>>, DbError> {
+    let columns = ["key", "time", "forgotten", "outcome", "serial"];
+    let which = eq("observations", "test", test);
+    let mut results = Vec::new();
+    for row in store.query_projected("observations", &columns, Some(&which), &[], None, None).map_err(Db::kit)? {
+        let Ok(outcome) = row.text_in("outcome", "outcome") else { continue };
+        let output = || {
+            let Ok(serial) = row.int_in("serial", "serial") else { return Ok::<_, DbError>(None) };
+            let outputs = output_rows(store, std::slice::from_ref(&row))?;
+            Ok(output_text(outputs.get(&serial)).ok().map(str::to_owned))
+        };
+        if !cjin_rows::earlier_skip(kind, outcome, test, output)? { results.push(row); }
+    }
+    Ok(key_times(&results))
+}
+
+fn candidates(test: &str, obs: &[StorageRow], rows: &[StorageRow]) -> (Candidates, Vec<String>, Vec<(RecordTime, Unmet)>) {
+    let times = key_times(obs);
+    let mut lost = keyless_missing(&keyless(obs, &times).0);
+    let mut best = Candidates::default();
+    let mut damage = Vec::new();
+    for row in rows {
+        let key = match row.text_in("key", "key") {
+            Ok(key) => key,
+            Err(mut reason) => {
+                if let Err(error) = row.int_in("time", "time") { reason.push_str(&format!("; {error}")); }
+                let identity = ["test", "key"].map(|column| row.get(column).cloned());
+                let issue = unread_stored("registrations", identity.into(), test, MISSING, &reason);
+                damage.push((newest_time(row), issue));
+                continue;
+            }
+        };
+        let Some(time) = times.get(key).copied().flatten() else { continue };
+        if unreadable_time(Some(time), row) { lost.insert(key); }
+        consider(&mut best, time, || key.to_owned());
+    }
+    let unusable = best.1.iter().filter(|key| lost.contains(key.as_str())).cloned().collect();
+    (best, unusable, damage)
 }
 
 fn consider(best: &mut Candidates, time: RecordTime, key: impl FnOnce() -> String) {

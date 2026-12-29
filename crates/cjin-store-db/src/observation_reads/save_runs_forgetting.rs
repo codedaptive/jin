@@ -43,16 +43,18 @@ impl Database {
         self.publish(call, std::time::Instant::now(), rows_of, |inputs| {
             runs.iter().zip(&ids).map(|(run, id)| super::record::Record::prepare(run, id, inputs, test_kind(&self.8, run.test)))
                 .collect::<Result<Vec<_>, _>>()
-        }, |store, records, replaced| {
+        }, |_, records, _| Ok(Some(records)), |store, records, replaced| {
             forget(store)?;
-            let versions = if runner.is_empty() { 0 } else { crate::opening::version_set::version_set(store, runner, root, tools)? };
             let mut unread = vec![];
-            for record in records {
-                record.write(store, &identity, versions, self.1.as_deref(), &mut unread)?;
-            }
-            let removed = crate::pruning::remove_standing_on::remove_standing_on(store, &failed, own, &mut unread);
+            let versions = crate::opening::version_set::version_set(store, runner, root, tools, &mut unread);
+            let written = versions.and_then(|versions| {
+                for record in records {
+                    record.write(store, &identity, versions, self.1.as_deref(), &mut unread)?;
+                }
+                crate::pruning::remove_standing_on::remove_standing_on(store, &failed, own, &mut unread)
+            });
             self.meet(unread);
-            removed?;
+            written?;
             let mut unread = vec![];
             let swept = crate::pruning::sweep_sets::sweep_sets(store, replaced.clone(), &mut unread);
             self.meet(unread);

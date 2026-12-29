@@ -10,10 +10,10 @@ impl Walk {
     pub(crate) fn prepare(&mut self, store: &dyn RowStore, request: &Prune) -> Result<(), DbError> {
         if self.current.is_empty() {
             for ((runner, root), tools) in &request.versions {
-                if tools.is_empty() || root.is_empty() {
+                if tools.is_empty() || runner.is_empty() || root.is_empty() {
                     continue;
                 }
-                self.current.insert((runner.clone(), root.clone()), version_set(store, runner, root, tools)?);
+                self.current.insert((runner.clone(), root.clone()), version_set(store, runner, root, tools, &mut self.unread)?);
             }
         }
         self.holders.calls = open_holders(store, &self.hold_cutoff, &mut self.unread)?;

@@ -8,6 +8,7 @@ mod live_held;
 mod lock_retrying;
 #[cfg(test)]
 mod lock_retrying_tests;
+mod name_unreadable;
 pub(crate) mod prune;
 pub(crate) mod prune_after_stop;
 #[cfg(test)]
@@ -26,6 +27,10 @@ mod remove_code;
 pub(crate) mod remove_deferred;
 mod remove_results;
 pub(crate) mod remove_standing_on;
+mod standing_links;
 mod store_bytes;
 pub(crate) mod sweep_sets;
+mod unread_version_set;
+mod unreadable;
+mod unreadable_result;
 mod vacuum_outcome;

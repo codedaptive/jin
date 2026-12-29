@@ -12,6 +12,13 @@ fn matches(row: &Values, which: &StoragePredicate) -> bool {
         StoragePredicate::And(all) => all.iter().all(|one| matches(row, one)),
         StoragePredicate::Eq(column, value) => row.get(&column.name) == Some(value),
         StoragePredicate::In(column, among) => row.get(&column.name).is_some_and(|value| among.contains(value)),
+        StoragePredicate::IsNull(column) => matches!(row.get(&column.name), None | Some(TypedValue::Null)),
+        StoragePredicate::Lt(column, TypedValue::Text(bound)) if bound.is_empty() => {
+            matches!(row.get(&column.name), Some(TypedValue::Int(_)))
+        }
+        StoragePredicate::Gte(column, TypedValue::Blob(bound)) if bound.is_empty() => {
+            matches!(row.get(&column.name), Some(TypedValue::Blob(_)))
+        }
         _ => unreachable!(),
     }
 }
@@ -20,7 +27,8 @@ impl RowStore for Inputs {
     fn query(
         &self, table: &str, which: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
     ) -> StorageResult<Vec<StorageRow>> {
-        Ok(self.0.iter().filter(|(name, row)| *name == table && which.is_none_or(|p| matches(row, p)))
+        let which = which.expect("reverse lookup requires a predicate");
+        Ok(self.0.iter().filter(|(name, row)| *name == table && matches(row, which))
             .map(|(_, row)| StorageRow::new(row.clone())).collect())
     }
 
@@ -69,4 +77,100 @@ fn link_holders_uses_only_listed_positions_and_names_damage_under_readable_owner
         }).collect();
         assert_eq!((holders, actual_unread), (expected_holders, expected_unread), "{case}");
     }
+}
+
+#[test]
+fn holders_name_only_reached_set_and_member_damage() {
+    use TypedValue::{Blob, Int, Text};
+    let digest = program_hash(b"[3]");
+    let shared = BTreeSet::from([
+        ("test".to_owned(), "a".to_owned(), "k".to_owned()),
+        ("test".to_owned(), "z".to_owned(), "k".to_owned()),
+    ]);
+    for (table, column, identity, reason, name, expected) in [
+        ("input_members", "digest", vec![Some(Blob(vec![0xff])), Some(Int(3))], "its digest cannot be read",
+            "the store's input sets", BTreeSet::new()),
+        ("input_sets", "members", vec![Some(Text(digest.clone()))], "its members cannot be read", "a", shared.clone()),
+        ("input_sets", "digest", vec![Some(Blob(vec![0xff]))], "its digest cannot be read", "a", shared),
+    ] {
+        let mut rows = vec![
+            ("input_rows", values(&[("kind", "wt"), ("name", "a.rs"), ("hash", "h")], &[("position", 3)])),
+            ("input_members", values(&[("digest", &digest)], &[("position", 3)])),
+            ("input_sets", values(&[("digest", &digest), ("members", "[3]")], &[])),
+        ];
+        for (name, row) in &mut rows {
+            if *name == table { row.insert(column.into(), Blob(vec![0xff])); }
+        }
+        for owner in ["z", "a"] {
+            rows.push(("input_links", values(&[("scope", "test"), ("owner", owner), ("key", "k"), ("digest", &digest)], &[])));
+        }
+        let mut unrelated = values(&[("members", "[]")], &[]);
+        unrelated.insert("digest".into(), Blob(vec![0xfe]));
+        rows.push(("input_sets", unrelated));
+        let store = Inputs(rows);
+        let (other, notices) = link_holders(&store, "wt", "other.rs", None).unwrap();
+        assert!(other.is_empty() && notices.is_empty(), "{table}.{column}");
+        let (holders, unread) = link_holders(&store, "wt", "a.rs", None).unwrap();
+        assert_eq!(holders, expected, "{table}");
+        assert_eq!(unread.len(), 1, "{table}");
+        let mut key = vec![Some(Text("inputs".into())), Some(Text(table.into()))];
+        key.extend(identity);
+        assert_eq!(unread[0].key, key);
+        assert_eq!(unread[0].unread.name, name);
+        assert_eq!(unread[0].unread.reason, reason);
+    }
+}
+
+#[test]
+fn non_text_link_digests_make_their_holders_readers_of_every_change() {
+    use TypedValue::{Blob, Int, Null, Text};
+    let digest = program_hash(b"[3]");
+    let mut rows = vec![
+        ("input_rows", values(&[("kind", "wt"), ("name", "a.rs"), ("hash", "h")], &[("position", 3)])),
+        ("input_members", values(&[("digest", &digest)], &[("position", 3)])),
+        ("input_sets", values(&[("digest", &digest), ("members", "[3]")], &[])),
+        ("input_links", values(&[("scope", "test"), ("owner", "t"), ("key", "good"), ("digest", &digest)], &[])),
+    ];
+    for (scope, owner, value) in [
+        ("test", "t", Blob(vec![0xff])), ("test", "other", Null), ("group", "t", Int(7)),
+        ("test", "empty", Text(String::new())), ("test", "missing", Text("no set".into())),
+        ("test", "replacement", Text("\u{fffd}".into())),
+    ] {
+        let mut link = values(&[("scope", scope), ("owner", owner), ("key", "bad")], &[]);
+        link.insert("digest".into(), value);
+        rows.push(("input_links", link));
+    }
+    let store = Inputs(rows);
+    let every_change = BTreeSet::from([
+        ("test".into(), "t".into(), "bad".into()),
+        ("test".into(), "other".into(), "bad".into()),
+        ("group".into(), "t".into(), "bad".into()),
+    ]);
+    let mut matching = every_change.clone();
+    matching.insert(("test".into(), "t".into(), "good".into()));
+    for (path, hash, expected) in [
+        ("other.rs", None, &every_change), ("a.rs", Some("wrong"), &every_change), ("a.rs", Some("h"), &matching),
+    ] {
+        let (holders, unread) = link_holders(&store, "wt", path, hash).unwrap();
+        assert_eq!(&holders, expected, "{path} {hash:?}");
+        assert_eq!(unread.len(), 3);
+        for (scope, owner, reason) in [
+            ("test", "t", "its digest cannot be read"), ("test", "other", "it has no digest"),
+            ("group", "t", "its digest cannot be read"),
+        ] {
+            let identity = ["inputs", "input_links", scope, owner, "bad"].map(|s| Some(Text(s.into())));
+            let notice = &unread.iter().find(|item| item.key == identity).unwrap().unread;
+            assert_eq!(notice.name, owner);
+            assert_eq!(notice.reason, reason);
+        }
+    }
+}
+
+#[test]
+fn matching_positions_does_not_alias_a_blob_position_to_zero() {
+    let mut row = values(&[("kind", "wt"), ("name", "a.rs"), ("hash", "h")], &[]);
+    row.insert("position".into(), TypedValue::Blob(vec![0xff]));
+    let (positions, damaged) = super::matching_positions(&Inputs(vec![("input_rows", row)]), "wt", "a.rs", None).unwrap();
+    assert!(positions.is_empty(), "{positions:?}");
+    assert!(damaged.is_empty(), "{damaged:?}");
 }

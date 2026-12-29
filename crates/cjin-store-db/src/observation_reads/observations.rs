@@ -1,10 +1,7 @@
-use super::{forget_keys::mark_rows, live_row::live_row, observation_of::observation_of, output_of::output_of};
-use crate::observed::{observed_in, output_rows, output_text};
-use crate::support::predicates::eq;
-use crate::reads::upsert_findings::upsert_findings;
-use crate::Database;
-use ccsrv_db::persistence_kit::{Column, StoragePredicate, TypedValue};
-use ccsrv_db::{text_of, Db, DbError};
+use super::{forget_keys::mark_rows, live_row::live_row, observation_of::observation_of};
+use crate::{observed::{observed_in, output_rows, output_text}, support::{output_of::output_of, predicates::eq}};
+use crate::{calls::{readable_call::TypedRow, unmet::{unread_stored, LEFT_AS_IT_IS}}, reads::upsert_findings::upsert_findings, Database};
+use ccsrv_db::{persistence_kit::{Column, StoragePredicate, TypedValue}, text_of, Db, DbError};
 use cjin_store::*;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -118,13 +115,16 @@ impl Observations for Database {
     }
 
     fn clear_tests(&self, tests: &[String]) -> Result<usize, String> {
-        self.write("clear_tests", |store| {
+        self.write_holding("clear_tests", Self::marked, |store, unread| {
             let mut count = 0;
             for test in tests {
                 let rows = store.query("observations", Some(&eq("observations", "test", test)), &[], None, None).map_err(Db::kit)?;
+                unread.extend(rows.iter().filter_map(|row| row.int_in("serial", "serial").err().map(|why| {
+                    unread_stored("observations", vec![row.get("id").cloned()], test, LEFT_AS_IT_IS, &why)
+                })));
                 count += mark_rows(store, &rows, &Forgetting::every())?;
             }
-            Ok(count)
+            Ok((count, Some(Held::default())))
         }).map_err(|e| self.failure("clear_tests", e))
     }
 }

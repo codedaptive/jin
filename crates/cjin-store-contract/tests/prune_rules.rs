@@ -8,6 +8,29 @@ mod support;
 use support::{prune, run};
 
 #[test]
+fn prune_all_matches_live_folder_spelling_exactly() {
+    for (held, live, retained) in [
+        ("/work/r", "/work/r", true),
+        (r"C:\work\r", r"C:\work\r", true),
+        ("C:/work/r", r"C:\work\r", false),
+        ("C:/work/r", r"\\?\C:\work\r", false),
+    ] {
+        support::both(|store| {
+            let id = store.save_run(&run("held", "pass", &[])).unwrap();
+            store.start_call(&support::start(7, 70, held)).unwrap();
+            store.hold_answered(std::slice::from_ref(&id), &[], &[]).unwrap();
+            store.close_call(Some(&Holder { folder: held.into(), commit: None, results: vec![id.clone()], receipts: vec![], listings: vec![] })).unwrap();
+            for key in ["a", "b", "c", "d", "e", "f", "g"] {
+                store.save_run(&run(key, "pass", &[])).unwrap();
+            }
+            assert!(store.observation_of(&id).unwrap().is_some(), "held={held:?}, live={live:?}");
+            store.prune_all(&Prune { live: Some(Live { folders: vec![live.into()], commits: vec![] }), ..prune() }).unwrap();
+            assert_eq!(store.observation_of(&id).unwrap().is_some(), retained, "held={held:?}, live={live:?}");
+        });
+    }
+}
+
+#[test]
 fn prune_all_removes_only_expired_serials_with_unreadable_ids() {
     for (case, damage_old, damage_new, text_empty_database_only) in [
         ("removed unreadable id", true, false, false),

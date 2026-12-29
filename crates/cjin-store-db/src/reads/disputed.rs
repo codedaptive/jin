@@ -44,7 +44,7 @@ fn did_not_pass_beside(
     for run in &beside {
         let (Ok(outcome), Ok(serial)) = (run.text_in("outcome", "outcome"), run.int_in("serial", "serial")) else { continue };
         let output = outputs.get(&serial);
-        if flag_unknown(&stored_result(run, None, output, None)) {
+        if flag_unknown(&stored_result(run, serial, None, output, None)) {
             continue;
         }
         let Ok(output) = output_text(output) else { continue };

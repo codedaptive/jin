@@ -62,7 +62,7 @@ fn publish_counts_a_refused_pass_against_the_save_begun_before_it() {
                 other.save_inventory_needing("other", "k", &[Row::new(WT, "moved", "h")], &[], &[], None)?;
             }
             inputs.link("inventory", "source", "k", &wanted)
-        }, |_, (), _| Ok(Held::default()));
+        }, |_, (), _| Ok(Some(())), |_, (), _| Ok(Held::default()));
         let outcome = match (&result, expected) {
             (Ok(()), None) if passes.get() == 2 => Ok(()),
             (Err(error), Some(reason)) if passes.get() == 1

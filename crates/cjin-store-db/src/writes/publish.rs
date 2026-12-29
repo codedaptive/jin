@@ -14,14 +14,21 @@ use cjin_store::Held;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
 
+enum Pass {
+    Moved,
+    Declined,
+    Saved,
+}
+
 impl Database {
-    pub(crate) fn publish<T>(
+    pub(crate) fn publish<T, U>(
         &self,
         call: &str,
         since: Instant,
         rows_of: impl Fn() -> Vec<Row>,
         prepare: impl Fn(&mut Inputs) -> Result<T, String>,
-        save: impl Fn(&dyn RowStore, T, &BTreeMap<String, String>) -> Result<Held, DbError>,
+        admit: impl Fn(&dyn RowStore, T, &mut Vec<Unmet>) -> Result<Option<U>, DbError>,
+        save: impl Fn(&dyn RowStore, U, &BTreeMap<String, String>) -> Result<Held, DbError>,
     ) -> Result<(), String> {
         self.refuse_read_only(call)?;
         let wanted = rows_of();
@@ -34,13 +41,14 @@ impl Database {
             let mut inputs = Inputs { start, positions, added: vec![], sets: HashMap::new(), links: vec![], groups: HashSet::new() };
             let prepared = prepare(&mut inputs)?;
             let Inputs { added, sets, links, positions, .. } = inputs;
-            let committed = self.write_holding(call, Self::marked, |store, unread| {
+            let pass = self.write_holding(call, Self::marked, |store, unread| {
                 if !added.is_empty() && next_position(store)? != start {
-                    return Ok((false, None));
+                    return Ok((Pass::Moved, None));
                 }
                 if !super::positions_hold::positions_hold(store, start, &positions, &sets)? {
-                    return Ok((false, None));
+                    return Ok((Pass::Moved, None));
                 }
+                let Some(admitted) = admit(store, prepared, unread)? else { return Ok((Pass::Declined, None)) };
                 unread.extend(named_by_membership(store, &links)?);
                 for (offset, row) in added.iter().enumerate() {
                     let position = (start + offset) as i64;
@@ -51,13 +59,16 @@ impl Database {
                     save_set(store, digest, members)?;
                 }
                 let replaced = save_links(store, links, unread)?;
-                Ok((true, Some(save(store, prepared, &replaced)?)))
+                Ok((Pass::Saved, Some(save(store, admitted, &replaced)?)))
             }).map_err(|e| self.failure(call, e))?;
-            if committed {
-                self.saved(call, since);
-                return Ok(());
+            match pass {
+                Pass::Moved => again = Some(since),
+                Pass::Declined => return Ok(()),
+                Pass::Saved => {
+                    self.saved(call, since);
+                    return Ok(());
+                }
             }
-            again = Some(since);
         }
     }
 }

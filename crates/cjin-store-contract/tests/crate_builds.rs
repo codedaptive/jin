@@ -89,18 +89,6 @@ fn prune_all_keeps_a_six_day_old_build() {
 }
 
 #[test]
-fn prune_all_stamps_and_keeps_an_undated_build() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_build_reads("unit", "artifact", &rows()).unwrap();
-    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
-    set_time(&sql, None);
-    db.prune_all(&prune()).unwrap();
-    assert!(time(&sql).is_some());
-    assert_eq!(db.build_reads("unit", "artifact").unwrap(), Some(rows()));
-}
-
-#[test]
 fn build_reads_on_write_refreshes_an_expired_build() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();

@@ -1,7 +1,8 @@
 use super::{decode::decode, output_text, sets::Sets};
 use super::newest_time::newest_time;
 use super::record_id::record_id;
-use ccsrv_db::{int_of, persistence_kit::StorageRow};
+use crate::support::output_of::output_of;
+use ccsrv_db::persistence_kit::StorageRow;
 use cjin_store::{read_outcome, recorded_history, test_kind, DamagedRecord, RecordTime, Recorded, RunnerKinds, UNREADABLE_KEY};
 use super::key_times::key_times;
 use super::keyless::keyless;
@@ -33,7 +34,7 @@ fn history<'a>(
     let mut records = Vec::with_capacity(rows.len());
     let mut damaged = Vec::new();
     for row in rows {
-        let output = outputs.get(&int_of(row, "serial"));
+        let output = output_of(row, outputs);
         match decode(row, sets, output) {
             Ok(mut record) => {
                 if let Ok(text) = output_text(output) {

@@ -211,7 +211,7 @@ fn history_is_scoped_to_named_tests() {
 }
 
 #[test]
-fn an_unreadable_build_stays_missing_after_a_same_key_save() {
+fn unreadable_receipts_findings_and_builds_stay_missing_after_same_key_saves() {
     for (table, column) in [
         ("receipts", "tests"), ("receipts", "children"),
         ("receipt_states", "files"), ("receipt_states", "outside"),
@@ -229,22 +229,19 @@ fn an_unreadable_build_stays_missing_after_a_same_key_save() {
         save().unwrap();
         let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
         assert_eq!(sql.execute(&format!("UPDATE {table} SET {column}='['"), []).unwrap(), 1);
-        for restored in [false, true] {
-            if restored {
+        for resave in [false, true] {
+            if resave {
                 assert!(db.observations_of(&["a".into()]).is_ok());
                 save().unwrap();
             }
             match table {
-                "findings" => assert_eq!(db.pending_of(&["a".into()]).unwrap().remove("a"),
-                    restored.then(|| ("changed".into(), rows.clone()))),
+                "findings" => assert_eq!(db.pending_of(&["a".into()]).unwrap().remove("a"), None),
                 "crate_builds" => assert_eq!(db.build_reads("unit", "artifact"), Ok(None)),
                 _ => {
-                    let expected = Ok(restored.then(|| receipt.clone()));
-                    assert_eq!(db.receipt(&receipt.id()), expected, "{table}.{column}");
-                    assert_eq!(db.receipt_for("repo", "zut", "hash"), expected, "{table}.{column}");
+                    assert_eq!(db.receipt(&receipt.id()), Ok(None), "{table}.{column}");
+                    assert_eq!(db.receipt_for("repo", "zut", "hash"), Ok(None), "{table}.{column}");
                     if table == "receipt_states" {
-                        assert_eq!(db.latest_states("repo", "zut").unwrap().map(|s| (s.files, s.outside)),
-                            restored.then(|| (receipt.files.clone(), receipt.outside.clone())));
+                        assert_eq!(db.latest_states("repo", "zut").unwrap(), None);
                     }
                 }
             }

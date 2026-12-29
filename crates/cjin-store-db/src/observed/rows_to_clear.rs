@@ -1,7 +1,8 @@
 use super::{cleared::cleared, decode::decode, output_rows::output_rows, output_text::output_text, sets_of::sets_of};
+use crate::calls::readable_call::TypedRow;
 use crate::Database;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow};
-use ccsrv_db::{int_of, DbError};
+use ccsrv_db::DbError;
 use cjin_store::{pooled_forgettable, Observation, Recorded};
 use std::collections::{HashMap, HashSet};
 use std::ptr::from_ref;
@@ -20,7 +21,7 @@ impl Database {
             outputs.extend(output_rows(store, &group)?);
             let mut seen = Vec::new();
             for row in &group {
-                let serial = int_of(row, "serial");
+                let Ok(serial) = row.int_in("serial", "serial") else { continue };
                 let Ok(record) = decode(row, Some(&sets), outputs.get(&serial)) else { continue };
                 serials.push(serial);
                 seen.push(Recorded::Read(record));
@@ -34,10 +35,18 @@ impl Database {
                 Recorded::Damaged(_) => None,
             }).collect();
         let serial_of = |record: &Observation| serials.get(&from_ref(record)).copied();
-        let mut chosen: HashSet<_> = pooled_forgettable(&self.8, test, &read, |record| {
+        let chosen = pooled_forgettable(&self.8, test, &read, |record| {
             output_text(serial_of(record).and_then(|serial| outputs.get(&serial))).map(|text| Some(text.to_string()))
-        }).map_err(DbError::Backend)?.into_iter().filter_map(serial_of).collect();
-        rows.retain(|row| chosen.remove(&int_of(row, "serial")));
-        Ok(rows)
+        }).map_err(DbError::Backend)?;
+        Ok(chosen_rows(rows, chosen.into_iter().filter_map(serial_of).collect()))
     }
 }
+
+fn chosen_rows(mut rows: Vec<StorageRow>, mut chosen: HashSet<i64>) -> Vec<StorageRow> {
+    rows.retain(|row| row.int_in("serial", "serial").is_ok_and(|serial| chosen.remove(&serial)));
+    rows
+}
+
+#[cfg(test)]
+#[path = "rows_to_clear_tests.rs"]
+mod tests;

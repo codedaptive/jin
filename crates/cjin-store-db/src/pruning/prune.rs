@@ -3,7 +3,7 @@ use crate::support::among_ints::among_ints;
 use crate::support::chunk::CHUNK;
 use super::live_held::live_held;
 use crate::calls::live_holders::LiveHolders;
-use crate::observed::{newest_time, output_rows, output_text, sets_of, stored_result};
+use crate::observed::{decode_version_set, newest_time, output_rows, output_text, stored_result};
 use crate::support::predicates::{eq, values};
 use super::remove_code::remove_code;
 use super::remove_results::remove_results;
@@ -15,11 +15,12 @@ use ccsrv_db::{Db, DbError};
 use cjin_store::StoredResult;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-#[path = "unreadable_results.rs"]
-mod unreadable_results;
-use unreadable_results::{name_unreadable, unread_version_set, unreadable_result, Unreadable};
+use super::name_unreadable::name_unreadable;
+use super::unread_version_set::unread_version_set;
+use super::unreadable::Unreadable;
+use super::unreadable_result::unreadable_result;
 
-const UNREADABLE_VERSIONS: &str = "its versions cannot be read";
+pub(super) const UNREADABLE_VERSIONS: &str = "its versions cannot be read";
 
 type Observed = (Vec<StoredResult>, BTreeSet<i64>, HashMap<i64, StorageRow>, Vec<Unreadable>);
 
@@ -61,7 +62,7 @@ pub(crate) fn prune(
             }
         }
     }
-    name_unreadable(unreadable, test, &removed, deferred, unread);
+    name_unreadable(unreadable, test, &removed, unread);
     remove_results(store, &results, &text_ids, &removed, tally)?;
     for chunk in emptied.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
         let which = StoragePredicate::And(vec![
@@ -85,27 +86,32 @@ fn observations(store: &dyn RowStore, test: &str, unread: &mut Vec<Unmet>) -> Re
     let ids: BTreeSet<_> = rows.iter().filter_map(|row| row.int_in("versions", "versions").ok())
         .filter(|&id| id != 0).collect();
     let mut made = HashMap::new();
+    let mut result_builds = HashMap::new();
     for chunk in ids.into_iter().collect::<Vec<_>>().chunks(CHUNK) {
         let which = among_ints("version_sets", "id", chunk);
         for row in store.query("version_sets", Some(&which), &[], None, None).map_err(Db::kit)? {
-            let set = match (row.text_in("runner", "runner"), row.text_in("root", "root")) {
-                (Ok(""), _) => continue,
-                (Ok(runner), Ok(root)) => Some((runner.to_owned(), root.to_owned())),
-                (runner, root) => {
-                    unread.push(unread_version_set(&row, [runner.err(), root.err()]));
-                    None
-                }
-            };
-            made.extend(row.int_in("id", "id").map(|id| (id, set)));
+            let (runner, tools) = decode_version_set(&row);
+            let root = row.text_in("root", "root");
+            unread.extend(unread_version_set(&row, [runner.as_ref().err(), root.as_ref().err(), tools.as_ref().err()]));
+            let Ok(id) = row.int_in("id", "id") else { continue };
+            if matches!(runner, Ok("")) {
+                result_builds.insert(id, tools);
+                continue;
+            }
+            result_builds.insert(id, Ok(None));
+            match (runner, root, tools) {
+                (Ok(name), Ok(root), Ok(_)) => { made.insert(id, Some((name.to_owned(), root.to_owned()))); }
+                (Ok(_), Err(_), _) => { made.insert(id, None); }
+                _ => {}
+            }
         }
     }
-    let sets = sets_of(store, &rows)?;
     let (rows, damaged): (Vec<_>, Vec<_>) = rows.into_iter().partition(|row| row.int_in("serial", "serial").is_ok());
     let outputs = output_rows(store, &rows)?;
     let unreadable = rows.iter().chain(&damaged).filter_map(|row| {
         let root_unreadable = row.int_in("versions", "versions").ok().and_then(|id| made.get(&id)) == Some(&None);
         let output = row.int_in("serial", "serial").ok().and_then(|serial| outputs.get(&serial));
-        unreadable_result(row, &sets, root_unreadable, output)
+        unreadable_result(row, &result_builds, root_unreadable, output)
     }).collect();
     let text_ids = rows.iter().filter(|row| matches!(row.get("id"), Some(TypedValue::Text(_))))
         .filter_map(|row| row.int_in("serial", "serial").ok()).collect();
@@ -114,7 +120,7 @@ fn observations(store: &dyn RowStore, test: &str, unread: &mut Vec<Unmet>) -> Re
         let versions = row.int_in("versions", "versions").ok();
         let set = versions.and_then(|id| made.get(&id));
         let key = set.cloned().flatten().zip(versions);
-        let mut result = stored_result(row, Some(&sets), outputs.get(&serial), key);
+        let mut result = stored_result(row, serial, Some(&result_builds), outputs.get(&serial), key);
         if set == Some(&None) && !result.forgotten {
             result.unread.get_or_insert_with(|| UNREADABLE_VERSIONS.into());
         }

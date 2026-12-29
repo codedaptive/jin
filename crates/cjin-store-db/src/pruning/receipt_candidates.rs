@@ -52,8 +52,9 @@ fn scoped(
 ) -> Result<BTreeMap<String, StorageRow>, DbError> {
     let which = standing(store, table, "id", all_eq(table, scope), unread)?;
     let mut rows = BTreeMap::new();
+    let id_name = if table == "receipt_states" { "file states" } else { "id" };
     for row in store.query(table, Some(&which), &[], None, None).map_err(Db::kit)? {
-        match row.text_in("id", "id") {
+        match row.text_in("id", id_name) {
             Ok(id) => { rows.insert(id.to_owned(), row); }
             Err(reason) => {
                 unread.push(unread_receipt(&row, "id", &reason));

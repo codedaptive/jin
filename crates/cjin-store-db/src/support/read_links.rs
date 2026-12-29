@@ -1,31 +1,40 @@
+use super::link_identity::link_identity;
 use super::links::Link;
-use super::owner_words::owner_words;
 use super::predicates::all_eq;
+use super::registered_keys::registered_keys;
 use crate::calls::readable_call::TypedRow;
-use crate::calls::unmet::{unread_input, Unmet};
+use crate::calls::unmet::Unmet;
 use ccsrv_db::persistence_kit::RowStore;
-use ccsrv_db::{text_of, Db, DbError};
+use ccsrv_db::{Db, DbError};
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(super) fn read_links(
     store: &dyn RowStore, scope: &str, owner: &str, key: Option<&str>,
 ) -> Result<(Vec<Link>, Vec<Unmet>), DbError> {
-    let mut pairs = vec![("scope", scope), ("owner", owner)];
-    pairs.extend(key.map(|k| ("key", k)));
-    let found = store.query("input_links", Some(&all_eq("input_links", &pairs)), &[], None, None).map_err(Db::kit)?;
-    let mut links = Vec::with_capacity(found.len());
+    let which = all_eq("input_links", &[("scope", scope), ("owner", owner)]);
+    let found = store.query("input_links", Some(&which), &[], None, None).map_err(Db::kit)?;
+    let keyless = key.is_none() && scope == "test" && found.iter().any(|row| row.text_in("key", "key").is_err());
+    let registered = if keyless { registered_keys(store, owner)? } else { BTreeSet::new() };
+    let mut links = BTreeMap::<String, Option<String>>::new();
     let mut unread = Vec::new();
-    for row in found {
-        let digest = match row.text_in("digest", "digest") {
-            Ok(value) => Some(value.to_owned()),
-            Err(reason) => {
-                let identity = ["scope", "owner", "key"].map(|c| row.get(c).cloned());
-                unread.push(unread_input("input_links", identity.into(), &owner_words(scope, owner), &reason));
-                None
-            }
+    for row in found.iter().filter(|row| {
+        key.zip(row.text_in("key", "key").ok()).is_none_or(|(wanted, held)| wanted == held)
+    }) {
+        let (_, _, row_key, digest, damage) = link_identity(row)?;
+        unread.extend(damage);
+        let missing = match (row_key, key) {
+            (Some(one), _) => vec![one],
+            (None, Some(wanted)) => vec![wanted.to_owned()],
+            (None, None) => registered.iter().cloned().collect(),
         };
-        links.push((owner.to_owned(), text_of(&row, "key"), digest));
+        for one in missing {
+            let known = links.entry(one).or_default();
+            if digest.is_some() {
+                known.clone_from(&digest);
+            }
+        }
     }
-    Ok((links, unread))
+    Ok((links.into_iter().map(|(key, digest)| (owner.to_owned(), key, digest)).collect(), unread))
 }
 
 #[cfg(test)]

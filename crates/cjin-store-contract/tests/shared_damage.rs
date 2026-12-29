@@ -147,6 +147,6 @@ fn readers_name_an_unreadable_input_set_digest() {
     let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
     db.readers(WT, "file").unwrap();
     assert_eq!(db.unread_calls(), vec![Unread {
-        kind: UnreadKind::InputRecord, name: "the store's input sets".into(), reason: "its digest cannot be read".into(),
+        kind: UnreadKind::InputRecord, name: "a".into(), reason: "its digest cannot be read".into(),
     }]);
 }

@@ -1,3 +1,4 @@
+use super::protected_findings::protected_findings;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, LEFT_AS_IT_IS, MISSING};
 use crate::observation_reads::feedback_id::feedback_id;
@@ -13,20 +14,27 @@ impl Database {
         self.write_holding("update_faults", Self::marked, |store, unread| {
             let asked: BTreeSet<&str> = completed.iter().copied().chain(faults.keys().map(String::as_str)).collect();
             let (previous, damaged) = held_faults(store, &asked, unread)?;
-            for test in asked.into_iter().filter(|test| !damaged.contains(*test)) {
-                if !faults.contains_key(test) {
+            let mut expired = BTreeSet::new();
+            for test in asked.iter().copied().filter(|test| !damaged.contains(*test)) {
+                let current = faults.get(test);
+                if current.is_none() {
                     store.delete("last_faults", &eq("last_faults", "test", test)).map_err(Db::kit)?;
+                } else if previous.get(test) == current {
+                    continue;
                 }
-                if !faults.contains_key(test) || previous.get(test) != faults.get(test) {
-                    let id = feedback_id(REPEATED_FAULT, test);
-                    store.delete("findings", &eq("findings", "id", &id)).map_err(Db::kit)?;
+                expired.insert(feedback_id(REPEATED_FAULT, test));
+            }
+            if !expired.is_empty() {
+                let (protected, _) = protected_findings(store, &expired, unread)?;
+                for id in expired.difference(&protected) {
+                    store.delete("findings", &eq("findings", "id", id)).map_err(Db::kit)?;
                 }
             }
             for (test, message) in faults.iter().filter(|(test, _)| !damaged.contains(test.as_str())) {
                 let row = values(&[("test", test), ("message", message)], &[]);
                 store.upsert("last_faults", row, &keys(&["test"])).map_err(Db::kit)?;
             }
-            Ok((previous, Some(Held::default())))
+            Ok((previous, (!asked.is_empty()).then(Held::default)))
         }).map_err(|e| self.failure("update_faults", e))
     }
 }

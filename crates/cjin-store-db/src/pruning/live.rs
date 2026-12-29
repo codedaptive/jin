@@ -130,3 +130,7 @@ fn pair<'a>(row: &'a StorageRow, first: &str, second: &str) -> Result<(&'a str, 
         (a, b) => Err([a.err(), b.err()].into_iter().flatten().collect::<Vec<_>>().join("; ")),
     }
 }
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+pub(crate) mod tests;

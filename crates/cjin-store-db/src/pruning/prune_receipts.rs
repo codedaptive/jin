@@ -1,4 +1,4 @@
-use super::remove_standing_on::standing_links::standing_links;
+use super::standing_links::standing_links;
 use crate::calls::live_holders::LiveHolders;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::Unmet;

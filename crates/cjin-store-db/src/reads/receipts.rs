@@ -39,7 +39,7 @@ impl Receipts for Database {
 
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {
         let Some(row) = self.latest_state_row("latest_receipt", node, level)? else { return Ok(None) };
-        match row.text_in("id", "id") {
+        match row.text_in("id", "file states") {
             Ok(id) => self.receipt(id),
             Err(reason) => {
                 self.meet(vec![unread_receipt(&row, "id", &reason)]);

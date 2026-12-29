@@ -1,6 +1,7 @@
 use super::clear_doomed::clear_doomed;
 use super::disputed::disputed;
 use super::list_cell::list_cell;
+use super::newest_readable::newest_readable;
 use super::next_sequence::next_sequence;
 use super::receipt_of::receipt_of;
 use super::standing::standing;
@@ -10,7 +11,7 @@ use crate::calls::unread_receipt::unread_receipt;
 use super::write_caller_env::write_caller_env;
 use crate::support::predicates::*;
 use crate::Database;
-use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StorageRow};
+use ccsrv_db::persistence_kit::{RowStore, StorageRow};
 use ccsrv_db::{Db, DbError};
 use cjin_store::{refused_caller_env, CallerEnv, Held, HeldTest, Receipt};
 
@@ -26,45 +27,36 @@ impl Database {
         let children = text(serde_json::to_string(&receipt.children))?;
         let files = text(serde_json::to_string(&receipt.files))?;
         let outside = text(serde_json::to_string(&receipt.outside))?;
-        let held = Held { receipts: vec![id.clone()], ..Held::default() };
         self.write_holding("save_receipt", Self::marked, |store, unread| {
             if let Some(why) = disputed(store, receipt, &self.8, unread)? {
                 return Ok((Err(why), None));
             }
-            clear_doomed(store, &id)?;
-            if let Some(env) = env {
-                write_caller_env(store, &id, env)?;
-            }
-            if let Some(digest) = config {
-                store.upsert("receipt_caller_env", values(&[
-                    ("receipt", &id), ("name", crate::opening::schema_versions::CONFIG_DIGEST), ("value", digest),
-                ], &[]), &keys(&["receipt", "name"])).map_err(Db::kit)?;
-            } else {
-                store.delete("receipt_caller_env", &all_eq("receipt_caller_env", &[("receipt", &id), ("name", crate::opening::schema_versions::CONFIG_DIGEST)]))
-                    .map_err(Db::kit)?;
-            }
             let scope = [("node", receipt.node.as_str()), ("level", &receipt.level), ("code", &receipt.code)];
-            let state_cells = [scope[0], scope[1], ("files", files.as_str()), ("outside", &outside)];
-            let complete = i64::from(receipt.complete);
-            let found = store.query("receipts", Some(&eq("receipts", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
+            let metadata = eq("receipt_caller_env", "receipt", &id);
+            let stored = store.query("receipt_caller_env", Some(&metadata), &[], None, None).map_err(Db::kit)?;
+            if let Err(reason) = Self::read_receipt_metadata(stored) {
+                let owner = StorageRow { values: values(&[("id", &id), scope[0], scope[1], scope[2]], &[]) };
+                unread.push(unread_receipt(&owner, "id", &reason));
+                return Ok((Ok(id.clone()), None));
+            }
+            let key = eq("receipts", "id", &id);
+            let found = store.query("receipts", Some(&key), &[], Some(1), None).map_err(Db::kit)?;
             if let Some(row) = found.first() {
                 let states = store.query("receipt_states", Some(&eq("receipt_states", "id", &id)), &[], Some(1), None).map_err(Db::kit)?;
                 if let Some(reason) = damaged(row, states.first()) {
                     unread.push(unread_receipt(row, "id", &reason));
-                    let repaired = values(&[scope[0], scope[1], scope[2], ("tests", &tests), ("children", &children)], &[]);
-                    store.update("receipts", repaired, &eq("receipts", "id", &id)).map_err(Db::kit)?;
-                    if states.is_empty() {
-                        insert_states(store, &id, &state_cells, complete, unread)?;
-                        let sequence = next_sequence(store, "receipts", Some(&all_eq("receipts", &scope)), unread)?;
-                        store.update("receipts", values(&[], &[("sequence", sequence)]), &eq("receipts", "id", &id)).map_err(Db::kit)?;
-                    } else {
-                        let repaired = values(&state_cells, &[("complete", complete)]);
-                        store.update("receipt_states", repaired, &eq("receipt_states", "id", &id)).map_err(Db::kit)?;
-                    }
+                    return Ok((Ok(id.clone()), None));
                 }
+            }
+            clear_doomed(store, &id)?;
+            write_metadata(store, &id, env, config)?;
+            let held = Held { receipts: vec![id.clone()], ..Held::default() };
+            if !found.is_empty() && store.count("receipts", Some(&key)).map_err(Db::kit)? > 0 {
                 make_newest(store, &id, &scope, unread)?;
                 return Ok((Ok(id.clone()), Some(held)));
             }
+            let state_cells = [scope[0], scope[1], ("files", files.as_str()), ("outside", &outside)];
+            let complete = i64::from(receipt.complete);
             let sequence = next_sequence(store, "receipts", Some(&all_eq("receipts", &scope)), unread)?;
             let row = values(&[
                 ("id", &id), scope[0], scope[1], scope[2], ("outcome", "pass"),
@@ -85,21 +77,38 @@ impl Database {
     }
 }
 
+fn write_metadata(store: &dyn RowStore, id: &str, env: Option<&CallerEnv>, config: Option<&str>) -> Result<(), DbError> {
+    if let Some(env) = env {
+        write_caller_env(store, id, env)?;
+    }
+    let key = [("receipt", id), ("name", crate::opening::schema_versions::CONFIG_DIGEST)];
+    if let Some(digest) = config {
+        let row = values(&[key[0], key[1], ("value", digest)], &[]);
+        store.upsert("receipt_caller_env", row, &keys(&["receipt", "name"])).map_err(Db::kit)?;
+    } else {
+        store.delete("receipt_caller_env", &all_eq("receipt_caller_env", &key)).map_err(Db::kit)?;
+    }
+    Ok(())
+}
+
 fn damaged(row: &StorageRow, state: Option<&StorageRow>) -> Option<String> {
     let unreadable = |row: &StorageRow, columns: &[&str]| -> Vec<String> {
         columns.iter().filter_map(|column| row.text_in(column, column).err()).collect()
     };
-    let reasons = match state {
-        Some(state) => match receipt_of(row, state) {
-            Ok(_) => unreadable(state, &["node", "level"]),
-            Err(reason) => vec![reason],
-        },
+    let mut reasons: Vec<_> = match state {
+        Some(state) => receipt_of(row, state).err().into_iter()
+            .chain(state.text_in("id", "file states").err())
+            .chain(unreadable(state, &["node", "level"]))
+            .chain(state.int_in("sequence", "sequence").err())
+            .collect(),
         None => std::iter::once("it has no file states".to_owned())
             .chain(unreadable(row, &["node", "level", "code"]))
             .chain(list_cell::<Vec<HeldTest>>(row, "tests", "tests", |text| serde_json::from_str(text)).err())
             .chain(list_cell::<Vec<String>>(row, "children", "children", |text| serde_json::from_str(text)).err())
             .collect(),
     };
+    reasons.extend(row.int_in("sequence", "sequence").err());
+    reasons.dedup();
     (!reasons.is_empty()).then(|| reasons.join("; "))
 }
 
@@ -117,13 +126,11 @@ fn make_newest(
     store: &dyn RowStore, id: &str, scope: &[(&str, &str); 3], unread: &mut Vec<Unmet>,
 ) -> Result<(), DbError> {
     let which = standing(store, "receipt_states", "id", all_eq("receipt_states", &scope[..2]), unread)?;
-    let order = [OrderClause::descending(Column::new("receipt_states", "sequence"))];
-    let newest = store.query("receipt_states", Some(&which), &order, Some(1), None).map_err(Db::kit)?;
-    if let Some(row) = newest.first() {
-        match row.text_in("id", "id") {
+    if let Some(row) = newest_readable(store, "receipt_states", Some(&which), unread)? {
+        match row.text_in("id", "file states") {
             Ok(newest) if newest == id => return Ok(()),
             Ok(_) => {}
-            Err(reason) => unread.push(unread_receipt(row, "id", &reason)),
+            Err(reason) => unread.push(unread_receipt(&row, "id", &reason)),
         }
     }
     let state = next_sequence(store, "receipt_states", None, unread)?;

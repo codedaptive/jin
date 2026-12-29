@@ -13,7 +13,7 @@ fn proof(result: &str) -> Receipt {
 }
 
 #[test]
-fn round_trip() {
+fn s5_followup_readable_digest_round_trips_memory_has_no_unreadable_state() {
     both(|db| {
         let receipt = proof("one");
         let env: CallerEnv = [("A".into(), Digest("d1".into()))].into();

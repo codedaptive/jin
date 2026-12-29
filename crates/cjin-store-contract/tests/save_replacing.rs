@@ -228,14 +228,14 @@ fn saving_past_a_damaged_newest_receipt_names_and_preserves_it() {
     let unread = call.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
     assert_eq!(unread[0].name, "zone:a zut ?");
-    assert_eq!(unread[0].reason, "its id cannot be read");
-    assert_eq!(unread[0].to_string(), "zone:a zut ?: a receipt Jin cannot read (its id cannot be read); it is missing");
+    assert_eq!(unread[0].reason, "its file states cannot be read");
+    assert_eq!(unread[0].to_string(), "zone:a zut ?: a receipt Jin cannot read (its file states cannot be read); it is missing");
     assert_eq!(call.latest_receipt("zone:a", "zut").unwrap(), Some(a));
     assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM receipt_states WHERE node='zone:a'", [], |row| row.get(0)).unwrap(), 2);
 }
 
 #[test]
-fn saving_a_receipt_again_repairs_its_damaged_record() {
+fn saving_a_receipt_again_names_and_leaves_its_damaged_record() {
     use cjin_receipt::HeldTest;
     use cjin_store::{Receipt, Receipts};
 
@@ -267,8 +267,8 @@ fn saving_a_receipt_again_repairs_its_damaged_record() {
             drop(sql);
             let call = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             assert_eq!(call.save_receipt(&receipt), Ok(id.clone()), "{case}: save");
-            assert_eq!(call.receipt(&id).unwrap(), Some(receipt.clone()), "{case}: receipt");
-            assert_eq!(call.receipt_for("zone:a", "zut", "c1").unwrap(), Some(receipt), "{case}: receipt_for");
+            assert_eq!(call.receipt(&id).unwrap(), None, "{case}: receipt");
+            assert_eq!(call.receipt_for("zone:a", "zut", "c1").unwrap(), None, "{case}: receipt_for");
             let unread = call.unread_calls();
             assert_eq!(unread.len(), 1, "{case}: {unread:?}");
             assert_eq!(unread[0].name, name, "{case}");

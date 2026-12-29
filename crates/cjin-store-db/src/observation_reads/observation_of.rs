@@ -1,6 +1,7 @@
-use super::{live_row::live_row, output_of::output_of};
+use super::live_row::live_row;
 use crate::calls::readable_call::TypedRow;
 use crate::observed::{newest_time, output_rows, output_text, reason_of};
+use crate::support::output_of::output_of;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow, TypedValue};
 use ccsrv_db::{text_of, DbError};
 use cjin_store::{classify_outcome, known_outcome, test_kind, RunnerKinds, StoredObservation, StoredOutcome, UNKNOWN_OUTCOME};

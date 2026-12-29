@@ -1,9 +1,12 @@
 use super::bounded_walk::bounded_walk;
+use crate::calls::unmet::{unread_stored, Unmet};
+use crate::reads::list_cell::list_cell;
 use crate::support::among_ints::among_ints;
 use crate::support::predicates::{keys, values};
 use crate::walk::Walk;
 use crate::Database;
-use ccsrv_db::{text_of, Db, DbError};
+use ccsrv_db::persistence_kit::StorageRow;
+use ccsrv_db::{Db, DbError};
 use cjin_store::Prune;
 use std::time::{Duration, Instant};
 
@@ -26,9 +29,7 @@ impl Database {
                 walk.prepare(store, request)?;
                 let slot = among_ints("prune_cursor", "slot", &[1]);
                 let rows = store.query("prune_cursor", Some(&slot), &[], Some(1), None).map_err(Db::kit)?;
-                let mut cursor: Vec<String> = rows.first().and_then(|row| {
-                    serde_json::from_str(&text_of(row, "cursor")).ok()
-                }).unwrap_or_default();
+                let mut cursor = prune_position(rows.first(), &mut walk.unread);
                 let done = run(&mut || {
                     let Some(next) = walk.advance(store, &cursor)? else { return Ok(true) };
                     cursor = next;
@@ -48,3 +49,21 @@ impl Database {
         walked.map(|_| ()).map_err(|e| self.failure("prune", e))
     }
 }
+
+fn prune_position(row: Option<&StorageRow>, unread: &mut Vec<Unmet>) -> Vec<String> {
+    let Some(row) = row else { return Vec::new() };
+    match list_cell(row, "cursor", "position", |text| serde_json::from_str(text)) {
+        Ok(cursor) => cursor,
+        Err(reason) => {
+            unread.push(unread_stored(
+                "prune_cursor", vec![row.get("slot").cloned()], "the store's prune position",
+                "the prune starts again from the beginning.", &reason,
+            ));
+            Vec::new()
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "prune_walk_tests.rs"]
+mod tests;

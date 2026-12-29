@@ -29,7 +29,7 @@ pub(super) fn prune(
     state.programs.retain(|test, _| selected(&state.index, Some(std::slice::from_ref(test))).next().is_some());
     groups.extend(state.groups.keys().cloned());
     sweep::sweep(state, groups);
-    sweep_builds(state, &build_times(SystemTime::now()).1);
+    sweep_builds(state, &build_times(SystemTime::now()));
     sweep_history(state, started);
     (results, outputs)
 }

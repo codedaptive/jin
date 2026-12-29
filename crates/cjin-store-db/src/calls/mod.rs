@@ -18,6 +18,7 @@ pub(crate) mod readable_call;
 mod reason_order;
 mod release_call;
 mod remove_call;
+pub(crate) mod row_match;
 mod settle;
 mod unclosed_call_records;
 mod unfaulted;

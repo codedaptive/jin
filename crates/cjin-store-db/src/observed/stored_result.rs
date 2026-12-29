@@ -1,21 +1,24 @@
 use super::{cleared::cleared, decode::decode, newest_time::newest_time, sets::Sets};
-use ccsrv_db::persistence_kit::{StorageRow, TypedValue};
-use ccsrv_db::{int_of, text_of};
+use crate::calls::readable_call::TypedRow;
+use ccsrv_db::persistence_kit::StorageRow;
 use cjin_store::{StoredResult, UNREADABLE_KEY};
 
 pub(crate) fn stored_result(
-    row: &StorageRow, sets: Option<&Sets>, output: Option<&StorageRow>, made: Option<((String, String), i64)>,
+    row: &StorageRow, serial: i64, sets: Option<&Sets>, output: Option<&StorageRow>,
+    made: Option<((String, String), i64)>,
 ) -> StoredResult {
     let forgotten = cleared(row);
+    let key = row.text_in("key", "key");
     let unread = if forgotten {
         None
     } else {
-        decode(row, sets, output).err().or_else(|| {
-            (!matches!(row.get("key"), Some(TypedValue::Text(_)))).then(|| UNREADABLE_KEY.into())
-        })
+        decode(row, sets, output).err().or_else(|| key.is_err().then(|| UNREADABLE_KEY.into()))
     };
     StoredResult {
-        serial: int_of(row, "serial"), id: text_of(row, "id"), key: text_of(row, "key"), outcome: text_of(row, "outcome"),
+        serial,
+        id: row.text_in("id", "id").unwrap_or_default().into(),
+        key: key.unwrap_or_default().into(),
+        outcome: row.text_in("outcome", "outcome").unwrap_or_default().into(),
         forgotten, made, time: newest_time(row), unread,
     }
 }

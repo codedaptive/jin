@@ -10,7 +10,9 @@ impl Walk {
             [phase, node, level] if phase == "receipts" => Some((node, level)),
             _ => None,
         };
-        let Some((node, level)) = next_scope(store, after)? else { return self.advance_test(store, None, false) };
+        let Some((node, level)) = next_scope(store, after, &mut self.unread)? else {
+            return self.advance_test(store, None, false);
+        };
         prune_receipts(store, &node, &level, &self.holders, &mut self.tally, &mut self.unread)?;
         Ok(Some(vec!["receipts".into(), node, level]))
     }

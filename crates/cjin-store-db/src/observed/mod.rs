@@ -1,6 +1,7 @@
 mod builds_of;
 mod cleared;
 mod decode;
+mod decode_version_set;
 mod groups;
 mod key_times;
 mod keyless;
@@ -24,6 +25,7 @@ mod unreadable_time;
 
 pub(crate) use cleared::cleared;
 pub(crate) use decode::decode;
+pub(crate) use decode_version_set::decode_version_set;
 pub(crate) use key_times::key_times;
 pub(crate) use keyless::keyless;
 pub(crate) use keyless_missing::keyless_missing;

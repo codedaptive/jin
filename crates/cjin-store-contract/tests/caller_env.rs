@@ -39,6 +39,13 @@ fn missing_receipt_env_rows_mean_older_than_the_name() {
         let second = proof("second");
         db.save_receipt_with_caller_env(&second, &[("A".into(), Digest("d1".into()))].into()).unwrap();
         assert_eq!(db.caller_env_of_receipt(&second.id()).unwrap(), Some([("A".into(), Digest("d1".into()))].into()));
+        let unset = proof("unset");
+        db.save_receipt_with_caller_env(&unset, &[("A".into(), Unset)].into()).unwrap();
+        let absent = db.caller_env_of_receipt(&first.id()).unwrap().unwrap();
+        let explicitly_unset = db.caller_env_of_receipt(&unset.id()).unwrap().unwrap();
+        assert_eq!(absent.get("A"), None);
+        assert_eq!(explicitly_unset.get("A"), Some(&Unset));
+        assert_ne!(absent, explicitly_unset);
         assert_eq!(db.caller_env_of_receipt("never-stored").unwrap(), None);
     });
 }

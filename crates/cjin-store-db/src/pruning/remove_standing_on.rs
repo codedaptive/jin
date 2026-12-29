@@ -3,7 +3,7 @@ use crate::calls::hold_row::hold_row;
 use super::live_held::live_held;
 use crate::calls::live_holders::LiveHolders;
 use crate::calls::open_calls::open_calls;
-use standing_links::standing_links;
+use super::standing_links::standing_links;
 use crate::calls::unmet::Unmet;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
@@ -43,6 +43,3 @@ pub(crate) fn remove_standing_on(
     }
     Ok(())
 }
-
-#[path = "standing_links.rs"]
-pub(super) mod standing_links;
