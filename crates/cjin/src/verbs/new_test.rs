@@ -5,7 +5,7 @@ use crate::context::load_config;
 use cjin_cases::JinConfig;
 use cjin_nodes::{Tree, ROOT};
 use cjin_runner::RunFault;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 
 pub(crate) fn new_test(args: &[String]) -> i32 {
     match run(args) {
@@ -85,30 +85,5 @@ fn place(config: &JinConfig, file: &str, level: &str) -> Result<(String, String)
 }
 
 fn relative(top: &Path, cwd: &Path, path: &str) -> Option<String> {
-    let tops = [top.to_path_buf(), plain_path::canonical(top, |_| false).unwrap_or_else(|_| top.to_path_buf())];
-    let cwds = [cwd.to_path_buf(), plain_path::canonical(cwd, |_| false).unwrap_or_else(|_| cwd.to_path_buf())];
-    for cwd in &cwds {
-        let full = normal(&plain_path::plain(&cwd.join(path)));
-        for top in &tops {
-            if let Ok(rest) = full.strip_prefix(top) {
-                let parts: Vec<String> = rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
-                return (!parts.is_empty()).then(|| parts.join("/"));
-            }
-        }
-    }
-    None
-}
-
-pub(super) fn normal(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other),
-        }
-    }
-    out
+    super::named_from_top::named_from_top(top, plain_path::canonical(top, |_| false).ok(), cwd, plain_path::canonical(cwd, |_| false).ok(), path)
 }
