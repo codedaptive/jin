@@ -11,6 +11,7 @@ mod bookkeeping;
 mod manifest_root;
 mod cargo_path;
 use cargo_path::cargo_path;
+mod canonical_write;
 mod path_missing;
 use path_missing::path_missing;
 mod key;

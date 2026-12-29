@@ -217,6 +217,14 @@ fn register_configured(
     top: &Path, read: &Path, kind: &'static str, tracked: &[&str], created: &[PathBuf], writes: &[PathBuf],
     program: bool, staging: Option<cjin_runner::RunFolder>, cargo_process: bool, arrange: impl FnOnce(&mut Artifacts),
 ) -> Registered {
+    register_configured_with_unresolved(top, read, kind, tracked, created, writes, program, staging, cargo_process, &[], arrange)
+}
+
+fn register_configured_with_unresolved(
+    top: &Path, read: &Path, kind: &'static str, tracked: &[&str], created: &[PathBuf], writes: &[PathBuf],
+    program: bool, staging: Option<cjin_runner::RunFolder>, cargo_process: bool, unresolved: &[PathBuf],
+    arrange: impl FnOnce(&mut Artifacts),
+) -> Registered {
     use crate::products::Producer;
     let output = top.join("target/debug/liba.rlib");
     std::fs::create_dir_all(output.parent().unwrap()).unwrap();
@@ -247,7 +255,8 @@ fn register_configured(
     let named = BTreeMap::new();
     let processes = if cargo_process {
         BTreeMap::from([(1, cjin_tracer::Process {
-            image: PathBuf::from("cargo"), paths: BTreeMap::from([(read.to_path_buf(), kind)]), ..Default::default()
+            image: PathBuf::from("cargo"), paths: BTreeMap::from([(read.to_path_buf(), kind)]),
+            writes: writes.iter().cloned().collect(), unresolved: unresolved.iter().cloned().collect(), ..Default::default()
         })])
     } else { BTreeMap::new() };
     let created = created.iter().cloned().collect();
@@ -274,7 +283,7 @@ fn register_configured(
 }
 
 #[test]
-fn register_skips_a_resolved_write_under_a_created_folder() {
+fn register_skips_a_missing_write_under_a_created_folder() {
     let top = Path::new(TOP);
     let created = top.join("target/new");
     let write = created.join("output");
@@ -313,12 +322,27 @@ fn register_skips_a_resolved_write_under_a_created_folder() {
             assert_eq!(reads, BTreeSet::from([write.clone()]), "{label}");
         } else {
             assert_eq!(refusal, Some(format!(
-                "rs:p/unit/lib::t reads {}, which Cargo did not attribute to a target. (Some(\"wt\"), {{}})",
+                "rs:p/unit/lib::t reads {}, which Cargo did not attribute to a target.",
                 write.display()
             )), "{label}");
             assert!(reads.is_empty(), "{label}");
         }
     }
+}
+
+#[test]
+fn register_refuses_an_existing_process_write_without_a_cargo_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let top = std::fs::canonicalize(dir.path()).unwrap();
+    let write = top.join("target/debug/unattributed");
+    std::fs::create_dir_all(write.parent().unwrap()).unwrap();
+    std::fs::write(&write, "output").unwrap();
+    let found = register_configured_with_unresolved(&top, &write, WT, &[], &[], std::slice::from_ref(&write),
+        false, None, true, std::slice::from_ref(&write), |_| {});
+    assert!(found.result.is_ok());
+    assert_eq!(found.refusal, Some(format!(
+        "rs:p/unit/lib::t writes {}, which Cargo did not attribute to a target.", write.display()
+    )));
 }
 
 #[cfg(unix)]

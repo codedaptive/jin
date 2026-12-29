@@ -60,7 +60,7 @@ impl Artifacts {
         let launched = cargo_path(launched, canonical)?;
         let copies = runner.staging.get().and_then(|result| result.as_ref().ok()).map(|dir| cargo_path(dir.path(), canonical)).transpose()?;
         let unresolved: BTreeSet<_> = trace.processes.values().flat_map(|p| &p.unresolved).collect();
-        let writes = Self::write_set(trace.writes, &unresolved, path_missing::canonical_write);
+        let writes = Self::write_set(trace.writes, &unresolved, crate::canonical_write::canonical_write);
         let paths: BTreeSet<_> = trace.reads.iter().chain(trace.programs.keys()).chain(trace.writes).cloned().collect();
         for path in paths {
             if trace.writes.contains(&path) && self.refuse_failed_write(id, &path, unresolved.contains(&path), trace.refusal) {
@@ -102,10 +102,8 @@ impl Artifacts {
                     trace.kinds.get(&path).copied().unwrap_or(cjin_rows::WT), trace.built) { continue; }
                 if !written && trace.kinds.get(&path) != Some(&cjin_rows::LIST)
                     && crate::absent_untracked::absent_untracked(evaluator, runner.ctx.tracked, &path) { continue; }
-                let users: BTreeSet<_> = trace.processes.values().filter(|p| p.paths.contains_key(&path))
-                    .filter_map(|p| p.image.file_name()).collect();
-                append(trace.refusal, format!("{id} reads {}, which Cargo did not attribute to a target. ({:?}, {users:?})",
-                    named(&kept, reached), trace.kinds.get(&path)));
+                append(trace.refusal, format!("{id} reads {}, which Cargo did not attribute to a target.",
+                    named(&kept, reached)));
                 continue;
             };
             if !trace.writes.contains(&path) && writes.contains(file) && kept != *file {

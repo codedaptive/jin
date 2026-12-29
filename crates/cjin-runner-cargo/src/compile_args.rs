@@ -54,7 +54,7 @@ impl Cargo<'_> {
 fn build_writes(processes: &BTreeMap<u32, Process>) -> BTreeSet<PathBuf> {
     let unresolved = processes.values().flat_map(|process| &process.unresolved).collect();
     Artifacts::write_set(processes.values().flat_map(|process| &process.writes), &unresolved,
-        crate::path_missing::canonical_write)
+        crate::canonical_write::canonical_write)
 }
 
 #[cfg(all(test, unix))]

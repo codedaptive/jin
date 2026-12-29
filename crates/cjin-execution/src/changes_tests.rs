@@ -19,13 +19,15 @@ fn unchanged_rewrite_accounts_for_unresolved_run_and_process_writes() {
         stamp: Box::new(move |_| Some(record)),
     };
     let mut failures = Vec::new();
-    for (label, path, process, unresolved, unresolved_now, expected) in [
-        ("unresolved run write", "loop/out", false, true, false, false),
-        ("unresolved process write", "loop/out", true, true, false, false),
-        ("run write fails to resolve again", "other", false, false, true, false),
-        ("process write fails to resolve again", "other", true, false, true, false),
-        ("resolved unrelated write", "other", false, false, false, true),
-        ("write to the kept key", "out", false, false, false, false),
+    for (label, path, process, unresolved, unresolved_now, unkeyed, expected) in [
+        ("unresolved run write", "loop/out", false, true, false, false, false),
+        ("unresolved process write", "loop/out", true, true, false, false, false),
+        ("run write fails to resolve again", "other", false, false, true, false, false),
+        ("process write fails to resolve again", "other", true, false, true, false, false),
+        ("run write resolves but fails to key", "other", false, false, false, true, false),
+        ("process write resolves but fails to key", "other", true, false, false, true, false),
+        ("resolved unrelated write", "other", false, false, false, false, true),
+        ("write to the kept key", "out", false, false, false, false, false),
     ] {
         let path = top.join(path);
         let mut run = Traced::default();
@@ -40,7 +42,7 @@ fn unchanged_rewrite_accounts_for_unresolved_run_and_process_writes() {
             if unresolved { run.unresolved.insert(path); }
         }
         let writes = write_names(&run, top, &mut BTreeSet::new(), |path| (path.to_path_buf(), unresolved_now),
-            |path| (path.to_path_buf(), false));
+            |path| (path.to_path_buf(), unkeyed));
         let actual = unchanged_rewrite(&rewrites, top, "out", &writes, started, || "fixed".into());
         if actual != expected { failures.push(format!("{label}: expected {expected}, got {actual}")); }
     }
@@ -52,7 +54,7 @@ fn unchanged_rewrite_keeps_a_link_row_distinct_from_its_made_target() {
     let top = Path::new("repo");
     let started = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
     let record = Written { changed: started, identity: (1, 7), size: 5, mode: 0o644 };
-    let rewrites = Rewrites {
+    let mut rewrites = Rewrites {
         before: BeforeRun::new(&[Row::new(WT, "alias", "fixed"), Row::new(WT, "target", "fixed")], SystemTime::UNIX_EPOCH),
         modes: [("alias".into(), record.mode), ("target".into(), record.mode)].into(),
         made: [(top.join("target"), record)].into(),
@@ -73,6 +75,10 @@ fn unchanged_rewrite_keeps_a_link_row_distinct_from_its_made_target() {
         let actual = unchanged_rewrite(&rewrites, top, row, &writes, started, || "fixed".into());
         if actual != expected { failures.push(format!("{label}: expected {expected}, got {actual}")); }
     }
+    rewrites.made = [(top.join("alias"), record)].into();
+    let writes = write_names(&Traced::default(), top, &mut BTreeSet::new(), |path| (path.to_path_buf(), false),
+        |path| (path.to_path_buf(), false));
+    assert!(unchanged_rewrite(&rewrites, top, "alias", &writes, started, || "fixed".into()));
     assert!(failures.is_empty(), "{failures:#?}");
 }
 

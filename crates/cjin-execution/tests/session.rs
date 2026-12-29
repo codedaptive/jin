@@ -97,6 +97,46 @@ fn an_event_counts_only_when_the_file_changed_after_the_start() {
 
 #[cfg(unix)]
 #[test]
+fn execution_does_not_reuse_a_link_row_when_only_its_target_was_made() {
+    use std::os::unix::fs::MetadataExt;
+    use std::time::{Duration, SystemTime};
+
+    for (made_name, reused) in [("target", false), ("link", true)] {
+        let tmp = tempfile::tempdir().unwrap();
+        let top = std::fs::canonicalize(tmp.path()).unwrap();
+        let target = top.join("target");
+        std::fs::write(&target, "same bytes").unwrap();
+        std::os::unix::fs::symlink("target", top.join("link")).unwrap();
+        tracer_fake::settle(&top, None);
+        let events = WatchedChanges { written: ["link".into()].into(), ..Default::default() };
+        let result = run(&top, report(), &[], events, |eval, command| {
+            let row = eval.now(WT, "link");
+            command.rows.push(row.clone());
+            std::thread::sleep(Duration::from_millis(10));
+            std::fs::write(&target, "same bytes").unwrap();
+            let meta = std::fs::metadata(&target).unwrap();
+            let record = cjin_execution::Written {
+                changed: SystemTime::UNIX_EPOCH + Duration::new(u64::try_from(meta.ctime()).unwrap(), u32::try_from(meta.ctime_nsec()).unwrap()),
+                identity: (meta.dev(), meta.ino()), size: meta.len(), mode: meta.mode(),
+            };
+            command.rewrites = Some(cjin_execution::Rewrites {
+                before: cjin_rows::BeforeRun::new(&[row], SystemTime::UNIX_EPOCH),
+                modes: [("link".into(), record.mode)].into(),
+                made: [(top.join(made_name), record)].into(),
+                locks: Default::default(),
+                stamp: Box::new(cjin_execution::read_written),
+            });
+        });
+        if reused {
+            assert_eq!(result.unwrap().0.outcome, "pass", "{made_name}");
+        } else {
+            assert!(pending(result, true).contains("link changed while p:test ran"), "{made_name}");
+        }
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn a_link_counts_when_its_target_changed_after_the_start() {
     for (label, written_after_start) in [("target written before the start", false), ("target written after the start", true)] {
         let tmp = tempfile::tempdir().unwrap();
