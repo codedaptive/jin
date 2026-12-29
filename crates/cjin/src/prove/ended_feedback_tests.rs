@@ -32,7 +32,7 @@ impl BuildReads for WriteFails {
     fn learn_program(&self, _: &str, _: &str) -> Result<(), String> { unreachable!() }
     fn build_reads(&self, _: &str, _: &str) -> Result<Option<Vec<Row>>, String> { unreachable!() }
     fn save_build_reads(&self, _: &str, _: &str, _: &[Row]) -> Result<(), String> { unreachable!() }
-    fn build_writes(&self, _: &str) -> Result<Vec<String>, String> { unreachable!() }
+    fn build_writes(&self, _: &str) -> Result<Option<Vec<String>>, String> { unreachable!() }
     fn save_build_writes(&self, _: &str, _: &[String]) -> Result<(), String> { unreachable!() }
 }
 impl Observations for WriteFails {

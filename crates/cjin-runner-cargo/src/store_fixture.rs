@@ -43,7 +43,7 @@ impl BuildReads for Store {
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
         self.memory.save_build_reads(unit, artifact, rows)
     }
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> { self.memory.build_writes(unit) }
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> { self.memory.build_writes(unit) }
     fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
         self.memory.save_build_writes(unit, files)
     }

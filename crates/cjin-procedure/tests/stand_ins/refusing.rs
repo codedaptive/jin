@@ -131,7 +131,7 @@ impl BuildReads for Refusing<'_> {
         check_unusable!(self);
         self.0.save_build_reads(unit, artifact, rows)
     }
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         check_unusable!(self);
         self.0.build_writes(unit)
     }

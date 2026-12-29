@@ -81,15 +81,13 @@ impl<'a> CallStore<'a> {
         }
     }
 
-    pub(super) fn build_writes(&self, store: &dyn BuildReads, unit: &str) -> Vec<String> {
+    pub(super) fn build_writes(&self, store: &dyn BuildReads, unit: &str) -> Option<Vec<String>> {
         let saved = self.writes.lock().unwrap_or_else(|e| e.into_inner()).get(unit).cloned();
         if saved.is_some() || self.failed.get().is_some() {
-            return saved.unwrap_or_default();
+            return saved;
         }
-        let Some(files) = self.missing(store.build_writes(unit)) else {
-            return Vec::new();
-        };
-        self.writes.lock().unwrap_or_else(|e| e.into_inner()).entry(unit.into()).or_insert(files).clone()
+        let files = self.missing(store.build_writes(unit))??;
+        Some(self.writes.lock().unwrap_or_else(|e| e.into_inner()).entry(unit.into()).or_insert(files).clone())
     }
 
     pub(super) fn save_build_writes(&self, store: &dyn BuildReads, unit: &str, files: &[String]) {

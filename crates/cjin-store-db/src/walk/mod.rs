@@ -7,6 +7,7 @@ mod new;
 mod next_scope;
 mod prepare;
 mod sweep_blocks;
+mod sweep_build_writes;
 mod sweep_builds;
 mod sweep_groups;
 mod sweep_history;

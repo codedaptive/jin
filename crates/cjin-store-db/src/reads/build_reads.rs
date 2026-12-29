@@ -72,11 +72,11 @@ impl BuildReads for Database {
         }).map_err(|e| self.failure("save_build_reads", e))
     }
 
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         self.read("build_writes", |store| {
             match stored_files(self, store, unit)? {
-                Stored::Readable(files) => Ok(files),
-                Stored::Absent | Stored::Damaged => Ok(Vec::new()),
+                Stored::Readable(files) => Ok(Some(files)),
+                Stored::Absent | Stored::Damaged => Ok(None),
             }
         }).map_err(|e| self.failure("build_writes", e))
     }

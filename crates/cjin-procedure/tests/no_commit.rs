@@ -38,7 +38,7 @@ impl Receipts for NoStore {
 impl BuildReads for NoStore {
     no_call!(programs(test: &str) -> Result<BTreeSet<String>, String>);
     no_call!(build_reads(unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String>);
-    no_call!(build_writes(unit: &str) -> Result<Vec<String>, String>);
+    no_call!(build_writes(unit: &str) -> Result<Option<Vec<String>>, String>);
     no_call!(learn_program(test: &str, program: &str) -> Result<(), String>);
     no_call!(save_build_reads(unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>);
     no_call!(save_build_writes(unit: &str, files: &[String]) -> Result<(), String>);

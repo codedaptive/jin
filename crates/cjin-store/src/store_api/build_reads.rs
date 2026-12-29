@@ -6,6 +6,6 @@ pub trait BuildReads {
     fn learn_program(&self, test: &str, program: &str) -> Result<(), String>;
     fn build_reads(&self, unit: &str, artifact: &str) -> Result<Option<Vec<Row>>, String>;
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String>;
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String>;
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String>;
     fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String>;
 }

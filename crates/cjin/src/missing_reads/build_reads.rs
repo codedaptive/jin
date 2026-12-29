@@ -30,7 +30,7 @@ impl BuildReads for MissingReads<'_> {
         write(self, |reads| reads.save_build_reads(unit, artifact, rows))
     }
 
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         if self.mode == OpenMode::ReadOnly && self.written.lock().unwrap_or_else(|e| e.into_inner()).contains(unit) {
             return self.fresh.build_writes(unit);
         }

@@ -31,7 +31,7 @@ impl BuildReads for ListingReads {
         self.memory.save_build_reads(unit, artifact, rows)
     }
 
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         self.memory.build_writes(unit)
     }
 

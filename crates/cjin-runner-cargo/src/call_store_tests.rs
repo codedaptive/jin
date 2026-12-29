@@ -49,7 +49,7 @@ impl BuildReads for Store {
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
         self.answer(|memory| memory.save_build_reads(unit, artifact, rows))
     }
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         self.answer(|memory| memory.build_writes(unit))
     }
     fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {
@@ -65,7 +65,7 @@ fn build_reads_contract() {
 enum Step {
     Seed(&'static [&'static str]),
     Save(&'static [&'static str]),
-    Read(&'static str, &'static [&'static str]),
+    Read(&'static str, Option<&'static [&'static str]>),
 }
 
 fn owned(files: &[&str]) -> Vec<String> {
@@ -77,17 +77,20 @@ fn build_writes() {
     const FILES: &[&str] = &["target/debug/libapp.rlib", "target/debug/app.d"];
     const TRACED: &[&str] = &["target/debug/libold.rlib"];
     for (case, read_only, reply, steps, calls) in [
-        ("saved", false, Reply::Data, vec![Step::Save(FILES), Step::Read("unit", FILES)], 1),
+        ("saved", false, Reply::Data, vec![Step::Save(FILES), Step::Read("unit", Some(FILES))], 1),
+        ("saved empty", false, Reply::Data, vec![Step::Save(&[]), Step::Read("unit", Some(&[]))], 1),
+        ("never saved is retried", false, Reply::Data,
+            vec![Step::Read("unit", None), Step::Seed(FILES), Step::Read("unit", Some(FILES))], 2),
         ("read only", true, Reply::Data,
-            vec![Step::Save(FILES), Step::Read("unit", FILES)], 0),
+            vec![Step::Save(FILES), Step::Read("unit", Some(FILES))], 0),
         ("unusable", false, Reply::Unusable,
-            vec![Step::Save(FILES), Step::Read("unit", FILES), Step::Read("other", &[])], 1),
+            vec![Step::Save(FILES), Step::Read("unit", Some(FILES)), Step::Read("other", None)], 1),
         ("plain error", false, Reply::Plain,
-            vec![Step::Save(FILES), Step::Read("unit", FILES), Step::Read("other", &[]), Step::Read("other", &[])], 1),
+            vec![Step::Save(FILES), Step::Read("unit", Some(FILES)), Step::Read("other", None), Step::Read("other", None)], 1),
         ("read once per call", false, Reply::Data,
-            vec![Step::Seed(TRACED), Step::Read("unit", TRACED), Step::Read("unit", TRACED)], 1),
+            vec![Step::Seed(TRACED), Step::Read("unit", Some(TRACED)), Step::Read("unit", Some(TRACED))], 1),
         ("a new trace replaces it", false, Reply::Data,
-            vec![Step::Seed(TRACED), Step::Read("unit", TRACED), Step::Save(FILES), Step::Read("unit", FILES)], 2),
+            vec![Step::Seed(TRACED), Step::Read("unit", Some(TRACED)), Step::Save(FILES), Step::Read("unit", Some(FILES))], 2),
     ] {
         let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
         let call = CallStore { read_only, ..CallStore::new(&permit) };
@@ -96,7 +99,7 @@ fn build_writes() {
             match step {
                 Step::Seed(files) => store.memory.save_build_writes("unit", &owned(files)).expect("seed writes"),
                 Step::Save(files) => call.save_build_writes(&store, "unit", &owned(files)),
-                Step::Read(unit, expected) => assert_eq!(call.build_writes(&store, unit), expected, "{case}: {unit}"),
+                Step::Read(unit, expected) => assert_eq!(call.build_writes(&store, unit), expected.map(owned), "{case}: {unit}"),
             }
         }
         assert_eq!(store.calls.get(), calls, "{case}: store calls");
@@ -252,8 +255,8 @@ fn failures_stop_store_access_but_keep_call_memory() {
         call.save_build_reads(&store, "unit", "artifact", &[Row::new("wt", "new.rs", "new-hash")]);
         call.learn(&store, "one", &["app/bin/tool".into()].into_iter().collect());
         call.save_build_writes(&store, "unit", &["target/app".into()]);
-        assert_eq!(call.build_writes(&store, "unit"), vec!["target/app"]);
-        assert!(call.build_writes(&store, "other").is_empty());
+        assert_eq!(call.build_writes(&store, "unit"), Some(vec!["target/app".into()]));
+        assert_eq!(call.build_writes(&store, "other"), None);
         assert_eq!(call.build_reads(&store, "unit", "artifact"),
             Some(vec![Row::new("wt", "new.rs", "new-hash")]), "{case}");
         assert_eq!(call.build_reads(&store, "other", "artifact"), None, "{case}");

@@ -1,5 +1,6 @@
 use super::Walk;
 use super::sweep_blocks::sweep_blocks;
+use super::sweep_build_writes::sweep_build_writes;
 use super::sweep_builds::sweep_builds;
 use super::sweep_groups::sweep_groups;
 use super::sweep_history::sweep_history;
@@ -13,17 +14,26 @@ use ccsrv_db::DbError;
 impl Walk {
     pub(crate) fn advance(&mut self, store: &dyn RowStore, cursor: &[String]) -> Result<Option<Vec<String>>, DbError> {
         let (phase, after) = cursor.split_first().map_or(("", &[][..]), |(p, tail)| (p.as_str(), tail));
+        match phase {
+            "tests" | "tests-again" => self.advance_test(store, after.first(), phase == "tests-again"),
+            "listings" => self.advance_listing(store, after.first().map(String::as_str)),
+            "history" => sweep_history(store, after, self.started, &mut self.unread),
+            _ => self.advance_sweep(store, cursor, phase, after),
+        }
+    }
+
+    fn advance_sweep(
+        &mut self, store: &dyn RowStore, cursor: &[String], phase: &str, after: &[String],
+    ) -> Result<Option<Vec<String>>, DbError> {
         let (tail, next) = match phase {
-            "tests" | "tests-again" => return self.advance_test(store, after.first(), phase == "tests-again"),
-            "listings" => return self.advance_listing(store, after.first().map(String::as_str)),
             "orphans" => (sweep_orphans(store, after, &mut self.unread)?, "blocks"),
             "blocks" => (sweep_blocks(store, after, &mut self.unread)?, "rows"),
             "rows" => (sweep_rows(store, after, &mut self.unread)?, "groups"),
             "groups" => (sweep_groups(store, after, &mut self.unread)?, "row_hashes"),
             "row_hashes" => (sweep_row_hashes(store, after, &mut self.unread)?, "programs"),
             "programs" => (sweep_programs(store, after, &mut self.unread)?, "builds"),
-            "builds" => (sweep_builds(store, &self.build_cutoff, &mut self.unread)?, "history"),
-            "history" => return sweep_history(store, after, self.started, &mut self.unread),
+            "builds" => (sweep_builds(store, &self.build_cutoff, &mut self.unread)?, "build_writes"),
+            "build_writes" => (sweep_build_writes(store, after, &mut self.unread)?, "history"),
             _ => return self.advance_receipts(store, cursor),
         };
         Ok(Some(match tail {

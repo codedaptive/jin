@@ -31,8 +31,8 @@ impl BuildReads for Counting {
         Ok(())
     }
 
-    fn build_writes(&self, _: &str) -> Result<Vec<String>, String> {
-        Ok(Vec::new())
+    fn build_writes(&self, _: &str) -> Result<Option<Vec<String>>, String> {
+        Ok(None)
     }
 
     fn save_build_writes(&self, _: &str, _: &[String]) -> Result<(), String> {
@@ -54,7 +54,7 @@ fn read_only_writes_nothing() {
     assert_eq!(db.saves.load(Relaxed), 0);
     assert_eq!(reads.programs("test"), Ok(BTreeSet::from(["compiler".into()])));
     assert_eq!(reads.build_reads("unit", "hash"), Ok(Some(rows)));
-    assert_eq!(reads.build_writes("unit"), Ok(vec!["a.o".to_string()]));
+    assert_eq!(reads.build_writes("unit"), Ok(Some(vec!["a.o".to_string()])));
 }
 
 #[test]
@@ -63,10 +63,10 @@ fn read_only_empty_save_wins() {
     db.save_build_writes("unit", &["old".into()]).unwrap();
     let call = StoreCall::saying(|_| {});
     let reads = MissingReads::new(&db, &call, OpenMode::ReadOnly);
-    assert_eq!(reads.build_writes("unit"), Ok(vec!["old".to_string()]));
+    assert_eq!(reads.build_writes("unit"), Ok(Some(vec!["old".to_string()])));
     assert_eq!(reads.save_build_writes("unit", &[]), Ok(()));
-    assert_eq!(reads.build_writes("unit"), Ok(vec![]));
-    assert_eq!(db.build_writes("unit"), Ok(vec!["old".to_string()]));
+    assert_eq!(reads.build_writes("unit"), Ok(Some(vec![])));
+    assert_eq!(db.build_writes("unit"), Ok(Some(vec!["old".to_string()])));
 }
 
 #[test]
@@ -97,7 +97,7 @@ impl BuildReads for Failing {
         Err(self.0.clone())
     }
 
-    fn build_writes(&self, _: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, _: &str) -> Result<Option<Vec<String>>, String> {
         Err(self.0.clone())
     }
 
@@ -172,5 +172,31 @@ fn save_build_reads() {
     for (db, call, fresh, refused, error) in cases() {
         let reads = MissingReads::new(&db, &call, OpenMode::Write);
         reached_cargo(&call, reads.save_build_reads("unit", "hash", &rows), fresh, refused, error);
+    }
+}
+
+#[test]
+fn build_writes() {
+    for mode in [OpenMode::Write, OpenMode::ReadOnly] {
+        let db = Memory::default();
+        let call = StoreCall::saying(|_| {});
+        assert_eq!(MissingReads::new(&db, &call, mode).build_writes("unit"), Ok(None));
+    }
+    for (db, call, fresh, refused, error) in cases() {
+        let reads = MissingReads::new(&db, &call, OpenMode::Write);
+        reached_cargo(&call, reads.build_writes("unit").map(drop), fresh, refused, error);
+    }
+}
+
+#[test]
+fn save_build_writes() {
+    let files = vec!["a.o".to_string()];
+    let db = Memory::default();
+    let call = StoreCall::saying(|_| {});
+    MissingReads::new(&db, &call, OpenMode::Write).save_build_writes("unit", &files).unwrap();
+    assert_eq!(db.build_writes("unit"), Ok(Some(files.clone())));
+    for (db, call, fresh, refused, error) in cases() {
+        let reads = MissingReads::new(&db, &call, OpenMode::Write);
+        reached_cargo(&call, reads.save_build_writes("unit", &files), fresh, refused, error);
     }
 }

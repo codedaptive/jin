@@ -2873,10 +2873,18 @@ The system's reports are never the only proof, on any system: a system may drop 
 did, even ahead of a mark that arrives in time. So the look at the end of every run also dates, as above and with
 the same margin, each file the run read, each folder the run listed, and the folder that holds each path the run
 read as absent. A file whose change time moved during the run has changed. A folder whose change time moved has had
-a name added or removed, so it has changed, as a reported name would show, unless the run's trace explains the move:
-every name the trace shows added to or removed from that folder during the run is one the run itself made or removed
-(rule 11.8) or one the walk passes over, and the folder's names at the end, less those, are the names the run
-listed. A run Jin does not trace cannot explain such a move, so a move in a folder it listed leaves it not kept. A
+a name added or removed, so it has changed, as a reported name would show, unless the run's trace explains the move.
+It does when both hold:
+- every name the trace shows added to or removed from that folder during the run is one the run itself made or
+  removed (rule 11.8) or one the walk passes over; a name the run renamed counts as removed where it was and added
+  where it went, and the name of a folder the run made counts as any name it made, so it explains its parent's move
+  whatever that folder holds;
+- what the run read there still holds: in a folder the run listed, the folder's names at the end, less those, are
+  the names it listed; in a folder it did not list, each path it read as absent there is, at the end, absent or one
+  the run itself made.
+
+A folder Jin cannot read or date at the end is never explained, so it has changed. A run Jin does not trace cannot
+explain a move, so a move in a folder it listed, or in the folder of a path it read as absent, leaves it not kept. A
 report still counts where it came: a name another process added or removed is a change even in a folder the run's
 own work explains. A file passed over is
 not one the run read here: a lock or toolchain file git tracks is a pinned tool version (rule 11.8), so an edit to it
@@ -3658,6 +3666,11 @@ folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
   name each path as the row that would hold it does: relative to the repository's top folder inside it, and in the
   form a declared `outside` row carries outside it, made by the one function that writes those rows, never a second
   one. Each gives the kind of what it names when the system gave one, and none otherwise.
+- **The end look.** Asked whether a file the run read, a folder it listed or the folder of a path it read as absent
+  changed during the run (rule 12.2), it takes the run's own evidence from the trace: the names the run made, those
+  it removed, and each rename as the name it went to and the name it came from. An untraced run gives no evidence,
+  and then every folder that moved has changed. The evidence explains a move only as rule 12.2 says; the source
+  never takes a name as the run's own for any other reason.
 - **What the walk passes over.** It gives the one answer to whether a path, or any folder above it, is one the walk
   of a root's listing passes over (rule 11.6), so every zone that compares a folder's names (rule 4.25) passes over
   the same names.
@@ -3808,6 +3821,10 @@ it belongs to, and every zone that names or matches a case's file takes it from 
   with its trailing `/`.
 - **A runner's own answer.** A runner that knows a case's file better gives its own; every other runner gives this
   one. [answer]
+- **A file it cannot give.** When the runners cannot give a listed test's file, the root's listing cannot be read
+  whole: it is the tool fault `listing-incomplete` (rule 11.6), naming the test and the runners' reason, and nothing
+  of that listing is kept. Its tests are unknown, never absent, and no test is kept without its file. Told to stop
+  while giving it, Jin ends as rule 10.10 says.
 
 15.10 **What a path is, without waiting (read-regular) to every zone that reads a path's state.** One crate learns a
 path's kind and reads it as rule 4.25 says, and every zone that reads a path for its state takes it from there, never

@@ -98,7 +98,7 @@ impl BuildReads for FirstCommitFailure {
         fn learn_program(&self, _test: &str, _program: &str) -> Result<(), String>;
         fn build_reads(&self, _unit: &str, _artifact: &str) -> Result<Option<Vec<Row>>, String>;
         fn save_build_reads(&self, _unit: &str, _artifact: &str, _rows: &[Row]) -> Result<(), String>;
-        fn build_writes(&self, _unit: &str) -> Result<Vec<String>, String>;
+        fn build_writes(&self, _unit: &str) -> Result<Option<Vec<String>>, String>;
         fn save_build_writes(&self, _unit: &str, _files: &[String]) -> Result<(), String>;
     }
 }

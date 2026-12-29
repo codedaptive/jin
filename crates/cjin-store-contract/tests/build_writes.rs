@@ -12,7 +12,7 @@ fn build_writes_survive_pruning_without_a_saved_run() {
     fn check(db: &(impl BuildReads + History)) {
         db.save_build_writes("unit", &["b".into(), "a".into()]).unwrap();
         db.prune_all(&prune()).unwrap();
-        assert_eq!(db.build_writes("unit"), Ok(vec!["b".into(), "a".into()]));
+        assert_eq!(db.build_writes("unit"), Ok(Some(vec!["b".into(), "a".into()])));
     }
 
     check(&store_memory::Memory::default());
@@ -45,7 +45,7 @@ fn read_only_build_writes_are_readable_but_cannot_be_replaced() {
     cjin_store_contract::build_reads_read_only_suite(&db, "unit", &["b".into(), "a".into()]);
     drop(db);
     let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
-    assert_eq!(db.build_writes("unit"), Ok(vec!["b".into(), "a".into()]));
+    assert_eq!(db.build_writes("unit"), Ok(Some(vec!["b".into(), "a".into()])));
 }
 
 macro_rules! latched_build_writes {
@@ -65,7 +65,7 @@ macro_rules! latched_build_writes {
             assert_eq!(db.save_build_writes("unit", &["replacement".into()]).unwrap_err(), held);
             drop(db);
             let db = open_store(dir.path(), "proof", "proof", ReadOnly).unwrap();
-            assert_eq!(db.build_writes("unit"), Ok(vec!["original".into()]));
+            assert_eq!(db.build_writes("unit"), Ok(Some(vec!["original".into()])));
         }
     };
 }

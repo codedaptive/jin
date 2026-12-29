@@ -1148,8 +1148,8 @@ macro_rules! build_writes_case {
             plant(&raw, "build_writes", "files", $value).unwrap();
             drop(raw);
             let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-            assert_eq!(store.build_writes("unit"), Ok(vec![]));
-            assert_eq!(store.build_writes("unit"), Ok(vec![]));
+            assert_eq!(store.build_writes("unit"), Ok(None));
+            assert_eq!(store.build_writes("unit"), Ok(None));
             build_named_once(&store, "the build writes of unit", "it is missing, so its writes are traced again.");
         }
     };
@@ -1175,6 +1175,30 @@ macro_rules! save_build_writes_damage {
 }
 save_build_writes_damage!(s5_rework_save_build_writes_blob, TypedValue::Blob(vec![0xff]));
 save_build_writes_damage!(s5_rework_save_build_writes_json, text("["));
+
+macro_rules! prune_build_writes_damage {
+    ($name:ident, $damage:expr) => {
+        #[test]
+        fn $name() {
+            let (dir, raw) = fixture();
+            plant(&raw, "build_writes", "files", $damage).unwrap();
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            store.save_build_writes("neighbor", &["kept-file".into()]).unwrap();
+            store.prune(&s5_prune_b_request()).unwrap();
+            let rows = snapshot(&raw, "build_writes", &["unit", "files"]);
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(rows[0].get("unit"), Some(&text("neighbor")));
+            assert_eq!(rows[0].get("files"), Some(&text("[\"kept-file\"]")));
+            build_named_once(&store, "the build writes of unit", "the prune removed it.");
+            store.save_build_writes("unit", &["new-file".into()]).unwrap();
+            assert_eq!(store.build_writes("unit"), Ok(Some(vec!["new-file".into()])));
+            assert_eq!(store.build_writes("neighbor"), Ok(Some(vec!["kept-file".into()])));
+            build_named_once(&store, "the build writes of unit", "the prune removed it.");
+        }
+    };
+}
+prune_build_writes_damage!(prune_build_writes_damage_blob, TypedValue::Blob(vec![0xff]));
+prune_build_writes_damage!(prune_build_writes_damage_json, text("["));
 
 macro_rules! serial_case {
     ($name:ident, $table:literal, $other:literal) => {

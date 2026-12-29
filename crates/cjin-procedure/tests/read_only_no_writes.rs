@@ -248,7 +248,7 @@ fn missing_store_read_only_build_reads_contract() {
     let store = cjin_discovery::MissingStore::new(&refusing);
     assert_eq!(store.save_build_reads("unit", "artifact", &[]), Err("4:a write reached a store Jin opened read-only and the store refused it (save_build_reads).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()));
     assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(reads)));
-    assert_eq!(store.build_writes("unit"), Ok(saved));
+    assert_eq!(store.build_writes("unit"), Ok(Some(saved)));
     assert!(!store.unusable());
 }
 
@@ -261,12 +261,12 @@ fn missing_store_read_only_build_reads_refuse_as_tool_faults() {
     memory.save_build_reads("unit", "artifact", &reads).unwrap();
     let refusing = stand_ins::counting::Counting::refusing(&memory);
     let store = cjin_discovery::MissingStore::new(&refusing);
-    assert_eq!(store.build_writes("unit"), Ok(saved.clone()));
+    assert_eq!(store.build_writes("unit"), Ok(Some(saved.clone())));
     assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(reads.clone())));
     let writes_result = store.save_build_writes("unit", &["replacement".into()]);
     let reads_result = store.save_build_reads("unit", "artifact", &[]);
     assert_eq!(store.build_reads("unit", "artifact"), Ok(Some(reads)));
-    assert_eq!(store.build_writes("unit"), Ok(saved));
+    assert_eq!(store.build_writes("unit"), Ok(Some(saved)));
     assert!(!store.unusable());
     assert_eq!(writes_result, Err("4:a write reached a store Jin opened read-only and the store refused it (save_build_writes).\ntool fault: internal; slower path: the tests run by their own tool, without Jin".into()));
     assert_eq!(reads_result, Ok(()));

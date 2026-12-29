@@ -20,7 +20,7 @@ impl BuildReads for MissingStore<'_> {
         self.write((), |s| s.save_build_reads(unit, artifact, rows))
     }
 
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         Ok(self.read(|s| s.build_writes(unit)))
     }
 

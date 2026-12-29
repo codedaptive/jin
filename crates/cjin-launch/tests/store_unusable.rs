@@ -99,7 +99,7 @@ impl BuildReads for FailingStore {
     fn save_build_reads(&self, unit: &str, artifact: &str, rows: &[Row]) -> Result<(), String> {
         self.check("save_build_reads", true)?; self.memory.save_build_reads(unit, artifact, rows)
     }
-    fn build_writes(&self, unit: &str) -> Result<Vec<String>, String> {
+    fn build_writes(&self, unit: &str) -> Result<Option<Vec<String>>, String> {
         self.check("build_writes", false)?; self.memory.build_writes(unit)
     }
     fn save_build_writes(&self, unit: &str, files: &[String]) -> Result<(), String> {

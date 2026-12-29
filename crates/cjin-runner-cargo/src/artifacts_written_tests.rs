@@ -4,7 +4,7 @@ use crate::products::Producer;
 use crate::Cargo;
 use cjin_cases::JinConfig;
 use cjin_execution::Execution;
-use cjin_rows::{BeforeRun, ReadRows, Recorded, Row, RowSource};
+use cjin_rows::{BeforeRun, ReadRows, Recorded, Row, RowSource, UNCHECKED, WT};
 use cjin_store::BuildReads;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,10 +13,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 use store_memory::Memory;
 
-struct Disk;
+struct Disk(PathBuf);
 
 impl RowSource for Disk {
-    fn top(&self) -> &Path { Path::new("/work") }
+    fn top(&self) -> &Path { &self.0 }
     fn now(&self, kind: &str, name: &str) -> Row {
         let hash = match name {
             "target/debug/out" => "c0ffee",
@@ -49,20 +49,23 @@ fn producer(name: &str) -> Producer {
 fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
     let out = "target/debug/out";
     let script = "target/debug/build/a-1/build-script-build";
-    let rows: [(&str, bool, &str, &str, &str, &str, usize, Recorded<'static>); 7] = [
-        ("saved output", true, "a", out, "binary", out, 1, Recorded::Hash("c0ffee")),
-        ("not saved name", true, "a", out, "binary", "target/debug/other", 1, Recorded::Missing),
-        ("other unit's list", true, "b", out, "binary", out, 0, Recorded::Missing),
-        ("no build store", false, "a", out, "binary", out, 0, Recorded::Missing),
-        ("binary not registered", true, "a", out, "other", out, 0, Recorded::Missing),
-        ("build-script unit in the closure", true, "s", script, "binary", script, 1, Recorded::Hash("b5c41f")),
-        ("unit outside the closure", true, "b", script, "binary", script, 0, Recorded::Missing),
+    let rows: [(&str, bool, &str, Option<&str>, &str, &str, usize, Recorded<'static>); 9] = [
+        ("saved output", true, "a", Some(out), "binary", out, 1, Recorded::Hash("c0ffee")),
+        ("not saved name", true, "a", Some(out), "binary", "target/debug/other", 1, Recorded::Missing),
+        ("never saved", true, "a", None, "binary", "binary", 1, Recorded::Uncomparable),
+        ("saved empty", true, "a", Some(""), "binary", "binary", 0, Recorded::Missing),
+        ("other unit's list", true, "b", Some(out), "binary", "binary", 1, Recorded::Uncomparable),
+        ("no build store", false, "a", Some(out), "binary", out, 0, Recorded::Missing),
+        ("binary not registered", true, "a", Some(out), "other", out, 0, Recorded::Missing),
+        ("build-script unit in the closure", true, "s", Some(script), "binary", script, 1, Recorded::Hash("b5c41f")),
+        ("unit outside the closure", true, "b", Some(script), "binary", "binary", 1, Recorded::Uncomparable),
     ];
     let config = JinConfig::default();
     let tracer = tracer_fake::Fake::new([]);
     let tracked = BTreeSet::new();
     let taken = SystemTime::UNIX_EPOCH;
     let dir = tempfile::tempdir().unwrap();
+    let disk = Disk(dir.path().canonicalize().unwrap());
     let binary = dir.path().join("binary");
     std::fs::write(&binary, b"binary").unwrap();
     std::fs::write(dir.path().join("other"), b"other").unwrap();
@@ -73,9 +76,17 @@ fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
     let mut failures = Vec::new();
     for (case, reads, saved_for, saved, asked, name, count, want) in rows {
         let memory = Memory::default();
-        memory.save_build_writes(&producer(saved_for).unit, &[saved.into()]).unwrap();
+        if saved_for == "s" {
+            memory.save_build_writes(&producer("a").unit, &[]).unwrap();
+        } else {
+            memory.save_build_writes(&producer("s").unit, &[]).unwrap();
+        }
+        if let Some(saved) = saved {
+            let files = if saved.is_empty() { vec![] } else { vec![saved.into()] };
+            memory.save_build_writes(&producer(saved_for).unit, &files).unwrap();
+        }
         let ctx = Execution {
-            config: &config, tracked: &tracked, evaluator: &Disk, state: Path::new("/work/state"),
+            config: &config, tracked: &tracked, evaluator: &disk, state: Path::new("/work/state"),
             tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         };
         let cargo = Cargo::new(ctx);
@@ -83,6 +94,9 @@ fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
         let written = artifacts.written(&cargo, &dir.path().join(asked)).unwrap();
         let before = BeforeRun::new(&written, taken);
         let got = before.recorded(name, taken + Duration::from_secs(1));
+        if want == Recorded::Uncomparable && written != [Row::new(WT, "binary", UNCHECKED)] {
+            failures.push(format!("{case}: expected an unchecked binary row, got {written:?}"));
+        }
         if written.len() != count || got != want {
             failures.push(format!("{case}: got {got:?} from {written:?}, expected {want:?} from {count} rows"));
         }
