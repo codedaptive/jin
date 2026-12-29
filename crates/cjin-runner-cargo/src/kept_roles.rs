@@ -16,7 +16,7 @@ impl Cargo<'_> {
             }
             let Some(file) = self.placed.lock().unwrap_or_else(|e| e.into_inner()).get(&case.id).cloned() else { continue };
             let folder = file.ends_with('/');
-            if folder && matches!(kind.as_str(), "unit" | "lib" | "bin") { continue; }
+            if folder && matches!(kind.as_str(), "unit" | "bin") { continue; }
             if folder || kind == "test" || self.is_test_module(&file) {
                 roles.place(&file, FileRole::TestFile);
             } else {

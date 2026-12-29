@@ -15,7 +15,7 @@ impl Drop for ChildCleanup {
 }
 
 #[test]
-fn held_pipes_are_reported_without_stopping_the_holder() {
+fn owned_pipe_holders_are_cleaned_up_after_drain() {
     let dir = tempfile::tempdir().unwrap();
     let mut pids = [0u32; 2];
     for (index, merged) in [false, true].into_iter().enumerate() {
@@ -50,7 +50,20 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     let plain = cjin_runner::run_bounded(&plain);
     let held_line = cjin_runner::take_held_open_line();
     let empty_line = cjin_runner::take_held_open_line();
+    let plain = plain.unwrap();
+    assert!(plain.status.is_some_and(|s| s.success()));
+    assert_eq!(plain.stdout.trim(), "plain");
+    assert!(!plain.held);
+    pids.sort_unstable();
+    let [a, b] = pids;
+    assert_eq!(held_line, Some(format!(
+        "sh exited with its output held open by processes it left (sleep, pid {a}; sleep, pid {b}); what came later was not read"
+    )));
+    assert_eq!(empty_line, None);
+}
 
+#[test]
+fn unowned_pipe_holder_survives_drain() {
     let (reader, writer) = std::io::pipe().unwrap();
     let id = procio::pipe_id(reader.as_raw_fd());
     let mut holder = ChildCleanup(Command::new("sleep").arg("30").stdout(writer.try_clone().unwrap()).spawn().unwrap());
@@ -67,15 +80,4 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     assert_eq!(String::from_utf8(drained.stdout).unwrap().trim(), "unowned");
     assert!(drained.held);
     assert!(unowned_alive, "unowned holder was stopped");
-
-    let plain = plain.unwrap();
-    assert!(plain.status.is_some_and(|s| s.success()));
-    assert_eq!(plain.stdout.trim(), "plain");
-    assert!(!plain.held);
-    pids.sort_unstable();
-    let [a, b] = pids;
-    assert_eq!(held_line, Some(format!(
-        "sh exited with its output held open by processes it left (sleep, pid {a}; sleep, pid {b}); what came later was not read"
-    )));
-    assert_eq!(empty_line, None);
 }

@@ -43,7 +43,7 @@ fn pipe_helper() {
 }
 
 #[test]
-fn held_pipes_are_reported_without_stopping_the_holder() {
+fn owned_pipe_holders_are_cleaned_up_after_drain() {
     let dir = tempfile::tempdir().unwrap();
     for merged in [false, true] {
         let pid_file = dir.path().join(format!("pid-{merged}"));
@@ -72,7 +72,13 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     }
     let line = cjin_runner::take_held_open_line().unwrap();
     let empty_line = cjin_runner::take_held_open_line();
+    assert!(line.contains(" exited with its output held open by "), "{line}");
+    assert!(line.ends_with("; what came later was not read"), "{line}");
+    assert_eq!(empty_line, None);
+}
 
+#[test]
+fn unowned_pipe_holder_survives_drain() {
     let (reader, writer) = std::io::pipe().unwrap();
     let mut holder = ChildCleanup(Command::new(env::current_exe().unwrap())
         .args(HELPER).env("JIN_PIPE_HELPER", "sleeper")
@@ -91,8 +97,4 @@ fn held_pipes_are_reported_without_stopping_the_holder() {
     assert!(String::from_utf8(drained.stdout).unwrap().lines().any(|line| line == "unowned"));
     assert!(drained.held);
     assert!(unowned_alive, "unowned holder was stopped");
-
-    assert!(line.contains(" exited with its output held open by "), "{line}");
-    assert!(line.ends_with("; what came later was not read"), "{line}");
-    assert_eq!(empty_line, None);
 }
