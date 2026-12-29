@@ -1,4 +1,5 @@
 // codechi:test zut
+use crate::store_call::StoreCall;
 use crate::with_call::with_call;
 use cjin_runner::{RunFault, StopKind};
 use cjin_store::{
@@ -85,7 +86,7 @@ fn with_call_opens_before_the_body_and_closes_whatever_it_returned() {
             assert!(kind.is_some(), "{name}: the commit was looked up without a call");
             head.map(|sha| sha.map(str::to_owned))
         };
-        let (ended, said) = with_call(&db, kind, folder, commit, || {
+        let (ended, said) = with_call(&db, &StoreCall::new(), kind, folder, commit, || {
             db.order.borrow_mut().push("body");
             body
         });

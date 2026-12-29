@@ -5,7 +5,18 @@ use std::{path::PathBuf, sync::mpsc, time::Duration};
 
 const A: &str = "aaaaaaaaaaaa1111111111111111111111111111";
 const B: &str = "bbbbbbbbbbbb2222222222222222222222222222";
+const C: &str = "cccccccccccc3333333333333333333333333333";
 const SHORT: &str = "aaaaaaaaaaaa";
+
+#[test]
+fn adopt() {
+    let store = Memory::default();
+    assert_eq!(store.clone().open_as(SHORT, B).err(), None, "first adopter records B");
+    assert_eq!(store.adopt(SHORT, C), Err(OpenError::NotThisRepository {
+        path: PathBuf::from(SHORT), recorded: B.into(), asked: C.into(),
+    }), "adoption after another recorded");
+    assert_eq!(store.first_commit(), Ok(Some(B.into())), "first commit stays B");
+}
 
 fn during_prune<T>(store: &Memory, action: impl FnOnce() -> T) -> T {
     let pruning = store.clone();

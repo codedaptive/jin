@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::record_id;
-use crate::predicates::values;
+use crate::support::predicates::values;
 use ccsrv_db::persistence_kit::StorageRow;
 
 #[test]

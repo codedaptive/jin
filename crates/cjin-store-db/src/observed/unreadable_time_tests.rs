@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::unreadable_time;
-use crate::predicates::values;
+use crate::support::predicates::values;
 use ccsrv_db::persistence_kit::StorageRow;
 use cjin_store::RecordTime::{At, Unreadable};
 

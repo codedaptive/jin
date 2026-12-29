@@ -69,7 +69,7 @@ fn forget_in(
     let owned = [test.to_string()];
     with_store(&ctx, OpenMode::Write, &call, &mut |db| {
         let head = || Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
-        let (result, lines) = with_call(db, Some(CallKind::Forget), &ctx.repo.top, head, || {
+        let (result, lines) = with_call(db, &call, Some(CallKind::Forget), &ctx.repo.top, head, || {
             let named = &owned[..];
             let regs = db.registrations_of(named)?;
             let join = |body: &mut dyn FnMut(&crate::runners::Runners<'_>) -> Result<(), RunFault>| {
@@ -86,12 +86,11 @@ fn forget_in(
                 })?;
             }
             let observations = db.observations_of(named)?;
-            let Judged { pooled, held, mut unreadable } = judge(
+            let Judged { pooled, held, reasons, ids } = judge(
                 test, &regs, &observations, holding, |id| db.output_for(id), |id| db.observation_of(id),
             )?;
-            let keyless = unreadable.remove("");
-            for reasons in unreadable.into_values().chain(keyless) {
-                call.record_unreadable(test, &reasons);
+            if !reasons.is_empty() {
+                call.record_unreadable(test, &reasons, &ids);
             }
             if let Some(outcome) = refused(test, pooled, |id| db.output_for(id))? {
                 return Err(format!(

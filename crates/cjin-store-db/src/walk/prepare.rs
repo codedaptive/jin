@@ -1,7 +1,7 @@
 use super::Walk;
-use crate::open_holders::open_holders;
-use crate::remove_deferred::remove_deferred;
-use crate::version_set::version_set;
+use crate::calls::open_holders::open_holders;
+use crate::pruning::remove_deferred::remove_deferred;
+use crate::opening::version_set::version_set;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
 use cjin_store::Prune;

@@ -1,6 +1,6 @@
 // codechi:test zut
 use super::observation_rows;
-use crate::predicates::{values, Values};
+use crate::support::predicates::{values, Values};
 use ccsrv_db::persistence_kit::{OrderClause, RowHandle, RowStore, StoragePredicate, StorageResult, StorageRow, TypedValue::Text};
 use ccsrv_db::text_of;
 

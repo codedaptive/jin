@@ -1,5 +1,5 @@
 use super::holds_table::holds_table;
-use crate::open_at::open_at;
+use crate::opening::open_at::open_at;
 use ccsrv_db::{is_local_disk, OpenMode};
 use cjin_store::OpenError;
 use std::fs::{self, File};

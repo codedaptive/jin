@@ -17,7 +17,10 @@ impl RegistrationIndex for Memory {
 }
 impl Paths for Memory {
     fn groups_of(&self, wanted: &[Key]) -> Result<HashMap<Key, Vec<Row>>, String> {
-        self.access("groups_of", true, |state| Ok(wanted.iter().filter_map(|key| state.groups.get(key).map(|rows| (key.clone(), rows.clone()))).collect()))
+        self.access("groups_of", true, |state| {
+            Ok(wanted.iter().filter(|key| cjin_rows::old_startup_runner(&key.0).is_none())
+                .filter_map(|key| state.groups.get(key).map(|rows| (key.clone(), rows.clone()))).collect())
+        })
     }
     fn tests_for_paths(&self, name: &str, hash: Option<&str>) -> Result<BTreeSet<Key>, String> {
         self.access("tests_for_paths", true, |state| Self::readers_of(state, cjin_rows::WT, name, hash, false))
@@ -32,10 +35,14 @@ impl Paths for Memory {
 
 impl Memory {
     fn readers_of(state: &State, kind: &str, name: &str, hash: Option<&str>, observed: bool) -> Result<BTreeSet<Key>, String> {
+        if kind == cjin_rows::GROUP && cjin_rows::old_startup_runner(name).is_some() {
+            return Ok(BTreeSet::new());
+        }
         let matches = |r: &Row| r.kind == kind && r.name == name && hash.is_none_or(|h| h == r.hash);
         let reads = |r: &Row| {
             matches(r)
-                || r.kind == cjin_rows::GROUP && !(observed && cjin_rows::is_build_group(r))
+                || r.kind == cjin_rows::GROUP && cjin_rows::old_startup_runner(&r.name).is_none()
+                    && !(observed && cjin_rows::is_build_group(r))
                     && state.groups.get(&(r.name.clone(), r.hash.clone())).is_some_and(|g| g.iter().any(matches))
         };
         Ok(state.rows.iter().filter(|(_, rows)| rows.iter().any(reads)).map(|(k, _)| k.clone()).collect())

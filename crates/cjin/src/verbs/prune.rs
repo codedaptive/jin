@@ -43,7 +43,7 @@ fn prune_in(
     crate::removal_findings::removal_findings(findings);
     let prune = live(request?)?;
     let pruned = db.prune_all(&prune);
-    findings.extend(cjin_procedure::unread_lines(&db));
+    findings.extend(call.unread_findings(db.unread_calls()));
     let pruned = pruned.map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?;
     Ok(prune_said(&pruned, findings, json, call.set_aside_to_name()))
 }

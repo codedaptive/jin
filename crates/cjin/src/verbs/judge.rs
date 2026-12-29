@@ -4,7 +4,8 @@ use super::lost_reason::lost_reason;
 use super::missing_unread::missing_unread;
 use super::unread_reasons::unread_reasons;
 use cjin_store::{counted, recorded_parts, Counted, Observation, Recorded, Registrations, StoredObservation};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 fn record(
     judged: &mut Judged<'_>, key: &str, counted: Counted<'_>, holding: bool,
@@ -80,19 +81,23 @@ pub(super) fn judge<'a>(
         pairs.entry("").or_default().extend_from_slice(unread);
     }
     let keyless = pairs.remove_entry("");
-    let mut names = Vec::new();
     let mut keys = Vec::new();
     for (key, unread) in pairs.into_iter().chain(keyless) {
         let (readable, damaged, answers) = histories.remove(key).unwrap_or_default();
         let own = if answers { &unread } else { &damaged };
         let registration = lost_reason(regs, test, key, own, &readable, &output, &observation_of)?;
-        names.push(key);
         keys.push((unread, registration));
     }
-    for (key, reasons) in names.into_iter().zip(unread_reasons(&keys, &observation_of)?) {
-        if !reasons.is_empty() {
-            judged.unreadable.insert(key.into(), reasons);
+    let ids = RefCell::new(BTreeSet::new());
+    let mut reasons = unread_reasons(&keys, |id| {
+        let row = observation_of(id);
+        if !matches!(row, Ok(None)) {
+            ids.borrow_mut().insert(id.to_owned());
         }
-    }
+        row
+    }, |groups| groups.concat())?;
+    reasons.retain(|reason| !reason.is_empty());
+    judged.reasons = reasons.join("; ");
+    judged.ids = ids.into_inner().into_iter().collect();
     Ok(judged)
 }

@@ -64,3 +64,19 @@ fn forgets() {
         assert_eq!(policy.forgets(id, outcome), expected, "{policy:?} {id} {outcome:?}");
     }
 }
+
+#[test]
+fn forgets_unkept() {
+    let skip = SavedRun {
+        test: "a", key: "k", outcome: SKIPPED, rows: &[], duration_ms: 0, platform: "", output: "", caller: "", group: None, reason: None,
+    };
+    for (label, policy, expected) in [
+        ("all", Forgetting::all(), [true, true, false]),
+        ("every", Forgetting::every(), [true, true, true]),
+        ("skip replacement", Forgetting::replacing(&RunnerKinds::new(), &[skip], "a", "k", &[]), [true, false, false]),
+    ] {
+        for (outcome, forget) in [Some("pass"), Some("fail"), None].into_iter().zip(expected) {
+            assert_eq!(policy.forgets_unkept(outcome), forget, "{label}: {outcome:?}");
+        }
+    }
+}

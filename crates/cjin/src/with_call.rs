@@ -1,3 +1,4 @@
+use crate::store_call::StoreCall;
 use crate::store_not_ready_nothing_run::store_not_ready_nothing_run;
 use cjin_runner::RunFault;
 use cjin_store::{CallKind, CallStart, History};
@@ -6,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) fn with_call<T>(
     db: &dyn History,
+    call: &StoreCall,
     kind: Option<CallKind>,
     folder: &Path,
     commit: impl FnOnce() -> Result<Option<String>, RunFault>,
@@ -23,7 +25,7 @@ pub(crate) fn with_call<T>(
                 result
             }),
     };
-    lines.extend(cjin_procedure::unread_lines(db));
+    lines.extend(call.unread_findings(db.unread_calls()));
     (result, lines)
 }
 

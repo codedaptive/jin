@@ -1,4 +1,4 @@
-use crate::predicates::values;
+use crate::support::predicates::values;
 use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
 use ccsrv_db::{Db, DbError};
 

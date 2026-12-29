@@ -2,7 +2,7 @@
 mod support;
 use ccsrv_db::OpenMode;
 use cjin_rows::{Row, GROUP, WT};
-use cjin_store::{Deadline, History, Inventories, Invocation, Observations, Paths, RegistrationIndex, SavedRun, Store};
+use cjin_store::{Deadline, History, Inventories, Invocation, Observations, Paths, RegistrationIndex, SavedRun, Store, UnreadKind};
 use store_memory::Memory;
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
@@ -10,6 +10,262 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use support::{both, prune, run, start};
 
 type GroupCase<'a> = (Vec<(&'a str, Vec<Row>)>, Vec<Row>, bool, Vec<&'a str>);
+
+fn assert_unread_input(store: &dyn Store, name: &str) {
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].kind, UnreadKind::InputRecord);
+    assert_eq!(unread[0].name, name);
+    assert!(!unread[0].reason.is_empty());
+}
+
+#[test]
+fn pruning_does_not_use_an_unreadable_legacy_row_kind() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    for key in ["old", "middle", "new"] {
+        store.save_run(&run(key, "pass", &[])).unwrap();
+    }
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (key, time) in [("old", 1), ("middle", 2), ("new", 3)] {
+        for table in ["registrations", "observations"] {
+            sql.execute(&format!("UPDATE {table} SET time=?1 WHERE test='a' AND key=?2"), rusqlite::params![time, key]).unwrap();
+        }
+    }
+    sql.execute_batch("INSERT INTO registration_rows VALUES ('a','old',X'ff','file','hash');
+        INSERT INTO paths VALUES ('','file','hash','a','old');").unwrap();
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM paths WHERE kind='' AND name='file' AND hash='hash' AND test='a' AND key='old'", [], |r| r.get(0)).unwrap(), 1);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM registration_rows WHERE test='a' AND key='old'", [], |r| r.get(0)).unwrap(), 0);
+    assert_unread_input(&store, "a");
+}
+
+#[test]
+fn pruning_skips_an_unreadable_legacy_group_parent() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let members = [Row::new(WT, "member", "v")];
+    store.save_run(&SavedRun { group: Some(("dead", "h", &members)), ..run("k", "pass", &[]) }).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute("INSERT INTO groups VALUES (X'ff','parent-hash','group','dead','h')", []).unwrap();
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='dead' AND key='h'", [], |r| r.get(0)).unwrap(), 0);
+    assert_unread_input(&store, "dead");
+}
+
+macro_rules! startup_group_with_unreadable_holder {
+    ($test:ident, $kept:literal) => {
+        #[test]
+        fn $test() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            let rows = [Row::new(GROUP, "cargo:startup", "h")];
+            let members = [Row::new(WT, "member", "v")];
+            store.save_run(&SavedRun { group: Some(("cargo:startup", "h", &members)), ..run("k", "pass", &rows) }).unwrap();
+            if $kept {
+                store.save_run(&SavedRun { test: "b", ..run("kept", "pass", &rows) }).unwrap();
+            }
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            let digest = plant_set(&sql, 1_000_000, Row::new(GROUP, "cargo:startup", "h"));
+            sql.execute("INSERT INTO input_links VALUES ('group',X'ff','parent-hash',?1)", [&digest]).unwrap();
+            store.save_run(&run("k", "pass", &[Row::new(WT, "new", "v")])).unwrap();
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='cargo:startup' AND key='h'", [], |r| r.get(0)).unwrap(), i64::from($kept));
+            if $kept {
+                assert!(store.unread_calls().is_empty());
+            } else {
+                let unread = store.unread_calls();
+                assert_eq!(unread.len(), 2, "{unread:?}");
+                for record in &unread {
+                    assert_eq!(record.kind, UnreadKind::InputRecord);
+                    assert_eq!(record.name, "the startup inputs of cargo");
+                    assert!(!record.reason.is_empty());
+                }
+                assert_ne!(unread[0].reason, unread[1].reason);
+            }
+        }
+    };
+}
+
+startup_group_with_unreadable_holder!(sweeping_names_unlinked_startup_with_unreadable_holder, false);
+startup_group_with_unreadable_holder!(sweeping_keeps_linked_startup_with_unreadable_holder, true);
+
+#[test]
+fn pruning_names_an_unreadable_test_link_digest() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    for key in ["old", "middle", "new"] {
+        store.save_run(&run(key, "pass", &[Row::new(WT, key, key)])).unwrap();
+    }
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (key, time) in [("old", 1), ("middle", 2), ("new", 3)] {
+        for table in ["registrations", "observations"] {
+            sql.execute(&format!("UPDATE {table} SET time=?1 WHERE test='a' AND key=?2"), rusqlite::params![time, key]).unwrap();
+        }
+    }
+    assert_eq!(sql.execute("UPDATE input_links SET digest=CAST('raw-leak-marker' AS BLOB) WHERE scope='test' AND owner='a' AND key='old'", []).unwrap(), 1);
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='test' AND owner='a' AND key='old'", [], |r| r.get(0)).unwrap(), 0);
+    assert_unread_input(&store, "a");
+    assert!(!store.unread_calls()[0].reason.contains("raw-leak-marker"));
+}
+
+#[test]
+fn sweeping_does_not_use_an_unreadable_group_link_digest() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(GROUP, "runner:startup", "h")])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    sql.execute_batch("INSERT INTO input_sets VALUES ('','[]');
+        INSERT INTO input_links VALUES ('group','runner:startup','h',CAST('raw-leak-marker' AS BLOB));").unwrap();
+    store.save_run(&run("k", "pass", &[Row::new(WT, "new", "v")])).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest=''", [], |r| r.get(0)).unwrap(), 1);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='runner:startup' AND key='h'", [], |r| r.get(0)).unwrap(), 0);
+    assert_unread_input(&store, "the startup inputs of runner");
+    assert!(!store.unread_calls()[0].reason.contains("raw-leak-marker"));
+}
+
+macro_rules! damaged_listing {
+    ($test:ident, $damage:literal, $damaged:literal) => {
+        #[test]
+        fn $test() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            sql.execute_batch("INSERT INTO inventory VALUES ('runner:root','old','[[],[]]',1);
+                INSERT INTO inventory VALUES ('runner:root','new','[[],[]]',2);
+                INSERT INTO inventory VALUES ('runner:root','damaged','[[],[]]',3);").unwrap();
+            assert_eq!(sql.execute($damage, []).unwrap(), 1);
+            store.prune(&prune()).unwrap();
+            assert_eq!(sql.query_row::<i64, _, _>($damaged, [], |r| r.get(0)).unwrap(), 0);
+            assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM inventory WHERE source='runner:root' AND key IN ('old','new')", [], |r| r.get(0)).unwrap(), 2);
+            let unread = store.unread_calls();
+            assert_eq!(unread.len(), 1, "{unread:?}");
+            assert_eq!(unread[0].name, "the runner listing of root");
+            assert_eq!(unread[0].kind, UnreadKind::StoredRecord { meaning: "the prune removed it." });
+            assert!(!unread[0].reason.is_empty());
+        }
+    };
+}
+
+damaged_listing!(pruning_does_not_rank_a_listing_with_an_unreadable_key,
+    "UPDATE inventory SET key=X'ff' WHERE key='damaged'",
+    "SELECT count(*) FROM inventory WHERE source='runner:root' AND key=X'ff'");
+damaged_listing!(pruning_does_not_rank_a_listing_with_an_unreadable_time,
+    "UPDATE inventory SET time='broken' WHERE key='damaged'",
+    "SELECT count(*) FROM inventory WHERE source='runner:root' AND key='damaged'");
+
+#[test]
+fn pruning_keeps_a_group_when_its_liveness_membership_is_unreadable() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let members = [Row::new(WT, "member", "v")];
+    let rows = [Row::new(GROUP, "a", "h")];
+    store.save_run(&SavedRun { group: Some(("a", "h", &members)), ..run("kept", "pass", &rows) }).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    plant_set(&sql, 1_000_000, Row::new(GROUP, "a", "h"));
+    assert_eq!(sql.execute("UPDATE input_members SET digest=X'ff' WHERE digest=(SELECT digest FROM input_links WHERE scope='test' AND owner='a' AND key='kept') AND position=(SELECT position FROM input_rows WHERE kind='group' AND name='a' AND hash='h')", []).unwrap(), 1);
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_links WHERE scope='group' AND owner='a' AND key='h'", [], |r| r.get(0)).unwrap(), 1);
+    assert_unread_input(&store, "a");
+}
+
+#[test]
+fn pruning_does_not_rank_an_unreadable_registration_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let old = store.save_run(&run("old", "pass", &[])).unwrap();
+    for key in ["new", "damaged"] {
+        store.save_run(&run(key, "pass", &[])).unwrap();
+    }
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (key, time) in [("old", 1), ("new", 2), ("damaged", 3)] {
+        for table in ["registrations", "observations"] {
+            sql.execute(&format!("UPDATE {table} SET time=?1 WHERE test='a' AND key=?2"), rusqlite::params![time, key]).unwrap();
+        }
+    }
+    assert_eq!(sql.execute("UPDATE registrations SET key=X'ff' WHERE test='a' AND key='damaged'", []).unwrap(), 1);
+    store.prune(&prune()).unwrap();
+    assert!(store.observation_of(&old).unwrap().is_some());
+    assert_unread_input(&store, "a");
+}
+
+#[test]
+fn pruning_judges_an_unreadable_version_root_as_an_unreadable_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let tools = [("compiler".into(), "1".into())];
+    let damaged = store.save_runs_made_with(&[run("older", "pass", &[])], "cargo", "root", &tools).unwrap().remove(0);
+    let newer = store.save_run(&run("newer", "pass", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (key, time) in [("older", 1), ("newer", 2)] {
+        for table in ["registrations", "observations"] {
+            sql.execute(&format!("UPDATE {table} SET time=?1 WHERE test='a' AND key=?2"), rusqlite::params![time, key]).unwrap();
+        }
+    }
+    assert_eq!(sql.execute("UPDATE version_sets SET root=X'ff' WHERE id=(SELECT versions FROM observations WHERE id=?1)", [&damaged]).unwrap(), 1);
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM observations WHERE id=?1", [&damaged], |r| r.get(0)).unwrap(), 0);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM version_sets WHERE root=X'ff'", [], |r| r.get(0)).unwrap(), 1);
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 2, "{unread:?}");
+    let versions: Vec<_> = unread.iter().filter(|item| item.name == "the store's version sets").collect();
+    assert_eq!(versions.len(), 1, "{unread:?}");
+    assert_eq!(versions[0].kind, UnreadKind::StoredRecord { meaning: "it is left as it is." });
+    assert!(!versions[0].reason.is_empty());
+    let results: Vec<_> = unread.iter().filter(|item| item.name == "a").collect();
+    assert_eq!(results.len(), 1, "{unread:?}");
+    assert!(results[0].to_string().contains("the prune removed it."));
+    assert!(!results[0].reason.is_empty());
+    assert!(store.observation_of(&newer).unwrap().is_some());
+}
+
+#[test]
+fn pruning_judges_an_observation_with_text_versions_as_an_unreadable_result() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let tools = [("compiler".into(), "1".into())];
+    let damaged = store.save_runs_made_with(&[run("same", "pass", &[])], "cargo", "root", &tools).unwrap().remove(0);
+    let newer = store.save_run(&run("same", "pass", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    for (id, time) in [(&damaged, 1), (&newer, 2)] {
+        assert_eq!(sql.execute("UPDATE observations SET time=?1 WHERE id=?2", rusqlite::params![time, id]).unwrap(), 1);
+    }
+    assert_eq!(sql.execute("UPDATE observations SET versions='broken' WHERE id=?1", [&damaged]).unwrap(), 1);
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM observations WHERE id=?1", [&damaged], |r| r.get(0)).unwrap(), 0);
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "a");
+    assert!(unread[0].to_string().contains("the prune removed it."));
+    assert!(unread[0].reason.contains("unreadable versions"));
+    assert!(store.observation_of(&newer).unwrap().is_some());
+}
+
+#[test]
+fn pruning_names_each_reason_of_a_kept_unreadable_result_once_across_calls() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let older = store.save_run(&run("same", "pass", &[])).unwrap();
+    let damaged = store.save_run(&run("same", "pass", &[])).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE observations SET time=1 WHERE id=?1", [&older]).unwrap(), 1);
+    assert_eq!(sql.execute("UPDATE observations SET time='broken', versions='broken' WHERE id=?1", [&damaged]).unwrap(), 1);
+    store.prune(&prune()).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM observations WHERE id=?1", [&damaged], |r| r.get(0)).unwrap(), 1);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM observations WHERE id=?1", [&older], |r| r.get(0)).unwrap(), 1);
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "a");
+    let line = unread[0].to_string();
+    assert!(line.starts_with("a: a stored record cannot be read ("), "{line}");
+    assert!(line.contains("; "), "{line}");
+    assert!(line.ends_with("it is kept, so no older result answers for the test."), "{line}");
+    for reason in ["unreadable time", "unreadable versions"] {
+        assert_eq!(line.matches(reason).count(), 1, "{line}");
+    }
+    store.prune(&prune()).unwrap();
+    assert_eq!(store.unread_calls(), unread);
+}
 
 #[test]
 fn pruning_removes_dead_group_link_sharing_a_kept_result_set() {

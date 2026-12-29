@@ -2,7 +2,7 @@
 use crate::observed::key_times;
 use crate::observed::keyless;
 use crate::observed::keyless_missing;
-use crate::predicates::values;
+use crate::support::predicates::values;
 use ccsrv_db::persistence_kit::StorageRow;
 use std::collections::HashSet;
 

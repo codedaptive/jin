@@ -58,7 +58,7 @@ fn each_record_is_named_once_under_its_first_key_with_every_reason_newest_first(
             Ok(Some(StoredObservation {
                 id: id.into(), test: "t".into(), key: "k".into(), time, outcome: StoredOutcome::Skip, reason: None,
             }))
-        });
+        }, cjin_procedure::distinct_reasons);
         let expected = expected.map(|keys| keys.into_iter().map(String::from).collect::<Vec<_>>()).map_err(String::from);
         assert_eq!(reasons, expected, "{case}");
         assert_eq!(lookups.into_inner(), expected_lookups, "{case}: records looked up, in order");

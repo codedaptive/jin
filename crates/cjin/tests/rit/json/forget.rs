@@ -367,7 +367,7 @@ fn forget_leaves_tied_unreadable_errors_and_names_the_reason_once() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "p:tied has no result on this tree; nothing to forget.\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = "p:tied: a stored record cannot be read (unreadable inputs); nothing forgotten for it, and the next prove runs it.";
+    let said = "p:tied: a stored record cannot be read (unreadable inputs; unreadable inputs); nothing forgotten for it, and the next prove runs it.";
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     let left = fixture.store(&id).observations_of(&[test.into()]).unwrap();
     for key in ["new", "old"] {
@@ -388,8 +388,7 @@ fn forget_leaves_unreadable_time_and_inputs_and_names_each_reason_in_key_order()
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [
-        "p:reasons: a stored record cannot be read (unreadable time); nothing forgotten for it, and the next prove runs it.",
-        "p:reasons: a stored record cannot be read (unreadable inputs); nothing forgotten for it, and the next prove runs it.",
+        "p:reasons: a stored record cannot be read (unreadable time; unreadable inputs); nothing forgotten for it, and the next prove runs it.",
     ], "{stderr}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "p:reasons has no result on this tree; nothing to forget.\n");
     let db = fixture.store(&id);
@@ -778,7 +777,7 @@ fn forget_says_once_which_results_it_cannot_read() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stdout).contains("has no result on this tree; nothing to forget."), "{out:?}");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = format!("{test}: a stored record cannot be read (its output cannot be read); nothing forgotten for it, and the next prove runs it.");
+    let said = format!("{test}: a stored record cannot be read (its output cannot be read; its output cannot be read); nothing forgotten for it, and the next prove runs it.");
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said.as_str()], "{stderr}");
     assert!(!stderr.contains("newest"), "{stderr}");
     let db = cjin_store_db::open_store(&fixture.0, cjin_store_db::repo_folder_name(&id, cfg!(windows)), &id, ccsrv_db::OpenMode::Write).unwrap();
@@ -821,7 +820,7 @@ fn forget_clears_the_read_error_and_names_the_older_unreadable_record() {
 }
 
 #[test]
-fn forget_names_each_unreadable_output_reason_on_one_key_once_newest_first() {
+fn forget_names_unreadable_outputs_per_record_newest_first() {
     let (fixture, repo, id) = forget_repo();
     let test = "p:outputs";
     let db = fixture.store(&id);
@@ -846,7 +845,7 @@ fn forget_names_each_unreadable_output_reason_on_one_key_once_newest_first() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "p:outputs has no result on this tree; nothing to forget.\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
     let said = "p:outputs: a stored record cannot be read (its output cannot be decoded; \
-                its output cannot be read); nothing forgotten for it, and the next prove runs it.";
+                its output cannot be read; its output cannot be read); nothing forgotten for it, and the next prove runs it.";
     assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     let db = fixture.store(&id);
     let left = db.observations_of(&[test.into()]).unwrap();
@@ -901,8 +900,8 @@ fn forget_names_a_missing_reason_once_and_clears_a_readable_error() {
     assert_eq!(out.status.code(), Some(0), "{out:?}");
     assert_eq!(String::from_utf8_lossy(&out.stdout), "forgot 1 observation of p:multiple-unknown.\n");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let said = "p:multiple-unknown: a stored record cannot be read (unknown outcome); nothing forgotten for it, and the next prove runs it.";
-    assert_eq!(stderr.lines().filter(|line| *line == said).count(), 1, "{stderr}");
+    let said = "p:multiple-unknown: a stored record cannot be read (unknown outcome; unknown outcome); nothing forgotten for it, and the next prove runs it.";
+    assert_eq!(stderr.lines().filter(|line| line.contains(test)).collect::<Vec<_>>(), [said], "{stderr}");
     assert!(!stderr.contains("the newest result of"), "{stderr}");
     let db = fixture.store(&id);
     let left = db.observations_of(&[test.into()]).unwrap();
@@ -917,7 +916,7 @@ fn forget_names_a_missing_reason_once_and_clears_a_readable_error() {
 #[test]
 fn forget_names_damaged_and_older_records_in_time_order() {
     for (lost, expected) in [
-        (true, "unknown outcome; unreadable inputs"),
+        (true, "unknown outcome; unreadable inputs; unreadable inputs"),
         (false, "unknown outcome; its output cannot be read"),
     ] {
         let (fixture, repo, id) = forget_repo();

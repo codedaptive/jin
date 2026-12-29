@@ -1,6 +1,6 @@
 use super::Walk;
 use super::next_scope::next_scope;
-use crate::prune_receipts::prune_receipts;
+use crate::pruning::prune_receipts::prune_receipts;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::DbError;
 

@@ -1,6 +1,7 @@
 mod all;
 mod every;
 mod forgets;
+mod forgets_unkept;
 #[cfg(test)]
 mod forgetting_tests;
 mod leaves_unread;

@@ -1,8 +1,8 @@
-use super::StoreCall;
+use super::{Named, StoreCall};
 
 impl StoreCall {
-    pub(crate) fn say_once(&self, line: String) {
-        if self.named.lock().unwrap_or_else(|e| e.into_inner()).insert(line.clone()) {
+    pub(super) fn say_once(&self, named: Named, line: String) {
+        if self.named.lock().unwrap_or_else(|e| e.into_inner()).insert(named) {
             (self.say)(&line);
         }
     }

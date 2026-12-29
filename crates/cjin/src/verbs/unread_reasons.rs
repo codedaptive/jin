@@ -1,4 +1,4 @@
-use cjin_procedure::{distinct_reasons, record_reasons};
+use cjin_procedure::record_reasons;
 use cjin_store::StoredObservation;
 use std::collections::HashMap;
 
@@ -6,6 +6,7 @@ use std::collections::HashMap;
 pub(super) fn unread_reasons(
     keys: &[(Vec<(String, String)>, Option<(Option<String>, String)>)],
     observation_of: impl Fn(&str) -> Result<Option<StoredObservation>, String>,
+    combine: impl Fn(&[Vec<String>]) -> Vec<String>,
 ) -> Result<Vec<String>, String> {
     let mut owner = HashMap::new();
     let mut all = Vec::new();
@@ -21,6 +22,6 @@ pub(super) fn unread_reasons(
         let mut groups: Vec<_> = registration.iter().filter(|(id, _)| id.is_none())
             .map(|(_, reason)| vec![reason.clone()]).collect();
         groups.extend(record_reasons(&owned, &observation_of)?);
-        Ok(distinct_reasons(&groups).join("; "))
+        Ok(combine(&groups).join("; "))
     }).collect()
 }

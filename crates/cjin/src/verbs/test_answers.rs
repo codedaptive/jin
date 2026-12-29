@@ -73,6 +73,6 @@ pub(super) fn test_answers<'k>(
         unread.push(found);
         newest.push(latest);
     }
-    let reasons = unread_reasons(&unread, &observation_of)?;
+    let reasons = unread_reasons(&unread, observation_of, cjin_procedure::distinct_reasons)?;
     Ok(keys.into_iter().map(str::to_owned).zip(newest.into_iter().zip(reasons)).collect())
 }

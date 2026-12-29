@@ -1,4 +1,5 @@
-use crate::inputs::{among_ints, CHUNK};
+use crate::support::among_ints::among_ints;
+use crate::support::chunk::CHUNK;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{int_of, Db, DbError};
 

@@ -77,7 +77,7 @@ fn prove_in(
         (*report, kept) = (Report { default_base: default.line(&base), ..Report::default() }, None);
         let kind = super::prove_call_kind::prove_call_kind(args.plan);
         let head = || cjin_repo::Repository::head(&Git, &ctx.repo.top).map_err(cjin_procedure::git_fault);
-        let (result, lines) = with_call(store, kind, &ctx.repo.top, head, || {
+        let (result, lines) = with_call(store, &call, kind, &ctx.repo.top, head, || {
             prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, &call, proved, &mut kept)
         });
         super::close_finding::close_finding(&mut report.findings, lines);

@@ -16,10 +16,10 @@ impl Walk {
         let (tail, next) = match phase {
             "tests" | "tests-again" => return self.advance_test(store, after.first(), phase == "tests-again"),
             "listings" => return self.advance_listing(store, after.first().map(String::as_str)),
-            "orphans" => (sweep_orphans(store, after)?, "blocks"),
+            "orphans" => (sweep_orphans(store, after, &mut self.unread)?, "blocks"),
             "blocks" => (sweep_blocks(store, after)?, "rows"),
             "rows" => (sweep_rows(store, after)?, "groups"),
-            "groups" => (sweep_groups(store, after)?, "row_hashes"),
+            "groups" => (sweep_groups(store, after, &mut self.unread)?, "row_hashes"),
             "row_hashes" => (sweep_row_hashes(store, after)?, "programs"),
             "programs" => (sweep_programs(store, after)?, "builds"),
             "builds" => (sweep_builds(store, &self.build_times)?, "history"),

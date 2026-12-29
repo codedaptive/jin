@@ -12,6 +12,69 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use support::run;
 
+fn startup_group_cases(store: &dyn cjin_store::Store, legacy: Option<&Connection>) {
+    let cases = [
+        ("py:startup", false, false),
+        ("py:other:startup", false, false),
+        ("cargo:startup", false, false),
+        ("startup:py", true, true),
+        ("startup:startup", true, true),
+        ("build:startup", true, false),
+    ];
+    for (name, _, _) in cases {
+        let rows = [Row::new(GROUP, name, "v")];
+        let members = [Row::new(WT, name, "h")];
+        let group = legacy.is_none().then_some((name, "v", members.as_slice()));
+        store.save_run(&SavedRun { test: name, group, ..run("k", "pass", &rows) }).unwrap();
+        if let Some(sql) = legacy {
+            sql.execute("INSERT INTO groups VALUES (?1, 'v', 'wt', ?1, 'h')", [name]).unwrap();
+        }
+    }
+    let mut failed = Vec::new();
+    macro_rules! check {
+        ($name:expr, $operation:literal, $actual:expr, $expected:expr) => {{
+            let actual = $actual;
+            let expected = $expected;
+            if actual != expected {
+                failed.push(format!("{} {}: got {actual:?}, expected {expected:?}", $name, $operation));
+            }
+        }};
+    }
+    for (name, readable, observed) in cases {
+        let group = (name.to_string(), "v".to_string());
+        let rows = [Row::new(GROUP, name, "v")];
+        let members = [Row::new(WT, name, "h")];
+        let expected_group = readable.then(|| members.to_vec());
+        check!(name, "groups_of", store.groups_of(std::slice::from_ref(&group)).unwrap().get(&group).cloned(), expected_group.clone());
+        check!(name, "groups_for", cjin_store::groups_for(store, &rows).unwrap().get(&group).cloned(), expected_group);
+        let expected_test = if readable { BTreeSet::from([(name.to_string(), "k".to_string())]) } else { BTreeSet::new() };
+        let expected_reader = if observed { expected_test.clone() } else { BTreeSet::new() };
+        check!(name, "tests_for_paths", store.tests_for_paths(name, Some("h")).unwrap(), expected_test);
+        check!(name, "readers", store.readers(WT, name).unwrap(), expected_reader);
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+}
+
+#[test]
+fn startup_group_keys_memory() {
+    startup_group_cases(&store_memory::Memory::default(), None);
+}
+
+#[test]
+fn startup_group_keys_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    startup_group_cases(&store, None);
+}
+
+#[test]
+fn startup_group_keys_database_groups_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    startup_group_cases(&store, Some(&sql));
+}
+
 fn content(path: &Path) -> BTreeMap<String, (Option<String>, Vec<String>)> {
     let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let tables: Vec<(String, Option<String>)> = db.prepare(

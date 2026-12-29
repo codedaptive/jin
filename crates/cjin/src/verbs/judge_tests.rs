@@ -15,7 +15,7 @@ fn read(id: &str, time: i64) -> Recorded {
 fn the_latest_unusable_keys_reason_joins_its_newest_own_record_or_stands_alone() {
     let newest = damaged("new", 20, "unknown outcome");
     for (mut records, lost, gone, expected) in [
-        (vec![damaged("old", 10, "unreadable inputs")], true, false, "unknown outcome; unreadable inputs"),
+        (vec![damaged("old", 10, "unreadable inputs")], true, false, "unknown outcome; unreadable inputs; unreadable inputs"),
         (vec![], true, false, "unknown outcome; unreadable inputs"),
         (vec![], true, true, "unreadable inputs"),
         (vec![read("old", 10)], true, false, "unknown outcome; unreadable inputs; bad output"),
@@ -37,7 +37,8 @@ fn the_latest_unusable_keys_reason_joins_its_newest_own_record_or_stands_alone()
                 outcome: StoredOutcome::Damaged("broken".into()), reason: None,
             }))
         }).unwrap();
-        assert_eq!(result.unreadable, [("a".into(), expected.into())].into(), "{expected}");
+        assert_eq!(result.reasons, expected);
+        assert_eq!(result.ids.is_empty(), gone, "{expected}");
     }
 }
 
@@ -57,7 +58,8 @@ fn a_registration_reason_joins_a_shared_record_under_the_first_key() {
             outcome: StoredOutcome::Damaged("unknown outcome".into()), reason: None,
         }))
     }).unwrap();
-    assert_eq!(result.unreadable, [("a".into(), "unknown outcome; unreadable inputs".into())].into());
+    assert_eq!(result.reasons, "unknown outcome; unreadable inputs");
+    assert_eq!(result.ids, ["shared"]);
 }
 
 #[test]
@@ -73,7 +75,34 @@ fn older_damage_is_named_while_a_newer_result_is_kept() {
     assert_eq!(row.time, At(20));
     assert_eq!(row.outcome, "error");
     assert_eq!(result.held, ["a"]);
-    assert_eq!(result.unreadable, [("a".into(), "unknown outcome".into())].into());
+    assert_eq!(result.reasons, "unknown outcome");
+    assert_eq!(result.ids, ["old"]);
+}
+
+#[test]
+fn reasons_follow_key_order_with_keyless_last_and_only_named_ids() {
+    let mut regs = Registrations::default();
+    regs.unread.insert("t".into(), vec![("keyless".into(), "missing key".into()), ("gone".into(), "gone".into())]);
+    let rows = HashMap::from([
+        (("t".into(), "b".into()), vec![damaged("second", 30, "broken"), damaged("first", 10, "broken")]),
+        (("t".into(), "a".into()), vec![damaged("first", 10, "broken"), damaged("other", 20, "bad output")]),
+    ]);
+    let lookups = std::cell::Cell::new(0);
+    let result = judge("t", &regs, &rows, Default::default(), |_| Ok(None), |id| {
+        lookups.set(lookups.get() + 1);
+        let (key, time) = match id {
+            "gone" => return Ok(None),
+            "keyless" => return Err("bad time".into()),
+            "first" => ("a", 10), "other" => ("a", 20), "second" => ("b", 30), _ => panic!("{id}"),
+        };
+        Ok(Some(StoredObservation {
+            id: id.into(), test: "t".into(), key: key.into(), time: At(time),
+            outcome: StoredOutcome::Damaged("broken".into()), reason: None,
+        }))
+    }).unwrap();
+    assert_eq!(result.reasons, "bad output; broken; broken; missing key");
+    assert_eq!(result.ids, ["first", "keyless", "other", "second"]);
+    assert_eq!(lookups.get(), 6);
 }
 
 #[test]

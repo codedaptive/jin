@@ -211,7 +211,7 @@ fn history_is_scoped_to_named_tests() {
 }
 
 #[test]
-fn an_unreadable_record_is_skipped_and_replaced_on_the_same_handle() {
+fn an_unreadable_build_stays_missing_after_a_same_key_save() {
     for (table, column) in [
         ("receipts", "tests"), ("receipts", "children"),
         ("receipt_states", "files"), ("receipt_states", "outside"),
@@ -237,7 +237,7 @@ fn an_unreadable_record_is_skipped_and_replaced_on_the_same_handle() {
             match table {
                 "findings" => assert_eq!(db.pending_of(&["a".into()]).unwrap().remove("a"),
                     restored.then(|| ("changed".into(), rows.clone()))),
-                "crate_builds" => assert_eq!(db.build_reads("unit", "artifact"), Ok(restored.then(|| rows.clone()))),
+                "crate_builds" => assert_eq!(db.build_reads("unit", "artifact"), Ok(None)),
                 _ => {
                     let expected = Ok(restored.then(|| receipt.clone()));
                     assert_eq!(db.receipt(&receipt.id()), expected, "{table}.{column}");

@@ -1,5 +1,5 @@
 use super::Walk;
-use crate::prune_listings::prune_listings;
+use crate::pruning::prune_listings::prune_listings;
 use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate, TypedValue};
 use ccsrv_db::{text_of, Db, DbError};
 

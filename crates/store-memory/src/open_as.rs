@@ -14,6 +14,12 @@ impl Memory {
         if check_first_commit(&path, name, first_commit, recorded.as_deref())?.is_none() {
             return Ok(self.clone());
         }
+        self.adopt(name, first_commit)?;
+        Ok(self.clone())
+    }
+
+    fn adopt(&self, name: &str, first_commit: &str) -> Result<(), OpenError> {
+        let path = PathBuf::from(name);
         super::execute::execute(self, "open_as", false, || self.2.held(), |state| {
             let checked = check_first_commit(&path, name, first_commit, state.first_commit.as_deref());
             if let Ok(Some(id)) = &checked {
@@ -21,7 +27,7 @@ impl Memory {
             }
             Ok(checked)
         }).map_err(OpenError::Unreadable)??;
-        Ok(self.clone())
+        Ok(())
     }
 }
 

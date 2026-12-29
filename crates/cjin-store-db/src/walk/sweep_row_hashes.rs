@@ -1,5 +1,5 @@
 use super::Walk;
-use crate::predicates::all_eq;
+use crate::support::predicates::all_eq;
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{Db, DbError};
 

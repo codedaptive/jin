@@ -2,7 +2,8 @@
 mod support;
 
 use ccsrv_db::OpenMode;
-use cjin_store::{Deadline, History, Observation, Observations, RecordTime, SavedRun, Unusable, SKIPPED};
+use cjin_rows::{Row, WT};
+use cjin_store::{Deadline, History, Observation, Observations, RecordTime, SavedRun, Unread, UnreadKind, Unusable, SKIPPED};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::Duration;
@@ -185,4 +186,96 @@ fn failed_save_keeps_the_old() {
     let result = mem.save_runs_replacing(&[run("k", "pass", &[])], "cargo", "crates/a", &[], &[("a".into(), vec!["k".into()])], &[]);
     assert!(result.as_ref().err().and_then(|e| Unusable::of(e)).is_some(),
         "a replacing save on an unusable memory store must refuse as unusable, got {result:?}");
+}
+
+#[test]
+fn an_unreadable_replaced_link_digest_sweeps_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    db.save_run(&run("k", "pass", &[Row::new(WT, "f", "f")])).unwrap();
+
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE input_links SET digest = X'00' WHERE scope='test' AND owner='a' AND key='k'", []).unwrap(), 1);
+    sql.execute("INSERT INTO input_sets (digest, members) VALUES ('', '[]')", []).unwrap();
+    sql.execute("INSERT INTO input_members (digest, position) VALUES ('', 0)", []).unwrap();
+    drop(sql);
+
+    db.save_run(&run("k", "pass", &[Row::new(WT, "g", "g")])).unwrap();
+    assert_eq!(db.unread_calls(), vec![Unread {
+        kind: UnreadKind::InputRecord, name: "a".into(), reason: "its digest cannot be read".into(),
+    }]);
+
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_sets WHERE digest = ''", [], |row| row.get(0)).unwrap(), 1);
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM input_members WHERE digest = ''", [], |row| row.get(0)).unwrap(), 1);
+}
+
+#[test]
+fn saving_past_a_damaged_newest_receipt_names_and_preserves_it() {
+    use cjin_store::{Receipt, Receipts};
+
+    let dir = tempfile::tempdir().unwrap();
+    let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let a = Receipt::new("zone:a".into(), "zut".into(), "cA".into(), Default::default(), Default::default(), vec![], vec![]).unwrap();
+    let b = Receipt::new("zone:a".into(), "zut".into(), "cB".into(), Default::default(), Default::default(), vec![], vec![]).unwrap();
+    db.save_receipt(&a).unwrap();
+    let b_id = db.save_receipt(&b).unwrap();
+    drop(db);
+    let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+    assert_eq!(sql.execute("UPDATE receipt_states SET id=X'ff' WHERE id=?1", [&b_id]).unwrap(), 1);
+    let call = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    assert!(call.save_receipt(&a).is_ok());
+    let unread = call.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "zone:a zut ?");
+    assert_eq!(unread[0].reason, "its id cannot be read");
+    assert_eq!(unread[0].to_string(), "zone:a zut ?: a receipt Jin cannot read (its id cannot be read); it is missing");
+    assert_eq!(call.latest_receipt("zone:a", "zut").unwrap(), Some(a));
+    assert_eq!(sql.query_row::<i64, _, _>("SELECT count(*) FROM receipt_states WHERE node='zone:a'", [], |row| row.get(0)).unwrap(), 2);
+}
+
+#[test]
+fn saving_a_receipt_again_repairs_its_damaged_record() {
+    use cjin_receipt::HeldTest;
+    use cjin_store::{Receipt, Receipts};
+
+    let mut failed = Vec::new();
+    for (case, setup, damage, name, reason) in [
+        ("states row absent", "", "DELETE FROM receipt_states WHERE id=?1", "zone:a zut c1", "it has no file states"),
+        ("complete seven", "", "UPDATE receipt_states SET complete=7 WHERE id=?1", "zone:a zut c1", "its complete flag cannot be read"),
+        ("complete blob", "", "UPDATE receipt_states SET complete=X'ff' WHERE id=?1", "zone:a zut c1", "its complete flag cannot be read"),
+        ("code blob", "", "UPDATE receipts SET code=X'ff' WHERE id=?1", "zone:a zut ?", "its code cannot be read"),
+        ("level null", "CREATE TABLE damaged AS SELECT * FROM receipts; DROP TABLE receipts; ALTER TABLE damaged RENAME TO receipts;", "UPDATE receipts SET level=NULL WHERE id=?1", "zone:a ? c1", "it has no level"),
+        ("tests json", "", "UPDATE receipts SET tests='not json' WHERE id=?1", "zone:a zut c1", "its tests cannot be parsed"),
+        ("files json", "", "UPDATE receipt_states SET files='[' WHERE id=?1", "zone:a zut c1", "its files cannot be parsed"),
+    ] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let db = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            let result = db.save_run(&run("k", "pass", &[])).unwrap();
+            let receipt = Receipt {
+                node: "zone:a".into(), level: "zut".into(), code: "c1".into(),
+                files: [("f".into(), "h".into())].into(), outside: Default::default(),
+                tests: vec![HeldTest { test: "a".into(), result, outcome: "pass".into() }],
+                children: vec![], complete: true,
+            };
+            let id = db.save_receipt(&receipt).unwrap();
+            drop(db);
+            let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
+            sql.execute_batch(setup).unwrap();
+            assert_eq!(sql.execute(damage, [&id]).unwrap(), 1, "{case}");
+            drop(sql);
+            let call = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            assert_eq!(call.save_receipt(&receipt), Ok(id.clone()), "{case}: save");
+            assert_eq!(call.receipt(&id).unwrap(), Some(receipt.clone()), "{case}: receipt");
+            assert_eq!(call.receipt_for("zone:a", "zut", "c1").unwrap(), Some(receipt), "{case}: receipt_for");
+            let unread = call.unread_calls();
+            assert_eq!(unread.len(), 1, "{case}: {unread:?}");
+            assert_eq!(unread[0].name, name, "{case}");
+            assert_eq!(unread[0].reason, reason, "{case}");
+            assert_eq!(unread[0].to_string(), format!("{name}: a receipt Jin cannot read ({reason}); it is missing"), "{case}");
+        });
+        if result.is_err() { failed.push(case); }
+    }
+    assert!(failed.is_empty(), "failed cases: {failed:?}");
 }

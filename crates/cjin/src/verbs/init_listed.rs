@@ -107,7 +107,7 @@ fn remember(
     }
     let states = states?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
-        let (result, lines) = with_call(db, Some(CallKind::Init), &ctx.repo.top, || head.clone(), || {
+        let (result, lines) = with_call(db, call, Some(CallKind::Init), &ctx.repo.top, || head.clone(), || {
             for (source, why) in &kept {
                 cjin_procedure::remember_listing_note(
                     db, &cjin_repo_git::Git, &ctx.repo.top, &states, source, why.as_deref(), refused.roles.get(source),
