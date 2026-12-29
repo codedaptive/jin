@@ -4,7 +4,7 @@ use crate::error_exit::error_exit;
 use crate::fault_ending::fault_ending;
 use crate::read_only_refused::read_only_refused;
 use cjin_cases::ToolFault;
-use cjin_report::{kept_line, Report, ENDING_STARTS};
+use cjin_report::{Report, ENDING_STARTS};
 use cjin_runner::RunFault;
 
 pub(crate) fn problem_report(
@@ -20,7 +20,7 @@ pub(crate) fn problem_report(
 ) -> Result<Report, String> {
     let kept = crate::ending_kept::ending_kept(&report, report.receipt_written == Some(false), read_only_refused(error.message()));
     let stop = told(ended);
-    let worded = |line: String| match kept { Some(kept) => kept_line(&line, kept), None => line };
+    let worded = |line| super::worded_stop::worded_stop(line, kept);
     let outranking = outranking(&report);
     let late = unsaid_faults(&report, &[error.message(), &report.shown_refusal().unwrap_or_default()]);
     let (exit, message) = error_exit(error, allow_finding, report.faults_outrank(), report.receipt_written);
@@ -35,13 +35,13 @@ pub(crate) fn problem_report(
         if report.exit == 4 && !json {
             let earlier = joined([report.shown_refusal(), earlier]);
             let stop = stop.map(worded);
-            let (mut lines, stop) = lines_before_fault(&report, stop.as_deref(), &[earlier.as_deref().unwrap_or_default(), &message]);
+            let (lines, stop) = lines_before_fault(&report, stop.as_deref(), &[earlier.as_deref().unwrap_or_default(), &message]);
             let text = first_fault_last(earlier, stop, message);
             let ending = fault_ending(held(), &before_last(&text, &late, report.default_base.as_deref()));
             let said = lines.iter().chain([&ending]).map(String::as_str).collect::<Vec<_>>().join("\n");
-            lines.extend(log(&said));
-            lines.push(ending);
-            return Err(lines.join("\n"));
+            (report.findings, report.held_endings) = (lines, Vec::new());
+            log(&said).into_iter().for_each(|line| crate::tool_fault_log::before_ending(&mut report, line));
+            return Err([report.findings, vec![ending]].concat().join("\n"));
         }
         if report.exit == 1 {
             super::told_on_error::told_on_error(&mut report, 1, stop.take().map(worded));

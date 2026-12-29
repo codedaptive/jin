@@ -153,23 +153,42 @@ fn reports_faults_met_before_and_after_the_stop() {
 
 #[test]
 fn log_failure_precedes_the_unprefixed_cause_in_the_exit_4_ending() {
-    let mut report = Report::default();
-    report.add_fault(ToolFault::new("git", "g"));
-    let error = failed("4:boom\ntool fault: internal; slower path: the tests run by their own tool, without Jin");
-    let seen = std::cell::Cell::new(false);
-    let log = |text: &str| {
-        seen.set(text.lines().last() == Some("cjin: tool fault: git; slower path: g"));
-        Some("LOG".to_owned())
+    let mut earlier_fault = Report::default();
+    earlier_fault.add_fault(ToolFault::new("git", "g"));
+    let held_stop = Report {
+        held_endings: vec![(0, "Jin was told to stop; 1 run ended.".into())],
+        feedback: vec![cjin_report::Feedback {
+            kind: "slow".into(), tests: vec!["py:t".into()], nature: "1 test took over 5 s.".into(),
+            recommendation: None,
+        }],
+        ..Report::default()
     };
-    let text = problem_report(report, &error, false, false, 0, &|_| None, &|| None, &log, &|_| {})
-        .err().expect("text mode must return an error");
-    assert_eq!(text.lines().collect::<Vec<_>>(), [
-        "LOG",
-        "boom",
-        "tool fault: internal; slower path: the tests run by their own tool, without Jin",
-        "cjin: tool fault: git; slower path: g",
-    ]);
-    assert!(seen.get());
+    for (row, report, error, diagnostic, expected) in [
+        (
+            "earlier fault",
+            earlier_fault,
+            "4:boom\ntool fault: internal; slower path: the tests run by their own tool, without Jin",
+            "LOG",
+            vec!["LOG", "boom", "tool fault: internal; slower path: the tests run by their own tool, without Jin", "cjin: tool fault: git; slower path: g"],
+        ),
+        (
+            "feedback and held told stop",
+            held_stop,
+            "4:tool fault: git; slower path: g",
+            "fault log: could not write",
+            vec!["inefficient tests detected: 1 test took over 5 s.", "fault log: could not write", "Jin was told to stop; 1 run ended.", "cjin: tool fault: git; slower path: g"],
+        ),
+    ] {
+        let seen = std::cell::Cell::new(false);
+        let log = |text: &str| {
+            seen.set(text.lines().last() == Some("cjin: tool fault: git; slower path: g"));
+            Some(diagnostic.to_owned())
+        };
+        let text = problem_report(report, &failed(error), false, false, 0, &|_| None, &|| None, &log, &|_| {})
+            .err().expect("text mode must return an error");
+        assert_eq!(text.lines().collect::<Vec<_>>(), expected, "{row}: {text}");
+        assert!(seen.get(), "{row}");
+    }
 }
 
 #[test]
