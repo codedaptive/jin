@@ -37,7 +37,7 @@ mod write_faults;
 #[cfg(test)]
 mod write_faults_tests;
 
-use before_ending::before_ending;
+pub(crate) use before_ending::before_ending;
 pub(crate) use fault_line::fault_line;
 pub(crate) use fault_log::FaultLog;
 pub(crate) use fault_log_path::fault_log_path;

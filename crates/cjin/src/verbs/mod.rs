@@ -230,6 +230,9 @@ mod unsaid_faults_tests;
 mod version_text;
 #[cfg(test)]
 mod version_text_tests;
+mod worded_stop;
+#[cfg(test)]
+mod worded_stop_tests;
 mod zone_code;
 #[cfg(test)]
 mod zone_code_tests;
