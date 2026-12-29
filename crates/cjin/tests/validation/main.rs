@@ -91,8 +91,23 @@ def test_a():
     assert!(out.contains("0 ran"), "{out}\n{err}");
     assert!(out.contains("1 test runs started") || out.contains("1 test runs were started"), "{out}\n{err}");
     let told = out.find("Jin was told to stop;").unwrap_or_else(|| panic!("{out}\n{err}"));
-    let fault = out.rfind("tool fault: no-progress").unwrap_or_else(|| panic!("{out}\n{err}"));
+    let fault = out.find("tool fault: no-progress").unwrap_or_else(|| panic!("{out}\n{err}"));
     assert!(told < fault, "{out}\n{err}");
+    assert_eq!(out.matches("tool fault: no-progress").count(), 1, "{out}\n{err}");
+
+    std::fs::remove_file(&signalled).unwrap();
+    let (result, out, err) = run_bounded(&ting, top,
+        &["prove", "--level", "zut", "--zone", "z", "--full", "--because", &marker, "--json", "--within", "15s", "--jobs", "1"],
+        &[], logs.path(), std::time::Duration::from_secs(180));
+    let json: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {result:?}\n{out}\n{err}"));
+    assert!(signalled.exists(), "{result:?}\n{json}\n{err}");
+    assert_eq!(result.outcome, Outcome::Exited { code: 4 }, "{result:?}\n{json}\n{err}");
+    assert_eq!(json["exit"], 4, "{json}");
+    assert_eq!(json["fault"]["reason"], "no-progress", "{json}");
+    assert_eq!(json["ran"], 0, "{json}");
+    assert_eq!(json["remaining"], 1, "{json}");
+    let refusal = json["refusal"].as_str().unwrap_or_default();
+    assert!(refusal.contains("1 test runs started") || refusal.contains("1 test runs were started"), "{json}");
 }
 
 #[test]

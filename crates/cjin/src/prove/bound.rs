@@ -1,5 +1,5 @@
-use cjin_cases::NO_PROGRESS;
-use cjin_report::Report;
+use cjin_cases::{ToolFault, NO_PROGRESS};
+use cjin_report::{Report, StopKind};
 use std::sync::atomic::AtomicBool;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -33,44 +33,66 @@ impl Bound {
 
     pub(super) fn close(&self, first: Option<Instant>, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
         let at = report.findings.len();
-        let refused = !self.told(stopped, report)
-            && report.exit == 5
-            && self.check_progress(launched, stopped, listings_saved, report);
-        if refused {
-            crate::named_fault::named_fault(report);
+        if !self.told(stopped, report) && report.exit == 5 {
+            self.check_progress(launched, stopped, listings_saved, report);
         }
-        let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
+        let counted = report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
         self.said_first(first, at, launched, counted, report);
     }
 
-    fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) -> bool {
-        let Some(within) = self.within.filter(|_| listings_saved == 0) else { return false };
+    fn check_progress(&self, launched: usize, stopped: usize, listings_saved: usize, report: &mut Report) {
+        let Some(within) = self.within.filter(|_| listings_saved == 0 && report.ran.iter().all(|ran| ran.result_id.is_empty()))
+        else {
+            return;
+        };
+        let Some(explanation) = self.explanation(within, launched, stopped, report) else { return };
+        report.exit = 4;
+        report.refusal = Some(explanation);
+        report.add_fault(ToolFault::new(NO_PROGRESS, "a longer --within, or none"));
+    }
+
+    fn explanation(&self, within: Duration, launched: usize, stopped: usize, report: &Report) -> Option<String> {
         let denied = self.denied.lock().unwrap_or_else(|e| e.into_inner()).is_some();
-        let explanation = if launched == 0 && self.started.elapsed() >= within && report.ran.is_empty() {
+        let unended = report.ran.is_empty().then(|| self.unended(within, launched, stopped, denied)).flatten();
+        unended.or_else(|| {
+            let cut = denied || (report.stop_kind.contains(&StopKind::Bound) && report.bound_left_work());
+            cut.then(|| {
+                format!(
+                    "--within {} s: {}, but no test result or listing was saved, so the same command would stop at the same place. \
+                     Give a larger --within, or none.",
+                    within.as_secs(), started(launched)
+                )
+            })
+        })
+    }
+
+    fn unended(&self, within: Duration, launched: usize, stopped: usize, denied: bool) -> Option<String> {
+        let explanation = if launched == 0 && self.started.elapsed() >= within {
             format!(
                 "--within {} s: 0 test runs started; {:.1} s had gone before any test could start and no time was left to start one, \
                  so nothing was saved and the same command would stop at the same place. Give a larger --within, or none.",
                 within.as_secs(), self.started.elapsed().as_secs_f64()
             )
-        } else if stopped > 0 && report.ran.is_empty() {
+        } else if stopped > 0 {
             format!(
                 "--within {} s: {launched} test runs were started, but the bound stopped {stopped} tests before any test \
                  ended, so nothing was saved and the same command would stop at the same place. Give a larger --within, or none.",
                 within.as_secs()
             )
-        } else if denied && report.ran.is_empty() {
-            let runs = if launched == 1 { "run was" } else { "runs were" };
+        } else if denied {
             format!(
-                "--within {} s: {launched} test {runs} started, but none ended with a result before the bound held back the next run, \
+                "--within {} s: {}, but none ended with a result before the bound held back the next run, \
                  so no test result was saved and the same command would stop at the same place. Give a larger --within, or none.",
-                within.as_secs()
+                within.as_secs(), started(launched)
             )
         } else {
-            return false;
+            return None;
         };
-        report.exit = 4;
-        let fault = crate::tool_fault::tool_fault(NO_PROGRESS, "a longer --within, or none", &explanation);
-        report.refusal = Some(fault.trim_start_matches("4:").to_owned());
-        true
+        Some(explanation)
     }
+}
+
+fn started(launched: usize) -> String {
+    let runs = if launched == 1 { "run was" } else { "runs were" };
+    format!("{launched} test {runs} started")
 }

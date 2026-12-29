@@ -26,7 +26,8 @@ fn a_forced_first_launch_that_does_not_fit_still_records_first() {
     let refusal = report.refusal.unwrap();
     assert!(refusal.contains("1 test runs were started, but the bound stopped 1 tests"), "{refusal}");
     assert!(!refusal.contains("Nothing was launched"), "{refusal}");
-    assert!(refusal.ends_with("tool fault: no-progress; slower path: a longer --within, or none"), "{refusal}");
+    assert!(!refusal.contains("tool fault: no-progress"), "{refusal}");
+    assert_eq!(report.faults, [ToolFault::new(NO_PROGRESS, "a longer --within, or none")]);
     let findings = report.findings.join("\n");
     assert!(findings.contains("the first test was launched"), "{findings}");
     assert!(!findings.contains("; 1 test runs started"), "{findings}");
@@ -70,6 +71,18 @@ fn the_first_launch_leaves_the_count_to_a_no_progress_fault() {
         bound.close(Some(bound.started + Duration::from_millis(1500)), 2, 0, 0, &mut report);
         assert_eq!(report.findings, [expected], "{row}");
     }
+    let bound = Bound::new(Some(Duration::from_secs(1)), Instant::now() - Duration::from_secs(2)).with_stop(RUNNING);
+    let mut report = Report {
+        exit: 5, remaining: 1,
+        bound_left: BoundLeft { roots: vec![], tests: vec!["py:t".into()] },
+        stop_line: Some("the bound passed; tests left: py:t (1).".into()),
+        stop_kind: BTreeSet::from([StopKind::Bound]), ..Report::default()
+    };
+    bound.close(Some(bound.started + Duration::from_millis(500)), 2, 0, 0, &mut report);
+    assert_eq!(report.exit, 4);
+    assert_eq!(report.findings, ["the first test was launched 0.5 s after the start."]);
+    let text = report.text();
+    assert_eq!(text.matches("2 test runs started").count() + text.matches("2 test runs were started").count(), 1, "{text}");
 }
 
 #[test]
@@ -102,7 +115,7 @@ fn close() {
         if saved {
             report.ran.push(Ran {
                 case: TestCase { id: "py:t".into(), runner: "py".into(), kind: TestKind::Pytest { node: "t".into() } },
-                outcome: "pass".into(), reason: None, seconds: 0.0, why_error: String::new(), result_id: String::new(),
+                outcome: "pass".into(), reason: None, seconds: 0.0, why_error: String::new(), result_id: "saved-result".into(),
                 output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
             });
         }
@@ -113,7 +126,8 @@ fn close() {
         assert_eq!(report.exit, expected, "{stop_token:?}");
         if expected == 4 {
             let refusal = report.refusal.as_deref().unwrap_or_default();
-            assert!(refusal.ends_with("tool fault: no-progress; slower path: a longer --within, or none"), "launched={launched}: {refusal}");
+            assert!(!refusal.contains("tool fault: no-progress"), "launched={launched}: {refusal}");
+            assert_eq!(report.faults, [ToolFault::new(NO_PROGRESS, "a longer --within, or none")]);
             if launched == 0 {
                 assert!(refusal.contains("0 test runs started"), "{refusal}");
                 assert!(!refusal.contains("the bound passed"), "{refusal}");
@@ -135,6 +149,37 @@ fn close() {
             assert!(told.starts_with("Jin was told to stop; it ended ") && told.contains(token), "{told}");
         }
         assert!(!lines.contains("repeat: cjin prove --level zut --within 1s"), "{lines}");
+    }
+    for (row, listings, result_id, expected) in [
+        ("launched without a saved result or listing", 0, None, 4),
+        ("finished but not saved", 0, Some(""), 4),
+        ("finished and saved", 0, Some("saved-result"), 5),
+        ("launched with a saved listing", 1, None, 5),
+    ] {
+        let bound = Bound::new(Some(Duration::from_secs(1)), Instant::now() - Duration::from_secs(2)).with_stop(RUNNING);
+        let mut report = Report {
+            exit: 5, remaining: 1,
+            bound_left: BoundLeft { roots: vec![], tests: vec!["py:t".into()] },
+            stop_line: Some("the bound passed; tests left: py:t (1).".into()),
+            stop_kind: BTreeSet::from([StopKind::Bound]), ..Report::default()
+        };
+        if let Some(id) = result_id {
+            report.ran.push(Ran {
+                case: TestCase { id: "py:finished".into(), runner: "py".into(), kind: TestKind::Pytest { node: "finished".into() } },
+                outcome: "pass".into(), reason: None, seconds: 0.0, why_error: String::new(), result_id: id.into(),
+                output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![], duration_ms: 0,
+            });
+        }
+        bound.close(None, 1, 0, listings, &mut report);
+        assert_eq!(report.exit, expected, "{row}");
+        if expected == 4 {
+            let text = report.text();
+            assert!(text.contains("1 test run") && !text.contains("Nothing was launched"), "{row}: {text}");
+            assert_eq!(report.faults, [ToolFault::new(NO_PROGRESS, "a longer --within, or none")], "{row}: {text}");
+            assert_eq!(text.matches("tool fault: no-progress").count(), 1, "{row}: {text}");
+        } else {
+            assert!(report.faults.is_empty(), "{row}");
+        }
     }
     let core = "Jin was told to stop; 1 run ended. Run the same command again to do the work. ccting status was told to stop";
     let told = "Jin was told to stop; it ended 1 run and launched nothing more.";
@@ -256,8 +301,9 @@ fn close() {
         if expected == 4 {
             let text = report.text();
             let told = text.find("Jin was told to stop;").unwrap_or_else(|| panic!("{row}: {text}"));
-            let fault = text.rfind("tool fault: no-progress").unwrap_or_else(|| panic!("{row}: {text}"));
+            let fault = text.find("tool fault: no-progress").unwrap_or_else(|| panic!("{row}: {text}"));
             assert!(told < fault, "{row}: {text}");
+            assert_eq!(text.matches("tool fault: no-progress").count(), 1, "{row}: {text}");
         } else {
             assert_eq!(report.stop_line.as_deref(), Some(bound_line), "{row}");
         }

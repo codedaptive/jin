@@ -26,10 +26,13 @@ fn only_a_stop_before_the_bound_is_told() {
         };
         assert_eq!(bound.told(1, &mut report), wins, "{row}");
         assert!(bound.said.load(Ordering::Relaxed), "{row}");
-        assert!(report.findings.iter().any(|finding| finding == line) || report.stop_line.as_deref() == Some(line), "{row}");
-        if remaining == 0 {
-            assert_eq!(report.exit, 5, "{row}");
+        assert_eq!(report.exit, 5, "{row}");
+        if wins {
             assert_eq!(report.stop_line.as_deref(), Some(line), "{row}");
+            assert!(report.findings.is_empty(), "{row}");
+        } else {
+            assert_eq!(report.findings, [line], "{row}");
+            assert_eq!(report.stop_line, None, "{row}");
         }
     }
 }
