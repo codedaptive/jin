@@ -246,6 +246,7 @@ dependencies = [
 name = "cjin-cases"
 version = "2.0.15"
 dependencies = [
+ "cjin-rows",
  "serde",
  "serde_json",
 ]
@@ -285,6 +286,7 @@ dependencies = [
 name = "cjin-evaluator"
 version = "2.0.15"
 dependencies = [
+ "cjin-cases",
  "cjin-rows",
  "cjin-tree",
  "notify",

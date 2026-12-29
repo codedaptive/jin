@@ -4,7 +4,7 @@ use cjin_procedure::{PruneContext, Runners};
 pub(crate) fn with_prune_context<T>(
     ctx: &Context, runners: Option<&dyn Runners>, body: impl FnOnce(&PruneContext<'_>) -> T,
 ) -> T {
-    let events = |_| (Default::default(), false);
+    let events = |_| cjin_rows::WatchedChanges::default();
     let (ting, listing);
     let runners = match runners {
         Some(runners) => runners,

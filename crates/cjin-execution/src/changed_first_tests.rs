@@ -44,7 +44,9 @@ fn changed_first_judges_supplied_and_listing_rows() {
         let result = std::panic::catch_unwind(|| {
         let source = Source(PathBuf::from("/missing-changed-first-test"));
         let tracer = Fake::new([]);
-        let events = |_| (event.into_iter().map(str::to_owned).collect(), lost);
+        let events = |_| cjin_rows::WatchedChanges {
+            written: event.into_iter().map(str::to_owned).collect(), lost, ..Default::default()
+        };
         let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
             state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
             permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
@@ -94,7 +96,11 @@ mod integration {
             let tmp = tempfile::tempdir().unwrap();
             let source = Source(tmp.path().to_path_buf());
             let tracer = Fake::new([]);
-            let events = |_| ([event.to_owned()].into_iter().collect(), false);
+            let events = |_| cjin_rows::WatchedChanges {
+                written: [event.to_owned()].into(),
+                named: if label == "listing" { [event.to_owned()].into() } else { Default::default() },
+                lost: false,
+            };
             let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),
             permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };

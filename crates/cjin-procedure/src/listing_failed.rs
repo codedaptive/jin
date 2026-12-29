@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(crate) fn listing_failed(
     store: &dyn Store, states: &FileStates, runners: &[RunnerConfig], source: &str, skipped: &BTreeSet<String>,
 ) -> Result<Option<String>, String> {
+    let Some(target) = path_of(source) else { return Ok(None) };
     let root = own_root(runners, source);
     if skipped.contains(source) || skipped.contains(&root) {
         return Ok(None);
@@ -18,16 +19,19 @@ pub(crate) fn listing_failed(
     for (n, (at, _, _)) in notes.iter().enumerate() {
         last.insert(at, n);
     }
-    for (at, n) in last.into_iter().filter(|(at, _)| path_within(path_of(source), path_of(at))) {
+    Ok(last.iter().find_map(|(&at, &n)| {
+        let path = path_of(at).filter(|path| path_within(target, path))?;
         let (_, code, why) = &notes[n];
-        let now = states.code_hash(&[path_of(at).to_string()]);
-        if skipped.contains(at) || why.is_empty() || cjin_rows::never_equal(&now) || code != &now {
-            continue;
+        if skipped.contains(at) || why.is_empty() {
+            return None;
         }
-        let cleared = notes[n + 1..].iter().any(|(other, _, why)| why.is_empty() && path_within(path_of(other), path_of(at)));
-        if !cleared {
-            return Ok(Some(cjin_cases::bound_message(why)));
+        let now = states.code_hash(&[path.to_owned()]);
+        if cjin_rows::never_equal(&now) || code != &now {
+            return None;
         }
-    }
-    Ok(None)
+        let cleared = notes[n + 1..].iter().any(|(other, _, why)| {
+            why.is_empty() && path_of(other).is_some_and(|folder| path_within(folder, path))
+        });
+        (!cleared).then(|| cjin_cases::bound_message(why))
+    }))
 }

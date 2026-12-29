@@ -6,7 +6,7 @@ impl Refused {
     pub(crate) fn refuse_fatal(
         &mut self, runner: &RunnerConfig, root: &str, error: String, db: &MissingStore, current: &dyn Fn(&Row) -> String,
     ) -> Result<(), String> {
-        let source = format!("{}:{root}", runner.name);
+        let source = cjin_cases::source_key(&runner.name, root);
         self.failed.push(source.clone());
         let shown = bounded_listing(&error);
         if let Some(fault) = ToolFault::from_text(&shown) {

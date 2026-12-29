@@ -21,7 +21,7 @@ fn declared_outside_fifo_and_link_are_unreadable() {
 
     for (case, path) in [("fifo", &fifo), ("link to fifo", &link)] {
         let name = path.to_str().unwrap();
-        let eval = Evaluator::new(&repo).with_outside(&[name.to_string()]);
+        let eval = Evaluator::new(&repo).with_outside(&[name.to_string()], None);
         assert!(eval.declared_outside(path), "{case}");
         let state = eval.now(OUT, name).hash;
         assert!(state.starts_with(UNREADABLE), "{case}: {state}");

@@ -25,6 +25,7 @@ mod no_temp_folder;
 #[cfg(test)]
 mod no_temp_folder_tests;
 mod not_started_fault;
+mod cover_fault;
 mod own_write;
 mod own_write_unchanged;
 mod rank_change;
@@ -67,6 +68,7 @@ use cjin_rows::RowSource;
 use cjin_tracer::Tracer;
 pub use begin::begin;
 pub use command::Command;
+pub use cover_fault::cover_fault;
 pub use execute::execute;
 pub use no_temp_folder::no_temp_folder;
 pub use own_write::OwnWrite;
@@ -111,7 +113,7 @@ pub struct Execution<'a> {
     pub state: &'a Path,
     pub tracer: &'a (dyn Tracer + Sync),
     pub tools: Option<&'a Path>,
-    pub events: Option<&'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync)>,
+    pub events: Option<&'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync)>,
     pub permit: &'a dyn cjin_runner::Permit,
 }
 

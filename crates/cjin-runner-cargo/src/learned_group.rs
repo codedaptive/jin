@@ -3,7 +3,7 @@ use cjin_runner::{RunError, TestRun};
 use std::collections::BTreeSet;
 
 pub(super) fn learned_group(run: &mut TestRun, root: &str, new: &BTreeSet<String>,
-    mut inputs: impl FnMut(&str) -> Result<Option<Vec<Row>>, RunError>, cover: impl FnOnce() -> Vec<Row>,
+    mut inputs: impl FnMut(&str) -> Result<Option<Vec<Row>>, RunError>, cover: impl FnOnce() -> Result<Vec<Row>, RunError>,
 ) -> Result<BTreeSet<String>, RunError> {
     let mut rows = Vec::new();
     let mut untold = BTreeSet::new();
@@ -15,7 +15,7 @@ pub(super) fn learned_group(run: &mut TestRun, root: &str, new: &BTreeSet<String
         }
     }
     if !untold.is_empty() {
-        rows.extend(cover());
+        rows.extend(cover()?);
     }
     built_from(run, root, rows);
     Ok(untold)

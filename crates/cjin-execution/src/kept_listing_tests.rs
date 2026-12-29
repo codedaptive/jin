@@ -36,7 +36,11 @@ fn check(label: &str, changed: Option<&str>, events: Option<&str>, lost: bool, h
     let discovery = Discovery { rows: rows.clone(), tests: tests.clone(), ignored: ignored.clone(), uncollected: vec![] };
     let source = Source { changed: changed.map(str::to_owned), seen: Mutex::new(Vec::new()), top: top.to_path_buf() };
     let tracer = Fake::new([]);
-    let event_fn = |_| (events.into_iter().map(str::to_owned).collect(), lost);
+    let event_fn = |_| cjin_rows::WatchedChanges {
+        written: events.into_iter().map(str::to_owned).collect(),
+        named: if label == "named child" { events.into_iter().map(str::to_owned).collect() } else { Default::default() },
+        lost,
+    };
     let ctx = Execution { config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
         state: Path::new("/state"), tracer: &tracer, tools: None,
         events: if has_events { Some(&event_fn) } else { None },

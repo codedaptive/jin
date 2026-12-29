@@ -1,8 +1,5 @@
 pub fn root_key(root: &str) -> String {
-    match cjin_cases::normal_path(root) {
-        top if top.is_empty() => ".".to_string(),
-        path => path,
-    }
+    cjin_rows::written_name(&cjin_cases::normal_path(root)).to_string()
 }
 
 #[cfg(test)]

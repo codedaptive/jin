@@ -17,7 +17,8 @@ impl Cargo<'_> {
     }
 
     fn judge_listing(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let ctx = &self.ctx;
+        let events = self.listing_events();
+        let ctx = &cjin_execution::Execution { events: Some(&events), ..self.ctx };
         let started = cjin_execution::begin(ctx);
         let now = std::time::Instant::now();
         let build = self.build_with_dep_info(root, "listing-timeout", true);

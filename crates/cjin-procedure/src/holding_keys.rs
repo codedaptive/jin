@@ -32,6 +32,7 @@ pub fn holding_keys(
 ) -> Result<Vec<String>, cjin_runner::RunFault> {
     let registrations = store.registrations_of(&[test.to_owned()]).map_err(|e| format!("4:{e}"))?;
     let Some(keys) = registrations.by_test.get(test) else { return Ok(Vec::new()) };
+    rows.outside_fault().map_or(Ok(()), Err)?;
     let newest = match registrations.latest_key.get(test) {
         Some(Newest::Unusable(_)) => return Ok(Vec::new()),
         Some(Newest::Usable(key)) => keys.get(key),

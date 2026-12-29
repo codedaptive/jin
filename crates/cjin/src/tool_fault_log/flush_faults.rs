@@ -11,7 +11,7 @@ pub(crate) fn flush_faults(elapsed: Duration) -> Option<String> {
         return None;
     }
     let call_start = SystemTime::now() - elapsed;
-    let failure = match fault_log_path(&|name: &str| std::env::var_os(name), cfg!(windows)) {
+    let failure = match fault_log_path(crate::context::call_home()) {
         None => Some("the tool fault log could not be written: no home folder".to_owned()),
         Some(path) => {
             let cwd = std::env::current_dir().unwrap_or_default();

@@ -9,26 +9,26 @@ fn declared_outside_folder_covers_nested_file() {
 
     let top = tempfile::tempdir().unwrap();
     let outside = tempfile::tempdir().unwrap();
-    let canonical = outside.path().canonicalize().unwrap();
+    let declared = outside.path();
     std::fs::create_dir(outside.path().join("sub")).unwrap();
     std::fs::write(outside.path().join("sub/a.bin"), b"data").unwrap();
     let config = cjin_cases::JinConfig {
         outside: vec![outside.path().to_string_lossy().into_owned()], ..Default::default()
     };
-    let evaluator = Evaluator::new(top.path()).with_outside(&config.outside);
+    let evaluator = Evaluator::new(top.path()).with_outside(&config.outside, None);
     let ctx = Execution {
         config: &config, tracked: &Default::default(), evaluator: &evaluator,
         state: Path::new("/state"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
-    let rows: Vec<_> = widest_cover(&ctx).into_iter().filter(|row| row.kind == OUT).collect();
+    let rows: Vec<_> = widest_cover(&ctx).unwrap().into_iter().filter(|row| row.kind == OUT).collect();
     let names: std::collections::BTreeSet<_> = rows.iter().map(|row| row.name.clone()).collect();
     assert_eq!(names, std::collections::BTreeSet::from([
-        canonical.to_string_lossy().into_owned(),
-        canonical.join("sub/a.bin").to_string_lossy().into_owned(),
+        declared.to_string_lossy().into_owned(),
+        declared.join("sub/a.bin").to_string_lossy().into_owned(),
     ]));
     assert_eq!(rows.len(), 2);
-    let folder = rows.iter().find(|row| row.name == canonical.to_string_lossy().into_owned()).unwrap();
+    let folder = rows.iter().find(|row| row.name == declared.to_string_lossy().into_owned()).unwrap();
     assert!(folder.hash.starts_with("names:"));
 }
 
@@ -43,19 +43,19 @@ fn declared_outside_file_is_covered_once_and_tracks_bytes() {
     std::fs::write(&file, b"before").unwrap();
     let name = file.canonicalize().unwrap().to_string_lossy().into_owned();
     let config = cjin_cases::JinConfig { outside: vec![name.clone()], ..Default::default() };
-    let evaluator = Evaluator::new(top.path()).with_outside(&config.outside);
+    let evaluator = Evaluator::new(top.path()).with_outside(&config.outside, None);
     let ctx = Execution {
         config: &config, tracked: &Default::default(), evaluator: &evaluator,
         state: Path::new("/state"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
         permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
-    let rows: Vec<_> = widest_cover(&ctx).into_iter().filter(|row| row.kind == OUT).collect();
+    let rows: Vec<_> = widest_cover(&ctx).unwrap().into_iter().filter(|row| row.kind == OUT).collect();
     assert_eq!(rows.len(), 1);
     let row = &rows[0];
     assert_eq!(row.name, name);
-    let unchanged = Evaluator::new(top.path()).with_outside(&config.outside);
+    let unchanged = Evaluator::new(top.path()).with_outside(&config.outside, None);
     assert_eq!(unchanged.now(OUT, &row.name).hash, row.hash);
     std::fs::write(&file, b"after").unwrap();
-    let changed = Evaluator::new(top.path()).with_outside(&config.outside);
+    let changed = Evaluator::new(top.path()).with_outside(&config.outside, None);
     assert_ne!(changed.now(OUT, &row.name).hash, row.hash);
 }

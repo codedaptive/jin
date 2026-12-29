@@ -16,7 +16,7 @@ impl Run<'_> {
             for (runner, path, _) in self.needed(id, picked)? {
                 let root = config.runner(&runner).and_then(|runner| runner.roots.iter().find(|root| root.path == path));
                 let Some(said) = root.and_then(|root| root.failed.as_deref()) else { continue };
-                let source = format!("{runner}:{path}");
+                let source = cjin_cases::source_key(&runner, &path);
                 let line = failed_root_line(id, level, &source, said);
                 out.entry((id.clone(), level.clone())).or_default().insert(source, line);
             }

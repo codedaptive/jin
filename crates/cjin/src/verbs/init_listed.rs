@@ -8,7 +8,7 @@ use super::listing_stop::listing_stop;
 use super::met_fault_ending::met_fault_ending;
 use super::stop_outranked::stop_outranked;
 use super::unkept_named::unkept_named;
-use crate::context::{open_context_with, Context, FailedRoots};
+use crate::context::{open_context_in, Context, FailedRoots};
 use crate::store_call::StoreCall;
 use crate::with_call::with_call;
 use crate::with_prune_context::with_prune_context;
@@ -21,13 +21,15 @@ use cjin_runner::RunFault;
 use cjin_store::CallKind;
 use cjin_ting::Ting;
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 
 pub(crate) type Unplaced = std::collections::BTreeMap<String, Vec<(String, Option<String>)>>;
 
-pub(crate) fn listed_test_files(ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: (cjin_cases::JinConfig, FailedRoots))
-    -> (Result<Listed, RunFault>, Vec<String>) {
+pub(crate) fn listed_test_files(
+    ting: &(dyn Ting + Sync), known: &BTreeSet<String>, config: (cjin_cases::JinConfig, FailedRoots), home: Option<&OsStr>,
+) -> (Result<Listed, RunFault>, Vec<String>) {
     let mut feedback = Vec::new();
-    let listed = open_context_with(true, Some(config)).and_then(|ctx| listed_in(ctx, ting, known, &mut feedback));
+    let listed = open_context_in(true, Some(config), home).and_then(|ctx| listed_in(ctx, ting, known, &mut feedback));
     crate::removal_findings::removal_findings(&mut feedback);
     (listed, feedback)
 }
@@ -40,7 +42,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     let head = cjin_repo_git::Git.head(&ctx.repo.top).map_err(cjin_procedure::git_fault);
     let call = StoreCall::new();
     let store = store_memory::Memory::default().with_deadline(call.deadline());
-    let events = |_| (Default::default(), false);
+    let events = |_| cjin_rows::WatchedChanges::default();
     let runners = crate::runners::Runners::for_listing(&ctx, &events, ting);
     let current = |row: &cjin_rows::Row| cjin_rows::RowSource::current(&ctx.evaluator, row);
     let found = cjin_discovery::discover_picked(

@@ -19,7 +19,7 @@ impl Refused {
         &mut self, error: ListingError, runner: &RunnerConfig, root: &str, tool: &dyn Runner,
         db: &MissingStore, current: &dyn Fn(&Row) -> String, picked: &dyn Fn(&str) -> bool,
     ) -> Result<Vec<TestCase>, String> {
-        let source = format!("{}:{root}", runner.name);
+        let source = cjin_cases::source_key(&runner.name, root);
         match error {
             ListingError::Pending { fault: Some(met), .. } if met.fault.reason == cjin_cases::NO_TEMP_FOLDER => {
                 self.temp_met.get_or_insert(met.met);

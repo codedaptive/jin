@@ -1,6 +1,7 @@
 use crate::builds_from_once::BuildsFromOnce;
 use crate::cases::id_path;
 use crate::prove::Run;
+use crate::runner_path::runner_path;
 use crate::scope::{within, Changed};
 use crate::selection::Selection;
 use cjin_cases::TestCase;
@@ -97,9 +98,9 @@ impl Run<'_> {
 
     fn root_unlisted(&self, test: &str) -> bool {
         let Some((runner, case)) = self.world.config.runners.iter().find_map(|r| Some((r, TestCase::parse(test, r)?))) else { return false };
-        let (prefix, path) = (format!("{}:", runner.name), id_path(&case));
+        let path = id_path(&case);
         let mut holding = self.wants.values().flatten()
-            .filter(|source| source.strip_prefix(&prefix).is_some_and(|root| within(&[root.to_string()], &path))).peekable();
+            .filter(|source| runner_path(source, &runner.name).is_some_and(|root| within(&[root.to_string()], &path))).peekable();
         holding.peek().is_some() && !holding.any(|source| self.listed.contains_key(source))
     }
 

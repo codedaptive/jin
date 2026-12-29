@@ -15,6 +15,8 @@ fn keeps_comparable_listing_notes_in_store_order() {
         (LISTING, "py:b", "py:b\tunchecked\t"),
         (LISTING, "py:c", "py:c\tunreadable:1\tfault"),
         (LISTING, "py:d", "py:d\tmissing reason"),
+        (LISTING, "rs:", "rs:\tcode\told top"),
+        (LISTING, "rs:.", "rs:.\tcode\twritten top"),
         ("other", "py:e", "py:e\tcode\tother finding"),
     ] {
         store.save_feedback(kind, &[source.into()], message).unwrap();
@@ -23,5 +25,6 @@ fn keeps_comparable_listing_notes_in_store_order() {
     assert_eq!(kept_listings(&store).unwrap(), vec![
         ("py:z".to_owned(), empty_hash.to_owned(), String::new()),
         ("py:a".to_owned(), empty_hash.to_owned(), "collection failed".to_owned()),
+        ("rs:.".to_owned(), "code".to_owned(), "written top".to_owned()),
     ]);
 }

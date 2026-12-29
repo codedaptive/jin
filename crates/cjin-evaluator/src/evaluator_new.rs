@@ -8,7 +8,7 @@ impl Evaluator {
         Evaluator { separate: BTreeSet::new(), private: None, top: top.to_path_buf(),
             real_top: top.canonicalize().map_err(|e| e.to_string()), cache: Mutex::new(HashMap::new()),
             tracked: BTreeSet::new(), commit: None, visible: None, entries: Vec::new(), outside: Vec::new(),
-            walks: Mutex::new(BTreeMap::new()), outside_files: Mutex::new(Vec::new()), left_out: BTreeSet::new(),
-            ignored: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
+            walks: Mutex::new(BTreeMap::new()), outside_files: Mutex::new(Vec::new()), outside_faults: Vec::new(),
+            left_out: BTreeSet::new(), ignored: BTreeSet::new(), real: super::real_paths::RealPaths::on_disk() }
     }
 }

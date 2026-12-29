@@ -171,7 +171,7 @@ fn repo_whose_store_fails_grouping_a_damaged_record(outcome: &str) -> Repo {
     repo.reaches.clear();
     save_first_receipt(&mut repo, (outcome != "pass").then_some(test.as_str()));
     let members = [Row::new(WT, "a/test_one.py", &repo.states["a/test_one.py"])];
-    let group = cjin_rows::group_row("py:startup", &members);
+    let group = cjin_rows::group_row("startup:py", &members);
     let newest = repo.store.save_run(&SavedRun {
         test: &test, key: "held", rows: std::slice::from_ref(&group), duration_ms: 1, platform: "test",
         outcome, output: "newest output", caller: "prove", reason: None, group: Some((&group.name, &group.hash, &members)),

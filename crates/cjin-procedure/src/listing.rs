@@ -5,7 +5,8 @@ use cjin_store::{History, Store};
 pub const LISTING: &str = "listing";
 
 pub fn remember_listing(store: &(dyn Store + Sync), states: &FileStates, source: &str, why: Option<&str>) -> Result<(), String> {
-    let code = states.code_hash(&[path_of(source).to_string()]);
+    let Some(path) = path_of(source) else { return Ok(()) };
+    let code = states.code_hash(&[path.to_owned()]);
     if cjin_rows::never_equal(&code) {
         return Ok(());
     }

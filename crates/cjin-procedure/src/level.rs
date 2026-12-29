@@ -81,8 +81,6 @@ impl Run<'_> {
         }
         let failed = results.iter().filter(|t| !matches!(t.outcome.as_str(), "pass" | "skipped")).count();
         let left = report.pending.len() - pending;
-        let unknown = |refusal: &Option<String>| refusal.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("unknown test ")).count();
-        let silent = unknown(&report.refusal).saturating_sub(unknown(&refusal));
         let unlisted = self.unlisted_in(id)?;
         let unreadable = self.unreadable_in(id);
         if failed > 0 || left > 0 || unlisted > 0 || report.refusal != refusal || unreadable {
@@ -90,8 +88,7 @@ impl Run<'_> {
             if unreadable { why.push("a file it holds is unreadable".to_string()); }
             if unlisted > 0 { why.push(format!("{unlisted} could not be listed")); }
             if failed > 0 { why.push(format!("{failed} did not pass")); }
-            if silent > 0 { why.push(format!("{silent} got no result from the runner, an error and never a pass")); }
-            if left > silent { why.push(format!("{} left to run; prove again", left - silent)); }
+            if left > 0 { why.push(format!("{left} left to run; prove again")); }
             if report.refusal != refusal { why.push("a test was refused".to_string()); }
             return Ok(Step::Blocked(format!("{level} did not hold in {id} ({})", why.join(", "))));
         }

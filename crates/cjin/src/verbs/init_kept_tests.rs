@@ -158,6 +158,14 @@ fn init_kept_retains_only_visited_non_cargo_non_faulted_listings() {
             vec![("sw", "swift", "pkg")], vec!["sw:pkg"], vec!["sw:pkg"], vec![],
             vec!["sw:pkg: the Swift build of the tests of pkg failed"], vec![], vec![], None, vec!["sw:pkg"], vec![],
         ),
+        (
+            "top root keeps its written key", vec![("py", "pytest", "")], vec!["py:."], vec![],
+            vec![], vec![], vec![], vec![], None, vec![], vec![("py:.", None)],
+        ),
+        (
+            "old empty top key is not kept", vec![("py", "pytest", "")], vec!["py:"], vec![],
+            vec![], vec![], vec![], vec![], None, vec![], vec![],
+        ),
     ]);
     for (name, runners, visited, failed, faulted, whole, messages, tracer_faulted, stopped, seen, expected) in rows {
         let mut configs: Vec<RunnerConfig> = Vec::new();

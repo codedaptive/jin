@@ -16,7 +16,7 @@ fn rows_from_reads_records_declared_outside_sockets_and_files() {
     let missing = root.join("missing");
     let eval = Evaluator::new(&top).with_outside(&[
         socket.to_str().unwrap().into(), file.to_str().unwrap().into(), missing.to_str().unwrap().into(),
-    ]);
+    ], None);
 
     for (path, unreadable) in [(socket, true), (file, false), (missing, false)] {
         let name = path.to_str().unwrap();

@@ -1,5 +1,6 @@
 // codechi:test rit
 use super::*;
+use std::collections::BTreeSet;
 
 #[test]
 fn a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit() {
@@ -10,7 +11,7 @@ fn a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit() {
         trace.reads.insert(top.join("scratch"));
         trace.created = trace.reads.clone();
         trace.reads.insert(top.join(changed));
-        let events = (["scratch".into(), "neighbor".into()].into(), false);
+        let events = WatchedChanges { written: ["scratch".into(), "neighbor".into()].into(), named: ["scratch".into(), "neighbor".into()].into(), lost: false };
         let error = run(&top, trace, &[changed], events, |_, _| {});
         assert!(pending(error, true).contains(&format!("{changed} changed while")));
     }
@@ -20,12 +21,18 @@ fn a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit() {
 fn creation_cannot_hide_another_change_in_the_same_listing() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();
+    std::fs::create_dir(top.join("dir")).unwrap();
+    std::fs::write(top.join("dir/other"), "old").unwrap();
     let mut trace = report();
     trace.reads.insert(top.join("dir/scratch"));
     trace.created = trace.reads.clone();
-    let events = (["dir/scratch".into(), "dir/other".into()].into(), false);
-    let error = run(&top, trace, &[], events, |_, cmd| cmd.rows.push(Row::new(LIST, "dir", "old")));
-    assert!(pending(error, true).contains("dir changed while"));
+    let events = WatchedChanges { written: ["dir/scratch".into(), "dir/other".into()].into(), named: ["dir/scratch".into()].into(), lost: false };
+    let error = run(&top, trace, &[], events, |eval, cmd| {
+        cmd.rows.push(eval.now(LIST, "dir"));
+        cmd.rows.push(Row::new(WT, "dir/other", "old"));
+        std::fs::write(top.join("dir/other"), "new").unwrap();
+    });
+    assert!(pending(error, true).contains("dir/other changed while"));
 }
 
 #[test]
@@ -42,18 +49,22 @@ fn a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit() {
         if first {
             trace.created.insert(top.join(cache));
         }
+        let named = if first { BTreeSet::from([file.clone()]) } else { BTreeSet::new() };
         if sibling {
             events.insert("lib/dan/other".into());
         }
         trace.writes.insert(top.join(&file));
         trace.reads.extend([top.join(cache), top.join(&file)]);
-        let result = run(&top, trace, &[], (events, false), |eval, cmd| {
+        let result = run(&top, trace, &[], WatchedChanges { written: events, named, lost: false }, |eval, cmd| {
             cmd.rows.push(eval.now(LIST, "lib/dan"));
+            if sibling {
+                cmd.rows.push(eval.now(WT, "lib/dan/other"));
+            }
             std::fs::create_dir_all(top.join(cache)).unwrap();
             std::fs::write(top.join(&file), if first { "new" } else { "replacement" }).unwrap();
         });
         if sibling {
-            assert!(pending(result, true).contains("lib/dan changed while"));
+            assert!(pending(result, true).contains("lib/dan/other changed while"));
         } else {
             let (test, _) = result.unwrap();
             assert!(test.leftovers.is_empty());
@@ -68,7 +79,7 @@ fn another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe() 
     let top = tmp.path().canonicalize().unwrap();
     std::fs::create_dir(top.join("pkg")).unwrap();
     tracer_fake::settle(&top, None);
-    let events = (["pkg/__pycache__".into(), "pkg".into()].into(), false);
+    let events = WatchedChanges { written: ["pkg/__pycache__".into(), "pkg".into()].into(), named: ["pkg/__pycache__".into(), "pkg".into()].into(), lost: false };
     run(&top, report(), &[], events, |eval, cmd| {
         cmd.rows.push(eval.now(cjin_rows::STAT, "pkg"));
         std::fs::create_dir(top.join("pkg/__pycache__")).unwrap();
@@ -97,7 +108,7 @@ fn another_workers_tracked_edit_does_not_refuse_an_unrelated_reader() {
     let top = std::env::current_dir().unwrap();
     let mut trace = report();
     trace.reads.insert(top.join("Cargo.toml"));
-    let events = (["other".into()].into(), false);
+    let events = WatchedChanges { written: ["other".into()].into(), named: Default::default(), lost: false };
     let (test, _) = run(&top, trace, &["Cargo.toml", "other"], events, |_, _| {}).unwrap();
     assert!(test.rows.iter().any(|r| r.name == "Cargo.toml"));
 }

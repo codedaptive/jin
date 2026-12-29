@@ -28,6 +28,9 @@ pub trait RowSource {
     fn outside_files(&self) -> Vec<String> {
         Vec::new()
     }
+    fn outside_fault(&self) -> Option<String> {
+        None
+    }
     fn passed_over(&self, _rel: &str) -> bool {
         false
     }

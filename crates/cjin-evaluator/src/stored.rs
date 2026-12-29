@@ -24,7 +24,7 @@ pub(super) fn resolve(paths: &[PathBuf]) -> Vec<PathBuf> {
     paths.iter().flat_map(|path| real_path(path).into_iter().chain([path.clone()])).collect()
 }
 
-fn real_path(path: &Path) -> Option<PathBuf> {
+pub(super) fn real_path(path: &Path) -> Option<PathBuf> {
     path.ancestors().find_map(|dir| {
         let real = dir.canonicalize().ok()?;
         let rest = path.strip_prefix(dir).ok()?;

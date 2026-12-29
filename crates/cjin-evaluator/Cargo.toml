@@ -5,6 +5,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+cjin-cases = { path = "../cjin-cases" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-tree = { path = "../cjin-tree" }
 notify = { version = "6", default-features = false, features = ["macos_fsevent"] }

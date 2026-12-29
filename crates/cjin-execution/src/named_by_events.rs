@@ -1,10 +1,10 @@
 use super::changes::parent;
 use cjin_rows::{Row, LIST, STAT, WT};
-use std::collections::BTreeSet;
 
-pub(crate) fn named_by_events(row: &Row, events: &BTreeSet<String>) -> bool {
+pub(crate) fn named_by_events(row: &Row, changes: &cjin_rows::WatchedChanges) -> bool {
     matches!(row.kind.as_str(), WT | STAT | LIST)
-        && (events.contains(&row.name) || row.kind == LIST && events.iter().any(|event| parent(event) == row.name))
+        && (changes.written.contains(&row.name)
+            || row.kind == LIST && changes.named.iter().any(|name| parent(name) == row.name))
 }
 
 #[cfg(test)]

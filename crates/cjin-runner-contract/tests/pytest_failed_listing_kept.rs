@@ -101,7 +101,7 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
                 if let Some(file) = changed {
                     std::fs::write(top.join(file), "X = 2\n").unwrap();
                 }
-                (changed.into_iter().map(str::to_owned).collect(), lost)
+                cjin_rows::WatchedChanges { written: changed.into_iter().map(str::to_owned).collect(), lost, ..Default::default() }
             };
             let runner = Pytest::new(Execution {
                 tracer: &tracer,

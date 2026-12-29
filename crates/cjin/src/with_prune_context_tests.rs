@@ -21,7 +21,7 @@ fn prune_borrows_the_context_and_any_supplied_runners() {
         state: Some(top.join("state/test")),
         tools: None,
     };
-    let events = |_| (Default::default(), false);
+    let events = |_| cjin_rows::WatchedChanges::default();
     let ting = cjin_ting_cli::CliTing::from_env(top);
     let runners: &dyn cjin_procedure::Runners = &crate::runners::Runners::for_listing(&ctx, &events, &ting);
     for supplied in [None, Some(runners)] {

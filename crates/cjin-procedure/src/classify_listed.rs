@@ -84,8 +84,8 @@ fn listed_source(
 ) -> Option<String> {
     let targets = configs.iter().chain(feedback_configs).filter(|config| config.name == case.runner)
         .flat_map(|config| config.roots.iter().map(|root| root.path.as_str()))
-        .filter(|target| listed.contains_key(&format!("{}:{target}", case.runner)));
-    listed_in(case, targets).map(|target| format!("{}:{target}", case.runner))
+        .filter(|target| listed.contains_key(&cjin_cases::source_key(&case.runner, target)));
+    listed_in(case, targets).map(|target| cjin_cases::source_key(&case.runner, target))
 }
 
 #[cfg(test)]

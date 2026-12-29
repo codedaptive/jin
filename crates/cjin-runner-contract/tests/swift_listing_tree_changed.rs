@@ -38,7 +38,7 @@ fn listing_rejects_a_manifest_rewritten_during_listing() {
             let events = |_| {
                 let path = top.join("app/Package.swift");
                 fs::write(&path, fs::read(&path).unwrap()).unwrap();
-                (["app/Package.swift".to_string()].into_iter().collect(), false)
+                cjin_rows::WatchedChanges { written: ["app/Package.swift".to_string()].into(), ..Default::default() }
             };
             let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: if fail { Some(&events) } else { None }, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
             let ting = ting_fake::Fake::default();

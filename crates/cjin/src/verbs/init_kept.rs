@@ -9,7 +9,7 @@ pub(crate) fn init_kept(
             continue;
         }
         for root in &runner.roots {
-            let source = format!("{}:{}", runner.name, root.path);
+            let source = cjin_cases::source_key(&runner.name, &root.path);
             if refused.not_kept(&source, &runner.kind) {
                 continue;
             }

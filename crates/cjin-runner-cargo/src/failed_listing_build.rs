@@ -16,7 +16,9 @@ impl Cargo<'_> {
         if let Some((_, file)) = changed {
             return cjin_execution::rank_change(since, error, changed_pending(root, file));
         }
-        self.ctx.changed_first(started, since, root, &[], &[], error)
+        let events = self.listing_events();
+        cjin_execution::Execution { events: Some(&events), ..self.ctx }
+            .changed_first(started, since, root, &[], &[], error)
     }
 }
 

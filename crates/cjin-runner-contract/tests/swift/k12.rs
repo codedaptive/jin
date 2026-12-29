@@ -196,7 +196,7 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         ], "ATests.ATests/testA\n", &run);
         let (runner_config, jin) = config(&["app"], &program);
         let state = top.join("state");
-        let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[declared.to_string()]).set_up().unwrap();
+        let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[declared.to_string()], None).set_up().unwrap();
         let ctx = Execution { config: &jin, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
         let ting = ting_fake::Fake::default();
         tracer_fake::settle(&top, Some(state.as_path()));

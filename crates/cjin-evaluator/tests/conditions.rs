@@ -1,6 +1,6 @@
 // codechi:test zut
 use cjin_evaluator::{platform, watch::Changes, Evaluator};
-use cjin_rows::{blob_id, Row, RowSource, DECL, LIST, STAT, WT};
+use cjin_rows::{blob_id, Row, RowSource, WatchedChanges, DECL, LIST, STAT, WT};
 use cjin_tree::CommitTree;
 
 #[test]
@@ -62,17 +62,17 @@ fn watch_reports_an_edit_and_drains_it() {
     watch.poll().unwrap();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
-        let (paths, lost) = changes.take();
+        let WatchedChanges { written, lost, .. } = changes.take();
         assert!(!lost);
-        if paths.contains("changed") {
+        if written.contains("changed") {
             break;
         }
         assert!(std::time::Instant::now() < deadline, "missing file event");
     }
-    assert_eq!(changes.take(), (Default::default(), false));
+    assert_eq!(changes.take(), WatchedChanges::default());
     changes.handle_event(Err(notify::Error::generic("lost")));
-    assert!(changes.take().1);
-    assert!(changes.take().1);
+    assert!(changes.take().lost);
+    assert!(changes.take().lost);
 }
 
 #[test]
@@ -128,15 +128,15 @@ fn a_rescan_inside_build_output_loses_nothing_but_one_in_sources_voids_the_proof
     let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(rescan(top.join("target/debug/deps"))));
     changes.handle_event(Ok(rescan(top.join(".git/objects"))));
-    assert!(!changes.take().1);
+    assert!(!changes.take().lost);
     changes.handle_event(Ok(rescan(top.join("target-x/release"))));
-    assert!(changes.take().1);
+    assert!(changes.take().lost);
     let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(rescan(top.join("src"))));
-    assert!(changes.take().1);
+    assert!(changes.take().lost);
     let mut whole = Changes::new(&top).unwrap();
     whole.handle_event(Ok(Event::new(EventKind::Other).set_flag(Flag::Rescan)));
-    assert!(whole.take().1);
+    assert!(whole.take().lost);
 }
 
 #[test]
@@ -152,6 +152,8 @@ fn cache_names_must_match_a_whole_component_in_reads_and_events() {
     }
     let visible = paths[2..].iter().map(|s| s.to_string()).collect();
     let result = Evaluator::new(&top).rows_from_reads(&reads.into(), &Default::default(), &visible, &Default::default());
-    assert_eq!(changes.take(), (visible.clone(), false));
+    let actual = changes.take();
+    assert_eq!(actual.written, visible);
+    assert!(!actual.lost);
     assert_eq!(result.rows.into_iter().map(|r| r.name).collect::<std::collections::BTreeSet<_>>(), visible);
 }

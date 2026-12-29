@@ -10,6 +10,7 @@ mod build_root;
 mod builds_from;
 mod list_fails;
 mod lock_stale;
+mod own_lock_listing;
 #[cfg(unix)]
 mod newer_rustc;
 #[cfg(unix)]

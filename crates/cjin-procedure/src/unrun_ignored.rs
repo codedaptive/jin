@@ -13,6 +13,7 @@ impl Run<'_> {
         if tests.is_empty() {
             return Ok(tests);
         }
+        world.rows.outside_fault().map_or(Ok(()), Err)?;
         let latest = world.store.registrations_of(&tests).map_err(|e| format!("4:{e}"))?.latest_key;
         let observations = world.store.observations_of(&tests).map_err(|e| format!("4:{e}"))?;
         let mut unrun = Vec::new();

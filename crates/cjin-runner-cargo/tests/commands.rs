@@ -252,7 +252,7 @@ esac"#,
         runners: vec![RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into(), "b".into()], program: None }],
         ..Default::default()
     };
-    let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()]).set_up().unwrap();
+    let evaluator = Evaluator::new(&top).with_outside(&[outside.to_string_lossy().into_owned()], None).set_up().unwrap();
     let tracer = tracer_fake::Fake::new([Default::default(), Default::default()]);
     let tracked = ["a/src/lib.rs".into(), "a/src/checks.rs".into(), "a/guide.md".into()].into();
     let ctx = Execution {

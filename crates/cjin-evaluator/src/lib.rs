@@ -3,7 +3,7 @@ mod change_time;
 mod changed_since;
 mod changed_without_change_time;
 mod child_rel;
-mod declared_entries;
+mod declared_name;
 mod denied_now;
 mod error_state;
 mod evaluator;

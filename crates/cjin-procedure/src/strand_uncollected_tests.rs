@@ -18,7 +18,7 @@ fn strand_uncollected_rows() {
             vec!["py:a/sub/t.py::test_x tests src.py, which no longer exists. Delete the test or point it at the new file."],
         ),
         ("root listing reports a file in a nested root", vec!["a", "a/sub"], "py:a", "py:a", "a/sub/t.py", "py:a/sub/t.py::test_x", vec![]),
-        ("top root", vec![""], "py:", "py:a/t.py", "a/t.py", "py:a/t.py::test_x", vec![line]),
+        ("top root", vec![""], "py:.", "py:a/t.py", "a/t.py", "py:a/t.py::test_x", vec![line]),
         ("no root holds it", vec!["b"], "py:a/t.py", "py:a/t.py", "a/t.py", "py:a/t.py::test_x", vec![line]),
         ("other file's test is not named", vec!["a"], "py:a", "py:a", "a/other.py", "py:a/t.py::test_x", vec![]),
     ] {

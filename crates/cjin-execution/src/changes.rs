@@ -14,17 +14,17 @@ pub(super) fn edited(
     started: SystemTime,
     rewrites: Option<&crate::Rewrites>,
 ) -> Option<String> {
-    let (mut events, lost) = ctx.events.map(|since| since(started)).unwrap_or_default();
-    if lost {
+    let mut changes = ctx.events.map(|since| since(started)).unwrap_or_default();
+    if changes.lost {
         return Some(LOST.into());
     }
     let own = |name: &str| {
         let rewrites = rewrites?;
         let record = rewrites.locks.get(name)?;
-        let mode = (rewrites.stamp)(&ctx.evaluator.top().join(name)).map(|written| written.mode);
-        crate::own_write_unchanged(record, started, &ctx.evaluator.now(WT, name).hash, mode)
+        crate::own_write_unchanged(record, (rewrites.stamp)(&ctx.evaluator.top().join(name)), &ctx.evaluator.now(WT, name).hash)
     };
-    events.retain(|name| own(name) != Some(true));
+    changes.written.retain(|name| own(name) != Some(true));
+    changes.named.retain(|name| own(name).is_none());
     let mut parents: BTreeSet<_> = outputs.iter().map(|name| parent(name).to_owned()).collect();
     for path in run.created.iter().chain(&run.writes) {
         if let Ok(rel) = path.strip_prefix(ctx.evaluator.top()) {
@@ -33,7 +33,7 @@ pub(super) fn edited(
             }
         }
     }
-    settled_events(ctx, &mut events, outputs, &mut parents, started);
+    settled_events(ctx, &mut changes, outputs, &mut parents, started);
     inputs.iter().find_map(|row| {
         match row.kind.as_str() {
             OUT if ctx.evaluator.declared_outside(std::path::Path::new(&row.name)) => {}
@@ -50,7 +50,7 @@ pub(super) fn edited(
                 if row.kind == WT && unchanged_rewrite(ctx, rewrites, row, run, started) {
                     return None;
                 }
-                if super::named_by_events::named_by_events(row, &events) {
+                if super::named_by_events::named_by_events(row, &changes) {
                     return Some(row.name.clone());
                 }
                 if directory(ctx, &parents, &row.name) {

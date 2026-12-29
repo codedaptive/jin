@@ -1,23 +1,29 @@
 use super::named_by_events;
 use cjin_rows::{Row, DECL, ENV, LIST, WT};
-use std::collections::BTreeSet;
 
 #[test]
 fn named_by_events_matches_only_the_row_or_a_listing_child() {
     let mut failed = Vec::new();
-    for (kind, name, event, expected) in [
-        (WT, "src/a.rs", "src/a.rs", true),
-        (LIST, "src", "src/a.rs", true),
-        (LIST, ".", "a.rs", true),
-        (LIST, ".", "src/a.rs", false),
-        (WT, "src", "src/a.rs", false),
-        (WT, "src/a.rs", "other/b.rs", false),
-        (ENV, "CI", "CI", false),
-        (DECL, "platform", "platform", false),
+    for (label, kind, name, written, named, expected) in [
+        ("written file", WT, "src/a.rs", &["src/a.rs"][..], &[][..], true),
+        ("named file", WT, "src/a.rs", &[][..], &["src/a.rs"][..], false),
+        ("written folder", LIST, "src", &["src"][..], &[][..], true),
+        ("written child", LIST, "src", &["src/a.rs"][..], &[][..], false),
+        ("named child", LIST, "src", &[][..], &["src/a.rs"][..], true),
+        ("top child", LIST, ".", &[][..], &["a.rs"][..], true),
+        ("nested child", LIST, ".", &[][..], &["src/a.rs"][..], false),
+        ("file is not listing", WT, "src", &["src/a.rs"][..], &["src/a.rs"][..], false),
+        ("other file", WT, "src/a.rs", &["other/b.rs"][..], &[][..], false),
+        ("environment", ENV, "CI", &["CI"][..], &["CI"][..], false),
+        ("declaration", DECL, "platform", &["platform"][..], &["platform"][..], false),
     ] {
         let row = Row::new(kind, name, "hash");
-        let events: BTreeSet<String> = [event.to_owned()].into();
-        if named_by_events(&row, &events) != expected { failed.push((kind, name, event)); }
+        let changes = cjin_rows::WatchedChanges {
+            written: written.iter().map(|s| (*s).to_owned()).collect(),
+            named: named.iter().map(|s| (*s).to_owned()).collect(),
+            ..Default::default()
+        };
+        if named_by_events(&row, &changes) != expected { failed.push(label); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
 }

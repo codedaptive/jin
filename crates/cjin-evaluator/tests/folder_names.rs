@@ -1,6 +1,6 @@
 // codechi:test zit
 use cjin_evaluator::{watch::Changes, Evaluator};
-use cjin_rows::{Row, RowSource, LIST, OUT, STAT, WT};
+use cjin_rows::{Row, RowSource, WatchedChanges, LIST, OUT, STAT, WT};
 use notify::{
     event::{CreateKind, DataChange, MetadataKind, ModifyKind},
     Event, EventHandler, EventKind,
@@ -159,7 +159,11 @@ fn a_real_file_added_in_a_listed_folder_is_a_change() {
     std::fs::write(&file, "new").unwrap();
     changes.handle_event(Ok(Event::new(EventKind::Create(CreateKind::File)).add_path(file)));
     assert_eq!(evaluator.changed_since(&[row], started), Some("src".into()));
-    assert_eq!(changes.since(started), (["src/new.rs".into()].into(), false));
+    assert_eq!(changes.since(started), WatchedChanges {
+        written: ["src/new.rs".into()].into(),
+        named: ["src/new.rs".into()].into(),
+        lost: false,
+    });
 }
 
 #[test]
@@ -170,7 +174,7 @@ fn a_tool_cache_written_in_a_declared_outside_folder_is_a_change() {
     let ext = outside.path().canonicalize().unwrap();
     let file = ext.join("data.bin");
     std::fs::write(&file, "data").unwrap();
-    let evaluator = Evaluator::new(&top).with_outside(&[ext.to_string_lossy().into_owned()]);
+    let evaluator = Evaluator::new(&top).with_outside(&[ext.to_string_lossy().into_owned()], None);
     settle(&ext);
     settle(&file);
     let started = SystemTime::now();
@@ -188,7 +192,7 @@ fn a_real_file_added_in_a_declared_outside_folder_is_a_change() {
     let file = ext.join("data.bin");
     std::fs::write(&file, "data").unwrap();
     let name = ext.to_string_lossy().into_owned();
-    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()]);
+    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
     settle(&ext);
     settle(&file);
     let started = SystemTime::now();
@@ -208,7 +212,7 @@ fn walking_outside_again_refreshes_the_folder_row_after_a_new_name() {
     let file = ext.join("data.bin");
     std::fs::write(&file, "data").unwrap();
     let name = ext.to_string_lossy().into_owned();
-    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()]);
+    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
     let folder_hash = || {
         evaluator.rows_from_reads(&[file.clone()].into(), &Default::default(), &Default::default(), &Default::default())
             .rows.into_iter().find(|row| row.kind == OUT && row.name == name).unwrap().hash
@@ -238,7 +242,7 @@ fn a_folder_event_with_no_name_change_is_not_a_change() {
         changes.handle_event(Ok(Event::new(kind).add_path(top.join("src"))));
         let expected = if reported { ["src".into()].into() } else { Default::default() };
         let actual = changes.since(UNIX_EPOCH);
-        if actual != (expected, false) {
+        if actual.written != expected || actual.lost {
             failures.push((case, actual));
         }
     }

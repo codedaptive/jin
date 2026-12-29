@@ -8,6 +8,6 @@ pub(crate) fn walked_roots(
     let in_scope = |root: &str| scope.is_none_or(|paths| paths.iter().any(|path| path_within(path, root) || path_within(root, path)));
     present.iter().flat_map(|runner| {
         let roots: BTreeSet<&str> = runner.roots.iter().map(|root| root.path.as_str()).filter(|root| in_scope(*root)).collect();
-        roots.into_iter().map(move |root| format!("{}:{root}", runner.name))
+        roots.into_iter().map(move |root| cjin_cases::source_key(&runner.name, root))
     }).collect()
 }

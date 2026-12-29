@@ -31,7 +31,7 @@ fn outside_files_lists_declared_members() {
             fs::write(path, b"hello\n").unwrap();
         }
         let entries: Vec<String> = declarations.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
-        let evaluator = Evaluator::new(&top).excluding(root.join("ext/state")).with_outside(&entries);
+        let evaluator = Evaluator::new(&top).excluding(root.join("ext/state")).with_outside(&entries, None);
         if *refresh {
             fs::write(root.join("ext/new.bin"), b"hello\n").unwrap();
             evaluator.walk_outside_again();
@@ -70,7 +70,7 @@ fn outside_files_prefers_the_direct_name_to_a_linked_subfolder() {
     fs::write(root.join("other/a.bin"), b"hello\n").unwrap();
     symlink(root.join("other"), root.join("ext/linkdir")).unwrap();
     let entries = ["ext", "other"].map(|name| root.join(name).to_string_lossy().into_owned());
-    let evaluator = Evaluator::new(&top).with_outside(&entries);
+    let evaluator = Evaluator::new(&top).with_outside(&entries, None);
     assert_eq!(evaluator.outside_files(), vec![root.join("other/a.bin").to_string_lossy().into_owned()]);
 }
 
@@ -93,7 +93,7 @@ fn outside_files_lists_a_declared_link_under_the_fewest_links() {
         fs::write(root.join("other/f.bin"), b"hello\n").unwrap();
         symlink(root.join("other/f.bin"), root.join("l")).unwrap();
         let entries: Vec<String> = declarations.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
-        let evaluator = Evaluator::new(&top).with_outside(&entries);
+        let evaluator = Evaluator::new(&top).with_outside(&entries, None);
         let name = root.join(expected).to_string_lossy().into_owned();
         let actual = evaluator.outside_files();
         let hash = evaluator.now(OUT, &name).hash;
@@ -105,6 +105,57 @@ fn outside_files_lists_a_declared_link_under_the_fewest_links() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[cfg(unix)]
+#[test]
+fn outside_files_names_members_under_a_declared_folder_link() {
+    use std::os::unix::fs::symlink;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let root = outside.path().canonicalize().unwrap();
+    let real = root.join("real");
+    let link = root.join("link");
+    fs::create_dir(&real).unwrap();
+    fs::write(real.join("f"), b"data").unwrap();
+    symlink(&real, &link).unwrap();
+    let evaluator = Evaluator::new(&top).with_outside(&[link.to_string_lossy().into_owned()], None);
+    assert_eq!(evaluator.outside_files(), vec![link.join("f").to_string_lossy().into_owned()]);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn outside_files_keeps_a_noncanonical_declared_folder_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir_in("/tmp").unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let folder = outside.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("f"), b"data").unwrap();
+    assert_ne!(folder, folder.canonicalize().unwrap(), "fixture must use a noncanonical path");
+    let name = folder.to_string_lossy().into_owned();
+    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
+    assert_eq!(evaluator.outside_files(), vec![folder.join("f").to_string_lossy().into_owned()]);
+    let hash = evaluator.now(OUT, &name).hash;
+    assert!(hash.starts_with("names:"), "{hash:?}");
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn outside_files_prefers_canonical_folder_over_linked_ancestor() {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir_in("/tmp").unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let folder = outside.path().join("folder");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("f"), b"data").unwrap();
+    let real = folder.canonicalize().unwrap();
+    assert_ne!(folder, real, "fixture must use a noncanonical path");
+    let entries = [folder.to_string_lossy().into_owned(), real.to_string_lossy().into_owned()];
+    let evaluator = Evaluator::new(&top).with_outside(&entries, None);
+    assert_eq!(evaluator.outside_files(), vec![real.join("f").to_string_lossy().into_owned()]);
 }
 
 #[cfg(unix)]
@@ -123,7 +174,7 @@ fn outside_files_lists_links_and_special_members() {
     symlink(root.join("missing"), ext.join("dangling")).unwrap();
     symlink(root.join("target"), ext.join("file-link")).unwrap();
     let _socket = UnixListener::bind(ext.join("socket")).unwrap();
-    let evaluator = Evaluator::new(&top).with_outside(&[ext.to_string_lossy().into_owned()]);
+    let evaluator = Evaluator::new(&top).with_outside(&[ext.to_string_lossy().into_owned()], None);
     let expected: Vec<String> = ["dangling", "file-link", "socket"].map(|name| ext.join(name).to_string_lossy().into_owned()).into();
     let actual = evaluator.outside_files();
     let dangling_hash = evaluator.now(OUT, &expected[0]).hash;
@@ -151,7 +202,7 @@ fn outside_files_lists_a_declared_file_whose_parent_is_unsearchable() {
     let listable = fs::read_dir(&locked).is_ok();
     let unsearchable = fs::symlink_metadata(&member).is_err();
     let name = member.to_string_lossy().into_owned();
-    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()]);
+    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
     let actual = evaluator.outside_files();
     let hash = evaluator.now(OUT, &name).hash;
     fs::set_permissions(&locked, permissions).unwrap();
@@ -177,7 +228,7 @@ fn outside_files_lists_a_member_whose_kind_is_unsearchable() {
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o600)).unwrap();
     let listable = fs::read_dir(&locked).is_ok();
     let unsearchable = fs::symlink_metadata(&member).is_err();
-    let evaluator = Evaluator::new(&top).with_outside(&[ext.to_string_lossy().into_owned()]);
+    let evaluator = Evaluator::new(&top).with_outside(&[ext.to_string_lossy().into_owned()], None);
     let name = member.to_string_lossy().into_owned();
     let actual = evaluator.outside_files();
     let hash = evaluator.now(OUT, &name).hash;

@@ -15,7 +15,7 @@ impl Run<'_> {
                     .map(move |target| (runner.name.as_str(), target))
             })
         }).inspect(|(runner, target)| {
-            self.left_out_names.insert(format!("{runner}:{target}"));
+            self.left_out_names.insert(cjin_cases::source_key(runner, target));
         });
         left_out_roots(omitted, id, level, findings)
     }

@@ -37,6 +37,10 @@ impl RowSource for BoundedRows<'_> {
         self.rows.outside_files()
     }
 
+    fn outside_fault(&self) -> Option<String> {
+        self.rows.outside_fault()
+    }
+
     fn passed_over(&self, rel: &str) -> bool {
         self.rows.passed_over(rel)
     }

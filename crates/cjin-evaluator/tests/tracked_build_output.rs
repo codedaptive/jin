@@ -43,7 +43,9 @@ fn watch_reports_only_tracked_changes_in_build_output() {
         let mut changes = Changes::new(&top).unwrap().tracking(&tracked);
         changes.handle_event(Ok(Event::new(EventKind::Any).add_path(file)));
         let expected: BTreeSet<String> = if watched { [path.to_string()].into() } else { BTreeSet::new() };
-        assert_eq!(changes.take(), (expected, false), "{path}");
+        let actual = changes.take();
+        assert_eq!(actual.written, expected, "{path}");
+        assert!(!actual.lost, "{path}");
     }
 }
 
@@ -57,7 +59,9 @@ fn watch_without_tracking_passes_over_untracked_swift_build_output() {
     std::fs::write(&file, "data").unwrap();
     let mut changes = Changes::new(&top).unwrap();
     changes.handle_event(Ok(Event::new(EventKind::Any).add_path(file)));
-    assert_eq!(changes.take(), (BTreeSet::new(), false), "{path}");
+    let actual = changes.take();
+    assert_eq!(actual.written, BTreeSet::new(), "{path}");
+    assert!(!actual.lost, "{path}");
 }
 
 #[test]

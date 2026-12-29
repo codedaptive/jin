@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn stored(world: &World, scope: &Scope, id: &str, level: &str, changed: &Changed,
     picked: Vec<(TestCase, Vec<String>)>, files: &BTreeMap<String, String>) -> Result<Judged, cjin_runner::RunFault> {
+    if !picked.is_empty() { world.rows.outside_fault().map_or(Ok(()), Err)?; }
     let once = BuildsFromOnce::new(world.config, world.runners);
     let store = world.store;
     let ids: Vec<String> = picked.iter().map(|(case, _)| case.id.clone()).collect();

@@ -11,6 +11,7 @@ pub(super) struct Rows {
     calls: AtomicUsize,
     list_calls: AtomicUsize,
     walks: AtomicUsize,
+    outside_fault: Option<String>,
     ticks: AtomicU64,
 }
 
@@ -39,6 +40,10 @@ impl RowSource for Rows {
 
     fn outside_files(&self) -> Vec<String> {
         vec!["/outside/a".into(), "/outside/b".into()]
+    }
+
+    fn outside_fault(&self) -> Option<String> {
+        self.outside_fault.clone()
     }
 
     fn now(&self, kind: &str, name: &str) -> Row {
@@ -101,6 +106,15 @@ fn outside_files_is_forwarded_to_the_source() {
     let clock = || Duration::ZERO;
     let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
     assert_eq!(bounded.outside_files(), vec!["/outside/a".to_string(), "/outside/b".to_string()]);
+}
+
+#[test]
+fn outside_fault_preserves_the_source_error_without_spending_the_budget() {
+    let text = "4:~/x\ntool fault: no-home";
+    let rows = Rows { outside_fault: Some(text.into()), ..Rows::default() };
+    let bounded = BoundedRows::new(&rows, &|| Duration::ZERO, Duration::ZERO);
+    assert_eq!(bounded.outside_fault().as_deref(), Some(text));
+    assert_eq!(bounded.deadline(), None);
 }
 
 #[test]

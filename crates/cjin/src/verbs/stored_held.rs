@@ -1,4 +1,4 @@
-use cjin_cases::{folders_between, path_within, RunnerConfig};
+use cjin_cases::{folders_between, path_within, source_key, RunnerConfig};
 use cjin_store::Inventories;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,7 +12,7 @@ pub(crate) fn stored_held(
     let mut sources = BTreeSet::new();
     for runner in runners {
         for root in runner.roots.iter().filter(|root| path_within(&root.path, path)) {
-            sources.extend(folders_between(&root.path, path).into_iter().map(|folder| format!("{}:{folder}", runner.name)));
+            sources.extend(folders_between(&root.path, path).into_iter().map(|folder| source_key(&runner.name, &folder)));
         }
     }
     let mut listed = BTreeSet::new();

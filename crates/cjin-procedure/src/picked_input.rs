@@ -9,7 +9,7 @@ impl Run<'_> {
         if picked.files.is_empty() && picked.uncertain.is_empty() {
             return Ok(false);
         }
-        let source = format!("{}:{target}", runner.name);
+        let source = cjin_cases::source_key(&runner.name, target);
         let adapter = self.world.runners.runner(&runner.kind);
         let once = BuildsFromOnce::new(self.world.config, self.world.runners);
         let built_from_pick = |case: &TestCase| {

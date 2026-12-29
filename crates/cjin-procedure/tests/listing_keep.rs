@@ -1,8 +1,34 @@
 // codechi:test zit
 mod stand_ins;
 use cjin_repo::FileStates;
-use cjin_store::{History, Receipts};
+use cjin_store::{History, Inventories, Receipts};
 use stand_ins::Repo;
+
+#[test]
+fn old_top_source_does_not_answer_a_fresh_listing() {
+    let mut repo = Repo::new();
+    repo.roots = vec![".".into()];
+    repo.cargo_roots.clear();
+    repo.listing_rows = true;
+    repo.store.save_inventory_needing(
+        "py:", "old", &[cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1")],
+        &["py:a/test_one.py::test_one".into()], &[], None,
+    ).unwrap();
+
+    let (report, result) = repo.prove("rit", None, false, true);
+    result.unwrap();
+    assert!(repo.listed.lock().unwrap().iter().any(|source| source == "py:."), "{}", report.text());
+    assert!(report.ran.iter().any(|run| run.case.id == "py:top/test_all.py::test_all"), "{}", report.text());
+    let written = repo.store.inventories_of("py:.").unwrap();
+    assert!(written.iter().any(|inventory| inventory.tests.iter().any(|test| test == "py:top/test_all.py::test_all")));
+    let old = repo.store.inventories_of("py:").unwrap();
+    assert_eq!(old.len(), 1);
+    assert_eq!(old[0].key, "old");
+    assert_eq!(old[0].rows, [cjin_rows::Row::new(cjin_rows::WT, "a/src.py", "1")]);
+    assert_eq!(old[0].tests, ["py:a/test_one.py::test_one"]);
+    assert!(old[0].ignored.is_empty());
+    assert!(old[0].needs_features.is_none());
+}
 
 #[test]
 fn skipped_listing_uses_this_calls_answer_and_preserves_the_older_failure() {

@@ -20,6 +20,10 @@ mod own_root;
 #[cfg(test)]
 mod own_root_tests;
 pub use own_root::own_root;
+mod source_key;
+#[cfg(test)]
+mod source_key_tests;
+pub use source_key::source_key;
 mod runner_kinds;
 #[cfg(test)]
 mod runner_kinds_tests;
@@ -30,6 +34,17 @@ mod shown_reasons_tests;
 pub use shown_reasons::shown_reasons;
 mod passed_over;
 pub use passed_over::PASSED_OVER;
+mod home_var;
+#[cfg(test)]
+mod home_var_tests;
+pub use home_var::home_var;
+mod no_home;
+#[cfg(test)]
+mod no_home_tests;
+mod outside_name;
+#[cfg(test)]
+mod outside_name_tests;
+pub use outside_name::outside_name;
 mod prune_not_done;
 mod prune_not_done_prefix;
 #[cfg(test)]

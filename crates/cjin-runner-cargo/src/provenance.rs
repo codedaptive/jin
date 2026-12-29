@@ -3,14 +3,15 @@ use super::{compilation::Compilation, key::key, owner::owner, Cargo};
 use super::{build_files::{BuildFiles, ReadChecks}, combined::combined, held_readers_of::held_readers_of, unit_writes::unit_writes};
 use super::{listing_build::ListingBuild, read_save::ReadSave};
 use cjin_rows::WT;
+use cjin_runner::StepFault;
 use cjin_tracer::Traced;
 use serde_json::Value;
 use std::{collections::{BTreeMap, BTreeSet}, path::Path, time::SystemTime};
 
 impl Cargo<'_> {
     pub(super) fn verify(&self, workspace: &Path, units: &[Compilation], trace: &Traced, explained: bool, started: SystemTime,
-        meta: &Value, batch: &mut ListingBuild) -> Result<(BTreeSet<String>, UnitsUntracked), String> {
-        let store = self.reads.ok_or("no build store")?;
+        meta: &Value, batch: &mut ListingBuild) -> Result<(BTreeSet<String>, UnitsUntracked), StepFault> {
+        let store = self.reads.ok_or_else(|| String::from("no build store"))?;
         let mut missing = BTreeSet::new();
         let mut gaps = BTreeSet::new();
         let mut untracked = vec![BTreeMap::new(); units.len()];
@@ -48,7 +49,7 @@ impl Cargo<'_> {
             }
         }
         let mut seen = vec![BTreeMap::new(); units.len()];
-        let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| String::from("missing target directory"))?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message, evaluator.top(), target);
             let prior = self.store.build_reads(store, &identity, &unit.hash);
@@ -94,7 +95,7 @@ impl Cargo<'_> {
             for &other in &edges[index] {
                 let producer = &units[other];
                 if super::compilation::product(&producer.message).is_some() && !producer.fresh {
-                    return Err(format!("{} used {} during its replacement by Cargo", unit.package, producer.image.display()));
+                    return Err(format!("{} used {} during its replacement by Cargo", unit.package, producer.image.display()).into());
                 }
             }
             let reads = kinds.keys().cloned().collect();
@@ -134,7 +135,7 @@ impl Cargo<'_> {
         }
         Ok((missing, UnitsUntracked {
             manifests: units.iter().map(|u| u.message["manifest_path"].as_str().map(Into::into)
-                .ok_or("missing Cargo manifest")).collect::<Result<_, _>>()?,
+                .ok_or_else(|| String::from("missing Cargo manifest"))).collect::<Result<_, _>>()?,
             edges, files: untracked,
         }))
     }

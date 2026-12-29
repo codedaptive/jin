@@ -26,18 +26,20 @@ fn a_cut_leaves_the_run_as_it_was() {
         stop: StopKind::Bound,
     }).with_fault(Some(MetFault::new("cargo", "cargo metadata", "not installed", "tool-missing", Instant::now())));
     let first = Ok(Some(vec![shared.clone(), a]));
-    for (name, before, answers, expected, after) in [
-        ("every program answers", &bare, vec![first.clone(), Ok(Some(vec![b.clone(), shared]))], Ok(BTreeSet::new()), &learned),
-        ("the first is untold, the second answers", &bare, vec![Ok(None), first.clone()], Ok(BTreeSet::from(["0".into()])), &learned),
-        ("the second is cut, no group yet", &bare, vec![first.clone(), Err(cut.clone())], Err(cut.clone()), &bare),
-        ("the second is cut, a group already", &grouped, vec![first, Err(cut.clone())], Err(cut), &grouped),
-        ("no programs, no group yet", &bare, vec![], Ok(BTreeSet::new()), &bare),
-        ("no programs, a group already", &grouped, vec![], Ok(BTreeSet::new()), &grouped),
+    let cover = Ok(vec![b.clone()]);
+    for (name, before, answers, covered, expected, after) in [
+        ("every program answers", &bare, vec![first.clone(), Ok(Some(vec![b.clone(), shared]))], cover.clone(), Ok(BTreeSet::new()), &learned),
+        ("the first is untold, the second answers", &bare, vec![Ok(None), first.clone()], cover.clone(), Ok(BTreeSet::from(["0".into()])), &learned),
+        ("the second is cut, no group yet", &bare, vec![first.clone(), Err(cut.clone())], cover.clone(), Err(cut.clone()), &bare),
+        ("the second is cut, a group already", &grouped, vec![first, Err(cut.clone())], cover.clone(), Err(cut.clone()), &grouped),
+        ("an untold program's cover faults", &grouped, vec![Ok(None)], Err(cut.clone()), Err(cut), &grouped),
+        ("no programs, no group yet", &bare, vec![], cover.clone(), Ok(BTreeSet::new()), &bare),
+        ("no programs, a group already", &grouped, vec![], cover, Ok(BTreeSet::new()), &grouped),
     ] {
         let mut run = before.clone();
         let programs: BTreeSet<String> = (0..answers.len()).map(|at| at.to_string()).collect();
         let result = learned_group(&mut run, "p", &programs,
-            |program| answers[program.parse::<usize>().unwrap()].clone(), || vec![b.clone()]);
+            |program| answers[program.parse::<usize>().unwrap()].clone(), || covered);
         assert_eq!(result, expected, "{name}");
         assert_eq!(&run, after, "{name}");
     }

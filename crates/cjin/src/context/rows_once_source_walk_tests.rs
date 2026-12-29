@@ -13,7 +13,7 @@ fn outside_walk_and_passed_over_answer_through_rows_once() {
     std::fs::write(ext.join("a.bin"), b"a\n").unwrap();
     let evaluator = cjin_evaluator::Evaluator::new(&top)
         .excluding(top.join("jin-state"))
-        .with_outside(&[ext.to_string_lossy().into_owned()]);
+        .with_outside(&[ext.to_string_lossy().into_owned()], None);
     let once = RowsOnce::new(evaluator);
     let name = |file: &str| ext.join(file).to_string_lossy().into_owned();
     let mut failed = Vec::new();

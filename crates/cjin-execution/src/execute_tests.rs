@@ -452,7 +452,9 @@ fn execute_accepts_only_unchanged_build_rewrites() {
             let tracer = Fake::new([Traced {
                 code: Some(0), output: "1 passed in 0.01s".into(), processes, writes, ..Default::default()
             }]);
-            let events = |_| (if event { [NAME.to_owned()].into() } else { BTreeSet::new() }, false);
+            let events = |_| cjin_rows::WatchedChanges {
+                written: if event { [NAME.to_owned()].into() } else { BTreeSet::new() }, ..Default::default()
+            };
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
                 state: top, tracer: &tracer, tools: None, events: Some(&events),
@@ -500,12 +502,15 @@ fn execute_dates_an_own_lock_by_its_record() {
     let mut failed = Vec::new();
     for (label, kind, name, hash, mode, changed, ended, accepted) in [
         ("same bytes and mode", WT, LOCK, "lockbytes", 0o644, 4, 5, true),
-        ("same bytes and mode, change time moved", WT, LOCK, "lockbytes", 0o644, 14, 5, true),
+        ("same bytes, written again after the call", WT, LOCK, "lockbytes", 0o644, 14, 5, false),
         ("other bytes", WT, LOCK, "otherbytes", 0o644, 4, 5, false),
         ("other mode", WT, LOCK, "lockbytes", 0o600, 4, 5, false),
-        ("call ended after the start", WT, LOCK, "lockbytes", 0o644, 4, 12, false),
-        ("listing, lock other bytes", LIST, ".", "otherbytes", 0o644, 4, 5, false),
+        ("call ended after the start", WT, LOCK, "lockbytes", 0o644, 4, 12, true),
+        ("listing, lock other bytes", LIST, ".", "otherbytes", 0o644, 4, 5, true),
         ("listing, lock same bytes and mode", LIST, ".", "lockbytes", 0o644, 4, 5, true),
+        ("listing, lock named, call ended after the start", LIST, ".", "lockbytes", 0o644, 4, 12, true),
+        ("listing, same bytes, own call ended after the start", LIST, ".", "lockbytes", 0o644, 11, 12, true),
+        ("listing, another writer renamed the lock in with the same bytes", LIST, ".", "lockbytes", 0o644, 14, 5, false),
     ] {
         let result = std::panic::catch_unwind(|| {
             let source = Source {
@@ -513,7 +518,9 @@ fn execute_dates_an_own_lock_by_its_record() {
                 changed: [LOCK.to_owned()].into(), ..Default::default()
             };
             let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..Default::default() }]);
-            let events = |_| ([LOCK.to_owned()].into(), false);
+            let events = |_| cjin_rows::WatchedChanges {
+                written: [LOCK.to_owned()].into(), named: [LOCK.to_owned()].into(), lost: false,
+            };
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
                 state: top, tracer: &tracer, tools: None, events: Some(&events),
@@ -548,7 +555,7 @@ fn execute_dates_an_own_lock_by_its_record() {
 }
 
 #[test]
-fn execute_keeps_a_top_level_write_only_when_the_run_made_it() {
+fn execute_holds_the_top_listing_only_for_a_name_the_run_did_not_make() {
     const NAME: &str = "out.txt";
     let path = PathBuf::from("/repo").join(NAME);
     let mut failed = Vec::new();
@@ -556,7 +563,7 @@ fn execute_keeps_a_top_level_write_only_when_the_run_made_it() {
         ("made by a traced run", vec![NAME],
             Traced { created: [path.clone()].into(), writes: [path.clone()].into(), ..Default::default() }, true, true),
         ("there at the start, written again", vec![],
-            Traced { writes: [path.clone()].into(), ..Default::default() }, false, false),
+            Traced { writes: [path.clone()].into(), ..Default::default() }, false, true),
         ("made by an untraced run", vec![],
             Traced { unseen: vec!["python (TracerCannotStart)".into()], ..Default::default() }, true, false),
     ] {
@@ -568,7 +575,11 @@ fn execute_keeps_a_top_level_write_only_when_the_run_made_it() {
                 ..Default::default()
             };
             let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..trace }]);
-            let events = |_| ([NAME.to_owned()].into(), false);
+            let events = |_| cjin_rows::WatchedChanges {
+                written: [NAME.to_owned()].into(),
+                named: if label == "made by a traced run" { [NAME.to_owned()].into() } else { BTreeSet::new() },
+                lost: false,
+            };
             let ctx = Execution {
                 config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
                 state: Path::new("/state"), tracer: &tracer, tools: None, events: Some(&events),

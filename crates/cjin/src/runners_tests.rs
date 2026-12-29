@@ -67,7 +67,7 @@ fn runner_listing_spends_the_stored_result_check_budget() {
         let store = store_memory::Memory::default();
         let call = crate::store_call::StoreCall::new();
         let reads = MissingReads::new(&store, &call, OpenMode::ReadOnly);
-        let events = |_| (Default::default(), false);
+        let events = |_| cjin_rows::WatchedChanges::default();
         let runners = Runners::new(&ctx, &bounded, &reads, &events, Some(&NoTing), true, crate::look_permit::look_permit());
         assert!(std::ptr::addr_eq(runners.swift.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));
         assert!(std::ptr::addr_eq(runners.python.ctx.evaluator as *const (dyn RowSource + Sync), &bounded as *const _));

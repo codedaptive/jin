@@ -211,7 +211,7 @@ impl Run<'_> {
             let Some(Decision::Picked(picked)) = self.decided.get(&(id.clone(), level.clone())) else { continue };
             let roots: BTreeSet<String> = self.needed(id, picked)?.into_iter()
                 .filter(|(runner, _, target)| self.world.config.runner(runner).is_none_or(|runner| crate::failed_root::failed_root(runner, target).is_none()))
-                .map(|(runner, _, target)| format!("{runner}:{target}")).collect();
+                .map(|(runner, _, target)| cjin_cases::source_key(&runner, &target)).collect();
             for source in roots {
                 if let Some(why) = self.listing_failed(&source)? {
                     out.entry((id.clone(), level.clone())).or_insert(format!(

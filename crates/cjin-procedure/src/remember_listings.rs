@@ -7,7 +7,7 @@ impl Run<'_> {
     ) -> Result<(), String> {
         for runner in configs {
             for target in &runner.roots {
-                let source = format!("{}:{}", runner.name, target.path);
+                let source = cjin_cases::source_key(&runner.name, &target.path);
                 if !refused.visited.contains(&source) || refused.stopped.as_ref().is_some_and(|(root, _, _)| root == &source)
                     || refused.unkept_root(&source) {
                     continue;

@@ -72,7 +72,7 @@ fn proven_with(
 ) -> Result<(), RunFault> {
     *report = Report::default();
     let reads = MissingReads::new(store, call, OpenMode::ReadOnly);
-    let events = |_| (Default::default(), false);
+    let events = |_| cjin_rows::WatchedChanges::default();
     let ting = CliTing::from_env(&ctx.repo.top);
     let checks_passed = AtomicBool::new(false);
     let permit = crate::look_permit::look_permit();

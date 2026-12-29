@@ -23,7 +23,7 @@ fn listing_rejects_a_file_rewritten_during_collection() {
                 let events = |_| {
                     let path = top.join("sample/local_helper.py");
                     std::fs::write(&path, std::fs::read(&path).unwrap()).unwrap();
-                    (["sample/local_helper.py".to_string()].into_iter().collect(), false)
+                    cjin_rows::WatchedChanges { written: ["sample/local_helper.py".to_string()].into(), ..Default::default() }
                 };
                 let ctx = cjin_execution::Execution { events: if fail { Some(&events) } else { None }, ..ctx };
                 let result = Pytest::new(ctx).list(&ctx.config.runners[0], "sample");

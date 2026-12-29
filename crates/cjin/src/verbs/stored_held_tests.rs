@@ -21,6 +21,8 @@ fn stored_held_collects_listed_tests_placed_in_path() {
         ("folder placement with no holder", "tests", vec![("r:tests", "t1")], vec![("t1", "tests/a/", None)], vec![], Ok(vec![])),
         ("known placed in path", "tests", vec![], vec![], vec![("k1", ("tests/a/b.rs", false))], Ok(vec!["k1"])),
         ("known placed elsewhere", "tests", vec![], vec![], vec![("k1", ("tests/a/other.rs", false))], Ok(vec![])),
+        ("top root source", "", vec![("r:.", "t1")], vec![("t1", "tests/a/b.rs", None)], vec![], Ok(vec!["t1"])),
+        ("old empty top key never mapped", "", vec![("r:", "t1")], vec![("t1", "tests/a/b.rs", None)], vec![], Ok(vec![])),
     ] {
         let row = std::panic::catch_unwind(|| {
             let db = Memory::default();

@@ -89,6 +89,7 @@ fn kept_children(run: &Run) -> Result<Vec<String>, cjin_runner::RunFault> {
     let mut kept = Vec::new();
     'zones: for zone in scope.tree.children(ROOT).into_iter().filter(|z| !scope.zones.contains(&z.id)) {
         let Some(receipt) = world.store.receipt_for(&zone.id, top, &scope.code(&zone.id).0).map_err(error)? else { continue };
+        world.rows.outside_fault().map_or(Ok(()), Err)?;
         if broken(world, missing, &receipt)?.is_some() { continue; }
         let prefixes = prefixes_of(world, &zone.paths.iter().collect::<Vec<_>>(), false);
         let mut unsettled = crate::unsettled_among::unsettled_among(world, &prefixes)?;

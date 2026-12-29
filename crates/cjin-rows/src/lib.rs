@@ -21,6 +21,8 @@ mod same_build;
 pub use same_build::same_build;
 mod written_name;
 pub use written_name::written_name;
+mod read_name;
+pub use read_name::read_name;
 mod left_out_read;
 pub use left_out_read::left_out_read;
 mod cut_side;
@@ -51,6 +53,10 @@ mod changed_while;
 pub use changed_while::changed_while;
 #[cfg(test)]
 mod changed_while_tests;
+mod watched_changes;
+pub use watched_changes::WatchedChanges;
+#[cfg(test)]
+mod watched_changes_tests;
 mod change_margin;
 pub use change_margin::change_margin;
 mod whole_second;
@@ -190,9 +196,9 @@ pub fn build_group(what: &str) -> String {
     format!("{BUILT}{what}")
 }
 
-/// Whether `row` is a group of what a test is built from: named by `build_group`, or stored before that name by the
-/// cargo or swift runner (`cargo:<package>`, `swift:<targets>`). A group of what a test was seen to read at its start
-/// (`<runner>:startup`) is not.
+mod old_startup_runner;
+pub use old_startup_runner::old_startup_runner;
+
 pub fn is_build_group(row: &Row) -> bool {
     row.kind == GROUP && (row.name.starts_with(BUILT)
         || (row.name.starts_with("cargo:") || row.name.starts_with("swift:")) && !row.name.ends_with(":startup"))

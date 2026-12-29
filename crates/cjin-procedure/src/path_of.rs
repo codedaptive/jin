@@ -1,3 +1,3 @@
-pub(crate) fn path_of(source: &str) -> &str {
-    source.split_once(':').map_or(source, |(_, p)| p)
+pub(crate) fn path_of(source: &str) -> Option<&str> {
+    cjin_rows::read_name(source.split_once(':')?.1)
 }

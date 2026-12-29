@@ -24,3 +24,19 @@ fn unknown_message_round_trips() {
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
+
+#[test]
+fn header_reads_the_header_of_a_built_message() {
+    let mut failed = Vec::new();
+    for (label, output) in [
+        ("with output", "boom"),
+        ("no output", ""),
+        ("multi-line output", "first\nsecond\nthird\n"),
+    ] {
+        let row = std::panic::catch_unwind(|| {
+            assert_eq!(UnknownMessage::header(&UnknownMessage::build("p:t", output)), "unknown test p:t", "{label}")
+        });
+        if row.is_err() { failed.push(label); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
+}

@@ -16,13 +16,13 @@ pub(crate) fn unkept_roots<'a>(
     }
     let mut current = BTreeMap::<_, Vec<_>>::new();
     for (source, (code, clean)) in &last {
-        let at = path_of(source);
+        let Some(at) = path_of(source) else { continue };
         if *code == states.code_hash(&[at.to_owned()]) {
             current.entry(own_root(configured, source)).or_default().push((at, *clean));
         }
     }
     let answered = |runner: &RunnerConfig, part: &str| {
-        current.get(&own_root(configured, &format!("{}:{part}", runner.name))).into_iter().flatten()
+        current.get(&own_root(configured, &cjin_cases::source_key(&runner.name, part))).into_iter().flatten()
             .any(|&(at, clean)| if clean { path_within(at, part) } else { path_within(part, at) })
     };
     let mut unkept = BTreeMap::new();
@@ -30,7 +30,7 @@ pub(crate) fn unkept_roots<'a>(
         for runner in runners {
             for root in runner.roots.iter().filter(|root| overlaps(id, &root.path)) {
                 if parts(id, runner, &root.path).iter().any(|part| !answered(runner, part)) {
-                    unkept.entry(id.to_owned()).or_insert_with(Vec::new).push(format!("{}:{}", runner.name, root.path));
+                    unkept.entry(id.to_owned()).or_insert_with(Vec::new).push(cjin_cases::source_key(&runner.name, &root.path));
                 }
             }
         }

@@ -29,7 +29,7 @@ pub(crate) fn manifest_changed(
                 if folder != "." && !path_within(&folder, &root.path) {
                     continue;
                 }
-                let source = format!("{}:{}", runner.name, root.path);
+                let source = cjin_cases::source_key(&runner.name, &root.path);
                 if !sources.contains_key(&source) {
                     let loaded = stored_cases(world, runner, &source, &already_found)?;
                     sources.insert(source.clone(), loaded);

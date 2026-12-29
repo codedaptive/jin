@@ -21,9 +21,9 @@ fn remember_ends_on_a_failed_read_only_when_a_listing_is_kept() {
                 name: "python".into(), kind: "pytest".into(), roots: vec![".".into()], program: None,
             });
             let mut refused = cjin_discovery::Refused::default();
-            if kept { refused.visited.push("python:".into()); }
+            if kept { refused.visited.push("python:.".into()); }
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
-            let events = |_| (Default::default(), false);
+            let events = |_| cjin_rows::WatchedChanges::default();
             let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
             let (states, head) = match read {
                 "states" => (Err(RunFault::Failed("4:states".into())), Ok(Some(commit))),
@@ -79,7 +79,7 @@ fn remember_skips_the_prune_after_a_stop_the_listing_met() {
                 visited: vec!["python:.".into(), "python:b".into()], stopped, ..Default::default()
             };
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
-            let events = |_| (Default::default(), false);
+            let events = |_| cjin_rows::WatchedChanges::default();
             let runners = RecordingRunners {
                 listing: crate::runners::Runners::for_listing(&ctx, &events, &NoTing),
                 checked_versions: AtomicBool::new(false),
@@ -110,9 +110,9 @@ fn remember_starts_the_call_with_the_head_it_is_given() {
             ctx.config.runners.push(cjin_cases::RunnerConfig {
                 name: "python".into(), kind: "pytest".into(), roots: vec![".".into()], program: None,
             });
-            let refused = cjin_discovery::Refused { visited: ["python:".into()].into(), ..Default::default() };
+            let refused = cjin_discovery::Refused { visited: ["python:.".into()].into(), ..Default::default() };
             let sql = crate::context::unresolved_tests::watch_calls(&ctx);
-            let events = |_| (Default::default(), false);
+            let events = |_| cjin_rows::WatchedChanges::default();
             let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
             use cjin_repo::Repository as _;
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
@@ -152,24 +152,24 @@ fn remember_stores_the_failed_inventories_of_kept_sources() {
             ctx.config.runners.push(cjin_cases::RunnerConfig {
                 name: "python".into(), kind: kind.into(), roots: vec![".".into()], program: None,
             });
-            let mut refused = cjin_discovery::Refused { visited: vec!["python:".into()], ..Default::default() };
+            let mut refused = cjin_discovery::Refused { visited: vec!["python:.".into()], ..Default::default() };
             if !good {
-                refused.seen.push("python:".into());
-                refused.failed.push("python:".into());
+                refused.seen.push("python:.".into());
+                refused.failed.push("python:.".into());
                 refused.failed_inventories.push(cjin_discovery::FailedInventory {
-                    source: "python:".into(), key: "key".into(),
+                    source: "python:.".into(), key: "key".into(),
                     rows: vec![Row::new(WT, "conftest.py", "abc")], failure: "boom".into(),
                 });
             }
             if faulted {
-                refused.faulted.push(("python:".into(), "tool-missing".into()));
+                refused.faulted.push(("python:.".into(), "tool-missing".into()));
             }
             if stopped {
-                refused.stopped = Some(("python:".into(), "listing stopped".into(), cjin_runner::StopKind::Ended));
+                refused.stopped = Some(("python:.".into(), "listing stopped".into(), cjin_runner::StopKind::Ended));
             }
             let call = crate::store_call::StoreCall::new();
             drop(crate::store_opened::store_opened(&ctx, ccsrv_db::OpenMode::Write, &call).unwrap());
-            let events = |_| (Default::default(), false);
+            let events = |_| cjin_rows::WatchedChanges::default();
             let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
             let result = super::remember(
@@ -178,7 +178,7 @@ fn remember_stores_the_failed_inventories_of_kept_sources() {
             );
             assert_eq!(result, Ok(()), "{label}");
             let db = crate::store_opened::store_opened(&ctx, ccsrv_db::OpenMode::ReadOnly, &call).unwrap();
-            let inventories = db.inventories_of("python:").unwrap();
+            let inventories = db.inventories_of("python:.").unwrap();
             if stored {
                 assert_eq!(inventories.len(), 1, "{label}");
                 assert_eq!(inventories[0].key, "key", "{label}");

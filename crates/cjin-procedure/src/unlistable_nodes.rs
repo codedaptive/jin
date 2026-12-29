@@ -15,9 +15,9 @@ pub(crate) fn unlistable_nodes<'a>(
         for runner in runners {
             for root in runner.roots.iter().filter(|root| overlaps(id, &root.path)) {
                 for part in parts(id, runner, &root.path) {
-                    let target = format!("{}:{part}", runner.name);
+                    let target = cjin_cases::source_key(&runner.name, &part);
                     let Some(why) = listing_failed(store, states, configured, &target, skipped)? else { continue };
-                    let source = format!("{}:{}", runner.name, root.path);
+                    let source = cjin_cases::source_key(&runner.name, &root.path);
                     failed.entry(id.to_owned()).or_insert_with(Vec::new).push((source, why));
                     break;
                 }

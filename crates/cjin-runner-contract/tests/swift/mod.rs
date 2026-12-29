@@ -203,7 +203,7 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
     }
     let evaluator = Evaluator::new(&top).excluding(state.clone()).with_outside(&[
         "app/Package.resolved".to_string(), declared[0].into(), declared[1].into(),
-    ]).set_up().unwrap();
+    ], None).set_up().unwrap();
     let runner_config = RunnerConfig { name: "r".into(), kind: "swift".into(), roots: vec!["app".into()], program: None };
     let config = JinConfig { runners: vec![runner_config.clone()], ..Default::default() };
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state, tracer: &Procio, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };

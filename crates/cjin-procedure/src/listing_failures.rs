@@ -15,7 +15,7 @@ impl Run<'_> {
         )?;
         for id in ids {
             for (source, why) in &self.unkept_listings {
-                if self.scope.overlaps(id, crate::path_of::path_of(source)) {
+                if crate::path_of::path_of(source).is_some_and(|path| self.scope.overlaps(id, path)) {
                     failures.entry(id.to_owned()).or_default().push((source.clone(), why.clone()));
                 }
             }

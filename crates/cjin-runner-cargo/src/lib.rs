@@ -92,6 +92,7 @@ mod carry_meta_fault;
 mod unless_cut;
 mod compile_args;
 mod listing_build;
+mod listing_events;
 mod provenance;
 mod owner;
 mod unit_reads;

@@ -1125,7 +1125,7 @@ impl Runner for Fakes<'_> {
     }
 
     fn list(&self, runner: &RunnerConfig, root: &str) -> Result<Discovery, ListingError> {
-        let key = format!("{}:{root}", runner.name);
+        let key = cjin_cases::source_key(&runner.name, root);
         if self.bound_at.as_ref() == Some(&key) {
             cjin_runner::bound_invocation(std::time::Instant::now());
         }
@@ -1140,14 +1140,14 @@ impl Runner for Fakes<'_> {
         if listing_matches(&self.failing, &key) {
             return Err(ListingError::Pending { message: format!("{root} cannot be listed"), tracer_fault: false, tests: Vec::new(), stop: None, fault: None, changed: None });
         }
-        if self.broken.contains(&format!("4:{}:{root}", runner.name)) {
+        if self.broken.contains(&format!("4:{key}")) {
             return Err(ListingError::Fatal(format!("{root} listing was stopped at the 360 s deadline, with every process it started.\n\
                 tool fault: listing-timeout; slower path: a longer [limits] build")));
         }
         if listing_matches(&self.broken, &format!("1:{key}")) {
             return Err(ListingError::Fatal(format!("1:{root} does not compile")));
         }
-        if self.broken.contains(&format!("{}:{root}", runner.name)) {
+        if self.broken.contains(&key) {
             return Err(ListingError::Fatal(format!("{root} does not compile")));
         }
         if self.faulting.contains(&key) || first && self.faulting_once.contains(&key) {
@@ -1160,7 +1160,7 @@ impl Runner for Fakes<'_> {
         if self.bounded_listings.contains(&key) {
             return Err(RunFault::Stopped(StopKind::Bound, cjin_runner::stopped_text(&format!("{root} listing"), Duration::ZERO, true, "")).into());
         }
-        if self.stopping.contains(&format!("{}:{root}", runner.name)) {
+        if self.stopping.contains(&key) {
             if self.stop_on_listing && !cjin_runner::stop_requested() {
                 cjin_runner::request_stop();
             }

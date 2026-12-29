@@ -91,7 +91,7 @@ fn changed_since_names_every_traced_read_modified_after_the_start() {
     std::fs::remove_dir(tmp.path().join("removed-list")).unwrap();
     std::fs::write(&removed, "one").unwrap();
     std::fs::remove_file(&removed).unwrap();
-    let eval = Evaluator::new(tmp.path()).with_outside(&[out.clone(), created.clone(), missing.clone(), removed.clone()]);
+    let eval = Evaluator::new(tmp.path()).with_outside(&[out.clone(), created.clone(), missing.clone(), removed.clone()], None);
     std::fs::write(&created, "made").unwrap();
     let before = std::time::SystemTime::UNIX_EPOCH;
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
@@ -201,7 +201,7 @@ fn an_unreadable_declared_outside_file_remains_present() {
     let file = outside.path().join("unreadable.bin");
     std::fs::write(&file, "one").unwrap();
     let permissions = std::fs::metadata(&file).unwrap().permissions();
-    let eval = Evaluator::new(tmp.path()).with_outside(&[file.to_string_lossy().into_owned()]);
+    let eval = Evaluator::new(tmp.path()).with_outside(&[file.to_string_lossy().into_owned()], None);
     std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
     let unreadable = std::fs::read(&file).is_err();
     let after = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
@@ -286,7 +286,6 @@ fn a_path_that_becomes_unreadable_during_a_run_has_changed() {
 fn rows_from_reads_preserves_declared_outside_probes() {
     let tmp = tempfile::tempdir().unwrap();
     let outside = outside_folder();
-    let canonical = outside.path().canonicalize().unwrap();
     let present = outside.path().join("present.bin");
     std::fs::write(&present, "one").unwrap();
     let declared_absent = outside.path().join("declared-absent.bin");
@@ -306,24 +305,77 @@ fn rows_from_reads_preserves_declared_outside_probes() {
     {
         std::os::unix::fs::symlink(outside.path().join("real"), outside.path().join("link")).unwrap();
         declared.push(linked_absent.to_string_lossy().into_owned());
-        cases.push((linked_absent, "real/linked-absent.bin", Some(false)));
+        cases.push((linked_absent, "link/linked-absent.bin", Some(false)));
     }
-    let eval = Evaluator::new(tmp.path()).with_outside(&declared);
+    let eval = Evaluator::new(tmp.path()).with_outside(&declared, None);
     for (path, name, expected) in cases {
         let reads = [path].into_iter().collect();
         let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
-        let canonical_name = canonical.join(name).to_string_lossy().into_owned();
+        let declared_name = outside.path().join(name).to_string_lossy().into_owned();
         match expected {
             None => assert!(rows.is_empty(), "{name}: {rows:?}"),
-            Some(false) => assert_eq!(rows, [Row::new(OUT, canonical_name, ABSENT)], "{name}"),
+            Some(false) => assert_eq!(rows, [Row::new(OUT, declared_name, ABSENT)], "{name}"),
             Some(true) => {
                 assert_eq!(rows.len(), 1, "{name}: {rows:?}");
                 assert_eq!(rows[0].kind, OUT, "{name}");
-                assert_eq!(rows[0].name, canonical_name, "{name}");
+                assert_eq!(rows[0].name, declared_name, "{name}");
                 assert_ne!(rows[0].hash, ABSENT, "{name}");
             }
         }
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn rows_from_reads_names_a_declared_link_folder_and_its_members() {
+    use std::os::unix::fs::symlink;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let root = outside.path().canonicalize().unwrap();
+    let real = root.join("real");
+    let link = root.join("link");
+    std::fs::create_dir(&real).unwrap();
+    std::fs::write(real.join("f"), "data").unwrap();
+    symlink(&real, &link).unwrap();
+    let name = link.to_string_lossy().into_owned();
+    let member = link.join("f").to_string_lossy().into_owned();
+    let eval = Evaluator::new(&top).with_outside(&[name.clone()], None);
+    let reads = [real.join("f")].into();
+    let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
+    let outside_rows: Vec<_> = rows.iter().filter(|row| row.kind == OUT).collect();
+    let folders: Vec<_> = outside_rows.iter().filter(|row| row.name == name).collect();
+    assert_eq!(folders.len(), 1, "declared folder: {outside_rows:?}");
+    assert!(folders[0].hash.starts_with("names:"), "{:?}", folders[0]);
+    assert!(outside_rows.iter().all(|row| row.name == name || row.name == member), "{outside_rows:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn rows_from_reads_names_a_folder_under_a_link_and_its_member() {
+    use std::os::unix::fs::symlink;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let top = tmp.path().canonicalize().unwrap();
+    let root = outside.path().canonicalize().unwrap();
+    let real = root.join("real");
+    let link = root.join("link");
+    std::fs::create_dir_all(real.join("sub")).unwrap();
+    std::fs::write(real.join("sub/f"), "data").unwrap();
+    symlink(&real, &link).unwrap();
+    let name = link.join("sub").to_string_lossy().into_owned();
+    let member = link.join("sub/f").to_string_lossy().into_owned();
+    let eval = Evaluator::new(&top).with_outside(&[name.clone()], None);
+    let reads = [real.join("sub/f")].into();
+    let rows = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default()).rows;
+    let outside_rows: Vec<_> = rows.iter().filter(|row| row.kind == OUT).collect();
+    let folders: Vec<_> = outside_rows.iter().filter(|row| row.name == name).collect();
+    assert_eq!(folders.len(), 1, "declared folder: {outside_rows:?}");
+    assert!(folders[0].hash.starts_with("names:"), "{:?}", folders[0]);
+    assert!(outside_rows.iter().any(|row| row.name == member), "{outside_rows:?}");
+    assert!(outside_rows.iter().all(|row| row.name == name || row.name == member), "{outside_rows:?}");
 }
 
 #[test]
@@ -334,7 +386,7 @@ fn a_file_declared_outside_makes_a_result_stale() {
     std::fs::create_dir(&data).unwrap();
     let file = data.join("model.bin");
     std::fs::write(&file, "one").unwrap();
-    let eval = Evaluator::new(tmp.path()).with_outside(&[data.to_string_lossy().into_owned()]);
+    let eval = Evaluator::new(tmp.path()).with_outside(&[data.to_string_lossy().into_owned()], None);
     assert!(eval.declared_outside(&file));
     let other = outside.path().join("other");
     std::fs::write(&other, "x").unwrap();
@@ -343,8 +395,8 @@ fn a_file_declared_outside_makes_a_result_stale() {
     let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
     let names: Vec<_> = read.rows.iter().filter(|r| r.kind == OUT).map(|r| r.name.clone()).collect();
     assert_eq!(names, [
-        data.canonicalize().unwrap().to_string_lossy().into_owned(),
-        file.canonicalize().unwrap().to_string_lossy().into_owned(),
+        data.to_string_lossy().into_owned(),
+        file.to_string_lossy().into_owned(),
     ]);
     let row = eval.now(OUT, &file.to_string_lossy());
     std::fs::write(&file, "a longer two").unwrap();
@@ -370,7 +422,7 @@ fn a_declared_outside_file_is_compared_by_its_bytes() {
     let file = outside.path().join("model.bin");
     std::fs::write(&file, "one").unwrap();
     let when = std::fs::metadata(&file).unwrap().modified().unwrap();
-    let eval = Evaluator::new(tmp.path()).with_outside(&[file.to_string_lossy().into_owned()]);
+    let eval = Evaluator::new(tmp.path()).with_outside(&[file.to_string_lossy().into_owned()], None);
     let row = eval.now(OUT, &file.to_string_lossy());
     std::fs::write(&file, "two").unwrap();
     std::fs::File::options().write(true).open(&file).unwrap().set_modified(when).unwrap();
@@ -387,7 +439,7 @@ fn a_declaration_wins_over_lock_toolchain_and_every_exclusion() {
         std::fs::write(top.join(name), "one").unwrap();
     }
     let declared = ["Cargo.lock", "rust-toolchain.toml", "target/model.bin"].map(String::from);
-    let eval = Evaluator::new(&top).with_outside(&declared);
+    let eval = Evaluator::new(&top).with_outside(&declared, None);
     let rows: Vec<Row> = declared.iter().map(|name| eval.now(WT, name)).collect();
     let reads = declared.iter().map(|name| top.join(name)).collect();
     let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &Default::default());
@@ -412,7 +464,7 @@ fn a_declared_file_the_command_created_is_still_a_row() {
     let reads = [top.join("made.bin")].into();
     let plain = Evaluator::new(&top);
     assert!(plain.rows_from_reads(&reads, &Default::default(), &Default::default(), &created).rows.is_empty());
-    let eval = Evaluator::new(&top).with_outside(&declared);
+    let eval = Evaluator::new(&top).with_outside(&declared, None);
     let read = eval.rows_from_reads(&reads, &Default::default(), &Default::default(), &created);
     assert_eq!(read.rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["made.bin"]);
     assert!(read.outputs.is_empty());
@@ -428,7 +480,7 @@ fn package_resolved_keeps_its_stored_hash_only_when_tracked_and_not_declared_out
     let kept = Evaluator::with_visible(tmp.path(), cjin_tree::CommitTree::from_paths(tracked.iter()), &tracked);
     let untracked = Evaluator::new(tmp.path());
     let declared = Evaluator::with_visible(tmp.path(), cjin_tree::CommitTree::from_paths(tracked.iter()), &tracked)
-        .with_outside(&["pkg/Package.resolved".to_string()]);
+        .with_outside(&["pkg/Package.resolved".to_string()], None);
     let cases = [("tracked", kept, true), ("declared outside", declared, false), ("untracked", untracked, false)];
     for (name, eval, equal) in cases {
         if equal {

@@ -18,7 +18,7 @@ pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> (Stri
     }
     let mut unreadable = false;
     let mut cache = HashMap::new();
-    let mut records = Vec::new();
+    let mut records = root_records(dir, &mut unreadable);
     let mut files = Vec::new();
     let mut stack = vec![(dir.to_path_buf(), String::new(), Vec::new(), 0)];
     while let Some((path, prefix, mut chain, links)) = stack.pop() {
@@ -46,6 +46,19 @@ pub(super) fn outside_names(dir: &Path, private: &dyn Fn(&str) -> bool) -> (Stri
     }
     let hash = cjin_tree::names_hash(records.iter().map(|(name, target)| (name.as_str(), target.as_deref())));
     (if unreadable { format!("{UNREADABLE}{hash}") } else { hash }, files)
+}
+
+fn root_records(dir: &Path, unreadable: &mut bool) -> Vec<(String, Option<String>)> {
+    if !dir.symlink_metadata().is_ok_and(|metadata| metadata.is_symlink()) {
+        return Vec::new();
+    }
+    match (text(dir.to_path_buf()), dir.read_link().ok().and_then(text)) {
+        (Some(name), Some(target)) => vec![(name, Some(target))],
+        _ => {
+            *unreadable = true;
+            Vec::new()
+        }
+    }
 }
 
 fn listing(dir: &Path, unreadable: &mut bool) -> Vec<Member> {

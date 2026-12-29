@@ -2,10 +2,10 @@
 use cjin_cases::{TestCase, TestKind};
 use cjin_evaluator::Evaluator;
 use cjin_execution::{begin, execute, Command, Execution};
-use cjin_rows::{Row, RowSource, GROUP, LIST, OUT, WT};
+use cjin_rows::{Row, RowSource, WatchedChanges, GROUP, LIST, OUT, WT};
 use cjin_runner::{Ending, RunError, TestRun};
 use cjin_tracer::Traced;
-use std::{collections::BTreeSet, path::Path};
+use std::path::Path;
 use tracer_fake::Fake;
 #[path = "session/programs.rs"]
 mod programs;
@@ -18,7 +18,7 @@ fn run(
     top: &Path,
     trace: Traced,
     tracked: &[&str],
-    events: (BTreeSet<String>, bool),
+    events: WatchedChanges,
     prepare: impl FnOnce(&Evaluator, &mut Command),
 ) -> Result<(TestRun, Vec<String>), RunError> {
     let evaluator = Evaluator::new(top).set_up().unwrap();
@@ -79,16 +79,16 @@ fn an_event_counts_only_when_the_file_changed_after_the_start() {
         let file = top.join("sub/x");
         std::fs::write(&file, "before").unwrap();
         tracer_fake::settle(&top, None);
-        let events = (["sub/x".into()].into(), false);
+        let events = WatchedChanges { written: ["sub/x".into()].into(), named: Default::default(), lost: false };
         let result = run(&top, report(), &[], events, |eval, command| {
-            command.rows.push(eval.now(LIST, "sub"));
+            command.rows.push(eval.now(WT, "sub/x"));
             if written_after_start {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 std::fs::write(&file, "after").unwrap();
             }
         });
         if written_after_start || !cfg!(unix) {
-            assert!(pending(result, true).contains("sub changed while p:test ran"), "{label}");
+            assert!(pending(result, true).contains("sub/x changed while p:test ran"), "{label}");
         } else {
             assert_eq!(result.unwrap().0.outcome, "pass", "{label}");
         }
@@ -106,16 +106,16 @@ fn a_link_counts_when_its_target_changed_after_the_start() {
         std::fs::create_dir(top.join("sub")).unwrap();
         std::os::unix::fs::symlink("../t", top.join("sub/link")).unwrap();
         tracer_fake::settle(&top, None);
-        let events = (["sub/link".into()].into(), false);
+        let events = WatchedChanges { written: ["sub/link".into()].into(), named: Default::default(), lost: false };
         let result = run(&top, report(), &[], events, |eval, command| {
-            command.rows.push(eval.now(LIST, "sub"));
+            command.rows.push(eval.now(WT, "sub/link"));
             if written_after_start {
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 std::fs::write(&target, "after").unwrap();
             }
         });
         if written_after_start {
-            assert!(pending(result, true).contains("sub changed while p:test ran"), "{label}");
+            assert!(pending(result, true).contains("sub/link changed while p:test ran"), "{label}");
         } else {
             assert_eq!(result.unwrap().0.outcome, "pass", "{label}");
         }
@@ -130,7 +130,7 @@ fn a_link_to_a_missing_target_counts() {
     std::fs::create_dir(top.join("sub")).unwrap();
     std::os::unix::fs::symlink("../missing", top.join("sub/link")).unwrap();
     tracer_fake::settle(&top, None);
-    let events = (["sub/link".into()].into(), false);
+    let events = WatchedChanges { written: ["sub/link".into()].into(), named: ["sub/link".into()].into(), lost: false };
     let result = run(&top, report(), &[], events, |eval, command| command.rows.push(eval.now(LIST, "sub")));
     assert!(pending(result, true).contains("sub changed while p:test ran"));
 }
@@ -138,7 +138,10 @@ fn a_link_to_a_missing_target_counts() {
 #[test]
 fn lost_event_or_changed_directory_member_refuses_recording() {
     for (events, why) in
-        [((BTreeSet::new(), true), "a file event was lost"), ((["dir/new".into()].into(), false), "dir changed while")]
+        [
+        (WatchedChanges { lost: true, ..Default::default() }, "a file event was lost"),
+        (WatchedChanges { written: ["dir/new".into()].into(), named: ["dir/new".into()].into(), lost: false }, "dir changed while"),
+    ]
     {
         let result = run(Path::new("."), report(), &[], events, |_, cmd| cmd.rows.push(Row::new(LIST, "dir", "old")));
         assert!(pending(result, true).contains(why));

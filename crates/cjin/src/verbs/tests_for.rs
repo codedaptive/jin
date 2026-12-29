@@ -73,7 +73,7 @@ fn lookup_in(ctx: Context, files: &[&String], level: Option<&str>, call: &StoreC
             return Ok((Vec::new(), 0));
         }
         let reads = MissingReads::new(db, call, OpenMode::ReadOnly);
-        let events = |_| (Default::default(), false);
+        let events = |_| cjin_rows::WatchedChanges::default();
         let runners = crate::runners::Runners::new(&ctx, &ctx.evaluator, &reads, &events, None, true, crate::look_permit::look_permit());
         let mut known = BTreeMap::new();
         let ids = stored.iter().map(|(_, test, _)| test).collect::<BTreeSet<_>>();

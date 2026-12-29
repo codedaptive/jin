@@ -20,7 +20,7 @@ pub fn discover_picked<'a>(
     let mut to_build = Vec::new();
     for runner in configs {
         for root in &runner.roots {
-            let source = format!("{}:{}", runner.name, root.path);
+            let source = cjin_cases::source_key(&runner.name, &root.path);
             if root.failed.is_some() {
                 found_stored.insert(source, None);
                 continue;
@@ -35,7 +35,7 @@ pub fn discover_picked<'a>(
     prebuild(&to_build);
     'walk: for runner in configs {
         for root in &runner.roots {
-            let source = format!("{}:{}", runner.name, root.path);
+            let source = cjin_cases::source_key(&runner.name, &root.path);
             refused.visited.push(source.clone());
             let (ids, excluded) = match found_stored.remove(&source).flatten() {
                 Some(inventory) => {

@@ -81,7 +81,8 @@ impl Cargo<'_> {
         inputs: impl FnMut(&str) -> Result<Option<Vec<Row>>, RunError>,
         prepare: impl FnOnce(&BTreeSet<String>) -> Result<(), RunError>,
     ) -> Result<BTreeSet<String>, RunError> {
-        let untold = learned_group(run, root, new, inputs, || cjin_execution::widest_cover(&self.ctx))?;
+        let untold = learned_group(run, root, new, inputs, || cjin_execution::widest_cover(&self.ctx)
+            .map_err(|fault| cjin_execution::cover_fault(fault).error))?;
         if !untold.is_empty() {
             let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
             let notes = untold.iter().map(|program| {

@@ -35,8 +35,7 @@ impl Cargo<'_> {
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
             let mut batch = ListingBuild::default();
-            let verified = self.verify(workspace, &units, &trace, explained, started, meta, &mut batch)
-                .map_err(cjin_runner::StepFault::from);
+            let verified = self.verify(workspace, &units, &trace, explained, started, meta, &mut batch);
             batch.stage(self, store, listing_roots, verified.as_ref().err());
             let (missing, untracked) = verified?;
             if missing.is_empty() {

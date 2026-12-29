@@ -1,10 +1,8 @@
-use super::OwnWrite;
-use std::time::SystemTime;
+use super::{OwnWrite, Written};
 
-pub fn own_write_unchanged(record: &OwnWrite, started: SystemTime, hash: &str, mode: Option<u32>) -> Option<bool> {
-    (record.ended < started).then(|| {
-        hash == record.hash && mode == Some(record.mode) && hash != cjin_rows::ABSENT && !cjin_rows::never_equal(hash)
-    })
+pub fn own_write_unchanged(record: &OwnWrite, written: Option<Written>, hash: &str) -> Option<bool> {
+    let written = written.filter(|w| w.changed <= record.ended)?;
+    Some(hash == record.hash && written.mode == record.mode && hash != cjin_rows::ABSENT && !cjin_rows::never_equal(hash))
 }
 
 #[cfg(test)]

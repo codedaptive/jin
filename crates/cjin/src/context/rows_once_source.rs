@@ -33,6 +33,10 @@ impl RowSource for RowsOnce {
         rows(self).declared_outside(path)
     }
 
+    fn outside_fault(&self) -> Option<String> {
+        rows(self).outside_fault()
+    }
+
     fn forget(&self) {
         rows(self).forget()
     }

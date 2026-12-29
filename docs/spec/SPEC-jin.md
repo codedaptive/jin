@@ -93,7 +93,7 @@ to the repository node, and may live outside every zone. [r4, r44]
 | `[[zone]]` | One table per zone: `name`, one word, and `paths`, the folders or files it holds, relative to the root. A path belongs to one zone. Optional `shared = true` declares a shared zone (rule 2.10); the default is `false`. |
 | `outside` | Files and folders outside the repository whose bytes count (section 8). |
 | `caller_env` | Optional. The names of the caller's environment variables whose values count, such as `["TAO_TEST_ADVISORY_DB"]` (rule 8.6). |
-| `[[runner]]` | One table per test tool: `name`; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
+| `[[runner]]` | One table per test tool: `name`, one word with no `:` in it, since a test's id names its runner as the text before its first `:` (rule 15.6), and no other runner's; `kind`, one of `cargo`, `pytest` and `swift`; `roots`, the folders the runner lists tests in. |
 | `[limits]` | Optional. `build`, the deadline for one build or one listing, such as `"20m"`; the default is 6 minutes (rule 10.6). `test`, the limit for one test, such as `"5m"`; the default is 30 seconds (rule 10.6). Each is a time written as `--within` writes one (`"150s"`, `"10m"`, `"1h30m"`), above zero. Each team sets its own deadlines: a repository with long builds or slow tests sets a longer one. |
 | `[feedback]` | Optional. `per_case`, the test files whose tests each run in a process of their own (rule 10.4); `recommendations`, whether feedback carries Jin's recommendation (default `true`); `programs` and `interfaces`, globs over Cargo package names and Swift target names: the programs whose tests are end-to-end, and the interface packages or targets (rule 13.4). In these globs `*` matches any run of characters and `?` one character, over the whole package or target name, case as written. |
 
@@ -227,7 +227,8 @@ path to a zone, or declare a higher level. When the change adds or changes such 
 run it, the call names it with the two fixes and never exits 0: it ends as the tool fault `left-out` (exit 4), as
 rule 4.9 does. The test is not refused: it runs at the repository node as above. [r56, Bob, answer]
 
-3.11 A test module in a file of its own is a test file. A Rust `tests.rs` or `*_tests.rs` that product code mounts
+3.11 A test module in a file of its own is a test file, whatever the file is named; the runner knows it by what its
+build compiled. A Rust `tests.rs` or `*_tests.rs` that product code mounts
 with `mod` or `#[path]` holds only tests: it needs the declaration like any test file. Without one it runs at every
 level, and `prove` names it with the exact line to add (rule 3.5). [r77, Bob]
 
@@ -1156,9 +1157,11 @@ each member under its own name, unreadable, with nothing under it (rule 4.25). [
 
 A declared `outside` path is written relative to the repository's top folder, as an absolute path, or starting `~/`
 for a path under the caller's own home folder: the one Jin was started with, never the scratch home a test runs with
-(rule 8.6). When Jin was started with no home folder (`HOME` unset, empty, or not an absolute path), a `~/` path
-cannot be resolved, and Jin never guesses one, since a wrong home folder would make it hash the wrong bytes: a verb
-that needs the declared `outside` paths ends as the tool fault `no-home` (rule 13.1), naming the entry. A test does
+(rule 8.6). That is `HOME`, or on Windows `USERPROFILE`, where `HOME` is never read, as rule 8.6 takes it. When Jin
+was started with no home folder (that variable unset, empty, or not an absolute path), a `~/` path cannot be
+resolved, and Jin never guesses one, since a wrong home folder would make it hash the wrong bytes: a verb that judges
+results by the declared `outside` paths ends as the tool fault `no-home` (rule 13.1), naming the entry, when it reads
+them. A verb that never reads them never meets it. A test does
 not see the caller's home folder. A test that reads a file there is told where by an absolute
 path or by a variable the repository names under `caller_env`, and the file is declared under `outside` so its bytes
 count. Jin never gives a test the caller's home folder: everything under it would then be an input nobody declared,
@@ -1672,8 +1675,10 @@ has stored: the file the stored test's id names, or else the file Jin placed the
 runner keeps that placement. That placement is the newest listing's, and it stands until a later listing replaces
 it, even when a file that listing read or was built from has changed since: `tests-for` lists nothing, so it never
 learns a newer answer, and the edited file still holds the test until a listing says otherwise. Whether a test is
-written in product code is read per file, from the newest listing that answers for that file, and is said of every
-test `tests-for` gives for that file. A placement whose file
+written in product code is read per file, from the roles kept with the newest listing of that file's root (rule
+15.11), with no check of what changed since, as for its placement, and is said of every test `tests-for` gives for
+that file. Where that newest listing failed or kept no roles, an older one does not stand in: the file's tests are
+left out and counted as below. A placement whose file
 is no longer in the folder is not known. Only `tests-for` keeps a placement past a change; `prove` and `--plan` place as
 rule 11.6 lets them. It reads that file's declaration as `prove` reads it (rule 3.1), as it is now. A test whose file Jin
 has not stored, such as one placed only by its test target (rule 7.5), is left out, and `tests-for` counts such tests
@@ -1748,6 +1753,10 @@ A stored output `show` cannot decode is a damaged record: it is named as missing
 (rule 12.3). Where it prints a test's output, it prints it as the store keeps it (rule 12.5): whole when it is at
 most 65,536 characters, otherwise its first and last 32,768 characters with the line `[jin: <n> characters cut]`
 between them. [help, answer, Bob]
+
+Of listings, `show` prints, for each root `jin.toml` configures, the listing answer rule 11.6 gives now: a kept
+failed listing that answers, with what the tool printed, before any listing that ended well. A root no longer in
+`jin.toml` is not shown. [answer]
 
 `cjin show <result id>` prints the output Jin stored with that result, as the store keeps it (above). The id is the
 one a report gives a row answered from or saved by a stored result (rule 9.6; `result_id` in `--json`), so a stored
@@ -1874,9 +1883,11 @@ path is a longer `--within`, or none. It never says nothing was launched when so
 
 - **The bound's rule only.** A call a stop ended before the bound passed was not ended by the bound, since a stop
   outranks a tool fault (rule 9.1): it ends on its stop line (exit 1) and names no `no-progress`, whether or not it saved
-  anything. A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call with a
-  root fault that saved nothing names both: `no-progress` among the fault lines, and the root fault, met first, as
-  the last line (exit 4). A fault met at the moment the bound passed or after it, such as a store first found not
+  anything. A call told to stop (rule 10.10) exits 5 whether or not it made progress. A call that
+  saved nothing, with a root fault met strictly before the bound passed, names both: `no-progress` among the fault
+  lines, and the root fault as the last line (exit 4). A bound whose cut left no work ended nothing (the bound
+  line, below), so it names neither the bound line nor `no-progress`, and the call ends as its finished work and its
+  faults decide. A fault met at the moment the bound passed or after it, such as a store first found not
   ready then (rule 7.8), does not decide how the call ends (rule 9.1): it
   is named among the fault lines, and `no-progress` is the last line (exit 4). A call that saved something exits 5
   instead, with the bound line last and the fault named before it. A failed wait on a test process Jin first sees
@@ -1943,7 +1954,9 @@ past, whether the run was stopped there or ran on to finish, and no stored row c
 in the call that ran the test and measured its own time (rule 13.6), among that call's findings, and is never saved
 as a stored finding (rule 12.5); a later call that answers from the stored result prints none. A file run
 of several tests whose tool lets it end itself at a test's limit or at the bound, as pytest's does, is given 5
-seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). [r52, r61, r88, answer, Bob]
+seconds more to end and keep what finished. Past that, Jin stops it (rule 10.10). Jin never stops a test or a
+build for being silent: a run that prints nothing and reads nothing for a while is ended only by its own limit, the
+bound or a stop, and one silent past its limit went past its limit. [r52, r61, r88, answer, Bob]
 
 - **A build** has a limit of 6 minutes, or the `[limits] build` that `jin.toml` sets (rule 2.8), or the time the
   bound leaves when that is less. Which one ends it is named by what ran out: when the bound's end comes strictly
@@ -2026,6 +2039,10 @@ and a selection of 2,000 test files. [r47, r86, r91, creator, answer]
 process that test started is ended before Jin exits, whatever tool started it and whatever process group it put
 itself in. [r87]
 
+A run that Jin stops at its own limit, at a deadline (rule 10.13), or at the bound is killed then, with every process
+it started, on every path and every platform. Nothing asks it to end first and nothing waits after: its result is
+already decided by what ended it, so a grace would only add time. Only a told stop (below) asks first. [answer]
+
 Jin signals only a process it can show the run started: its process id together with its start time, as a record
 Jin made during the run gives them (a read of the process table, or the trace's own record of the process). A process
 id alone proves nothing, since once the process ends the system may give the id to another program, and ending that
@@ -2062,7 +2079,8 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
 - **The first end reached decides.** A run can be ended by its own limit (rules 10.6 and 10.13), by the bound or by
   the stop. Whichever Jin reached first decides how that run ended, and a later one adds nothing for it: once a run's
   own limit has passed, it ended at its limit, and an exit Jin first sees after that is the limit's, not the run's
-  own. When the stop and a run's own limit come at the same moment, the stop decides. Between the bound and the stop,
+  own. So a run or listing that ended at its own limit is never also a run not kept (rule 12.2): a change the look
+  at its end finds is not named for it, since its limit's fault already says how it ended and keeps nothing. When the stop and a run's own limit come at the same moment, the stop decides. Between the bound and the stop,
   rule 10.5 decides. When all three come at the same moment, the run's own limit decides: the stop counts as after
   the bound (rule 10.5), and a run whose own limit would not have ended strictly after the bound's end was not cut
   short by it (rule 10.6). For the wait on Ting, rule 7.7 decides each of these ties instead.
@@ -2071,9 +2089,13 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
   a whole one or none, so only a test run's finished tests outlive the signal.
 - **The grace** is 2 seconds from the first signal, and it is the whole wait.
   - At the signal, Jin asks every run to end (`SIGTERM` to it and every process it started), so a test can clean up
-    after itself.
+    after itself. On Windows Jin sends nothing at the signal: the grace still runs, so a test can finish, and what
+    still runs when it ends is ended as a kill ends it.
   - When the grace ends, whatever still runs is killed.
   - No other wait is added after the grace, whatever the run, so a told stop ends within 2 seconds.
+  - The grace never carries a run past its own limit (under `--within`, cut to the bound, rule 10.3). A run whose
+    limit passes inside the grace is killed then; the stop came first, so it still ended by the stop, and its
+    unfinished tests are work left, not errors.
   - A run Jin would have started after it was told to stop is not started: it is named as work left, and is not
     among the runs it ended. A program that started as the signal arrived is stopped as any other.
 - **A second signal** while it ends them cuts the grace short: what still runs is killed at once, and then it exits.
@@ -2242,7 +2264,8 @@ is traced as this rule says.
 The same holds for a program the system protects from tracing. On macOS that is a program whose signature keeps the
 tracer out, so that it could be traced only by taking away that protection. Jin meets it in four forms:
 
-- **A program of the system's own,** in a folder the system protects such as `/bin` and `/usr/bin` (`cp`, `true`),
+- **A program of the system's own,** in a folder the system protects (`/bin`, `/sbin`, `/usr` but not `/usr/local`,
+  and `/System`), such as `cp` and `true`,
   or signed as one of the system's own programs (the platform flag in its signature) wherever it sits, which never
   loads the tracer, whatever else its signature grants.
 - **Entitlements the system guards,** as with `/usr/bin/ssh-keygen` and `codesign`.
@@ -2251,6 +2274,12 @@ tracer out, so that it could be traced only by taking away that protection. Jin 
   environment variables.
 - **Library validation.** A program whose signature asks the system to load only libraries signed by the same team
   or by Apple, which the tracer could not be injected into, such as an `xcodebuild` signed with that flag alone.
+
+Jin tells these forms by the program's folder and its signature's flags: a system folder or the platform flag, the
+hardened runtime flag, or the library-validation flag. It reads no entitlement's value, so a hardened program is
+protected whatever it grants. Guarded entitlements are met on programs of the system's own. How a traced copy of the
+program went (one Jin could not prepare or start, one that did not load the tracer, or one whose program changed
+during the run) never changes which it is.
 
 A process that a protected program starts, directly or through processes it started, belongs to that program's run.
 When the tracer does not see such a process, whatever reason it gives, the process's reads are that program's
@@ -2285,11 +2314,14 @@ This holds for every program Jin traces, the steps of a build included, and for 
   untraced, as above, and is not named as a fault.
 - **A program whose inputs nothing tells** is one that the repository builds and that a test is, or that a test
   started, when neither its compiler's trace nor its dependency file (`.d`) is there to say what this build of it is
-  built from. Cargo removing the dependency file is one cause. A program Jin had seen before is no exception: what an
+  built from. Cargo removing the dependency file is one cause. A dependency file Jin cannot read (rule 4.25) says
+  nothing either, so it is the same case: the build is used, never ended by it. A program Jin had seen before is no exception: what an
   earlier build of it was built from says nothing about this one. The test's result is kept, failure or pass. This
   is the case where no run would tell (rule 12.2). Where a second run would tell what a newly discovered program is
   built from, the first run supplies no pass, whether or not a cut follows it: its failure is kept (rule 4.21), and a
   test whose second run the bound or a stop prevented is work left (rule 10.3), never a result with inputs not known.
+  A run that also started a program whose inputs nothing tells is the exception: its result is kept covering every
+  tracked file, as below, and runs no second time, since a second run could only narrow that cover.
   Jin takes the result kept where no run would tell to cover every file the repository tracks, so any change to the
   repository makes it stale, and Jin never keeps it against inputs it does not know. Jin names the program, with
   `inputs not known` as the reason. A doc test's
@@ -2728,7 +2760,10 @@ folder leave the build tool room for its own folders.
   id belongs to the open, not to the call, so it opens no call record (rule 12.5). [answer]
 - **The check.** Only a short name is checked, since a full id cannot belong to two repositories. When the database
   under the short name records another first commit, neither it nor the folder beside it is this repository's, and Jin
-  uses the full-id names for both instead, so two repositories never share a store. [answer]
+  uses the full-id names for both instead, so two repositories never share a store. A recorded id Jin cannot read
+  is not none and is never recorded over: it cannot show the database is this repository's, so under a short name
+  it counts as another first commit, and under the full id, which no check reads, it is named once (rule 12.3) and
+  changes nothing. [answer]
 - **Chosen once.** The names are chosen once per call, before the store opens, and the database file and the folder
   always take the same kind of name. [answer]
 - **A Windows store under the full-id names from an earlier Jin.** An earlier Jin named a Windows store by the full id.
@@ -2900,7 +2935,9 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
   not cleared (rule 9.27). A store that cannot be used for any other reason is left as it is. The next call tries the
   store again.
 - **Writing to the store has a deadline too.** One save that does not finish within 60 seconds makes the store one
-  Jin cannot use for the rest of the call, as above (rule 10.13).
+  Jin cannot use for the rest of the call, as above (rule 10.13). What a save reads to make its write is part of the
+  save: it is timed by the save's own 60 seconds, from the save's start, and never counts toward the call's reads
+  above. So a call that has spent its reading time still saves what it finished.
 - **A failure of the store itself** makes the store one Jin cannot use for the rest of the call, as a deadline does.
   - Such failures are a query, a lock, or a read or write of the store's files that fails.
   - This holds wherever the failure is met, including while reading a test's older entries after its newest one
@@ -2909,7 +2946,8 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     keeps Jin from reading, such as each one stored later in a damaged block; the store stays usable.
   - Which entry of a test decides its result never turns a failed store back into a usable one.
 - **Each call says it once.** Each record it could not read is named once in that call, with its test and the
-  reason, however often the call meets it; the store as a whole is named once, and the call ends as rule 7.8 says. A
+  reason, however often the call meets it; a record several tests share is named under one of them, the same one on
+  every call, and still makes each of them missing; the store as a whole is named once, and the call ends as rule 7.8 says. A
   damaged record is a missing one, never a fault and never exit 4; a store that fails is `store-not-ready` (rule 7.8).
   - `prove` says it once per test, in its row: `result Jin cannot read (<reason>; <reason>)`, the reasons of the
     records it names joined by `; `.
@@ -2934,6 +2972,23 @@ deadline) is not ready, and the call waits, then stops (rule 7.8).
     since that result decides the key. `forget`, which reads every record of the test, still names it and leaves it
     (rule 9.27).
   - A store failure or deadline met anywhere in that walk is the call's `store-not-ready`, never one test's missing.
+  - A record Jin cannot read that belongs to no test is named once, by what owns it in words the reader knows, in
+    the form `<owner>: a stored record cannot be read (<reason>); <what that means>.` A kept listing is missing, so
+    its root is listed again; a build record is missing, so that build is made again; a stored finding is not shown,
+    and is named under its test where the test can be read; a record the store keeps for itself, such as which
+    version sets it holds, is left as it is. None of these is a fault or `store-not-ready`. Such a record is never
+    overwritten, removed or read as a value it might have held, such as none or empty; what a save writes in its
+    place is a new record beside it, as the next id above the highest one Jin can read. Where the record a save
+    would write has the damaged one's own id, such as a receipt, which the store keeps one of per id, nothing can sit
+    beside it: the save names it, writes nothing for that id, and what that record would have answered stays missing
+    until the prune removes the damaged one (below) and a later save writes it. The one exception to never
+    overwritten is rule 8.6's: a variable's value kept where only its digest belongs, as bytes Jin can read, is
+    replaced by the digest of those bytes, in the store in use as in one set aside, and named once; a store never
+    holds the value. Where even its bytes cannot be read, it is left as it is and named. A record a hold or call
+    record names is named as rule 12.5 says. The one removal is the prune's (rule 12.5): a record a run can make
+    again, such as an input set, a listing or a build record, that no readable record links any more, is removed
+    as an unheld record is, and the prune that removes it names it once. A record the store keeps for itself, and a
+    record no run can make again (below), stay. [answer]
 - **What an earlier Jin left is read as written, or not at all.** Jin converts, upgrades and repairs none of it, and
   never rewrites a record to fit its own form. A derived record it cannot read as written is missing, its test runs
   fresh, and Jin never infers a pass from it:
@@ -3317,7 +3372,7 @@ The tool faults, by their reason word:
 | `no-zone` | `new-test` with a zone level on a path in no zone | A path inside a zone, or the path added to a zone | 9.23 |
 | `not-forgettable` | `forget` on a pass or a plain failure | `prove` after the change | 9.27 |
 | `usage` | A verb or an option Jin does not know, an operand a verb does not take, one given without the option it needs, a `--zone` naming a zone `jin.toml` does not declare, a result id the store does not hold (rule 9.28), or a `--base` naming a revision git answers is no commit (`git rev-parse --verify --quiet --end-of-options <rev>^{commit}` exits 1, printing nothing; so a revision that starts with `-` is asked as a revision, never read as an option), named. Git that could not start, failed otherwise or passed its deadline stays `git`. Only a given `--base` can be usage; a default base (rule 9.2) git cannot give is `git` | The usage `--help` prints, or the same command with a zone `jin.toml` declares or a revision git resolves | 9 |
-| `no-home` | A declared `outside` path starting `~/` when Jin was started with no home folder (`HOME` unset, empty, or not an absolute path), on a verb that needs the declared `outside` paths; the output names the entry | `HOME` set to your home folder, or the path written as an absolute path, then the same command | 8.4 |
+| `no-home` | A declared `outside` path starting `~/` when Jin was started with no home folder (`HOME`, or `USERPROFILE` on Windows, unset, empty, or not an absolute path), on a verb that reads the declared `outside` paths; the output names the entry | `HOME` (on Windows `USERPROFILE`) set to your home folder, or the path written as an absolute path, then the same command | 8.4 |
 | `worktree-unresolved` | A worktree whose top folder Jin could not resolve to its real path, on a verb that matches reads against it; the output names the folder and the error the system gave | The same command from the worktree opened by its real path | 4.25 |
 | `cannot-watch` | A call that runs tests where the system will not report changes in the repository's top folder, or in a declared `outside` folder Jin can read and list; the output names the folder and the error the system gave | The same command once the system lets Jin watch that folder, such as with a raised watch limit | 12.2 |
 | `no-temp-folder` | A test's scratch home Jin could not make in the temporary folder (`TMPDIR`, or the system's when that is unset), so no test could start; the output names the folder and the error the system gave | The same command once the temporary folder is one Jin can write | 8.6 |
@@ -3377,7 +3432,8 @@ The feedback, by the rule that makes it:
 
 13.5 Every tool fault a call meets is written as one line to the fault log that the code-chi tools share,
 `~/.local/state/code-chi/tool-faults.log` under the home folder Jin is given, on every system and whatever
-`$XDG_STATE_HOME` says. The home folder is `$HOME`, else, on Windows, `%USERPROFILE%`; never `%LOCALAPPDATA%`.
+`$XDG_STATE_HOME` says. The home folder is the caller's own, as rule 8.6 takes it: `$HOME`, or on Windows
+`%USERPROFILE%`, where `$HOME` is never read; never `%LOCALAPPDATA%`.
 A tool fault is anything Jin meets other than a failing test or build: what it ends on (exit 4, rule 13.1), and
 what it goes around by a slower path: a wide run because no Ting is installed (rule 7.8), a Ting
 not ready in a full run (rule 5.5), a program the tracer could not see through a fault of its own (rule 11.5), and a
@@ -3561,7 +3617,7 @@ per call answers whether a test process may start now, as rules 7.8, 10.3 and 10
   started that rule 10.5 counts. The runs Jin ended that rule 10.10 counts are wider: they take in builds, listings
   and calls to git and Ting, so a build the stop ended counts there and not here. A
   process that started stays started, whatever happens after: a wait on it that fails never makes it one that could
-  not start. When Jin stopped it, for its own limit, a hang, the bound or a stop, why Jin stopped it decides how it
+  not start. When Jin stopped it, for its own limit, the bound or a stop, why Jin stopped it decides how it
   ended, and the failed wait adds nothing (rules 10.3 and 10.10). So does a failed wait Jin first sees at or after
   the moment the bound passed or Jin was told to stop: that end decides, and the run's unfinished tests are work
   left. When Jin did not stop it, Jin cannot read how it ended, so it could not finish, never a pass: the tool fault
@@ -3686,9 +3742,26 @@ rule 11.6 says:
 
 - **Listed.** The tests it found, and each file the tool could not collect, with what the tool printed for it and
   whether Jin's look (rule 15.10) finds it unreadable. A root with such files is still listed. A Cargo test binary
-  whose listing is unknown is such a file, shown by its target's source file (rule 11.11).
+  whose listing is unknown is such a file, shown by its target's source file (rule 11.11). With them, the role rule
+  3.4 gives each file the listing places a test in: a test file, or a product file that holds tests. A doc test is
+  placed in the source file it is written in, so it gives that file its role like any other test. A test placed by
+  its target as a whole (rule 7.5), such as a Swift test declared in more than one of its target's sources (rule
+  7.6), is placed in the target's folder (rule 15.9). When the target is a test target (a Swift test target, or a
+  Cargo target of any kind but a library or binary, such as one under `tests/`), that folder is a test file's, and
+  every file under it takes that role for it. A library or binary target's folder takes no role from it: such a test
+  is not known to be written inside product code, nor in a test module of its own (rule 7.5), so it makes no file
+  under the folder a test file, and those files take only the roles their own placed tests give. A file the
+  listing places no test in has no role. The procedure keeps the roles with the listing and reads which files are test
+  files from them (rules 3.3, 3.12), never from a file's path.
 - **Not listed.** Why the root could not be listed. Only such a root is left pending; a file the tool could not
-  collect never makes its root so. [answer]
+  collect never makes its root so.
+
+With either, the runner gives the moment the root's listing was met, which rule 9.1 ranks a listing stop by: when
+the step that decided it ended. A build that failed is met at the build's end; a listing that failed after a build
+that ended well, or with no build, at the listing's end; a listing that ended well at its end. A runner that keeps no moment gives
+none, and the procedure ranks that stop by the moment it received the listing. A root left pending because the bound,
+a stop or a limit cut its build or listing has no such moment, since no step decided it: it is no listing stop, and a
+fault its build or listing met ranks by the moment that fault was met (rule 15.1), never by a listing moment. [answer]
 
 15.12 **Feedback lines (runners) to the call's findings.** Each feedback line a runner notes, such as a folder Jin
 could not remove or a cache it did not place (rule 11.10), is given to the call once, in the order it was noted, for
@@ -3714,3 +3787,18 @@ a failed build or a tool fault met at a launch, of what it ends, as rule 10.4 sa
 
 Every launcher and the procedure take what a fault ends from this one answer, and no other part decides it. A fault
 added to rule 13.1 that no launch can go around is added here in the same change. [answer]
+
+15.15 **The listing notes (core) to the program.** Core keeps a note of each listing of a root: how it ended, and the
+roles of its files (rule 15.11) when it ended well. The newest note of a root decides, whatever it holds:
+
+- **A listing that failed** is noted with no roles, also when it is not kept as a failure (rule 11.6) and when its
+  state cannot be read. Such a note never answers as a kept failure; it only stands as the newest. A listing past
+  its own limit (`listing-timeout`) is such a listing. One the bound or a stop cut did not end, so it is not noted,
+  and the note before it stays the newest.
+- **A listing that ended well at a state that cannot be read** is noted with its roles, since they are the files'
+  roles now, but never answers (rule 11.6).
+- **No older note stands in** for a newest one that failed, holds no roles, or cannot be read: the roles `tests-for`
+  reads are none there (rule 9.26), and a later listing carries forward roles only from the newest note.
+- **The program reads notes only through core,** never their layout: the newest note's roles for `tests-for`, as
+  stored, with no check of what changed since; and for `show` (rule 9.28), each configured root's listing answer as
+  rule 11.6 gives it now, a kept failure answering before a listing that ended well. [answer]

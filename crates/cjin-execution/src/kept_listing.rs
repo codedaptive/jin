@@ -8,12 +8,12 @@ impl Execution<'_> {
         &self, started: SystemTime, root: &str, discovery: Discovery,
     ) -> Result<Discovery, ListingError> {
         let changed = self.events.and_then(|events| {
-            let (mut names, lost) = events(started);
-            if lost {
+            let mut changes = events(started);
+            if changes.lost {
                 return Some(LOST.to_owned());
             }
-            settled_events(self, &mut names, &BTreeSet::new(), &mut BTreeSet::new(), started);
-            discovery.rows.iter().find(|row| named_by_events(row, &names)).map(|row| row.name.clone())
+            settled_events(self, &mut changes, &BTreeSet::new(), &mut BTreeSet::new(), started);
+            discovery.rows.iter().find(|row| named_by_events(row, &changes)).map(|row| row.name.clone())
         });
         let Some(file) = changed.or_else(|| self.evaluator.changed_since(&discovery.rows, started)) else {
             return Ok(discovery);

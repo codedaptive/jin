@@ -21,7 +21,7 @@ impl<'a> Runners<'a> {
         ctx: &'a Context,
         rows: &'a (dyn cjin_rows::RowSource + Sync),
         reads: &'a MissingReads<'a>,
-        events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
+        events: &'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync),
         ting: Option<&'a (dyn cjin_ting::Ting + Sync)>,
         plan: bool,
         permit: &'a dyn Permit,
@@ -44,7 +44,7 @@ impl<'a> Runners<'a> {
         }
     }
 
-    pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
+    pub(crate) fn for_listing(ctx: &'a Context, events: &'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync),
         ting: &'a (dyn cjin_ting::Ting + Sync)) -> Self {
         let execution = execution(ctx, &ctx.evaluator, events, crate::look_permit::look_permit());
         let cargo = Cargo::new(execution).listing_only().with_ting(ting).with_left_out(&ctx.left_out);
@@ -60,7 +60,7 @@ impl<'a> Runners<'a> {
 fn execution<'a>(
     ctx: &'a Context,
     rows: &'a (dyn cjin_rows::RowSource + Sync),
-    events: &'a (dyn Fn(std::time::SystemTime) -> (BTreeSet<String>, bool) + Sync),
+    events: &'a (dyn Fn(std::time::SystemTime) -> cjin_rows::WatchedChanges + Sync),
     permit: &'a dyn Permit,
 ) -> cjin_execution::Execution<'a> {
     cjin_execution::Execution {

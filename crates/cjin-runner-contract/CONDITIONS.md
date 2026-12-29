@@ -4,6 +4,8 @@ Development contract. This test-only package exports no library API. The shared 
 
 | Public operation | Condition | Test |
 |---|---|---|
+| `Execution::kept_listing` | Editing a child's contents keeps the listing; creating and removing a child, creating a folder containing only bytecode, or creating and removing such a folder during the listing makes it pending. | `listing_names::*` |
+| `Runner::list` | Cargo keeps the root listing when its own offline metadata call creates the untracked lock and the write and name events report it. | `cargo::own_lock_listing::cargo_listing_keeps_root_when_metadata_creates_its_lock` |
 | `Runner::list, run` | An offline library runs one validated binary and a doctest through Procio. Compiled inputs are registered, ignored names listed apart (a picked one runs: SPEC-jin 6.9) and unknown names rejected. | `cargo_lists_and_runs_one_case` |
 | `Runner::run` | Checks the validated copy, arguments, environment and working directory for a binary and a doctest. An unseen program refuses both. | `cargo_lists_and_runs_one_case` |
 | `Runner::stored_file_of` | Cargo, Swift and the stand-in return no file for an unknown placement; Python returns its node file. No runner starts a program. | `stored_file_of_starts_no_program` |

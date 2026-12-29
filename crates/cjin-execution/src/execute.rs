@@ -76,7 +76,7 @@ pub fn execute(
     notes.extend(interpreters.iter().map(|image|
         super::interpreter_note::interpreter_note(image, &ids, &file, &ctx.config.feedback.per_case)));
     if !notes.is_empty() {
-        built.extend(super::widest_cover::widest_cover(ctx));
+        built.extend(super::widest_cover::widest_cover(ctx).map_err(super::cover_fault::cover_fault)?);
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);

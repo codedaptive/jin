@@ -18,6 +18,7 @@ pub struct Evaluator {
     pub(super) outside: Vec<PathBuf>,
     pub(super) walks: Mutex<BTreeMap<PathBuf, String>>,
     pub(super) outside_files: Mutex<Vec<String>>,
+    pub(super) outside_faults: Vec<(cjin_cases::ToolFault, String)>,
     pub(super) left_out: BTreeSet<String>,
     pub(super) ignored: BTreeSet<String>,
     pub(super) real: super::real_paths::RealPaths,
@@ -40,8 +41,15 @@ impl Evaluator {
         self
     }
 
-    pub fn with_outside(mut self, entries: &[String]) -> Self {
-        self.entries = super::declared_entries::declared_entries(&self.top, entries);
+    pub fn with_outside(mut self, entries: &[String], home: Option<&std::ffi::OsStr>) -> Self {
+        self.entries.clear();
+        self.outside_faults.clear();
+        for entry in entries {
+            match cjin_cases::outside_name(&self.top, home, entry) {
+                Ok(path) => self.entries.push(path),
+                Err(fault) => self.outside_faults.push(fault),
+            }
+        }
         self.outside = super::stored::resolve(&self.entries);
         self.walk_outside();
         self

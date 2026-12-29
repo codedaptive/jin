@@ -1,6 +1,7 @@
 use crate::builds_from_once::BuildsFromOnce;
+use crate::path_of::path_of;
 use crate::prove::{Decision, Run};
-use crate::scope::within;
+use cjin_cases::path_within;
 use cjin_rows::ABSENT;
 use std::collections::BTreeSet;
 
@@ -25,7 +26,7 @@ impl Run<'_> {
                     continue;
                 }
                 let holding: Vec<&String> = self.wants.get(&(id.clone(), level.clone())).into_iter().flatten()
-                    .filter(|source| source.split_once(':').is_some_and(|(_, target)| within(&[target.to_string()], file)))
+                    .filter(|source| path_of(source).is_some_and(|target| path_within(target, file)))
                     .collect();
                 if holding.is_empty() || holding.iter().any(|source| self.failed.contains(*source) || self.temp_sources.contains(*source)) {
                     continue;

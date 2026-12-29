@@ -1,6 +1,7 @@
 use crate::builds_from_once::BuildsFromOnce;
 use crate::listed_in::listed_in;
 use crate::prove::Run;
+use crate::runner_path::runner_path;
 use crate::selection::Selection;
 use crate::why_picked::why_picked;
 use cjin_cases::TestCase;
@@ -14,7 +15,7 @@ impl Run<'_> {
             return why_picked(picked, &[], owned, &case.id, &file, None);
         }
         let owned = self.scope.owns(id, level, &format!("{}/", file.trim_end_matches('/'))) || self.scope.owns_product(id, level, &file);
-        let targets = self.listed.keys().filter_map(|source| source.strip_prefix(case.runner.as_str())?.strip_prefix(':'));
+        let targets = self.listed.keys().filter_map(|source| runner_path(source, &case.runner));
         let root = listed_in(case, targets).filter(|_| owned).map(|root| [root.to_string()]);
         let inside = |file: &str| root.as_ref().is_some_and(|root| self.target_may_contain(once, case, root, file));
         let target = root.as_ref().map(|root| {

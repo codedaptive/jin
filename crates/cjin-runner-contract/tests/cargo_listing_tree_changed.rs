@@ -59,7 +59,7 @@ fn listing_rejects_a_source_rewritten_during_build() {
                 let events = |_| {
                     let path = top.join("sample/src/lib.rs");
                     fs::write(&path, fs::read(&path).unwrap()).unwrap();
-                    (["sample/src/lib.rs".to_string()].into_iter().collect(), false)
+                    cjin_rows::WatchedChanges { written: ["sample/src/lib.rs".to_string()].into(), ..Default::default() }
                 };
                 let ctx = Execution { tracked: &tracked, events: if fail { Some(&events) } else { None }, ..ctx };
                 let store = Memory::default();
@@ -222,8 +222,8 @@ static FAIL: extern "C" fn() = { extern "C" fn fail() { let _ = include_str!("..
             if let Some(file) = file {
                 let path = top.join(file);
                 fs::write(&path, fs::read(&path).unwrap()).unwrap();
-                ([file.to_string()].into_iter().collect(), false)
-            } else { (BTreeSet::new(), false) }
+                cjin_rows::WatchedChanges { written: [file.to_string()].into(), ..Default::default() }
+            } else { Default::default() }
         };
         let mut config = ctx.config.clone();
         if batch || case == "refused-first-root" { config.runners[0].roots.push("other".into()); }

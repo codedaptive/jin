@@ -47,6 +47,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = cjin_repo_git::open_repo(&cwd)?;
     let id = crate::first_commit::first_commit(&repo)?;
+    let home_folder = crate::context::call_home();
     let path = std::env::var_os("CJIN_CONFIG").map_or_else(|| repo.top.join("jin.toml"), std::path::PathBuf::from);
     let mut done = Vec::new();
     let mut pending: Option<String> = None;
@@ -113,7 +114,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
                 }
             }
             "swift" => {
-                let state_folder = crate::context::state_folder()?;
+                let state_folder = crate::context::state_folder(home_folder)?;
                 let scratch = state_folder.join(crate::context::repo_name(&state_folder, id)).join("swift-init");
                 for (name, folder, deps, test) in cjin_runner_swift::units(&repo.top, &roots, runner.program.as_deref(), &scratch).map_err(tagged)? {
                     survey.units.push((folder.clone(), Some(deps.clone())));
@@ -171,7 +172,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     let fault = TingFault { top: &repo.top, command, left_out: &left_out };
     let ting = CliTing::from_env(&repo.top);
     let mut known = super::init_known::init_known(&ting, &fault, std::time::Instant::now() + std::time::Duration::from_secs(30))?;
-    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots.clone()));
+    let (listed, feedback) = super::init_listed::listed_test_files(&ting, &known, (config.clone(), failed_roots.clone()), home_folder);
     findings.extend(feedback);
     let (mut tests, failed, unplaced, held, carried) = listed?;
     if !failed.is_empty() {
@@ -205,7 +206,7 @@ fn run(undeclared: bool, progress: &Progress, findings: &mut Vec<String>) -> Res
     let needs_line = |file: &String| !declared.contains_key(file) && !unlisted.contains(file) && !unreadable.contains(file);
     let missing: BTreeSet<String> = tests.iter().filter(|f| needs_line(f)).cloned().collect();
     let (holder_levels, unreadable_holders) = super::holder_levels::holder_levels(&repo.top, &unplaced, &known, &config.levels)?;
-    for (file, tests) in super::init_unreadable::init_unreadable(&|| crate::context::open_context_with(false, Some((config.clone(), failed_roots.clone()))),
+    for (file, tests) in super::init_unreadable::init_unreadable(&|| crate::context::open_context_in(false, Some((config.clone(), failed_roots.clone())), home_folder),
         &unreadable.iter().chain(&unreadable_holders).chain(&carried).cloned().collect(), &held, &unplaced)? {
         findings.push(cjin_report::unreadable_line(&super::unreadable_kind_of::unreadable_kind_of(&file, &carried), &file, &tests));
     }

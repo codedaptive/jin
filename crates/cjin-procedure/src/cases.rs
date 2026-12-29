@@ -50,7 +50,7 @@ impl Run<'_> {
         let mut wants: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
         for (id, level, picked) in selections {
             for (runner, _, target) in self.needed(id, picked)? {
-                wants.entry((id.clone(), level.clone())).or_default().insert(format!("{runner}:{target}"));
+                wants.entry((id.clone(), level.clone())).or_default().insert(cjin_cases::source_key(&runner, &target));
                 if let Some(roots) = feedback.get_mut(&runner) {
                     roots.remove(&target);
                 }
@@ -135,7 +135,7 @@ impl Run<'_> {
         }
         for runner in &configs {
             for root in &runner.roots {
-                let source = format!("{}:{}", runner.name, root.path);
+                let source = cjin_cases::source_key(&runner.name, &root.path);
                 if !self.temp_sources.contains(&source) && !self.unkept_roots.contains(&source)
                     && (!cut || self.listing_cut.visited.contains(&source) && !refused.failed.contains(&source)) {
                     self.listed.entry(source).or_default();

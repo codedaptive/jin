@@ -25,7 +25,7 @@ impl Run<'_> {
                 for file in files.iter().filter(|f| within(std::slice::from_ref(&root.path), f)) {
                     let folder = cjin_rows::written_name(file.rsplit_once('/').map_or("", |(folder, _)| folder));
                     for path in cjin_cases::folders_between(&root.path, file) {
-                        let source = format!("{}:{path}", runner.name);
+                        let source = cjin_cases::source_key(&runner.name, &path);
                         if !stored.contains_key(&source) {
                             let mut listings = self.world.store.inventories_of(&source).map_err(|e| format!("4:{e}"))?;
                             listings.retain(|inventory| inventory.failure.is_none());

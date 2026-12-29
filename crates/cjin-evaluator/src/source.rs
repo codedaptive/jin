@@ -33,6 +33,12 @@ impl RowSource for Evaluator {
         self.outside_files.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
+    fn outside_fault(&self) -> Option<String> {
+        let (first, _) = self.outside_faults.first()?;
+        let causes: Vec<&str> = self.outside_faults.iter().map(|(_, cause)| cause.as_str()).collect();
+        Some(first.error(&causes.join("\n")))
+    }
+
     fn passed_over(&self, rel: &str) -> bool {
         self.path_passed_over(rel)
     }
@@ -116,7 +122,7 @@ impl RowSource for Evaluator {
                 }
                 out.rows.push(row);
             } else if declared {
-                let row = self.now(OUT, &read.to_string_lossy());
+                let row = self.now(OUT, &super::declared_name::declared_name(&self.entries, &read).to_string_lossy());
                 if row.hash != cjin_rows::DIRECTORY {
                     out.rows.push(row);
                 }

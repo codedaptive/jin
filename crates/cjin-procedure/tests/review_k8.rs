@@ -51,7 +51,7 @@ fn the_tests_above_the_zones_are_collected_as_exactly_the_files_selected() {
     assert!(ran(&report).contains(&id("top/test_all.py")), "{}", report.text());
     let listed = repo.listed.lock().unwrap().clone();
     assert!(listed.contains(&"py:top/test_all.py".to_string()), "{listed:?}");
-    assert!(!listed.iter().any(|source| source == "py:top" || source == "py:"), "a folder was collected, siblings and all: {listed:?}");
+    assert!(!listed.iter().any(|source| source == "py:top" || source == "py:."), "a folder was collected, siblings and all: {listed:?}");
 }
 
 #[test]

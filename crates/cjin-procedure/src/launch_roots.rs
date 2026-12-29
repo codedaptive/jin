@@ -6,7 +6,7 @@ pub(crate) fn launch_roots(config: &JinConfig, to_run: &[(TestCase, Vec<String>)
     to_run.iter().filter_map(|(case, _)| {
         let runner = config.runner(&case.runner)?;
         let root = listed_in(case, runner.roots.iter().map(|root| root.path.as_str()))?;
-        Some((case.id.clone(), format!("{}:{root}", case.runner)))
+        Some((case.id.clone(), cjin_cases::source_key(&case.runner, root)))
     }).collect()
 }
 

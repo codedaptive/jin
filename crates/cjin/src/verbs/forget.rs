@@ -65,7 +65,7 @@ fn forget_in(
 ) -> Result<(Option<usize>, Option<RunFault>), RunFault> {
     let started = Instant::now();
     let clock = move || started.elapsed();
-    let events = |_| (Default::default(), false);
+    let events = |_| cjin_rows::WatchedChanges::default();
     let call = StoreCall::new();
     let owned = [test.to_string()];
     with_store(&ctx, OpenMode::Write, &call, &mut |db| {

@@ -4,18 +4,24 @@ use std::time::SystemTime;
 
 pub(crate) fn settled_events(
     ctx: &Execution<'_>,
-    events: &mut BTreeSet<String>,
+    changes: &mut cjin_rows::WatchedChanges,
     outputs: &BTreeSet<String>,
     parents: &mut BTreeSet<String>,
     started: SystemTime,
 ) {
-    events.retain(|name| {
+    changes.written.retain(|name| {
         if let Some(dir) = cache_parent(name) {
             parents.insert(dir.to_owned());
             return false;
         }
         true
     });
-    events.retain(|name| !outputs.contains(name) && !directory(ctx, parents, name));
-    events.retain(|name| counts(read_stat(&ctx.evaluator.top().join(name)), started));
+    changes.written.retain(|name| !outputs.contains(name) && !directory(ctx, parents, name));
+    let recent = |name: &String| counts(read_stat(&ctx.evaluator.top().join(name)), started);
+    changes.written.retain(recent);
+    changes.named.retain(|name| cache_parent(name).is_none() && !outputs.contains(name) && recent(name));
 }
+
+#[cfg(test)]
+#[path = "settled_events_tests.rs"]
+mod tests;

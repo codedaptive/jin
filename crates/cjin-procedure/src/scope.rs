@@ -318,12 +318,14 @@ impl Scope {
         let (_, now) = self.code(id);
         for level in levels {
             if let Some(stored) = world.store.latest_states(id, level).map_err(|e| format!("4:{e}"))? {
+                world.rows.outside_fault().map_or(Ok(()), Err)?;
                 if !cjin_rows::changed_files(&stored.files, &now).is_empty()
                     || stored.outside.iter().any(|(path, hash)| outside_moved(world.rows, path, hash)) {
                     return Ok(true);
                 }
             }
             let Some(receipt) = world.store.latest_receipt(id, level).map_err(|e| format!("4:{e}"))? else { continue };
+            world.rows.outside_fault().map_or(Ok(()), Err)?;
             if crate::config_moved::config_moved(world, &receipt)?.is_some() {
                 return Ok(true);
             }
@@ -345,6 +347,7 @@ impl Scope {
         let Some(stored) = receipt.as_ref() else {
             return self.unreceipted(world, id, level, &now, moved(None));
         };
+        world.rows.outside_fault().map_or(Ok(()), Err)?;
         let (mut files, outside) = moved(Some(stored));
         let edited = files.iter().map(|f| (f.clone(), stored.files.get(f).cloned().unwrap_or_else(|| "-".into()), self.states.file(f).to_string())).collect();
         let only = self.unmoved_here(world, id, level, edited)?;

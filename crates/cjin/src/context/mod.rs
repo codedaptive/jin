@@ -1,3 +1,7 @@
+mod call_home;
+mod caller_home;
+#[cfg(test)]
+mod caller_home_tests;
 mod chosen_name;
 #[cfg(test)]
 mod chosen_name_tests;
@@ -10,12 +14,17 @@ mod config_text_tests;
 mod default_levels;
 #[cfg(test)]
 mod default_levels_tests;
+mod environments;
+#[cfg(test)]
+mod environments_tests;
 mod failed_roots;
 mod package_roots;
 #[cfg(test)]
 pub(crate) mod package_roots_tests;
 mod repo_name;
 mod rows_once;
+#[cfg(test)]
+mod rows_once_outside_fault_tests;
 mod rows_once_set_up;
 mod rows_once_source;
 #[cfg(test)]
@@ -34,6 +43,8 @@ mod unknown_level_tests;
 #[cfg(test)]
 pub(crate) mod unresolved_tests;
 
+pub(crate) use call_home::call_home;
+use caller_home::caller_home;
 pub(crate) use config_fault::config_fault;
 pub(crate) use config_text::config_text;
 pub(crate) use default_levels::default_levels;
@@ -51,7 +62,9 @@ use cjin_repo::Repository;
 use cjin_repo_git::{open_repo, Git};
 use cjin_runner::RunFault;
 use cjin_tree::CommitTree;
+use environments::environments;
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::Path;
 use std::path::PathBuf;
 
@@ -79,15 +92,15 @@ pub(crate) fn load_config(top: &Path) -> Result<JinConfig, String> {
     Ok(config)
 }
 
-fn environments(config: &JinConfig, evaluator: Evaluator) -> Evaluator {
-    evaluator.with_isolation(&config.feedback.per_case).with_outside(&config.outside)
-}
-
 pub(crate) fn open_context(write: bool) -> Result<Context, RunFault> {
     open_context_with(write, None)
 }
 
 pub(crate) fn open_context_with(write: bool, config: Option<(JinConfig, FailedRoots)>) -> Result<Context, RunFault> {
+    open_context_in(write, config, call_home())
+}
+
+pub(crate) fn open_context_in(write: bool, config: Option<(JinConfig, FailedRoots)>, home: Option<&OsStr>) -> Result<Context, RunFault> {
     let cwd = std::env::current_dir().map_err(|e| format!("4:current folder: {e}"))?;
     let repo = open_repo(&cwd)?;
     let (config, failed) = match config {
@@ -96,7 +109,7 @@ pub(crate) fn open_context_with(write: bool, config: Option<(JinConfig, FailedRo
     };
     let cjin_repo::Files { tracked, mut visible, .. } = Git.files(&repo.top).map_err(cjin_procedure::git_fault)?;
     let left_out = Git.left_out_files(&repo.top).map_err(cjin_procedure::git_fault)?;
-    let state_folder = state_folder()?;
+    let state_folder = state_folder(home)?;
     let name = repo.id.as_deref().map(|id| repo_name(&state_folder, id));
     let state = name.as_deref().map(|name| state_folder.join(name));
     let writable = state.as_deref().filter(|_| write);
@@ -109,11 +122,11 @@ pub(crate) fn open_context_with(write: bool, config: Option<(JinConfig, FailedRo
         .excluding(private)
         .with_left_out(&left_out);
     let tools = writable.and_then(tool_copies::tool_copies);
-    let evaluator = RowsOnce::new(environments(&config, evaluator));
+    let evaluator = RowsOnce::new(environments(&config, evaluator, home));
     Ok(Context { repo, config, failed, tracked, left_out, evaluator, state_folder, name, state, tools })
 }
 
-pub(crate) fn state_folder() -> Result<PathBuf, String> {
+pub(crate) fn state_folder(home: Option<&OsStr>) -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("CJIN_STATE_DIR").filter(|d| !d.is_empty()) {
         return Ok(PathBuf::from(dir));
     }
@@ -123,7 +136,7 @@ pub(crate) fn state_folder() -> Result<PathBuf, String> {
         std::env::var_os("XDG_STATE_HOME")
             .map(PathBuf::from)
             .filter(|p| p.is_absolute())
-            .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/state")))
+            .or_else(|| home.map(|h| PathBuf::from(h).join(".local/state")))
     };
     base.map(|b| b.join("ccjin")).ok_or_else(|| "4:No home folder for the database; set CJIN_STATE_DIR.".into())
 }

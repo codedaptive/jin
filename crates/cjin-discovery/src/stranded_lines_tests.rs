@@ -21,6 +21,8 @@ fn stranded_lines_rows() {
         ("nested root", vec!["a", "a/sub"], vec!["py:a"], "a/sub/t.py", vec![]),
         ("other root", vec!["a", "b"], vec!["py:b"], "a/sub/t.py", vec![]),
         ("overlapping listings", vec!["a"], vec!["py:a", "py:a/sub/t.py"], "a/sub/t.py", once.clone()),
+        ("old top key", vec![""], vec!["py:"], "a/sub/t.py", vec![]),
+        ("written top key", vec![""], vec!["py:."], "a/sub/t.py", once.clone()),
         ("another file", vec!["a"], vec!["py:a"], "a/sub/other.py", once),
     ] {
         let runner = RunnerConfig {

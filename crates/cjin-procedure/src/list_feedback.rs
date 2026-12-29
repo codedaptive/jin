@@ -29,7 +29,7 @@ impl Run<'_> {
         let mut missing = Vec::new();
         for runner in configs {
             for root in &runner.roots {
-                let source = format!("{}:{}", runner.name, root.path);
+                let source = cjin_cases::source_key(&runner.name, &root.path);
                 if refused.visited.contains(&source) && !refused.failed.contains(&source)
                     && !refused.unkept_root(&source)
                     && !refused.faulted.iter().any(|(s, _)| *s == source)

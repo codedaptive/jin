@@ -297,6 +297,9 @@ mod report_unlistable;
 mod report_word;
 mod run_files;
 mod run_nodes;
+mod runner_path;
+#[cfg(test)]
+mod runner_path_tests;
 mod runs_at;
 #[cfg(test)]
 mod runs_at_tests;

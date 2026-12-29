@@ -13,6 +13,7 @@ pub(crate) fn check_one(
     let Some(receipt) = receipt else {
         return Ok((Some(NO_RECEIPT.into()), Vec::new()));
     };
+    world.rows.outside_fault().map_or(Ok(()), Err)?;
     if let Some(why) = broken(world, missing, receipt)?.or_else(|| {
         let left = crate::left_by::left_by(receipt, now);
         (!left.is_empty()).then(|| format!("left out tests in {}", left.join(", ")))

@@ -34,6 +34,7 @@ impl Run<'_> {
         let mut unheld = Selection::default();
         let mut unstored = Vec::new();
         if let Some(receipt) = &stored_receipt {
+            world.rows.outside_fault().map_or(Ok(()), Err)?;
             if !receipt.complete {
                 unheld = crate::unheld_files::unheld_files(self, id, level, &changed, receipt)?;
             }

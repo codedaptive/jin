@@ -1,26 +1,45 @@
-use super::{once_each::once_each, reached::Reached, Evaluator};
+use super::{canonical::canonical, once_each::once_each, reached::Reached, Evaluator};
 use cjin_rows::OUT;
 use read_regular::PathShape;
 use std::collections::BTreeMap;
+use std::path::Path;
+
+fn links_on(path: &Path) -> usize {
+    path.ancestors().filter(|p| p.symlink_metadata().is_ok_and(|m| m.is_symlink())).count()
+}
+
+fn rank(path: &Path) -> (usize, usize, String) {
+    let name = path.to_string_lossy().into_owned();
+    (links_on(path), name.len(), name)
+}
 
 impl Evaluator {
     pub(super) fn walk_outside(&self) {
         let mut walks = BTreeMap::new();
         let mut candidates = Vec::new();
-        for entry in &self.outside {
-            if read_regular::shape(entry) != PathShape::Directory {
-                continue;
+        let mut groups = BTreeMap::<_, Vec<_>>::new();
+        for entry in &self.entries {
+            if read_regular::shape(entry) == PathShape::Directory {
+                let linked = entry.symlink_metadata().is_ok_and(|m| m.is_symlink());
+                groups.entry(if linked { entry.clone() } else { canonical(entry) }).or_default().push(entry);
             }
-            let key = entry.canonicalize().unwrap_or_else(|_| entry.clone());
-            walks.entry(key).or_insert_with_key(|path| {
-                let (hash, files) = self.outside_walk(path);
-                candidates.extend(files);
-                hash
-            });
+        }
+        for names in groups.into_values() {
+            let Some(((links, ..), winner)) = names.iter().map(|&name| (rank(name), name)).min() else {
+                continue;
+            };
+            let (hash, mut files) = self.outside_walk(winner);
+            for file in &mut files {
+                file.links += links;
+            }
+            candidates.extend(files);
+            for name in names {
+                walks.insert(name.clone(), hash.clone());
+            }
         }
         for entry in self.entries.iter().filter(|entry| read_regular::shape(entry) != PathShape::Directory) {
-            let name = super::canonical::canonical(entry);
-            let links = usize::from(entry.symlink_metadata().is_ok_and(|metadata| metadata.is_symlink()));
+            let name = entry.clone();
+            let links = links_on(entry);
             let key = entry.canonicalize().unwrap_or_else(|_| name.clone());
             candidates.push(Reached { name, links, key });
         }
