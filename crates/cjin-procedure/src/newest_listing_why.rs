@@ -1,8 +1,8 @@
 use crate::answering_note::answering_note;
 use crate::kept_failure::kept_failure;
-use crate::kept_listings::kept_listings;
 use crate::ListingWhy;
 use cjin_cases::RunnerConfig;
+use cjin_discovery::kept_listings;
 use cjin_repo::{FileStates, Repository};
 use cjin_rows::Row;
 use cjin_store::Store;

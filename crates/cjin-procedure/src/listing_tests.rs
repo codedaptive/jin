@@ -1,7 +1,8 @@
 // codechi:test zut
 use crate::declaration_free_code_tests::{Blobs, FREE, ORIGINAL, ZIT};
-use crate::{remember_listing, remember_listing_note, remember_listing_roles, LISTING};
+use crate::{remember_listing, remember_listing_note, remember_listing_roles};
 use cjin_cases::{FileRole, FileRoles};
+use cjin_discovery::LISTING;
 use cjin_repo::FileStates;
 use cjin_store::History;
 use std::path::Path;

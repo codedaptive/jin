@@ -1,7 +1,7 @@
 // codechi:test zut
 use crate::declaration_free_code_tests::Blobs;
 use crate::keyed_listing_note::keyed_listing_note;
-use crate::LISTING;
+use cjin_discovery::LISTING;
 use cjin_repo::FileStates;
 use cjin_store::History;
 use std::path::Path;

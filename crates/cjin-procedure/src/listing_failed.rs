@@ -1,6 +1,6 @@
 use crate::kept_failure::kept_failure;
-use crate::kept_listings::kept_listings;
 use cjin_cases::{bound_message, own_root, RunnerConfig};
+use cjin_discovery::kept_listings;
 use cjin_rows::Row;
 use cjin_store::Store;
 use std::collections::BTreeSet;

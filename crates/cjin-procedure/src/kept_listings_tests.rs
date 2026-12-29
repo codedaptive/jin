@@ -1,6 +1,6 @@
 // codechi:test zut
-use crate::kept_listings::kept_listings;
-use crate::listing::{remember_listing, LISTING};
+use crate::remember_listing;
+use cjin_discovery::{kept_listings, LISTING};
 use cjin_repo::FileStates;
 use cjin_store::{History, Inventories};
 use store_memory::Memory;

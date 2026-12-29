@@ -174,7 +174,6 @@ mod is_ting_wait_line_tests;
 mod kept_failure;
 #[cfg(test)]
 mod kept_failure_tests;
-mod kept_listings;
 #[cfg(test)]
 mod kept_listings_tests;
 mod kept_test_files;
@@ -194,9 +193,6 @@ mod newest_listing_why;
 #[cfg(test)]
 mod newest_listing_why_tests;
 mod newest_own;
-mod notes_for;
-#[cfg(test)]
-mod notes_for_tests;
 mod left_by;
 #[cfg(test)]
 mod left_by_tests;
@@ -277,7 +273,6 @@ mod passed;
 mod passed_tests;
 mod observed_answer;
 mod outside_reads;
-mod path_of;
 mod pend_listed;
 mod pick_undeclared;
 mod picked_input;
@@ -328,7 +323,6 @@ mod carried_fields_tests;
 mod remember_listing_note;
 mod remember_listing_roles;
 mod remember_listings;
-mod save_listing_note;
 #[cfg(test)]
 mod save_listing_note_tests;
 mod replacements;
@@ -668,7 +662,7 @@ pub use record_reasons::record_reasons;
 pub use holding_keys::holding_keys;
 pub use known::Known;
 pub use listed_as::listed_as;
-pub use listing::{remember_listing, LISTING};
+pub use listing::remember_listing;
 pub use listing_why::ListingWhy;
 pub use newest_kept_roles::newest_kept_roles;
 pub use newest_listing_why::newest_listing_why;

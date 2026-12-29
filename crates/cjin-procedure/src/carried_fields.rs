@@ -1,5 +1,4 @@
-use crate::kept_listings::kept_listings;
-use crate::notes_for::notes_for;
+use cjin_discovery::{kept_listings, notes_for};
 use cjin_store::Store;
 
 pub(crate) fn carried_fields(store: &dyn Store, source: &str, readable: bool) -> Result<Option<(String, String)>, String> {

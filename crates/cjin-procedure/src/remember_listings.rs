@@ -1,8 +1,7 @@
 use crate::keyed_listing_note::keyed_listing_note;
 use crate::prove::Run;
-use crate::save_listing_note::save_listing_note;
 use cjin_cases::{source_key, FileRoles, RunnerConfig};
-use cjin_discovery::Refused;
+use cjin_discovery::{save_listing_note, Refused};
 use cjin_runner::RunFault;
 
 impl Run<'_> {
@@ -36,7 +35,7 @@ impl Run<'_> {
         });
         if refused.not_kept(&source, kind) || failed && key.is_none() {
             let why = refused.listing_why(&source);
-            save_listing_note::<RunFault>(world.store, None, &source, Some(&why), None, |_| Ok(None))?;
+            save_listing_note::<RunFault>(world.store, |_| None, &source, Some(&why), None, |_| Ok(None))?;
             if failed && !refused.faulted.iter().any(|(root, _)| root == &source) {
                 self.unkept_listings.insert(source.clone(), why);
             }
@@ -59,9 +58,10 @@ impl Run<'_> {
     ) -> Result<(), RunFault> {
         let (world, states) = (self.world, &self.scope.states);
         match roles.filter(|_| stopped) {
-            Some(roles) => save_listing_note(world.store, Some(states), source, why, key, |_| {
-                Ok(Some((roles.note_field(), cjin_rows::NO_READS.into())))
-            }),
+            Some(roles) => save_listing_note(
+                world.store, |root| Some(states.code_hash(&[root.to_owned()])), source, why, key,
+                |_| Ok(Some((roles.note_field(), cjin_rows::NO_READS.into()))),
+            ),
             None => keyed_listing_note(world.store, world.repo, world.top, states, source, why, (roles, key)),
         }
     }

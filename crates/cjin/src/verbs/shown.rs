@@ -1,6 +1,7 @@
 use super::shown_id::shown_id;
 use cjin_cases::{source_key, RunnerConfig};
-use cjin_procedure::{ListingWhy, LISTING};
+use cjin_discovery::LISTING;
+use cjin_procedure::ListingWhy;
 use cjin_store::Store;
 
 pub(super) fn shown(

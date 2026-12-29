@@ -1,8 +1,8 @@
 // codechi:test zut
 use crate::answering_note::answering_note;
 use crate::declaration_free_code_tests::{Blobs, CHANGED, FREE, ORIGINAL, ZIT};
-use crate::kept_listings::KeptListing;
 use cjin_cases::{FileRole, FileRoles};
+use cjin_discovery::KeptListing;
 use cjin_repo::FileStates;
 use std::path::Path;
 

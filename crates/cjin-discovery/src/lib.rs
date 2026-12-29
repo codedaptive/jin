@@ -22,6 +22,11 @@ mod gone_tests;
 mod keep_fatal;
 #[cfg(test)]
 mod keep_fatal_tests;
+mod kept_listing;
+mod kept_listings;
+#[cfg(test)]
+mod kept_listings_tests;
+mod listing;
 mod listing_stop;
 #[cfg(test)]
 mod listing_stop_tests;
@@ -29,6 +34,8 @@ mod listing_why;
 #[cfg(test)]
 mod listing_why_tests;
 mod matching_inventory;
+#[cfg(test)]
+mod matching_inventory_tests;
 mod matching_listing;
 #[cfg(test)]
 mod matching_listing_tests;
@@ -36,9 +43,18 @@ mod met_before_stop;
 #[cfg(test)]
 mod met_before_stop_tests;
 mod missing_store;
+mod newest_failed_inventory;
+#[cfg(test)]
+mod newest_failed_inventory_tests;
 mod not_kept;
 #[cfg(test)]
 mod not_kept_tests;
+mod notes_for;
+#[cfg(test)]
+mod notes_for_tests;
+mod path_of;
+#[cfg(test)]
+mod path_of_tests;
 mod pending_reason;
 mod record_stop;
 #[cfg(test)]
@@ -50,6 +66,9 @@ mod refuse_listing;
 #[cfg(test)]
 mod refuse_listing_tests;
 mod refused;
+mod save_listing_note;
+#[cfg(test)]
+mod save_listing_note_tests;
 mod stranded_lines;
 #[cfg(test)]
 mod stranded_lines_tests;
@@ -67,11 +86,18 @@ mod went_around_in_order_tests;
 mod work_stopped_at;
 pub use discover_picked::discover_picked;
 pub use failed_inventory::FailedInventory;
+pub use kept_listing::KeptListing;
+pub use kept_listings::kept_listings;
+pub use listing::LISTING;
 pub use matching_inventory::matching_inventory;
 pub use matching_listing::matching_listing;
 pub use met_before_stop::met_before_stop;
 pub use missing_store::{during_look, in_look, read_only_fault, MissingStore};
+pub use newest_failed_inventory::newest_failed_inventory;
+pub use notes_for::notes_for;
+pub use path_of::path_of;
 pub use refused::Refused;
+pub use save_listing_note::save_listing_note;
 pub use stranded_lines::stranded_lines;
 pub use uncollected_file::UncollectedFile;
 pub use unkept_lines::unkept_lines;

@@ -1,7 +1,8 @@
 // codechi:test zut
 use crate::declaration_free_code_tests::{Blobs, FREE, ORIGINAL, ZIT};
-use crate::{newest_listing_why, ListingWhy, LISTING};
+use crate::{newest_listing_why, ListingWhy};
 use cjin_cases::RunnerConfig;
+use cjin_discovery::LISTING;
 use cjin_repo::FileStates;
 use cjin_rows::{Row, WT};
 use cjin_store::{History, Inventories};

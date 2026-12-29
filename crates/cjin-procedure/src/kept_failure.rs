@@ -1,7 +1,5 @@
-use crate::kept_listings::KeptListing;
-use crate::notes_for::notes_for;
-use crate::path_of::path_of;
 use cjin_cases::{own_root, path_within, source_key, RunnerConfig};
+use cjin_discovery::{newest_failed_inventory, path_of, KeptListing};
 use cjin_rows::Row;
 use cjin_store::Store;
 use std::collections::BTreeSet;
@@ -35,8 +33,5 @@ fn newest_failure(
     store: &dyn Store, notes: &[KeptListing], current: &dyn Fn(&Row) -> String, source: &str,
 ) -> Result<Option<String>, String> {
     let inventories = store.inventories_of(source).map_err(|error| format!("4:{error}"))?;
-    let newest = inventories.into_iter().filter(|inv| inv.failure.is_some() && !inv.rows.is_empty())
-        .filter(|inv| cjin_diff::diff_rows(&inv.rows, current).is_empty())
-        .min_by_key(|inv| notes_for(notes, source).position(|note| note.key.as_ref() == Some(&inv.key)).unwrap_or(usize::MAX));
-    Ok(newest.and_then(|inv| inv.failure))
+    Ok(newest_failed_inventory(inventories, notes, source, current).and_then(|inv| inv.failure))
 }

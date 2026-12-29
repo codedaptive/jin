@@ -1,18 +1,9 @@
+use crate::kept_listing::KeptListing;
 use crate::listing::LISTING;
 use crate::path_of::path_of;
 use cjin_cases::FileRoles;
 use cjin_rows::{never_equal, NO_READS, UNCHECKED};
 use cjin_store::Store;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct KeptListing {
-    pub source: String,
-    pub code: String,
-    pub why: String,
-    pub roles: Option<FileRoles>,
-    pub free: Option<String>,
-    pub key: Option<String>,
-}
 
 impl KeptListing {
     fn unusable(self) -> KeptListing {
@@ -20,7 +11,7 @@ impl KeptListing {
     }
 }
 
-fn parse(message: &str) -> Option<KeptListing> {
+pub(crate) fn parse(message: &str) -> Option<KeptListing> {
     let mut fields = message.splitn(6, '\t');
     let source = fields.next()?;
     path_of(source)?;
@@ -38,7 +29,7 @@ fn parse(message: &str) -> Option<KeptListing> {
     Some(if malformed || code != NO_READS && (never_equal(code) || incomplete) { note.unusable() } else { note })
 }
 
-pub(crate) fn kept_listings(store: &dyn Store) -> Result<Vec<KeptListing>, String> {
+pub fn kept_listings(store: &dyn Store) -> Result<Vec<KeptListing>, String> {
     let rows = store.findings().map_err(|error| format!("4:{error}"))?;
     let mut notes = Vec::new();
     for (_, message) in rows.into_iter().filter(|(kind, _)| kind == LISTING) {

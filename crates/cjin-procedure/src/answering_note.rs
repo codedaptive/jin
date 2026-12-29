@@ -1,8 +1,6 @@
 use crate::declaration_free_code::declaration_free_code;
-use crate::kept_listings::KeptListing;
-use crate::notes_for::notes_for;
-use crate::path_of::path_of;
 use cjin_cases::FileRoles;
+use cjin_discovery::{notes_for, path_of, KeptListing};
 use cjin_repo::{FileStates, Repository};
 use cjin_rows::never_equal;
 use cjin_runner::RunFault;

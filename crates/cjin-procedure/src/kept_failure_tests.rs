@@ -1,8 +1,7 @@
 // codechi:test zut
 use crate::kept_failure::kept_failure;
-use crate::kept_listings::kept_listings;
-use crate::LISTING;
 use cjin_cases::RunnerConfig;
+use cjin_discovery::{kept_listings, LISTING};
 use cjin_rows::{Row, WT};
 use cjin_store::{History, Inventories};
 use store_memory::Memory;

@@ -4,7 +4,7 @@ Logic. Source discovery uses the runner and store interfaces.
 
 | Public operation | Condition | Test |
 |---|---|---|
-| `matching_inventory` | A registration must be nonempty and every row must still match. | `empty_and_stale_inventories_cannot_answer` |
+| `matching_inventory`, `newest_failed_inventory` | A registration must be nonempty and every row must still match. The failure with the newest matching note for this source wins. Without such a note, the first matching failure wins. Only if no failure matches does the first matching pass answer. | `empty_and_stale_inventories_cannot_answer`, `newest_failing_inventory_wins_over_key_order`, `only_matching_failures_with_a_local_note_outrank_the_first_unnoted_failure` |
 | `discover_all` | Only stale or new roots are built and listed. Subsequent discovery uses the saved inventory. | `relists_only_changed_roots` |
 | `discover_all` | Repeated and fresh inventories report all ignored names together. | `one_ignored_finding_survives_cached_discovery` |
 | `discover_all` | When listing fails, a missing registered input names the test and suggests a fix. | `failed_listing_names_the_test_of_a_deleted_file` |

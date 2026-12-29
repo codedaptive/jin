@@ -2105,8 +2105,10 @@ Windows on Ctrl-C, Ctrl-Break or the closing of its console. [Bob, answer]
   (rule 9.1).
 - **What ends after the signal counts as ended.** A call to Ting or git that ends after the signal was received,
   however it ends (a signal, an exit code, an answer read within rule 10.12's grace, or a wait on it that failed), is
-  counted among the runs Jin ended. It is never a tool fault, and Jin acts on no answer it gave. An end of any run
-  that Jin first sees at the moment of the signal counts as after it. A test run that ends in the grace keeps what
+  counted among the runs Jin ended. It is never a tool fault, and Jin acts on no answer it gave. Every end counts by
+  when Jin first sees it, never by when it may have happened: a test run's root process that exited before the signal
+  but that Jin first sees exited at or after it counts as ended by the stop, as does an end of any run that Jin first
+  sees at the moment of the signal. A test run that ends in the grace keeps what
   finished, as above: the results of its finished tests are kept (a failure is kept, rule 4.21), its exit code after
   Jin asked it to end judges no test, and the tests it was asked to run that did not finish are work left. Such a
   run is counted among the runs Jin ended when it left such a test, however its process ended, by a signal or by its
@@ -2386,7 +2388,8 @@ test left to run does (rule 12.2). What such a test covers comes from what it is
 from, from Ting, and from the reads that were observed. Each call says it once, one line per cause, whichever
 runners met it: one line naming the test tools that ran untraced; one line naming each protected program and each
 tool's sandbox once; and one line naming each program the tracer could not see through a fault of its own, with the
-reason it gave and the tests whose results stand without those reads. [r59, answer, creator]
+reason it gave and the tests whose results stand without those reads, or, for a listing, the root it was listing.
+[r59, answer, creator]
 
 11.6 Tests that cannot be listed are unknown, never absent. When a root's tests cannot be listed, `prove`, `proven`
 and `--plan` say why and never print "no test" for it. They go on with the other roots, and a node whose tests are
@@ -3453,7 +3456,7 @@ The feedback, by the rule that makes it:
 | A level with no tests holds | 5.8 |
 | A test that gave the same fault on two consecutive attempts, said once without quoting the fault again; the stored finding keeps the fault's text for `show` | 13.1, 9.28 |
 | Under `--zone`, how many tests at the level asked sit above the zone, and that the command without `--zone` reaches them | 5.2 |
-| A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand | 11.5 |
+| A program the tracer could not see through a fault of its own: the reason, and the tests whose results stand, or for a listing the root it was listing | 11.5 |
 | A picked id no listing names now: dropped, and the tests picked in its place | 6.8 |
 | How many tests are marked ignored, and the option that runs them | 6.9 |
 | How many undeclared tests with no level to run at were left out, held by no receipt | 3.5, 4.6 |
@@ -3773,6 +3776,13 @@ judges paths in, and every zone that compares a path with the repository's takes
   write through a final link names the file the link reaches. A read is compared with those in the key form it is kept
   in and is never resolved again to compare it. So a read of a link's own name is never a read of a file the run made
   (rule 11.8), and the link stays an input as its target text.
+- **A part that cannot be resolved.** Where a part cannot be resolved for an error rule 4.25 does not call absent,
+  such as a reserved device name as a folder on Windows, the named variant gives the path resolved up to that part,
+  then that part and every part after it as given, in plain form, and says it did not resolve. A traced read or a
+  named read of such a path is kept under that form as unreadable (rule 4.25), and a write to it is named by it; it is
+  never dropped, and never a read the trace lost (rule 11.5), since the trace saw it. A caller that is not reading a
+  trace may still take the error instead. Inside or outside the repository is judged on the plain form first (rule
+  8.1), so such a path outside it and not declared gives no row at all.
 - **A relative path with no known folder.** A traced path that is relative, where the trace does not give the folder
   it was named in, is never resolved against Jin's own folder or any other. It is kept apart, and the run is one whose
   trace missed a read (rule 11.5): its result is inputs not known.
@@ -3874,7 +3884,8 @@ roles of its files (rule 15.11) when it ended well. The newest note of a root de
   reads are none there (rule 9.26), and a later listing carries forward roles only from the newest note.
 - **The program reads notes only through core,** never their layout: the newest note's roles for `tests-for`, as
   stored, with no check of what changed since; and for `show` (rule 9.28), each configured root's listing answer as
-  rule 11.6 gives it now, a kept failure answering before a listing that ended well. [answer]
+  rule 11.6's "A listing answers only where what it read is the same" gives it now, a kept failure answering before a
+  listing that ended well. [answer]
 
 15.16 **How git is started (procio) to every zone that starts git.** procio, the one place that runs another
 program, gives the one way to ready a git command, and every zone that starts git, in its code or in its tests, takes

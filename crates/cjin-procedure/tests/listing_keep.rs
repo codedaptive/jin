@@ -12,7 +12,7 @@ fn a_fresh_prove_writes_roles_and_inventory_key_in_its_listing_note() {
     let (report, result) = repo.prove("rit", None, false, true);
     result.unwrap_or_else(|e| panic!("{e:?} {}", report.text()));
     let note = repo.store.findings().unwrap().into_iter().rev().find(|(kind, message)|
-        kind == cjin_procedure::LISTING && message.starts_with("py:a\t")).unwrap().1;
+        kind == cjin_discovery::LISTING && message.starts_with("py:a\t")).unwrap().1;
     let fields: Vec<_> = note.split('\t').collect();
     let code = FileStates(repo.states.clone()).code_hash(&["a".into()]);
     assert_eq!(fields.len(), 6, "{note:?}");
@@ -106,8 +106,8 @@ macro_rules! skipped_listing_rows {
             result.unwrap();
             let finding = format!("the last listing of {source} failed");
             assert_eq!(later.findings.iter().any(|line| line.contains(&finding)), has_failure, "{name}: {}", later.text());
-            let old: Vec<_> = notes.iter().filter(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t"))).collect();
-            let kept: Vec<_> = after.iter().filter(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t"))).collect();
+            let old: Vec<_> = notes.iter().filter(|(kind, note)| kind == cjin_discovery::LISTING && note.starts_with(&format!("{source}\t"))).collect();
+            let kept: Vec<_> = after.iter().filter(|(kind, note)| kind == cjin_discovery::LISTING && note.starts_with(&format!("{source}\t"))).collect();
             assert_eq!(old.len(), 1, "{name}");
             assert_eq!(kept.len(), 2, "{name}: {kept:?}");
             assert_eq!(kept[0], old[0], "{name}");
@@ -201,7 +201,7 @@ macro_rules! failed_untraced_listing_rows {
             assert!(!plan.findings.iter().any(|finding| finding.contains(&forbidden)),
                 "{name}: plan retained {forbidden}: {}", plan.text());
             let notes = repo.store.findings().unwrap();
-            let note = notes.iter().rev().find(|(kind, note)| kind == cjin_procedure::LISTING && note.starts_with(&format!("{source}\t")))
+            let note = notes.iter().rev().find(|(kind, note)| kind == cjin_discovery::LISTING && note.starts_with(&format!("{source}\t")))
                 .unwrap_or_else(|| panic!("{name}: no listing note for {source}: {notes:?}"));
             let fields: Vec<_> = note.1.split('\t').collect();
             assert_eq!(fields.len(), 3, "{name}: {note:?}");

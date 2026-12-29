@@ -138,7 +138,7 @@ macro_rules! reach_into_runner_rows {
                 free.0.insert("a/helper.py".into(), cjin_rows::declaration_free_hash(b"1"));
                 let roles = cjin_cases::FileRoles([("a/helper.py".into(), cjin_cases::FileRole::TestFile)].into());
                 let note = format!("py:a\t{code}\t\t{}\t{}", roles.note_field(), free.code_hash(&["a".into()]));
-                repo.store.save_feedback(cjin_procedure::LISTING, &["py:a".into()], &note).unwrap();
+                repo.store.save_feedback(cjin_discovery::LISTING, &["py:a".into()], &note).unwrap();
             }
             let (report, result) = repo.prove("zut", None, $plan, false);
             result.unwrap_or_else(|e| panic!("{e:?} {}", report.text()));

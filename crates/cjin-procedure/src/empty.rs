@@ -1,7 +1,7 @@
 use crate::builds_from_once::BuildsFromOnce;
-use crate::path_of::path_of;
 use crate::prove::{Decision, Run};
 use cjin_cases::path_within;
+use cjin_discovery::path_of;
 use cjin_rows::ABSENT;
 use std::collections::BTreeSet;
 

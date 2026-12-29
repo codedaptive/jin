@@ -1,5 +1,4 @@
-// codechi:test zut
-use crate::kept_listings::KeptListing;
+use crate::kept_listing::KeptListing;
 use crate::notes_for::notes_for;
 
 #[test]

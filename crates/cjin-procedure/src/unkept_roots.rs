@@ -1,6 +1,5 @@
-use crate::kept_listings::kept_listings;
-use crate::path_of::path_of;
 use cjin_cases::{own_root, path_within, RunnerConfig};
+use cjin_discovery::{kept_listings, path_of};
 use cjin_repo::FileStates;
 use cjin_store::Store;
 use std::collections::BTreeMap;

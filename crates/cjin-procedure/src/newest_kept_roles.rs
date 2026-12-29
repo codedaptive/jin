@@ -1,6 +1,5 @@
-use crate::kept_listings::kept_listings;
-use crate::notes_for::notes_for;
 use cjin_cases::FileRoles;
+use cjin_discovery::{kept_listings, notes_for};
 use cjin_store::Store;
 
 pub fn newest_kept_roles(store: &dyn Store, source: &str) -> Result<Option<FileRoles>, String> {

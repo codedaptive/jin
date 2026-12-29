@@ -1,6 +1,6 @@
 use crate::answering_note::answering_note;
-use crate::kept_listings::kept_listings;
 use cjin_cases::{source_key, FileRoles, RunnerConfig};
+use cjin_discovery::kept_listings;
 use cjin_repo::{FileStates, Repository};
 use cjin_runner::RunFault;
 use cjin_store::Store;
