@@ -7,7 +7,7 @@ use crate::with_prune_context::with_prune_context;
 use ccsrv_db::OpenMode;
 use cjin_report::Report;
 use cjin_runner::RunFault;
-use cjin_store::{History, OpenError, Prune, Unusable};
+use cjin_store::{History, OpenError, Prune, Pruned, Unusable};
 use cjin_store_db::Database;
 
 pub(super) fn prune(args: &[String]) -> i32 {
@@ -40,15 +40,20 @@ fn prune_context(
     ctx.evaluator.set_up()?;
     let opened = store_opened(&ctx, OpenMode::Write, call);
     prune_in(opened, call, findings, |db, findings| {
-        let request = with_prune_context(&ctx, None, cjin_procedure::prune_request)
-            .map_err(|s| RunFault::Stopped(s.kind, s.text));
-        crate::removal_findings::removal_findings(findings);
-        let prune = live(request?)?;
-        let pruned = db.prune_all(&prune);
+        let pruned = prune_attempt(&ctx, &db, findings);
         findings.extend(call.unread_findings(db.unread_calls()));
-        let pruned = pruned.map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?;
-        Ok(prune_said(&pruned, findings, json, call.set_aside_to_name()))
+        Ok(prune_said(&pruned?, findings, json, call.set_aside_to_name()))
     })
+}
+
+fn prune_attempt(
+    ctx: &crate::context::Context, db: &Database, findings: &mut Vec<String>,
+) -> Result<Pruned, RunFault> {
+    let request = with_prune_context(ctx, None, cjin_procedure::prune_request)
+        .map_err(|s| RunFault::Stopped(s.kind, s.text));
+    crate::removal_findings::removal_findings(findings);
+    let prune = live(request?)?;
+    Ok(db.prune_all(&prune).map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?)
 }
 
 fn prune_in(

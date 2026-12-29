@@ -104,6 +104,55 @@ fn concurrent_prunes_preserve_the_store() {
     }).sum::<usize>(), 2);
 }
 
+#[cfg(unix)]
+#[test]
+fn prune_reports_open_rewrite_when_live_set_is_unavailable() {
+    let original_path = std::env::var_os("PATH").unwrap();
+    let git = std::env::split_paths(&original_path).map(|dir| dir.join("git"))
+        .find(|path| path.is_file()).unwrap().canonicalize().unwrap();
+    for json in [false, true] {
+        let fixture = PruneFixture::new();
+        let name = cjin_store_db::repo_folder_name(&fixture.id, cfg!(windows));
+        drop(cjin_store_db::open_store(fixture.state.path(), name, &fixture.id, ccsrv_db::OpenMode::Write).unwrap());
+        let path = cjin_store_db::store_path(fixture.state.path(), name);
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch("INSERT INTO env_digest_pending (slot) VALUES (0);
+            INSERT INTO receipt_caller_env (receipt, name, value)
+            VALUES ('prune-receipt', 'PRUNE_NOTICE_UNIQUE', 'prune-raw-secret');").unwrap();
+        drop(db);
+        let bin = tempfile::tempdir().unwrap();
+        scratch_ting::write_program(&bin.path().join("git"),
+            "#!/bin/sh\nif [ \"$3\" = worktree ] && [ \"$4\" = list ]; then exit 1; fi\nexec \"$PRUNE_REAL_GIT\" \"$@\"\n", "");
+        let path_env = std::env::join_paths(std::iter::once(bin.path().to_path_buf())
+            .chain(std::env::split_paths(&original_path))).unwrap();
+        let out = fixture.command().env("PATH", path_env).env("PRUNE_REAL_GIT", &git)
+            .args(json.then_some("--json")).output().unwrap();
+        assert_eq!(out.status.code(), Some(4), "json={json}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        let stderr = String::from_utf8(out.stderr).unwrap();
+        assert!(!stdout.contains("prune-raw-secret") && !stderr.contains("prune-raw-secret"));
+        let db = rusqlite::Connection::open(&path).unwrap();
+        let value: String = db.query_row(
+            "SELECT value FROM receipt_caller_env WHERE name = 'PRUNE_NOTICE_UNIQUE'", [], |row| row.get(0),
+        ).unwrap();
+        assert!(value != "prune-raw-secret" && !value.is_empty());
+        assert!(!stdout.contains(&value) && !stderr.contains(&value));
+        if json {
+            let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+            assert_eq!(report["fault"]["reason"], "store-not-ready");
+            assert!(report["refusal"].as_str().unwrap().contains("git did not name the live folders and branches"));
+            let findings = report["findings"].as_array().unwrap();
+            assert_eq!(findings.iter().filter(|line| line.as_str().is_some_and(|line| {
+                line.contains("PRUNE_NOTICE_UNIQUE") && line.contains("replaced by its digest")
+            })).count(), 1, "json={json}");
+        } else {
+            assert!(stderr.contains("git did not name the live folders and branches"));
+            assert_eq!(stderr.lines().filter(|line| line.starts_with("finding: ")
+                && line.contains("PRUNE_NOTICE_UNIQUE") && line.contains("replaced by its digest")).count(), 1, "json={json}");
+        }
+    }
+}
+
 #[test]
 fn prune_on_a_store_it_cannot_open_is_store_not_ready() {
     let bytes = b"not a database";
