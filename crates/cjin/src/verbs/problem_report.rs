@@ -117,18 +117,19 @@ fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a
     let core_told = report.stop_line.iter().chain(&report.findings).map(String::as_str)
         .chain(said.iter().copied())
         .any(|line| line.starts_with(ENDING_STARTS[0]) && !cjin_report::is_told_line(line));
-    let mut unsaid = |line: &&'a str| {
-        let told_twice = core_told && cjin_report::is_told_line(line);
-        let new = !told_twice && !said.contains(line);
-        if new {
-            said.push(line);
-        }
+    let told_twice = |line: &str| core_told && cjin_report::is_told_line(line);
+    let shown: Vec<&str> = report.findings.iter().map(String::as_str)
+        .filter(|line| !told_twice(line) && !said.contains(line)).collect();
+    let ends_call = |line: &str| ENDING_STARTS.iter().any(|start| line.starts_with(start));
+    let mut findings: Vec<String> = shown.iter()
+        .map(|&line| if ends_call(line) { line.to_owned() } else { finding_line(line) })
+        .collect();
+    said.extend(shown);
+    let unsaid = |line: &&'a str| {
+        let new = !told_twice(line) && !said.contains(line);
+        said.push(line);
         new
     };
-    let ends_call = |line: &str| ENDING_STARTS.iter().any(|start| line.starts_with(start));
-    let mut findings: Vec<String> = report.findings.iter().map(String::as_str).filter(&mut unsaid)
-        .map(|line| if ends_call(line) { line.to_owned() } else { finding_line(line) })
-        .collect();
     let at = findings.iter().position(|line| ends_call(line)).unwrap_or(findings.len());
     findings.splice(at..at, report.feedback.iter().map(|feedback| feedback.text()));
     let told: Vec<&str> = stop.into_iter().chain(report.stop_line.as_deref()).filter(unsaid).collect();

@@ -5,10 +5,11 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 pub(super) struct Bound {
-    within: Option<Duration>,
+    pub(super) within: Option<Duration>,
     pub(super) started: Instant,
     pub(super) denied: Mutex<Option<Duration>>,
     pub(super) stopped: fn() -> bool,
+    pub(super) stop_requested_at: fn() -> Option<Instant>,
     pub(super) said: &'static AtomicBool,
 }
 
@@ -16,7 +17,8 @@ impl Bound {
     pub(super) fn new(within: Option<Duration>, started: Instant) -> Bound {
         Bound {
             within, started, denied: Mutex::new(None),
-            stopped: cjin_runner::stop_requested, said: &crate::STOP_SAID,
+            stopped: cjin_runner::stop_requested, stop_requested_at: cjin_runner::stop_requested_at,
+            said: &crate::STOP_SAID,
         }
     }
 
@@ -34,6 +36,9 @@ impl Bound {
         let refused = !self.told(stopped, report)
             && report.exit == 5
             && self.check_progress(launched, stopped, listings_saved, report);
+        if refused {
+            crate::named_fault::named_fault(report);
+        }
         let counted = refused || report.faults.iter().any(|fault| fault.reason == NO_PROGRESS);
         self.said_first(first, at, launched, counted, report);
     }

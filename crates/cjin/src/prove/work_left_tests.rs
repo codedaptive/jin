@@ -3,7 +3,7 @@ use super::{bound::Bound, work_left::work_left};
 use cjin_cases::{TestCase, TestKind, ToolFault};
 use cjin_report::{BoundLeft, LateFault, Ran, Report, StopKind};
 use std::collections::BTreeSet;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 const STOPPED: fn() -> bool = || true;
 const RUNNING: fn() -> bool = || false;
@@ -72,6 +72,36 @@ fn deadline_after_launch() {
         {
             failures.push(format!("{row}: findings={:?}, stop_line={:?}, exit={}, kind={:?}",
                 report.findings, report.stop_line, report.exit, report.stop_kind));
+        }
+    }
+    for (row, remaining, saved_listing) in [
+        ("late signal, work left, nothing saved", 1, false),
+        ("late signal, work left, listing saved", 1, true),
+        ("late signal, no work left", 0, false),
+    ] {
+        let mut bound = Bound::new(Some(Duration::from_secs(1)), Instant::now() - Duration::from_secs(2)).with_stop(STOPPED);
+        bound.stop_requested_at = || Some(Instant::now());
+        let mut report = Report {
+            exit: if remaining == 0 { 0 } else if saved_listing { 5 } else { 4 }, remaining,
+            bound_left: BoundLeft { roots: vec![], tests: (0..remaining).map(|_| "py:z/test_b.py::test_b".into()).collect() },
+            stop_line: (remaining > 0 && saved_listing).then(|| bound_line.to_owned()),
+            stop_kind: if remaining > 0 && saved_listing { BTreeSet::from([StopKind::Bound]) } else { BTreeSet::new() },
+            faults: if remaining > 0 && !saved_listing { vec![ToolFault::new("no-progress", "a longer --within, or none")] } else { vec![] },
+            ..Report::default()
+        };
+        work_left(&mut report, cause.into(), &bound, 2);
+        let text = report.text();
+        let told = text.find("Jin was told to stop;").unwrap_or_else(|| panic!("{row}: {text}"));
+        if remaining == 0 {
+            assert_eq!(report.exit, 5, "{row}: {text}");
+            assert!(report.stop_line.as_deref().unwrap_or_default().starts_with("Jin was told to stop;"), "{row}: {text}");
+            assert!(!text.contains("the bound passed") && !text.contains("no-progress"), "{row}: {text}");
+        } else if saved_listing {
+            assert_eq!(report.exit, 5, "{row}: {text}");
+            assert!(told < text.rfind("the bound passed;").unwrap(), "{row}: {text}");
+        } else {
+            assert_eq!(report.exit, 4, "{row}: {text}");
+            assert!(told < text.rfind("tool fault: no-progress").unwrap(), "{row}: {text}");
         }
     }
     let row = "a late build fault leaves work";

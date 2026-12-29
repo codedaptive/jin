@@ -41,29 +41,36 @@ fn tool_fault_text_keeps_feedback_before_ending() {
 
 #[test]
 fn exit_4_text_lists_findings_in_json_order_before_the_ending() {
-    let report = || Report {
-        findings: vec!["first plain finding".into(), "second plain finding".into(), "Jin was told to stop; 1 run ended.".into()],
-        feedback: vec![cjin_report::Feedback {
-            kind: "slow".into(), tests: vec!["py:t".into()], nature: "1 test took over 5 s.".into(), recommendation: None,
-        }],
-        ..Report::default()
-    };
-    let error = failed("4:tool fault: git; slower path: g");
-    let text = problem_report(report(), &error, false, false, 0, &|_| None, &|| None, &|_| None, &|_| {}).err().unwrap();
-    let json_report = problem_report(report(), &error, true, false, 0, &|_| None, &|| None, &|_| None, &|_| {}).ok().unwrap();
-    let json: serde_json::Value = serde_json::from_str(&json_report.json()).unwrap();
-    let json_findings: Vec<_> = json["findings"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
-    let expected = ["first plain finding", "second plain finding"];
-    assert!(json_findings.starts_with(&expected), "{json}");
-    let lines: Vec<_> = text.lines().collect();
-    let text_findings: Vec<_> = lines.iter().filter_map(|line| line.strip_prefix("finding: ")).collect();
-    assert_eq!(text_findings, &json_findings[..expected.len()], "{text}");
-    let last_finding = lines.iter().rposition(|line| line.starts_with("finding: ")).unwrap();
-    let feedback = lines.iter().position(|line| *line == "inefficient tests detected: 1 test took over 5 s.").unwrap();
-    let ending = lines.iter().position(|line| line.ends_with("Jin was told to stop; 1 run ended.")).unwrap();
-    assert!(last_finding < feedback && feedback < ending, "{text}");
-    assert_eq!(json["feedback"].as_array().unwrap().len(), 1);
-    assert_eq!(lines.last(), Some(&"cjin: tool fault: git; slower path: g"), "{text}");
+    for (row, expected) in [
+        ("different findings", ["first plain finding", "second plain finding"]),
+        ("distinct unread records with identical findings", [
+            "py:t: a stored record cannot be read (damaged); it is missing, so py:t is not proven.",
+            "py:t: a stored record cannot be read (damaged); it is missing, so py:t is not proven.",
+        ]),
+    ] {
+        let report = || Report {
+            findings: expected.into_iter().map(String::from).chain(["Jin was told to stop; 1 run ended.".into()]).collect(),
+            feedback: vec![cjin_report::Feedback {
+                kind: "slow".into(), tests: vec!["py:t".into()], nature: "1 test took over 5 s.".into(), recommendation: None,
+            }],
+            ..Report::default()
+        };
+        let error = failed("4:tool fault: git; slower path: g");
+        let text = problem_report(report(), &error, false, false, 0, &|_| None, &|| None, &|_| None, &|_| {}).err().unwrap();
+        let json_report = problem_report(report(), &error, true, false, 0, &|_| None, &|| None, &|_| None, &|_| {}).ok().unwrap();
+        let json: serde_json::Value = serde_json::from_str(&json_report.json()).unwrap();
+        let json_findings: Vec<_> = json["findings"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert!(json_findings.starts_with(&expected), "{row}: {json}");
+        let lines: Vec<_> = text.lines().collect();
+        let text_findings: Vec<_> = lines.iter().filter_map(|line| line.strip_prefix("finding: ")).collect();
+        assert_eq!(text_findings, expected, "{row}: {text}");
+        let last_finding = lines.iter().rposition(|line| line.starts_with("finding: ")).unwrap();
+        let feedback = lines.iter().position(|line| *line == "inefficient tests detected: 1 test took over 5 s.").unwrap();
+        let ending = lines.iter().position(|line| line.ends_with("Jin was told to stop; 1 run ended.")).unwrap();
+        assert!(last_finding < feedback && feedback < ending, "{row}: {text}");
+        assert_eq!(json["feedback"].as_array().unwrap().len(), 1, "{row}");
+        assert_eq!(lines.last(), Some(&"cjin: tool fault: git; slower path: g"), "{row}: {text}");
+    }
 }
 
 #[test]

@@ -5,7 +5,10 @@ use cjin_report::{BoundLeft, Ran, Report, StopKind};
 use cjin_runner::Budget;
 use std::collections::BTreeSet;
 use std::sync::atomic::Ordering;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
+
+static SIGNAL_AT: LazyLock<Instant> = LazyLock::new(Instant::now);
 
 const STOPPED: fn() -> bool = || true;
 const RUNNING: fn() -> bool = || false;
@@ -233,5 +236,31 @@ fn close() {
     assert_eq!(report.exit, 1, "{row}");
     assert_eq!(report.refusal, None, "{row}");
     assert!(!report.faults.iter().any(|fault| fault.reason == NO_PROGRESS), "{row}");
+    for (row, within, listings_saved, expected) in [
+        ("signal at the bound, nothing saved", 10, 0, 4),
+        ("signal after the bound, nothing saved", 9, 0, 4),
+        ("signal after the bound, listing saved", 9, 1, 5),
+    ] {
+        let mut bound = Bound::new(Some(Duration::from_secs(within)), *SIGNAL_AT - Duration::from_secs(10)).with_stop(STOPPED);
+        bound.stop_requested_at = || Some(*SIGNAL_AT);
+        let bound_line = "the bound passed; tests left: py:z/test_a.py::test_a (1).";
+        let mut report = Report {
+            exit: 5, remaining: 1,
+            bound_left: BoundLeft { roots: vec![], tests: vec!["py:z/test_a.py::test_a".into()] },
+            stop_line: Some(bound_line.into()), stop_kind: BTreeSet::from([StopKind::Bound]),
+            ..Report::default()
+        };
+        bound.close(None, 1, 1, listings_saved, &mut report);
+        assert_eq!(report.exit, expected, "{row}");
+        assert!(report.findings.iter().any(|line| line.starts_with("Jin was told to stop;")), "{row}: {:?}", report.findings);
+        if expected == 4 {
+            let text = report.text();
+            let told = text.find("Jin was told to stop;").unwrap_or_else(|| panic!("{row}: {text}"));
+            let fault = text.rfind("tool fault: no-progress").unwrap_or_else(|| panic!("{row}: {text}"));
+            assert!(told < fault, "{row}: {text}");
+        } else {
+            assert_eq!(report.stop_line.as_deref(), Some(bound_line), "{row}");
+        }
+    }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

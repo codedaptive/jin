@@ -27,6 +27,75 @@ use write::write;
 use std::process::Command;
 
 #[test]
+fn a_stop_after_the_bound_keeps_no_progress() {
+    let repo = tempfile::tempdir().unwrap();
+    let logs = tempfile::tempdir().unwrap();
+    let top = repo.path();
+    let ting = ScratchTing::stand_in();
+    ready_ting(&ting);
+    write(top, "jin.toml", "levels = [\"zut\"]\n[[runner]]\nname = \"py\"\nkind = \"pytest\"\nroots = [\"z\"]\n\
+        [[zone]]\nname = \"z\"\npaths = [\"z\"]\n[limits]\ntest = \"3m\"\n");
+    write(top, ".gitignore", "__pycache__/\n");
+    let enabled = logs.path().join("enable_stop");
+    let signalled = logs.path().join("sent_stop");
+    let marker = format!("late-bound-stop-{}", logs.path().file_name().unwrap().to_str().unwrap());
+    write(top, "z/test_a.py", &format!(r#"# codechi:test zut
+import os
+import signal
+import subprocess
+import time
+
+
+def test_a():
+    if not os.path.exists({enabled}):
+        time.sleep(120)
+        return
+    pid = os.getppid()
+    while pid > 1:
+        command = subprocess.check_output(["ps", "-ww", "-p", str(pid), "-o", "command="], text=True).strip()
+        if command.split()[0].endswith("/cjin") and {marker} in command:
+            break
+        pid = int(subprocess.check_output(["ps", "-p", str(pid), "-o", "ppid="], text=True).strip())
+    else:
+        raise AssertionError("marked cjin ancestor not found")
+    os.kill(pid, signal.SIGSTOP)
+    try:
+        time.sleep(17)
+        os.kill(pid, signal.SIGINT)
+        open({signalled}, "w").close()
+    finally:
+        os.kill(pid, signal.SIGCONT)
+    time.sleep(120)
+"#, enabled = serde_json::to_string(enabled.to_str().unwrap()).unwrap(),
+        marker = serde_json::to_string(&marker).unwrap(),
+        signalled = serde_json::to_string(signalled.to_str().unwrap()).unwrap()));
+    bound_moves::commit_all(top);
+    let (warm, out, err) = run_bounded(&ting, top,
+        &["prove", "--level", "zut", "--zone", "z", "--full", "--because", &marker, "--json", "--within", "15s", "--jobs", "1"],
+        &[], logs.path(), std::time::Duration::from_secs(180));
+    let first: serde_json::Value = serde_json::from_str(&out).unwrap_or_else(|e| panic!("{e}: {warm:?}\n{out}\n{err}"));
+    assert_eq!(warm.outcome, Outcome::Exited { code: 5 }, "{warm:?}\n{first}\n{err}");
+    assert_eq!(first["exit"], 5, "{first}");
+    assert_eq!(first["ran"], 0, "{first}");
+    let tests = first["tests"].as_array().unwrap();
+    assert_eq!(tests.len(), 1, "{first}");
+    assert_eq!(tests[0]["test"], "py:z/test_a.py::test_a", "{first}");
+    assert_eq!(tests[0]["outcome"], "unproven", "{first}");
+    assert!(tests[0]["result_id"].is_null(), "{first}");
+    std::fs::write(&enabled, "").unwrap();
+    let (result, out, err) = run_bounded(&ting, top,
+        &["prove", "--level", "zut", "--zone", "z", "--full", "--because", &marker, "--within", "15s", "--jobs", "1"],
+        &[], logs.path(), std::time::Duration::from_secs(180));
+    assert!(signalled.exists(), "{result:?}\n{out}\n{err}");
+    assert_eq!(result.outcome, Outcome::Exited { code: 4 }, "{result:?}\n{out}\n{err}");
+    assert!(out.contains("0 ran"), "{out}\n{err}");
+    assert!(out.contains("1 test runs started") || out.contains("1 test runs were started"), "{out}\n{err}");
+    let told = out.find("Jin was told to stop;").unwrap_or_else(|| panic!("{out}\n{err}"));
+    let fault = out.rfind("tool fault: no-progress").unwrap_or_else(|| panic!("{out}\n{err}"));
+    assert!(told < fault, "{out}\n{err}");
+}
+
+#[test]
 fn a_pytest_run_the_bound_cuts_is_work_left_beside_a_saved_pass() {
     let dir = tempfile::tempdir().unwrap();
     let top = dir.path();

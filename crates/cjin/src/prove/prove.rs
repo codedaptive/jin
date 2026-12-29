@@ -2,14 +2,10 @@ use super::{bound::Bound, ProveArgs};
 use crate::context::{load_config, open_context_with, package_roots, Context};
 use crate::{ending_kept::ending_kept, store_call::StoreCall, tool_fault::tool_fault, with_call::with_call};
 use crate::{with_joined_runners::with_joined_runners, with_prune_context::with_prune_context, with_store::with_store};
-use ccsrv_db::OpenMode;
-use cjin_cases::ToolFault;
+use {ccsrv_db::OpenMode, cjin_cases::ToolFault, cjin_report::Report, cjin_store::Store, cjin_ting_cli::CliTing};
 use cjin_procedure::{Ask, DefaultBase, Proved, World};
-use cjin_report::Report;
 use cjin_repo_git::{open_repo, Git};
 use cjin_runner::{Allowance, Permit, RunFault};
-use cjin_store::Store;
-use cjin_ting_cli::CliTing;
 use notify::Watcher;
 use std::{sync::atomic::{AtomicBool, Ordering}, time::Instant};
 
@@ -56,10 +52,18 @@ fn prove_inner(args: &ProveArgs, bound: &Bound, report: &mut Report, proved: &mu
     };
     report.default_base = default.line(&base);
     let commit = super::base_commit::base_commit(report, || {
-        super::found::found(cjin_repo::Repository::commit_of(&Git, &repo.top, &base), &base, args.base.is_some(), Instant::now())
+        resolve_base(&base, args.base.is_some(), || cjin_repo::Repository::commit_of(&Git, &repo.top, &base), Instant::now)
     })?;
     let expanded = package_roots(&Git, &repo.top, config)?;
     prove_in(open_context_with(!args.plan, Some(expanded))?, args, bound, (base, commit, default), report, proved)
+}
+
+fn resolve_base(
+    base: &str, given: bool, lookup: impl FnOnce() -> cjin_repo::CommitAnswer, now: impl FnOnce() -> Instant,
+) -> Result<String, cjin_runner::StepFault> {
+    let answer = lookup();
+    let met = now();
+    super::found::found(answer, base, given, met)
 }
 
 fn prove_in(
@@ -140,12 +144,6 @@ fn prove_with(
     })
 }
 
-#[cfg(test)]
-#[path = "bound_cut_tests.rs"]
-mod bound_cut_tests;
-#[cfg(test)]
-#[path = "prove_tests.rs"]
-mod tests;
-#[cfg(test)]
-#[path = "prove_head_tests.rs"]
-mod prove_head_tests;
+#[cfg(test)] #[path = "bound_cut_tests.rs"] mod bound_cut_tests;
+#[cfg(test)] #[path = "prove_tests.rs"] mod tests;
+#[cfg(test)] #[path = "prove_head_tests.rs"] mod prove_head_tests;
