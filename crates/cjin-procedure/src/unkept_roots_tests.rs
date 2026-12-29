@@ -54,7 +54,7 @@ fn only_a_listing_of_the_root_itself_at_its_code_answers() {
             remember_listing(&store, &states("2"), "py:a", Some("failed")).unwrap();
         }
         if label == "newer never-equal note blocks a clean answer" {
-            store.save_feedback("listing", &["py:a".into()], "py:a\tunchecked\t").unwrap();
+            store.save_feedback("listing", &["py:a".into(), "never-equal".into()], "py:a\tunchecked\t").unwrap();
         }
         let actual = unkept_roots(&store, &states("2"), &runners, &runners, [id], &overlaps, &parts).unwrap();
         assert_eq!(actual.get(id).cloned().unwrap_or_default(), expected, "{label}");

@@ -47,7 +47,8 @@ fn newest_non_answering_note_blocks_older_roles() {
     ] {
         let store = Memory::default();
         store.save_feedback(LISTING, &["rs:b".into()], &format!("rs:b\t{code}\t\t{field}\t{code}")).unwrap();
-        store.save_feedback(LISTING, &["rs:b".into()], &newest).unwrap();
+        store.save_feedback(LISTING, &["rs:b".into(), "newest".into()], &newest).unwrap();
+        assert_eq!(store.findings().unwrap().iter().filter(|(kind, _)| kind == LISTING).count(), 2, "{label}");
         let actual = answering_roles(&store, &Blobs::default(), Path::new("/missing-worktree"), &FileStates::default(), &runners);
         assert_eq!(actual, Ok(BTreeMap::new()), "{label}");
     }
