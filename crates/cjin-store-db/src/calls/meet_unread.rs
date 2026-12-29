@@ -9,7 +9,7 @@ impl Database {
     }
 }
 
-fn merge_unmet(met: &mut Vec<Unmet>, found: Vec<Unmet>) {
+pub(crate) fn merge_unmet(met: &mut Vec<Unmet>, found: Vec<Unmet>) {
     for mut unmet in found {
         match met.iter_mut().find(|held| held.key == unmet.key) {
             Some(held) => {

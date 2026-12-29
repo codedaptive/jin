@@ -5,6 +5,9 @@ impl Display for Unread {
     fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         let what = match &self.kind {
             UnreadKind::CallRecord => "a call record",
+            UnreadKind::EnvDigestRewritten { variable } => {
+                return write!(f, "{}: {variable}: {}", self.name, self.reason);
+            }
             UnreadKind::Hold => "a hold",
             UnreadKind::InputRecord => {
                 return write!(f, "{}: an input Jin cannot read ({})", self.name, self.reason);

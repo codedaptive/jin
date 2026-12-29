@@ -8,7 +8,7 @@ mod hold_items;
 pub(crate) mod hold_row;
 pub(crate) mod listing_id;
 pub(crate) mod live_holders;
-mod meet_unread;
+pub(crate) mod meet_unread;
 mod newest_calls;
 mod open_call_record;
 pub(crate) mod open_calls;

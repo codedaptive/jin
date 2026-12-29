@@ -18,6 +18,8 @@ mod latch_mark_budget;
 pub use latch::Latch;
 mod open_error;
 mod open_error_set_aside;
+mod open_error_unread;
+#[cfg(test)] mod open_error_unread_tests;
 mod read_only_refusal;
 mod read_only_refusal_display;
 mod read_only_refusal_error;

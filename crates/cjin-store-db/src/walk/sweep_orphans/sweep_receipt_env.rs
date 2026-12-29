@@ -31,8 +31,13 @@ pub(super) fn sweep_receipt_env(store: &dyn RowStore, unread: &mut Vec<Unmet>) -
 fn remove_env(store: &dyn RowStore, row: &StorageRow, reason: &str, unread: &mut Vec<Unmet>) -> Result<(), DbError> {
     if store.delete(TABLE, &row_match(TABLE, row)).map_err(Db::kit)? > 0 {
         let identity = KEY.map(|name| row.get(name).cloned()).into();
-        unread.push(unread_stored(TABLE, identity, row.text_in("name", "name").unwrap_or("the store's environment values"),
-            PRUNE_REMOVED, reason));
+        unread.push(match row.text_in("name", "name") {
+            Ok(name) => unread_stored(TABLE, identity, name, PRUNE_REMOVED, reason),
+            Err(_) => unread_stored(
+                TABLE, identity, row.text_in("receipt", "receipt").unwrap_or("the store's environment values"),
+                PRUNE_REMOVED, &format!("{reason}; its name cannot be read"),
+            ),
+        });
     }
     Ok(())
 }

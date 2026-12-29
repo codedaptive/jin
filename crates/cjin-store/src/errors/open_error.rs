@@ -1,4 +1,4 @@
-use crate::SetAside;
+use crate::{SetAside, Unread};
 use std::fmt;
 use std::path::PathBuf;
 
@@ -12,6 +12,7 @@ pub enum OpenError {
     Busy(String),
     Unreadable(String),
     AfterSetAside { set_aside: SetAside, error: Box<OpenError> },
+    WithUnread { unread: Vec<Unread>, error: Box<OpenError> },
 }
 
 impl fmt::Display for OpenError {
@@ -31,7 +32,7 @@ impl fmt::Display for OpenError {
                 "{} is on a {file_system} file system; keep the database on a local disk", path.display()),
             Self::Busy(why) => format!("the database stayed busy for 30 seconds ({why})"),
             Self::Unreadable(why) => format!("database error: {why}"),
-            Self::AfterSetAside { error, .. } => return error.fmt(f),
+            Self::AfterSetAside { error, .. } | Self::WithUnread { error, .. } => return error.fmt(f),
         }).fmt(f)
     }
 }

@@ -1,22 +1,28 @@
 use super::env_digest_pending::env_digest_pending;
+use super::env_digest_rewritten::env_digest_rewritten;
 use super::env_rewrite_notice::env_rewrite_notice;
+use super::env_rewrite_owner::env_rewrite_owner;
+use super::env_variable::env_variable;
+use super::rewrite_env_blocks::rewrite_env_blocks;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, LEFT_AS_IT_IS};
 use crate::support::digested_value_cell::digested_value_cell;
 use crate::support::predicates::{eq, keys, values};
 use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, StorageRow, TypedValue};
 use ccsrv_db::{Db, DbError};
-use cjin_rows::{env_digest, ENV};
+use cjin_rows::{ENV, UNSET};
 
 const PENDING: &str = "env_digest_pending";
 const REWRITE: i64 = 0;
 const VACUUM: i64 = 1;
+const NORMALIZED: &str = "its absent value is normalized to unset.";
 
-pub(super) fn digest_env(db: &Db) -> Result<Vec<Unmet>, DbError> {
+pub(super) fn digest_env(db: &Db, notices: &mut Vec<Unmet>) -> Result<(), DbError> {
     let (vacuum, unmet) = match db.read(env_digest_pending)? {
         Some(Ok(REWRITE)) => db.write(rewrite)?,
         slot => settled(slot),
     };
+    notices.extend(unmet);
     if vacuum {
         db.vacuum()?;
         db.write(|store| {
@@ -24,7 +30,7 @@ pub(super) fn digest_env(db: &Db) -> Result<Vec<Unmet>, DbError> {
             Ok(())
         })?;
     }
-    Ok(unmet)
+    Ok(())
 }
 
 fn settled(slot: Option<Result<i64, String>>) -> (bool, Vec<Unmet>) {
@@ -46,19 +52,23 @@ fn rewrite(store: &dyn RowStore) -> Result<(bool, Vec<Unmet>), DbError> {
     rewrite_values(store, "inventory_rows", "hash", &["source", "key", "kind", "name"], &mut unmet)?;
     rewrite_values(store, "registration_rows", "hash", &["test", "key", "kind", "name"], &mut unmet)?;
     rewrite_values(store, "input_rows", "hash", &["position"], &mut unmet)?;
-    rewrite_values(store, "paths", "hash", &["kind", "name", "hash", "test", "key"], &mut unmet)?;
     rewrite_values(store, "row_hashes", "hash", &["kind", "name", "hash"], &mut unmet)?;
+    rewrite_values(store, "paths", "hash", &["kind", "name", "hash", "test", "key"], &mut unmet)?;
     rewrite_values(store, "groups", "member_hash", &["name", "hash", "kind", "member"], &mut unmet)?;
     rewrite_values(store, "receipt_caller_env", "value", &["receipt", "name"], &mut unmet)?;
-    rewrite_blocks(store, "input_blocks", "data", &["id"], &mut unmet)?;
-    rewrite_blocks(store, "crate_builds", "reads", &["unit", "artifact"], &mut unmet)?;
+    rewrite_env_blocks(store, "input_blocks", "data", &["id"], &mut unmet)?;
+    rewrite_env_blocks(store, "crate_builds", "reads", &["unit", "artifact"], &mut unmet)?;
     store.delete(PENDING, &StoragePredicate::IsTrue).map_err(Db::kit)?;
     store.upsert(PENDING, values(&[], &[("slot", VACUUM)]), &keys(&["slot"])).map_err(Db::kit)?;
     Ok((true, unmet))
 }
 
-fn digest(value: &str) -> String {
-    env_digest((value != "-").then_some(value.as_bytes()))
+fn value_digest(row: &StorageRow, column: &str) -> Result<Option<TypedValue>, String> {
+    let cell = row.get(column);
+    if !matches!(cell, Some(TypedValue::Blob(_))) {
+        row.text_in(column, "value")?;
+    }
+    Ok(cell.and_then(digested_value_cell))
 }
 
 fn identity(row: &StorageRow, key: &[&str]) -> Vec<Option<TypedValue>> {
@@ -73,70 +83,39 @@ fn rewrite_values(
         _ => eq(table, "kind", ENV),
     };
     let rows = store.query(table, Some(&filter), &[], None, None).map_err(Db::kit)?;
-    if key.contains(&column) {
+    let rekey = key.contains(&column);
+    if rekey {
         store.delete(table, &filter).map_err(Db::kit)?;
     }
     let columns = keys(key);
     for mut row in rows {
-        let mut replaced = None;
-        let replacement = match (table, column, row.get(column)) {
-            ("receipt_caller_env", "value", Some(cell @ (TypedValue::Text(_) | TypedValue::Blob(_)))) => {
-                let Some(hash) = digested_value_cell(cell) else {
-                    unmet.extend(env_rewrite_notice(table, &row, identity(&row, key), None));
-                    continue;
-                };
-                if matches!(cell, TypedValue::Blob(_)) {
-                    replaced = Some(("its value is replaced by its digest.", "its value is not text"));
-                }
-                Ok(hash)
-            }
-            _ => row.text_in(column, "value").map(|value| TypedValue::Text(digest(value))),
-        };
-        let value = replacement.as_ref().err().map(|reason| (LEFT_AS_IT_IS, reason.as_str())).or(replaced);
-        unmet.extend(env_rewrite_notice(table, &row, identity(&row, key), value));
-        match replacement {
-            Ok(hash) => {
-                row.values.insert(column.into(), hash);
-            }
-            Err(_) if !key.contains(&column) => continue,
-            Err(_) => {}
+        let changed = rewrite_value(store, table, column, key, &mut row, unmet)?;
+        if changed || rekey {
+            store.upsert(table, row.values, &columns).map_err(Db::kit)?;
         }
-        store.upsert(table, row.values, &columns).map_err(Db::kit)?;
     }
     Ok(())
 }
 
-fn rewrite_blocks(
-    store: &dyn RowStore, table: &str, column: &str, key: &[&str], unmet: &mut Vec<Unmet>,
-) -> Result<(), DbError> {
-    let columns = keys(key);
-    let owner = match table {
-        "input_blocks" => "the store's input blocks",
-        _ => "the store's build records",
-    };
-    for mut block in store.query(table, None, &[], None, None).map_err(Db::kit)? {
-        let decoded = block.text_in(column, "rows").and_then(|text| {
-            crate::reads::decode_rows::decode_rows(text).map_err(|_| "its rows cannot be decoded".to_string())
-        });
-        let mut rows = match decoded {
-            Ok(rows) => rows,
-            Err(reason) => {
-                unmet.push(unread_stored(table, identity(&block, key), owner, LEFT_AS_IT_IS, &reason));
-                continue;
-            }
-        };
-        let mut changed = false;
-        for row in rows.iter_mut().filter(|row| row.kind == ENV) {
-            row.hash = digest(&row.hash);
-            changed = true;
-        }
-        if changed {
-            let data = crate::reads::encode_rows::encode_rows(&rows).map_err(DbError::Backend)?;
-            block.values.insert(column.into(), TypedValue::Text(data));
-            store.upsert(table, block.values, &columns).map_err(Db::kit)?;
-        }
+fn rewrite_value(
+    store: &dyn RowStore, table: &str, column: &str, key: &[&str], row: &mut StorageRow, unmet: &mut Vec<Unmet>,
+) -> Result<bool, DbError> {
+    let replacement = value_digest(row, column);
+    if let Ok(Some(hash)) = replacement {
+        let owner = env_rewrite_owner(store, table, row)?;
+        row.values.insert(column.into(), hash);
+        unmet.push(env_digest_rewritten(table, identity(row, key), &owner, env_variable(table, row)));
+        return Ok(true);
     }
-    Ok(())
+    let normalize = replacement.is_ok() && table != "receipt_caller_env";
+    let stored = row.clone();
+    if normalize {
+        row.values.insert(column.into(), TypedValue::Text(UNSET.into()));
+    }
+    let disposition = if normalize { NORMALIZED } else { LEFT_AS_IT_IS };
+    let reason = replacement.as_ref().err().map(String::as_str);
+    unmet.extend(env_rewrite_notice(store, table, &stored, identity(row, key), disposition, reason)?);
+    Ok(normalize)
 }
 
 #[cfg(test)]

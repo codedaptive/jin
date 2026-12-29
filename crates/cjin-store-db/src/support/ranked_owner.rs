@@ -1,10 +1,11 @@
+use super::owner_rank::owner_rank;
 use crate::calls::readable_call::TypedRow;
 use ccsrv_db::persistence_kit::StorageRow;
 
-pub(super) fn ranked_owner(link: &StorageRow) -> Option<(bool, &str, &str)> {
+pub(crate) fn ranked_owner(link: &StorageRow) -> Option<(bool, &str, &str)> {
     let [Ok(scope), Ok(owner), Ok(key)] = ["scope", "owner", "key"].map(|column| link.text_in(column, column)) else {
         return None;
     };
     if [scope, owner, key].contains(&"") { return None; }
-    Some((scope != "test", owner, scope))
+    Some(owner_rank(scope, owner))
 }

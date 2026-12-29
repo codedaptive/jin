@@ -1,6 +1,7 @@
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnreadKind {
     CallRecord,
+    EnvDigestRewritten { variable: String },
     Hold,
     InputRecord,
     Receipt,

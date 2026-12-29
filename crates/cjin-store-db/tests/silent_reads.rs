@@ -679,15 +679,29 @@ fn s5_rework_prune_removes_env_for_absent_receipt_owners() {
         && row.get("value") == Some(&text(digest))), "{rows:?}");
     drop(store);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let mut env = row("receipt_caller_env");
+    env.insert("receipt".into(), text("orphan-unreadable-name"));
+    env.insert("name".into(), TypedValue::Blob(b"PRIVATE_NAME_BYTES".to_vec()));
+    env.insert("value".into(), text(digest));
+    plant_row(&raw, "receipt_caller_env", env).unwrap();
     store.prune_all(&Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }).unwrap();
     assert!(snapshot(&raw, "receipt_caller_env", &["receipt", "name", "value"]).is_empty());
     let unread = store.unread_calls();
-    assert_eq!(unread.len(), 3, "{unread:?}");
-    assert!(unread.iter().all(|item| item.kind == UnreadKind::StoredRecord { meaning: "the prune removed it." }
-        && item.reason.contains("receipt")), "{unread:?}");
+    assert_eq!(unread.len(), 4, "{unread:?}");
+    let damaged: Vec<_> = unread.iter().filter(|item| !["BLOB", "DIGEST", "READ"].contains(&item.name.as_str())).collect();
+    assert_eq!(damaged.len(), 1, "{unread:?}");
+    assert_eq!(damaged[0].name, "orphan-unreadable-name");
+    assert!(damaged[0].reason.contains("its name cannot be read"), "{unread:?}");
+    assert_eq!(damaged[0].kind, UnreadKind::StoredRecord { meaning: "the prune removed it." });
+    let line = damaged[0].to_string();
+    assert!(!line.contains("PRIVATE_NAME_BYTES"));
+    assert!(!line.contains(&format!("{:?}", b"PRIVATE_NAME_BYTES".to_vec())));
+    assert!(unread.iter().filter(|item| ["BLOB", "DIGEST", "READ"].contains(&item.name.as_str()))
+        .all(|item| item.kind == UnreadKind::StoredRecord { meaning: "the prune removed it." }
+            && item.reason == "its receipt is missing"), "{unread:?}");
     let mut names: Vec<_> = unread.iter().map(|item| item.name.as_str()).collect();
     names.sort_unstable();
-    assert_eq!(names, ["BLOB", "DIGEST", "READ"]);
+    assert_eq!(names, ["BLOB", "DIGEST", "READ", "orphan-unreadable-name"]);
 }
 
 #[test]
@@ -723,12 +737,18 @@ fn s5_rework_raw_receipt_env_is_digested_on_rewrite() {
     drop(store);
     drop(raw);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
-    let expected = [("ENV".into(), cjin_store::CallerEnvValue::Digest(
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
-    ))].into();
+    let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let expected = [("ENV".into(), cjin_store::CallerEnvValue::Digest(digest.into()))].into();
     assert_eq!(store.receipt(&receipt.id()), Ok(Some(receipt.clone())));
     assert_eq!(store.caller_env_of_receipt(&receipt.id()), Ok(Some(expected)));
-    assert!(store.unread_calls().is_empty());
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1);
+    assert_eq!(unread[0].name, receipt.id());
+    assert_eq!(unread[0].kind, UnreadKind::EnvDigestRewritten { variable: "ENV".into() });
+    let line = unread[0].to_string();
+    let detail = line.strip_prefix(&unread[0].name).unwrap();
+    assert!(detail.contains("ENV") && detail.contains("replaced") && detail.contains("digest"));
+    assert!(!detail.contains("abc") && !detail.contains(digest));
 }
 
 #[test]

@@ -11,6 +11,14 @@ fn raw(path: &Path, mode: OpenMode) -> Db {
     let tables = vec![
         TableDeclaration::new("env_digest_pending", vec![C::int("slot")], vec!["slot".into()]),
         TableDeclaration::new("input_blocks", vec![C::int("id"), C::text("data")], vec!["id".into()]),
+        TableDeclaration::new("crate_builds", vec![C::text("unit"), C::text("artifact"), C::text("reads"), C::text("time").nullable()], vec!["unit".into(), "artifact".into()]),
+        TableDeclaration::new("input_rows", vec![C::int("position"), C::text("kind"), C::text("name"), C::text("hash")], vec!["position".into()]),
+        TableDeclaration::new("inventory_rows", vec![C::text("source"), C::text("key"), C::text("kind"), C::text("name"), C::text("hash")], vec!["source".into(), "key".into(), "kind".into(), "name".into()]),
+        TableDeclaration::new("registration_rows", vec![C::text("test"), C::text("key"), C::text("kind"), C::text("name"), C::text("hash")], vec!["test".into(), "key".into(), "kind".into(), "name".into()]),
+        TableDeclaration::new("input_members", vec![C::text("digest"), C::int("position")], vec!["digest".into(), "position".into()]),
+        TableDeclaration::new("input_links", vec![C::text("scope"), C::text("owner"), C::text("key"), C::text("digest")], vec!["scope".into(), "owner".into(), "key".into()]),
+        TableDeclaration::new("paths", vec![C::text("kind"), C::text("name"), C::text("hash"), C::text("test"), C::text("key")], vec!["kind".into(), "name".into(), "hash".into(), "test".into(), "key".into()]),
+        TableDeclaration::new("row_hashes", vec![C::text("kind"), C::text("name"), C::text("hash")], vec!["kind".into(), "name".into(), "hash".into()]),
         TableDeclaration::new("groups", vec![C::text("name"), C::text("hash"), C::text("kind"), C::text("member"), C::text("member_hash")], vec!["name".into(), "hash".into(), "kind".into(), "member".into()]),
         TableDeclaration::new("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], vec!["receipt".into(), "name".into()]),
         TableDeclaration::new("store_identity", vec![C::int("slot"), C::text("first_commit")], vec!["slot".into()]),
@@ -60,7 +68,7 @@ fn blob_environment_value_is_digested_and_named() {
     let sql = raw(&path, OpenMode::Write);
     sql.write(|rows| {
         rows.insert("env_digest_pending", [("slot".into(), TypedValue::Int(0))].into()).map_err(Db::kit)?;
-        for (name, value) in [("broken", TypedValue::Blob(vec![0xff])), ("readable", TypedValue::Text("abc".into()))] {
+        for (name, value) in [("broken", TypedValue::Blob(vec![0xff])), ("readable", TypedValue::Text("abc".into())), ("readable_blob", TypedValue::Blob(b"abc".to_vec()))] {
             rows.insert("receipt_caller_env", [
                 ("receipt".into(), TypedValue::Text("receipt".into())),
                 ("name".into(), TypedValue::Text(name.into())),
@@ -78,8 +86,13 @@ fn blob_environment_value_is_digested_and_named() {
         .and_then(|row| row.get("value"));
     assert_eq!(value("broken"), Some(&TypedValue::Text("a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89".into())));
     assert_eq!(value("readable"), Some(&TypedValue::Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
-    let lines: Vec<_> = store.unread_calls().iter().map(ToString::to_string).collect();
-    assert_eq!(lines.iter().filter(|line| line.starts_with("broken: ") && line.contains("its value is not text")).count(), 1, "{lines:?}");
+    assert_eq!(value("readable_blob"), Some(&TypedValue::Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 3, "{unread:?}");
+    for variable in ["broken", "readable", "readable_blob"] {
+        let kind = cjin_store::UnreadKind::EnvDigestRewritten { variable: variable.into() };
+        assert_eq!(unread.iter().filter(|item| item.name == "receipt" && item.kind == kind).count(), 1, "{unread:?}");
+    }
 }
 
 #[test]
@@ -106,9 +119,13 @@ fn opening_group_env_blob_value_names_the_variable_once() {
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let unread = store.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
-    assert_eq!(unread[0].name, "GROUP_VARIABLE");
+    assert_eq!(unread[0].name, "group-owner");
+    assert_eq!(unread[0].kind, cjin_store::UnreadKind::EnvDigestRewritten { variable: "GROUP_VARIABLE".into() });
+    let db = raw(&path, OpenMode::ReadOnly);
+    let rows = db.read(|rows| rows.query("groups", None, &[], None, None).map_err(Db::kit)).unwrap();
+    assert_eq!(rows[0].get("member_hash"), Some(&Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
     let line = unread[0].to_string();
-    for forbidden in ["group-owner", "the store's environment values", "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"] {
+    for forbidden in ["the store's environment values", "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"] {
         assert!(!line.contains(forbidden), "{line}");
     }
     assert_eq!(store.unread_calls(), unread);
@@ -136,10 +153,15 @@ fn opening_group_env_unreadable_member_is_named_under_its_group_once() {
     drop(db);
 
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let db = raw(&path, OpenMode::ReadOnly);
+    let rows = db.read(|rows| rows.query("groups", None, &[], None, None).map_err(Db::kit)).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get("member_hash"), Some(&Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
     let unread = store.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
     assert_eq!(unread[0].name, "group-owner");
     assert_eq!(unread[0].reason, "its name cannot be read");
+    assert_eq!(unread[0].kind, cjin_store::UnreadKind::StoredRecord { meaning: "its value is replaced by its digest." });
     let line = unread[0].to_string();
     assert!(!line.contains("UNREADABLE_MEMBER_BYTES"));
     assert!(!line.contains(&format!("{:?}", b"UNREADABLE_MEMBER_BYTES".to_vec())));
@@ -168,7 +190,8 @@ fn opening_a_store_digests_blob_caller_env_bytes_and_names_the_record_once() {
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let unread = store.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
-    assert_eq!(unread[0].name, "CALLER_VALUE");
+    assert_eq!(unread[0].name, "receipt");
+    assert_eq!(unread[0].kind, cjin_store::UnreadKind::EnvDigestRewritten { variable: "CALLER_VALUE".into() });
     let db = raw(&path, OpenMode::Write);
     let rows = db.read(|rows| rows.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
     assert_eq!(rows.len(), 1);
@@ -282,6 +305,285 @@ fn absent_caller_environment_values_are_preserved_without_digesting() {
         let value = rows.iter().find(|row| row.get("name") == Some(&TypedValue::Text((*name).into())))
             .and_then(|row| row.get("value"));
         assert_eq!(value, Some(expected), "{name}");
+    }
+}
+
+macro_rules! opening_env_rewrite_case {
+    ($test:ident, $case:expr, $owner:expr, $table:expr, $column:expr, $count:expr) => {
+        #[test]
+        fn $test() {
+            use TypedValue::{Int, Null, Text};
+
+            let dir = tempfile::tempdir().unwrap();
+            drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+            let path = store_path(dir.path(), "proof");
+            let db = raw(&path, OpenMode::Write);
+            db.write(|rows| {
+                rows.insert("env_digest_pending", [("slot".into(), Int(0))].into()).map_err(Db::kit)?;
+                match $case {
+                    "receipt" => {
+                        rows.insert("receipt_caller_env", [
+                            ("receipt".into(), Text("receipt-owner".into())),
+                            ("name".into(), Text("TARGET_VARIABLE".into())),
+                            ("value".into(), Text("abc".into())),
+                        ].into()).map_err(Db::kit)?;
+                    }
+                    "block" => {
+                        rows.insert("crate_builds", [
+                            ("unit".into(), Text("build-owner".into())),
+                            ("artifact".into(), Text("artifact".into())),
+                            ("reads".into(), Text(r#"[["env","TARGET_VARIABLE","abc"]]"#.into())),
+                            ("time".into(), Null),
+                        ].into()).map_err(Db::kit)?;
+                    }
+                    "input" | "two_owners" => {
+                        rows.insert("input_rows", [
+                            ("position".into(), Int(7)), ("kind".into(), Text("env".into())),
+                            ("name".into(), Text("TARGET_VARIABLE".into())), ("hash".into(), Text("abc".into())),
+                        ].into()).map_err(Db::kit)?;
+                        rows.insert("input_members", [
+                            ("digest".into(), Text("set-key".into())), ("position".into(), Int(7)),
+                        ].into()).map_err(Db::kit)?;
+                        let owners: &[&str] = if $case == "input" { &["input-owner"] } else { &["z-owner", "a-owner"] };
+                        for owner in owners {
+                            rows.insert("input_links", [
+                                ("scope".into(), Text("test".into())), ("owner".into(), Text((*owner).into())),
+                                ("key".into(), Text("test-key".into())), ("digest".into(), Text("set-key".into())),
+                            ].into()).map_err(Db::kit)?;
+                        }
+                    }
+                    "row_hash" => {
+                        rows.insert("row_hashes", [
+                            ("kind".into(), Text("env".into())), ("name".into(), Text("TARGET_VARIABLE".into())),
+                            ("hash".into(), Text("abc".into())),
+                        ].into()).map_err(Db::kit)?;
+                        rows.insert("paths", [
+                            ("kind".into(), Text("env".into())), ("name".into(), Text("TARGET_VARIABLE".into())),
+                            ("hash".into(), Text("abc".into())), ("test".into(), Text("path-owner".into())),
+                            ("key".into(), Text("test-key".into())),
+                        ].into()).map_err(Db::kit)?;
+                    }
+                    _ => unreachable!(),
+                }
+                Ok(())
+            }).unwrap();
+            drop(db);
+
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            let db = raw(&path, OpenMode::ReadOnly);
+            let rows = db.read(|rows| rows.query($table, None, &[], None, None).map_err(Db::kit)).unwrap();
+            assert_eq!(rows.len(), 1);
+            let stored = rows[0].get($column).unwrap();
+            let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+            let expected = if $case == "block" {
+                Text(format!(r#"[["env","TARGET_VARIABLE","{digest}"]]"#))
+            } else {
+                Text(digest.into())
+            };
+            assert_eq!(stored, &expected);
+            let unread = store.unread_calls();
+            assert_eq!(unread.len(), $count, "{unread:?}");
+            for notice in &unread {
+                assert_eq!(notice.name, $owner, "{unread:?}");
+                let feedback = notice.to_string();
+                assert!(feedback.contains("TARGET_VARIABLE"), "{feedback}");
+                assert!(feedback.contains("replaced") && feedback.contains("digest"), "{feedback}");
+                assert!(!feedback.contains("abc") && !feedback.contains(digest), "{feedback}");
+            }
+            assert_eq!(store.unread_calls(), unread);
+        }
+    };
+}
+
+opening_env_rewrite_case!(opening_env_rewrite_receipt, "receipt", "receipt-owner", "receipt_caller_env", "value", 1);
+opening_env_rewrite_case!(opening_env_rewrite_encoded_block, "block", "build-owner", "crate_builds", "reads", 1);
+opening_env_rewrite_case!(opening_env_rewrite_input_row, "input", "input-owner", "input_rows", "hash", 1);
+opening_env_rewrite_case!(opening_env_rewrite_row_hash, "row_hash", "path-owner", "row_hashes", "hash", 2);
+opening_env_rewrite_case!(opening_env_rewrite_first_owner, "two_owners", "a-owner", "input_rows", "hash", 1);
+
+#[test]
+fn opening_env_rewrite_correction_absent_unreadable_name() {
+    use TypedValue::{Blob, Int, Text};
+
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    let path = store_path(dir.path(), "proof");
+    let db = raw(&path, OpenMode::Write);
+    db.write(|rows| {
+        rows.insert("env_digest_pending", [("slot".into(), Int(0))].into()).map_err(Db::kit)?;
+        rows.insert("input_rows", [
+            ("position".into(), Int(7)), ("kind".into(), Text("env".into())),
+            ("name".into(), Blob(vec![0xff])), ("hash".into(), Text("-".into())),
+        ].into()).map_err(Db::kit)?;
+        rows.insert("input_members", [
+            ("digest".into(), Text("set-key".into())), ("position".into(), Int(7)),
+        ].into()).map_err(Db::kit)?;
+        rows.insert("input_links", [
+            ("scope".into(), Text("test".into())), ("owner".into(), Text("input-owner".into())),
+            ("key".into(), Text("test-key".into())), ("digest".into(), Text("set-key".into())),
+        ].into()).map_err(Db::kit)?;
+        Ok(())
+    }).unwrap();
+    drop(db);
+
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let db = raw(&path, OpenMode::ReadOnly);
+    let rows = db.read(|rows| rows.query("input_rows", None, &[], None, None).map_err(Db::kit)).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get("name"), Some(&Blob(vec![0xff])));
+    assert_eq!(rows[0].get("hash"), Some(&Text("unset".into())));
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "input-owner");
+    assert_eq!(unread[0].reason, "its name cannot be read");
+    assert_eq!(unread[0].kind, cjin_store::UnreadKind::StoredRecord { meaning: "its absent value is normalized to unset." });
+}
+
+macro_rules! opening_env_blob_case {
+    ($test:ident, $table:literal, $owner:literal, $count:expr) => {
+        #[test]
+        fn $test() {
+            use TypedValue::{Blob, Int, Text};
+            let dir = tempfile::tempdir().unwrap();
+            drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+            let path = store_path(dir.path(), "proof");
+            let db = raw(&path, OpenMode::Write);
+            db.write(|rows| {
+                rows.insert("env_digest_pending", [("slot".into(), Int(0))].into()).map_err(Db::kit)?;
+                match $table {
+                    "inventory_rows" => { rows.insert($table, [("source".into(), Text("inventory-owner".into())),
+                        ("key".into(), Text("key".into())), ("kind".into(), Text("env".into())),
+                        ("name".into(), Text("TARGET_VARIABLE".into())), ("hash".into(), Blob(b"abc".to_vec()))].into()).map_err(Db::kit)?; }
+                    "registration_rows" => { rows.insert($table, [("test".into(), Text("test-owner".into())),
+                        ("key".into(), Text("key".into())), ("kind".into(), Text("env".into())),
+                        ("name".into(), Text("TARGET_VARIABLE".into())), ("hash".into(), Blob(b"abc".to_vec()))].into()).map_err(Db::kit)?; }
+                    "input_rows" => {
+                        rows.insert($table, [("position".into(), Int(7)), ("kind".into(), Text("env".into())),
+                            ("name".into(), Text("TARGET_VARIABLE".into())), ("hash".into(), Blob(b"abc".to_vec()))].into()).map_err(Db::kit)?;
+                        rows.insert("input_members", [("digest".into(), Text("set-key".into())), ("position".into(), Int(7))].into()).map_err(Db::kit)?;
+                        rows.insert("input_links", [("scope".into(), Text("test".into())), ("owner".into(), Text("input-owner".into())),
+                            ("key".into(), Text("key".into())), ("digest".into(), Text("set-key".into()))].into()).map_err(Db::kit)?;
+                    }
+                    "paths" | "row_hashes" => {
+                        if $table == "row_hashes" {
+                            rows.insert("row_hashes", [("kind".into(), Text("env".into())), ("name".into(), Text("TARGET_VARIABLE".into())),
+                                ("hash".into(), Blob(b"abc".to_vec()))].into()).map_err(Db::kit)?;
+                        }
+                        rows.insert("paths", [("kind".into(), Text("env".into())), ("name".into(), Text("TARGET_VARIABLE".into())),
+                            ("hash".into(), Blob(b"abc".to_vec())), ("test".into(), Text("path-owner".into())),
+                            ("key".into(), Text("key".into()))].into()).map_err(Db::kit)?;
+                    }
+                    _ => unreachable!(),
+                }
+                Ok(())
+            }).unwrap();
+            drop(db);
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            let db = raw(&path, OpenMode::ReadOnly);
+            let rows = db.read(|rows| rows.query($table, None, &[], None, None).map_err(Db::kit)).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].get("hash"), Some(&Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
+            let unread = store.unread_calls();
+            assert_eq!(unread.len(), $count, "{unread:?}");
+            for notice in unread {
+                assert_eq!(notice.name, $owner);
+                assert_eq!(notice.kind, cjin_store::UnreadKind::EnvDigestRewritten { variable: "TARGET_VARIABLE".into() });
+            }
+        }
+    };
+}
+
+opening_env_blob_case!(opening_env_blob_inventory_row, "inventory_rows", "inventory-owner", 1);
+opening_env_blob_case!(opening_env_blob_registration_row, "registration_rows", "test-owner", 1);
+opening_env_blob_case!(opening_env_blob_input_row, "input_rows", "input-owner", 1);
+opening_env_blob_case!(opening_env_blob_row_hash, "row_hashes", "path-owner", 2);
+opening_env_blob_case!(opening_env_blob_path, "paths", "path-owner", 1);
+
+macro_rules! opening_env_absent_case {
+    ($test:ident, $table:literal, $owner:literal, $row_hash:expr) => {
+        #[test]
+        fn $test() {
+            use TypedValue::{Int, Text};
+            let dir = tempfile::tempdir().unwrap();
+            drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+            let path = store_path(dir.path(), "proof");
+            let db = raw(&path, OpenMode::Write);
+            db.write(|rows| {
+                rows.insert("env_digest_pending", [("slot".into(), Int(0))].into()).map_err(Db::kit)?;
+                if $table == "input_rows" {
+                    rows.insert("input_rows", [("position".into(), Int(7)), ("kind".into(), Text("env".into())),
+                        ("name".into(), Text("TARGET_VARIABLE".into())), ("hash".into(), Text("-".into()))].into()).map_err(Db::kit)?;
+                    rows.insert("input_members", [("digest".into(), Text("set-key".into())), ("position".into(), Int(7))].into()).map_err(Db::kit)?;
+                    rows.insert("input_links", [("scope".into(), Text("test".into())), ("owner".into(), Text("input-owner".into())),
+                        ("key".into(), Text("test-key".into())), ("digest".into(), Text("set-key".into()))].into()).map_err(Db::kit)?;
+                } else {
+                    if $row_hash {
+                        rows.insert("row_hashes", [("kind".into(), Text("env".into())), ("name".into(), Text("TARGET_VARIABLE".into())),
+                            ("hash".into(), Text("-".into()))].into()).map_err(Db::kit)?;
+                    }
+                    rows.insert("paths", [("kind".into(), Text("env".into())), ("name".into(), Text("TARGET_VARIABLE".into())),
+                        ("hash".into(), Text("-".into())), ("test".into(), Text("path-owner".into())),
+                        ("key".into(), Text("test-key".into()))].into()).map_err(Db::kit)?;
+                }
+                Ok(())
+            }).unwrap();
+            drop(db);
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            let db = raw(&path, OpenMode::ReadOnly);
+            let rows = db.read(|rows| rows.query($table, None, &[], None, None).map_err(Db::kit)).unwrap();
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].get("hash"), Some(&Text("unset".into())));
+            let unread = store.unread_calls();
+            if $table == "paths" {
+                assert!(unread.is_empty(), "{unread:?}");
+            } else {
+                assert_eq!(unread.len(), 1, "{unread:?}");
+                assert_eq!(unread[0].name, $owner);
+                assert_eq!(unread[0].reason, "TARGET_VARIABLE");
+                assert_eq!(unread[0].kind, cjin_store::UnreadKind::StoredRecord { meaning: "its absent value is normalized to unset." });
+            }
+        }
+    };
+}
+
+opening_env_absent_case!(opening_env_absent_input_row, "input_rows", "input-owner", false);
+opening_env_absent_case!(opening_env_absent_row_hash, "row_hashes", "path-owner", true);
+opening_env_absent_case!(opening_env_absent_path_alone_is_silent, "paths", "path-owner", false);
+
+#[test]
+fn opening_env_rewrite_correction_unreadable_row_hash_names_reached_owner() {
+    use TypedValue::{Blob, Int, Text};
+
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    let path = store_path(dir.path(), "proof");
+    let db = raw(&path, OpenMode::Write);
+    db.write(|rows| {
+        rows.insert("env_digest_pending", [("slot".into(), Int(0))].into()).map_err(Db::kit)?;
+        for name in [0xff, 0xfe] {
+            rows.insert("row_hashes", [
+                ("kind".into(), Text("env".into())), ("name".into(), Blob(vec![name])),
+                ("hash".into(), Text("-".into())),
+            ].into()).map_err(Db::kit)?;
+        }
+        rows.insert("paths", [
+            ("kind".into(), Text("env".into())), ("name".into(), Blob(vec![0xff])),
+            ("hash".into(), Text("-".into())), ("test".into(), Text("path-owner".into())),
+            ("key".into(), Text("test-key".into())),
+        ].into()).map_err(Db::kit)?;
+        Ok(())
+    }).unwrap();
+    drop(db);
+
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 3, "{unread:?}");
+    for (owner, count) in [("path-owner", 2), ("the store's environment values", 1)] {
+        assert_eq!(unread.iter().filter(|notice| notice.name == owner).count(), count, "{unread:?}");
+    }
+    for notice in &unread {
+        assert_eq!(notice.reason, "its name cannot be read");
+        assert_eq!(notice.kind, cjin_store::UnreadKind::StoredRecord { meaning: "its absent value is normalized to unset." });
     }
 }
 

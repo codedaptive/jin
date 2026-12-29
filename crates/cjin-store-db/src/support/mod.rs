@@ -18,7 +18,9 @@ mod link_identity;
 mod linked_positions;
 mod links;
 mod load;
-mod ranked_owner;
+pub(crate) mod ranked_owner;
+#[cfg(test)]
+mod ranked_owner_tests;
 mod read_links;
 pub(crate) mod members_of;
 mod met;
@@ -27,6 +29,9 @@ mod name_old_startups;
 #[cfg(test)]
 mod old_startup_runner_tests;
 pub(crate) mod output_of;
+pub(crate) mod owner_rank;
+#[cfg(test)]
+mod owner_rank_tests;
 pub(crate) mod owner_words;
 mod paths;
 pub(crate) mod positions_of;

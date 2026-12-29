@@ -4,7 +4,7 @@ mod support;
 use ccsrv_db::OpenMode::{ReadOnly, Write};
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, ENV, GROUP};
-use cjin_store::{BuildReads, CallerEnv, CallerEnvValue::Digest, History, Inventories, Observations, OpenError, Receipts, SavedRun, SetAside, Store};
+use cjin_store::{BuildReads, CallerEnv, CallerEnvValue::Digest, History, Inventories, Observations, OpenError, Receipts, SavedRun, SetAside, Store, UnreadKind};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::{types::Value, Connection, OpenFlags};
 use std::collections::BTreeMap;
@@ -534,6 +534,14 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
             assert_eq!(content(&old), expected);
             assert_eq!(version(&new), 21);
             assert!(db.observations_of(&["a".into()]).unwrap().is_empty());
+            let named: Vec<_> = db.unread_calls().into_iter()
+                .filter_map(|unread| match &unread.kind {
+                    UnreadKind::EnvDigestRewritten { variable } => Some((unread.name.clone(), variable.clone(), unread.to_string())),
+                    _ => None,
+                }).collect();
+            assert!(!named.is_empty());
+            assert!(named.iter().all(|(_, variable, line)| variable == "SECRET_A" && !line.contains(RAW) && !line.contains(DIGEST)));
+            assert_eq!(named.iter().any(|(name, ..)| name == "input block 99"), number >= 2);
             drop(db);
             for path in [old.clone(), old.with_file_name("proof.db-wal")] {
                 if let Ok(bytes) = std::fs::read(path) {
@@ -551,14 +559,30 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
     assert!(failed.is_empty(), "failed cases: {}", failed.join(", "));
 }
 
+fn assert_failed_rewrites<'a>(error: &'a OpenError, expected: &[&str]) -> &'a OpenError {
+    let OpenError::WithUnread { error: fault, .. } = error else { panic!("expected rewrite feedback") };
+    let mut owners = Vec::new();
+    for notice in error.unread_calls() {
+        assert_eq!(notice.kind, UnreadKind::EnvDigestRewritten { variable: "SECRET_A".into() });
+        owners.push(notice.name.as_str());
+        let line = notice.to_string();
+        assert!(!line.contains(RAW) && !line.contains(DIGEST));
+        assert!(!notice.reason.contains(RAW) && !notice.reason.contains(DIGEST));
+    }
+    owners.sort_unstable();
+    assert_eq!(owners, expected);
+    let displayed = error.to_string();
+    assert_eq!(displayed, fault.to_string());
+    assert!(!displayed.contains("SECRET_A") && !displayed.contains(RAW) && !displayed.contains(DIGEST));
+    fault
+}
+
 #[test]
-fn a_failed_open_after_the_set_aside_still_names_it() {
+fn old_stores_failed_open_after_the_set_aside_still_names_it() {
     let dir = tempfile::tempdir().unwrap();
     let old = dir.path().join("proof.db");
     let new = dir.path().join("proof.2.db");
-    let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
-    db.save_run(&support::run("k", "pass", &[Row::new(ENV, "SECRET_A", "hunter2-raw-value")])).unwrap();
-    drop(db);
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
     let sql = Connection::open(&old).unwrap();
     sql.execute_batch("INSERT OR REPLACE INTO inventory_rows VALUES ('legacy','k','env','SECRET_A','hunter2-raw-value');").unwrap();
     drop(sql);
@@ -571,12 +595,47 @@ fn a_failed_open_after_the_set_aside_still_names_it() {
         Ok(_) => panic!("opening the new store should fail"),
     };
     assert_eq!(error.set_aside(), Some(&SetAside { old: old.clone(), new }));
-    match &error {
-        OpenError::AfterSetAside { error: inner, .. } => assert_eq!(error.to_string(), inner.to_string()),
+    match assert_failed_rewrites(&error, &["legacy"]) {
+        OpenError::AfterSetAside { error: inner, .. } => {
+            assert!(matches!(inner.as_ref(), OpenError::Unreadable(_)));
+            assert_eq!(error.to_string(), inner.to_string());
+            assert!(error.to_string().contains("proof.2.open-lock"));
+        }
         other => panic!("expected AfterSetAside, got {other:?}"),
     }
     assert_eq!(version(&old), 10);
     assert!(!std::fs::read(&old).unwrap().windows(b"hunter2-raw-value".len()).any(|window| window == b"hunter2-raw-value"));
+    let sql = Connection::open(&old).unwrap();
+    let value: String = sql.query_row("SELECT hash FROM inventory_rows WHERE source='legacy' AND name='SECRET_A'", [], |row| row.get(0)).unwrap();
+    assert_eq!(value, DIGEST);
+    drop(sql);
+}
+
+#[test]
+fn old_stores_failed_live_open_names_committed_env_rewrite_once() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
+    let path = store_path(dir.path(), "proof");
+    let sql = Connection::open(&path).unwrap();
+    sql.execute_batch("INSERT INTO env_digest_pending (slot) VALUES (0);
+        INSERT INTO receipt_caller_env (receipt, name, value) VALUES ('receipt', 'SECRET_A', 'hunter2-raw-value');
+        CREATE TRIGGER fail_pending_delete BEFORE DELETE ON env_digest_pending
+        WHEN OLD.slot = 1 BEGIN SELECT RAISE(ABORT, 'pending delete blocked'); END;").unwrap();
+    drop(sql);
+    let error = match open_store(dir.path(), "proof", "proof", Write) {
+        Err(error) => error,
+        Ok(_) => panic!("pending deletion must fail"),
+    };
+    assert!(matches!(assert_failed_rewrites(&error, &["receipt"]), OpenError::Unreadable(_)));
+    assert!(error.to_string().contains("pending delete blocked"));
+    assert_eq!(error.set_aside(), None);
+    let sql = Connection::open(&path).unwrap();
+    let value: String = sql.query_row("SELECT value FROM receipt_caller_env WHERE name='SECRET_A'", [], |row| row.get(0)).unwrap();
+    assert_eq!(value, DIGEST);
+    sql.execute_batch("DROP TRIGGER fail_pending_delete;").unwrap();
+    drop(sql);
+    let retry = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    assert!(!retry.unread_calls().iter().any(|item| matches!(&item.kind, UnreadKind::EnvDigestRewritten { variable } if variable == "SECRET_A")));
 }
 
 #[test]

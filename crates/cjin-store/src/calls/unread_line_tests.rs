@@ -5,6 +5,7 @@ use super::{Unread, UnreadKind};
 fn unread_line() {
     for (kind, name, reason, expected) in [
         (UnreadKind::CallRecord, "ignored", "its folder cannot be read", "a call record Jin cannot read (its folder cannot be read); it holds nothing"),
+        (UnreadKind::EnvDigestRewritten { variable: "PATH".into() }, "group", "replaced", "group: PATH: replaced"),
         (UnreadKind::Hold, "ignored", "its time cannot be read", "a hold Jin cannot read (its time cannot be read); it holds nothing"),
         (UnreadKind::InputRecord, "p:tests/a.py::t", "its hash cannot be read", "p:tests/a.py::t: an input Jin cannot read (its hash cannot be read)"),
         (UnreadKind::Receipt, "zone:a zut c1", "its tests cannot be parsed", "zone:a zut c1: a receipt Jin cannot read (its tests cannot be parsed); it is missing"),

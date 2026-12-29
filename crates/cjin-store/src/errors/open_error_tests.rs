@@ -35,6 +35,7 @@ fn set_aside() {
         (AfterSetAside { set_aside: paths.clone(), error: Box::new(Unreadable("broken".into())) }, Some(&paths)),
     ] {
         assert_eq!(error.set_aside(), expected);
+        assert!(error.unread_calls().is_empty());
         assert_eq!(error.to_string(), "store unusable for this call: database error: broken");
         assert_eq!(Unusable::of(&error.to_string()).unwrap().reason, "database error: broken");
     }
