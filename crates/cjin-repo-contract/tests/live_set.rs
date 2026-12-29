@@ -33,19 +33,18 @@ fn live_set_contains_existing_worktrees_and_local_branch_tips() {
     std::fs::remove_dir_all(&missing).unwrap();
     git(&top, &["worktree", "add", "-q", "--detach", detached.to_str().unwrap(), &tagged]);
     #[cfg(unix)]
-    let (alias, target) = {
+    {
         let alias = dir.path().join("worktree alias");
-        std::os::unix::fs::symlink(&linked, &alias).unwrap();
-        let admin = std::path::PathBuf::from(git(&linked, &["rev-parse", "--absolute-git-dir"]));
+        std::os::unix::fs::symlink(&detached, &alias).unwrap();
+        let admin = std::path::PathBuf::from(git(&detached, &["rev-parse", "--absolute-git-dir"]));
         std::fs::write(admin.join("gitdir"), format!("{}\n", alias.join(".git").to_str().unwrap())).unwrap();
         let record = format!("worktree {}", alias.to_str().unwrap());
         let listing = git(&top, &["worktree", "list", "--porcelain", "-z"]);
         assert!(listing.split('\0').any(|field| field == record), "no {record:?} in {listing:?}");
         let target = alias.canonicalize().unwrap();
-        assert_eq!(target, linked.canonicalize().unwrap());
+        assert_eq!(target, detached.canonicalize().unwrap());
         assert_ne!(alias, target);
-        (alias, target)
-    };
+    }
 
     let expected = LiveSet {
         folders: [worktree_top(&top).unwrap(), worktree_top(&linked).unwrap(), worktree_top(&detached).unwrap()].into(),
@@ -58,11 +57,6 @@ fn live_set_contains_existing_worktrees_and_local_branch_tips() {
         .collect();
     for from in [&top, &linked] {
         let answer = Git.live_set(from).unwrap();
-        #[cfg(unix)]
-        {
-            let folders = &answer.as_ref().unwrap().folders;
-            assert!(folders.contains(&target) && !folders.contains(&alias), "from {}: {folders:?}", from.display());
-        }
         assert_eq!(answer, Some(expected.clone()), "from {}", from.display());
         #[cfg(windows)]
         assert_eq!(
