@@ -49,7 +49,7 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
     runners.finish();
     let (tests, _, _, refused) = found?;
     let remembered = match remember(
-        &ctx, (&refused, &store), &call, &runners, (states, head), &|| cjin_runner::launch_refused().is_some(), feedback,
+        &ctx, &refused, &call, &runners, (states, head), &|| cjin_runner::launch_refused().is_some(), feedback,
     ) {
         Ok(()) => Ok(None),
         Err(stop @ RunFault::Stopped(..)) => Ok(Some(stop)),
@@ -93,12 +93,11 @@ fn listed_in(ctx: Context, ting: &(dyn Ting + Sync), known: &BTreeSet<String>, f
 }
 
 fn remember(
-    ctx: &Context, listed: (&cjin_discovery::Refused, &dyn cjin_store::Inventories),
+    ctx: &Context, refused: &cjin_discovery::Refused,
     call: &StoreCall, runners: &dyn cjin_procedure::Runners,
     reads: (Result<cjin_repo::FileStates, RunFault>, Result<Option<String>, RunFault>),
     launch_refused: &dyn Fn() -> bool, feedback: &mut Vec<String>,
 ) -> Result<(), RunFault> {
-    let (refused, listing_store) = listed;
     let (states, head) = reads;
     let kept = init_kept(&ctx.config.runners, refused);
     if kept.is_empty() {
@@ -107,13 +106,10 @@ fn remember(
     let states = states?;
     with_store(ctx, OpenMode::Write, call, &mut |db| {
         let (result, lines) = with_call(db, Some(CallKind::Init), &ctx.repo.top, || head.clone(), || {
-            let copies = kept.iter().map(|(source, _)| listing_store.inventories_of(source)).collect::<Result<Vec<_>, _>>()?;
-            for ((source, why), inventories) in kept.iter().zip(copies) {
+            for (source, why) in &kept {
                 cjin_procedure::remember_listing(db, &states, source, why.as_deref())?;
-                for inv in inventories {
-                    if let Some(failure) = inv.failure.as_deref() {
-                        db.save_failed_inventory(source, &inv.key, &inv.rows, failure)?;
-                    }
+                for inv in refused.failed_inventories.iter().filter(|inv| inv.source == *source) {
+                    db.save_failed_inventory(&inv.source, &inv.key, &inv.rows, &inv.failure)?;
                 }
             }
             if refused.stopped.is_none() && !launch_refused() {

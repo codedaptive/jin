@@ -30,7 +30,7 @@ fn remember_ends_on_a_failed_read_only_when_a_listing_is_kept() {
                 _ => (Ok(cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap()), Err(RunFault::Failed("4:head".into()))),
             };
             let result = super::remember(
-                &ctx, (&refused, &store_memory::Memory::default()), &crate::store_call::StoreCall::new(), &runners,
+                &ctx, &refused, &crate::store_call::StoreCall::new(), &runners,
                 (states, head), &|| false, &mut Vec::new(),
             );
             assert_eq!(result, expected, "{read} kept={kept}");
@@ -86,7 +86,7 @@ fn remember_skips_the_prune_after_a_stop_the_listing_met() {
             };
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
             let result = super::remember(
-                &ctx, (&refused, &store_memory::Memory::default()), &crate::store_call::StoreCall::new(), &runners,
+                &ctx, &refused, &crate::store_call::StoreCall::new(), &runners,
                 (Ok(states), Ok(Some(commit))), &|| launch_refused, &mut Vec::new(),
             );
             assert_eq!(result, Ok(()), "{label}");
@@ -118,7 +118,7 @@ fn remember_starts_the_call_with_the_head_it_is_given() {
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
             let repo_head = cjin_repo_git::Git.head(&ctx.repo.top).unwrap();
             let result = super::remember(
-                &ctx, (&refused, &store_memory::Memory::default()), &crate::store_call::StoreCall::new(), &runners,
+                &ctx, &refused, &crate::store_call::StoreCall::new(), &runners,
                 (Ok(states), Ok(repo_head)), &|| false, &mut Vec::new(),
             );
             assert_eq!(result, Ok(()), "{head}");
@@ -132,19 +132,18 @@ fn remember_starts_the_call_with_the_head_it_is_given() {
 }
 
 #[test]
-fn remember_copies_only_failed_inventories_from_the_listing_store() {
+fn remember_stores_the_failed_inventories_of_kept_sources() {
     use cjin_repo::Repository as _;
     use cjin_rows::{Row, WT};
-    use cjin_store::{Deadline, Inventories};
-    use std::time::{Duration, Instant};
+    use cjin_store::Inventories as _;
 
     let mut failed = Vec::new();
-    for (label, kind, listing_failed, faulted, near_deadline, stored) in [
-        ("failed listing", "pytest", true, false, false, true),
-        ("good listing", "pytest", false, false, false, false),
-        ("failed listing with one second left", "pytest", true, false, true, true),
-        ("failed listing ended by tool-missing", "pytest", true, true, false, false),
-        ("failed swift listing", "swift", true, false, false, false),
+    for (label, kind, faulted, stopped, good, stored) in [
+        ("failed pytest listing kept", "pytest", false, false, false, true),
+        ("tool fault", "pytest", true, false, false, false),
+        ("swift", "swift", false, false, false, false),
+        ("stopped", "pytest", false, true, false, false),
+        ("good listing", "pytest", false, false, true, false),
     ] {
         let row = std::panic::catch_unwind(|| {
             let top = tempfile::tempdir().unwrap();
@@ -154,99 +153,40 @@ fn remember_copies_only_failed_inventories_from_the_listing_store() {
                 name: "python".into(), kind: kind.into(), roots: vec![".".into()], program: None,
             });
             let mut refused = cjin_discovery::Refused { visited: vec!["python:".into()], ..Default::default() };
+            if !good {
+                refused.seen.push("python:".into());
+                refused.failed.push("python:".into());
+                refused.failed_inventories.push(cjin_discovery::FailedInventory {
+                    source: "python:".into(), key: "key".into(),
+                    rows: vec![Row::new(WT, "conftest.py", "abc")], failure: "boom".into(),
+                });
+            }
             if faulted {
                 refused.faulted.push(("python:".into(), "tool-missing".into()));
             }
-            let mut store = store_memory::Memory::default();
-            let reads = [Row::new(WT, "conftest.py", "abc")];
-            if listing_failed {
-                refused.seen.push("python:".into());
-                refused.failed.push("python:".into());
-                store.save_failed_inventory("python:", "key", &reads, "boom").unwrap();
-            } else {
-                store.save_inventory_needing("python:", "key", &reads, &["test_a.py::test_a".into()], &[], None).unwrap();
+            if stopped {
+                refused.stopped = Some(("python:".into(), "listing stopped".into(), cjin_runner::StopKind::Ended));
             }
-            if near_deadline {
-                let deadline = Deadline::new(Duration::from_secs(60));
-                let t0 = Instant::now();
-                deadline.spend(t0, t0 + Duration::from_secs(59));
-                store = store.with_deadline(deadline);
-            }
+            let call = crate::store_call::StoreCall::new();
+            drop(crate::store_opened::store_opened(&ctx, ccsrv_db::OpenMode::Write, &call).unwrap());
             let events = |_| (Default::default(), false);
             let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
             let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
-            let call = crate::store_call::StoreCall::new();
-            super::remember(
-                &ctx, (&refused, &store), &call, &runners, (Ok(states), Ok(Some(commit))), &|| false, &mut Vec::new(),
-            ).unwrap();
-            let db = crate::store_opened::store_opened(&ctx, ccsrv_db::OpenMode::Write, &call).unwrap();
+            let result = super::remember(
+                &ctx, &refused, &call, &runners,
+                (Ok(states), Ok(Some(commit))), &|| false, &mut Vec::new(),
+            );
+            assert_eq!(result, Ok(()), "{label}");
+            let db = crate::store_opened::store_opened(&ctx, ccsrv_db::OpenMode::ReadOnly, &call).unwrap();
             let inventories = db.inventories_of("python:").unwrap();
             if stored {
-                assert_eq!(inventories.len(), 1);
-                assert_eq!(inventories[0].key, "key");
-                assert_eq!(inventories[0].rows, [Row::new(WT, "conftest.py", "abc")]);
-                assert_eq!(inventories[0].failure.as_deref(), Some("boom"));
+                assert_eq!(inventories.len(), 1, "{label}");
+                assert_eq!(inventories[0].key, "key", "{label}");
+                assert_eq!(inventories[0].rows, [Row::new(WT, "conftest.py", "abc")], "{label}");
+                assert_eq!(inventories[0].failure.as_deref(), Some("boom"), "{label}");
             } else {
-                assert!(inventories.is_empty());
+                assert!(inventories.is_empty(), "{label}");
             }
-        });
-        if row.is_err() { failed.push(label); }
-    }
-    assert!(failed.is_empty(), "failed rows: {failed:?}");
-}
-
-#[test]
-fn remember_keeps_nothing_when_the_copy_read_fails() {
-    use cjin_repo::Repository as _;
-    use cjin_rows::{Row, WT};
-    use cjin_store::{Deadline, History, Inventories};
-    use std::time::{Duration, Instant};
-
-    let mut failed = Vec::new();
-    for (label, spent, listings, inventories) in [
-        ("copy read ok", false, 1, 1),
-        ("copy read spent", true, 0, 0),
-    ] {
-        let row = std::panic::catch_unwind(|| {
-            let top = tempfile::tempdir().unwrap();
-            let state = tempfile::tempdir().unwrap();
-            let (mut ctx, commit) = crate::context::unresolved_tests::git_context(top.path(), state.path());
-            ctx.config.runners.push(cjin_cases::RunnerConfig {
-                name: "python".into(), kind: "pytest".into(), roots: vec![".".into()], program: None,
-            });
-            let refused = cjin_discovery::Refused {
-                visited: vec!["python:".into()], seen: vec!["python:".into()],
-                failed: vec!["python:".into()], ..Default::default()
-            };
-            let mut store = store_memory::Memory::default();
-            store.save_failed_inventory("python:", "key", &[Row::new(WT, "conftest.py", "abc")], "boom").unwrap();
-            if spent {
-                let deadline = Deadline::new(Duration::from_secs(60));
-                let t0 = Instant::now();
-                deadline.spend(t0, t0 + Duration::from_secs(60));
-                store = store.with_deadline(deadline);
-            }
-            let events = |_| (Default::default(), false);
-            let runners = crate::runners::Runners::for_listing(&ctx, &events, &NoTing);
-            let states = cjin_repo_git::Git.file_states(&ctx.repo.top).unwrap();
-            let call = crate::store_call::StoreCall::new();
-            let result = super::remember(
-                &ctx, (&refused, &store), &call, &runners, (Ok(states), Ok(Some(commit))), &|| false, &mut Vec::new(),
-            );
-            if spent {
-                match result {
-                    Err(RunFault::Failed(text)) => {
-                        assert!(text.starts_with("4:store not ready, nothing run: "), "{label}: {text}");
-                        assert!(text.ends_with("\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first"), "{label}: {text}");
-                    }
-                    other => panic!("{label}: unexpected result {other:?}"),
-                }
-            } else {
-                assert_eq!(result, Ok(()), "{label}");
-            }
-            let db = crate::store_opened::store_opened(&ctx, ccsrv_db::OpenMode::ReadOnly, &call).unwrap();
-            assert_eq!(db.findings().unwrap().iter().filter(|(kind, _)| kind == "listing").count(), listings, "{label}");
-            assert_eq!(db.inventories_of("python:").unwrap().len(), inventories, "{label}");
         });
         if row.is_err() { failed.push(label); }
     }

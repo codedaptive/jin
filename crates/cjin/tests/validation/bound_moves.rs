@@ -6,7 +6,7 @@ use std::path::Path;
 use std::process::Command;
 use std::time::Duration;
 
-fn commit_all(top: &Path) {
+pub(crate) fn commit_all(top: &Path) {
     for args in [&["init", "-q", "-b", "main"][..], &["add", "-A"], &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "fixture"]] {
         assert!(Command::new("git").current_dir(top).args(args).status().unwrap().success());
     }
