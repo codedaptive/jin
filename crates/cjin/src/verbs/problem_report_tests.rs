@@ -664,6 +664,23 @@ fn a_told_stop_lowered_to_exit_4_has_no_repeat_sentence() {
 }
 
 #[test]
+fn json_store_open_notice_is_a_finding_before_the_fault() {
+    for (error, notice) in [(
+        "4:finding: receipt r: environment variable TOKEN was rewritten\nstore not ready, nothing run: the store is locked\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first",
+        "receipt r: environment variable TOKEN was rewritten",
+    )] {
+        let report = problem_report(Report::default(), &failed(error), true, false, 0, &|_| None, &|| None, &|_| None, &|_| {}).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+        assert_eq!(json["exit"], 4, "{json}");
+        assert_eq!(json["fault"]["reason"], "store-not-ready", "{json}");
+        assert_eq!(json["findings"].as_array().unwrap().iter().filter(|line| *line == notice).count(), 1, "{json}");
+        let refusal = json["refusal"].as_str().unwrap();
+        assert!(!refusal.contains(notice), "{json}");
+        assert!(refusal.contains("the store is locked"), "{json}");
+    }
+}
+
+#[test]
 fn json_refusal_does_not_repeat_a_told_finding() {
     let told_line = "Jin was told to stop; it ended 0 runs and launched nothing more.";
     let report = Report { findings: vec![told_line.to_owned()], ..Report::default() };

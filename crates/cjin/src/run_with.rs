@@ -22,7 +22,7 @@ pub(crate) fn run_with<D: Store + Sync, T>(
         Err(OpenError::Missing(_)) if mode == OpenMode::ReadOnly => {
             body(&Memory::default().with_deadline(call.deadline()).with_build(running_build()))
         }
-        Err(error) => return Err(store_not_ready_nothing_run(&error.to_string()).into()),
+        Err(error) => return Err(failed_open(call, &error).into()),
     };
     match result {
         Err(e) if ToolFault::from_text(e.message()).is_some_and(|fault| fault.reason == STORE_NOT_READY) => {
@@ -35,6 +35,14 @@ pub(crate) fn run_with<D: Store + Sync, T>(
             Err(refusal_ending(call).unwrap_or_else(|| store_not_ready_nothing_run(e.message())).into())
         }
         other => with_refusal(call, other),
+    }
+}
+
+fn failed_open(call: &StoreCall, error: &OpenError) -> String {
+    let ending = store_not_ready_nothing_run(&error.to_string());
+    match error.unread_calls() {
+        [] => ending,
+        unread => named_before(&call.unread_findings(unread.to_vec()).join("\n"), &ending),
     }
 }
 

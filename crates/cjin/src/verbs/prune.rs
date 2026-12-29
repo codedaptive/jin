@@ -7,7 +7,8 @@ use crate::with_prune_context::with_prune_context;
 use ccsrv_db::OpenMode;
 use cjin_report::Report;
 use cjin_runner::RunFault;
-use cjin_store::{History, Prune, Unusable};
+use cjin_store::{History, OpenError, Prune, Unusable};
+use cjin_store_db::Database;
 
 pub(super) fn prune(args: &[String]) -> i32 {
     let json = match args {
@@ -30,22 +31,35 @@ pub(super) fn prune(args: &[String]) -> i32 {
 fn prune_store(json: bool, call: &StoreCall, findings: &mut Vec<String>) -> Result<String, RunFault> {
     let ctx = crate::context::open_context(true)?;
     crate::first_commit::first_commit(&ctx.repo)?;
-    prune_in(ctx, json, call, findings)
+    prune_context(ctx, json, call, findings)
 }
 
-fn prune_in(
+fn prune_context(
     ctx: crate::context::Context, json: bool, call: &StoreCall, findings: &mut Vec<String>,
 ) -> Result<String, RunFault> {
     ctx.evaluator.set_up()?;
-    let db = store_opened(&ctx, OpenMode::Write, call).map_err(|e| not_ready(&e.to_string()))?;
-    let request = with_prune_context(&ctx, None, cjin_procedure::prune_request)
-        .map_err(|s| RunFault::Stopped(s.kind, s.text));
-    crate::removal_findings::removal_findings(findings);
-    let prune = live(request?)?;
-    let pruned = db.prune_all(&prune);
-    findings.extend(call.unread_findings(db.unread_calls()));
-    let pruned = pruned.map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?;
-    Ok(prune_said(&pruned, findings, json, call.set_aside_to_name()))
+    let opened = store_opened(&ctx, OpenMode::Write, call);
+    prune_in(opened, call, findings, |db, findings| {
+        let request = with_prune_context(&ctx, None, cjin_procedure::prune_request)
+            .map_err(|s| RunFault::Stopped(s.kind, s.text));
+        crate::removal_findings::removal_findings(findings);
+        let prune = live(request?)?;
+        let pruned = db.prune_all(&prune);
+        findings.extend(call.unread_findings(db.unread_calls()));
+        let pruned = pruned.map_err(|e| not_ready(&Unusable::of(&e).map_or(e, |u| u.reason)))?;
+        Ok(prune_said(&pruned, findings, json, call.set_aside_to_name()))
+    })
+}
+
+fn prune_in(
+    opened: Result<Database, OpenError>, call: &StoreCall, findings: &mut Vec<String>,
+    on_open: impl FnOnce(Database, &mut Vec<String>) -> Result<String, RunFault>,
+) -> Result<String, RunFault> {
+    let db = opened.map_err(|error| {
+        findings.extend(call.unread_findings(error.unread_calls().to_vec()));
+        not_ready(&error.to_string())
+    })?;
+    on_open(db, findings)
 }
 
 fn live(prune: Prune) -> Result<Prune, String> {

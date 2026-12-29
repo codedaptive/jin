@@ -30,6 +30,7 @@ pub(crate) fn problem_report(
     };
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
     if exit == 4 {
+        let message = if json { named_findings(&mut report, &message).to_owned() } else { message };
         let mut stop = stop.filter(|_| !crate::ending_given::ending_given(&report));
         let message = if report.exit == 1 && !json { message } else { first_met_last(message, &outranking) };
         if report.exit == 4 && !json {
@@ -95,8 +96,7 @@ fn record_ending(report: &mut Report, exit: i32, message: String, mut stop: Opti
     }
 }
 
-fn named_findings<'a>(report: &mut Report, message: &'a str) -> &'a str {
-    let mut rest = message;
+fn named_findings<'a>(report: &mut Report, mut rest: &'a str) -> &'a str {
     while let Some((line, after)) = rest.strip_prefix("finding: ").and_then(|text| text.split_once('\n')) {
         report.findings.push(line.to_owned());
         rest = after;

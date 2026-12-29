@@ -20,6 +20,27 @@ fn stop_keeps_the_recorded_refusal_before_it() {
 }
 
 #[test]
+fn failed_open_names_rewrites_before_the_fault() {
+    let call = StoreCall::saying(|_| panic!("failed open must not say feedback"));
+    let opened: Result<Memory, OpenError> = Err(OpenError::WithUnread {
+        unread: vec![cjin_store::Unread {
+            kind: cjin_store::UnreadKind::EnvDigestRewritten { variable: "SECRET_A".into() },
+            name: "receipt".into(),
+            reason: "its value is replaced by its digest.".into(),
+        }],
+        error: Box::new(OpenError::Unreadable("broken".into())),
+    });
+    let result = super::run_with(opened, Write, &call, &mut |_| -> Result<(), RunFault> {
+        panic!("failed open must not run the body")
+    });
+    assert_eq!(result.unwrap_err().message(), concat!(
+        "4:finding: receipt: SECRET_A: its value is replaced by its digest.\n",
+        "store not ready, nothing run: database error: broken\n",
+        "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first",
+    ));
+}
+
+#[test]
 fn run_with() {
     let db = Memory::default();
     db.learn_program("test", "saved").unwrap();
