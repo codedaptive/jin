@@ -7,6 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+#[path = "bookkeeping_tests.rs"]
+mod bookkeeping_tests;
+#[path = "register_tests.rs"]
+mod register_tests;
+
 const TOP: &str = "/nonexistent-unreadable-cargo";
 
 struct Source;
@@ -86,10 +91,8 @@ fn register_keeps_an_unreadable_target_read_as_a_row_instead_of_refusing() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-#[cfg(unix)]
 struct Present(PathBuf);
 
-#[cfg(unix)]
 impl RowSource for Present {
     fn top(&self) -> &Path { &self.0 }
     fn private(&self, _: &Path) -> bool { false }
@@ -105,7 +108,6 @@ impl RowSource for Present {
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { unreachable!() }
 }
 
-#[cfg(unix)]
 struct Registered {
     result: Result<(), cjin_runner::StepFault>,
     reads: BTreeSet<PathBuf>,
@@ -122,10 +124,16 @@ fn register_beside_an_output(top: &Path, read: &Path, kind: &'static str, arrang
     register_with_paths(top, read, kind, &[], &[], &[], false, arrange)
 }
 
-#[cfg(unix)]
 fn register_with_paths(
     top: &Path, read: &Path, kind: &'static str, tracked: &[&str], created: &[PathBuf], writes: &[PathBuf],
     program: bool, arrange: impl FnOnce(&mut Artifacts),
+) -> Registered {
+    register_configured(top, read, kind, tracked, created, writes, program, None, false, arrange)
+}
+
+fn register_configured(
+    top: &Path, read: &Path, kind: &'static str, tracked: &[&str], created: &[PathBuf], writes: &[PathBuf],
+    program: bool, staging: Option<cjin_runner::RunFolder>, cargo_process: bool, arrange: impl FnOnce(&mut Artifacts),
 ) -> Registered {
     use crate::products::Producer;
     let output = top.join("target/debug/liba.rlib");
@@ -143,6 +151,9 @@ fn register_with_paths(
     let ctx = Execution { config: &config, tracked: &tracked, evaluator: &evaluator, state: &state,
         tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed) };
     let cargo = Cargo::new(ctx);
+    if let Some(staging) = staging {
+        assert!(cargo.staging.set(Ok(staging)).is_ok());
+    }
     let mut artifacts = Artifacts::default();
     artifacts.targets.insert(top.join("target"));
     artifacts.add(&output, producer).unwrap();
@@ -152,7 +163,11 @@ fn register_with_paths(
         kind: TestKind::Cargo { root: "p".into(), kind: "unit".into(), target: "lib".into(), name: "t".into() },
     };
     let named = BTreeMap::new();
-    let processes = BTreeMap::new();
+    let processes = if cargo_process {
+        BTreeMap::from([(1, cjin_tracer::Process {
+            image: PathBuf::from("cargo"), paths: BTreeMap::from([(read.to_path_buf(), kind)]), ..Default::default()
+        })])
+    } else { BTreeMap::new() };
     let created = created.iter().cloned().collect();
     let writes = writes.iter().cloned().collect();
     let mut reads = BTreeSet::from([read.to_path_buf()]);
@@ -170,7 +185,8 @@ fn register_with_paths(
         changed: &mut changed, refusal: &mut refusal, inputs_not_known: &mut inputs_not_known, shared: &mut shared,
     };
     let mut learned = BTreeSet::new();
-    let result = Artifacts::register(&artifacts, &cargo, &[&case], &output, trace, &mut learned);
+    let launched = if cargo_process { PathBuf::from(crate::cargo()) } else { output };
+    let result = Artifacts::register(&artifacts, &cargo, &[&case], &launched, trace, &mut learned);
     Registered { result, reads, programs, built, learned, refusal, changed, not_known: inputs_not_known.len() }
 }
 
@@ -197,7 +213,7 @@ fn register_attributes_a_read_through_a_final_symlink_to_the_known_output() {
         });
         let Registered { result, reads, built, refusal, changed, not_known, .. } = found;
         assert!(result.is_ok(), "{name}: register failed: {result:?}");
-        let expected = rewritten.then(|| link.display().to_string());
+        let expected = rewritten.then(|| format!("{} (reaches {})", link.display(), output.display()));
         if refusal.is_some() || !reads.is_empty() || !built.is_empty() || not_known != 0 || changed != expected {
             failures.push(format!("{name}: refusal {refusal:?}, reads {reads:?}, built {built:?}, \
                 not known {not_known}, changed {changed:?}"));
@@ -214,11 +230,16 @@ fn register_identifies_a_write_through_a_final_link() {
     let output = top.join("target/debug/liba.rlib");
     let link = top.join("link");
     std::os::unix::fs::symlink(&output, &link).unwrap();
-    let found = register_with_paths(&top, &link, WT, &[], &[], std::slice::from_ref(&link), false, |_| {
-        std::fs::write(&link, "written through link").unwrap();
+    let alias = top.join("alias");
+    std::os::unix::fs::symlink(&top, &alias).unwrap();
+    let raw = alias.join("link");
+    let found = register_with_paths(&top, &raw, WT, &[], &[], std::slice::from_ref(&raw), false, |_| {
+        std::fs::write(&raw, "written through link").unwrap();
     });
     assert!(found.result.is_ok());
-    assert!(found.refusal.as_deref().is_some_and(|text| text.contains("opened Cargo output") && text.contains(&output.display().to_string())));
+    let refusal = found.refusal.as_deref().unwrap_or("");
+    assert!(refusal.contains("opened Cargo output")
+        && refusal.contains(&format!("{} (reaches {})", link.display(), output.display())), "{refusal}");
 }
 
 #[cfg(unix)]
@@ -231,10 +252,13 @@ fn register_uses_the_key_for_a_missed_program() {
     std::fs::write(&target, "program").unwrap();
     let link = top.join("tool-link");
     std::os::unix::fs::symlink(&target, &link).unwrap();
-    let found = register_with_paths(&top, &link, WT, &[], &[], &[], true, |_| {});
+    let alias = top.join("alias");
+    std::os::unix::fs::symlink(&top, &alias).unwrap();
+    let found = register_with_paths(&top, &alias.join("tool-link"), WT, &[], &[], &[], true, |_| {});
     assert!(found.result.is_ok());
     let refusal = found.refusal.as_deref().unwrap_or("");
-    assert!(refusal.contains(&link.display().to_string()) && refusal.contains("Cargo did not attribute"), "{refusal}");
+    assert!(refusal.contains(&format!("{} (reaches {})", link.display(), target.display()))
+        && refusal.contains("Cargo did not attribute"), "{refusal}");
     assert!(found.programs.is_empty());
     assert!(found.reads.is_empty());
 }
@@ -287,38 +311,6 @@ fn register_keeps_a_looping_link_read_under_the_target_as_an_unreadable_row() {
         let expected = vec![Row::new(kind, "target/loop", "unreadable:")];
         if result.is_err() || refusal.is_some() || !reads.is_empty() || built != expected {
             failures.push(format!("{kind}: result {result:?}, refusal {refusal:?}, reads {reads:?}, built {built:?}"));
-        }
-    }
-    assert!(failures.is_empty(), "{failures:#?}");
-}
-
-#[cfg(unix)]
-#[test]
-fn register_leaves_a_non_output_read_through_a_link_outside_the_target_at_the_link() {
-    let mut failures = Vec::new();
-    for (name, aimed_at, candidate) in [
-        ("into the target", "target/debug/notes", false),
-        ("to a candidate", "target/debug/tool", true),
-    ] {
-        let dir = tempfile::tempdir().unwrap();
-        let top = std::fs::canonicalize(dir.path()).unwrap();
-        let aimed = top.join(aimed_at);
-        let link = top.join("bin/link");
-        std::fs::create_dir_all(aimed.parent().unwrap()).unwrap();
-        std::fs::create_dir_all(link.parent().unwrap()).unwrap();
-        std::fs::write(&aimed, "not an output").unwrap();
-        std::os::unix::fs::symlink(&aimed, &link).unwrap();
-        let found = register_beside_an_output(&top, &link, WT, |artifacts| {
-            if candidate {
-                artifacts.candidates.insert(aimed.clone(), "p/bin/tool".into());
-            }
-        });
-        let Registered { result, reads, built, learned, refusal, .. } = found;
-        if result.is_err() || refusal.is_some() || reads != BTreeSet::from([link.clone()]) || !built.is_empty()
-            || !learned.is_empty()
-        {
-            failures.push(format!("{name}: result {result:?}, refusal {refusal:?}, reads {reads:?}, \
-                built {built:?}, learned {learned:?}"));
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
