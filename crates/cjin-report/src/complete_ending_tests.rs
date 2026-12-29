@@ -41,6 +41,23 @@ fn complete_ending_says_once_whether_what_finished_is_kept() {
 }
 
 #[test]
+fn complete_ending_preserves_unknown_output_and_completes_a_displaced_ending() {
+    let mut report = Report {
+        stop_kind: [StopKind::Bound].into_iter().collect(),
+        stop_line: Some(BOUND.into()),
+        findings: vec!["unknown test x\nthe bound passed. cut".into()],
+        ..Report::default()
+    };
+    assert_eq!(report.real_stop(StopKind::Failed, "ran fail  0.50s py:t".into()), None);
+    report.complete_ending(false, 2);
+    assert_eq!(report.stop_line.as_deref(), Some("ran fail  0.50s py:t"));
+    assert_eq!(report.findings, [
+        "unknown test x\nthe bound passed. cut",
+        "the bound passed. cut. What finished is not kept.",
+    ]);
+}
+
+#[test]
 fn complete_ending_says_on_the_refusal_whether_what_finished_is_kept() {
     let no_progress = "2 test runs started, and neither a finished test nor the whole listing of a root was saved.";
     for (label, kept, expected) in [
