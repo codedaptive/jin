@@ -7,8 +7,8 @@ pub(crate) fn later_stop(report: &mut Report, kind: StopKind, line: String) -> b
         report.stop_kind.insert(kind);
         return true;
     }
-    if report.stop_line.as_ref() != Some(&line) && !report.findings.contains(&line) {
-        report.findings.push(line);
+    if !report.ending_held() || report.stop_line.as_ref() != Some(&line) {
+        report.hold_ending(line);
     }
     if report.stop_line.is_some() {
         report.stop_kind.insert(kind);

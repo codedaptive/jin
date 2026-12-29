@@ -118,7 +118,7 @@ fn open_window(missing: &MissingStore, bound: &BoundedRows) -> bool {
     missing.read_window(crate::read_window::window_total(bound.now(), crate::time_left::time_left(cjin_runner::deadline(), std::time::Instant::now())))
 }
 
-fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &str) -> Result<(), RunFault> {
+pub(crate) fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &str) -> Result<(), RunFault> {
     report.add_fault(ToolFault::store_not_ready());
     let failed = ends_failed(report, &result);
     let store_only = store_only(&result);
@@ -131,13 +131,14 @@ fn named_with_stop(report: &mut Report, result: Result<(), RunFault>, error: &st
     }
     report.exit = if failed { 1 } else { 4 };
     if !store_only { return result; }
-    if !failed && report.ending_held() {
-        if let Some(line) = report.stop_line.take() {
-            let wait = report.findings.iter()
-                .position(|finding| report.stop_kind.contains(&StopKind::Bound) && is_ting_wait_line(finding))
-                .map(|at| report.findings.remove(at));
-            report.findings.splice(0..0, wait.into_iter().chain([line]));
-        }
+    let ending = (!failed && report.ending_held()).then(|| report.stop_line.take()).flatten();
+    if let Some(line) = ending {
+        let wait = report.findings.iter()
+            .position(|finding| report.stop_kind.contains(&StopKind::Bound) && is_ting_wait_line(finding))
+            .map(|at| report.remove_finding(at));
+        report.held_endings.insert(0, (0, line));
+        report.held_endings.iter_mut().for_each(|(position, _)| *position += usize::from(wait.is_some()));
+        report.findings.splice(0..0, wait);
     }
     Err(RunFault::Failed(error.to_owned()))
 }

@@ -1,11 +1,16 @@
-pub(crate) fn before_ending(lines: &mut Vec<String>, line: String) {
-    if lines.contains(&line) {
+use cjin_report::{Report, ENDING_STARTS};
+
+pub(crate) fn before_ending(report: &mut Report, line: String) {
+    if report.findings.contains(&line) {
         return;
     }
-    let ending = lines.iter().position(|element| {
-        element.lines().any(|part| {
-            part.starts_with("cjin: ") || cjin_report::ENDING_STARTS.iter().any(|start| part.starts_with(start))
-        })
+    let ending = report.findings.iter().position(|element| {
+        element.lines().any(|part| part.starts_with("cjin: ") || ENDING_STARTS.iter().any(|start| part.starts_with(start)))
     });
-    lines.insert(ending.unwrap_or(lines.len()), line);
+    let first = ending.unwrap_or(report.findings.len());
+    let at = report.held_endings.iter().fold(first, |at, (slot, _)| at.min(*slot));
+    for (slot, _) in &mut report.held_endings {
+        *slot += 1;
+    }
+    report.findings.insert(at, line);
 }

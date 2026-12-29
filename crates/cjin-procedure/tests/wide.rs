@@ -79,9 +79,9 @@ fn stops_do_not_start_a_wide_proof() {
         let ended = result.is_ok() && report.exit == expected && proved.launched == 0;
         let bound_fault = report.faults.iter().any(|fault| fault.reason == "no-progress");
         let waited = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-        let bound_findings = report.refusal.is_none()
-            && report.findings.windows(2).any(|lines| lines[0] == waited && lines[1] == "the bound passed before the first test could be launched; how many tests are left is not yet known.")
-            && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
+        let bound_findings = report.shown_refusal().is_none()
+            && report.shown_findings().collect::<Vec<_>>().windows(2).any(|lines| lines[0] == &waited && *lines[1] == "the bound passed before the first test could be launched; how many tests are left is not yet known.")
+            && report.shown_findings().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
             && in_order(&report.text(), &[&waited, "finding: the bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
             && report.text().matches(&waited).count() == 1;
         if !ended || !report.ran.is_empty() || report.wide.is_some()
@@ -105,8 +105,8 @@ fn change_bound_after_git_names_only_changed_zone_roots() {
     assert!(repo.listed.lock().unwrap().is_empty());
     assert_eq!(proved.launched, 0);
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-    assert!(report.refusal.is_none(), "{}", report.text());
-    assert!(report.findings.windows(2).any(|lines| lines[0] == wait && lines[1] == "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."), "{}", report.text());
+    assert!(report.shown_refusal().is_none(), "{}", report.text());
+    assert!(report.shown_findings().collect::<Vec<_>>().windows(2).any(|lines| lines[0] == &wait && *lines[1] == "the bound passed before the first test could be launched; roots not listed: py:a, rs:a."), "{}", report.text());
     assert!(in_order(&report.text(), &[&wait, "finding: the bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
 }
@@ -167,19 +167,19 @@ fn placement_bound_keeps_the_attempt_fault() {
         let no_progress = report.faults.iter().any(|item| item.reason == "no-progress");
         let ended = result.is_ok() && proved.launched == 0 && proved.listings_saved == 0;
         let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-        let bound_findings = report.findings.windows(2).any(|lines| {
-            lines[0] == wait && lines[1] == "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."
+        let bound_findings = report.shown_findings().collect::<Vec<_>>().windows(2).any(|lines| {
+            lines[0] == &wait && *lines[1] == "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."
         }) && in_order(&report.text(), &[&wait, "finding: the bound passed", "0 test runs started, and neither", "tool fault: no-progress"])
             && report.text().matches(&wait).count() == 1
-            && report.findings.iter().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
-            && !report.refusal.as_deref().unwrap_or("").lines().any(|line| line == wait || line.starts_with("the bound passed"))
-            && (fault || report.refusal.is_none());
+            && report.shown_findings().any(|finding| finding == "0 test runs started, and neither a finished test nor the whole listing of a root was saved.")
+            && !report.shown_refusal().as_deref().unwrap_or("").lines().any(|line| line == wait || line.starts_with("the bound passed"))
+            && (fault || report.shown_refusal().is_none());
         if !ended || report.exit != 4 || report.wide.is_some() || !report.ran.is_empty()
             || kept != fault || !no_progress || report.faults.len() != if fault { 2 } else { 1 } || !bound_findings
             || report.text().matches("0 test runs started").count() != 1
             || report.text().lines().filter(|line| line.starts_with("finding: the bound passed")).count() != 1
             || (fault && !report.text().lines().last().is_some_and(|line| line.starts_with("tool fault: listing-timeout; slower path:"))) {
-            failures.push(format!("fault={fault}: expected exit 4, got {}; {result:?}; faults {:?}; refusal {:?}; {}", report.exit, report.faults, report.refusal, report.text()));
+            failures.push(format!("fault={fault}: expected exit 4, got {}; {result:?}; faults {:?}; refusal {:?}; {}", report.exit, report.faults, report.shown_refusal(), report.text()));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
@@ -202,8 +202,8 @@ macro_rules! placement_cut_case {
             assert_eq!(report.exit, 4, "{}", report.text());
             assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
             assert!(!report.faults.iter().any(|fault| fault.reason == "internal"), "{}", report.text());
-            assert!(report.refusal.is_none(), "{}", report.text());
-            assert!(report.findings.iter().any(|line| line.contains("tests left: py:a/test_one.py::test_one")), "{}", report.text());
+            assert!(report.shown_refusal().is_none(), "{}", report.text());
+            assert!(report.shown_findings().any(|line| line.contains("tests left: py:a/test_one.py::test_one")), "{}", report.text());
             ($check)(&report);
         }
     };
@@ -211,7 +211,7 @@ macro_rules! placement_cut_case {
 
 placement_cut_case!(bound_then_ting_not_ready_names_both, NotReady(NotReady::NoIndex), |report: &cjin_report::Report| {
     assert!(report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
-    assert!(report.findings.iter().any(|line| line == "Ting not ready, nothing run: Ting has no index of this folder: run ccting init"), "{}", report.text());
+    assert!(report.shown_findings().any(|line| line == "Ting not ready, nothing run: Ting has no index of this folder: run ccting init"), "{}", report.text());
 });
 
 placement_cut_case!(bound_then_git_fault_names_cause_first, Other("gone\ntool fault: git; slower path: retry".into()), |report: &cjin_report::Report| {

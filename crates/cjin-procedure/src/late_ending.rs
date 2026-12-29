@@ -10,7 +10,7 @@ pub(crate) fn late_ending(report: &mut Report, unproven: bool) {
     }
     report.exit = 1;
     if report.told {
-        report.add_finding(told_stop_line(0));
+        report.hold_ending(told_stop_line(0));
     }
 }
 

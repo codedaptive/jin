@@ -17,11 +17,12 @@ macro_rules! bound_wait_case {
             assert!(!report.faults.iter().any(|fault| fault.reason == "ting-not-ready"), "{}", report.text());
             let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said no state.", repo.top().display());
             let left = format!("the bound passed before the first test could be launched; {}", $roots);
-            assert!(report.refusal.is_none(), "{}", report.text());
-            assert!(report.findings.windows(2).any(|lines| lines[0] == wait && lines[1] == left), "{}", report.text());
+            assert!(report.shown_refusal().is_none(), "{}", report.text());
+            let findings: Vec<_> = report.shown_findings().map(String::as_str).collect();
+            assert!(findings.windows(2).any(|lines| lines[0] == wait && lines[1] == left), "{}", report.text());
             assert!(crate::stand_ins::in_order(&report.text(), &[&wait, &left, "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
             assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
-            assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
+            assert!(findings.contains(&"0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
             assert!(!report.text().contains("Ting not ready"), "{}", report.text());
             assert!(report.wide.is_none(), "{}", report.text());
             assert!(report.ran.is_empty(), "{}", report.text());

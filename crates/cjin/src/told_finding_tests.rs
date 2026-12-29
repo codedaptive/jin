@@ -15,7 +15,8 @@ fn cli_writes_its_told_line_unless_core_gave_the_ending() {
         let row = format!("{kind:?} {stop_line:?}");
         let mut report = Report { stop_kind: kind, stop_line: stop_line.map(str::to_owned), ..Report::default() };
         assert!(told_finding(&mut report, Some(told.to_owned())), "{row}");
-        assert_eq!(report.findings, [told], "{row}");
+        assert!(report.findings.is_empty(), "{row}");
+        assert_eq!(report.held_endings, [(0, told.to_owned())], "{row}");
         assert_eq!((report.stop_kind, report.stop_kept), (kind_after, None), "{row}");
         assert_eq!(report.stop_line.as_deref(), stop_line, "{row}");
     }
@@ -26,6 +27,7 @@ fn cli_writes_its_told_line_unless_core_gave_the_ending() {
         };
         assert!(!told_finding(&mut report, crate::stop_line::stop_line(&said, 1)), "{core_kept:?}");
         assert!(report.findings.is_empty(), "{core_kept:?}");
+        assert!(report.held_endings.is_empty(), "{core_kept:?}");
         assert_eq!((report.stop_kind, report.stop_kept), (BTreeSet::from([StopKind::Told]), core_kept), "{core_kept:?}");
         assert_eq!(report.stop_line.as_deref(), Some(core), "{core_kept:?}");
         assert!(said.load(Ordering::Relaxed), "{core_kept:?}");

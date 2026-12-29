@@ -300,17 +300,17 @@ fn failed_hold_ends_store_not_ready() {
             }
             assert!(!text.contains("store not ready, nothing run"), "{name}: {text}");
             let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-            let lines: Vec<&str> = report.findings.iter().flat_map(|named| named.lines()).collect();
+            let lines: Vec<&str> = report.shown_findings().flat_map(|named| named.lines()).collect();
             assert_eq!(lines.iter().position(|line| *line == wait), bound.map(|_| 0), "{name}: {text}");
             assert_eq!(lines.iter().position(|line| line.starts_with("the bound passed")), bound.map(|_| 1), "{name}: {text}");
             if let Some(bound) = bound {
                 assert_eq!(lines[1], bound, "{name}: {text}");
             }
             assert_eq!(text.matches(&wait).count(), usize::from(bound.is_some()), "{name}: {text}");
-            assert_eq!(report.findings.iter().any(|line| line == told_line), told, "{name}: {text}");
+            assert_eq!(report.shown_findings().any(|line| line == told_line), told, "{name}: {text}");
             if told {
-                let reason = report.findings.iter().position(|line| line == told_reason).unwrap();
-                let line = report.findings.iter().position(|line| line == told_line).unwrap();
+                let reason = report.shown_findings().position(|line| line == told_reason).unwrap();
+                let line = report.shown_findings().position(|line| line == told_line).unwrap();
                 assert!(reason < line, "{name}: {text}");
             }
             assert_eq!(result, Err(cjin_runner::RunFault::Failed(format!("4:store not ready, nothing run: disk I/O error\n{fault}"))), "{name}: {text}");

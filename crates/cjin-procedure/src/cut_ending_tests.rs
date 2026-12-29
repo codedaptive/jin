@@ -25,12 +25,41 @@ fn bound_precedes_the_listing_fault_lines() {
         super::with_listing_stops(&stops, &mut report, |report| {
             crate::stop_ending::stop_ending(cjin_report::StopKind::Bound, "", &["b".into()], 0, 0, false, report);
         });
-        let bound = report.findings.iter().position(|line| line.starts_with("the bound passed"))
-            .unwrap_or_else(|| panic!("{name}: {:?}", report.findings));
-        assert!(bound + tail.len() < report.findings.len(), "{name}: {:?}", report.findings);
-        assert_eq!(&report.findings[report.findings.len() - tail.len()..], tail, "{name}: {:?}", report.findings);
+        let shown: Vec<_> = report.shown_findings().map(String::as_str).collect();
+        let bound = shown.iter().position(|line| line.starts_with("the bound passed"))
+            .unwrap_or_else(|| panic!("{name}: {shown:?}"));
+        assert!(bound + tail.len() < shown.len(), "{name}: {shown:?}");
+        assert!(shown.ends_with(tail), "{name}: {shown:?}");
         assert_eq!(report.stop_line.as_deref(), Some(stop), "{name}");
     }
+}
+
+#[test]
+fn listing_failure_with_later_told_completes_both_endings() {
+    let mut report = Report { exit: 1, ..Report::default() };
+    let stops = vec!["1:Listing a: pytest could not collect a/test_a.py:\nImportError a".into()];
+    super::with_listing_stops(&stops, &mut report, |report| {
+        crate::stop_ending::stop_ending(cjin_report::StopKind::Bound, "", &["b".into()], 0, 0, false, report);
+        report.add_finding("later interrupt".into());
+        crate::later_stop::later_stop(report, cjin_report::StopKind::Told, cjin_report::told_stop_line(0));
+    });
+    report.complete_ending(Some(false));
+
+    let bound = "the bound passed before the first test could be launched; roots not listed: b; 0 test runs started. What finished is not kept.";
+    let told = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is not kept.";
+    let listing = "Listing a: pytest could not collect a/test_a.py:";
+    let text = report.text();
+    let json = report.json();
+    for output in [&text, &json] {
+        assert_eq!(output.matches(bound).count(), 1, "{output}");
+        assert_eq!(output.matches(told).count(), 1, "{output}");
+        assert_eq!(output.matches("What finished is not kept.").count(), 2, "{output}");
+        let positions: Vec<usize> = [bound, "later interrupt", told, listing].iter()
+            .map(|part| output.find(part).unwrap_or_else(|| panic!("missing {part}: {output}"))).collect();
+        assert!(positions.windows(2).all(|pair| pair[0] < pair[1]), "{output}");
+    }
+    assert!(text.find(listing) < text.find("ImportError a"), "{text}");
+    assert!(json.contains("\"stop_line\":\"ImportError a\""), "{json}");
 }
 
 #[test]

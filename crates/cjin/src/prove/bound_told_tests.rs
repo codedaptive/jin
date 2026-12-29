@@ -29,9 +29,9 @@ fn only_a_stop_before_the_bound_is_told() {
         assert_eq!(report.exit, 5, "{row}");
         if wins {
             assert_eq!(report.stop_line.as_deref(), Some(line), "{row}");
-            assert!(report.findings.is_empty(), "{row}");
+            assert!(report.shown_findings().next().is_none(), "{row}");
         } else {
-            assert_eq!(report.findings, [line], "{row}");
+            assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), [line], "{row}");
             assert_eq!(report.stop_line, None, "{row}");
         }
     }

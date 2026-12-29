@@ -7,9 +7,11 @@ impl Report {
             return;
         }
         match self.exit {
-            5 if self.stop_line.is_none() => self.stop_line = Some(repeat_said(&told_stop_line(ended))),
-            5 if self.stop_line.as_deref().is_some_and(crate::is_told_line) => {}
-            1 | 4 | 5 => self.add_finding(told_stop_line(ended)),
+            5 if self.stop_line.as_deref().is_none_or(crate::is_told_line) => {
+                self.stop_kind.insert(crate::StopKind::Told);
+                self.stop_line.get_or_insert_with(|| repeat_said(&told_stop_line(ended)));
+            }
+            1 | 4 | 5 => self.hold_ending(told_stop_line(ended)),
             _ => {}
         }
     }

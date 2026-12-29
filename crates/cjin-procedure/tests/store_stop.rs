@@ -117,7 +117,7 @@ fn bound_after_launch_failed_save_is_not_kept() {
     assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{}", report.text());
     assert!(!report.ran.is_empty(), "{}", report.text());
     assert!(report.pending.iter().any(|(case, _)| case.id == id("a/test_three.py")), "{}", report.text());
-    let lines: Vec<_> = report.findings.iter().filter(|line| line.starts_with("the bound passed")).collect();
+    let lines: Vec<_> = report.shown_findings().filter(|line| line.starts_with("the bound passed")).collect();
     assert_eq!(lines.len(), 1, "{}", report.text());
     let call_line = lines[0].as_str().to_owned();
     assert!(call_line.contains("tests left: py:a/test_three.py::test_three (1)"), "{call_line}");
@@ -133,6 +133,11 @@ fn bound_after_launch_failed_save_is_not_kept() {
     assert!(call_at < save_at, "{text}");
     assert_eq!(text.lines().last(), Some(fault), "{text}");
     assert_eq!(text.matches("the bound passed").count(), 1, "{text}");
+    let json = report.json();
+    let call_at = json.find(&call_line).unwrap_or_else(|| panic!("{json}"));
+    let save_at = json.find("store not ready, results not kept: database unavailable").unwrap_or_else(|| panic!("{json}"));
+    assert!(call_at < save_at, "{json}");
+    assert!(json.contains("\"reason\":\"store-not-ready\""), "{json}");
 }
 
 #[test]
@@ -149,7 +154,7 @@ fn told_after_launch_failed_save_is_not_kept() {
     assert_eq!(error, "4:store not ready, results not kept: database unavailable\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first");
     assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Told]));
     assert_eq!(report.stop_kept, Some(false));
-    assert!(!report.findings.iter().chain(report.stop_line.iter()).any(|line| line.starts_with("Jin was told to stop; ")), "{}", report.text());
+    assert!(!report.shown_findings().chain(report.stop_line.iter()).any(|line| line.starts_with("Jin was told to stop; ")), "{}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "store-not-ready"), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
 }
@@ -261,7 +266,7 @@ fn call_line_leads_exit_4_after_a_failed_save() {
     assert_eq!(error, "4:store not ready, results not kept: database unavailable\ntool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first");
     assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Bound]), "{}", report.text());
     assert!(report.stop_line.is_none(), "{}", report.text());
-    let call_line = report.findings.iter().find(|line| line.starts_with("the bound passed") && line.ends_with(" What finished is not kept."))
+    let call_line = report.shown_findings().find(|line| line.starts_with("the bound passed") && line.ends_with(" What finished is not kept."))
         .unwrap_or_else(|| panic!("{}", report.text())).clone();
     append_error(&mut report, &error);
     let text = report.text();
@@ -383,7 +388,7 @@ macro_rules! before_any_launch_stop_rows {
             let text = report.text();
             let line = if $bound {
                 assert!(report.refusal.is_none(), "{text}");
-                report.findings.iter().find(|line| line.starts_with("the bound passed")).map(String::as_str).unwrap_or("")
+                report.shown_findings().find(|line| line.starts_with("the bound passed")).map(String::as_str).unwrap_or("")
             } else {
                 assert_eq!(report.stop_kind, BTreeSet::from([cjin_report::StopKind::Told]), "{text}");
                 report.stop_line.as_deref().unwrap_or("")

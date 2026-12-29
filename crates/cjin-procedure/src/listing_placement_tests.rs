@@ -39,7 +39,7 @@ fn a_failed_listing_decides_the_ending_before_placement() {
             let result = listing_placement(build.map(String::from), placement, told, saved, &mut report);
             assert_eq!(result, ending.map(|value| value.map(String::from)).map_err(|text| RunFault::Failed(text.into())), "{row}");
             assert_eq!(report.faults.iter().map(|fault| fault.reason.as_str()).collect::<Vec<_>>(), faults, "{row}");
-            assert_eq!(report.findings, findings, "{row}");
+            assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), findings, "{row}");
             assert_eq!(report.exit, exit, "{row}");
             if row == "faulting, bound" {
                 let text = report.text();

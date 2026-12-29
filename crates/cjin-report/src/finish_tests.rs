@@ -37,3 +37,9 @@ exit_code_rows! {
     told_failed_run: (true, "failed", 1),
     not_told_bound_left_unknown: (false, "unknown left", 5),
 }
+
+#[test]
+fn a_refusal_that_is_only_a_held_line_exits_4() {
+    let report = Report { refusal_endings: vec![(None, "the bound passed. cut".into())], ..Report::default() };
+    assert_eq!(crate::finish::exit_code(&report), 4);
+}

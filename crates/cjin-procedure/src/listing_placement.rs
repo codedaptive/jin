@@ -16,7 +16,7 @@ pub(crate) fn listing_placement(
                 report.add_finding(reason.to_owned());
             }
             if saved || build.is_some() {
-                report.add_finding(bound_line(ENDING_STARTS[1], reason, 0, false, report));
+                report.hold_ending(bound_line(ENDING_STARTS[1], reason, 0, false, report));
             } else {
                 no_progress(cjin_report::StopKind::Bound, Some(ENDING_STARTS[1]), reason, 0, report);
             }

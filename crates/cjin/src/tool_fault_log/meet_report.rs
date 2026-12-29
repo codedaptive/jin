@@ -18,7 +18,7 @@ pub(crate) fn meet_report(faults: &FaultsMet, report: &Report, now: Duration, st
             met: path.met,
         });
     }
-    for text in report.refusal.iter().chain(&report.findings) {
+    for text in report.shown_refusal().iter().chain(&report.findings) {
         meet_said(faults, text, now);
     }
 }

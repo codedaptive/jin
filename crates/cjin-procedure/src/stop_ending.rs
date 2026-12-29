@@ -1,7 +1,6 @@
 use crate::bound_line::bound_line;
 use crate::is_ting_wait_line::is_ting_wait_line;
 use crate::later_stop::later_stop;
-use crate::name_wait_line::name_wait_line;
 use crate::no_progress::no_progress;
 use crate::no_progress_met::no_progress_met;
 use cjin_report::{told_stop_line, Report, StopKind};
@@ -18,6 +17,9 @@ pub(crate) fn stop_ending(
     }
     let head = if stop == StopKind::PassedOver { cjin_cases::PASSED_OVER } else { cjin_report::ENDING_STARTS[1] };
     let left = report.bound_left_work();
+    if stop == StopKind::Bound && left && is_ting_wait_line(reason) {
+        report.add_finding(reason.to_owned());
+    }
     match stop {
         StopKind::Told => {
             if !reason.is_empty() {
@@ -32,9 +34,6 @@ pub(crate) fn stop_ending(
         _ if report.stop_kind.is_empty() => report.exit = cjin_report::finish::exit_code(report),
         _ => {}
     }
-    if stop == StopKind::Bound && left && is_ting_wait_line(reason) {
-        name_wait_line(reason, report);
-    }
 }
 
 fn reset_unstopped(report: &mut Report) {
@@ -45,7 +44,9 @@ fn reset_unstopped(report: &mut Report) {
     report.stop_kept = None;
     report.exit = 0;
     report.findings.clear();
+    report.held_endings.clear();
     report.refusal = None;
+    report.refusal_endings.clear();
 }
 
 fn kept_stop(kind: StopKind, line: String, report: &mut Report) {

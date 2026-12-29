@@ -195,7 +195,7 @@ fn a_bounded_walk_does_not_report_a_hold_over_a_standing_failed_listing() {
     assert!(!text.contains("test runs started, and neither a finished test nor the whole listing of a root was saved."), "{text}");
     let lines: Vec<_> = text.lines().collect();
     assert_eq!(lines.last().copied(), Some("zone:a: its tests cannot be known: the last listing of py:a failed for the files it holds now (py:a: a cannot be listed). Fix what stopped it, then prove."), "{text}");
-    let bound = report.findings.iter().find(|line| line.starts_with("the bound passed")).unwrap_or_else(|| panic!("{text}"));
+    let bound = report.shown_findings().find(|line| line.starts_with("the bound passed")).unwrap_or_else(|| panic!("{text}"));
     assert!(bound.contains("roots not listed: py:b"), "{text}");
     assert!(lines.iter().position(|line| line.contains(bound.as_str())).is_some_and(|index| index < lines.len() - 1), "{text}");
 }
@@ -531,9 +531,9 @@ fn a_cut_walk_ends_on_a_picked_file_met_before_a_fatal_root() {
     assert_eq!(report.exit, 1, "{text}");
     assert_eq!(report.stop_line.as_deref(), Some("ImportError"), "{result:?}; {text}");
     let collect = format!("Listing a: pytest could not collect {file}:");
-    assert_eq!(report.findings.last(), Some(&collect), "{text}");
-    assert!(report.findings.iter().any(|line| line.contains("b does not compile")), "{text}");
-    assert!(report.findings.iter().any(|line| line.starts_with("the bound passed")), "{text}");
+    assert_eq!(report.shown_findings().last(), Some(&collect), "{text}");
+    assert!(report.shown_findings().any(|line| line.contains("b does not compile")), "{text}");
+    assert!(report.shown_findings().any(|line| line.starts_with("the bound passed")), "{text}");
     let uncollected = text.rfind(&format!("could not collect {file}")).unwrap_or_else(|| panic!("{text}"));
     let fatal = text.find("b does not compile").unwrap_or_else(|| panic!("{text}"));
     let bound = text.find("the bound passed").unwrap_or_else(|| panic!("{text}"));

@@ -14,6 +14,6 @@ pub(crate) fn bound_call_line(report: &mut Report, launched: usize, roots: &[Str
     if report.stop_line.is_none() {
         report.stop_line = Some(line);
     } else {
-        report.add_finding(line);
+        report.hold_ending(line);
     }
 }

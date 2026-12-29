@@ -9,8 +9,8 @@ impl Report {
         if ending {
             self.exit = 1;
         }
-        if let Some(displaced) = self.stop_line.replace(line).filter(|displaced| !self.findings.contains(displaced)) {
-            self.findings.push(displaced);
+        if let Some(displaced) = self.stop_line.replace(line) {
+            self.hold_ending(displaced);
         }
         self.stop_kind.insert(kind);
         self.stop_kept = None;

@@ -54,6 +54,7 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
         bound_left: cjin_report::BoundLeft { roots: vec!["py:before".into()], tests: vec!["py:before::test".into()] },
         ..Report::default()
     };
+    report.hold_ending("Jin was told to stop; it ended 1 run and launched nothing more.".into());
     let result = restart_report(&mut report, |retry| {
         assert_eq!(retry.exit, 0);
         assert_eq!(retry.stop_line, None);
@@ -63,7 +64,9 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
         assert!(retry.findings.is_empty());
         assert!(retry.slower_paths.is_empty());
         retry.faults = vec![last.clone(), shared.clone()];
-        retry.findings = vec!["after".into(), "both".into()];
+        retry.add_finding("after".into());
+        retry.hold_ending("the bound passed; work remains.".into());
+        retry.add_finding("both".into());
         retry.slower_paths.push(after.clone());
         retry.exit = 1;
         retry.receipts.push("keep".into());
@@ -73,6 +76,10 @@ fn retry_starts_fresh_and_keeps_diagnostics_in_first_seen_order() {
     assert_eq!(result, "retried");
     assert_eq!(report.faults, [first, shared, last]);
     assert_eq!(report.findings, ["before", "both", "after"]);
+    assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), [
+        "before", "both", "Jin was told to stop; it ended 1 run and launched nothing more.",
+        "after", "the bound passed; work remains.",
+    ]);
     assert_eq!(report.slower_paths, [before, after]);
     assert_eq!(report.exit, 1);
     assert_eq!(report.receipts, ["keep"]);

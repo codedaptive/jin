@@ -67,11 +67,12 @@ fn deadline_after_launch() {
         let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
         work_left(&mut report, cause.into(), &bound, 2);
         report.complete_ending(Some(true));
-        if report.findings != expected_findings || report.stop_line.as_deref() != expected_stop
+        let findings = report.shown_findings().map(String::as_str).collect::<Vec<_>>();
+        if findings != expected_findings || report.stop_line.as_deref() != expected_stop
             || report.exit != 5 || report.stop_kind != expected_kind
         {
-            failures.push(format!("{row}: findings={:?}, stop_line={:?}, exit={}, kind={:?}",
-                report.findings, report.stop_line, report.exit, report.stop_kind));
+            failures.push(format!("{row}: findings={findings:?}, stop_line={:?}, exit={}, kind={:?}",
+                report.stop_line, report.exit, report.stop_kind));
         }
     }
     for (row, remaining) in [

@@ -6,7 +6,7 @@ pub(crate) fn failed_listing_stop(report: &mut Report, failure: &str) {
         line.split_once(": ").is_some_and(|(_, text)| text.strip_prefix("1:").unwrap_or(text) == failure)
     });
     if let Some(at) = said {
-        report.findings.remove(at);
+        report.remove_finding(at);
     }
     result_stop(report, failure);
 }

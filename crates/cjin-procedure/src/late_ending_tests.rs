@@ -30,6 +30,7 @@ fn a_told_stop_ends_five_on_its_line_unless_a_stop_or_fault_outranks_it() {
         assert_eq!(report.exit, exit, "{label}");
         assert_eq!(report.stop_line.as_deref(), stop_line, "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(kinds), "{label}");
-        assert_eq!(report.findings, findings, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), findings, "{label}");
+        assert!(report.findings.is_empty(), "{label}");
     }
 }

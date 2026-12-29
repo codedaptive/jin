@@ -19,11 +19,24 @@ impl Run<'_> {
                 None => unheld.push(line),
             }
         }
-        for (at, lines) in held.into_iter().rev() {
-            report.findings.splice(at + 1..at + 1, lines);
-        }
+        splice_held(report, held);
         for line in unheld {
             report.add_finding(line);
         }
     }
 }
+
+fn splice_held(report: &mut Report, held: BTreeMap<usize, Vec<String>>) {
+    for (at, lines) in held.into_iter().rev() {
+        for (slot, _) in &mut report.held_endings {
+            if *slot > at {
+                *slot += lines.len();
+            }
+        }
+        report.findings.splice(at + 1..at + 1, lines);
+    }
+}
+
+#[cfg(test)]
+#[path = "name_unsaid_tests.rs"]
+mod tests;

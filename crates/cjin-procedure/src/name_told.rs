@@ -9,12 +9,10 @@ pub(crate) fn name_told(told: Option<String>, ended: usize, no_error: bool, repo
     }
     report.total_unknown = true;
     let raw = told.strip_prefix(TING).unwrap_or(&told);
-    if !report.findings.iter().any(|line| line == raw) {
-        report.findings.push(raw.to_owned());
-    }
+    report.add_finding(raw.to_owned());
     let line = told_stop_line(ended);
     if !no_error || report.faults_outrank() {
-        report.findings.push(line);
+        report.hold_ending(line);
     } else if later_stop(report, StopKind::Told, line) {
         report.exit = cjin_report::finish::exit_code(report);
     }

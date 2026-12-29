@@ -1,5 +1,6 @@
 use cjin_report::{Report, ENDING_STARTS};
 
 pub(crate) fn ending_given(report: &Report) -> bool {
-    report.stop_line.iter().chain(&report.findings).any(|line| line.starts_with(ENDING_STARTS[0]))
+    let held = report.held_endings.iter().map(|(_, line)| line);
+    report.stop_line.iter().chain(&report.findings).chain(held).any(|line| line.starts_with(ENDING_STARTS[0]))
 }

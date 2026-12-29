@@ -28,7 +28,7 @@ pub(crate) fn prove(args: &ProveArgs) -> i32 {
     crate::told_repeat::told_repeat(&mut report);
     crate::named_fault::named_fault(&mut report);
     crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);
-    crate::tool_fault_log::log_before_ending(&mut report.findings);
+    crate::tool_fault_log::log_before_ending(&mut report);
     crate::answer::answer(&format!("{}\n", if args.json { report.json() } else { report.text() }), report.exit)
 }
 
@@ -80,7 +80,7 @@ fn prove_in(
         let (result, lines) = with_call(store, &call, kind, &ctx.repo.top, head, || {
             prove_with(args, bound, (base.clone(), commit.clone(), default), report, &ctx, store, &call, proved, &mut kept)
         });
-        super::close_finding::close_finding(&mut report.findings, lines);
+        super::close_finding::close_finding(report, lines);
         result
     });
     report.set_aside = call.set_aside_to_name();

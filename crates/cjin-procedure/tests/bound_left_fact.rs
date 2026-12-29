@@ -66,8 +66,8 @@ macro_rules! before_listing {
                 assert!(!report.text().contains("roots not listed"), "{}", report.text());
             }
             if $not_yet_known {
-                assert!(report.refusal.is_none(), "{}", report.text());
-                assert!(report.findings.iter().any(|line| line.contains("how many tests are left is not yet known")), "{}", report.text());
+                assert!(report.shown_refusal().is_none(), "{}", report.text());
+                assert!(report.shown_findings().any(|line| line.contains("how many tests are left is not yet known")), "{}", report.text());
                 assert_eq!(report.exit, 4, "{}", report.text());
             } else {
                 assert!(!report.text().contains("how many tests are left is not yet known"), "{}", report.text());
@@ -108,9 +108,9 @@ fn git_cut_before_git_names_the_change() {
         let mut report = Report::default();
         let (_, result) = cjin_procedure::prove(&world, &ask, &mut report);
         assert!(result.is_ok(), "{result:?}: {}", report.text());
-        assert!(report.refusal.is_none(), "{}", report.text());
-        assert!(report.findings.iter().any(|line| line.contains("how many tests are left is not yet known")), "{}", report.text());
-        assert!(!report.findings.iter().any(|line| line.contains("roots not listed")), "{}", report.text());
+        assert!(report.shown_refusal().is_none(), "{}", report.text());
+        assert!(report.shown_findings().any(|line| line.contains("how many tests are left is not yet known")), "{}", report.text());
+        assert!(!report.shown_findings().any(|line| line.contains("roots not listed")), "{}", report.text());
         assert_eq!(report.exit, 4, "{}", report.text());
         assert_eq!(report.bound_left, BoundLeft::default(), "{}", report.text());
         assert_eq!(report.late_faults, vec![LateFault { fault: fault.fault.clone(), met: fault.met }], "{}", report.text());
@@ -130,8 +130,8 @@ fn zone_git_cut_names_zone_roots() {
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(report.exit, 4, "{}", report.text());
     assert_eq!(report.bound_left, BoundLeft { roots: vec!["py:a".into(), "rs:a".into()], tests: vec![] }, "{}", report.text());
-    assert!(report.refusal.is_none(), "{}", report.text());
-    assert!(report.findings.iter().any(|line| line.contains(cjin_runner::BOUND_STOP) && line.contains("roots not listed: py:a, rs:a")), "{}", report.text());
+    assert!(report.shown_refusal().is_none(), "{}", report.text());
+    assert!(report.shown_findings().any(|line| line.contains(cjin_runner::BOUND_STOP) && line.contains("roots not listed: py:a, rs:a")), "{}", report.text());
     assert!(!report.text().contains("how many tests are left is not yet known"), "{}", report.text());
 }
 

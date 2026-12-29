@@ -1,4 +1,4 @@
-use crate::kept_lines::kept_lines;
+use crate::kept_line::kept_line;
 use crate::Report;
 
 impl Report {
@@ -11,11 +11,12 @@ impl Report {
         };
         self.receipt_written = Some(kept);
         if self.ending_held() {
-            self.stop_line = self.stop_line.as_deref().map(|line| kept_lines(line, kept));
+            self.stop_line = self.stop_line.as_deref().map(|line| kept_line(line, kept));
             self.stop_kept = Some(kept);
         }
-        for text in self.findings.iter_mut().chain(self.refusal.as_mut()) {
-            *text = kept_lines(text, kept);
+        let held = self.held_endings.iter_mut().map(|(_, line)| line);
+        for line in held.chain(self.refusal_endings.iter_mut().map(|(_, line)| line)) {
+            *line = kept_line(line, kept);
         }
     }
 }

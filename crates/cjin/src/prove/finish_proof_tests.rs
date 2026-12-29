@@ -29,7 +29,7 @@ fn finish_proof() {
         );
         assert!(!saved, "{case}");
         assert_eq!(report.exit, exit, "{case}");
-        assert_eq!(report.findings, findings, "{case}");
+        assert_eq!(report.shown_findings().collect::<Vec<_>>(), findings, "{case}");
         assert_eq!(report.stop_line.as_deref(), stop_line, "{case}");
     }
 }

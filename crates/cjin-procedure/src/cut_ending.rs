@@ -52,12 +52,9 @@ fn with_listing_stops(stops: &[String], report: &mut Report, name_bound: impl Fn
     }
     name_bound(report);
     let mut moved = Vec::new();
-    for failure in failures {
-        for line in failure.lines() {
-            if let Some(at) = report.findings.iter().position(|finding| finding == line) {
-                moved.push(report.findings.remove(at));
-            }
-        }
+    for line in failures.flat_map(str::lines) {
+        let Some(at) = report.findings.iter().position(|finding| finding == line) else { continue };
+        moved.push(report.remove_finding(at));
     }
     report.findings.extend(moved);
 }
@@ -78,7 +75,7 @@ fn told_ending(
         report.add_bound_left(&roots, std::iter::empty());
         named_bound = report.bound_left_work();
         if named_bound {
-            report.add_finding(crate::bound_line::bound_line(
+            report.hold_ending(crate::bound_line::bound_line(
                 cjin_report::ENDING_STARTS[1], bound, state.proved.launched, false, report,
             ));
         }
@@ -88,7 +85,7 @@ fn told_ending(
         later_stop(report, StopKind::Told, line);
     } else {
         report.stop_kind.insert(StopKind::Told);
-        report.add_finding(line);
+        report.hold_ending(line);
     }
     if named_bound {
         report.stop_kind.insert(StopKind::Bound);

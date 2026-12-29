@@ -8,18 +8,24 @@ const SAVE: &str = "store not ready, results not kept: database unavailable";
 const STORE_FAULT: &str = "tool fault: store-not-ready; slower path: The same command once the store is ready; if it stays slow, cjin prune first";
 const TOLD: &str = "Jin was told to stop; it ended 1 run and launched nothing more.";
 
+fn shown(report: &Report) -> Vec<&str> {
+    report.shown_findings().map(String::as_str).collect()
+}
+
 #[test]
 fn a_failed_save_at_exit_4_names_the_stop_once() {
     let ting = "4:Ting not ready: gone\ntool fault: ting-not-ready; slower path: wait for Ting";
     let ting_told = "ccting status was ended because Jin was told to stop, with every process it started; nothing it printed was kept. The same command runs it again.";
-    for (label, stop_line, kind, findings, result, error, expected_line, expected_findings) in [
+    for (label, stop_line, kind, findings, result, error, held, expected_findings) in [
         ("a told stop line moves into findings with its clause", Some(TOLD), Some(StopKind::Told), vec![], Ok(()),
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![format!("{TOLD} What finished is not kept.")]),
         ("a bound stop line moves into findings with its clause", Some("the bound passed. cut"), Some(StopKind::Bound), vec![], Ok(()),
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec!["the bound passed. cut. What finished is not kept.".to_string()]),
-        ("a stop line already in findings is not named twice", Some(TOLD), Some(StopKind::Told),
-            vec![format!("{TOLD} What finished is saved.")], Ok(()),
-            format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![format!("{TOLD} What finished is not kept.")]),
+        ("a stop line already held is not named twice", Some(TOLD), Some(StopKind::Told), vec![], Ok(()),
+            format!("4:{SAVE}\n{STORE_FAULT}"), Some(format!("{TOLD} What finished is saved.")), vec![format!("{TOLD} What finished is not kept.")]),
+        ("a finding quoting the same saved ending stays verbatim", Some(TOLD), Some(StopKind::Told),
+            vec![format!("{TOLD} What finished is saved.")], Ok(()), format!("4:{SAVE}\n{STORE_FAULT}"), None,
+            vec![format!("{TOLD} What finished is saved."), format!("{TOLD} What finished is not kept.")]),
         ("a runner stop stays in findings as written", None, Some(StopKind::Told), vec![cjin_runner::told_to_stop("test_three")], Ok(()),
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![cjin_runner::told_to_stop("test_three")]),
         ("a fault in the result ends the cause", None, None, vec![], Err(RunFault::Failed(ting.to_string())),
@@ -30,18 +36,21 @@ fn a_failed_save_at_exit_4_names_the_stop_once() {
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec!["4:boom".to_string()]),
         ("a store-not-ready error is named once, by the save line", None, None, vec![], Err(RunFault::Failed(format!("4:{SAVE}\n{STORE_FAULT}"))),
             format!("4:{SAVE}\n{STORE_FAULT}"), None, vec![]),
-        ("a bound line in findings says it is not kept", Some(TOLD), Some(StopKind::Told), vec!["the bound passed. cut".to_string()],
-            Ok(()), format!("4:{SAVE}\n{STORE_FAULT}"), None,
+        ("a held bound line says it is not kept", Some(TOLD), Some(StopKind::Told), vec![],
+            Ok(()), format!("4:{SAVE}\n{STORE_FAULT}"), Some("the bound passed. cut".to_string()),
             vec!["the bound passed. cut. What finished is not kept.".to_string(), format!("{TOLD} What finished is not kept.")]),
     ] {
         let mut report = Report {
             exit: 5, stop_line: stop_line.map(String::from), stop_kind: kind.into_iter().collect(), findings, ..Report::default()
         };
+        if let Some(line) = held {
+            report.hold_ending(line);
+        }
         assert_eq!(unkept_ending(&mut report, result, "database unavailable"), Err(RunFault::Failed(error)), "{label}");
         assert_eq!(report.exit, 4, "{label}");
         assert_eq!(report.receipt_written, Some(false), "{label}");
-        assert_eq!(report.stop_line, expected_line, "{label}");
-        assert_eq!(report.findings, expected_findings, "{label}");
+        assert_eq!(report.stop_line, None, "{label}");
+        assert_eq!(shown(&report), expected_findings, "{label}");
     }
 }
 
@@ -52,18 +61,19 @@ fn an_unkept_ending_survives_a_later_saved_ending() {
     run.reads = vec![cjin_rows::Row::isolation("t", &BTreeSet::new(), false)];
     let mut report = Report {
         exit: 1, stop_line: Some(TOLD.into()), stop_kind: BTreeSet::from([StopKind::Told]),
-        stop_kept: Some(true), ran: vec![run], findings: vec!["the bound passed. cut".into()], ..Report::default()
+        stop_kept: Some(true), ran: vec![run], ..Report::default()
     };
+    report.hold_ending("the bound passed. cut".into());
     assert_eq!(unkept_ending(&mut report, Ok(()), "database unavailable"), Ok(()));
     assert_eq!(report.receipt_written, Some(false));
     assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."));
     assert_eq!(report.stop_kept, Some(false));
-    assert_eq!(report.findings, ["the bound passed. cut. What finished is not kept.", SAVE]);
+    assert_eq!(shown(&report),["the bound passed. cut. What finished is not kept.", SAVE]);
     report.complete_ending(Some(true));
     assert_eq!(report.receipt_written, Some(false));
     assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."));
     assert_eq!(report.stop_kept, Some(false));
-    assert_eq!(report.findings, ["the bound passed. cut. What finished is not kept.", SAVE]);
+    assert_eq!(shown(&report),["the bound passed. cut. What finished is not kept.", SAVE]);
 }
 
 #[test]
@@ -104,7 +114,7 @@ fn a_found_failure_in_the_result_exits_1_and_names_it_without_its_tag() {
         assert_eq!(report.receipt_written, Some(false), "{label}");
         assert_eq!(report.stop_line.as_deref(), Some(expected_stop), "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{label}");
-        assert_eq!(report.findings, expected_findings, "{label}");
+        assert_eq!(shown(&report),expected_findings, "{label}");
         let text = report.text();
         let finding_at = text.find(expected_findings.last().unwrap()).unwrap_or_else(|| panic!("{label}: {text}"));
         let stop_at = text.rfind(expected_stop).unwrap_or_else(|| panic!("{label}: {text}"));
@@ -116,14 +126,15 @@ fn a_found_failure_in_the_result_exits_1_and_names_it_without_its_tag() {
 fn a_failed_save_after_no_progress_says_in_findings_that_what_finished_is_not_kept() {
     let no_progress = "2 test runs started, and neither a finished test nor the whole listing of a root was saved.";
     let mut report = Report {
-        exit: 4, findings: vec!["the bound passed; tests left: py:a/test_x.py::t1 (1). cut".into(), no_progress.into()],
-        faults: vec![cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")], ..Report::default()
+        exit: 4, faults: vec![cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")], ..Report::default()
     };
+    report.hold_ending("the bound passed; tests left: py:a/test_x.py::t1 (1). cut".into());
+    report.findings.push(no_progress.into());
     assert_eq!(unkept_ending(&mut report, Ok(()), "database unavailable"),
         Err(RunFault::Failed(format!("4:{SAVE}\ntool fault: no-progress; slower path: a longer --within, or none"))));
     assert_eq!(report.exit, 4);
     assert_eq!(report.refusal, None);
-    assert_eq!(report.findings, ["the bound passed; tests left: py:a/test_x.py::t1 (1). cut. What finished is not kept.", no_progress]);
+    assert_eq!(shown(&report),["the bound passed; tests left: py:a/test_x.py::t1 (1). cut. What finished is not kept.", no_progress]);
 }
 
 #[test]
@@ -143,7 +154,7 @@ fn a_disputed_receipt_after_a_told_or_bound_ending_is_the_stop_at_exit_1() {
         assert_eq!(report.stop_line.as_deref(), Some(dispute), "{label}");
         let faults: Vec<String> = report.faults.iter().map(cjin_cases::ToolFault::line).collect();
         assert_eq!(faults, ["tool fault: ting-not-ready; slower path: wait for Ting", STORE_FAULT], "{label}");
-        assert_eq!(report.findings, [unkept, "Ting not ready: gone", SAVE], "{label}");
+        assert_eq!(shown(&report),[unkept, "Ting not ready: gone", SAVE], "{label}");
         let text = report.text();
         assert_eq!(text.lines().last(), Some(dispute), "{label}: {text}");
         let ending_at = text.find(&format!("finding: {unkept}")).unwrap_or_else(|| panic!("{label}: {text}"));
@@ -184,7 +195,7 @@ fn a_failure_after_a_told_or_bound_ending_is_the_stop_at_exit_1() {
         let faults: Vec<String> = report.faults.iter().map(cjin_cases::ToolFault::line).collect();
         assert_eq!(faults, ["tool fault: ting-not-ready; slower path: wait for Ting", STORE_FAULT], "{label}");
         assert_eq!(report.stop_line.as_deref(), Some(failure), "{label}");
-        assert_eq!(report.findings, [unkept, "Ting not ready: gone", SAVE], "{label}");
+        assert_eq!(shown(&report),[unkept, "Ting not ready: gone", SAVE], "{label}");
         let text = report.text();
         assert_eq!(text.lines().last(), Some(failure), "{label}: {text}");
         let ending_at = text.find(&format!("finding: {unkept}")).unwrap_or_else(|| panic!("{label}: {text}"));

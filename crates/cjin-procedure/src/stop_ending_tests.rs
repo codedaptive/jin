@@ -61,7 +61,7 @@ macro_rules! passed_over_rows {
             assert_eq!(report.faults, $expected_faults, "{text}");
             assert!(!text.contains("the bound passed"), "{text}");
             if $saved {
-                let line = report.stop_line.iter().chain(report.findings.iter())
+                let line = report.stop_line.iter().chain(report.shown_findings())
                     .find(|line| line.starts_with("the time left did not fit the tests left"))
                     .map(String::as_str).unwrap_or("");
                 assert!(line.starts_with("the time left did not fit the tests left"), "{text}");
@@ -108,7 +108,7 @@ fn passed_over_with_an_earlier_refusal_keeps_both_lines() {
     };
     stop_ending(StopKind::PassedOver, "", &[], 0, 0, false, &mut report);
     assert_eq!(report.refusal.as_deref(), Some("an earlier refusal line"));
-    assert!(report.findings.iter().any(|line| line.starts_with("the time left did not fit the tests left")), "{}", report.text());
+    assert!(report.shown_findings().any(|line| line.starts_with("the time left did not fit the tests left")), "{}", report.text());
     assert_eq!(report.exit, 4);
 }
 
@@ -118,12 +118,16 @@ macro_rules! prior_cause_rows {
         fn $name() {
             let mut report = Report {
                 findings: vec!["a cause line met before the pass-over".into()],
+                held_endings: vec![(1, "the bound passed. prior".into())],
+                refusal_endings: vec![(None, "Jin was told to stop; prior".into())],
                 pending: vec![(left_test(), vec![])],
                 ..Report::default()
             };
             stop_ending($stop, "", &[], 0, 0, false, &mut report);
             assert_eq!(report.findings.iter().any(|line| line == "a cause line met before the pass-over"), $kept);
             assert_eq!(report.text().contains("a cause line met before the pass-over"), $kept);
+            assert_eq!(report.shown_findings().any(|line| line == "the bound passed. prior"), $kept);
+            assert_eq!(!report.refusal_endings.is_empty(), $kept);
         })+
     };
 }
@@ -162,7 +166,7 @@ macro_rules! bounded_stop_rows {
             assert_eq!(cjin_report::finish::exit_code(&bounded), 4);
             assert_eq!(bounded.faults, [cjin_cases::ToolFault::new("no-progress", "a longer --within, or none")]);
             assert_eq!(bounded.refusal.as_deref(), earlier);
-            assert_eq!(bounded.findings, [$expected, $cause]);
+            assert_eq!(bounded.shown_findings().map(String::as_str).collect::<Vec<_>>(), [$expected, $cause]);
             let text = bounded.text();
             if earlier.is_none() {
                 assert!(!text.contains("refused:"), "{text}");
@@ -225,7 +229,7 @@ fn a_cut_ting_wait_is_named_once_on_its_own_line_before_the_bound_line() {
             assert!(at(wait) < at(left) && at(left) < at(NONE_STARTED) && at(NONE_STARTED) < at("tool fault: no-progress"), "{label}: {text}");
         }
         if !saved && kind.is_some() {
-            assert_eq!(report.findings, [wait, left_saved], "{label}: {text}");
+            assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), [wait, left_saved], "{label}: {text}");
             assert!(report.faults.is_empty(), "{label}: {text}");
             assert_eq!(report.stop_kind, BTreeSet::from_iter(kind), "{label}: {text}");
             assert_eq!(report.stop_line.as_deref(), Some("ran fail t"), "{label}: {text}");
@@ -248,7 +252,7 @@ fn bound_that_leaves_work_after_a_real_stop_is_a_finding_only() {
     ] {
         let mut report = Report { stop_line: line.map(String::from), stop_kind: kind.into_iter().collect(), exit, ..Report::default() };
         stop_ending(StopKind::Bound, "cut", &["py:b".to_string()], 2, 0, false, &mut report);
-        assert_eq!(report.findings, ["the bound passed; roots not listed: py:b. cut"], "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), ["the bound passed; roots not listed: py:b. cut"], "{label}");
         assert!(report.faults.is_empty(), "{label}");
         assert_eq!(report.refusal, None, "{label}");
         assert_eq!(report.stop_line.as_deref(), line, "{label}");
@@ -268,8 +272,9 @@ fn bound_before_launch_preserves_a_stop_and_its_prior_fault() {
         assert_eq!(report.stop_kind, BTreeSet::from_iter(kind));
         assert_eq!(report.exit, exit);
         assert_eq!(report.faults, [fault.clone()]);
-        assert_eq!(report.findings.len(), 1);
-        assert_eq!(report.findings[0], "the bound passed before the first test could be launched; roots not listed: py:b; 0 test runs started. cut");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), [
+            "the bound passed before the first test could be launched; roots not listed: py:b; 0 test runs started. cut",
+        ]);
     }
 }
 
@@ -307,7 +312,7 @@ fn a_later_told_or_bound_stop_keeps_the_earlier_stop() {
         assert_eq!(report.stop_line.as_deref(), Some(line), "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{label}");
         assert_eq!(report.exit, exit, "{label}");
-        assert_eq!(report.findings, expected_findings, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), expected_findings, "{label}");
         assert_eq!(report.total_unknown, stop == StopKind::Told, "{label}");
     }
 }
@@ -324,7 +329,7 @@ fn a_bound_that_leaves_work_is_a_finding_after_an_earlier_stop() {
         assert_eq!(report.stop_line.as_deref(), Some(line), "{label}");
         assert_eq!(report.exit, exit, "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from([kind, StopKind::Bound]), "{label}");
-        assert_eq!(report.findings, ["the bound passed; roots not listed: py:b. cut"], "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), ["the bound passed; roots not listed: py:b. cut"], "{label}");
         assert!(report.total_unknown, "{label}");
     }
 }
@@ -354,7 +359,7 @@ fn bound_without_work_after_an_earlier_stop_keeps_its_reason() {
         assert_eq!(report.refusal, None, "{label}");
         assert_eq!(report.stop_line.as_deref(), line, "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(kind), "{label}");
-        assert_eq!(report.findings, expected_findings, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), expected_findings, "{label}");
     }
 }
 
@@ -376,7 +381,7 @@ fn told_and_a_bound_that_saved_nothing_keep_the_first_met() {
         assert_eq!(report.refusal, None, "{label}");
         assert_eq!(report.stop_line.as_deref(), stop_line, "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{label}");
-        assert_eq!(report.findings, findings, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), findings, "{label}");
     }
 }
 

@@ -32,7 +32,7 @@ impl Report {
         let faults = others.iter().chain(ending.filter(|_| self.exit != 4)).map(cjin_cases::ToolFault::line);
         let report = json!({
             "exit": self.exit, "inventory": (!self.plan && !self.total_unknown).then_some(self.inventory), "answered": self.answered.len() + self.held,
-            "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.refusal,
+            "ran": self.ran.len() - skipped.len(), "skipped": skipped, "remaining": self.remaining, "tests": tests, "refusal": self.shown_refusal(),
             "fault": ending.filter(|_| self.exit == 4).map(cjin_cases::ToolFault::json),
             "stop_line": self.stop_line.as_deref().filter(|_| self.exit == 1),
             "work_stopped": self.work_stopped(),

@@ -15,8 +15,8 @@ fn a_real_stop_takes_the_line_from_nothing_or_a_told_or_bound_ending() {
             "ran fail t", vec![Told, Failed], vec!["earlier", TOLD], 1, None),
         ("a bound line is displaced into findings", Some(BOUND), Some(Bound), vec![], Listing, "a does not list", None,
             "a does not list", vec![Bound, Listing], vec![BOUND], 1, None),
-        ("a told line already a finding is not added twice", Some(TOLD), Some(Told), vec![TOLD], NotProven, "not proven", None,
-            "not proven", vec![Told, NotProven], vec![TOLD], 1, None),
+        ("a body reading like the told line does not stand in for it", Some(TOLD), Some(Told), vec![TOLD], NotProven, "not proven", None,
+            "not proven", vec![Told, NotProven], vec![TOLD, TOLD], 1, None),
         ("a dispute displaces a told line into findings", Some(TOLD), Some(Told), vec![], Disputed, dispute, None,
             dispute, vec![Told, Disputed], vec![TOLD], 1, None),
         ("a told kind with no line is displaced", None, Some(Told), vec![], Failed, "ran fail t", None,
@@ -39,7 +39,7 @@ fn a_real_stop_takes_the_line_from_nothing_or_a_told_or_bound_ending() {
         assert_eq!(report.real_stop(kind, offered.to_owned()).as_deref(), returned, "{label}");
         assert_eq!(report.stop_line.as_deref(), Some(line), "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(stop_kind), "{label}");
-        assert_eq!(report.findings, expected_findings, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), expected_findings, "{label}");
         assert_eq!(report.exit, exit, "{label}");
         assert_eq!(report.stop_kept, kept, "{label}");
     }

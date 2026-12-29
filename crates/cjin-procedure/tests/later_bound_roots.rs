@@ -23,11 +23,11 @@ fn later_bound_excludes_the_already_listed_root() {
     assert_eq!(report.exit, 4, "{}", report.text());
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
     let wait = format!("the --within bound passed while Jin waited for Ting to be ready for {}; the wait was stopped; Ting last said index.state indexing.", repo.top().display());
-    assert!(report.refusal.is_none(), "{}", report.text());
-    assert!(report.findings.windows(2).any(|lines| lines[0] == wait && lines[1] == "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."), "{}", report.text());
+    assert!(report.shown_refusal().is_none(), "{}", report.text());
+    assert!(report.shown_findings().collect::<Vec<_>>().windows(2).any(|lines| lines[0] == &wait && *lines[1] == "the bound passed before the first test could be launched; tests left: py:a/test_one.py::test_one (1)."), "{}", report.text());
     assert!(stand_ins::in_order(&report.text(), &[&wait, "finding: the bound passed", "0 test runs started, and neither", "tool fault: no-progress"]), "{}", report.text());
     assert_eq!(report.text().matches(&wait).count(), 1, "{}", report.text());
-    assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
+    assert!(report.shown_findings().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
     assert!(report.ran.is_empty(), "{}", report.text());
     assert!(repo.store.latest_receipt("zone:a", "zut").unwrap().is_none());
 }
@@ -51,7 +51,7 @@ fn bound_after_fatal_listing_excludes_the_listing_saved_in_this_call() {
     assert!(result.is_ok(), "{result:?}: {}", report.text());
     assert_eq!(report.exit, 1, "{}", report.text());
     assert_eq!(report.stop_line.as_deref(), Some("b does not compile"), "{}", report.text());
-    let line = report.findings.iter().find(|line| line.starts_with("the bound passed"))
+    let line = report.shown_findings().find(|line| line.starts_with("the bound passed"))
         .unwrap_or_else(|| panic!("{}", report.text()));
     let roots = line.split_once("roots not listed: ").unwrap_or_else(|| panic!("{line}")).1;
     assert_eq!(roots.split([';', '.']).next(), Some("py:top"), "{line}");
@@ -130,7 +130,7 @@ fn told_stop_after_the_bound_names_the_unlisted_root_once_on_the_bound_line() {
     assert!(stop.starts_with("the bound passed") && stop.contains("roots not listed: py:a/other"), "{stop}");
     assert_eq!(stop.matches("py:a/other").count(), 1, "{stop}");
     assert_eq!(text.matches("roots not listed").count(), 1, "{text}");
-    let told = report.findings.iter().find(|line| line.starts_with("Jin was told to stop; ")).unwrap_or_else(|| panic!("{text}"));
+    let told = report.shown_findings().find(|line| line.starts_with("Jin was told to stop; ")).unwrap_or_else(|| panic!("{text}"));
     assert!(!told.contains("py:a/other"), "{told}");
 }
 
@@ -160,12 +160,12 @@ macro_rules! start_read_cases {
                 assert!(result.is_ok(), "{result:?}: {}", report.text());
                 assert_eq!(report.exit, 4, "{}", report.text());
                 assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
-                assert!(report.refusal.is_none(), "{}", report.text());
-                let line = report.findings.iter().find(|line| line.starts_with("the bound passed")).unwrap_or_else(|| panic!("{}", report.text()));
+                assert!(report.shown_refusal().is_none(), "{}", report.text());
+                let line = report.shown_findings().find(|line| line.starts_with("the bound passed")).unwrap_or_else(|| panic!("{}", report.text()));
                 assert!(line.contains(cjin_runner::BOUND_STOP), "{line}");
                 assert!(line.contains(roots), "{line}");
                 assert!(!line.contains("test runs started") && !line.contains("tool fault:"), "{line}");
-                assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
+                assert!(report.shown_findings().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
             } else {
                 let error = stand_ins::failed(result);
                 assert!(error.starts_with("4:"), "{error}");

@@ -1,7 +1,8 @@
 use cjin_cases::{STORE_NOT_READY_NOTHING_RUN, STORE_NOT_READY_NOT_KEPT};
-use cjin_report::ENDING_STARTS;
+use cjin_report::{Report, ENDING_STARTS};
 
-pub(super) fn close_finding(findings: &mut Vec<String>, lines: Vec<String>) {
+pub(super) fn close_finding(report: &mut Report, mut lines: Vec<String>) {
+    let findings = &mut report.findings;
     let at = findings
         .iter()
         .position(|finding| {
@@ -11,9 +12,15 @@ pub(super) fn close_finding(findings: &mut Vec<String>, lines: Vec<String>) {
                 .any(|start| finding.starts_with(start))
         })
         .unwrap_or(findings.len());
+    let at = report.held_endings.iter().fold(at, |first, (slot, _)| first.min(*slot));
     let not_closed = |line: &String| line.starts_with("call not closed:");
-    let said = findings.iter().any(not_closed);
-    findings.splice(at..at, lines.into_iter().filter(|line| !(said && not_closed(line))));
+    if findings.iter().any(not_closed) {
+        lines.retain(|line| !not_closed(line));
+    }
+    for (slot, _) in &mut report.held_endings {
+        *slot += lines.len();
+    }
+    findings.splice(at..at, lines);
 }
 
 #[cfg(test)]

@@ -415,6 +415,8 @@ mod window_end_order;
 #[cfg(test)]
 mod window_end_order_tests;
 mod with_store;
+#[cfg(test)]
+mod with_store_tests;
 mod exit_one;
 #[cfg(test)]
 mod exit_one_tests;

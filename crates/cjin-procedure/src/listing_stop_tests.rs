@@ -25,7 +25,7 @@ fn first_listing_failure_is_the_stop_and_later_ones_are_findings() {
         };
         listing_stop(&mut report, line.to_owned());
         assert_eq!(report.stop_line.as_deref(), expected_stop, "{stop:?}");
-        assert_eq!(report.findings, expected_findings, "{stop:?}");
+        assert_eq!(report.shown_findings().collect::<Vec<_>>(), expected_findings, "{stop:?}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{stop:?}");
         assert_eq!(report.exit, exit, "{stop:?}");
     }

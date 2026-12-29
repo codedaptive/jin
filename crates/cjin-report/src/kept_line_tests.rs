@@ -20,6 +20,12 @@ fn kept_line_says_once_whether_what_finished_is_kept() {
         ("the bound passed. cut", true, "the bound passed. cut. What finished is saved."),
         ("the bound passed. cut. What finished is not kept.", true, "the bound passed. cut. What finished is saved."),
         ("the bound passed. cut. What finished is saved. ", true, "the bound passed. cut. What finished is saved."),
+        ("the bound passed. Repeat the same command.", true,
+         "the bound passed. What finished is saved. Repeat the same command."),
+        ("the bound passed. What finished is saved. Repeat the same command.", false,
+         "the bound passed. What finished is not kept. Repeat the same command."),
+        ("the bound passed. What finished is not kept. Repeat the same command. ", false,
+         "the bound passed. What finished is not kept. Repeat the same command."),
     ] {
         assert_eq!(kept_line(line, kept), expected, "{line} {kept}");
     }

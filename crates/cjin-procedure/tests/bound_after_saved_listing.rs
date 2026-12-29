@@ -122,7 +122,6 @@ macro_rules! placement_bound_rows {
                 assert!(!report.stop_kind.contains(&cjin_report::StopKind::Bound), "{}", report.text());
                 assert!(!report.text().contains("the bound passed"), "{}", report.text());
                 assert!(!report.text().lines().any(|line| line.starts_with("the bound passed")), "{}", report.text());
-                assert!(!report.findings.iter().any(|line| line.starts_with("the bound passed")), "{}", report.text());
                 assert!(!report.refusal.as_deref().is_some_and(|line| line.starts_with("the bound passed")), "{}", report.text());
             } else {
                 assert_eq!(report.exit, 5, "{}", report.text());

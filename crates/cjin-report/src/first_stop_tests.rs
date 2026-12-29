@@ -35,7 +35,7 @@ fn the_first_failure_is_the_stop_unless_a_real_stop_holds_it() {
         report.first_stop(answered, ran);
         assert_eq!(report.stop_line.as_deref(), expected, "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(kind), "{label}");
-        assert_eq!(report.findings, findings, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<&str>>(), findings, "{label}");
         assert_eq!(report.exit, exit, "{label}");
         if let Some(named) = named {
             let text = report.text();

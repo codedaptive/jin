@@ -24,10 +24,8 @@ fn complete_ending_says_once_whether_what_finished_is_kept() {
         ("a runner or Ting told line in findings is untouched", Some(StopKind::Told), TOLD, vec![RUNNER_TOLD, TING, SAVE], vec![Some(true)],
             "Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved.", Some(true),
             vec![RUNNER_TOLD, TING, SAVE]),
-        ("a displaced core ending line gains the clause", Some(StopKind::Failed), "ran fail  0.50s py:t", vec![BOUND, TOLD], vec![Some(false)],
-            "ran fail  0.50s py:t", None,
-            vec!["the bound passed. cut. What finished is not kept.",
-                "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."]),
+        ("finding bodies are not endings", Some(StopKind::Failed), "ran fail  0.50s py:t", vec![BOUND, TOLD], vec![Some(false)],
+            "ran fail  0.50s py:t", None, vec![BOUND, TOLD]),
         ("told with a saved result", Some(StopKind::Told), TOLD_ZERO, vec![], vec![Some(true)],
             "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is saved.", Some(true), vec![]),
         ("told with a lost result", Some(StopKind::Told), TOLD_ZERO, vec![], vec![Some(false)],
@@ -64,10 +62,44 @@ fn complete_ending_preserves_unknown_output_and_completes_a_displaced_ending() {
     assert_eq!(report.real_stop(StopKind::Failed, "ran fail  0.50s py:t".into()), None);
     report.complete_ending(Some(false));
     assert_eq!(report.stop_line.as_deref(), Some("ran fail  0.50s py:t"));
-    assert_eq!(report.findings, [
+    assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), [
         "unknown test x\nthe bound passed. cut",
         "the bound passed. cut. What finished is not kept.",
     ]);
+}
+
+macro_rules! complete_ending_body_rows {
+    ($($name:ident: ($body:expr, $refusal:expr, $kept:expr)),+ $(,)?) => {
+        $(#[test]
+        fn $name() {
+            let body = $body;
+            let mut report = Report { exit: 4, ..Report::default() };
+            if $refusal {
+                report.refusal = Some(body.into());
+            } else {
+                report.findings.push(body.into());
+            }
+            report.complete_ending(Some($kept));
+            let text = report.text();
+            let json: serde_json::Value = serde_json::from_str(&report.json()).unwrap();
+            if $refusal {
+                assert_eq!(report.refusal.as_deref(), Some(body));
+                assert!(text.contains(&format!("refused: {body}")), "{text}");
+                assert_eq!(json["refusal"], body);
+            } else {
+                assert_eq!(report.findings, [body]);
+                assert!(text.contains(&format!("finding: {body}")), "{text}");
+                assert_eq!(json["findings"], serde_json::json!([body]));
+            }
+        })+
+    };
+}
+
+complete_ending_body_rows! {
+    finding_bound_prefix_saved: ("the bound passed. program output", false, true),
+    finding_told_prefix_lost: ("Jin was told to stop; program output", false, false),
+    finding_multiline_bound_prefix_lost: ("the bound passed. program output\nsecond line", false, false),
+    refusal_multiline_told_prefix_saved: ("Jin was told to stop; program output\nsecond line", true, true),
 }
 
 #[test]
@@ -85,11 +117,11 @@ fn complete_ending_does_not_overwrite_an_unkept_ending() {
 }
 
 #[test]
-fn complete_ending_says_on_the_refusal_whether_what_finished_is_kept() {
+fn complete_ending_leaves_refusal_body_unchanged() {
     let no_progress = "2 test runs started, and neither a finished test nor the whole listing of a root was saved.";
     for (label, kept, expected) in [
-        ("saved", true, "the bound passed; tests left: py:a/test_x.py::t1 (1). cut. What finished is saved.\npy:b: b listing"),
-        ("not kept", false, "the bound passed; tests left: py:a/test_x.py::t1 (1). cut. What finished is not kept.\npy:b: b listing"),
+        ("saved", true, "the bound passed; tests left: py:a/test_x.py::t1 (1). cut\npy:b: b listing"),
+        ("not kept", false, "the bound passed; tests left: py:a/test_x.py::t1 (1). cut\npy:b: b listing"),
     ] {
         let mut report = Report {
             exit: 4, refusal: Some("the bound passed; tests left: py:a/test_x.py::t1 (1). cut\npy:b: b listing".into()),
@@ -140,7 +172,7 @@ fn a_stop_line_added_after_a_lost_save_says_once_that_it_is_not_kept() {
             Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept."), "{call}");
         assert_eq!(report.findings, [
             "the bound passed; tests left: py:z/test_a.py::test_a (1). What finished is not kept.",
-            "Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept.",
+            TOLD,
         ], "{call}");
         assert_eq!(report.receipt_written, Some(false), "{call}");
         assert_eq!(report.stop_kept, Some(false), "{call}");

@@ -1,6 +1,6 @@
 // codechi:test zut
-use super::{Answer, CheckDeadline, LateFault, NotKept, NotKeptReason, Ran, Report, TestCase};
-use cjin_cases::{TestKind, ToolFault};
+use super::{Answer, CheckDeadline, LateFault, NotKept, NotKeptReason, Ran, Report};
+use cjin_cases::{TestCase, TestKind, ToolFault};
 use serde_json::{json, Value};
 use std::time::Instant;
 

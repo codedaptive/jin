@@ -33,7 +33,11 @@ macro_rules! told_ending_rows {
             report.told_ending(0);
             assert_eq!(report.exit, $exit);
             assert_eq!(report.stop_line.as_deref(), $stop);
-            assert_eq!(report.findings, $finding);
+            assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), $finding);
+            assert!(report.findings.is_empty());
+            if $exit == 5 && $case != "bound" {
+                assert!(report.stop_kind.contains(&crate::StopKind::Told));
+            }
             let text = report.text();
             assert_eq!(text.lines().last(), Some($last), "{text}");
             if $case == "late" {
@@ -45,6 +49,18 @@ macro_rules! told_ending_rows {
             }
         })+
     };
+}
+
+#[test]
+fn told_exit_five_completes_kept_then_lost_before_repeat() {
+    let mut report = Report { told: true, ..Report::default() };
+    report.told_ending(1);
+    assert_eq!(report.exit, 5);
+    report.complete_ending(Some(true));
+    let saved = report.stop_line.clone();
+    report.complete_ending(Some(false));
+    assert_eq!(saved.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is saved. Repeat the same command."));
+    assert_eq!(report.stop_line.as_deref(), Some("Jin was told to stop; it ended 1 run and launched nothing more. What finished is not kept. Repeat the same command."));
 }
 
 told_ending_rows! {

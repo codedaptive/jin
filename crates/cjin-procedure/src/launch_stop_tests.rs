@@ -21,7 +21,7 @@ macro_rules! launch_stop_rows {
             let line = report.stop_line.as_deref().unwrap_or("");
             assert!(line.starts_with($head), "{text}");
             assert!(line.contains("tests left: py:a/test_one.py::test_one, py:a/test_two.py::test_two (2)"), "{text}");
-            let lines: Vec<&str> = report.stop_line.iter().chain(&report.findings).chain(&report.refusal).map(String::as_str).collect();
+            let lines: Vec<&str> = report.stop_line.iter().chain(report.shown_findings()).chain(&report.refusal).map(String::as_str).collect();
             if $passed_over {
                 assert!(!lines.iter().any(|said| said.contains("the bound passed")), "{lines:?}");
                 assert!(!report.stop_kind.contains(&StopKind::Told), "{text}");
@@ -80,10 +80,11 @@ fn bound_after_launch_with_nothing_saved() {
             } else {
                 "the bound passed; tests left: py:a (1)."
             };
-            assert_eq!(report.findings, [expected], "exit {exit}, listing {listing}, launched {launched}");
+            assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), [expected],
+                "exit {exit}, listing {listing}, launched {launched}");
         } else if launched == 0 {
             assert_eq!(report.stop_line.as_deref(), Some("the bound passed before the first test could be launched; tests left: py:a (1); 0 test runs started."));
-            assert!(report.findings.is_empty());
+            assert!(report.shown_findings().next().is_none());
         }
     }
 }

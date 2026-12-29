@@ -464,12 +464,14 @@ fn a_store_fault_core_handed_back_makes_the_told_line_not_kept() {
         if run_failed && json {
             let report = result.unwrap();
             assert_eq!(report.exit, 1, "{row}");
-            assert!(report.findings.iter().any(|line| line == not_kept), "{row}: {:?}", report.findings);
-            assert!(!report.findings.iter().any(|line| line.contains("saved")), "{row}: {:?}", report.findings);
+            let shown: Vec<_> = report.shown_findings().collect();
+            assert!(shown.iter().any(|line| *line == not_kept), "{row}: {shown:?}");
+            assert!(!shown.iter().any(|line| line.contains("saved")), "{row}: {shown:?}");
         } else if run_failed {
             let report = result.unwrap_or_else(|text| panic!("{row}: exit 1 gave text {text}"));
             assert_eq!(report.exit, 1, "{row}");
-            assert!(report.findings.iter().any(|line| line == not_kept), "{row}: {:?}", report.findings);
+            let shown: Vec<_> = report.shown_findings().collect();
+            assert!(shown.iter().any(|line| *line == not_kept), "{row}: {shown:?}");
             let text = report.text();
             let lines: Vec<_> = text.lines().collect();
             assert_eq!(lines.last(), Some(&failure), "{row}: {text}");
@@ -650,7 +652,7 @@ fn json_refusal_does_not_repeat_a_told_finding() {
     let report = problem_report(report, &failed("4:refused"), true, true, 0, &said, &|| None, &|_| None, &|_| {}).unwrap();
     assert_eq!(report.exit, 4);
     assert_eq!(report.findings, [told_line]);
-    assert!(!report.refusal.as_deref().unwrap().lines().any(|line| line.starts_with("Jin was told to stop; it ended")));
+    assert!(!report.shown_refusal().unwrap().lines().any(|line| line.starts_with("Jin was told to stop; it ended")));
 }
 
 #[test]
@@ -814,7 +816,7 @@ fn exit_one_with_a_told_stop_ends_on_the_stop_without_a_repeat_suffix() {
         let said = |ended| crate::stop_line::stop_line(&std::sync::atomic::AtomicBool::new(false), ended);
         let report = problem_report(report, &error, true, true, ended, &said, &|| None, &|_| None, &|_| {}).unwrap();
         assert_eq!(report.exit, 1, "{row}");
-        assert_eq!(report.findings, expected, "{row}");
+        assert_eq!(report.shown_findings().collect::<Vec<_>>(), expected, "{row}");
         if let Some(line) = stop_line {
             assert_eq!(report.stop_line.as_deref(), Some(line), "{row}");
         }
@@ -859,19 +861,76 @@ fn receipt_state_without_a_run_controls_the_stop_clause_on_error() {
     let saved = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is saved.";
     let lost = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is not kept.";
     let bare = "Jin was told to stop; it ended 0 runs and launched nothing more.";
-    for (receipt_written, error, expected) in [
-        (Some(true), failed("4:git failed\ntool fault: git; slower path: retry"), saved),
-        (Some(false), failed("4:store not ready, results not kept: r\ntool fault: store-not-ready; slower path: retry"), lost),
-        (Some(false), told(PYTEST_STOPPED), lost),
-        (Some(true), failed("4:store not ready, results not kept: r"), saved),
-        (None, failed("4:store not ready, results not kept: r"), bare),
+    let unkept = "store not ready, results not kept: r";
+    for (receipt_written, error, expected, message) in [
+        (Some(true), failed("4:git failed\ntool fault: git; slower path: retry"), saved, "git failed"),
+        (Some(false), failed("4:store not ready, results not kept: r\ntool fault: store-not-ready; slower path: retry"), lost, unkept),
+        (Some(false), told(PYTEST_STOPPED), lost, PYTEST_STOPPED),
+        (Some(true), failed("4:store not ready, results not kept: r"), saved, unkept),
+        (None, failed("4:store not ready, results not kept: r"), bare, unkept),
     ] {
         let report = problem_report(
             Report { receipt_written, ..Report::default() }, &error, true, false, 0,
             &|ended| Some(cjin_report::told_stop_line(ended)), &|| None, &|_| None, &|_| {},
         ).unwrap();
         assert_eq!(report.exit, 4, "{receipt_written:?} {error:?}");
-        assert_eq!(report.refusal.as_deref().unwrap().lines().next(), Some(expected), "{receipt_written:?} {error:?}");
+        assert_eq!(report.shown_refusal().unwrap().lines().next(), Some(expected), "{receipt_written:?} {error:?}");
+        assert_eq!(report.refusal_endings, [(None, expected.to_owned())], "{receipt_written:?} {error:?}");
+        let held = report.refusal.as_deref().unwrap();
+        assert_eq!(held.lines().next(), Some(message), "{receipt_written:?} {error:?}");
+        assert!(!held.contains("Jin was told to stop; it ended"), "{receipt_written:?} {error:?}: {held}");
+    }
+}
+
+#[test]
+fn only_a_told_stop_makes_an_entry_and_the_earlier_body_stays_as_it_was() {
+    let earlier = "git rev-parse failed\ntool fault: git; slower path: g";
+    let message = "listing passed its deadline\ntool fault: listing-timeout; slower path: l";
+    let saved = "Jin was told to stop; it ended 0 runs and launched nothing more. What finished is saved.";
+    for stopped in [true, false] {
+        let report = Report { refusal: Some(earlier.to_owned()), receipt_written: Some(true), ..Report::default() };
+        let report = problem_report(
+            report, &failed(&format!("4:{message}")), true, false, 0,
+            &|ended| stopped.then(|| cjin_report::told_stop_line(ended)), &|| None, &|_| None, &|_| {},
+        ).unwrap();
+        assert_eq!(report.exit, 4, "stopped={stopped}");
+        if stopped {
+            assert_eq!(report.refusal_endings, [(Some(earlier.to_owned()), saved.to_owned())]);
+            assert_eq!(report.refusal.as_deref(), Some(message));
+            assert_eq!(report.shown_refusal(), Some(format!("{earlier}\n{saved}\n{message}")));
+        } else {
+            assert!(report.refusal_endings.is_empty());
+            assert_eq!(report.refusal, Some(format!("{earlier}\n{message}")));
+        }
+    }
+}
+
+#[test]
+fn an_entry_already_held_is_shown_once() {
+    for json in [true, false] {
+        let report = Report {
+            refusal_endings: vec![(Some("first body".into()), "first ending".into())],
+            refusal: Some("second body".into()),
+            ..Report::default()
+        };
+        let result = problem_report(
+            report, &failed("4:third\ntool fault: git; slower path: g"), json, false, 0,
+            &|_| None, &|| None, &|_| None, &|_| {},
+        );
+        let text = match result {
+            Ok(report) => {
+                assert!(json, "text mode must return an error");
+                assert_eq!(report.refusal_endings, [(Some("first body".to_owned()), "first ending".to_owned())]);
+                report.shown_refusal().unwrap()
+            }
+            Err(text) => {
+                assert!(!json, "json mode must return the report: {text}");
+                text
+            }
+        };
+        for part in ["first body", "first ending", "second body", "third"] {
+            assert_eq!(text.matches(part).count(), 1, "json={json}, {part}: {text}");
+        }
     }
 }
 

@@ -86,6 +86,17 @@ fn the_first_launch_leaves_the_count_to_a_no_progress_fault() {
 }
 
 #[test]
+fn the_first_launch_precedes_a_held_stop() {
+    let bound = Bound::new(None, Instant::now()).with_stop(STOPPED);
+    let mut report = Report { exit: 4, faults: vec![ToolFault::test_file_missing()], ..Report::default() };
+    bound.close(Some(bound.started), 2, 1, 0, &mut report);
+    assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), [
+        "the first test was launched 0.0 s after the start; 2 test runs started in this invocation.",
+        "Jin was told to stop; it ended 1 run and launched nothing more.",
+    ]);
+}
+
+#[test]
 fn close() {
     let mut failures = Vec::new();
     let git_stop = "git rev-parse was stopped, with every process it started, because Jin was told to stop; it runs again on the next call.";
@@ -156,10 +167,11 @@ fn close() {
             }
             assert!(!refusal.starts_with("4:"));
         }
+        let findings = report.shown_findings().map(String::as_str).collect::<Vec<_>>();
         if expected == 4 || stop_text {
-            assert_eq!(report.findings, stop_text.then_some(git_stop).into_iter().collect::<Vec<_>>());
+            assert_eq!(findings, stop_text.then_some(git_stop).into_iter().collect::<Vec<_>>());
         }
-        let lines = report.findings.join("\n");
+        let lines = findings.join("\n");
         assert!(!lines.contains("Jin was told to stop; it ended"), "{lines}");
         assert_eq!(report.stop_line.is_some(), stop_token.is_some(), "{:?}", report.stop_line);
         if let Some(token) = stop_token {
@@ -218,8 +230,9 @@ fn close() {
         };
         bound.close(None, 1, 1, 0, &mut report);
         let row = format!("{stop_line:?} total_unknown={total_unknown}");
-        if report.findings != expected {
-            failures.push(format!("{row}: expected {expected:?}, got {:?}", report.findings));
+        let findings = report.shown_findings().map(String::as_str).collect::<Vec<_>>();
+        if findings != expected {
+            failures.push(format!("{row}: expected {expected:?}, got {findings:?}"));
         }
         assert_eq!(report.stop_line.as_deref(), Some(line_after), "{row}");
         assert_eq!(report.stop_kept, None, "{row}");
@@ -263,7 +276,7 @@ fn close() {
             ..Report::default()
         };
         Bound::new(None, Instant::now()).with_stop(STOPPED).close(None, 1, 1, 0, &mut report);
-        assert_eq!(report.findings, expected, "{row}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), expected, "{row}");
         assert_eq!((report.exit, report.stop_line.as_deref()), (4, None), "{row}");
     }
     let bound_line = "the bound passed; tests left: py:t (1). cut.";
@@ -278,8 +291,9 @@ fn close() {
             findings: finding.map(str::to_owned).into_iter().collect(), ..Report::default()
         };
         Bound::new(None, Instant::now()).with_stop(STOPPED).close(None, 1, 1, 0, &mut report);
-        if report.findings != expected {
-            failures.push(format!("{row}: expected {expected:?}, got {:?}", report.findings));
+        let findings = report.shown_findings().map(String::as_str).collect::<Vec<_>>();
+        if findings != expected {
+            failures.push(format!("{row}: expected {expected:?}, got {findings:?}"));
         }
         assert_eq!((report.exit, report.stop_kind, report.stop_line.as_deref()), (initial, BTreeSet::from([kind]), Some(stop_line)), "{row}");
     }
@@ -318,7 +332,7 @@ fn close() {
         };
         bound.close(None, 1, 1, listings_saved, &mut report);
         assert_eq!(report.exit, expected, "{row}");
-        assert!(report.findings.iter().any(|line| line.starts_with("Jin was told to stop;")), "{row}: {:?}", report.findings);
+        assert!(report.shown_findings().any(|line| line.starts_with("Jin was told to stop;")), "{row}: {}", report.text());
         if expected == 4 {
             let text = report.text();
             let told = text.find("Jin was told to stop;").unwrap_or_else(|| panic!("{row}: {text}"));

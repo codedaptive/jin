@@ -1,13 +1,10 @@
 use crate::finding_line::finding_line;
-use super::first_fault_last::first_fault_last;
-use super::first_met_last::first_met_last;
-use super::told_kept::told_kept;
-use super::unsaid_faults::unsaid_faults;
+use super::{first_fault_last::first_fault_last, first_met_last::first_met_last, unsaid_faults::unsaid_faults};
 use crate::error_exit::error_exit;
 use crate::fault_ending::fault_ending;
 use crate::read_only_refused::read_only_refused;
 use cjin_cases::ToolFault;
-use cjin_report::{Report, ENDING_STARTS};
+use cjin_report::{kept_line, Report, ENDING_STARTS};
 use cjin_runner::RunFault;
 
 pub(crate) fn problem_report(
@@ -22,9 +19,10 @@ pub(crate) fn problem_report(
     ending: &dyn Fn(&mut Report),
 ) -> Result<Report, String> {
     let kept = crate::ending_kept::ending_kept(&report, report.receipt_written == Some(false), read_only_refused(error.message()));
-    let stop = told_kept(told(ended), kept);
+    let stop = told(ended);
+    let worded = |line: String| match kept { Some(kept) => kept_line(&line, kept), None => line };
     let outranking = outranking(&report);
-    let late = unsaid_faults(&report, &[error.message(), report.refusal.as_deref().unwrap_or_default()]);
+    let late = unsaid_faults(&report, &[error.message(), &report.shown_refusal().unwrap_or_default()]);
     let (exit, message) = error_exit(error, allow_finding, report.faults_outrank(), report.receipt_written);
     let (exit, message, earlier) = match (exit, report.refusal.take()) {
         (5, Some(fault)) => (4, error_exit(&RunFault::Failed(fault), false, false, report.receipt_written).1, Some(message).filter(|s| !s.is_empty())),
@@ -32,9 +30,11 @@ pub(crate) fn problem_report(
     };
     report.exit = if cjin_report::finish::exit_code(&report) == 1 { 1 } else { exit };
     if exit == 4 {
-        let stop = stop.filter(|_| !crate::ending_given::ending_given(&report));
+        let mut stop = stop.filter(|_| !crate::ending_given::ending_given(&report));
         let message = if report.exit == 1 && !json { message } else { first_met_last(message, &outranking) };
         if report.exit == 4 && !json {
+            let earlier = joined([report.shown_refusal(), earlier]);
+            let stop = stop.map(worded);
             let (mut lines, stop) = lines_before_fault(&report, stop.as_deref(), &[earlier.as_deref().unwrap_or_default(), &message]);
             let text = first_fault_last(earlier, stop, message);
             let ending = fault_ending(held(), &before_last(&text, &late, report.default_base.as_deref()));
@@ -43,13 +43,16 @@ pub(crate) fn problem_report(
             lines.push(ending);
             return Err(lines.join("\n"));
         }
-        let stop = if report.exit == 1 {
-            super::told_on_error::told_on_error(&mut report, 1, stop);
-            None
+        if report.exit == 1 {
+            super::told_on_error::told_on_error(&mut report, 1, stop.take().map(worded));
+        }
+        if let Some(line) = stop {
+            report.refusal_endings.push((earlier, line));
+            report.refusal = Some(message);
+            report.complete_ending(kept);
         } else {
-            stop
-        };
-        report.refusal = Some([earlier, stop, Some(message)].into_iter().flatten().collect::<Vec<_>>().join("\n"));
+            report.refusal = joined([earlier, Some(message)]);
+        }
         if json {
             report.findings.extend(late);
         }
@@ -58,12 +61,16 @@ pub(crate) fn problem_report(
         if json {
             report.findings.extend(late);
         }
-        record_ending(&mut report, exit, message, stop);
+        record_ending(&mut report, exit, message, stop.map(worded));
     }
     crate::named_fault::named_fault(&mut report);
     ending(&mut report);
     crate::told_repeat::told_repeat(&mut report);
     Ok(report)
+}
+
+fn joined(parts: [Option<String>; 2]) -> Option<String> {
+    parts.into_iter().flatten().reduce(|all, part| all + "\n" + &part)
 }
 
 fn record_ending(report: &mut Report, exit: i32, message: String, mut stop: Option<String>) {
@@ -98,27 +105,21 @@ fn named_findings<'a>(report: &mut Report, message: &'a str) -> &'a str {
 }
 
 fn outranking(report: &Report) -> Vec<ToolFault> {
-    report.faults.iter()
-        .filter(|fault| !report.is_late(&fault.reason))
-        .cloned()
-        .collect()
+    report.faults.iter().filter(|fault| !report.is_late(&fault.reason)).cloned().collect()
 }
 
 fn before_last(text: &str, late: &[String], default_base: Option<&str>) -> String {
-    let (head, last) = match text.rsplit_once('\n') {
-        Some((head, last)) => (Some(head), last),
-        None => (None, text),
-    };
+    let (head, last) = text.rsplit_once('\n').map_or((None, text), |(head, last)| (Some(head), last));
     head.into_iter().chain(late.iter().map(String::as_str)).chain(default_base).chain([last]).collect::<Vec<_>>().join("\n")
 }
 
 fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a str]) -> (Vec<String>, Option<String>) {
     let mut said: Vec<&str> = said.iter().flat_map(|text| text.lines()).collect();
-    let core_told = report.stop_line.iter().chain(&report.findings).map(String::as_str)
+    let core_told = report.stop_line.iter().chain(report.shown_findings()).map(String::as_str)
         .chain(said.iter().copied())
         .any(|line| line.starts_with(ENDING_STARTS[0]) && !cjin_report::is_told_line(line));
     let told_twice = |line: &str| core_told && cjin_report::is_told_line(line);
-    let shown: Vec<&str> = report.findings.iter().map(String::as_str)
+    let shown: Vec<&str> = report.shown_findings().map(String::as_str)
         .filter(|line| !told_twice(line) && !said.contains(line)).collect();
     let ends_call = |line: &str| ENDING_STARTS.iter().any(|start| line.starts_with(start));
     let mut findings: Vec<String> = shown.iter()
@@ -138,8 +139,7 @@ fn lines_before_fault<'a>(report: &'a Report, stop: Option<&'a str>, said: &[&'a
 
 fn stop_findings(report: &mut Report, message: String) {
     if !message.contains("tool fault: ") {
-        cjin_procedure::result_stop(report, &message);
-        return;
+        return cjin_procedure::result_stop(report, &message);
     }
     for line in message.lines() {
         match ToolFault::from_text(line) {

@@ -4,7 +4,7 @@ pub fn exit_code(report: &Report) -> i32 {
     if has_failure(report) {
         return 1;
     }
-    if report.faults_outrank() || report.refusal.is_some() {
+    if report.faults_outrank() || report.shown_refusal().is_some() {
         return 4;
     }
     if report.told || report.remaining > 0 || report.total_unknown || report.bound_left_unknown || report.unkept_line.is_some() {

@@ -1,5 +1,6 @@
 // codechi:test zut
 use super::close_finding;
+use cjin_report::Report;
 
 #[test]
 fn close_finding_stands_before_the_line_that_ends_the_call() {
@@ -30,11 +31,25 @@ fn close_finding_stands_before_the_line_that_ends_the_call() {
         ("two records alike", vec!["a", not_kept], vec![close, record, record], vec!["a", close, record, record, not_kept]),
     ] {
         let checked = std::panic::catch_unwind(|| {
-            let mut findings: Vec<String> = before.into_iter().map(str::to_owned).collect();
-            close_finding(&mut findings, lines.into_iter().map(str::to_owned).collect());
-            assert_eq!(findings, after, "{name}");
+            let mut report = Report { findings: before.into_iter().map(str::to_owned).collect(), ..Report::default() };
+            close_finding(&mut report, lines.into_iter().map(str::to_owned).collect());
+            assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), after, "{name}");
         });
         if checked.is_err() { failed.push(name); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[test]
+fn close_lines_precede_held_endings_without_moving_later_findings() {
+    let stop = "Jin was told to stop; it ended 1 run and launched nothing more.";
+    let bound = "the bound passed; tests left: py:t (1).";
+    let close = "call not closed: locked";
+    let mut report = Report { findings: vec!["a".into()], ..Report::default() };
+    report.hold_ending(stop.into());
+    report.findings.push("b".into());
+    report.hold_ending(bound.into());
+    close_finding(&mut report, vec![close.into()]);
+    close_finding(&mut report, vec!["call not closed: busy".into(), "record".into()]);
+    assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), ["a", close, "record", stop, "b", bound]);
 }

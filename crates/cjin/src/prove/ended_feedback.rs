@@ -27,7 +27,7 @@ pub(super) fn ended_feedback(
         }
         store_feedback(db, &report.feedback)
     }) {
-        super::close_finding::close_finding(&mut report.findings, vec![format!("call not closed: {e}")]);
+        super::close_finding::close_finding(report, vec![format!("call not closed: {e}")]);
     }
 }
 

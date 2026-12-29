@@ -30,8 +30,8 @@ macro_rules! discovery_bound_cases {
             let mut report = Report::default();
             cjin_procedure::bound_before_work(&present, &zones, &ask, &reason, &mut report);
 
-            assert_eq!(report.findings[0], format!("the bound passed before the first test could be launched; {}. {reason}", $left));
-            assert!(report.findings.iter().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
+            assert_eq!(report.shown_findings().next(), Some(&format!("the bound passed before the first test could be launched; {}. {reason}", $left)));
+            assert!(report.shown_findings().any(|line| line == "0 test runs started, and neither a finished test nor the whole listing of a root was saved."), "{}", report.text());
             assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{}", report.text());
             assert_eq!(report.exit, 4, "{}", report.text());
             assert_eq!(report.text().matches("0 test runs started").count(), 1, "{}", report.text());
@@ -57,7 +57,7 @@ fn scope_open_bound_before_change_says_not_yet_known() {
     assert!(result.is_ok(), "{result:?}: {text}");
     assert_eq!(report.exit, 4, "{text}");
     assert!(report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
-    assert!(report.findings.iter().any(|line| line.contains("how many tests are left is not yet known")), "{text}");
+    assert!(report.shown_findings().any(|line| line.contains("how many tests are left is not yet known")), "{text}");
     assert!(!text.contains("roots not listed"), "{text}");
     assert_eq!(text.matches("0 test runs started").count(), 1, "{text}");
 }

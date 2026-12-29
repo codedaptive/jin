@@ -29,11 +29,17 @@ fn a_told_stop_another_error_outlived_is_named_once_in_the_findings() {
             vec![StopKind::Bound, StopKind::Told], vec![BOUND_LINE, RAW, TOLD_LINE]),
     ] {
         let mut report = Report {
-            faults: vec![git.clone()], findings: before.into_iter().map(String::from).collect(),
-            stop_line: stop_line.map(String::from), stop_kind: kinds.into_iter().collect(), exit: 4, ..Report::default()
+            faults: vec![git.clone()], stop_line: stop_line.map(String::from), stop_kind: kinds.into_iter().collect(),
+            exit: 4, ..Report::default()
         };
+        for line in before {
+            match line {
+                TOLD_LINE | BOUND_LINE => report.hold_ending(line.into()),
+                _ => report.add_finding(line.into()),
+            }
+        }
         name_told(told.map(String::from), ended, true, &mut report);
-        assert_eq!(report.findings, after, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), after, "{label}");
         assert_eq!(report.faults, [git.clone()], "{label}");
         assert_eq!(report.stop_line.as_deref(), stop_line, "{label}");
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{label}");
@@ -60,7 +66,7 @@ fn a_told_stop_with_no_other_ending_ends_the_call_with_exit_5() {
             assert_eq!(report.text().lines().last(), Some(last), "{label}");
         }
         assert_eq!(report.stop_kind, BTreeSet::from_iter(expected_kinds), "{label}");
-        assert_eq!(report.findings, findings, "{label}");
+        assert_eq!(report.shown_findings().map(String::as_str).collect::<Vec<_>>(), findings, "{label}");
         assert_eq!(report.total_unknown, unknown, "{label}");
     }
 }

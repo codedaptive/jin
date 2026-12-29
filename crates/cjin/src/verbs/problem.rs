@@ -19,7 +19,7 @@ pub(crate) fn problem(report: Report, error: &RunFault, json: bool, allow_findin
         }
         Ok(mut report) => {
             meet_report(&FAULTS_MET, &report, call_elapsed(), started);
-            log_before_ending(&mut report.findings);
+            log_before_ending(&mut report);
             crate::answer::answer(
                 &format!("{}\n", if json { report.json() } else { report.text() }),
                 report.exit,

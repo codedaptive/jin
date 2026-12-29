@@ -205,9 +205,6 @@ mod ting_fault_tests;
 mod told_ending;
 #[cfg(test)]
 mod told_ending_tests;
-mod told_kept;
-#[cfg(test)]
-mod told_kept_tests;
 mod told_on_error;
 #[cfg(test)]
 mod told_on_error_tests;

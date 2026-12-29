@@ -20,7 +20,7 @@ pub(crate) fn proven(args: &[String]) -> i32 {
     crate::named_fault::named_fault(&mut report);
     let started = *crate::STARTED.get_or_init(std::time::Instant::now);
     crate::tool_fault_log::meet_report(&crate::tool_fault_log::FAULTS_MET, &report, crate::call_elapsed::call_elapsed(), started);
-    crate::tool_fault_log::log_before_ending(&mut report.findings);
+    crate::tool_fault_log::log_before_ending(&mut report);
     crate::answer::answer(&said_text(&report, json, &crate::STOP_SAID), report.exit)
 }
 
