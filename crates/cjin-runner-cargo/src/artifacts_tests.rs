@@ -142,7 +142,7 @@ fn register_preserves_unresolved_reads_for_the_rows_source() {
 }
 
 #[test]
-fn register_refuses_a_run_only_unresolved_write_under_target() {
+fn register_refuses_an_unresolved_process_and_run_write_under_target() {
     let top = Path::new(TOP);
     let write = top.join("target/kept");
     let evaluator = Present(top.to_path_buf());
@@ -157,9 +157,12 @@ fn register_refuses_a_run_only_unresolved_write_under_target() {
     };
     let mut artifacts = Artifacts::default();
     artifacts.targets.insert(top.join("target"));
+    let process = cjin_tracer::Process {
+        writes: [write.clone()].into(), unresolved: [write.clone()].into(), ..Default::default()
+    };
     let mut refusal = None;
     let trace = TraceInputs {
-        code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::new(),
+        code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::from([(1, process)]),
         created: &BTreeSet::new(), writes: &BTreeSet::from([write.clone()]),
         reads: &mut BTreeSet::from([write.clone()]), failed_reads: &mut BTreeSet::from([write.clone()]),
         kinds: &mut BTreeMap::from([(write.clone(), WT)]), rows: &mut Vec::new(), built: &mut Vec::new(),
@@ -167,7 +170,7 @@ fn register_refuses_a_run_only_unresolved_write_under_target() {
         inputs_not_known: &mut Vec::new(), shared: &mut BTreeSet::new(),
     };
     artifacts.register(&Cargo::new(ctx), &[&case], &top.join("harness"), trace, &mut BTreeSet::new()).unwrap();
-    assert!(refusal.is_some());
+    assert_eq!(refusal.as_deref(), Some("rs:p/unit/lib::t writes /nonexistent-unreadable-cargo/target/kept, which Cargo did not attribute to a target."));
 }
 
 struct Present(PathBuf);
@@ -268,6 +271,54 @@ fn register_configured(
     let launched = if cargo_process { PathBuf::from(crate::cargo()) } else { output };
     let result = Artifacts::register(&artifacts, &cargo, &[&case], &launched, trace, &mut learned);
     Registered { result, reads, programs, built, learned, refusal, changed, not_known: inputs_not_known.len() }
+}
+
+#[test]
+fn register_skips_a_resolved_write_under_a_created_folder() {
+    let top = Path::new(TOP);
+    let created = top.join("target/new");
+    let write = created.join("output");
+    let evaluator = Present(top.to_path_buf());
+    let case = TestCase {
+        id: "rs:p/unit/lib::t".into(), runner: "rs".into(),
+        kind: TestKind::Cargo { root: "p".into(), kind: "unit".into(), target: "lib".into(), name: "t".into() },
+    };
+    let mut artifacts = Artifacts::default();
+    artifacts.targets.insert(top.join("target"));
+    for (label, created_paths, skipped) in [
+        ("created ancestor", BTreeSet::from([created]), true),
+        ("no created ancestor", BTreeSet::new(), false),
+    ] {
+        let ctx = Execution {
+            config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &evaluator, state: top,
+            tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+            permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+        };
+        let mut reads = BTreeSet::from([write.clone()]);
+        let mut built = Vec::new();
+        let mut refusal = None;
+        let trace = TraceInputs {
+            code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::new(),
+            created: &created_paths, writes: &BTreeSet::from([write.clone()]),
+            reads: &mut reads, failed_reads: &mut BTreeSet::new(),
+            kinds: &mut BTreeMap::from([(write.clone(), WT)]), rows: &mut Vec::new(), built: &mut built,
+            programs: &mut BTreeMap::new(), changed: &mut None, refusal: &mut refusal,
+            inputs_not_known: &mut Vec::new(), shared: &mut BTreeSet::new(),
+        };
+        let result = artifacts.register(&Cargo::new(ctx), &[&case], &top.join("harness"), trace, &mut BTreeSet::new());
+        assert!(result.is_ok(), "{label}: {result:?}");
+        assert!(built.is_empty(), "{label}: {built:?}");
+        if skipped {
+            assert_eq!(refusal, None, "{label}");
+            assert_eq!(reads, BTreeSet::from([write.clone()]), "{label}");
+        } else {
+            assert_eq!(refusal, Some(format!(
+                "rs:p/unit/lib::t reads {}, which Cargo did not attribute to a target. (Some(\"wt\"), {{}})",
+                write.display()
+            )), "{label}");
+            assert!(reads.is_empty(), "{label}");
+        }
+    }
 }
 
 #[cfg(unix)]

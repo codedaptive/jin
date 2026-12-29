@@ -48,26 +48,30 @@ fn unchanged_rewrite_accounts_for_unresolved_run_and_process_writes() {
 }
 
 #[test]
-fn unchanged_rewrite_sees_a_write_by_key_and_by_canonical_target() {
+fn unchanged_rewrite_keeps_a_link_row_distinct_from_its_made_target() {
     let top = Path::new("repo");
     let started = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
     let record = Written { changed: started, identity: (1, 7), size: 5, mode: 0o644 };
     let rewrites = Rewrites {
-        before: BeforeRun::new(&[Row::new(WT, "alias", "fixed")], SystemTime::UNIX_EPOCH),
-        modes: [("alias".into(), record.mode)].into(),
-        made: [(top.join("alias"), record)].into(),
+        before: BeforeRun::new(&[Row::new(WT, "alias", "fixed"), Row::new(WT, "target", "fixed")], SystemTime::UNIX_EPOCH),
+        modes: [("alias".into(), record.mode), ("target".into(), record.mode)].into(),
+        made: [(top.join("target"), record)].into(),
         locks: Default::default(),
         stamp: Box::new(move |_| Some(record)),
     };
     let mut failures = Vec::new();
-    for (label, written, target) in [
-        ("write through the made name, a final link", "alias", "target"),
-        ("write through another link to the made name", "other", "alias"),
+    for (label, row, written, expected) in [
+        ("link without writes", "alias", None, false),
+        ("link with another link written", "alias", Some("other"), false),
+        ("link written", "alias", Some("alias"), false),
+        ("unchanged made target", "target", None, true),
+        ("made target written through another link", "target", Some("other"), false),
     ] {
-        let run = Traced { writes: [top.join(written)].into(), ..Default::default() };
-        let writes = write_names(&run, top, &mut BTreeSet::new(), |_| (top.join(target), false),
+        let run = Traced { writes: written.into_iter().map(|name| top.join(name)).collect(), ..Default::default() };
+        let writes = write_names(&run, top, &mut BTreeSet::new(), |_| (top.join("target"), false),
             |path| (path.to_path_buf(), false));
-        if unchanged_rewrite(&rewrites, top, "alias", &writes, started, || "fixed".into()) { failures.push(label); }
+        let actual = unchanged_rewrite(&rewrites, top, row, &writes, started, || "fixed".into());
+        if actual != expected { failures.push(format!("{label}: expected {expected}, got {actual}")); }
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }

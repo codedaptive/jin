@@ -60,7 +60,7 @@ impl Artifacts {
         let launched = cargo_path(launched, canonical)?;
         let copies = runner.staging.get().and_then(|result| result.as_ref().ok()).map(|dir| cargo_path(dir.path(), canonical)).transpose()?;
         let unresolved: BTreeSet<_> = trace.processes.values().flat_map(|p| &p.unresolved).collect();
-        let writes = Self::write_set(trace.writes, &unresolved, |path| canonical_or_named(path, path_missing).0);
+        let writes = Self::write_set(trace.writes, &unresolved, path_missing::canonical_write);
         let paths: BTreeSet<_> = trace.reads.iter().chain(trace.programs.keys()).chain(trace.writes).cloned().collect();
         for path in paths {
             if trace.writes.contains(&path) && self.refuse_failed_write(id, &path, unresolved.contains(&path), trace.refusal) {
