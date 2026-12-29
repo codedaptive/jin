@@ -25,6 +25,21 @@ impl RowSource for Source {
 }
 
 #[test]
+fn unreadable_dep_info_leaves_library_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let artifact = dir.path().join("libx.rlib");
+    std::fs::create_dir(artifact.with_extension("d")).unwrap();
+    let message = json!({
+        "reason": "compiler-artifact", "package_id": "x", "profile": {"test": false},
+        "target": {"kind": ["lib"]}, "filenames": [artifact]
+    }).to_string();
+    let result = compiled_inputs(&message, dir.path(), dir.path(), &json!({"packages": []}), &Source, &BTreeSet::new());
+    assert!(result.is_ok(), "{result:?}");
+    let mut inputs = result.unwrap();
+    assert_eq!(inputs.remove("x").unwrap().library, None);
+}
+
+#[test]
 fn missing_dep_info_leaves_linked_inputs_unknown() {
     let library = |test: bool| json!({
         "reason": "compiler-artifact", "package_id": "foo", "profile": {"test": test}, "target": {"kind": ["lib"]},

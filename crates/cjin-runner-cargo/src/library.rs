@@ -1,4 +1,4 @@
-use super::rows_from_dep_info::rows_from_dep_info;
+use super::{dep_gap_note::dep_gap_note, dep_rows, DepRows};
 use cjin_rows::RowSource;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -20,11 +20,11 @@ pub(super) fn library_rows(
         if let Some(stem) = path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
             let info = path.with_file_name(format!("{stem}.d"));
             build.library_target = message["target"]["name"].as_str().map(String::from);
-            match rows_from_dep_info(&info, &build.workspace, &build.target_dir, evaluator, tracked)? {
-                Some(rows) => build.library = rows,
-                None => {
+            match dep_rows(std::slice::from_ref(&info), &build.workspace, &build.target_dir, evaluator, tracked) {
+                DepRows::Read(rows) => build.library = rows,
+                DepRows::Unknown(gap) => {
                     let name = build.library_target.as_deref().unwrap_or(stem);
-                    build.unknown = Some(format!("{}: the dep-info Cargo wrote for {name} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.", info.display(), build.target_dir.display()));
+                    build.unknown = Some(dep_gap_note(&gap, &info, name, &build.target_dir));
                 }
             }
             break;

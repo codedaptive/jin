@@ -1,4 +1,4 @@
-use super::{rows_from_dep_info, Cargo, Row, TestCase, TestKind};
+use super::{dep_rows, Cargo, DepRows, Row, TestCase, TestKind};
 
 impl Cargo<'_> {
     pub(super) fn before_rows(&self, case: &TestCase) -> Vec<Row> {
@@ -12,8 +12,8 @@ impl Cargo<'_> {
             _ => None,
         };
         let Some((binary, workspace, target_dir)) = found else { return Vec::new() };
-        let Ok(Some(mut rows)) = rows_from_dep_info(
-            &binary.with_extension("d"), &workspace, &target_dir, self.ctx.evaluator, self.ctx.tracked,
+        let DepRows::Read(mut rows) = dep_rows(
+            &[binary.with_extension("d")], &workspace, &target_dir, self.ctx.evaluator, self.ctx.tracked,
         ) else {
             return Vec::new();
         };

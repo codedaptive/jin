@@ -1,3 +1,7 @@
+#[cfg(test)]
+#[path = "compiler_tool_tests.rs"]
+mod tests;
+
 pub(crate) const IN_PLACE: &[&str] = &["cc", "c++", "clang", "clang++", "ld", "ld64", "xcrun", "ar"];
 
 pub(crate) fn compiler_tool(unseen: &str) -> Option<&str> {

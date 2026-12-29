@@ -14,6 +14,8 @@ missing_rows! {
     value: Ok(7), Some(7), None, None;
     refusal: Err("store opened read-only, write refused: save_build_reads".into()), None,
         Some("a write reached a store Jin opened read-only and the store refused it (save_build_reads)."), None;
+    refusal_save_runs: Err("store opened read-only, write refused: save_runs".into()), None,
+        Some("a write reached a store Jin opened read-only and the store refused it (save_runs)."), None;
     unusable: Err(Unusable::new("deadline").to_string()), None, None,
         Some("store unusable for this call: deadline");
     plain: Err("read failed".into()), None, None, Some("store unusable for this call: read failed");

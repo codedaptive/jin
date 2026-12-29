@@ -21,7 +21,7 @@ fn take_keeps_the_first_failed_build_and_reports_later_ones_without_ending_publi
         assert_eq!(left.build_failed.as_deref(), Some("1:first"));
     }
     assert_eq!(report.pending.iter().map(|(case, _)| case.id.as_str()).collect::<Vec<_>>(), ["p:a", "p:b"]);
-    assert_eq!(report.findings, ["1:second"]);
+    assert_eq!(report.findings, ["second"]);
 }
 
 fn take_pending_records_recognized_tool_faults(fault: &str, expected: Vec<ToolFault>) {

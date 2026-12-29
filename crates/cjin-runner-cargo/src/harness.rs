@@ -1,4 +1,4 @@
-use super::{artifacts::Artifacts, rows_from_dep_info, validated_copy, Cargo, CargoBuild, Row, RunError, TestCase, TestKind};
+use super::{artifacts::Artifacts, dep_rows, validated_copy, Cargo, CargoBuild, DepRows, Row, RunError, TestCase, TestKind};
 use cjin_runner::Ending;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -31,7 +31,10 @@ impl CargoBuild {
 impl Artifacts {
     fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path) -> Result<(), String> {
         if !self.staged.contains_key(binary) {
-            let compiled = rows_from_dep_info(&binary.with_extension("d"), &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked)?;
+            let compiled = match dep_rows(&[binary.with_extension("d")], &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked) {
+                DepRows::Read(rows) => Some(rows),
+                DepRows::Unknown(_) => None,
+            };
             let built = match binary.metadata().and_then(|m| m.modified()) {
                 Ok(time) => time,
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -67,9 +70,10 @@ impl Artifacts {
             if runner.parallel.load(std::sync::atomic::Ordering::Relaxed) && kind != "doc" {
                 let binary = build.binary(root, kind, target)?;
                 if *nested.entry(binary).or_insert_with(|| {
-                    std::fs::read_to_string(binary.with_extension("d")).is_ok_and(|info| {
-                        info.lines().any(|line| line.starts_with("# env-dep:CARGO="))
-                    })
+                    match std::fs::read_to_string(binary.with_extension("d")) {
+                        Ok(info) => info.lines().any(|line| line.starts_with("# env-dep:CARGO=")),
+                        Err(e) => e.kind() != std::io::ErrorKind::NotFound,
+                    }
                 }) {
                     exclusive.insert(case.id.clone());
                 }

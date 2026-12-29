@@ -26,6 +26,56 @@ fn passed_over<T>(result: &Result<T, RunError>) -> bool {
 #[path = "swift/fake.rs"]
 mod fake;
 
+#[cfg(unix)]
+#[path = "python/fixture.rs"]
+mod fixture;
+
+#[cfg(unix)]
+#[test]
+fn cargo_run_file_counts_one_started_run_when_accepted() {
+    use cjin_execution::Execution;
+    use cjin_runner_cargo::Cargo;
+    use std::{env, fs, path::Path, process::Command};
+
+    if env::var_os("JIN_CARGO_STARTED_FIXTURE").is_none() {
+        let bin = Path::new(env!("CARGO")).parent().unwrap();
+        let path = env::var_os("PATH").unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let output = Command::new(env::current_exe().unwrap())
+            .args(["--exact", "cargo_run_file_counts_one_started_run_when_accepted"])
+            .env("JIN_CARGO_STARTED_FIXTURE", "1")
+            .env("PATH", env::join_paths([bin.to_path_buf()].into_iter().chain(env::split_paths(&path))).unwrap())
+            .env("CARGO", env!("CARGO")).env("CARGO_NET_OFFLINE", "true")
+            .env_remove("CARGO_TARGET_DIR").env("CARGO_HOME", home.path())
+            .output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "{output:?}");
+        return;
+    }
+
+    fixture::fixture("cargo", &[".cargo/config.toml", "sample/Cargo.toml", "sample/Cargo.lock", "sample/src/lib.rs"], |ctx| {
+        let top = ctx.evaluator.top();
+        let bin = Path::new(env!("CARGO")).parent().unwrap();
+        fs::create_dir_all(top.join(".cargo")).unwrap();
+        fs::write(top.join(".cargo/config.toml"), format!("[net]\noffline = true\n[build]\nrustc = '{0}/rustc'\nrustdoc = '{0}/rustdoc'\n", bin.display())).unwrap();
+        fs::create_dir_all(top.join("sample/src")).unwrap();
+        fs::write(top.join("sample/Cargo.toml"), "[package]\nname='sample'\nversion='0.1.0'\nedition='2021'\n").unwrap();
+        fs::write(top.join("sample/src/lib.rs"), "#[test] fn one() {}\n").unwrap();
+        let lock = Command::new(env!("CARGO")).current_dir(top)
+            .args(["generate-lockfile", "--offline", "--manifest-path", "sample/Cargo.toml"]).output().unwrap();
+        assert!(lock.status.success(), "{lock:?}");
+        let budget = ScriptedBudget { accepted: true, asks: AtomicUsize::new(0) };
+        let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
+        let runner = Cargo::new(Execution { permit: &permit, ..ctx });
+        let case = TestCase::parse("r:sample/unit/sample::one", &ctx.config.runners[0]).unwrap();
+        let result = runner.run_file(&[&case]);
+        assert!(!passed_over(&result), "{result:?}");
+        assert!(!matches!(&result, Err(RunError { ending: Ending::NeverStarted { .. }, .. })), "{result:?}");
+        assert_eq!(budget.asks.load(Ordering::SeqCst), 1, "{result:?}");
+        assert_eq!(permit.count(), 1, "{result:?}");
+    });
+}
+
 #[test]
 fn fake_run_file_asks_once() {
     let case = TestCase { id: "p:test.py::test_a".into(), runner: "p".into(),
@@ -87,6 +137,8 @@ fn pytest_run_file_asks_before_starting_python() {
         if !accepted {
             assert!(passed_over(&result), "{result:?}");
             assert!(fs::read_dir(&state).unwrap().all(|entry| entry.unwrap().path().extension().is_none_or(|ext| ext != "nodes")));
+        } else {
+            assert!(matches!(&result, Err(RunError { ending: Ending::Unknown { .. }, started: true, faults, .. }) if faults.is_empty()), "{result:?}");
         }
     }
 }
@@ -146,6 +198,8 @@ fn swift_run_file_asks_after_build_before_starting_test() {
                 }
                 other => panic!("expected a fatal tool fault, got {other:?}"),
             }
+        } else {
+            assert!(matches!(&result, Err(RunError { ending: Ending::Gone { .. }, started: true, faults, .. }) if faults.is_empty()), "{result:?}");
         }
     }
 }

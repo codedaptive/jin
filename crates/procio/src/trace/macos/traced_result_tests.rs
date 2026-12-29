@@ -67,6 +67,14 @@ fn traced_result_collects_reads_and_names_each_program_not_seen() {
         ),
         ("a spawn with no file", Some("/w/tool"), vec![(200, vec![start(100), exec(201, "/opt/hard", "")])], vec![], vec!["/opt/hard"]),
         (
+            "a missed spawn under /usr/local is lost, not protected",
+            Some("/w/tool"),
+            vec![(200, vec![start(100), exec(201, "/usr/local/bin/tool", "")])],
+            vec![],
+            vec!["/usr/local/bin/tool"],
+        ),
+        ("a root under /usr/local with no start is lost", Some("/usr/local/bin/tool"), vec![(200, vec![start(7)])], vec![], vec!["/usr/local/bin/tool"]),
+        (
             "a relative spawn named resolved",
             Some("/w/tool"),
             vec![(200, vec![start(100), exec(201, "./bin/hard", "/w")]), (201, vec![read("", "/f")])],

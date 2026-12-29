@@ -38,6 +38,22 @@ fn a_copy_fault_is_protected_exactly_when_the_signature_keeps_the_tracer_out() {
 }
 
 #[test]
+fn a_program_under_usr_local_is_kept_out_only_when_its_signature_requires_it() {
+    for (name, bytes, expected) in [
+        ("hardened", executable(0x10000, 0), true),
+        ("plain", executable(0, 0), false),
+    ] {
+        let path = std::env::temp_dir().join(format!("jin-usr-local-{name}-{}", std::process::id()));
+        OpenOptions::new().create_new(true).write(true).open(&path).unwrap().write_all(&bytes).unwrap();
+        let file = fs::File::open(&path).unwrap();
+        let actual = super::system_protects::keeps_out::keeps_out(std::path::Path::new("/usr/local/bin/tool"), &file);
+        drop(file);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(actual, expected, "{name}");
+    }
+}
+
+#[test]
 fn runtime_or_library_validation_proves_protection() {
     let path = std::env::temp_dir().join(format!("jin-runtime-{}", std::process::id()));
     for (name, bytes, expected) in [

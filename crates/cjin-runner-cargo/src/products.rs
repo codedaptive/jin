@@ -1,5 +1,5 @@
 use super::producer_error::ProducerError;
-use super::{artifacts::Artifacts, build_level_rows, cargo_graph::{cargo_graph, Compilation}, rows_from_dep_info, Cargo};
+use super::{artifacts::Artifacts, build_level_rows, cargo_graph::{cargo_graph, Compilation}, dep_rows, Cargo, DepRows};
 use cjin_rows::{Row, WT};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -68,23 +68,20 @@ impl Producer {
 
     pub(super) fn compiled(&self, runner: &Cargo) -> Result<Vec<Row>, ProducerError> {
         let meta = runner.owner_meta(&self.root)?.ok_or_else(|| format!("{} is not a cargo package", self.root))?;
+        let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
+        let evaluator = runner.ctx.evaluator;
+        let read = match dep_rows(&self.info, &self.workspace, target, evaluator, runner.ctx.tracked) {
+            DepRows::Read(read) => read,
+            DepRows::Unknown(gap) => return Err(ProducerError::DepInfoGone(gap.reason().to_owned())),
+        };
         let (mut rows, _) = cargo_graph(runner, &meta, &self.root, Compilation::Product { dev: self.dev }, self.links.as_ref())?;
         rows.extend(self.linked.iter().cloned());
         rows.extend(build_level_rows(&runner.ctx, &self.root));
-        let evaluator = runner.ctx.evaluator;
         if let Some(path) = self.source.as_ref().and_then(|p| p.strip_prefix(evaluator.top()).ok()) {
             rows.push(evaluator.now(WT, &path.to_string_lossy().replace('\\', "/")));
         }
-        let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| "missing target directory".to_owned())?);
-        for info in &self.info {
-            if let Some(read) = rows_from_dep_info(info, &self.workspace, target, evaluator, runner.ctx.tracked)? {
-                rows.extend(read);
-                return Ok(rows);
-            }
-        }
-        Err(ProducerError::DepInfoGone(format!(
-            "{}: the dep-info Cargo wrote for it is gone, so what it was built from is unknown", self.info[0].display()
-        )))
+        rows.extend(read);
+        Ok(rows)
     }
 }
 

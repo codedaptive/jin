@@ -1,4 +1,4 @@
-use super::{dep_info, rows_from_dep_info};
+use super::{dep_gap::DepGap, dep_info, dep_rows, DepRows};
 use cjin_rows::{Row, RowSource, WT};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -16,7 +16,7 @@ pub(super) fn compiled_inputs(out: &str, base: &Path, target: &Path, meta: &Valu
         let Some(package) = message["package_id"].as_str() else { continue };
         let (rows, script) = match message["reason"].as_str() {
             Some("compiler-artifact") if message["profile"]["test"] != true && linked(&message["target"]) => {
-                let rows = artifact_rows(&message, base, target, evaluator, tracked)?;
+                let rows = artifact_rows(&message, base, target, evaluator, tracked);
                 (rows, message["target"]["kind"].as_array().into_iter().flatten().any(|k| k == "custom-build"))
             }
             Some("build-script-executed") => {
@@ -54,17 +54,16 @@ fn linked(target: &Value) -> bool {
         .any(|k| matches!(k, "lib" | "rlib" | "dylib" | "cdylib" | "staticlib" | "proc-macro" | "custom-build"))
 }
 
-fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>) -> Result<Option<Vec<Row>>, String> {
+fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn RowSource, tracked: &BTreeSet<String>) -> Option<Vec<Row>> {
     let mut rows = None;
     for file in message["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-        for info in dep_info(Path::new(file)) {
-            if let Some(read) = rows_from_dep_info(&info, base, target, evaluator, tracked)? {
-                rows.get_or_insert_with(Vec::new).extend(read);
-                break;
-            }
+        match dep_rows(&dep_info(Path::new(file)), base, target, evaluator, tracked) {
+            DepRows::Read(read) => rows.get_or_insert_with(Vec::new).extend(read),
+            DepRows::Unknown(DepGap::Unreadable(_)) => return None,
+            DepRows::Unknown(DepGap::Absent(_)) => continue,
         }
     }
-    Ok(rows)
+    rows
 }
 
 /// The folder of the package with cargo id `id`.

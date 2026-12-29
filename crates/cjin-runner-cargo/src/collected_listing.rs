@@ -1,4 +1,4 @@
-use super::{artifacts, build_level_rows, cargo_list::cargo_list, listing_fault::listing_fault, rows_from_dep_info, Cargo, WT};
+use super::{artifacts, build_level_rows, cargo_list::cargo_list, dep_gap_note::dep_gap_note, dep_rows, listing_fault::listing_fault, Cargo, DepRows, WT};
 use super::{binary_listings::BinaryListings, dep_info_gone_programs::dep_info_gone_programs, inputs_not_known::inputs_not_known, listing_untracked::listing_untracked, target_src::target_src};
 use cjin_cases::RunnerConfig;
 use cjin_runner::{Discovery, ListingError};
@@ -63,11 +63,12 @@ impl Cargo<'_> {
             });
             listed.add(&format!("{}:{root}/{target}", runner.name), source, names);
             let info = binary.with_extension("d");
-            let Some(read) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, ctx.evaluator, ctx.tracked)
-                .map_err(|e| ctx.changed_first(started, since, root, &rows, &listed.tests, e.into()))? else {
-                let message = format!("{}: the dep-info Cargo wrote for {root}/{target} is gone, so what it was built from is unknown. Prove again when no other cargo is building in {}.",
-                    info.display(), build.target_dir.display());
-                return Err(ctx.changed_first(started, since, root, &rows, &listed.tests, inputs_unknown(inputs_not_known(&[binary], &message), listed.tests.clone())));
+            let read = match dep_rows(std::slice::from_ref(&info), &build.workspace, &build.target_dir, ctx.evaluator, ctx.tracked) {
+                DepRows::Read(read) => read,
+                DepRows::Unknown(gap) => {
+                    let message = dep_gap_note(&gap, &info, &format!("{root}/{target}"), &build.target_dir);
+                    return Err(ctx.changed_first(started, since, root, &rows, &listed.tests, inputs_unknown(inputs_not_known(&[binary], &message), listed.tests.clone())));
+                }
             };
             let files: BTreeSet<String> = read.iter().filter(|r| r.kind == WT).map(|r| r.name.clone()).collect();
             if let Some(normal) = build.normal.get(target) {

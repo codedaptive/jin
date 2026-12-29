@@ -21,10 +21,16 @@ impl StopCause {
         if watch.output_len != Some(output_len) {
             watch.heard = elapsed;
         }
-        let quiet = spec.quiet.is_some_and(|most| elapsed.saturating_sub(watch.heard) >= most);
-        if watch.observe(read, output_len, tree_cpu) || quiet {
-            return Some(StopCause::Hung);
+        let hung_at = [
+            watch.observe(read, output_len, tree_cpu).then(|| watch.samples[0].1 + watch.window),
+            spec.quiet.filter(|&most| elapsed.saturating_sub(watch.heard) >= most).map(|most| watch.heard + most),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
+        if spec.limit.is_some_and(|limit| elapsed >= limit && hung_at.is_none_or(|at| limit <= at)) {
+            return Some(StopCause::OverLimit);
         }
-        spec.limit.is_some_and(|limit| elapsed >= limit).then_some(StopCause::OverLimit)
+        hung_at.map(|_| StopCause::Hung)
     }
 }

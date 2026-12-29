@@ -1,4 +1,4 @@
-use super::super::{dep_info, inputs_not_known::inputs_not_known, rows_from_dep_info, Cargo};
+use super::super::{dep_gap::DepGap, dep_info, dep_rows, inputs_not_known::inputs_not_known, Cargo, DepRows};
 use cjin_rows::Row;
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -9,12 +9,20 @@ impl Cargo<'_> {
         if !explained {
             gaps.insert(format!("no compiler trace for {} while building {}.", image.display(), workspace.display()));
         }
-        for info in dep_info(image) {
-            if let Some(rows) = rows_from_dep_info(&info, workspace, target, self.ctx.evaluator, self.ctx.tracked)? {
-                return Ok(rows);
+        match dep_rows(&dep_info(image), workspace, target, self.ctx.evaluator, self.ctx.tracked) {
+            DepRows::Read(rows) => Ok(rows),
+            DepRows::Unknown(gap) => {
+                let why = match gap {
+                    DepGap::Absent(_) => "no compiler trace and no dependency file",
+                    DepGap::Unreadable(_) => "no compiler trace and an unreadable dependency file",
+                };
+                gaps.insert(inputs_not_known(&[image], why));
+                Ok(cjin_execution::widest_cover(&self.ctx))
             }
         }
-        gaps.insert(inputs_not_known(&[image], "no compiler trace and no dependency file"));
-        Ok(cjin_execution::widest_cover(&self.ctx))
     }
 }
+
+#[cfg(test)]
+#[path = "untraced_inputs_tests.rs"]
+mod tests;

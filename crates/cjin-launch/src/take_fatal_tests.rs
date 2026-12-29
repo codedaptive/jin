@@ -45,8 +45,12 @@ fn a_fatal_keeps_the_moment_it_was_met_and_global_faults_end_publication() {
 fn take_fatal_keeps_a_failed_build() {
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
     let mut left = Left::default();
-    assert_eq!(left.take_fatal(&case, RunError::from(Ending::Fatal("1:Cargo build failed".into())), &mut Report::default()), Ok(None));
+    let mut report = Report::default();
+    for line in ["1:Cargo build failed", "1:Cargo build failed in another root"] {
+        assert_eq!(left.take_fatal(&case, RunError::from(Ending::Fatal(line.into())), &mut report), Ok(None));
+    }
     assert_eq!(left.build_failed.as_deref(), Some("1:Cargo build failed"));
+    assert_eq!(report.findings, ["Cargo build failed in another root"]);
     assert!(left.scoped.is_empty());
     assert_eq!(left.result, Ok(()));
 }

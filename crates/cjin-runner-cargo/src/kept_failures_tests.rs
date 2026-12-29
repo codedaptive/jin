@@ -11,12 +11,12 @@ macro_rules! after_learning_rows {
 }
 
 after_learning_rows! {
-    after_learning_faulted_keeps_finished => 0,
+    after_learning_learned_with_fault_keeps_finished => 0,
     after_learning_unfaulted_keeps_failures => 1,
-    after_learning_bounded_keeps_fault_on_first_reported => 2,
-    after_learning_fatal_keeps_finished_with_run_fault_on_first => 3,
+    after_learning_bounded_keeps_only_failures_with_fault_on_first => 2,
+    after_learning_fatal_keeps_only_failures_with_run_fault_on_first => 3,
     after_learning_unfaulted_bounded_keeps_failures => 4,
-    after_learning_never_started_carries_wait_fault => 5,
+    after_learning_never_started_keeps_only_failures_with_wait_fault => 5,
     after_learning_never_started_existing_fault_wins => 6,
     after_learning_never_started_unfaulted_keeps_failures => 7,
     after_learning_tool_fault_keeps_reported_failures => 8,
@@ -46,23 +46,23 @@ fn after_learning_row(row: u8) {
         }).with_kept(vec![Some(pass()), Some(fail(None)), None]).with_fault(Some(fault.clone()))),
         1 => (None, Ok(()), RunError::from(Ending::Partial).with_kept(vec![None, Some(fail(None)), None])),
         2 => (Some(fault.clone()), Err(bounded()), bounded().with_kept(vec![
-            Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None,
+            None, Some(fail(Some(fault.clone()))), None,
         ])),
         3 => (Some(fault.clone()), Err(RunError::from(Ending::Fatal("lost".into()))),
             RunError::from(Ending::Fatal("lost".into())).with_kept(vec![
-                Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None,
+                None, Some(fail(Some(fault.clone()))), None,
             ])),
         4 => (None, Err(bounded()), bounded().with_kept(vec![None, Some(fail(None)), None])),
         5 => (Some(fault.clone()), Err(RunError::from(Ending::NeverStarted {
             message: "never".into(), stop: StopKind::Bound,
         })), RunError::from(Ending::Bounded {
             message: "never".into(), stop: StopKind::Bound,
-        }).with_kept(vec![Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None])),
+        }).with_kept(vec![None, Some(fail(Some(fault.clone()))), None])),
         6 => (Some(fault.clone()), Err(RunError::from(Ending::NeverStarted {
             message: "never".into(), stop: StopKind::Bound,
         }).with_fault(Some(other.clone()))), RunError::from(Ending::Bounded {
             message: "never".into(), stop: StopKind::Bound,
-        }).with_kept(vec![Some(reported("pass", "test a ... ok", Some(fault.clone()))), Some(fail(None)), None])
+        }).with_kept(vec![None, Some(fail(Some(fault.clone()))), None])
             .with_fault(Some(other.clone()))),
         7 => (None, Err(RunError::from(Ending::NeverStarted {
             message: "never".into(), stop: StopKind::Bound,

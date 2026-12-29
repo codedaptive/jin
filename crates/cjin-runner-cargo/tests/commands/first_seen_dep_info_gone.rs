@@ -55,6 +55,80 @@ fn each_first_seen_program_whose_dep_info_is_gone_is_named() {
 }
 
 #[test]
+fn unreadable_program_dep_info_is_unknown_not_cargo_graph() {
+    run_fixture(|runner, case, a, _| {
+        let program = a.join("debug/the-program");
+        let info = program.with_extension("d");
+        std::fs::remove_file(&info).unwrap();
+        std::fs::create_dir(&info).unwrap();
+        std::fs::write(super::fixture_top().join("hidden"), "unread").unwrap();
+        super::command_fixture::settled();
+        let result = runner.run(case);
+        assert!(result.is_ok(), "{result:?}");
+        let run = result.unwrap();
+        assert_eq!(run.outcome, "pass");
+        covers_hidden(&run);
+        let notes = runner.notes();
+        assert!(notes.iter().any(|note| note.contains("(inputs not known)")
+            && note.contains(&program.display().to_string())), "{notes:?}");
+    }, |a, _, _, _, _| {
+        let mut run = report(&a.join("debug/the-program"));
+        run.code = Some(0);
+        run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
+        vec![run]
+    });
+}
+
+#[test]
+fn unreadable_dep_info_stages_unknown_inputs() {
+    run_fixture(|runner, case, a, _| {
+        let harness = a.join("debug/suite-a");
+        let info = harness.with_extension("d");
+        std::fs::remove_file(&info).unwrap();
+        std::fs::create_dir(&info).unwrap();
+        std::fs::write(super::fixture_top().join("hidden"), "unread").unwrap();
+        super::command_fixture::settled();
+        let result = runner.run(case);
+        assert!(result.is_ok(), "{result:?}");
+        let run = result.unwrap();
+        assert_eq!(run.outcome, "pass");
+        covers_hidden(&run);
+        let notes = runner.notes();
+        let unknown: Vec<_> = notes.iter().filter(|note| note.contains("(inputs not known)")).collect();
+        assert_eq!(unknown.len(), 1, "{notes:?}");
+        assert!(unknown[0].contains(&harness.display().to_string()), "{notes:?}");
+    }, |a, _, _, _, [build, _]| {
+        let mut run = report(&a.join("debug/the-program"));
+        run.code = Some(0);
+        run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
+        vec![build.clone(), run]
+    });
+}
+
+#[test]
+fn told_and_untold_keeps_cover_once() {
+    run_fixture(|runner, case, a, b| {
+        std::fs::write(super::fixture_top().join("hidden"), "unread").unwrap();
+        std::fs::remove_file(b.join("debug/the-program.d")).unwrap();
+        super::command_fixture::settled();
+        let result = runner.run(case).unwrap();
+        assert_eq!(result.outcome, "pass");
+        covers_hidden(&result);
+        let notes = runner.notes();
+        let unknown: Vec<_> = notes.iter().filter(|n| n.contains("(inputs not known)")).collect();
+        assert_eq!(unknown.len(), 1, "{notes:?}");
+        assert!(unknown[0].contains(&b.join("debug/the-program").display().to_string()), "{notes:?}");
+        assert!(!unknown[0].contains(&a.join("debug/the-program").display().to_string()), "{notes:?}");
+    }, |a, b, _, _, _| {
+        let mut run = report(&a.join("debug/the-program"));
+        run.reads.insert(b.join("debug/the-program"));
+        run.code = Some(0);
+        run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
+        vec![run]
+    });
+}
+
+#[test]
 fn first_seen_missing_dep_info_keeps_a_pass() { single(0, "test one ... ok\ntest result: ok. 1 passed; 0 failed", "pass"); }
 #[test]
 fn first_seen_missing_dep_info_keeps_a_failure() { single(101, "test one ... FAILED\ntest result: FAILED. 0 passed; 1 failed", "fail"); }
@@ -67,29 +141,22 @@ fn single(code: i32, output: &str, expected: &str) {
         assert_eq!(initial.outcome, expected);
         covers_hidden(&initial);
         let notes = runner.notes();
-        assert!(notes.iter().any(|m| m.starts_with("could not prepare a/bin/the-program:") && m.contains("dep-info")), "{notes:?}");
+        assert!(!notes.iter().any(|m| m.starts_with("could not prepare a/bin/the-program:")), "{notes:?}");
         assert!(notes.iter().any(|m| m.contains("the-program (inputs not known)") && m.contains("r:a/test/suite::one")), "{notes:?}");
-        let repeated = runner.run(case).unwrap();
-        assert_eq!(repeated.outcome, expected);
-        covers_hidden(&repeated);
-        assert_eq!(runner.notes(), notes);
-    }, |a, _, _, _, [build, _]| {
+    }, |a, _, _, _, _| {
         let mut run = report(&a.join("debug/the-program"));
         run.code = Some(code);
         run.output = output.into();
-        vec![run.clone(), build.clone(), run]
+        vec![run]
     });
 }
 #[test]
-fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
+fn a_new_file_invalidates_wide_cover_for_untold_program() {
     use cjin_rows::{RowSource, LIST};
     run_fixture(|runner, case, first, _| {
         let top = super::fixture_top();
         let info = first.join("debug/the-program.d");
         std::fs::remove_file(&info).unwrap();
-        let clean = format!("if [[ $1 == clean ]]; then echo 'the-program: main.rs data' > '{}'; exit 0; fi", info.display());
-        let script = std::fs::read_to_string(top.join("cargo")).unwrap();
-        super::script(&top.join("cargo"), &format!("{clean}\n{script}"));
         std::fs::create_dir_all(top.join("sdk/include")).unwrap();
         super::command_fixture::settled();
         let wide = runner.run(case).unwrap();
@@ -105,21 +172,15 @@ fn a_new_file_invalidates_wide_cover_and_a_rebuild_restores_precise_inputs() {
             evaluator.forget();
             assert_ne!(evaluator.current(listing), listing.hash);
         }
-        super::command_fixture::settled();
-        let precise = runner.run(case).unwrap();
-        assert_eq!(precise.outcome, "pass");
-        assert!(info.is_file());
-        assert!(!precise.group.unwrap().2.iter().any(|r| r.kind == WT && r.name == "hidden"));
-        assert_eq!(runner.notes(), notes);
-    }, |a, _, _, _, [build, _]| {
+    }, |a, _, _, _, _| {
         let mut run = report(&a.join("debug/the-program"));
         run.code = Some(0);
         run.output = "test one ... ok\ntest result: ok. 1 passed; 0 failed".into();
-        vec![run.clone(), build.clone(), run]
+        vec![run]
     });
 }
 #[test]
-fn first_seen_missing_dep_info_keeps_both_file_results() { mixed(false); }
+fn first_seen_missing_dep_info_keeps_both_file_results() { mixed(); }
 #[test]
 fn known_program_losing_dep_info_keeps_its_result() {
     run_fixture(|runner, case, first, outside| {

@@ -1,5 +1,5 @@
 use super::CallStore;
-use cjin_cases::ToolFault;
+use cjin_cases::{ToolFault, READ_ONLY_REFUSAL};
 use cjin_runner::MetFault;
 use cjin_store::{ReadOnlyRefusal, Unusable};
 use std::time::Instant;
@@ -13,7 +13,7 @@ impl CallStore<'_> {
         if let Some(refusal) = ReadOnlyRefusal::of(&err) {
             let met = MetFault {
                 met: Instant::now(),
-                cause: ToolFault::cause(&ToolFault::read_only_refusal(&refusal.call)).unwrap_or_default(),
+                cause: format!("{READ_ONLY_REFUSAL} ({}).", refusal.call),
                 fault: ToolFault::internal(),
             };
             self.permit.shut(self.refused.get_or_init(|| met).met);

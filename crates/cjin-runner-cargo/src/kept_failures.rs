@@ -1,4 +1,5 @@
 use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, learned_group::learned_group, Cargo, RunError, TestCase, TestRun};
+use super::producer_error::ProducerError;
 use cjin_rows::Row;
 use cjin_runner::{Ending, MetFault};
 use std::collections::BTreeSet;
@@ -25,7 +26,7 @@ impl Cargo<'_> {
         run: &TestRun, fault: Option<MetFault>, preparation: Result<(), RunError>, names: &[&str],
         failures: Vec<Option<(String, String)>>,
     ) -> RunError {
-        let mut kept = Self::reported(run, if fault.is_some() {
+        let mut kept = Self::reported(run, if fault.is_some() && preparation.is_ok() {
             cjin_outcome::cargo_finished(&run.output, names).0
         } else {
             failures
@@ -69,8 +70,14 @@ impl Cargo<'_> {
         new: &BTreeSet<String>) -> Result<BTreeSet<String>, RunError> {
         let untold = learned_group(run, root, new, |program| self.program_inputs(program), || cjin_execution::widest_cover(&self.ctx))?;
         if !untold.is_empty() {
-            let note = super::untold_note::untold_note(&untold.iter().map(Path::new).collect::<Vec<_>>(), cases);
-            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note);
+            let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
+            let notes = untold.iter().map(|program| {
+                let path = outputs.files.iter().find(|(_, (_, p))| p.program.as_ref() == Some(program))
+                    .map_or_else(|| Path::new(program), |(path, _)| path.as_path());
+                super::untold_note::untold_note(&[path], cases)
+            }).collect::<Vec<_>>();
+            drop(outputs);
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).extend(notes);
         }
         let told = new - &untold;
         if told.is_empty() {
@@ -103,11 +110,13 @@ impl Cargo<'_> {
         let producer = outputs.files.values().find(|(_, p)| p.program.as_deref() == Some(program)).map(|(stamp, p)| (stamp.hash.clone(), p.clone()));
         drop(outputs);
         if let Some((hash, producer)) = producer {
-            if let Some(inputs) = self.unless_cut(owner, producer.rows(self, &hash))? {
-                return Ok(Some(inputs));
-            }
-            if let Some(inputs) = self.unless_cut(owner, producer.compiled(self))? {
-                return Ok(Some(inputs));
+            for result in std::iter::once(producer.rows(self, &hash)).chain(std::iter::once_with(|| producer.compiled(self))) {
+                if matches!(result, Err(ProducerError::DepInfoGone(_))) {
+                    return Ok(None);
+                }
+                if let Some(inputs) = self.unless_cut(owner, result)? {
+                    return Ok(Some(inputs));
+                }
             }
         }
         let Some(meta) = self.unless_cut(owner, self.owner_meta(owner))?.flatten() else { return Ok(None) };

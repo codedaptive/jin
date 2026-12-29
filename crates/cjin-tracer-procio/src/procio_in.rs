@@ -1,6 +1,6 @@
-use crate::{kept_names, kinds, outcome_traced, test_tmp};
+use crate::{kept_names, kinds, outcome_traced, test_tmp, trace_spec};
 use cjin_tracer::{NoTempFolder, Traced, Tracer};
-use procio::{CleanRun, Cmd, ReadKind, RunSpec};
+use procio::{CleanRun, Cmd, ReadKind};
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -67,18 +67,7 @@ impl Tracer for ProcioIn {
         };
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = self.scratch.join(format!("cjin-run-{}-{n}.log", std::process::id()));
-        let spec = RunSpec {
-            cmd,
-            log: log.clone(),
-            stderr_log: None,
-            limit: Some(limit),
-            hang_window: limit,
-            quiet,
-            kill_grace: Duration::from_secs(2),
-            tick: Duration::from_millis(50),
-            alive_every: None,
-            pass_through: false,
-        };
+        let spec = trace_spec::trace_spec(cmd, log.clone(), limit, quiet);
         let clean = CleanRun {
             keep_env: Some(kept_names::kept_names(cfg!(windows), keep)),
             scratch_home: true,

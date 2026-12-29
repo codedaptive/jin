@@ -20,6 +20,9 @@ mod stop_flags_tests;
 mod test_tmp;
 #[cfg(test)]
 mod test_tmp_tests;
+mod trace_spec;
+#[cfg(test)]
+mod trace_spec_tests;
 mod unseen_entry;
 #[cfg(test)]
 mod unseen_entry_tests;

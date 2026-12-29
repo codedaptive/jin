@@ -1,8 +1,5 @@
-
 use super::cargo_graph::{cargo_graph, Compilation};
-
-use super::rows_from_dep_info::rows_from_dep_info;
-use super::{package_of::package_of, Cargo, CargoBuild};
+use super::{dep_rows, package_of::package_of, Cargo, CargoBuild, DepRows};
 use cjin_rows::WT;
 use cjin_cases::ToolFault;
 use cjin_runner::MetFault;
@@ -108,7 +105,7 @@ fn build_of(runner: &Cargo, root: &str, out: &str) -> Result<CargoBuild, cjin_ru
             build.binaries.insert(format!("{kind}/{name}"), PathBuf::from(exe));
         } else if ours && kind == "bin" && m["reason"] == "compiler-artifact" {
             let info = Path::new(exe).with_extension("d");
-            if let Ok(Some(read)) = rows_from_dep_info(&info, &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked) {
+            if let DepRows::Read(read) = dep_rows(&[info], &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked) {
                 build.normal.insert(format!("bin/{name}"), read.into_iter().filter(|r| r.kind == WT).map(|r| r.name).collect());
             }
         }

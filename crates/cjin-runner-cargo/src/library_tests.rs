@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::separate_profiles;
+use super::{library_rows, separate_profiles};
 use crate::CargoBuild;
 use cjin_rows::{ReadRows, Row, RowSource};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +22,41 @@ impl RowSource for Source {
         ReadRows { rows: vec![], untracked: vec![], outputs: BTreeSet::new() }
     }
     fn changed_since(&self, _: &[Row], _: SystemTime) -> Option<String> { None }
+}
+
+#[test]
+fn unreadable_dep_info_is_unknown_not_a_build_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let info = dir.path().join("foo-abc.d");
+    std::fs::create_dir(&info).unwrap();
+    let message = serde_json::json!({
+        "reason": "compiler-artifact", "profile": {"test": false}, "target": {"name": "foo"},
+        "filenames": [dir.path().join("libfoo-abc.rlib")],
+    });
+    let mut build = CargoBuild { workspace: dir.path().into(), target_dir: dir.path().into(), ..CargoBuild::default() };
+    assert_eq!(library_rows(&message, &mut build, &Source, &BTreeSet::new()), Ok(()));
+    let reason = build.unknown.expect("no unknown reason");
+    assert!(reason.contains(&info.display().to_string()), "{reason}");
+    assert!(!reason.contains("is gone"), "{reason}");
+}
+
+#[test]
+fn separate_profiles_marks_unreadable_harness_dep_info_unknown() {
+    let dir = tempfile::tempdir().unwrap();
+    let binary = dir.path().join("foo-abc");
+    let info = binary.with_extension("d");
+    std::fs::create_dir(&info).unwrap();
+    let mut build = CargoBuild {
+        binaries: BTreeMap::from([("unit/foo".into(), binary)]),
+        workspace: dir.path().into(),
+        target_dir: dir.path().into(),
+        library_target: Some("foo".into()),
+        ..CargoBuild::default()
+    };
+    assert_eq!(separate_profiles(&mut build, &Source, &BTreeSet::new()), Ok(()));
+    let reason = build.unknown.expect("no unknown reason");
+    assert!(reason.contains(&info.display().to_string()), "{reason}");
+    assert!(!reason.contains("is gone"), "{reason}");
 }
 
 #[test]
