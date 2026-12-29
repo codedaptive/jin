@@ -86,8 +86,10 @@ impl ProcessReport {
     }
 
     fn key(&mut self, path: PathBuf, key: Key) -> PathBuf {
-        if cfg!(windows) && !path.is_absolute() {
-            return path;
+        match path.as_os_str().as_encoded_bytes() {
+            [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic() => {}
+            [b'\\', b'\\', ..] | [b'/', b'/', ..] | [b'\\', b'?', b'?', b'\\', ..] => {}
+            _ => return path,
         }
         let (path, unresolved) = key(&path, |e| PathKind::from(e) == PathKind::Absent);
         if unresolved {

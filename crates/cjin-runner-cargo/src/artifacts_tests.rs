@@ -93,12 +93,16 @@ fn register_keeps_an_unreadable_target_read_as_a_row_instead_of_refusing() {
 }
 
 #[test]
-fn register_keeps_an_unresolved_write_in_partial_form() {
-    let output = PathBuf::from(r"C:\repo\target\nul\output");
-    let probe = PathBuf::from(r"C:\repo\target\nul\probe");
-    let writes = BTreeSet::from([output.clone()]);
-    let unresolved = BTreeSet::from([&output, &probe]);
-    assert_eq!(Artifacts::write_set(&writes, &unresolved), BTreeSet::from([output]));
+fn write_set_keeps_partial_names_and_canonicalizes_the_rest() {
+    let partial = PathBuf::from("target/partial");
+    let resolved = PathBuf::from("target/resolved");
+    let writes = BTreeSet::from([partial.clone(), resolved]);
+    let unresolved = BTreeSet::from([&partial]);
+    let canonical = |path: &Path| Path::new("canonical").join(path);
+    assert_eq!(
+        Artifacts::write_set(&writes, &unresolved, canonical),
+        BTreeSet::from([partial, PathBuf::from("canonical/target/resolved")]),
+    );
 }
 
 #[test]
@@ -135,6 +139,35 @@ fn register_preserves_unresolved_reads_for_the_rows_source() {
     assert!(refusal.unwrap().contains("output"));
     assert_eq!(reads, BTreeSet::from([probe, write, program.clone()]));
     assert!(programs.contains_key(&program));
+}
+
+#[test]
+fn register_refuses_a_run_only_unresolved_write_under_target() {
+    let top = Path::new(TOP);
+    let write = top.join("target/kept");
+    let evaluator = Present(top.to_path_buf());
+    let ctx = Execution {
+        config: &JinConfig::default(), tracked: &BTreeSet::new(), evaluator: &evaluator, state: top,
+        tracer: &tracer_fake::Fake::new([]), tools: None, events: None,
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+    };
+    let case = TestCase {
+        id: "rs:p/unit/lib::t".into(), runner: "rs".into(),
+        kind: TestKind::Cargo { root: "p".into(), kind: "unit".into(), target: "lib".into(), name: "t".into() },
+    };
+    let mut artifacts = Artifacts::default();
+    artifacts.targets.insert(top.join("target"));
+    let mut refusal = None;
+    let trace = TraceInputs {
+        code: None, stop: None, ended: None, named: &BTreeMap::new(), processes: &BTreeMap::new(),
+        created: &BTreeSet::new(), writes: &BTreeSet::from([write.clone()]),
+        reads: &mut BTreeSet::from([write.clone()]), failed_reads: &mut BTreeSet::from([write.clone()]),
+        kinds: &mut BTreeMap::from([(write.clone(), WT)]), rows: &mut Vec::new(), built: &mut Vec::new(),
+        programs: &mut BTreeMap::new(), changed: &mut None, refusal: &mut refusal,
+        inputs_not_known: &mut Vec::new(), shared: &mut BTreeSet::new(),
+    };
+    artifacts.register(&Cargo::new(ctx), &[&case], &top.join("harness"), trace, &mut BTreeSet::new()).unwrap();
+    assert!(refusal.is_some());
 }
 
 struct Present(PathBuf);

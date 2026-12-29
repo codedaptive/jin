@@ -56,6 +56,24 @@ fn parse_report_keeps_reads_and_names_under_reserved_parents() {
 }
 
 #[test]
+fn rootless_windows_path_is_kept_unkeyed_on_every_host() {
+    let actual = parse_report("path\t\\Device\\HarddiskVolume1\\file.txt\n", |_, _| {
+        (PathBuf::from("key-was-called"), true)
+    });
+    assert_eq!(actual, report(None, &[(r"\Device\HarddiskVolume1\file.txt", Open)], &[], &[]));
+}
+
+#[test]
+fn absolute_windows_paths_use_the_injected_key_on_every_host() {
+    for path in [r"z:/file", r"\\srv\share\file", "//srv/share/file", r"\\?\Volume{abc}\file", r"\??\Volume{abc}\file"] {
+        let actual = parse_report(&format!("path\t{path}\n"), |_, _| (r"D:\resolved".into(), true));
+        let mut expected = report(None, &[(r"D:\resolved", Open)], &[], &[]);
+        expected.unresolved.insert(r"D:\resolved".into());
+        assert_eq!(actual, expected, "{path}");
+    }
+}
+
+#[test]
 fn parse_report_keeps_partial_keys_and_access_kinds_beside_a_lost_read() {
     let actual = parse_report(
         "path\t\nimage\tC:\\alias\\app\nchild\t42\tC:\\alias\\tool\nnamed\tone\tC:\\alias\\a\n\

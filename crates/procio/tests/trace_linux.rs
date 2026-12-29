@@ -114,6 +114,26 @@ fn traced_term_at_signal_helper() {
 }
 
 #[test]
+fn failed_creating_open_keeps_unresolved_read() {
+    let dir = TempDir::new();
+    let root = dir.canonical();
+    std::os::unix::fs::symlink("loop", root.join("loop")).unwrap();
+    let path = root.join("loop/file");
+    let created = root.join("created");
+    let existing = root.join("existing");
+    fs::write(&existing, "before").unwrap();
+    let traced = run_traced(&spec(shell(": > created; : > existing; : > loop/file"), &root, "output.log"), &CleanRun::default());
+    assert!(matches!(traced.report.outcome, Outcome::Exited { code } if code != 0));
+    assert_eq!(traced.kinds.get(&created), Some(&procio::ReadKind::Create));
+    assert_eq!(traced.kinds.get(&existing), Some(&procio::ReadKind::Write));
+    assert!(traced.unresolved.contains(&path));
+    assert_eq!(traced.kinds.get(&path), Some(&procio::ReadKind::Open));
+    assert!(traced.processes.values().any(|process| {
+        process.unresolved.contains(&path) && process.paths.get(&path) == Some(&procio::ReadKind::Open)
+    }));
+}
+
+#[test]
 fn traces_reads_from_the_whole_process_tree() {
     let dir = TempDir::new();
     let root = dir.canonical();

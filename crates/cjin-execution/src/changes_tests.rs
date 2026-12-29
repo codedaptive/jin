@@ -39,9 +39,35 @@ fn unchanged_rewrite_accounts_for_unresolved_run_and_process_writes() {
             run.writes.insert(path.clone());
             if unresolved { run.unresolved.insert(path); }
         }
-        let writes = write_names(&run, top, &mut BTreeSet::new(), |path| (path.to_path_buf(), unresolved_now));
+        let writes = write_names(&run, top, &mut BTreeSet::new(), |path| (path.to_path_buf(), unresolved_now),
+            |path| (path.to_path_buf(), false));
         let actual = unchanged_rewrite(&rewrites, top, "out", &writes, started, || "fixed".into());
         if actual != expected { failures.push(format!("{label}: expected {expected}, got {actual}")); }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn unchanged_rewrite_sees_a_write_by_key_and_by_canonical_target() {
+    let top = Path::new("repo");
+    let started = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+    let record = Written { changed: started, identity: (1, 7), size: 5, mode: 0o644 };
+    let rewrites = Rewrites {
+        before: BeforeRun::new(&[Row::new(WT, "alias", "fixed")], SystemTime::UNIX_EPOCH),
+        modes: [("alias".into(), record.mode)].into(),
+        made: [(top.join("alias"), record)].into(),
+        locks: Default::default(),
+        stamp: Box::new(move |_| Some(record)),
+    };
+    let mut failures = Vec::new();
+    for (label, written, target) in [
+        ("write through the made name, a final link", "alias", "target"),
+        ("write through another link to the made name", "other", "alias"),
+    ] {
+        let run = Traced { writes: [top.join(written)].into(), ..Default::default() };
+        let writes = write_names(&run, top, &mut BTreeSet::new(), |_| (top.join(target), false),
+            |path| (path.to_path_buf(), false));
+        if unchanged_rewrite(&rewrites, top, "alias", &writes, started, || "fixed".into()) { failures.push(label); }
     }
     assert!(failures.is_empty(), "{failures:#?}");
 }
@@ -62,8 +88,10 @@ fn write_names_follows_final_links_and_keeps_partial_names_from_the_trace() {
     let mut parents = BTreeSet::new();
     let writes = write_names(&run, top, &mut parents, |path| {
         if path == top.join("alias") { (top.join("pkg/__pycache__/module.pyc"), false) } else { (top.join("target"), false) }
-    });
+    }, |path| (path.with_extension("keyed"), false));
     assert_eq!(writes.paths, [top.join("pkg/__pycache__/module.pyc"), top.join("loop/output"),
         top.join("target"), top.join("blocked/file")].into());
+    assert_eq!(writes.keyed, [top.join("alias.keyed"), top.join("loop/output"),
+        top.join("other.keyed"), top.join("blocked/file")].into());
     assert_eq!(parents, ["pkg".to_owned()].into());
 }

@@ -30,7 +30,8 @@ pub(super) fn edited(
     let canonical = |path: &Path| plain_path::canonical_or_named(path, |e| PathKind::from(e) == PathKind::Absent);
     let (top, _) = canonical(ctx.evaluator.top());
     let mut parents: BTreeSet<_> = outputs.iter().map(|name| parent(name).to_owned()).collect();
-    let writes = write_names(run, &top, &mut parents, canonical);
+    let key = |path: &Path| plain_path::key_or_named(path, |e| PathKind::from(e) == PathKind::Absent);
+    let writes = write_names(run, &top, &mut parents, canonical, key);
     settled_events(ctx, &mut changes, outputs, &mut parents, started);
     let made = rewrites.filter(|r| !r.made.is_empty());
     inputs.iter().find_map(|row| {
@@ -67,37 +68,41 @@ pub(super) fn edited(
 #[derive(Default)]
 struct WriteNames {
     paths: BTreeSet<PathBuf>,
+    keyed: BTreeSet<PathBuf>,
     unresolved: bool,
 }
 
 fn write_names(
     run: &cjin_tracer::Traced, top: &Path, parents: &mut BTreeSet<String>, canonical: impl Fn(&Path) -> (PathBuf, bool),
+    key: impl Fn(&Path) -> (PathBuf, bool),
 ) -> WriteNames {
     let partial: BTreeSet<_> = run.processes.values()
         .flat_map(|process| process.writes.intersection(&process.unresolved))
         .chain(&run.unresolved).map(|path| path.as_path()).collect();
-    let named = |path: &Path| {
-        if partial.contains(path) { (path.to_owned(), true) } else { canonical(path) }
+    let named = |path: &Path, resolve: &dyn Fn(&Path) -> (PathBuf, bool)| {
+        if partial.contains(path) { (path.to_owned(), true) } else { resolve(path) }
     };
     let mut writes = WriteNames::default();
-    let mut record = |(name, unresolved)| {
-        writes.unresolved |= unresolved;
+    let mut record = |path: &Path, (name, unresolved): (PathBuf, bool)| {
+        let (keyed, unkeyed) = named(path, &key);
+        writes.unresolved |= unresolved || unkeyed;
         writes.paths.insert(name);
+        writes.keyed.insert(keyed);
     };
     for path in run.created.union(&run.writes) {
-        let write = named(path);
+        let write = named(path, &canonical);
         if let Ok(rel) = write.0.strip_prefix(top) {
             if let Some(dir) = cache_parent(&rel.to_string_lossy()) {
                 parents.insert(dir.to_owned());
             }
         }
         if run.writes.contains(path) {
-            record(write);
+            record(path, write);
         }
     }
     for process in run.processes.values() {
         for path in process.writes.difference(&run.writes) {
-            record(named(path));
+            record(path, named(path, &canonical));
         }
     }
     writes
@@ -115,7 +120,8 @@ fn unchanged_rewrite(
     if (rewrites.stamp)(&key).as_ref() != Some(record) || rewrites.modes.get(name) != Some(&record.mode) {
         return false;
     }
-    crate::same_bytes(rewrites.before.recorded(name, started), &now(), writes.paths.contains(&key))
+    let written = writes.keyed.contains(&key) || writes.paths.contains(&key);
+    crate::same_bytes(rewrites.before.recorded(name, started), &now(), written)
 }
 
 pub(super) fn parent(name: &str) -> &str {
