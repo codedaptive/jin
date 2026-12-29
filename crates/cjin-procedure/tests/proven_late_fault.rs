@@ -115,7 +115,7 @@ fn proven_fault_met_after_signal_is_late() {
     assert_eq!(report.stop_line.as_deref(), Some(TOLD), "{text}");
     assert_eq!(text.lines().last(), Some(TOLD), "{text}");
     assert!(stand_ins::in_order(&text, &["tool fault: git; slower path: retry", TOLD]), "{text}");
-    assert!(!text.lines().any(|line| line.starts_with("the bound passed")), "{text}");
+    assert!(!text.lines().any(|line| line.strip_prefix("finding: ").unwrap_or(line).starts_with("the bound passed")), "{text}");
 }
 
 #[test]
@@ -180,7 +180,9 @@ fn proven_missing_before_later_signal_remains_not_proven() {
     assert_eq!(report.shown_findings().filter(|line| line.as_str() == told).count(), 1, "{text}");
     assert_eq!(text.lines().last(), Some(stop), "{text}");
     assert!(stand_ins::in_order(&text, &[told, stop]), "{text}");
-    assert!(text.lines().filter(|line| line.starts_with(told)).all(|line| !line.contains("Repeat the same command.")), "{text}");
+    let told_is_rendered = text.lines().any(|line| line == format!("finding: {told}"));
+    let findings_have_no_repeat = text.lines().filter(|line| line.starts_with("finding: ")).all(|line| !line.contains("Repeat the same command."));
+    assert!(told_is_rendered && findings_have_no_repeat, "told_is_rendered={told_is_rendered}, findings_have_no_repeat={findings_have_no_repeat}: {text}");
 }
 
 #[test]
@@ -200,5 +202,5 @@ fn proven_told_without_fault_ends_on_told_line() {
     assert!(report.faults.is_empty(), "{text}");
     assert_eq!(report.stop_line.as_deref(), Some(TOLD), "{text}");
     assert_eq!(text.lines().last(), Some(TOLD), "{text}");
-    assert!(!text.lines().any(|line| line.starts_with("the bound passed")), "{text}");
+    assert!(!text.lines().any(|line| line.strip_prefix("finding: ").unwrap_or(line).starts_with("the bound passed")), "{text}");
 }
