@@ -112,3 +112,7 @@ fn normal(path: &Path) -> PathBuf {
     }
     out
 }
+
+#[cfg(test)]
+#[path = "new_test_tests.rs"]
+mod tests;

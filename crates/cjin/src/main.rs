@@ -108,8 +108,6 @@ mod wait_written;
 #[cfg(test)]
 mod wait_written_tests;
 mod with_call;
-#[cfg(test)]
-mod with_call_tests;
 mod with_joined_runners;
 mod with_prune_context;
 #[cfg(test)]

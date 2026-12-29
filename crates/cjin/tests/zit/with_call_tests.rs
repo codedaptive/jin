@@ -1,4 +1,4 @@
-// codechi:test zut
+// codechi:test zit
 use crate::store_call::StoreCall;
 use crate::with_call::with_call;
 use cjin_runner::{RunFault, StopKind};
@@ -111,4 +111,26 @@ fn with_call_opens_before_the_body_and_closes_whatever_it_returned() {
             assert!(call.started_ms > 1_700_000_000_000, "{name}: {}", call.started_ms);
         }
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn with_call_records_canonical_folder_through_symlink_with_missing_suffix() {
+    let temp = tempfile::tempdir().unwrap();
+    let real = temp.path().join("real");
+    let link = temp.path().join("link");
+    std::fs::create_dir(&real).unwrap();
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    let folder = link.join("missing/with-call");
+    let expected = plain_path::plain(&real.canonicalize().unwrap()).join("missing/with-call");
+    let db = Recorder {
+        order: RefCell::default(), started: RefCell::default(), start: Ok(()), close: Ok(()), unread: vec![],
+    };
+    let (result, lines) = with_call(&db, &StoreCall::new(), Some(CallKind::Prove), &folder, || Ok(None), || Ok(()));
+    assert_eq!(result, Ok(()));
+    assert!(lines.is_empty());
+    let started = db.started.borrow();
+    assert_eq!(started.len(), 1);
+    assert_eq!(started[0].folder, expected);
+    assert_ne!(started[0].folder, plain_path::plain(&folder));
 }

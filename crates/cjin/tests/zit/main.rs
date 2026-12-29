@@ -1,4 +1,13 @@
 // codechi:test zit
+#[path = "../../src/store_call/mod.rs"]
+mod store_call;
+#[path = "../../src/store_not_ready_nothing_run.rs"]
+mod store_not_ready_nothing_run;
+#[path = "../../src/unusable_reason.rs"]
+mod unusable_reason;
+#[path = "../../src/with_call.rs"]
+mod with_call;
+mod with_call_tests;
 #[path = "../support/build_failure.rs"]
 mod build_failure;
 #[path = "../support/cjin_under_test.rs"]

@@ -45,7 +45,13 @@ fn holds_for_drive_unc_and_normalized_verbatim_folders() {
         ("verbatim unc child inside shared", UNC, r"\\?\UNC\server\share\own\x\y", r"\\server\share\own\x", false),
     ];
     for (label, own, folder, shared, want) in rows {
+        let own = plain_path::plain(Path::new(own));
         let folder = plain_path::plain(Path::new(folder));
-        assert_eq!(isolated(Path::new(own), &folder, Path::new(shared)), want, "{label}");
+        let shared = plain_path::plain(Path::new(shared));
+        if !want && shared != Path::new(APART) {
+            assert!(folder != own && folder.starts_with(&own), "{label}");
+            assert!(folder.starts_with(&shared), "{label}");
+        }
+        assert_eq!(isolated(&own, &folder, &shared), want, "{label}");
     }
 }
