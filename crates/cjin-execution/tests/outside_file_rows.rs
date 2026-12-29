@@ -31,6 +31,10 @@ fn declared_outside_folder_covers_nested_file() {
     let folder = rows.iter().find(|row| row.name == declared.to_string_lossy().into_owned()).unwrap();
     assert!(folder.hash.starts_with("names:"));
     let row = rows.iter().find(|row| row.name == declared.join("sub/a.bin").to_string_lossy()).unwrap();
+    let first = Evaluator::new(top.path()).with_outside(&config.outside, None).now(OUT, &row.name).hash;
+    let second = Evaluator::new(top.path()).with_outside(&config.outside, None).now(OUT, &row.name).hash;
+    assert_eq!(first, second);
+    assert_eq!(first, row.hash);
     std::fs::write(outside.path().join("sub/a.bin"), b"edit").unwrap();
     let changed = Evaluator::new(top.path()).with_outside(&config.outside, None);
     assert_ne!(changed.now(OUT, &row.name).hash, row.hash);

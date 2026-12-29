@@ -199,6 +199,10 @@ fn grouped_unknown_does_not_blame_a_case_when_the_bound_stops_retries() {
     assert_eq!(calls.into_inner().unwrap(), [2]);
     assert_eq!(report.pending, units);
     assert!(report.ran.is_empty());
+    for (case, _) in &units {
+        assert!(report.findings.iter().all(|line| !line.contains(&case.id)));
+        assert!(report.stop_line.as_deref().is_none_or(|line| !line.contains(&case.id)));
+    }
     assert!(store.observations_of(&[units[0].0.id.clone(), units[1].0.id.clone()]).unwrap().is_empty());
 }
 
