@@ -1,6 +1,6 @@
 // codechi:test zut
 use crate::unseen_entry::unseen_entry;
-use procio::{Unseen, UnseenWhy::{ReadLost, TracerCannotStart}};
+use procio::{Unseen, UnseenWhy::{NotInjected, Protected, ReadLost, TracerCannotStart}};
 
 #[test]
 fn formats_unseen_program_and_reason() {
@@ -18,7 +18,13 @@ fn formats_unseen_program_and_reason() {
         ),
         ("/usr/bin/python3", TracerCannotStart(None), None, "/usr/bin/python3 (TracerCannotStart)"),
         ("/bin/sh", ReadLost, Some("pipe broke"), "/bin/sh (ReadLost)"),
+        ("/bin/ls", Protected, None, "/bin/ls (Protected)"),
+        (
+            "/bin/sh", TracerCannotStart(Some("cannot start traced copy: Operation not permitted (os error 1)".into())),
+            None, "/bin/sh (TracerCannotStart: cannot start traced copy: Operation not permitted (os error 1))",
+        ),
+        ("/opt/tool", NotInjected, None, "/opt/tool (NotInjected)"),
     ] {
-        assert_eq!(unseen_entry(&Unseen { program: program.into(), why }, fault), expected);
+        assert_eq!(unseen_entry(&Unseen { program: program.into(), why }, fault), expected, "{program}");
     }
 }

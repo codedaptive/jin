@@ -58,6 +58,10 @@ mod take_protected;
 #[cfg(test)]
 mod take_protected_tests;
 pub use take_protected::take_protected;
+mod trace_forbidden;
+#[cfg(test)]
+mod trace_forbidden_tests;
+pub use trace_forbidden::trace_forbidden;
 use cjin_cases::JinConfig;
 use cjin_rows::RowSource;
 use cjin_tracer::Tracer;
@@ -75,6 +79,7 @@ pub use read_written::read_written;
 pub use record_written::record_written;
 pub use stop::Stop;
 pub use stop_message::stop_message;
+pub use widest_cover::widest_cover;
 pub use written::Written;
 use std::collections::BTreeSet;
 use std::path::Path;

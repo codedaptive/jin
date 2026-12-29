@@ -25,17 +25,19 @@ fn a_cut_leaves_the_run_as_it_was() {
         message: "cargo metadata was stopped at the bound --within gave this invocation. Give a larger --within, or none.".into(),
         stop: StopKind::Bound,
     }).with_fault(Some(MetFault::new("cargo", "cargo metadata", "not installed", "tool-missing", Instant::now())));
-    let first = Ok(vec![shared.clone(), a]);
+    let first = Ok(Some(vec![shared.clone(), a]));
     for (name, before, answers, expected, after) in [
-        ("every program answers", &bare, vec![first.clone(), Ok(vec![b, shared])], Ok(()), &learned),
+        ("every program answers", &bare, vec![first.clone(), Ok(Some(vec![b.clone(), shared]))], Ok(BTreeSet::new()), &learned),
+        ("the first is untold, the second answers", &bare, vec![Ok(None), first.clone()], Ok(BTreeSet::from(["0".into()])), &learned),
         ("the second is cut, no group yet", &bare, vec![first.clone(), Err(cut.clone())], Err(cut.clone()), &bare),
         ("the second is cut, a group already", &grouped, vec![first, Err(cut.clone())], Err(cut), &grouped),
-        ("no programs, no group yet", &bare, vec![], Ok(()), &bare),
-        ("no programs, a group already", &grouped, vec![], Ok(()), &grouped),
+        ("no programs, no group yet", &bare, vec![], Ok(BTreeSet::new()), &bare),
+        ("no programs, a group already", &grouped, vec![], Ok(BTreeSet::new()), &grouped),
     ] {
         let mut run = before.clone();
         let programs: BTreeSet<String> = (0..answers.len()).map(|at| at.to_string()).collect();
-        let result = learned_group(&mut run, "p", &programs, |program| answers[program.parse::<usize>().unwrap()].clone());
+        let result = learned_group(&mut run, "p", &programs,
+            |program| answers[program.parse::<usize>().unwrap()].clone(), || vec![b.clone()]);
         assert_eq!(result, expected, "{name}");
         assert_eq!(&run, after, "{name}");
     }

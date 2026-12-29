@@ -12,7 +12,7 @@ fn linked() {
         hash: "hash".into(), fresh: true,
     }];
     for (case, reply) in [("error", Err("read failed".into())), ("absent", Ok(None))] {
-        assert_eq!(with_reads(reply, |runner| runner.linked(&meta, &message, &units, false, &Default::default())),
+        assert_eq!(with_reads(reply, |runner| runner.linked(&meta, &message, &units, false)),
             Ok((vec![], None)), "{case}");
     }
 }

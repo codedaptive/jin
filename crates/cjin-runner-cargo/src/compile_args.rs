@@ -7,7 +7,7 @@ use std::time::SystemTime;
 impl Cargo<'_> {
     pub(crate) fn compile_args(&self, workspace: &Path, manifest: &str, meta: &Value, mut args: Vec<String>, reason: &str,
         listing_roots: (&[String], bool))
-        -> Result<(String, BTreeSet<String>, crate::units_untracked::UnitsUntracked), cjin_runner::StepFault> {
+        -> Result<(String, crate::units_untracked::UnitsUntracked), cjin_runner::StepFault> {
         let locked = self.locked(workspace);
         if locked {
             args.push("--locked".into());
@@ -18,12 +18,12 @@ impl Cargo<'_> {
             let env = self.workspace_env(workspace)?;
             let output = crate::run_cargo::run_cargo(&args, top, &env, reason, &self.bound_faults, &crate::fault_key::fault_key(workspace))
                 .map_err(|e| crate::workspace_run_fault::workspace_run_fault(top, locked, e, std::time::Instant::now()))?;
-            return Ok((crate::library::archives(&output, None)?, BTreeSet::new(), Default::default()));
+            return Ok((crate::library::archives(&output, None)?, Default::default()));
         };
         let mut cleaned = BTreeSet::new();
         loop {
             let started = SystemTime::now();
-            let (mut trace, unseen) = self.trace_build(workspace, listing_roots, &args, reason,
+            let (mut trace, explained) = self.trace_build(workspace, listing_roots, &args, reason,
                 |error, seen| crate::workspace_fault::workspace_fault(top, locked, error, seen))?;
             let ended = SystemTime::now();
             let written = cjin_execution::record_written(
@@ -35,12 +35,12 @@ impl Cargo<'_> {
             self.ctx.evaluator.forget();
             let units = Compilation::from_output(meta, &trace.output)?;
             let mut batch = ListingBuild::default();
-            let verified = self.verify(&units, &trace, unseen, started, meta, &mut batch)
+            let verified = self.verify(workspace, &units, &trace, explained, started, meta, &mut batch)
                 .map_err(cjin_runner::StepFault::from);
             batch.stage(self, store, listing_roots, verified.as_ref().err());
-            let (missing, unobserved, untracked) = verified?;
+            let (missing, untracked) = verified?;
             if missing.is_empty() {
-                return Ok((trace.output, unobserved, untracked));
+                return Ok((trace.output, untracked));
             }
             let missing: Vec<_> = missing.into_iter().collect();
             for package in &missing {

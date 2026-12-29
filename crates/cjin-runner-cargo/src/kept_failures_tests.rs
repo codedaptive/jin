@@ -83,6 +83,85 @@ fn after_learning_row(row: u8) {
 }
 
 #[test]
+fn learn_inputs_widens_and_does_not_learn_an_untold_program() {
+    use cjin_cases::{RunnerConfig, TestCase};
+    use cjin_rows::{Row, LIST, WT};
+    use std::collections::BTreeSet;
+
+    let tracked = BTreeSet::from(["folder/one".to_string(), "folder/two".to_string()]);
+    crate::call_store::fixture::with_tracked_reads(Ok(None), &tracked, &[], |cargo| {
+        let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+        let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
+        let mut run = TestRun {
+            leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
+            fault: None, why: String::new(), output: String::new(), duration_ms: 0,
+            rows: vec![], group: None, untracked: vec![],
+        };
+        let new = BTreeSet::from(["the-program".to_string()]);
+        assert_eq!(cargo.learn_inputs(&mut run, &[&case], "a", &new), Ok(new));
+        let store = cargo.reads.unwrap();
+        assert!(store.programs(&case.id).unwrap().is_empty());
+        assert!(cargo.store.programs(store, &case.id).is_empty());
+        assert_eq!(cargo.notes(), ["the-program (inputs not known): results cover every tracked file for r:a/test/suite::one"]);
+        let (name, hash, members) = run.group.as_ref().unwrap();
+        for row in [
+            Row::new(WT, "folder/one", "fixed-hash"),
+            Row::new(WT, "folder/two", "fixed-hash"),
+            Row::new(LIST, ".", "fixed-hash"),
+            Row::new(LIST, "folder", "fixed-hash"),
+        ] {
+            assert!(members.contains(&row), "{members:?}");
+        }
+        assert!(run.rows.iter().any(|row| row.kind == cjin_rows::GROUP && row.name == *name && row.hash == *hash));
+    });
+}
+
+#[test]
+fn keep_failures_widens_a_passing_run_with_an_untold_program() {
+    use cjin_cases::{RunnerConfig, TestCase};
+    use cjin_rows::{Row, WT};
+    use std::collections::BTreeSet;
+    use std::ops::ControlFlow;
+
+    let tracked = BTreeSet::from(["folder/one".to_string(), "folder/two".to_string()]);
+    crate::call_store::fixture::with_tracked_reads(Ok(None), &tracked, &[], |cargo| {
+        let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+        let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
+        let mut run = TestRun {
+            leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None, fault: None,
+            why: String::new(), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), duration_ms: 0,
+            rows: vec![], group: None, untracked: vec![],
+        };
+        let new = BTreeSet::from(["the-program".to_string()]);
+        assert_eq!(cargo.keep_failures(&mut run, Some(0), &[&case], &["one"], "a", &new), ControlFlow::Continue(true));
+        let members = &run.group.as_ref().unwrap().2;
+        assert!(members.contains(&Row::new(WT, "folder/one", "fixed-hash")), "{members:?}");
+        assert!(members.contains(&Row::new(WT, "folder/two", "fixed-hash")), "{members:?}");
+        assert!(cargo.store.programs(cargo.reads.unwrap(), &case.id).is_empty());
+        assert_eq!(cargo.notes(), ["the-program (inputs not known): results cover every tracked file for r:a/test/suite::one"]);
+    });
+}
+
+#[test]
+fn learn_inputs_widens_when_an_owned_program_has_no_metadata() {
+    use cjin_cases::{RunnerConfig, TestCase};
+    use std::collections::BTreeSet;
+
+    crate::call_store::fixture::with_read_only_reads(Ok(None), |cargo| {
+        let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+        let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
+        let mut run = TestRun {
+            leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None, fault: None,
+            why: String::new(), output: String::new(), duration_ms: 0, rows: vec![], group: None, untracked: vec![],
+        };
+        let new = BTreeSet::from(["outside/bin/the-program".to_string()]);
+        assert_eq!(cargo.learn_inputs(&mut run, &[&case], "a", &new), Ok(new));
+        assert!(cargo.store.programs(cargo.reads.unwrap(), &case.id).is_empty());
+        assert_eq!(cargo.notes(), ["outside/bin/the-program (inputs not known): results cover every tracked file for r:a/test/suite::one"]);
+    });
+}
+
+#[test]
 fn reported_copies_do_not_carry_the_run_fault() {
     let run = TestRun {
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,

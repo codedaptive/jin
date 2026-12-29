@@ -6,7 +6,7 @@ mod command_fixture;
 mod mixed;
 
 #[test]
-fn bounded_preparation_keeps_both_file_results() {
+fn bounded_preparation_keeps_only_the_failure() {
     cjin_runner::bound_invocation(std::time::Instant::now() + std::time::Duration::from_secs(120));
     mixed::mixed(true);
 }

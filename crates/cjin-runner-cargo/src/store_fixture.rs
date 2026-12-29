@@ -13,7 +13,7 @@ struct Files<'a> { changed: &'a [&'a str] }
 
 impl RowSource for Files<'_> {
     fn top(&self) -> &Path { Path::new("/work") }
-    fn now(&self, _: &str, _: &str) -> Row { unreachable!() }
+    fn now(&self, kind: &str, name: &str) -> Row { Row::new(kind, name, "fixed-hash") }
     fn private(&self, _: &Path) -> bool { unreachable!() }
     fn declared_outside(&self, _: &Path) -> bool { unreachable!() }
     fn forget(&self) { unreachable!() }

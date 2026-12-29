@@ -40,8 +40,6 @@ pub(crate) enum ReportRecord {
     ExecFailed,
 }
 
-/// Reject a replacement during the run. A later registration must describe
-/// the installed bytes that supplied the image, even across several launches.
 #[cfg(target_os = "macos")]
 pub(super) fn copies(
     reports: Vec<(u32, Vec<ReportRecord>)>,
@@ -65,8 +63,13 @@ pub(super) fn copies(
                 _ => Err("the installed program changed during the run".into()),
             }
         });
-        if result.is_err() && !unseen.iter().any(|u| u.program == program) {
-            unseen.push(crate::Unseen { program: program.clone(), why: crate::UnseenWhy::Protected });
+        if let Err(reason) = &result {
+            if !unseen.iter().any(|u| u.program == program) {
+                unseen.push(crate::Unseen {
+                    program: program.clone(),
+                    why: crate::UnseenWhy::TracerCannotStart(Some(reason.clone())),
+                });
+            }
         }
         (program, result)
     }).collect()

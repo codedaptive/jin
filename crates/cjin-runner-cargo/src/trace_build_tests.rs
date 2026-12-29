@@ -85,7 +85,7 @@ fn trace_build_names_the_tracer_fault_whatever_the_build_returns() {
     assert!(failures.is_empty(), "failed rows: {failures:?}");
 }
 
-fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool, for_listing: bool, unseen: bool, kept: bool) {
+fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool, for_listing: bool, unseen: &[&str], kept: bool, explained: Option<bool>) {
     use cjin_runner::{MetFault, RunFault, StepFault};
     let reads: BTreeSet<PathBuf> = ["/repo/src/lib.rs".into()].into();
     let kinds: BTreeMap<PathBuf, &'static str> = [("/repo/src/lib.rs".into(), "wt")].into();
@@ -93,7 +93,7 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
     let tracer = tracer_fake::Fake::new([Traced {
         code, signal, reads: reads.clone(), kinds: kinds.clone(), created: created.clone(),
         why: "build exit".into(), output: "compile error".into(),
-        unseen: if unseen { vec!["child (ReadLost)".into()] } else { vec![] }, ..Default::default()
+        unseen: unseen.iter().map(|entry| (*entry).into()).collect(), ..Default::default()
     }]);
     let config = JinConfig::default();
     let tracked = BTreeSet::new();
@@ -111,6 +111,9 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
         }))
     });
     let after = SystemTime::now();
+    if let Some(explained) = explained {
+        assert_eq!(result.as_ref().ok().map(|(_, e)| *e), Some(explained));
+    }
     let stash = runner.failed_reads.lock().unwrap();
     if code == Some(101) && !classify_tool {
         assert_eq!(result.as_ref().err(), Some(&StepFault::Run(RunFault::Failed(
@@ -142,17 +145,31 @@ fn trace_build_case(code: Option<i32>, signal: Option<i32>, classify_tool: bool,
 }
 
 macro_rules! trace_build_rows {
-    ($($name:ident => ($code:expr, $signal:expr, $classify:expr, $for_listing:expr, $unseen:expr, $kept:expr)),+ $(,)?) => {$ (
+    ($($name:ident => ($code:expr, $signal:expr, $classify:expr, $for_listing:expr, $unseen:expr, $kept:expr, $explained:expr)),+ $(,)?) => {$ (
         #[test]
-        fn $name() { trace_build_case($code, $signal, $classify, $for_listing, $unseen, $kept); }
+        fn $name() { trace_build_case($code, $signal, $classify, $for_listing, $unseen, $kept, $explained); }
     )+};
 }
 trace_build_rows! {
-    failed_exit_keeps_each_root => (Some(101), None, false, true, false, true),
-    failed_listing_with_lost_read_is_not_kept => (Some(101), None, false, true, true, false),
-    failed_prove_exit_is_not_kept => (Some(101), None, false, false, false, false),
-    signal_without_exit_is_not_kept => (None, Some(9), false, true, false, false),
-    no_exit_or_signal_is_not_kept => (None, None, false, true, false, false),
-    classified_tool_fault_is_not_kept => (Some(101), None, true, true, false, false),
-    success_is_not_kept => (Some(0), None, false, true, false, false),
+    failed_exit_keeps_each_root => (Some(101), None, false, true, &[], true, None),
+    failed_listing_with_lost_read_is_not_kept => (Some(101), None, false, true, &["child (ReadLost)"], false, None),
+    failed_prove_exit_is_not_kept => (Some(101), None, false, false, &[], false, None),
+    signal_without_exit_is_not_kept => (None, Some(9), false, true, &[], false, None),
+    no_exit_or_signal_is_not_kept => (None, None, false, true, &[], false, None),
+    classified_tool_fault_is_not_kept => (Some(101), None, true, true, &[], false, None),
+    success_is_not_kept => (Some(0), None, false, true, &[], false, None),
+    failed_listing_with_only_accepted_protected_is_kept => (Some(101), None, false, true,
+        &["/bin/sleep (Protected)", "/bin/echo (Protected)"], true, None),
+    failed_listing_with_protected_off_the_list_is_kept => (Some(101), None, false, true,
+        &["/usr/libexec/helper (Protected)", "/usr/bin/sandbox-exec (Protected)"], true, None),
+    failed_listing_with_trace_forbidden_is_not_kept => (Some(101), None, false, true,
+        &["/usr/bin/cargo (TraceForbidden)"], false, None),
+    failed_listing_with_cannot_start_copy_is_not_kept => (Some(101), None, false, true,
+        &["/opt/tool (TracerCannotStart: cannot start traced copy: Operation not permitted (os error 1))"], false, None),
+    success_with_protected_program_is_explained => (Some(0), None, false, true,
+        &["/usr/libexec/helper (Protected)"], false, Some(true)),
+    success_with_only_lost_read_is_not_explained => (Some(0), None, false, true,
+        &["child (ReadLost)"], false, Some(false)),
+    success_with_cannot_start_copy_is_not_explained => (Some(0), None, false, true,
+        &["/opt/tool (TracerCannotStart: cannot start traced copy: Operation not permitted (os error 1))"], false, Some(false)),
 }

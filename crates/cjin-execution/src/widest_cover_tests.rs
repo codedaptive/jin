@@ -42,9 +42,13 @@ fn declared_outside_folder_is_covered_by_its_canonical_name() {
         state: Path::new("/state"), tracer: &tracer_fake::Fake::new([]), tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let rows: Vec<_> = widest_cover(&ctx).into_iter().filter(|row| row.kind == OUT).collect();
-    assert_eq!(rows.len(), 1);
-    let row = &rows[0];
-    assert_eq!(row.name, name);
+    let names: std::collections::BTreeSet<_> = rows.iter().map(|row| row.name.clone()).collect();
+    assert_eq!(names, std::collections::BTreeSet::from([
+        name.clone(), canonical.join("first").to_string_lossy().into_owned(),
+    ]));
+    let folder_rows: Vec<_> = rows.iter().filter(|row| row.name == name).collect();
+    assert_eq!(folder_rows.len(), 1);
+    let row = folder_rows[0];
     assert!(row.hash.starts_with("names:"));
     let unchanged = Evaluator::new(&top).with_outside(&config.outside);
     assert_eq!(unchanged.current(row), row.hash);

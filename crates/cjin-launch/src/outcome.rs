@@ -140,7 +140,7 @@ impl Left {
         TestRun {
             outcome: "error".into(), reason: Some(reason),
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
-            output: message.split_once('\n').map_or(String::new(), |(_, tail)| tail.to_string()),
+            output: cjin_runner::UnknownMessage::output(message).to_string(),
             duration_ms: 0, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
             untracked: Vec::new(), fault: None,
         }

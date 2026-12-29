@@ -20,10 +20,12 @@ impl Cargo<'_> {
         if let Some(met) = cjin_execution::no_temp_folder(&trace) {
             return Err(met.into());
         }
-        let unseen = !trace.unseen.is_empty();
+        let explained = trace.unseen.iter().any(|entry| cjin_tracer::protected_program(entry).is_some());
+        let forbidden = trace.unseen.iter().any(|entry| cjin_execution::trace_forbidden(entry));
         trace.unseen.retain(|entry| cjin_tracer::accepted_unseen(entry).is_none());
         self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut trace.unseen));
-        if !trace.unseen.is_empty() {
+        let missed = !trace.unseen.is_empty();
+        if missed {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "the tracer could not see {} while building {}.", trace.unseen.join(", "), workspace.display()
             ));
@@ -32,7 +34,7 @@ impl Cargo<'_> {
         self.check_build_stop(&trace, workspace, limit, bounded, reason, seen)?;
         if trace.code != Some(0) {
             let (roots, for_listing) = listing_roots;
-            let observed = trace.code.filter(|_| for_listing && !unseen)
+            let observed = trace.code.filter(|_| for_listing && !missed && !forbidden)
                 .map(|_| (trace.reads.clone(), trace.kinds.clone(), trace.created.clone()));
             let fault = failed_build(trace, seen, classify);
             if let (Some((reads, kinds, created)), StepFault::Run(RunFault::Failed(_))) = (observed, &fault) {
@@ -42,7 +44,7 @@ impl Cargo<'_> {
             }
             return Err(fault);
         }
-        Ok((trace, unseen))
+        Ok((trace, explained))
     }
 }
 

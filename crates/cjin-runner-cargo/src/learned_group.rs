@@ -3,13 +3,22 @@ use cjin_runner::{RunError, TestRun};
 use std::collections::BTreeSet;
 
 pub(super) fn learned_group(run: &mut TestRun, root: &str, new: &BTreeSet<String>,
-    mut inputs: impl FnMut(&str) -> Result<Vec<Row>, RunError>) -> Result<(), RunError> {
+    mut inputs: impl FnMut(&str) -> Result<Option<Vec<Row>>, RunError>, cover: impl FnOnce() -> Vec<Row>,
+) -> Result<BTreeSet<String>, RunError> {
     let mut rows = Vec::new();
+    let mut untold = BTreeSet::new();
     for program in new {
-        rows.extend(inputs(program)?);
+        if let Some(inputs) = inputs(program)? {
+            rows.extend(inputs);
+        } else {
+            untold.insert(program.clone());
+        }
+    }
+    if !untold.is_empty() {
+        rows.extend(cover());
     }
     built_from(run, root, rows);
-    Ok(())
+    Ok(untold)
 }
 
 fn built_from(run: &mut TestRun, root: &str, rows: Vec<Row>) {

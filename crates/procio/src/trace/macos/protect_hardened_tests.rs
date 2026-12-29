@@ -11,6 +11,11 @@ fn only_hardened_injection_losses_become_protected_in_first_seen_order() {
         (vec![hard(NotInjected)], vec![hard(Protected)]),
         (vec![plain()], vec![plain()]),
         (vec![hard(ReadLost)], vec![hard(ReadLost)]),
+        (vec![hard(crate::UnseenWhy::TracerCannotStart(Some("cannot start traced copy: x".into())))], vec![hard(Protected)]),
+        (
+            vec![Unseen { program: "/plain".into(), why: crate::UnseenWhy::TracerCannotStart(Some("cannot start traced copy: x".into())) }],
+            vec![Unseen { program: "/plain".into(), why: crate::UnseenWhy::TracerCannotStart(Some("cannot start traced copy: x".into())) }],
+        ),
         (
             vec![hard(Protected), plain(), hard(NotInjected), hard(ReadLost)],
             vec![hard(Protected), plain(), hard(ReadLost)],

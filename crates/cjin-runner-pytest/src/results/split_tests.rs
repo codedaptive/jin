@@ -130,7 +130,7 @@ fn split_reasons() {
                 kept.into_iter().map(|test| test.and_then(|t| t.reason)).collect()
             }
             Err(RunError { ending: Ending::Unknown { message, reason }, .. }) => {
-                assert_eq!(message, "unknown test pytest:one\nModuleNotFoundError: No module named 'pytest'");
+                assert_eq!(message, "unknown test pytest:one\nModuleNotFoundError: No module named 'pytest'\n");
                 vec![Some(reason)]
             },
             Err(error) => panic!("{error:?}"),

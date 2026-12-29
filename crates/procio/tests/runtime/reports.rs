@@ -27,6 +27,7 @@ fn changed_installed_bytes_invalidate_a_single_copy() {
     let result = copies(vec![(1, vec![image])], &mut unseen);
     assert_eq!(result[&path], Err("the installed program changed during the run".into()));
     assert_eq!(unseen[0].program, path);
+    assert_eq!(unseen[0].why, crate::UnseenWhy::TracerCannotStart(Some("the installed program changed during the run".into())));
 }
 
 #[test]
@@ -38,4 +39,5 @@ fn different_copies_for_one_original_invalidate_the_run() {
     let result = copies(vec![(1, vec![a]), (2, vec![b])], &mut unseen);
     assert_eq!(result[path], Err("the program changed during the run".into()));
     assert_eq!(unseen.len(), 1);
+    assert_eq!(unseen[0].why, crate::UnseenWhy::TracerCannotStart(Some("the program changed during the run".into())));
 }

@@ -3,7 +3,7 @@ use cjin_rows::{written_name, Row, LIST, OUT, WT};
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
-pub(crate) fn widest_cover(ctx: &Execution<'_>) -> Vec<Row> {
+pub fn widest_cover(ctx: &Execution<'_>) -> Vec<Row> {
     let mut dirs = BTreeSet::from([written_name("")]);
     let mut rows = Vec::new();
     for file in ctx.tracked {
@@ -14,6 +14,11 @@ pub(crate) fn widest_cover(ctx: &Execution<'_>) -> Vec<Row> {
     let mut seen = BTreeSet::new();
     for entry in &ctx.config.outside {
         let name = outside_name(ctx.evaluator.top(), entry);
+        if seen.insert(name.clone()) {
+            rows.push(ctx.evaluator.now(OUT, &name));
+        }
+    }
+    for name in ctx.evaluator.outside_files() {
         if seen.insert(name.clone()) {
             rows.push(ctx.evaluator.now(OUT, &name));
         }

@@ -108,7 +108,7 @@ mod folder_gone;
 #[cfg(test)] mod folder_gone_tests;
 mod protected_untraced;
 #[cfg(test)] mod protected_untraced_tests;
-mod test_run; mod ending; mod run_error; mod fatal_reach;
+mod test_run; mod ending; mod unknown_message; mod run_error; mod fatal_reach;
 mod before_start; mod listing_error;
 mod untracked_detail;
 pub use self::discovery::Discovery;
@@ -140,6 +140,6 @@ pub use self::{
     take_held_open_line::take_held_open_line, test_deadline::test_deadline, test_run::TestRun,
     ting_wait_end::ting_wait_end,
     ting_failed_name::ting_failed_name, ting_passed_over::ting_passed_over, told_to_stop::told_to_stop,
-    uncollected::Uncollected, uncollected_build::UncollectedBuild, untracked_detail::untracked_detail, version_question::version_question, wait_end::WaitEnd,
+    uncollected::Uncollected, uncollected_build::UncollectedBuild, unknown_message::UnknownMessage, untracked_detail::untracked_detail, version_question::version_question, wait_end::WaitEnd,
 };
 pub use procio::{first_reached, take_removals as take_removal_lines, Holder, RunFault, StopCause, StopKind};

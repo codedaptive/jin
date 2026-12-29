@@ -87,10 +87,10 @@ impl Pytest<'_> {
             return Err(judge(&[], met));
         }
         let mut rows = Vec::new();
-        let missed = !run.unseen.is_empty();
+        let forbidden = run.unseen.iter().any(|entry| cjin_execution::trace_forbidden(entry));
         ctx.register_utilities(&mut run, &mut rows);
-        let met = cjin_execution::take_protected(&mut run.unseen);
-        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(met);
+        self.protected.lock().unwrap_or_else(|e| e.into_inner()).extend(cjin_execution::take_protected(&mut run.unseen));
+        let missed = forbidden || !run.unseen.is_empty();
         if !run.unseen.is_empty() {
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!(
                 "the tracer could not see {} while listing {root}.", run.unseen.join(", ")

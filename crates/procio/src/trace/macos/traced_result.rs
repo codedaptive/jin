@@ -9,14 +9,6 @@ use crate::under_protected_folder::under_protected_folder;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 
-/// From `reports` (each process's pid with its file's records), the paths read and the programs not seen. `parent`
-/// is the pid that started the run; `root` the run's own program, `None` when the run never started.
-///
-/// Resolve each read and keep its strongest kind. Name a program once, root first, if it is
-/// protected, if another layer substituted it for a run without tools, or if it never loaded
-/// the library. The root needs a start from this parent. A spawn needs a start in the child's
-/// file. An exec needs a later start in its own file unless it failed. Keep a
-/// failed protected launch as a path probe because no new image ran.
 pub(crate) fn traced_result(
     reports: &[(u32, Vec<ReportRecord>)],
     parent: u32,
@@ -54,7 +46,6 @@ pub(crate) fn traced_result(
                 ReportRecord::Protected(program) => note(program.clone(), UnseenWhy::Protected),
                 ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => {
                     let missed = if *pid == *owner {
-                        // A failed exec returns to its caller, which can try the next PATH entry.
                         match records[index + 1..].iter().find(|r| {
                             !matches!(r, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_))
                         }) {
@@ -74,9 +65,11 @@ pub(crate) fn traced_result(
                     } else {
                         !reports.iter().any(|(other, records)| other == pid && records.iter().any(|record| matches!(record, ReportRecord::Start { .. })))
                     };
-                    if let ReportRecord::Tool { original, .. } = record {
+                    if let ReportRecord::Tool { original, copy, .. } = record {
                         if missed {
-                            note(original.clone(), UnseenWhy::Protected);
+                            let reason = copy.as_ref().err().cloned()
+                                .unwrap_or_else(|| "the signed copy did not load the tracer".into());
+                            note(original.clone(), UnseenWhy::TracerCannotStart(Some(reason)));
                         }
                         continue;
                     }

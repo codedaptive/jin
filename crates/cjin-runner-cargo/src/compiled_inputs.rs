@@ -1,4 +1,4 @@
-use super::rows_from_dep_info::rows_from_dep_info;
+use super::{dep_info, rows_from_dep_info};
 use cjin_rows::{Row, RowSource, WT};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap};
@@ -65,26 +65,6 @@ fn artifact_rows(message: &Value, base: &Path, target: &Path, evaluator: &dyn Ro
         }
     }
     Ok(rows)
-}
-
-fn dep_info(artifact: &Path) -> Vec<PathBuf> {
-    let mut candidates = vec![artifact.with_extension("d")];
-    if let Some(name) = artifact.file_stem().and_then(|s| s.to_str()).and_then(|s| s.strip_prefix("lib")) {
-        candidates.push(artifact.with_file_name(format!("{name}.d")));
-    }
-    let Some(folder) = artifact.parent() else { return candidates };
-    if folder.parent().and_then(Path::file_name).is_some_and(|n| n == "build") {
-        let Ok(entries) = std::fs::read_dir(folder) else { return candidates };
-        let mut found = entries.filter_map(|entry| match entry {
-            Ok(e) if e.path().extension().is_some_and(|ext| ext == "d") => Some(Ok(e.path())),
-            Ok(_) => None,
-            Err(e) => Some(Err(e)),
-        });
-        if let (Some(Ok(path)), None) = (found.next(), found.next()) {
-            candidates.push(path);
-        }
-    }
-    candidates
 }
 
 /// The folder of the package with cargo id `id`.

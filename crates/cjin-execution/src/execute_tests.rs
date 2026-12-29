@@ -694,7 +694,14 @@ fn interpreter_starts_cover_every_tracked_file() {
     let windows = "C:/Python/python.exe (NotInjected)";
     let other = "/opt/x/python (NotInjected)";
     let child_startup = "/usr/bin/python3 (TracerCannotStart: No such file or directory (os error 2))";
-    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 19] = [
+    let copy_start = "/opt/homebrew/bin/python3.15 (TracerCannotStart: cannot start traced copy: Operation not permitted (os error 1))";
+    let copy_prepare = "/opt/homebrew/bin/python3 (TracerCannotStart: cannot prepare traced copy: No space left on device (os error 28))";
+    let copy_load = "/opt/My Tools (v2)/python3 (TracerCannotStart: the signed copy did not load the tracer)";
+    let rows: [(&str, bool, Option<&str>, &[&str], Option<&str>, Option<&str>, &[&str]); 23] = [
+        ("python child whose traced copy cannot start", true, None, &[copy_start], Some("/opt/homebrew/bin/python3.15"), Some(copy_start), &[]),
+        ("python child whose traced copy cannot be prepared", true, None, &[copy_prepare], Some("/opt/homebrew/bin/python3"), Some(copy_prepare), &[]),
+        ("python child under a path with a parenthesis", true, None, &[copy_load], Some("/opt/My Tools (v2)/python3"), Some(copy_load), &[]),
+        ("protected interpreter whose traced copy cannot start", true, None, &["/bin/bash (Protected)"], Some("/bin/bash"), None, &[]),
         ("python child with a nested tracer startup error", true, None, &[child_startup], Some("/usr/bin/python3"), Some(child_startup), &[]),
         ("untraced python child under a traced root", true, None, &["/usr/bin/python3 (NotInjected)"], Some("/usr/bin/python3"), None, &["/usr/bin/python3 (NotInjected)"]),
         ("same-named child before the tool's own entry", false, None, &[same, "python (TracerCannotStart)"], Some("/usr/bin/python"), Some("python (TracerCannotStart)"), &[same]),

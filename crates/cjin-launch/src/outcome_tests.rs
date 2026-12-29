@@ -105,7 +105,7 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     for (error, expected, findings, pending) in [
         (RunError::no_result("p:t", Reason::Exit(3), ""), unknown(Reason::Exit(3)), vec!["unknown test p:t"], false),
         (RunError::no_result("p:t", Reason::Exit(3), "line a\nline b\n"),
-            unknown(Reason::Exit(3)).map(|run| TestRun { output: "line a\nline b".into(), ..run }), vec!["unknown test p:t"], false),
+            unknown(Reason::Exit(3)).map(|run| TestRun { output: "line a\nline b\n".into(), ..run }), vec!["unknown test p:t"], false),
         (RunError::no_result("p:t", Reason::Signal("SIGKILL".into()), ""), unknown(Reason::Signal("SIGKILL".into())), vec!["unknown test p:t"], false),
         (RunError::from(Ending::Partial).with_kept(vec![]), unknown(Reason::Unclear), vec!["unknown test p:t"], false),
         (RunError::from(Ending::Partial).with_kept(vec![kept("boom"), kept("bang")]), kept("boom"), vec![], false),

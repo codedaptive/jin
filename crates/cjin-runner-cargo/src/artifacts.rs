@@ -63,10 +63,7 @@ impl Artifacts {
     pub(super) fn register(&self, runner: &Cargo, cases: &[&super::TestCase], launched: &Path, trace: TraceInputs<'_>,
         learned: &mut BTreeSet<String>) -> Result<(), cjin_runner::StepFault> {
         let id = &cases[0].id;
-        let unknown = |program: &str| {
-            let ids = cases.iter().map(|case| case.id.as_str()).collect::<Vec<_>>().join(", ");
-            format!("{program} (inputs not known): results cover every tracked file for {ids}")
-        };
+        let unknown = |program: &str| super::untold_note::untold_note(&[Path::new(program)], cases);
         if let Some(program) = self.unknown.get(id) {
             trace.inputs_not_known.push(unknown(program));
         }

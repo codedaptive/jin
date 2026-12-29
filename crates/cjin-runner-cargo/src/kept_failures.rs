@@ -2,19 +2,23 @@ use super::{build_level_rows, cargo_graph::{cargo_graph, Compilation}, learned_g
 use cjin_rows::Row;
 use cjin_runner::{Ending, MetFault};
 use std::collections::BTreeSet;
+use std::ops::ControlFlow;
+use std::path::Path;
 
 impl Cargo<'_> {
-    pub(super) fn keep_failures(&self, run: &TestRun, code: Option<i32>, cases: &[&TestCase], names: &[&str], root: &str,
-        new: &BTreeSet<String>) -> Option<RunError> {
+    pub(super) fn keep_failures(&self, run: &mut TestRun, code: Option<i32>, cases: &[&TestCase], names: &[&str], root: &str,
+        new: &BTreeSet<String>) -> ControlFlow<RunError, bool> {
         let failures = cjin_outcome::cargo_failures(code, &run.output, names);
-        if super::nothing_to_keep::nothing_to_keep(run.fault.is_some(), &failures) {
-            return None;
+        let nothing = super::nothing_to_keep::nothing_to_keep(run.fault.is_some(), &failures);
+        let learned = super::learned_cases::learned_cases(run, cases, names);
+        let preparation = self.learn_inputs(run, &learned, root, new);
+        match &preparation {
+            Ok(untold) if !untold.is_empty() && run.fault.is_none() => return ControlFlow::Continue(true),
+            Ok(_) if nothing => return ControlFlow::Continue(false),
+            _ => {}
         }
-        let mut run = run.clone();
-        let learned = super::learned_cases::learned_cases(&run, cases, names);
-        let preparation = self.learn_inputs(&mut run, &learned, root, new);
         let fault = run.fault.take();
-        Some(Self::after_learning(&run, fault, preparation, names, failures))
+        ControlFlow::Break(Self::after_learning(run, fault, preparation.map(|_| ()), names, failures))
     }
 
     pub(super) fn after_learning(
@@ -61,9 +65,18 @@ impl Cargo<'_> {
         })).collect()
     }
 
-    pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>) -> Result<(), RunError> {
-        learned_group(run, root, new, |program| self.program_inputs(program))?;
-        if let Err(error) = self.prepare(root, new) {
+    pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str,
+        new: &BTreeSet<String>) -> Result<BTreeSet<String>, RunError> {
+        let untold = learned_group(run, root, new, |program| self.program_inputs(program), || cjin_execution::widest_cover(&self.ctx))?;
+        if !untold.is_empty() {
+            let note = super::untold_note::untold_note(&untold.iter().map(Path::new).collect::<Vec<_>>(), cases);
+            self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(note);
+        }
+        let told = new - &untold;
+        if told.is_empty() {
+            return Ok(untold);
+        }
+        if let Err(error) = self.prepare(root, &told) {
             let reason = match error.fatal_line() {
                 Some(line) => line,
                 None => {
@@ -71,33 +84,36 @@ impl Cargo<'_> {
                     message
                 }
             };
-            let programs = new.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
+            let programs = told.iter().map(String::as_str).collect::<Vec<_>>().join(", ");
             self.notes.lock().unwrap_or_else(|e| e.into_inner()).insert(format!("could not prepare {programs}: {reason}"));
-            return Ok(());
+            return Ok(untold);
         }
-        if let Some(store) = self.reads {
-            for item in cases { self.store.learn(store, &item.id, new); }
+        for item in cases {
+            match self.reads {
+                Some(store) => self.store.learn(store, &item.id, &told),
+                None => self.store.remember(&item.id, &told),
+            }
         }
-        Ok(())
+        Ok(untold)
     }
 
-    fn program_inputs(&self, program: &str) -> Result<Vec<Row>, RunError> {
-        let Some(owner) = super::program_owner::program_owner(program) else { return Ok(Vec::new()) };
+    fn program_inputs(&self, program: &str) -> Result<Option<Vec<Row>>, RunError> {
+        let Some(owner) = super::program_owner::program_owner(program) else { return Ok(None) };
         let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
         let producer = outputs.files.values().find(|(_, p)| p.program.as_deref() == Some(program)).map(|(stamp, p)| (stamp.hash.clone(), p.clone()));
         drop(outputs);
         if let Some((hash, producer)) = producer {
             if let Some(inputs) = self.unless_cut(owner, producer.rows(self, &hash))? {
-                return Ok(inputs);
+                return Ok(Some(inputs));
             }
             if let Some(inputs) = self.unless_cut(owner, producer.compiled(self))? {
-                return Ok(inputs);
+                return Ok(Some(inputs));
             }
         }
-        let Some(meta) = self.unless_cut(owner, self.owner_meta(owner))?.flatten() else { return Ok(Vec::new()) };
-        let mut rows = cargo_graph(self, &meta, owner, Compilation::Product { dev: false }, None).map(|(graph, _)| graph).unwrap_or_default();
+        let Some(meta) = self.unless_cut(owner, self.owner_meta(owner))?.flatten() else { return Ok(None) };
+        let Ok((mut rows, _)) = cargo_graph(self, &meta, owner, Compilation::Product { dev: false }, None) else { return Ok(None) };
         rows.extend(build_level_rows(&self.ctx, owner));
-        Ok(rows)
+        Ok(Some(rows))
     }
 }
 

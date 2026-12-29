@@ -18,6 +18,7 @@ mod no_clear_result;
 use command_fixture::{fixture, fixture_top, script, template, BuildTracer};
 
 #[path = "commands/started_program.rs"] mod started_program;
+#[path = "commands/nothing_tells.rs"] mod nothing_tells;
 #[path = "commands/listed_workspace.rs"] mod listed_workspace;
 #[path = "commands/left_out_member.rs"] mod left_out_member;
 #[path = "commands/unlisted_member.rs"] mod unlisted_member;

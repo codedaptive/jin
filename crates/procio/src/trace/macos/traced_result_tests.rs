@@ -36,6 +36,15 @@ fn expected(programs: &[&str]) -> Vec<Unseen> {
 #[test]
 fn traced_result_collects_reads_and_names_each_program_not_seen() {
     let parent = 100;
+    for (program, copy, reason) in [
+        ("/bin/sh", Err("cannot start traced copy: Operation not permitted (os error 1)"), "cannot start traced copy: Operation not permitted (os error 1)"),
+        ("/opt/tool", Err("cannot prepare traced copy: No space left on device (os error 28)"), "cannot prepare traced copy: No space left on device (os error 28)"),
+        ("/opt/tool", Ok("/t/.hardened/h/copy"), "the signed copy did not load the tracer"),
+    ] {
+        let record = ReportRecord::Tool { pid: 201, original: program.into(), copy: copy.map(PathBuf::from).map_err(String::from) };
+        let (_, _, unseen) = traced_result(&[(200, vec![start(parent), record])], parent, Some(Path::new("/w/tool")));
+        assert_eq!(unseen, vec![Unseen { program: program.into(), why: UnseenWhy::TracerCannotStart(Some(reason.into())) }], "{program}: {reason}");
+    }
     for (name, root, reports, read_expected, unseen_expected) in [
         (
             "reads resolved; the root seen through its start",

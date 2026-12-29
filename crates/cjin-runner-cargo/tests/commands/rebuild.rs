@@ -33,14 +33,15 @@ esac"#));
     let protected = ["/opt/homebrew/bin/dart", "/usr/bin/codesign"];
     let forbidden = ["/opt/homebrew/bin/dart", "/usr/bin/codesign", "/x/tool"];
     use cjin_runner::StopKind;
-    for (unseen, compiler_seen, stop, named, protected) in [
-        (None, true, None, false, &protected[..]),
-        (Some(lost), true, None, true, &protected[..]),
-        (Some(lost), false, None, true, &protected[..]),
-        (Some("/x/tool (TraceForbidden)"), true, None, false, &forbidden[..]),
-        (None, false, None, false, &protected[..]),
-        (Some(lost), true, Some(StopKind::Ended), true, &protected[..]),
-        (Some(lost), true, Some(StopKind::Refused), true, &protected[..]),
+    for (unseen, compiler_seen, stop, named, protected, append_protected, untraced) in [
+        (None, true, None, false, &protected[..], true, false),
+        (Some(lost), true, None, true, &protected[..], true, false),
+        (Some(lost), false, None, true, &protected[..], true, false),
+        (Some(lost), false, None, true, &protected[..0], false, true),
+        (Some("/x/tool (TraceForbidden)"), true, None, false, &forbidden[..], true, false),
+        (None, false, None, false, &protected[..], true, false),
+        (Some(lost), true, Some(StopKind::Ended), true, &protected[..], true, false),
+        (Some(lost), true, Some(StopKind::Refused), true, &protected[..], true, false),
     ] {
         let store = Memory::default();
         let mut rebuilt = if let Some(kind) = stop {
@@ -50,11 +51,13 @@ esac"#));
         };
         rebuilt.unseen.extend(unseen.map(String::from));
         if !compiler_seen { rebuilt.processes.clear(); }
-        rebuilt.unseen.extend([
-            "/usr/bin/codesign (cannot prepare traced copy: code signature has entitlements) (Protected)".into(),
-            "/opt/homebrew/bin/dart (Protected)".into(),
-            "/usr/bin/codesign (the signed copy did not load the tracer) (Protected)".into(),
-        ]);
+        if append_protected {
+            rebuilt.unseen.extend([
+                "/usr/bin/codesign (Protected)".into(),
+                "/opt/homebrew/bin/dart (Protected)".into(),
+                "/usr/bin/codesign (Protected)".into(),
+            ]);
+        }
         let test = Traced { reads: [output.join("debug/the-program")].into(), ..Default::default() };
         let tracer = BuildTracer::new([fresh.clone(), rebuilt, test.clone(), test]);
         let ctx = Execution {
@@ -80,11 +83,14 @@ esac"#));
             let Err(RunError { ending: Ending::Learned(keys), .. }) = result else { panic!("{unseen:?} {compiler_seen}: {result:?}") };
             assert_eq!(runner.protected(), protected, "{unseen:?} {compiler_seen}");
             assert_eq!(keys, ["a/bin/the-program"]);
-            assert!(store.programs(&case.id).unwrap().is_empty());
-            store.learn_program(&case.id, &keys[0]).unwrap();
+            assert_eq!(store.programs(&case.id).unwrap(), ["a/bin/the-program".to_owned()].into());
             let run = runner.run(&case).unwrap();
             let notes = runner.notes();
             assert_eq!(notes.iter().any(|note| note.contains(lost)), named, "{unseen:?} {compiler_seen}: {notes:?}");
+            assert_eq!(notes.iter().any(|note| note.contains("no compiler trace for")), untraced, "{notes:?}");
+            if untraced {
+                assert!(notes.iter().any(|note| note.contains("no compiler trace for") && note.contains("/debug/the-program while building")), "{notes:?}");
+            }
             assert!(!notes.iter().any(|note| note.contains("TraceForbidden")), "{notes:?}");
             let built = run.group.as_ref().map(|(_, _, members)| members.clone()).unwrap_or_default();
             assert_eq!(built.contains(&evaluator.now(WT, "the-program")), compiler_seen, "{unseen:?}: {run:?}");

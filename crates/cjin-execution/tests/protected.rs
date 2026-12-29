@@ -31,16 +31,15 @@ fn run(trace: Traced, protected: &dyn Fn(&str), faulted: &dyn Fn(&str)) -> Resul
 
 #[test]
 fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
-    let ssh = "/usr/bin/ssh-keygen (cannot prepare traced copy: code signature has entitlements) (Protected)";
-    let xcrun = "/usr/bin/xcrun (the signed copy did not load the tracer) (Protected)";
+    let ssh = "/usr/bin/ssh-keygen (Protected)";
     let xcode = "/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild (Protected)";
     let pass = "1 passed in 0.01s";
     for (row, entries, code, output, expected, fault, names) in [
         ("copy", vec![ssh], 0, pass, "pass", None, vec!["/usr/bin/ssh-keygen"]),
         ("copy failure verdict", vec![ssh], 1, "1 failed in 0.01s", "fail", None, vec!["/usr/bin/ssh-keygen"]),
-        ("signed", vec![xcrun], 0, pass, "pass", None, vec!["/usr/bin/xcrun"]),
+        ("in-place compiler", vec!["/usr/bin/xcrun (Protected)"], 0, pass, "pass", None, vec![]),
         ("hardened", vec![xcode], 0, pass, "pass", None, vec!["/Applications/Xcode-beta.app/Contents/Developer/usr/bin/xcodebuild"]),
-        ("repeat", vec![ssh, "/usr/bin/ssh-keygen (the program changed during the run) (Protected)", "/usr/bin/codesign (Protected)", "/usr/bin/codesign (Protected)"], 0, pass,
+        ("repeat", vec![ssh, "/usr/bin/ssh-keygen (Protected)", "/usr/bin/codesign (Protected)", "/usr/bin/codesign (Protected)"], 0, pass,
             "pass", None, vec!["/usr/bin/codesign", "/usr/bin/ssh-keygen"]),
         ("process table", vec!["/usr/bin/pgrep (Protected)"], 0, pass, "pass", None, vec![]),
         ("unannounced", vec!["/opt/tool/bin/helper (NotInjected)"], 0, pass, "pass", Some("helper (NotInjected)"), vec![]),
@@ -65,7 +64,7 @@ fn protected_programs_preserve_the_verdict_and_report_each_name_once() {
         let seen = seen.into_inner();
         assert_eq!(seen, names, "{row}");
         match protected_untraced(seen.iter().map(String::as_str)) {
-            Some(line) => assert!(line.contains("not observed") && names.iter().all(|n| line.matches(n).count() == 1), "{row}: {line}"),
+            Some(line) => assert!(!names.is_empty() && line.contains("not observed") && names.iter().all(|n| line.matches(n).count() == 1), "{row}: {line}"),
             None => assert!(names.is_empty(), "{row}"),
         }
     }

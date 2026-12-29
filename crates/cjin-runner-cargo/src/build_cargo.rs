@@ -53,11 +53,11 @@ impl Cargo<'_> {
             }.into());
         }
         let manifest = self.ctx.evaluator.top().join(&wanted[0]).join("Cargo.toml");
-        let (out, unobserved, untracked) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
+        let (out, untracked) = self.compile(workspace, &manifest.to_string_lossy(), &meta, &ids,
             reason, (wanted, for_listing))?;
         let compiled = super::compiled_inputs::compiled_inputs(&out, workspace, &target, &meta, self.ctx.evaluator, self.ctx.tracked)?;
         self.compiled.lock().unwrap_or_else(|e| e.into_inner()).extend(compiled);
-        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted, &unobserved)?;
+        self.outputs.lock().unwrap_or_else(|e| e.into_inner()).collect(self, workspace, &meta, &out, wanted)?;
         let (mut docs, docs_built_without_error) = if self.listing_only {
             (None, true)
         } else {

@@ -14,15 +14,20 @@ pub(super) fn mixed(bounded: bool) {
         two.id = "r:a/test/suite::two".into();
         let cjin_cases::TestKind::Cargo { name, .. } = &mut two.kind else { panic!() };
         *name = "two".into();
-        let runs = match (bounded, runner.run_file(&[case, &two])) {
-            (true, Err(RunError { ending: Ending::Bounded { .. }, kept, .. })) => kept.into_iter().map(Option::unwrap).collect(),
-            (false, Ok(runs)) => runs,
+        match (bounded, runner.run_file(&[case, &two])) {
+            (true, Err(RunError { ending: Ending::Bounded { .. }, kept, .. })) => {
+                assert_eq!(kept.iter().map(|run| run.as_ref().map(|run| run.outcome.as_str())).collect::<Vec<_>>(),
+                    [Some("fail"), None]);
+                covers_hidden(kept[0].as_ref().unwrap());
+            },
+            (false, Ok(runs)) => {
+                assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["fail", "pass"]);
+                for run in &runs {
+                    assert_eq!(run.reason, Some(cjin_rows::Reason::Reported));
+                    covers_hidden(run);
+                }
+            },
             other => panic!("{other:?}"),
-        };
-        assert_eq!(runs.iter().map(|r| r.outcome.as_str()).collect::<Vec<_>>(), ["fail", "pass"]);
-        for run in &runs {
-            assert_eq!(run.reason, Some(cjin_rows::Reason::Reported));
-            covers_hidden(run);
         }
         let notes = runner.notes();
         assert!(notes.iter().any(|m| m.contains("the-program") && m.contains("inputs not known")

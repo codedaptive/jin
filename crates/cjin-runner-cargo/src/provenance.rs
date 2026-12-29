@@ -5,13 +5,12 @@ use super::{listing_build::ListingBuild, read_save::ReadSave};
 use cjin_rows::WT;
 use cjin_tracer::Traced;
 use serde_json::Value;
-use std::{collections::{BTreeMap, BTreeSet}, time::SystemTime};
+use std::{collections::{BTreeMap, BTreeSet}, path::Path, time::SystemTime};
 
 impl Cargo<'_> {
-    pub(super) fn verify(&self, units: &[Compilation], trace: &Traced, unseen: bool, started: SystemTime, meta: &Value, batch: &mut ListingBuild)
-        -> Result<(BTreeSet<String>, BTreeSet<String>, UnitsUntracked), String> {
+    pub(super) fn verify(&self, workspace: &Path, units: &[Compilation], trace: &Traced, explained: bool, started: SystemTime,
+        meta: &Value, batch: &mut ListingBuild) -> Result<(BTreeSet<String>, UnitsUntracked), String> {
         let store = self.reads.ok_or("no build store")?;
-        let mut unobserved = BTreeSet::new();
         let mut missing = BTreeSet::new();
         let mut gaps = BTreeSet::new();
         let mut untracked = vec![BTreeMap::new(); units.len()];
@@ -49,7 +48,7 @@ impl Cargo<'_> {
             }
         }
         let mut seen = vec![BTreeMap::new(); units.len()];
-        let target = std::path::Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
+        let target = Path::new(meta["target_directory"].as_str().ok_or("missing target directory")?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
             let identity = key(&unit.message, evaluator.top(), target);
             let prior = self.store.build_reads(store, &identity, &unit.hash);
@@ -73,10 +72,10 @@ impl Cargo<'_> {
                 continue;
             }
             if kinds.is_empty() {
-                if !unseen {
-                    return Err(format!("no compiler trace for {}", unit.image.display()));
-                }
-                unobserved.insert(identity);
+                let rows = self.untraced_inputs(&unit.image, workspace, target, explained, &mut gaps)?;
+                self.built_unchanged(&rows, started, batch)?;
+                inputs_by_unit[index] = rows;
+                save.push((identity, &unit.hash, index));
                 continue;
             }
             let mut denied = Vec::new();
@@ -107,10 +106,7 @@ impl Cargo<'_> {
                 seen[index].insert(path.clone(), unit.package.clone());
                 untracked[index].insert(path, unit.package.clone());
             }
-            if let Some(file) = self.own_lock_rows(&rows, started).map_or_else(Some, |rest| evaluator.changed_since(&rest, started)) {
-                batch.changed = Some(file.clone());
-                return Err(format!("{file} changed during the Cargo build"));
-            }
+            self.built_unchanged(&rows, started, batch)?;
             if script && unit.fresh {
                 let Some(prior) = prior else {
                     missing.insert(unit.package.clone());
@@ -136,10 +132,15 @@ impl Cargo<'_> {
         } else {
             missing.extend(units.iter().filter(|u| !u.fresh).map(|u| u.package.clone()));
         }
-        Ok((missing, unobserved, UnitsUntracked {
+        Ok((missing, UnitsUntracked {
             manifests: units.iter().map(|u| u.message["manifest_path"].as_str().map(Into::into)
                 .ok_or("missing Cargo manifest")).collect::<Result<_, _>>()?,
             edges, files: untracked,
         }))
     }
 }
+
+#[path = "built_unchanged.rs"]
+mod built_unchanged;
+#[path = "untraced_inputs.rs"]
+mod untraced_inputs;

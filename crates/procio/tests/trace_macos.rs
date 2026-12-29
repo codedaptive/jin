@@ -371,6 +371,56 @@ fn a_build_step_runs_a_system_tool_through_its_signed_copy_and_is_traced() {
 }
 
 #[test]
+fn a_system_tool_whose_copy_cannot_be_prepared_is_protected() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let tools = dir.join("tools");
+    fs::create_dir(&tools).unwrap();
+    fs::write(dir.join("from"), "cloned").unwrap();
+    let mut cmd = helper_cmd("cp");
+    cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "ld:ld64:xcrun:ar:ranlib:libtool:strip:dsymutil:codesign".into()));
+    cmd.env.push(("JIN_CP_FROM".into(), dir.join("from").into()));
+    cmd.env.push(("JIN_CP_TO".into(), dir.join("to").into()));
+    fs::set_permissions(&tools, fs::Permissions::from_mode(0o500)).unwrap();
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    fs::set_permissions(&tools, fs::Permissions::from_mode(0o700)).unwrap();
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert!(log.contains("Operation not permitted"), "{log}");
+    let cp = PathBuf::from("/bin/cp");
+    assert_eq!(result.unseen, [Unseen { program: cp.clone(), why: UnseenWhy::Protected }]);
+    assert!(result.tool_copies.get(&cp).is_some_and(|copy| matches!(copy, Err(reason) if reason.starts_with("cannot prepare traced copy:"))), "{:?}", result.tool_copies);
+}
+
+#[test]
+fn a_hardened_program_with_no_cause_whose_copy_cannot_be_prepared_is_protected() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let files = TempDir::new();
+    let dir = fs::canonicalize(&files.0).unwrap();
+    let tools = dir.join("tools");
+    fs::create_dir(&tools).unwrap();
+    let copy = dir.join("hardened-test");
+    fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+    codesign(&["-f", "-s", "-", "-o", "runtime"], &copy);
+    let mut cmd = helper_cmd("library validated");
+    cmd.env.push(("JIN_VALIDATED_COPY".into(), copy.clone().into()));
+    cmd.env.push(("JIN_TOOLS".into(), tools.clone().into()));
+    cmd.env.push(("JIN_UNSEEN".into(), "".into()));
+    cmd.env.push(("JIN_SYSTEM_TOOLS".into(), "ld:ld64:xcrun:ar:ranlib:libtool:strip:dsymutil:codesign".into()));
+    fs::set_permissions(&tools, fs::Permissions::from_mode(0o500)).unwrap();
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    fs::set_permissions(&tools, fs::Permissions::from_mode(0o700)).unwrap();
+    let log = fs::read_to_string(files.path("output.log")).unwrap();
+    assert!(log.contains("Operation not permitted"), "{log}");
+    assert_eq!(result.unseen, [Unseen { program: copy.clone(), why: UnseenWhy::Protected }]);
+    assert!(result.tool_copies.get(&copy).is_some_and(|copy| matches!(copy, Err(reason) if reason.starts_with("cannot prepare traced copy:"))), "{:?}", result.tool_copies);
+}
+
+#[test]
 fn a_hardened_program_a_test_starts_runs_as_itself_untraced_and_no_copy_is_made() {
     let files = TempDir::new();
     let dir = fs::canonicalize(&files.0).unwrap();

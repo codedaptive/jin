@@ -63,8 +63,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         _ => Some(root_program(spec, kept.as_deref())),
     };
     let (records, complete) = read_reports(&reports, requested);
-    let (mut read, mut kinds, unseen) = traced_result(&records, std::process::id(), root.as_deref());
-    let mut unseen = protect_hardened(unseen, system_protects);
+    let (mut read, mut kinds, mut unseen) = traced_result(&records, std::process::id(), root.as_deref());
     for record in records.iter().flat_map(|(_, events)| events) {
         if let ReportRecord::Start { exe, ppid } = record {
             if *ppid != std::process::id() && exe.is_absolute() {
@@ -75,6 +74,7 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
     }
     let processes = super::process_reads::processes(&records);
     let tool_copies = super::report_record::copies(records, &mut unseen);
+    unseen = protect_hardened(unseen, system_protects);
     if let Some(program) = root.filter(|_| !complete) {
         unseen.push(Unseen { program, why: UnseenWhy::ReadLost });
     }

@@ -16,6 +16,7 @@ mod hook_posix_spawn;
 mod hook_stat;
 mod in_place;
 mod init;
+mod keeps_out;
 mod path_base;
 #[path = "../../src/protected_folders.rs"]
 mod protected_folders;

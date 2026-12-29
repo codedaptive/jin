@@ -85,6 +85,8 @@ fn failed_pytest_listing_is_kept_only_with_reliable_reads() {
             ("missed program", Traced { unseen: vec!["python3 (TracerCannotStart: x)".into()], ..exit() },
                 false, Fatal(message)),
             ("protected program", Traced { unseen: vec!["/usr/libexec/helper (Protected)".into()], ..exit() },
+                false, Kept(message)),
+            ("trace forbidden", Traced { unseen: vec!["/usr/bin/python3 (TraceForbidden)".into()], ..exit() },
                 false, Fatal(message)),
             ("lost events", exit(), true,
                 Changed("the worktree (a file event was lost) changed while sample's listing was built; sample is not listed, and how many tests are left is not yet known.")),

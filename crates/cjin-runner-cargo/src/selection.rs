@@ -2,6 +2,7 @@ use super::{program_owner::program_owner, execute, Cargo, Command, RunError, Tes
 use cjin_runner::Ending;
 use cjin_execution::{Refused, Stop};
 use std::collections::BTreeSet;
+use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::time::SystemTime;
 
@@ -68,15 +69,18 @@ impl Cargo<'_> {
         if inputs_not_known.get() {
             let learned = super::learned_cases::learned_cases(&run, cases, names);
             if let Err(error) = self.learn_inputs(&mut run, &learned, root, &new) {
-                return Err(Self::keep_finished(error, Some(run), cases.len(), names));
+                let fault = run.fault.take();
+                return Err(Self::after_learning(&run, fault, Err(error), names, cjin_outcome::cargo_failures(code, &run.output, names)));
             }
         } else if !new.is_empty() {
-            super::remember_finished::remember_finished(&self.store, &run, cases, names, &new);
-            if let Some(kept) = self.keep_failures(&run, code, cases, names, root, &new) {
-                return Err(kept);
+            match self.keep_failures(&mut run, code, cases, names, root, &new) {
+                ControlFlow::Break(error) => return Err(error),
+                ControlFlow::Continue(true) => {}
+                ControlFlow::Continue(false) => {
+                    self.prepare(root, &new)?;
+                    return Err(RunError::from(Ending::Learned(new.into_iter().collect())));
+                }
             }
-            self.prepare(root, &new)?;
-            return Err(RunError::from(Ending::Learned(new.into_iter().collect())));
         }
         run.input_gap = run.gap(&mut named);
         Ok((run, code, stop))

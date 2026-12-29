@@ -1,6 +1,7 @@
 use crate::accepted_unseen::accepted_unseen;
 use crate::env_var::env_var;
 use crate::in_place::in_place;
+use crate::keeps_out::keeps_out;
 use crate::started_by_test::started_by_test;
 use crate::system_program::system_program;
 use crate::signature::{signature, Signature};
@@ -64,6 +65,9 @@ fn candidate(path: &Path) -> Option<(File, Option<&'static str>)> {
         return None;
     }
     if !system && (under_protected_folder(path) || under_protected_folder(real)) {
+        return None;
+    }
+    if !keeps_out(real, &file) {
         return None;
     }
     match signature(&file, system)? {

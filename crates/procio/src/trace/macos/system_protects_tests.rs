@@ -1,5 +1,6 @@
 // codechi:test zut
 use super::system_protects::system_protects;
+use crate::{Unseen, UnseenWhy};
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 
@@ -15,13 +16,35 @@ fn executable(flags: u32, platform: u8) -> Vec<u8> {
 }
 
 #[test]
+fn a_copy_fault_is_protected_exactly_when_the_signature_keeps_the_tracer_out() {
+    let plain = std::env::temp_dir().join(format!("jin-copy-fault-plain-{}", std::process::id()));
+    let hardened = std::env::temp_dir().join(format!("jin-copy-fault-hardened-{}", std::process::id()));
+    let reason = UnseenWhy::TracerCannotStart(Some("cannot start traced copy: Operation not permitted (os error 1)".into()));
+    for (name, program, bytes, expected) in [
+        ("system", "/bin/sh".into(), None, UnseenWhy::Protected),
+        ("plain", plain, Some(executable(0, 0)), reason.clone()),
+        ("hardened", hardened, Some(executable(0x10000, 0)), UnseenWhy::Protected),
+    ] {
+        if let Some(ref bytes) = bytes {
+            OpenOptions::new().create_new(true).write(true).open(&program).unwrap().write_all(bytes).unwrap();
+        }
+        let input = vec![Unseen { program: program.clone(), why: reason.clone() }];
+        let actual = super::protect_hardened::protect_hardened(input, system_protects);
+        if bytes.is_some() {
+            fs::remove_file(&program).unwrap();
+        }
+        assert_eq!(actual, [Unseen { program, why: expected }], "{name}");
+    }
+}
+
+#[test]
 fn runtime_or_library_validation_proves_protection() {
     let path = std::env::temp_dir().join(format!("jin-runtime-{}", std::process::id()));
     for (name, bytes, expected) in [
         ("runtime", executable(0x10000, 0), true),
         ("library validation", executable(0x2000, 0), true),
         ("plain", executable(0, 0), false),
-        ("platform only", executable(0, 1), false),
+        ("platform only", executable(0, 1), true),
         ("not Mach-O", b"text".to_vec(), false),
     ] {
         OpenOptions::new().create_new(true).write(true).open(&path).unwrap().write_all(&bytes).unwrap();
@@ -30,4 +53,7 @@ fn runtime_or_library_validation_proves_protection() {
         assert_eq!(actual, expected, "{name}");
     }
     assert!(!system_protects(&path));
+    for program in ["/bin/sh", "/usr/bin/true"] {
+        assert!(system_protects(std::path::Path::new(program)), "{program}");
+    }
 }
