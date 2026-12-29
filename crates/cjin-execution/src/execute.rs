@@ -14,7 +14,7 @@ pub fn execute(
     inputs_not_known: &dyn Fn(&str),
     faulted: &dyn Fn(&str),
 ) -> Result<TestRun, Box<Refused>> {
-    let Command { program, tool_run, cases, ids, file, args, cwd, mut env, mut rows, mut graph, quiet, grace, mut untracked, rewrites } = command;
+    let Command { program, tool_run, cases, ids, file, args, cwd, mut env, mut rows, mut graph, grace, mut untracked, rewrites } = command;
     rows.push(ctx.evaluator.now(DECL, "platform"));
     let keep = session::inherited(&ctx.config.caller_env, true);
     rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
@@ -23,9 +23,8 @@ pub fn execute(
     }
     let (limit, by_bound) = cjin_runner::test_limit(cases);
     super::refuse_launch::refuse_launch(&case.id, &rows)?;
-    let quiet = quiet.filter(|_| cases > 1);
     let begun = std::time::Instant::now();
-    let mut run = ctx.tracer.trace_quiet(&program, &args, &cwd, &keep, &env, limit + grace, quiet, ctx.tools);
+    let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, limit + grace, ctx.tools);
     if let Some(met) = super::no_temp_folder::no_temp_folder(&run) {
         return Err(super::not_started_fault::not_started_fault(met));
     }
@@ -48,11 +47,7 @@ pub fn execute(
         let error = super::stop_error::stop_error(&case.id, limit, stop, cases, run.refused, late);
         return Err(Box::new(Refused { error, inputs: ctx.read_rows(&run).rows }));
     }
-    let stop = match cut {
-        Some(kind) => Some(Stop::Cut(kind)),
-        None if run.quiet && run.code.is_none() => Some(Stop::Quiet),
-        None => None,
-    };
+    let stop = cut.map(Stop::Cut);
     ctx.register_utilities(&mut run, &mut rows);
     let mut causes = Vec::new();
     for entry in &run.unseen {
@@ -118,7 +113,7 @@ pub fn execute(
             .cloned().collect();
         startup = members.iter().map(|r| (r.kind.clone(), r.name.clone())).collect();
         if !members.is_empty() {
-            graph = Some((format!("{}:startup", case.runner), members));
+            graph = Some((format!("startup:{}", case.runner), members));
         }
     }
     rows.extend(read.rows.into_iter().filter(|r| !startup.contains(&(r.kind.clone(), r.name.clone()))));

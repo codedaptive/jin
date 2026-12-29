@@ -1,4 +1,4 @@
-use crate::{Drained, Watch};
+use crate::Drained;
 use std::io::Read;
 use std::process::Child;
 use std::time::Instant;
@@ -26,15 +26,6 @@ impl Pipes {
         let out = child.stdout.take().map_or_else(empty, reader);
         let err = child.stderr.take().map_or_else(empty, reader);
         Pipes { read: vec![out, err], ids }
-    }
-
-    pub fn watched(child: &mut Child, ends: fn(&str) -> bool) -> (Pipes, Watch) {
-        let watch = Watch::default();
-        let ids = pipe_ids(child);
-        let empty = || (std::sync::Arc::new(std::sync::Mutex::new(Vec::new())), std::thread::spawn(|| {}));
-        let out = child.stdout.take().map_or_else(empty, |pipe| watching(pipe, ends, watch.clone()));
-        let err = child.stderr.take().map_or_else(empty, |pipe| watching(pipe, ends, watch.clone()));
-        (Pipes { read: vec![out, err], ids }, watch)
     }
 
     pub fn finish(self) -> (Vec<u8>, Vec<u8>) {
@@ -91,32 +82,6 @@ fn reader(mut pipe: impl Read + Send + 'static) -> Reader {
         while let Ok(n) = pipe.read(&mut chunk) {
             if n == 0 {
                 break;
-            }
-            kept.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&chunk[..n]);
-        }
-    });
-    (text, handle)
-}
-
-fn watching(mut pipe: impl Read + Send + 'static, ends: fn(&str) -> bool, watch: Watch) -> Reader {
-    let text = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
-    let kept = text.clone();
-    let handle = std::thread::spawn(move || {
-        let mut chunk = [0u8; 8192];
-        let mut line = Vec::new();
-        while let Ok(n) = pipe.read(&mut chunk) {
-            if n == 0 {
-                break;
-            }
-            for &byte in &chunk[..n] {
-                if byte != b'\n' {
-                    line.push(byte);
-                    continue;
-                }
-                if ends(&String::from_utf8_lossy(&line)) {
-                    watch.heard();
-                }
-                line.clear();
             }
             kept.lock().unwrap_or_else(|e| e.into_inner()).extend_from_slice(&chunk[..n]);
         }

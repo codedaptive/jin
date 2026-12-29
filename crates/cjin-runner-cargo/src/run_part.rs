@@ -40,27 +40,15 @@ fn unfinished(run: &TestRun, code: Option<i32>, stop: Option<cjin_execution::Sto
         }
         None => (cjin_outcome::cargo_failures(code, &run.output, names), None),
     };
-    let limit = cjin_runner::test_deadline();
-    let quiet = stop == Some(cjin_execution::Stop::Quiet) && running.is_some();
-    let (spent, share) = match quiet {
-        true => (run.duration_ms - limit.as_millis() as i64, ended.iter().flatten().count()),
-        false => (run.duration_ms, ended.iter().flatten().count() + usize::from(running.is_some())),
-    };
-    let each = spent.max(0) / share.max(1) as i64;
-    let mut kept: Vec<Option<TestRun>> = ended.into_iter()
+    let share = ended.iter().flatten().count() + usize::from(running.is_some());
+    let each = run.duration_ms.max(0) / share.max(1) as i64;
+    let kept: Vec<Option<TestRun>> = ended.into_iter()
         .map(|ended| ended.map(|(outcome, output)| TestRun {
             reason: Some(Reason::Reported), duration_ms: each, outcome, output, why: String::new(), ..run.clone()
         }))
         .collect();
     if let Some(cjin_execution::Stop::Cut(kind)) = stop {
         return RunError::from(Ending::Bounded { message: run.why.clone(), stop: kind }).with_kept(kept);
-    }
-    if let (true, Some(at)) = (quiet, running) {
-        let why = cjin_runner::slow_test(None);
-        let output = format!("{}\n{why}", run.output.trim_end());
-        kept[at] = Some(TestRun {
-            reason: Some(Reason::Limit), outcome: "error".into(), duration_ms: limit.as_millis() as i64, why, output, ..run.clone()
-        });
     }
     if kept.iter().all(Option::is_none) {
         return RunError::unknown(&cases[0].id);

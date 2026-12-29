@@ -1,72 +1,60 @@
-use crate::Waited;
+use crate::{wait_stoppable::Waitable, Waited};
+use procio::{StopCause, ToldStop};
 use std::time::{Duration, Instant};
 
-pub(crate) fn watch_on(
-    child: &mut impl crate::wait_stoppable::Waitable,
-    limit: Duration,
-    quiet: Option<(&crate::Watch, Duration)>,
-) -> Result<crate::Waited, String> {
-    let end = Instant::now() + limit;
+pub(crate) fn watch_on<W: Waitable>(
+    child: &mut W,
+    end: Instant,
+    bound: Option<Instant>,
+    stop_at: impl Fn() -> Option<Instant>,
+    grace_over: impl Fn(&mut ToldStop, &mut W) -> bool,
+) -> Result<Waited, String> {
     let mut next_look = Instant::now();
-    let mut told = procio::ToldStop::default();
-    let mut reaped = false;
-    let waited = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                reaped = true;
-                break Ok(observed_exit(end, status, told.sent()));
+    let mut told = ToldStop::default();
+    let mut at = None;
+    loop {
+        let answer = child.try_wait();
+        at = at.or_else(&stop_at);
+        let seen = Instant::now();
+        let status = match answer {
+            Ok(status) => status,
+            Err(error) => {
+                child.stop_tree();
+                return crate::failed_watch::failed_watch(end, bound, at, error.to_string(), seen);
             }
-            Ok(None) => {}
-            Err(e) => break crate::failed_watch::failed_watch(
-                end, crate::deadline(), crate::stop_requested_at(), e.to_string(), Instant::now(),
-            ),
+        };
+        let (reached, stop_first) = procio::first_reached(Some(end), bound, at, seen);
+        if let Some(waited) = finish_watch(child, reached, status, told.sent()) {
+            return Ok(waited);
         }
-        if told.due(|| child.term()) {
-            break Ok(Waited::Told);
+        if stop_first && grace_over(&mut told, child) {
+            child.stop_tree();
+            return Ok(Waited::Told);
         }
-        if Instant::now() >= end {
-            break Ok(Waited::Limit);
-        }
-        if quiet.is_some_and(|(watch, most)| watch.quiet() >= most) {
-            break Ok(Waited::Quiet);
-        }
-        if Instant::now() >= next_look {
+        if seen >= next_look {
             child.look();
             next_look = Instant::now() + Duration::from_millis(250);
         }
         std::thread::sleep(Duration::from_millis(10));
-    };
-    finish_watch(child, end, reaped, told.sent(), !matches!(waited, Ok(Waited::Exited(_))));
-    waited
+    }
 }
 
 fn finish_watch(
-    child: &mut impl crate::wait_stoppable::Waitable,
-    end: Instant, reaped: bool, told: bool, cut: bool,
-) {
-    let stop_at = crate::stop_requested_at();
-    let now = Instant::now();
-    let (_, stop_first) = procio::first_reached(Some(end), crate::deadline(), stop_at, now);
-    if !reaped {
+    child: &mut impl Waitable, reached: Option<StopCause>, status: Option<std::process::ExitStatus>, told: bool,
+) -> Option<Waited> {
+    let waited = match (reached, status) {
+        (Some(StopCause::OverLimit), _) => Waited::Limit,
+        (Some(StopCause::Bound), _) => Waited::Bound,
+        (_, Some(status)) if told && status.code().is_none() => Waited::Told,
+        (_, Some(status)) => Waited::Exited(status),
+        _ => return None,
+    };
+    if status.is_none() {
         child.stop_tree();
-    } else if cut || told {
+    } else if told || !matches!(waited, Waited::Exited(_)) {
         child.end_family();
     }
-    if cut && procio::ended_by_jin(stop_at.is_some_and(|at| at <= now), !stop_first) {
-        crate::note_run_end();
-    }
-}
-
-fn observed_exit(end: Instant, status: std::process::ExitStatus, told: bool) -> Waited {
-    let (reached, _) = procio::first_reached(
-        Some(end), crate::deadline(), crate::stop_requested_at(), Instant::now(),
-    );
-    match reached {
-        Some(procio::StopCause::OverLimit) => Waited::Limit,
-        Some(procio::StopCause::Bound) => Waited::Bound,
-        _ if told && status.code().is_none() => Waited::Told,
-        _ => Waited::Exited(status),
-    }
+    Some(waited)
 }
 
 #[cfg(test)]

@@ -20,7 +20,6 @@ fn a_silent_run_past_its_limit_is_over_the_limit_not_hung() {
     );
     let run = Procio.trace(OsStr::new(program), &args, &dir, &[], &[], Duration::from_secs(1), None);
     assert!(run.over_limit, "{} {}", run.why, run.output);
-    assert!(!run.quiet, "{} {}", run.why, run.output);
     assert_eq!(run.code, None, "{} {}", run.why, run.output);
     assert_eq!(run.why, "it passed its 1 s deadline", "{} {}", run.why, run.output);
 }

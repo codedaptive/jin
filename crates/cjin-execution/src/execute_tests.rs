@@ -73,7 +73,7 @@ fn execute_refuses_no_temp_folder_before_classification() {
     };
     let command = Command {
         program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
-        args: vec![], cwd: "/repo".into(), env: vec![], rows: vec![], graph: None, quiet: None,
+        args: vec![], cwd: "/repo".into(), env: vec![], rows: vec![], graph: None,
         grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
     };
     let refused = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| panic!("classify"),
@@ -123,7 +123,7 @@ fn execute_carries_start_faults_met_at_or_after_the_bound() {
             };
             let command = Command {
                 program: "x".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+                rows: vec![], graph: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
             assert!(code.is_none() || result.is_ok(), "{label}: {:?}", result.as_ref().err().map(|refused| &refused.error));
@@ -180,7 +180,7 @@ fn execute_carries_failed_wait_faults_around_the_bound() {
             let ids = (0..count).map(|index| if index == 0 { case.id.clone() } else { format!("c:other{index}") }).collect();
             let command = Command {
                 program: "x".into(), tool_run: false, cases: count, ids, file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+                rows: vec![], graph: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let mut stop = None;
             let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |trace| {
@@ -200,7 +200,10 @@ fn execute_carries_failed_wait_faults_around_the_bound() {
                     assert_eq!(run.outcome, "error");
                     assert_eq!(run.reason, Some(cjin_rows::Reason::Limit));
                     assert!(run.fault.is_none());
-                    if count == 2 { assert_eq!(stop, None); }
+                    if count == 2 {
+                        assert_eq!(tracer.calls.lock().unwrap()[0].limit, Duration::from_secs(60));
+                        assert_eq!(stop, None);
+                    }
                 }
                 "past bound, many cases" => {
                     assert_eq!(stop, Some(crate::Stop::Cut(StopKind::Bound)));
@@ -245,7 +248,7 @@ fn execute_counts_only_traces_whose_process_started() {
         let command = Command {
             program: "suite".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
             rewrites: None, args: vec!["-q".into()], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+            rows: vec![], graph: None, grace: Duration::ZERO, untracked: Vec::new(),
         };
         assert!(permit.start(&[&case]).is_ok());
         let result = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
@@ -266,7 +269,7 @@ fn execute_counts_only_traces_whose_process_started() {
 }
 
 #[test]
-fn execute_told_quiet_run_is_not_a_startup_fault() {
+fn execute_told_file_run_is_not_a_startup_fault() {
     let tracer = Fake::new([Traced {
         told: true, code: None, unseen: vec!["suite (TracerCannotStart)".into()], ..Default::default()
     }]);
@@ -282,7 +285,7 @@ fn execute_told_quiet_run_is_not_a_startup_fault() {
     let command = Command {
         program: "suite".into(), tool_run: false, cases: 2, ids: vec![case.id.clone(), "c:other".into()], file: case.file(),
         args: vec![], cwd: "/repo".into(), env: vec![],
-        rows: vec![], graph: None, quiet: Some(Duration::from_secs(1)), grace: Duration::ZERO,
+        rows: vec![], graph: None, grace: Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
     let mut stop = None;
@@ -311,7 +314,7 @@ fn execute_marks_a_test_run_so_the_system_tools_it_starts_run_as_themselves() {
     let case = TestCase { id: "r:test".into(), runner: "r".into(), kind: TestKind::Pytest { node: "test.py::test".into() } };
     let command = Command {
         program: "suite".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-        rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+        rows: vec![], graph: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
     };
     execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}).map_err(|r| r.error).unwrap();
     let marker: Vec<_> = tracer.calls.lock().unwrap()[0].env.iter()
@@ -347,7 +350,7 @@ fn execute_carries_and_inherits_caller_env() {
             let case = TestCase { id: "r:test".into(), runner: "r".into(), kind };
             let command = Command {
                 program: "suite".into(), tool_run: false, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+                rows: vec![], graph: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let run = execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
                 .map_err(|refused| refused.error).unwrap();
@@ -396,7 +399,7 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
         };
         let command = Command {
             program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-            rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+            rows: vec![], graph: None, grace: Duration::ZERO,
             untracked: Vec::new(), rewrites: None,
         };
         match execute(&ctx, &case, SystemTime::UNIX_EPOCH, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {}) {
@@ -460,7 +463,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
             };
             let command = Command {
                 program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: top.into(), env: vec![], rows: vec![],
-                graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+                graph: None, grace: Duration::ZERO, untracked: Vec::new(),
                 rewrites: Some(crate::Rewrites {
                     before: cjin_rows::BeforeRun::new(&[Row::new(WT, NAME, hash)], at(taken)),
                     modes: match label {
@@ -522,7 +525,7 @@ fn execute_dates_an_own_lock_by_its_record() {
             let current = crate::Written { changed: at(changed), identity: (1, 7), size: 9, mode };
             let command = Command {
                 program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: top.into(), env: vec![], rows: vec![],
-                graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(),
+                graph: None, grace: Duration::ZERO, untracked: Vec::new(),
                 rewrites: Some(crate::Rewrites {
                     before: cjin_rows::BeforeRun::new(&[], at(5)), modes: BTreeMap::new(), made: BTreeMap::new(),
                     locks: [(LOCK.to_owned(), crate::OwnWrite { hash: "lockbytes".into(), mode: 0o644, ended: at(ended) })].into(),
@@ -576,7 +579,7 @@ fn execute_keeps_a_top_level_write_only_when_the_run_made_it() {
             };
             let command = Command {
                 program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
-                args: vec![], cwd: "/repo".into(), env: vec![], rows: vec![], graph: None, quiet: None,
+                args: vec![], cwd: "/repo".into(), env: vec![], rows: vec![], graph: None,
                 grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let classify = |inputs: crate::TraceInputs<'_>| {
@@ -630,7 +633,7 @@ fn classify_run_with(
     let command = Command {
         program: "python".into(), tool_run: true, cases: ids.len(), file: "test.py".into(), args: vec![], cwd: "/repo".into(), env: vec![],
         ids: ids.iter().map(|id| (*id).into()).collect(),
-        rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+        rows: vec![], graph: None, grace: Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
     let notes = std::cell::RefCell::new(Vec::new());
@@ -852,7 +855,7 @@ fn execute_keeps_results_without_a_trace() {
             };
             let command = Command {
                 program: "python".into(), tool_run: true, cases: ids.len(), ids: ids.iter().map(|id| (*id).into()).collect(), file: case.file(), args: vec![], cwd: "/repo".into(), env: vec![],
-                rows: vec![], graph: None, quiet: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
+                rows: vec![], graph: None, grace: Duration::ZERO, untracked: Vec::new(), rewrites: None,
             };
             let protected = RefCell::new(Vec::new());
             let faulted = RefCell::new(Vec::new());

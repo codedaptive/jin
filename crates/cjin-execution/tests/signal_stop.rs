@@ -34,7 +34,7 @@ fn stopped_trace_is_returned_only_for_multiple_cases() {
     let case = TestCase { id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test".into() } };
     let command = |cases| Command { program: "python".into(), tool_run: true, cases, file: case.file(), args: vec![], cwd: top.into(),
         ids: ["p:test", "p:other"].into_iter().take(cases).map(String::from).collect(),
-        env: vec![], rows: vec![], graph: None, quiet: None, grace: Duration::ZERO,
+        env: vec![], rows: vec![], graph: None, grace: Duration::ZERO,
         untracked: vec![], rewrites: None };
     for (cases, _, was_refused, _, expected) in rows {
         let mut cut = None;

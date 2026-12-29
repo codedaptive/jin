@@ -79,12 +79,14 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
     let bin = debug.join("the-program");
     let program = json!({"name":"the-program","kind":["bin"],"src_path":root.join("main.rs")});
     let demo = json!({"name":"demo","kind":["example"],"src_path":root.join("examples/demo.rs")});
+    let library = json!({"name":"sample","kind":["lib"],"src_path":root.join("lib.rs")});
     let harness = json!({"name":"suite","kind":["test"]});
     fs::create_dir_all(root.join("examples")).unwrap();
     fs::write(&manifest, "[workspace]\n").unwrap();
     fs::write(root.join("main.rs"), "source").unwrap();
+    fs::write(root.join("lib.rs"), "library source").unwrap();
     fs::write(root.join("examples/demo.rs"), "example").unwrap();
-    for file in [&suite, &bin, &debug.join("examples/demo"), &debug.join("build/b/abc/out/the-program"),
+    for file in [&suite, &bin, &debug.join(format!("libsample{}", std::env::consts::DLL_SUFFIX)), &debug.join("examples/demo"), &debug.join("build/b/abc/out/the-program"),
         &debug.join("deps/stale.data"), &target.join("release/the-program"), &target.join("tmp/scratch")] {
         fs::create_dir_all(file.parent().unwrap()).unwrap();
         fs::write(file, "built").unwrap();
@@ -92,7 +94,7 @@ pub(super) fn workspace(top: &Path, name: &str, target: &Path) -> (String, Trace
     fs::write(suite.with_extension("d"), "suite: check.rs").unwrap();
     fs::write(bin.with_extension("d"), "the-program: main.rs data").unwrap();
     let meta = json!({"target_directory":target,"packages":[
-        {"id":name,"name":name,"manifest_path":manifest,"targets":[harness,program,demo]}],
+        {"id":name,"name":name,"manifest_path":manifest,"targets":[harness,program,demo,library]}],
         "resolve":{"nodes":[{"id":name,"deps":[]}]}});
     let test = json!({"reason":"compiler-artifact","package_id":name,"profile":{"test":true},
         "manifest_path":manifest,"target":harness,"executable":suite});

@@ -21,20 +21,6 @@ impl Tracer for ProcioIn {
         limit: Duration,
         tools: Option<&Path>,
     ) -> Traced {
-        self.trace_quiet(program, args, cwd, keep, env, limit, None, tools)
-    }
-
-    fn trace_quiet(
-        &self,
-        program: &OsStr,
-        args: &[String],
-        cwd: &Path,
-        keep: &[String],
-        env: &[(String, String)],
-        limit: Duration,
-        quiet: Option<Duration>,
-        tools: Option<&Path>,
-    ) -> Traced {
         let mut cmd = Cmd::new(program);
         cmd.args = args.iter().map(Into::into).collect();
         cmd.cwd = Some(cwd.to_path_buf());
@@ -67,7 +53,7 @@ impl Tracer for ProcioIn {
         };
         cmd.env.push(("TMPDIR".into(), tmp.clone().into_os_string()));
         let log = self.scratch.join(format!("cjin-run-{}-{n}.log", std::process::id()));
-        let spec = trace_spec::trace_spec(cmd, log.clone(), limit, quiet);
+        let spec = trace_spec::trace_spec(cmd, log.clone(), limit);
         let clean = CleanRun {
             keep_env: Some(kept_names::kept_names(cfg!(windows), keep)),
             scratch_home: true,
@@ -85,7 +71,7 @@ impl Tracer for ProcioIn {
         created.insert(tmp);
         created.insert(linked);
         let outcome = outcome_traced::outcome_traced(
-            &run.report.outcome, run.report.start_failed, program, quiet, limit,
+            &run.report.outcome, run.report.start_failed, program, limit,
         );
         let unseen = run.unseen.iter().map(|u| {
             crate::unseen_entry::unseen_entry(u, run.report.tracer_fault.as_ref().map(|(_, text)| text.as_str()))

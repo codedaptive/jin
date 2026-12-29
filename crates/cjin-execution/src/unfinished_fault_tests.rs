@@ -43,7 +43,7 @@ fn unfinished_fault_respects_the_first_reached_stop() {
             assert!(run.named.is_empty() && run.processes.is_empty());
             assert_eq!(run.signal, None);
             assert_eq!(run.why, "");
-            assert!(!run.refused && !run.not_installed && !run.quiet);
+            assert!(!run.refused && !run.not_installed);
             assert!(run.fault.is_none());
             assert_eq!(run.wall, Duration::ZERO);
             assert_eq!(run.seen, None);

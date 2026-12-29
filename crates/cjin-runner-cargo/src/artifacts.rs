@@ -134,7 +134,7 @@ impl Artifacts {
                     })),
                     Err(ProducerError::Stopped(stop)) => return Err(stop.into()),
                     Err(ProducerError::Tool(met)) => return Err(met.into()),
-                    Err(ProducerError::DepInfoGone(_)) if producer.program.is_some() => {
+                    Err(ProducerError::DepInfoGone(_)) => {
                         trace.inputs_not_known.push(unknown(&path.to_string_lossy()));
                     }
                     Err(error) => *trace.refusal = Some(format!("{id} cannot register {}: {error}", path.display())),

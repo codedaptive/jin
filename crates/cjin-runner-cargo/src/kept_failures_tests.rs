@@ -161,6 +161,64 @@ fn learn_inputs_widens_when_an_owned_program_has_no_metadata() {
     });
 }
 
+fn fatal_prepare_row(untold: bool) {
+    use cjin_cases::{RunnerConfig, TestCase};
+    use cjin_rows::{Row, WT};
+    use std::{collections::BTreeSet, ops::ControlFlow};
+
+    let tracked = BTreeSet::from(["unrelated".to_owned()]);
+    crate::call_store::fixture::with_tracked_reads(Ok(None), &tracked, &[], |cargo| {
+        let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
+        let cases = ["a", "b"].map(|name| TestCase::parse(&format!("r:a/test/suite::{name}"), &config).unwrap());
+        let fault = MetFault::new("test", "test suite", "run-fault", "internal", Instant::now());
+        let mut run = TestRun { leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
+            fault: (!untold).then_some(fault.clone()), why: String::new(),
+            output: "test a ... ok\ntest b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored".into(),
+            duration_ms: 10, rows: vec![], group: None, untracked: vec![] };
+        let mut programs = BTreeSet::from(["a/bin/tool".to_owned()]);
+        if untold { programs.insert("unknown-program".into()); }
+        let mut prepares = 0;
+        let result = Cargo::keep_failures_with(&mut run, Some(101), &[&cases[0], &cases[1]], &["a", "b"], |run, learned| {
+            cargo.learn_inputs_with(run, learned, "a", &programs,
+                |program| Ok((program == "a/bin/tool").then(|| vec![Row::new(WT, "a/src/main.rs", "fixed-hash")])),
+                |told| {
+                    prepares += 1;
+                    assert_eq!(told, &BTreeSet::from(["a/bin/tool".to_owned()]));
+                    Err(RunError::from(Ending::Fatal("prepare-broke".into())))
+                })
+        });
+        assert_eq!(prepares, 1);
+        if untold {
+            assert_eq!(result, ControlFlow::Continue(true));
+            assert_eq!(run.outcome, "fail");
+            assert!(run.output.contains("test a ... ok"));
+            assert!(run.group.as_ref().unwrap().2.contains(&Row::new(WT, "unrelated", "fixed-hash")));
+            assert_eq!(cargo.notes().iter().filter(|line| line.contains("prepare-broke")).count(), 1);
+        } else {
+            let ControlFlow::Break(error) = result else { panic!("{result:?}") };
+            assert!(error.kept[0].is_none(), "{error:?}");
+            let failed = error.kept[1].as_ref().unwrap();
+            assert_eq!(failed.outcome, "fail");
+            assert_eq!(failed.fault.as_ref(), Some(&fault));
+            assert!(error.faults.is_empty());
+            assert_eq!(error.fatal_line().unwrap().matches("prepare-broke").count(), 1, "{error:?}");
+            assert_eq!(cargo.notes().iter().filter(|line| line.contains("prepare-broke")).count(), 0);
+        }
+    });
+}
+
+macro_rules! fatal_prepare_rows {
+    ($($name:ident => $untold:literal),* $(,)?) => {$ (
+        #[test]
+        fn $name() { fatal_prepare_row($untold); }
+    )*};
+}
+
+fatal_prepare_rows! {
+    fatal_prepare_keeps_only_failures_and_names_the_fault_once => false,
+    fatal_prepare_with_an_untold_program_keeps_the_run_wide => true,
+}
+
 #[test]
 fn reported_copies_do_not_carry_the_run_fault() {
     let run = TestRun {

@@ -8,14 +8,12 @@ pub(super) fn outcome_traced(
     outcome: &Outcome,
     start_failed: Option<Instant>,
     program: &OsStr,
-    quiet: Option<Duration>,
     limit: Duration,
 ) -> Traced {
     let (code, why) = match outcome {
         Outcome::Exited { code } => (Some(*code), String::new()),
         Outcome::NotLaunched => (None, "Jin was told to stop before it started".to_string()),
         Outcome::Told => (None, "Jin was told to stop".to_string()),
-        Outcome::Hung if quiet.is_some() => (None, format!("it wrote nothing for {} s", quiet.unwrap_or_default().as_secs())),
         Outcome::Hung => (None, "it stopped answering".to_string()),
         Outcome::OverLimit => (None, format!("it passed its {} s deadline", limit.as_secs())),
         Outcome::KilledByOther { signal } => (None, format!("signal {signal}")),
@@ -34,7 +32,6 @@ pub(super) fn outcome_traced(
         fault: start_failed.and_then(|met| start_fault::start_fault(outcome, met)),
         unfinished: unfinished::unfinished(outcome),
         over_limit: matches!(outcome, Outcome::OverLimit),
-        quiet: quiet.is_some() && matches!(outcome, Outcome::Hung),
         ..Default::default()
     }
 }

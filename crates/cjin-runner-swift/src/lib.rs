@@ -60,7 +60,6 @@ mod moved_since_build;
 mod reported;
 mod result;
 mod selected_ids;
-mod test_ended;
 mod held_by;
 mod sole_source;
 mod stored_file;

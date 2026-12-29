@@ -43,13 +43,12 @@ impl Swift<'_> {
         let started = Instant::now();
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let (mut child, mut family) = spawn_test::spawn_test(&cmd, cases, ctx.permit, cjin_runner::deadline())?;
-        let (pipes, watch) = cjin_runner::Pipes::watched(&mut child, test_ended::test_ended);
-        let quiet = (cases.len() > 1).then_some((&watch, cjin_runner::test_deadline()));
+        let pipes = cjin_runner::Pipes::take(&mut child);
         let limited_at = Instant::now() + limit;
-        let waited = wait_watched(&mut child, &mut family, limit, quiet)?;
+        let waited = wait_watched(&mut child, &mut family, limited_at)?;
         let status = match &waited {
             Waited::Exited(status) => Some(*status),
-            Waited::Limit | Waited::Quiet | Waited::Told | Waited::Bound => None,
+            Waited::Limit | Waited::Told | Waited::Bound => None,
         };
         let wall = started.elapsed().as_millis() as i64;
         let drained = pipes.drain();

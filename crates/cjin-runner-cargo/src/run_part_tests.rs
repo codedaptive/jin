@@ -51,11 +51,12 @@ fn unfinished_reasons() {
         (Reason::Exit(101), Some(101), "test a ... FAILED\ntest result: FAILED. 0 passed; 1 failed", None, [Some(Reason::Reported), None]),
         (Reason::Limit, None, "test a ... FAILED\ntest b ... ok", None, [Some(Reason::Reported), None]),
         (Reason::Limit, None, "test a ... FAILED\ntest b ... ", None, [Some(Reason::Reported), None]),
+        (Reason::Limit, None, "running 2 tests\ntest b ... ", None, [None, None]),
+        (Reason::Limit, None, "running 2 tests\ntest a ... ok\ntest b ... ", None, [None, None]),
         (Reason::Limit, None, "test a ... FAILED\ntest b ... \nok", None, [Some(Reason::Reported), None]),
         (Reason::Limit, None, "test a ... FAILED\nok", None, [None, None]),
         (Reason::Limit, None, "test a ... FAILED\nhelper says\nok\ntest b ... ok", None, [None, None]),
         (Reason::Limit, None, "test a ... FAILED\nok\ntest b ... FAILED", None, [None, Some(Reason::Reported)]),
-        (Reason::Unclear, None, "test b ... ", Some(Stop::Quiet), [None, Some(Reason::Limit)]),
         (Reason::Unclear, None, "test a ... ok", Some(Stop::Cut(cjin_runner::StopKind::Ended)), [Some(Reason::Reported), None]),
         (Reason::Signal("SIGSEGV".into()), None, "test a ... ok", Some(Stop::Cut(cjin_runner::StopKind::Bound)), [Some(Reason::Reported), None]),
     ] {
@@ -66,8 +67,12 @@ fn unfinished_reasons() {
         };
         let kept = match (stop, unfinished(&run, code, stop, &[&cases[0], &cases[1]], &["a", "b"])) {
             (Some(Stop::Cut(kind)), RunError { ending: Ending::Bounded { stop, .. }, kept, .. }) if kind == stop => kept,
-            (None | Some(Stop::Quiet), RunError { ending: Ending::Partial, kept, .. }) => kept,
-            (None, RunError { ending: Ending::Unknown { reason: Reason::Unclear, .. }, .. }) => vec![None, None],
+            (None, RunError { ending: Ending::Partial, kept, .. }) => kept,
+            (None, RunError { ending: Ending::Unknown { reason: Reason::Unclear, .. }, kept, .. }) => {
+                assert!(kept.is_empty(), "{output}");
+                assert_eq!(expected, [None, None], "{output}");
+                continue;
+            }
             other => panic!("{output}: unexpected result {other:?}"),
         };
         assert_eq!(kept.into_iter().map(|item| item.map(|test| test.reason.unwrap())).collect::<Vec<_>>(), expected, "{output}");

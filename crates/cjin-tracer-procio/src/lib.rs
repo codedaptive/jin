@@ -49,26 +49,12 @@ impl Tracer for Procio {
         limit: Duration,
         tools: Option<&Path>,
     ) -> Traced {
-        self.trace_quiet(program, args, cwd, keep, env, limit, None, tools)
-    }
-
-    fn trace_quiet(
-        &self,
-        program: &OsStr,
-        args: &[String],
-        cwd: &Path,
-        keep: &[String],
-        env: &[(String, String)],
-        limit: Duration,
-        quiet: Option<Duration>,
-        tools: Option<&Path>,
-    ) -> Traced {
         static SWEPT: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
         let base = std::env::temp_dir();
         if SWEPT.lock().unwrap_or_else(|e| e.into_inner()).insert(base.clone()) {
             procio::sweep_temp(&base, "cj-", 3);
         }
         ProcioIn { scratch: base }
-            .trace_quiet(program, args, cwd, keep, env, limit, quiet, tools)
+            .trace(program, args, cwd, keep, env, limit, tools)
     }
 }

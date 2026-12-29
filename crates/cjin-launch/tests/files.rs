@@ -194,6 +194,49 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
 }
 
 #[test]
+fn a_cargo_file_over_the_limit_with_nothing_kept_is_retried_one_by_one() {
+    use cjin_rows::Reason;
+    use cjin_store::{Observations, Recorded};
+
+    let cargo = |name: &str| (TestCase {
+        id: format!("c:pkg/test/slow::{name}"), runner: "c".into(),
+        kind: TestKind::Cargo { root: "pkg".into(), kind: "test".into(), target: "slow".into(), name: name.into() },
+    }, vec![]);
+    let units = [cargo("over"), cargo("quick")];
+    let ids = [units[0].0.id.clone(), units[1].0.id.clone()];
+    let db = Memory::default();
+    let mut launch = Launch::default();
+    let mut report = Report::default();
+    let calls = Mutex::new(Vec::new());
+    launch.files = files_of(&units);
+    launch.run(&db, "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
+        calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
+        if group.len() > 1 { return Err(RunError::unknown(&group[0].id)); }
+        if group[0].id == ids[0] {
+            return Ok(vec![TestRun {
+                outcome: "error".into(), reason: Some(Reason::Limit), output: cjin_runner::slow_test(None), ..passed()
+            }]);
+        }
+        Ok(vec![passed()])
+    }).unwrap();
+    assert_eq!(calls.into_inner().unwrap(), [ids.to_vec(), vec![ids[0].clone()], vec![ids[1].clone()]]);
+    let ran: Vec<_> = report.ran.iter().map(|r| (r.case.id.as_str(), r.outcome.as_str(), r.reason.clone())).collect();
+    assert_eq!(ran, [(ids[0].as_str(), "error", Some(Reason::Limit)), (ids[1].as_str(), "pass", None)]);
+    let mut stored: Vec<_> = db.observations_of(&ids).unwrap().into_iter()
+        .flat_map(|((test, _), records)| records.into_iter().map(move |record| match record {
+            Recorded::Read(seen) => (test.clone(), seen.outcome, seen.reason),
+            Recorded::Damaged(damaged) => panic!("{test}: {damaged:?}"),
+        }))
+        .collect();
+    stored.sort_by(|a, b| a.0.cmp(&b.0));
+    assert_eq!(stored, [
+        (ids[0].clone(), "error".to_string(), Some(Reason::Limit)),
+        (ids[1].clone(), "pass".to_string(), None),
+    ]);
+    assert!(report.pending.is_empty(), "{:?}", report.pending);
+}
+
+#[test]
 fn a_reported_failure_is_kept_after_a_fatal_retry_before_it() {
     let units = [case("g.py", 1), case("g.py", 2)];
     let mut launch = Launch::default();

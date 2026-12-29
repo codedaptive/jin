@@ -44,7 +44,9 @@ pub(crate) fn watch_job(
             copied = copy_log_to_stderr(&spec.log, copied);
             copied_err = spec.stderr_log.as_deref().map_or(0, |path| copy_log_to_stderr(path, copied_err));
         }
-        if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu, crate::stop_due()) {
+        let told_at = crate::stop_requested_at().map(|at| at.saturating_duration_since(start));
+        let due = crate::stop_due();
+        if let Some(cause) = StopCause::now(spec, &mut watch, read_from..elapsed, output_len, tree_cpu, told_at, due) {
             break (None, Some(cause));
         }
         if spec.alive_every.is_some_and(|every| elapsed - alive_at >= every) {

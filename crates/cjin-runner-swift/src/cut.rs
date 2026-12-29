@@ -6,9 +6,6 @@ pub(super) fn cut(
     id: &str, waited: Waited, by_bound: bool, limit: Duration, limited_at: Instant,
     told: Option<Instant>, note_end: impl FnOnce(), finished: impl FnOnce() -> Vec<Option<TestRun>>,
 ) -> Option<RunError> {
-    if matches!(waited, Waited::Quiet) {
-        return Some(RunError::from(Ending::Partial).with_kept(finished()));
-    }
     let exited = matches!(waited, Waited::Exited(_));
     if exited && told.is_none() {
         return None;

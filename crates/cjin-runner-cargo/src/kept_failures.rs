@@ -9,10 +9,16 @@ use std::path::Path;
 impl Cargo<'_> {
     pub(super) fn keep_failures(&self, run: &mut TestRun, code: Option<i32>, cases: &[&TestCase], names: &[&str], root: &str,
         new: &BTreeSet<String>) -> ControlFlow<RunError, bool> {
+        Self::keep_failures_with(run, code, cases, names, |run, learned| self.learn_inputs(run, learned, root, new))
+    }
+
+    fn keep_failures_with(run: &mut TestRun, code: Option<i32>, cases: &[&TestCase], names: &[&str],
+        learn: impl FnOnce(&mut TestRun, &[&TestCase]) -> Result<BTreeSet<String>, RunError>,
+    ) -> ControlFlow<RunError, bool> {
         let failures = cjin_outcome::cargo_failures(code, &run.output, names);
         let nothing = super::nothing_to_keep::nothing_to_keep(run.fault.is_some(), &failures);
         let learned = super::learned_cases::learned_cases(run, cases, names);
-        let preparation = self.learn_inputs(run, &learned, root, new);
+        let preparation = learn(run, &learned);
         match &preparation {
             Ok(untold) if !untold.is_empty() && run.fault.is_none() => return ControlFlow::Continue(true),
             Ok(_) if nothing => return ControlFlow::Continue(false),
@@ -68,7 +74,14 @@ impl Cargo<'_> {
 
     pub(super) fn learn_inputs(&self, run: &mut TestRun, cases: &[&TestCase], root: &str,
         new: &BTreeSet<String>) -> Result<BTreeSet<String>, RunError> {
-        let untold = learned_group(run, root, new, |program| self.program_inputs(program), || cjin_execution::widest_cover(&self.ctx))?;
+        self.learn_inputs_with(run, cases, root, new, |program| self.program_inputs(program), |told| self.prepare(root, told))
+    }
+
+    fn learn_inputs_with(&self, run: &mut TestRun, cases: &[&TestCase], root: &str, new: &BTreeSet<String>,
+        inputs: impl FnMut(&str) -> Result<Option<Vec<Row>>, RunError>,
+        prepare: impl FnOnce(&BTreeSet<String>) -> Result<(), RunError>,
+    ) -> Result<BTreeSet<String>, RunError> {
+        let untold = learned_group(run, root, new, inputs, || cjin_execution::widest_cover(&self.ctx))?;
         if !untold.is_empty() {
             let outputs = self.outputs.lock().unwrap_or_else(|e| e.into_inner());
             let notes = untold.iter().map(|program| {
@@ -83,8 +96,9 @@ impl Cargo<'_> {
         if told.is_empty() {
             return Ok(untold);
         }
-        if let Err(error) = self.prepare(root, &told) {
+        if let Err(error) = prepare(&told) {
             let reason = match error.fatal_line() {
+                Some(_) if untold.is_empty() => return Err(error),
                 Some(line) => line,
                 None => {
                     let Ending::Pending { message, .. } = error.ending else { return Err(error) };

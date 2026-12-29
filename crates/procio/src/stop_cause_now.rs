@@ -12,25 +12,20 @@ impl StopCause {
         read: Range<Duration>,
         output_len: u64,
         tree_cpu: Option<Duration>,
-        told: bool,
+        told_at: Option<Duration>,
+        told_due: bool,
     ) -> Option<StopCause> {
-        if told {
-            return Some(StopCause::Told);
-        }
         let elapsed = read.end;
-        if watch.output_len != Some(output_len) {
-            watch.heard = elapsed;
-        }
-        let hung_at = [
-            watch.observe(read, output_len, tree_cpu).then(|| watch.samples[0].1 + watch.window),
-            spec.quiet.filter(|&most| elapsed.saturating_sub(watch.heard) >= most).map(|most| watch.heard + most),
+        let hung_at = watch.observe(read, output_len, tree_cpu).then(|| watch.samples[0].1 + watch.window);
+        let limit_at = spec.limit.filter(|&limit| elapsed >= limit || told_at.is_some_and(|at| at >= limit));
+        let (_, first) = [
+            told_at.map(|at| (at, StopCause::Told)),
+            limit_at.map(|at| (at, StopCause::OverLimit)),
+            hung_at.map(|at| (at, StopCause::Hung)),
         ]
         .into_iter()
         .flatten()
-        .min();
-        if spec.limit.is_some_and(|limit| elapsed >= limit && hung_at.is_none_or(|at| limit <= at)) {
-            return Some(StopCause::OverLimit);
-        }
-        hung_at.map(|_| StopCause::Hung)
+        .min_by_key(|&(at, _)| at)?;
+        (told_due || limit_at.is_some() || hung_at.is_some()).then_some(first)
     }
 }

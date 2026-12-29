@@ -67,7 +67,6 @@ pub struct Traced {
     pub no_temp_folder: Option<NoTempFolder>,
     pub unfinished: Option<Unfinished>,
     pub over_limit: bool,
-    pub quiet: bool,
     pub output: String,
     pub wall: Duration,
     pub seen: Option<Instant>,
@@ -94,21 +93,4 @@ pub trait Tracer {
         limit: Duration,
         tools: Option<&Path>,
     ) -> Traced;
-
-    /// `trace`, also stopping the command once its output has not grown for `quiet` (`Traced::quiet`).
-    #[allow(clippy::too_many_arguments)]
-    fn trace_quiet(
-        &self,
-        program: &OsStr,
-        args: &[String],
-        cwd: &Path,
-        keep: &[String],
-        env: &[(String, String)],
-        limit: Duration,
-        quiet: Option<Duration>,
-        tools: Option<&Path>,
-    ) -> Traced {
-        let _ = quiet;
-        self.trace(program, args, cwd, keep, env, limit, tools)
-    }
 }

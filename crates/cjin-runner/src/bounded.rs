@@ -1,38 +1,26 @@
 use std::process::{Child, ExitStatus};
-use std::time::{Duration, Instant};
-
-#[derive(Clone)]
-pub struct Watch(std::sync::Arc<std::sync::Mutex<Instant>>);
-
-impl Default for Watch {
-    fn default() -> Self {
-        Self(std::sync::Arc::new(std::sync::Mutex::new(Instant::now())))
-    }
-}
-
-impl Watch {
-    pub(crate) fn quiet(&self) -> Duration {
-        self.0.lock().unwrap_or_else(|e| e.into_inner()).elapsed()
-    }
-
-    pub(crate) fn heard(&self) {
-        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
-    }
-}
+use std::time::Instant;
+use crate::wait_stoppable::{Waitable, Watched};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Waited {
     Exited(ExitStatus),
     Limit,
-    Quiet,
     Told,
     Bound,
 }
 
 pub fn wait_watched(
-    child: &mut Child, family: &mut crate::Family, limit: Duration, quiet: Option<(&Watch, Duration)>,
+    child: &mut Child, family: &mut crate::Family, end: Instant,
 ) -> Result<Waited, String> {
-    crate::watch_on::watch_on(&mut crate::wait_stoppable::Watched { child, family }, limit, quiet)
+    let waited = crate::watch_on::watch_on(
+        &mut Watched { child, family }, end, crate::deadline(), crate::stop_requested_at,
+        |told, child| told.due(|| child.term()),
+    )?;
+    if waited == Waited::Told {
+        crate::note_run_end();
+    }
+    Ok(waited)
 }
 
 pub(crate) fn term_family(child: &Child, family: &mut crate::Family) {

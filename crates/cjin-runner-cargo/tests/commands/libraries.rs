@@ -106,6 +106,40 @@ fn a_published_macro_without_a_compiler_trace_takes_its_dep_info() {
 }
 
 #[test]
+fn a_library_with_missing_dep_info_keeps_the_result_with_widest_cover() {
+    use cjin_store::BuildReads;
+    artifacts::run_fixture_with_tracer(|runner, case, _, _, tracer| {
+        runner.finish_builds();
+        let before = tracer.calls.lock().unwrap().len();
+        let result = runner.run(case);
+        assert!(result.is_ok(), "{result:?}");
+        let run = result.unwrap();
+        assert_eq!(run.outcome, "pass");
+        assert!(run.group.as_ref().unwrap().2.iter().any(|row| row.kind == WT && row.name == "hidden"), "{run:?}");
+        let notes = runner.notes();
+        assert_eq!(notes.iter().filter(|note| note.contains("libsample") && note.contains("inputs not known")).count(), 1, "{notes:?}");
+        assert_eq!(tracer.calls.lock().unwrap().len() - before, 2);
+    }, |first, _, store, _, [build, _]| {
+        let top = fixture_top();
+        fs::write(top.join("hidden"), "unrelated tracked file").unwrap();
+        let library = first.join(format!("debug/libsample{}", std::env::consts::DLL_SUFFIX));
+        let message = json!({"reason":"compiler-artifact","package_id":"a","profile":{"test":false},
+            "manifest_path":top.join("a/Cargo.toml"),
+            "target":{"name":"sample","kind":["lib"],"src_path":top.join("a/lib.rs")},
+            "filenames":[library]});
+        let line = message.to_string();
+        let normalized = line.replace(first.to_str().unwrap(), "$TARGET").replace(top.to_str().unwrap(), "$TOP");
+        let key = format!("{}linked-unit:{normalized}", cjin_store::CARGO_EVIDENCE);
+        store.save_build_reads(&key, &cjin_rows::blob_id(b"built"), &[cjin_rows::Row::new(WT, "missing", cjin_rows::ABSENT)]).unwrap();
+        let mut rebuilt = build.clone();
+        rebuilt.output.push_str(&format!("\n{line}"));
+        let run = Traced { code: Some(0), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(),
+            reads: [library].into(), ..Default::default() };
+        vec![rebuilt, run]
+    });
+}
+
+#[test]
 fn sdk_aliases_and_linker_process_order_preserve_rows_but_a_header_edit_changes_the_key() {
     use cjin_rows::registration_key;
     artifacts::run_fixture(|runner, case, _, _| {

@@ -23,7 +23,7 @@ fn run(trace: Traced, protected: &dyn Fn(&str), faulted: &dyn Fn(&str)) -> Resul
     let command = Command {
         program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
         args: vec![], cwd: top.into(), env: vec![], rows: vec![],
-        graph: None, quiet: None, grace: std::time::Duration::ZERO,
+        graph: None, grace: std::time::Duration::ZERO,
         untracked: Vec::new(), rewrites: None,
     };
     execute(&ctx, &case, begin(&ctx), command, |_| Ok(()), protected, &|_| {}, faulted).map_err(|refused| refused.error)

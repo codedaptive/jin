@@ -17,6 +17,7 @@ fn startup_probes_are_shared() {
     with_cache(|_, result| {
         assert!(!result.rows.iter().any(|r| r.kind == cjin_rows::OUT && r.name.contains("/site-packages/")));
         let (name, hash, probes) = result.group.as_ref().expect("shared startup probes");
+        assert_eq!(name, "startup:r");
         assert!(result.rows.contains(&Row::new(cjin_rows::GROUP, name, hash)));
         assert!(probes.iter().all(|r| r.kind == cjin_rows::STAT));
         assert!(probes.iter().any(|r| r.name == "pytest.py" && r.hash == "-"));

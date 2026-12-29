@@ -114,7 +114,7 @@ mod untracked_detail;
 pub use self::discovery::Discovery;
 pub use self::{
     before_start::before_start, own_limit_fault::own_limit_fault, step_fault::StepFault,
-    arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited, Watch}, build_prefix::build_prefix,
+    arg_max::arg_max, bound_stop::BOUND_STOP, bounded::{wait_watched, Waited}, build_prefix::build_prefix,
     cache_choice::cache_choice, cache_name::cache_name, caches::caches, chain::Chain, clear_except::clear_except,
     clone_folder::clone_folder, cmd::cmd, command_line::command_line, commit_exists::commit_exists,
     cut_text::cut_text, drain_fed::drain_fed, drained::Drained, ended::Ended, ended_after_stop::ended_after_stop, ending::Ending,
