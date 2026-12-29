@@ -37,13 +37,11 @@ macro_rules! manifest_cases {
                         &repo.store, "rs:a", "failed", &[cjin_rows::Row::new(cjin_rows::WT, file, "2")], "1:collection failed",
                     ).unwrap();
                 }
-                let (report, proved) = repo.prove("zut", Some("a"), $failed, false);
-                proved.unwrap();
+                let (report, proved) = repo.prove("zut", Some("a"), false, false);
                 if $failed {
-                    assert!(report.planned.iter().any(|line| line.contains(test) && line.contains(
-                        "its stored result was recorded before its runner read a/Cargo.toml, which changed"
-                    )), "{}", report.text());
+                    assert!(stand_ins::failed(proved).contains("collection failed"), "{}", report.text());
                 } else {
+                    proved.unwrap();
                     assert_eq!(ran(&report).contains(&test.to_string()), $picked, "{}", report.text());
                 }
                 if $picked && !$failed {

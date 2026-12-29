@@ -58,7 +58,10 @@ fn passed_over_report_with_ok_result_names_tests_left() {
 
 #[test]
 fn bound_after_launch_with_nothing_saved() {
-    for (exit, listing, bound) in [(1, true, false), (1, false, false), (0, true, false), (0, false, true)] {
+    for (exit, listing, launched, bound) in [
+        (1, true, 1, false), (1, false, 1, false), (0, true, 1, false), (0, false, 1, true),
+        (1, false, 0, false), (0, true, 0, false), (0, false, 0, true),
+    ] {
         let case = TestCase { id: "py:a".into(), runner: "py".into(), kind: TestKind::Pytest { node: "a".into() } };
         let mut report = Report { exit, pending: vec![(case, vec![])], ..Report::default() };
         if listing {
@@ -67,12 +70,20 @@ fn bound_after_launch_with_nothing_saved() {
         if listing || exit == 1 {
             report.stop_line = Some("listing failed".into());
         }
-        launch_stop(&mut report, &Err(RunFault::Stopped(RunStop::Bound, String::new())), 1, &[], false);
-        assert_eq!(report.stop_kind.contains(&StopKind::Bound), bound, "exit {exit}, listing {listing}");
+        launch_stop(&mut report, &Err(RunFault::Stopped(RunStop::Bound, String::new())), launched, &[], false);
+        assert_eq!(report.stop_kind.contains(&StopKind::Bound), bound, "exit {exit}, listing {listing}, launched {launched}");
         assert_eq!(report.exit, exit);
         if !bound {
             assert_eq!(report.stop_line.as_deref(), Some("listing failed"));
-            assert_eq!(report.findings, ["the bound passed; tests left: py:a (1)."]);
+            let expected = if launched == 0 {
+                "the bound passed before the first test could be launched; tests left: py:a (1); 0 test runs started."
+            } else {
+                "the bound passed; tests left: py:a (1)."
+            };
+            assert_eq!(report.findings, [expected], "exit {exit}, listing {listing}, launched {launched}");
+        } else if launched == 0 {
+            assert_eq!(report.stop_line.as_deref(), Some("the bound passed before the first test could be launched; tests left: py:a (1); 0 test runs started."));
+            assert!(report.findings.is_empty());
         }
     }
 }

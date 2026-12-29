@@ -111,6 +111,49 @@ fn told_listing_then_cut_reach_names_bound_work_before_told_line() {
 }
 
 #[test]
+fn told_listing_then_cut_reach_with_kept_inventory_names_zero_runs_once() {
+    if std::env::var_os("CJIN_PRECEDENCE_KEPT_CUT_REACH_CHILD").is_none() {
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "told_listing_then_cut_reach_with_kept_inventory_names_zero_runs_once", "--nocapture"])
+            .env("CJIN_PRECEDENCE_KEPT_CUT_REACH_CHILD", "1")
+            .output().unwrap();
+        assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        return;
+    }
+    let mut repo = Repo::new();
+    repo.roots = vec!["a".into(), "b".into()];
+    repo.cargo_roots.clear();
+    repo.outcomes.retain(|id, _| id == "py:a/test_one.py::test_one" || id == "py:a/test_three.py::test_three");
+    repo.edit("a/src.py", "2");
+    repo.edit("a/extra.py", "2");
+    repo.edit("b/src.py", "2");
+    cjin_store::Inventories::save_inventory_needing(&repo.store, "py:a", "cached",
+        &[Row::new(WT, "a/src.py", "2"), Row::new(WT, "a/extra.py", "2")],
+        &[stand_ins::id("a/test_one.py"), stand_ins::id("a/test_three.py")], &[], None).unwrap();
+    let stopped = AtomicBool::new(false);
+    repo.with_fits(|_| !stopped.load(Ordering::SeqCst), |world| {
+        let runners = ToldListing { inner: world.runners, stopped: &stopped };
+        let ting = BoundReach { inner: world.ting, stopped: &stopped };
+        let world = World { runners: &runners, ting: &ting, ..*world };
+        let ask = Ask { level: "zut".into(), zone: None, base: "HEAD".into(), commit: "HEAD".into(), include_ignored: false,
+            plan: false, full: true, because: "asked".into(), jobs: 1, default_base: DefaultBase::None };
+        let mut report = Report::default();
+        let (proved, result) = cjin_procedure::prove(&world, &ask, &mut report);
+        let text = report.text();
+        assert!(!repo.listed.lock().unwrap().iter().any(|root| root == "py:a"), "{result:?}: {text}");
+        assert_eq!(proved.listings_saved, 0, "{result:?}: {text}");
+        assert_eq!(proved.launched, 0, "{result:?}: {text}");
+        assert_eq!(report.exit, 5, "{result:?}: {text}");
+        let bound: Vec<_> = text.lines().filter(|line| line.starts_with("finding: the bound passed")).collect();
+        assert_eq!(bound.len(), 1, "{text}");
+        assert!(bound[0].contains("0 test runs started"), "{text}");
+        assert_eq!(text.matches("0 test runs started").count(), 1, "{text}");
+        assert!(!report.faults.iter().any(|fault| fault.reason == "no-progress"), "{text}");
+        assert!(text.lines().last().unwrap_or("").starts_with("Jin was told to stop"), "{text}");
+    });
+}
+
+#[test]
 fn bound_before_classification_fault() {
     let mut repo = Repo::new();
     repo.cargo_roots.clear();

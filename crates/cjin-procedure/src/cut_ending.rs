@@ -78,8 +78,9 @@ fn told_ending(
         report.add_bound_left(&roots, std::iter::empty());
         named_bound = report.bound_left_work();
         if named_bound {
-            let line = crate::bound_line::bound_line(cjin_report::ENDING_STARTS[1], bound, state.proved.launched, true, report);
-            report.add_finding(line);
+            report.add_finding(crate::bound_line::bound_line(
+                cjin_report::ENDING_STARTS[1], bound, state.proved.launched, false, report,
+            ));
         }
     }
     let line = told_stop_line(runs_ended_since(state.runs_from));

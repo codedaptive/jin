@@ -402,10 +402,12 @@ mod launch_look_tests;
 mod launch_stop;
 #[cfg(test)]
 mod bound_call_line_tests;
+mod not_kept;
 mod step;
 mod stop_ending;
 #[cfg(test)]
 mod stop_ending_tests;
+mod no_progress;
 mod later_placement_error;
 #[cfg(test)]
 mod later_placement_error_tests;
@@ -454,6 +456,8 @@ mod ting_wait_line;
 #[cfg(test)]
 mod ting_wait_line_tests;
 mod ting_wait_parts;
+mod bound_after_save;
+mod bound_before_work;
 mod bound_stop;
 mod call_scope;
 #[cfg(test)]
@@ -602,6 +606,8 @@ mod bounded_rows_tests;
 
 pub use answer_of::answer_of;
 pub use ask::Ask;
+pub use bound_after_save::bound_after_save;
+pub use bound_before_work::bound_before_work;
 pub use default_base::DefaultBase;
 pub use bounded_rows::{BoundedRows, CHECK_BUDGET};
 pub use claimed::{file_now, recorded, row_now};

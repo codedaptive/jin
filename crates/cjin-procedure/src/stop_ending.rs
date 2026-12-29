@@ -2,9 +2,8 @@ use crate::bound_line::bound_line;
 use crate::is_ting_wait_line::is_ting_wait_line;
 use crate::later_stop::later_stop;
 use crate::name_wait_line::name_wait_line;
+use crate::no_progress::no_progress;
 use crate::no_progress_met::no_progress_met;
-use crate::nothing_saved::NOTHING_SAVED;
-use cjin_cases::{ToolFault, NO_PROGRESS};
 use cjin_report::{told_stop_line, Report, StopKind};
 
 pub(crate) fn stop_ending(
@@ -29,7 +28,7 @@ pub(crate) fn stop_ending(
         _ if !saved && !report.ending_held() => {
             no_progress(stop, left.then_some(head), reason, launched, report);
         }
-        _ if left => kept_stop(stop, bound_line(head, reason, launched, true, report), report),
+        _ if left => kept_stop(stop, bound_line(head, reason, launched, false, report), report),
         _ if report.stop_kind.is_empty() => report.exit = cjin_report::finish::exit_code(report),
         _ => {}
     }
@@ -53,32 +52,5 @@ fn kept_stop(kind: StopKind, line: String, report: &mut Report) {
     report.total_unknown = true;
     if later_stop(report, kind, line) {
         report.exit = cjin_report::finish::exit_code(report);
-    }
-}
-
-fn no_progress(stop: StopKind, head: Option<&str>, reason: &str, launched: usize, report: &mut Report) {
-    let outranked = report.exit == 1 || report.stop_kind.iter().any(|kind| kind.is_real());
-    let finding_only = outranked && stop == StopKind::Bound;
-    let line = head.map(|head| bound_line(head, reason, launched, finding_only, report));
-    if line.is_none() && !reason.is_empty() && !report.findings.iter().any(|finding| finding == reason) {
-        report.findings.push(reason.to_owned());
-    }
-    report.total_unknown |= line.is_some();
-    if finding_only {
-        report.findings.extend(line);
-        return;
-    }
-    if outranked {
-        if let Some(line) = line {
-            report.stop_kind.insert(stop);
-            report.findings.push(line);
-        }
-    } else {
-        report.findings.extend(line);
-    }
-    report.findings.push(format!("{launched}{NOTHING_SAVED}"));
-    report.add_fault(ToolFault::new(NO_PROGRESS, "a longer --within, or none"));
-    if !outranked {
-        report.exit = 4;
     }
 }
