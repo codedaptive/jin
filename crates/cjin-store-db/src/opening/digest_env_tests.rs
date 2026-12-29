@@ -18,7 +18,8 @@ impl RowStore for Holds {
     fn query(
         &self, _: &str, _: Option<&StoragePredicate>, _: &[OrderClause], _: Option<usize>, _: Option<usize>,
     ) -> StorageResult<Vec<StorageRow>> {
-        Ok(vec![StorageRow::new(Values::from([(self.0.to_string(), self.1.clone())]))])
+        let name = ("name".to_string(), Text("VARIABLE".into()));
+        Ok(vec![StorageRow::new(Values::from([name, (self.0.to_string(), self.1.clone())]))])
     }
 
     fn upsert(&self, table: &str, row: Values, _: &[String]) -> StorageResult<RowHandle> {
@@ -37,13 +38,14 @@ impl RowStore for Holds {
 }
 
 const UNREAD_VALUE: &str =
-    "the store's environment values: a stored record cannot be read (its value cannot be read); it is left as it is.";
+    "VARIABLE: a stored record cannot be read (its value cannot be read); it is left as it is.";
 
 #[test]
 fn an_unreadable_value_stays_as_read_and_is_named() {
     let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    let digested = Values::from([("hash".to_string(), Text(digest.into()))]);
-    let blob = Values::from([("hash".to_string(), Blob(b"abc".to_vec()))]);
+    let name = ("name".to_string(), Text("VARIABLE".into()));
+    let digested = Values::from([name.clone(), ("hash".to_string(), Text(digest.into()))]);
+    let blob = Values::from([name, ("hash".to_string(), Blob(b"abc".to_vec()))]);
     for (label, value, key, upserted, deletes, lines) in [
         ("a blob outside the key", Blob(b"abc".to_vec()), &["position"][..], vec![], 0, vec![UNREAD_VALUE]),
         ("a blob in the key", Blob(b"abc".to_vec()), &["kind", "name", "hash"][..], vec![blob], 1, vec![UNREAD_VALUE]),

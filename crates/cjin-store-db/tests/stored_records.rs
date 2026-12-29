@@ -11,6 +11,7 @@ fn raw(path: &Path, mode: OpenMode) -> Db {
     let tables = vec![
         TableDeclaration::new("env_digest_pending", vec![C::int("slot")], vec!["slot".into()]),
         TableDeclaration::new("input_blocks", vec![C::int("id"), C::text("data")], vec!["id".into()]),
+        TableDeclaration::new("groups", vec![C::text("name"), C::text("hash"), C::text("kind"), C::text("member"), C::text("member_hash")], vec!["name".into(), "hash".into(), "kind".into(), "member".into()]),
         TableDeclaration::new("receipt_caller_env", vec![C::text("receipt"), C::text("name"), C::text("value")], vec!["receipt".into(), "name".into()]),
         TableDeclaration::new("store_identity", vec![C::int("slot"), C::text("first_commit")], vec!["slot".into()]),
         TableDeclaration::new("holds", vec![C::text("holder"), C::text("name"), C::text("what"), C::text("id"), C::int("serial")], vec!["holder".into(), "name".into(), "what".into(), "id".into()]),
@@ -79,6 +80,70 @@ fn blob_environment_value_is_digested_and_named() {
     assert_eq!(value("readable"), Some(&TypedValue::Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
     let lines: Vec<_> = store.unread_calls().iter().map(ToString::to_string).collect();
     assert_eq!(lines.iter().filter(|line| line.starts_with("broken: ") && line.contains("its value is not text")).count(), 1, "{lines:?}");
+}
+
+#[test]
+fn opening_group_env_blob_value_names_the_variable_once() {
+    use TypedValue::{Blob, Int, Text};
+
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    let path = store_path(dir.path(), "proof");
+    let db = raw(&path, OpenMode::Write);
+    db.write(|rows| {
+        rows.insert("env_digest_pending", [("slot".into(), Int(0))].into()).map_err(Db::kit)?;
+        rows.insert("groups", [
+            ("name".into(), Text("group-owner".into())),
+            ("hash".into(), Text("group-key".into())),
+            ("kind".into(), Text("env".into())),
+            ("member".into(), Text("GROUP_VARIABLE".into())),
+            ("member_hash".into(), Blob(b"abc".to_vec())),
+        ].into()).map_err(Db::kit)?;
+        Ok(())
+    }).unwrap();
+    drop(db);
+
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "GROUP_VARIABLE");
+    let line = unread[0].to_string();
+    for forbidden in ["group-owner", "the store's environment values", "abc", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"] {
+        assert!(!line.contains(forbidden), "{line}");
+    }
+    assert_eq!(store.unread_calls(), unread);
+}
+
+#[test]
+fn opening_group_env_unreadable_member_is_named_under_its_group_once() {
+    use TypedValue::{Blob, Int, Text};
+
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    let path = store_path(dir.path(), "proof");
+    let db = raw(&path, OpenMode::Write);
+    db.write(|rows| {
+        rows.insert("env_digest_pending", [("slot".into(), Int(0))].into()).map_err(Db::kit)?;
+        rows.insert("groups", [
+            ("name".into(), Text("group-owner".into())),
+            ("hash".into(), Text("group-key".into())),
+            ("kind".into(), Text("env".into())),
+            ("member".into(), Blob(b"UNREADABLE_MEMBER_BYTES".to_vec())),
+            ("member_hash".into(), Text("abc".into())),
+        ].into()).map_err(Db::kit)?;
+        Ok(())
+    }).unwrap();
+    drop(db);
+
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "group-owner");
+    assert_eq!(unread[0].reason, "its name cannot be read");
+    let line = unread[0].to_string();
+    assert!(!line.contains("UNREADABLE_MEMBER_BYTES"));
+    assert!(!line.contains(&format!("{:?}", b"UNREADABLE_MEMBER_BYTES".to_vec())));
+    assert_eq!(store.unread_calls(), unread);
 }
 
 #[test]

@@ -1,4 +1,5 @@
 use super::env_digest_pending::env_digest_pending;
+use super::env_rewrite_notice::env_rewrite_notice;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, LEFT_AS_IT_IS};
 use crate::support::digested_value_cell::digested_value_cell;
@@ -77,31 +78,28 @@ fn rewrite_values(
     }
     let columns = keys(key);
     for mut row in rows {
-        let owner = || match (table, row.get("name")) {
-            ("receipt_caller_env", Some(TypedValue::Text(name))) => name.as_str(),
-            _ => "the store's environment values",
-        };
+        let mut replaced = None;
         let replacement = match (table, column, row.get(column)) {
             ("receipt_caller_env", "value", Some(cell @ (TypedValue::Text(_) | TypedValue::Blob(_)))) => {
-                let Some(hash) = digested_value_cell(cell) else { continue };
+                let Some(hash) = digested_value_cell(cell) else {
+                    unmet.extend(env_rewrite_notice(table, &row, identity(&row, key), None));
+                    continue;
+                };
                 if matches!(cell, TypedValue::Blob(_)) {
-                    unmet.push(unread_stored(table, identity(&row, key), owner(),
-                        "its value is replaced by its digest.", "its value is not text"));
+                    replaced = Some(("its value is replaced by its digest.", "its value is not text"));
                 }
                 Ok(hash)
             }
             _ => row.text_in(column, "value").map(|value| TypedValue::Text(digest(value))),
         };
+        let value = replacement.as_ref().err().map(|reason| (LEFT_AS_IT_IS, reason.as_str())).or(replaced);
+        unmet.extend(env_rewrite_notice(table, &row, identity(&row, key), value));
         match replacement {
             Ok(hash) => {
                 row.values.insert(column.into(), hash);
             }
-            Err(reason) => {
-                unmet.push(unread_stored(table, identity(&row, key), owner(), LEFT_AS_IT_IS, &reason));
-                if !key.contains(&column) {
-                    continue;
-                }
-            }
+            Err(_) if !key.contains(&column) => continue,
+            Err(_) => {}
         }
         store.upsert(table, row.values, &columns).map_err(Db::kit)?;
     }

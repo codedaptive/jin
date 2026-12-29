@@ -14,8 +14,11 @@ fn text(value: &str) -> TypedValue {
 }
 
 fn fixture() -> (TempDir, Db) {
+    fixture_with_relaxed(None)
+}
+
+fn fixture_with_relaxed(relaxed: Option<(&str, Option<&str>)>) -> (TempDir, Db) {
     let dir = tempfile::tempdir().unwrap();
-    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
     let table = |name: &str, columns: Vec<C>, key: &[&str]| {
         TableDeclaration::new(name, columns, key.iter().map(|s| s.to_string()).collect())
     };
@@ -52,6 +55,18 @@ fn fixture() -> (TempDir, Db) {
         table("row_hashes", vec![C::text("kind"), C::text("name"), C::text("hash")], &["kind", "name", "hash"]),
         table("invocations", vec![C::text("id"), C::text("caller"), C::text("kind"), C::text("reason"), C::int("picked"), C::int("answered"), C::int("ran"), C::int("refused"), C::int("seconds")], &["id"]),
     ];
+    if let Some((name, untyped)) = relaxed {
+        let mut table = tables.iter().find(|table| table.name == name).unwrap().clone();
+        for column in &mut table.columns {
+            column.nullable = true;
+            if Some(column.name.as_str()) == untyped {
+                *column = C::blob(&column.name).nullable();
+            }
+        }
+        table.unique_constraints = vec![std::mem::take(&mut table.primary_key)];
+        drop(Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 21, vec![table]), OpenMode::Write).unwrap());
+    }
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
     let db = Db::open(&store_path(dir.path(), "proof"), &SchemaDeclaration::new("ccjin", 21, tables), OpenMode::Write).unwrap();
     (dir, db)
 }
@@ -1719,19 +1734,23 @@ macro_rules! s2b_findings_case {
 s2b_findings_case!(s2b_findings_kind, "kind");
 s2b_findings_case!(s2b_findings_message, "message");
 
-fn s5_prune_b_sql(dir: &TempDir, sql: &str) {
-    let out = std::process::Command::new("sqlite3")
-        .arg(store_path(dir.path(), "proof"))
-        .arg(sql)
-        .output().unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+fn s5_prune_b_insert(raw: &Db, table: &str, cells: &[(&str, TypedValue)]) {
+    let values: Values = cells.iter().map(|(name, value)| ((*name).into(), value.clone())).collect();
+    plant_row(raw, table, values.clone()).unwrap();
+    let columns: Vec<_> = cells.iter().map(|(name, _)| *name).collect();
+    assert!(snapshot(raw, table, &columns).contains(&values), "{table}: {values:?}");
 }
 
-fn s5_prune_b_relax(dir: &TempDir, table: &str, keys: &str) {
-    s5_prune_b_sql(dir, &format!(
-        "CREATE TABLE prune_fixture AS SELECT * FROM {table}; DROP TABLE {table}; \
-         ALTER TABLE prune_fixture RENAME TO {table}; CREATE UNIQUE INDEX prune_fixture_{table} ON {table} ({keys});"
-    ));
+fn s5_prune_b_value(value: &str) -> TypedValue {
+    match value {
+        "NULL" => TypedValue::Null,
+        "X'FF'" => TypedValue::Blob(vec![0xff]),
+        "'['" => text("["),
+        "'bad'" => text("bad"),
+        "123" => TypedValue::Int(123),
+        "1.5" => TypedValue::Float(1.5),
+        _ => panic!("unknown fixture value: {value}"),
+    }
 }
 
 fn s5_prune_b_request() -> Prune {
@@ -1739,8 +1758,7 @@ fn s5_prune_b_request() -> Prune {
 }
 
 fn s5_prune_b_cursor(value: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "prune_cursor", "slot");
+    let (dir, raw) = fixture_with_relaxed(Some(("prune_cursor", None)));
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let mut receipt = proof("absent");
     receipt.tests.clear();
@@ -1748,10 +1766,8 @@ fn s5_prune_b_cursor(value: &str) {
         receipt.code = code.into();
         store.save_receipt(&receipt).unwrap()
     }).collect();
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO prune_cursor(slot,cursor) VALUES(1,{value}); \
-         INSERT INTO input_sets(digest,members) VALUES('restart-sentinel','[]');"
-    ));
+    s5_prune_b_insert(&raw, "prune_cursor", &[("slot", TypedValue::Int(1)), ("cursor", s5_prune_b_value(value))]);
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", text("restart-sentinel")), ("members", text("[]"))]);
     store.prune(&s5_prune_b_request()).unwrap();
     assert!(store.receipt(&receipts[0]).unwrap().is_none());
     for id in &receipts[1..] {
@@ -1788,11 +1804,9 @@ s5_prune_b_cursor_cases!(
 );
 
 fn s5_prune_b_blocks(value: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_blocks", "id");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO input_blocks(id,data) VALUES({value},'damaged'),(0,'readable');"
-    ));
+    let (dir, raw) = fixture_with_relaxed(Some(("input_blocks", None)));
+    s5_prune_b_insert(&raw, "input_blocks", &[("id", s5_prune_b_value(value)), ("data", text("damaged"))]);
+    s5_prune_b_insert(&raw, "input_blocks", &[("id", TypedValue::Int(0)), ("data", text("readable"))]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     let blocks = snapshot(&raw, "input_blocks", &["id", "data"]);
@@ -1816,13 +1830,10 @@ s5_prune_b_blocks_cases!(
 );
 
 fn s5_prune_b_build_time(value: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_sql(&dir, &format!(
-        "DROP TABLE crate_builds; CREATE TABLE crate_builds(unit TEXT, artifact TEXT, reads TEXT, time); \
-         CREATE UNIQUE INDEX prune_fixture_builds ON crate_builds(unit,artifact); \
-         INSERT INTO crate_builds(unit,artifact,reads,time) VALUES('unit','damaged','[]',{value}), \
-         ('unit','recent','[]','9999-12-31T00:00:00Z');"
-    ));
+    let (dir, raw) = fixture_with_relaxed(Some(("crate_builds", Some("time"))));
+    for (artifact, time) in [("damaged", s5_prune_b_value(value)), ("recent", text("9999-12-31T00:00:00Z"))] {
+        s5_prune_b_insert(&raw, "crate_builds", &[("unit", text("unit")), ("artifact", text(artifact)), ("reads", text("[]")), ("time", time)]);
+    }
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     let builds = snapshot(&raw, "crate_builds", &["unit", "artifact", "time"]);
@@ -1847,9 +1858,8 @@ s5_prune_b_build_cases!(
 );
 
 fn s5_prune_b_unlinked_set(value: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_sets", "digest");
-    s5_prune_b_sql(&dir, &format!("INSERT INTO input_sets(digest,members) VALUES({value},'[]');"));
+    let (dir, raw) = fixture_with_relaxed(Some(("input_sets", None)));
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", s5_prune_b_value(value)), ("members", text("[]"))]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     assert!(snapshot(&raw, "input_sets", &["digest", "members"]).is_empty());
@@ -1870,12 +1880,10 @@ s5_prune_b_set_cases!(
 );
 
 fn s5_prune_b_row_position(value: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_rows", "position");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO input_rows(position,kind,name,hash) VALUES({value},'file','damaged','hash'), \
-         (0,'file','readable','hash');"
-    ));
+    let (dir, raw) = fixture_with_relaxed(Some(("input_rows", None)));
+    for (position, name) in [(s5_prune_b_value(value), "damaged"), (TypedValue::Int(0), "readable")] {
+        s5_prune_b_insert(&raw, "input_rows", &[("position", position), ("kind", text("file")), ("name", text(name)), ("hash", text("hash"))]);
+    }
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     assert!(snapshot(&raw, "input_rows", &["position", "name"]).is_empty());
@@ -1896,14 +1904,14 @@ s5_prune_b_row_cases!(
 );
 
 fn s5_prune_b_link(column: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_links", "scope,owner,key");
+    let (dir, raw) = fixture_with_relaxed(Some(("input_links", None)));
     let digest = cjin_rows::program_hash(b"[]");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO input_sets(digest,members) VALUES('{digest}','[]'); \
-         INSERT INTO input_links(scope,owner,key,digest) VALUES('group','group-name','group-key','{digest}'); \
-         UPDATE input_links SET {column}=NULL;"
-    ));
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", text(&digest)), ("members", text("[]"))]);
+    let mut link: Values = [("scope", text("group")), ("owner", text("group-name")), ("key", text("group-key")), ("digest", text(&digest))]
+        .into_iter().map(|(name, value)| (name.into(), value)).collect();
+    link.insert(column.into(), TypedValue::Null);
+    let cells: Vec<_> = link.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+    s5_prune_b_insert(&raw, "input_links", &cells);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     assert!(snapshot(&raw, "input_links", &["scope", "owner", "key", "digest"]).is_empty());
@@ -1928,15 +1936,12 @@ s5_prune_b_link_cases!(
 
 #[test]
 fn s5_prune_b_rework_member_position_keeps_linked_member() {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_members", "digest,position");
+    let (dir, raw) = fixture_with_relaxed(Some(("input_members", None)));
     let digest = cjin_rows::program_hash(b"[]");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO input_sets(digest,members) VALUES('{digest}','[]'); \
-         INSERT INTO input_links(scope,owner,key,digest) VALUES('test','owner','key','{digest}'); \
-         INSERT INTO input_members(digest,position) VALUES('{digest}',NULL); \
-         INSERT INTO input_rows(position,kind,name,hash) VALUES(5,'file','possibly-held','hash');"
-    ));
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", text(&digest)), ("members", text("[]"))]);
+    s5_prune_b_insert(&raw, "input_links", &[("scope", text("test")), ("owner", text("owner")), ("key", text("key")), ("digest", text(&digest))]);
+    s5_prune_b_insert(&raw, "input_members", &[("digest", text(&digest)), ("position", TypedValue::Null)]);
+    s5_prune_b_insert(&raw, "input_rows", &[("position", TypedValue::Int(5)), ("kind", text("file")), ("name", text("possibly-held")), ("hash", text("hash"))]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     let rows = snapshot(&raw, "input_rows", &["position", "name"]);
@@ -1950,10 +1955,9 @@ fn s5_prune_b_rework_member_position_keeps_linked_member() {
     assert_eq!(found[0].name, "owner");
 }
 
-fn s5_prune_b_keys(table: &str, keys: &str, insert: &str, column: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, table, keys);
-    s5_prune_b_sql(&dir, insert);
+fn s5_prune_b_keys(table: &str, cells: &[(&str, TypedValue)], column: &str) {
+    let (dir, raw) = fixture_with_relaxed(Some((table, None)));
+    s5_prune_b_insert(&raw, table, cells);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     let rows = snapshot(&raw, table, &[column]);
@@ -1968,25 +1972,26 @@ fn s5_prune_b_keys(table: &str, keys: &str, insert: &str, column: &str) {
 }
 
 macro_rules! s5_prune_b_key_cases {
-    ($($name:ident: $table:literal, $keys:literal, $insert:literal, $column:literal);+ $(;)?) => {
-        $(#[test] fn $name() { s5_prune_b_keys($table, $keys, $insert, $column); })+
+    ($($name:ident: $table:literal, $cells:expr, $column:literal);+ $(;)?) => {
+        $(#[test] fn $name() { s5_prune_b_keys($table, &$cells, $column); })+
     };
 }
 
 s5_prune_b_key_cases!(
-    s5_prune_b_rework_group_key: "groups", "name,hash,kind,member", "INSERT INTO groups VALUES(NULL,'hash','file','member','hash')", "name";
-    s5_prune_b_rework_row_hash_key: "row_hashes", "kind,name,hash", "INSERT INTO row_hashes VALUES('file',NULL,'hash')", "name";
-    s5_prune_b_rework_program_key: "test_programs", "test,program", "INSERT INTO test_programs VALUES(NULL,'program')", "test";
-    s5_prune_b_registration_key: "registrations", "test,key", "INSERT INTO registrations VALUES(NULL,'key',1,'platform',10)", "test";
+    s5_prune_b_rework_group_key: "groups", [("name", TypedValue::Null), ("hash", text("hash")), ("kind", text("file")), ("member", text("member")), ("member_hash", text("hash"))], "name";
+    s5_prune_b_rework_row_hash_key: "row_hashes", [("kind", text("file")), ("name", TypedValue::Null), ("hash", text("hash"))], "name";
+    s5_prune_b_rework_program_key: "test_programs", [("test", TypedValue::Null), ("program", text("program"))], "test";
+    s5_prune_b_registration_key: "registrations", [("test", TypedValue::Null), ("key", text("key")), ("duration_ms", TypedValue::Int(1)), ("platform", text("platform")), ("time", TypedValue::Int(10))], "test";
 );
 
 fn s5_prune_b_scope(column: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "receipt_states", "id");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO receipt_states(id,node,level,files,outside,sequence,complete) \
-         VALUES('damaged','node','zut','[]','[]',1,1); UPDATE receipt_states SET {column}=NULL;"
-    ));
+    let (dir, raw) = fixture_with_relaxed(Some(("receipt_states", None)));
+    let mut cells: Values = [("id", text("damaged")), ("node", text("node")), ("level", text("zut")), ("files", text("[]")),
+        ("outside", text("[]")), ("sequence", TypedValue::Int(1)), ("complete", TypedValue::Int(1))]
+        .into_iter().map(|(name, value)| (name.into(), value)).collect();
+    cells.insert(column.into(), TypedValue::Null);
+    let cells: Vec<_> = cells.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+    s5_prune_b_insert(&raw, "receipt_states", &cells);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     assert_eq!(snapshot(&raw, "receipt_states", &["id"]).len(), 1);
@@ -2003,12 +2008,13 @@ macro_rules! s5_prune_b_scope_cases {
 s5_prune_b_scope_cases!(s5_prune_b_scope_node: "node", s5_prune_b_scope_level: "level");
 
 fn s5_prune_b_history(column: &str, value: &str, kept: bool) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "findings", "id");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO findings(id,kind,test,files,message,time) VALUES('old-event','event','test','[]','message',10); \
-         UPDATE findings SET {column}={value};"
-    ));
+    let (dir, raw) = fixture_with_relaxed(Some(("findings", None)));
+    let mut cells = row("findings");
+    cells.insert("id".into(), text("old-event"));
+    cells.insert("kind".into(), text("event"));
+    cells.insert(column.into(), s5_prune_b_value(value));
+    let cells: Vec<_> = cells.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+    s5_prune_b_insert(&raw, "findings", &cells);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.start_call(&CallStart { pid: 1, started_ms: 1000, folder: dir.path().join("work"), commit: None, kind: CallKind::Prove }).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
@@ -2034,12 +2040,10 @@ s5_prune_b_history_cases!(
 
 #[test]
 fn s5_prune_b_oldest_invocation_id_is_named_and_kept() {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "invocations", "id");
-    s5_prune_b_sql(&dir,
-        "INSERT INTO invocations(id,caller,kind,reason,picked,answered,ran,refused,seconds) \
-         VALUES(NULL,'caller','kind','reason',0,0,0,0,0);"
-    );
+    let (dir, raw) = fixture_with_relaxed(Some(("invocations", None)));
+    s5_prune_b_insert(&raw, "invocations", &[("id", TypedValue::Null), ("caller", text("caller")),
+        ("kind", text("kind")), ("reason", text("reason")), ("picked", TypedValue::Int(0)),
+        ("answered", TypedValue::Int(0)), ("ran", TypedValue::Int(0)), ("refused", TypedValue::Int(0)), ("seconds", TypedValue::Int(0))]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     assert_eq!(snapshot(&raw, "invocations", &["id"]).len(), 1);
@@ -2051,11 +2055,9 @@ fn s5_prune_b_oldest_invocation_id_is_named_and_kept() {
 fn s5_prune_b_unlinked_old_startup_group_is_removed_and_named() {
     let (dir, raw) = fixture();
     let digest = cjin_rows::program_hash(b"[]");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO input_sets(digest,members) VALUES('{digest}','[]'); \
-         INSERT INTO input_links(scope,owner,key,digest) VALUES('group','cargo:startup','hash','{digest}'); \
-         INSERT INTO groups(name,hash,kind,member,member_hash) VALUES('cargo:startup','hash','file','path','digest');"
-    ));
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", text(&digest)), ("members", text("[]"))]);
+    s5_prune_b_insert(&raw, "input_links", &[("scope", text("group")), ("owner", text("cargo:startup")), ("key", text("hash")), ("digest", text(&digest))]);
+    s5_prune_b_insert(&raw, "groups", &[("name", text("cargo:startup")), ("hash", text("hash")), ("kind", text("file")), ("member", text("path")), ("member_hash", text("digest"))]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     assert!(snapshot(&raw, "input_sets", &["digest"]).is_empty());
@@ -2068,15 +2070,16 @@ fn s5_prune_b_unlinked_old_startup_group_is_removed_and_named() {
 }
 
 fn s5_prune_b_rework_member(value: &str) {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_members", "digest,position");
+    let (dir, raw) = fixture_with_relaxed(Some(("input_members", None)));
     let digest = cjin_rows::program_hash(b"[7]");
-    s5_prune_b_sql(&dir, &format!(
-        "INSERT INTO input_sets VALUES('{digest}','[7]'); \
-         INSERT INTO input_links VALUES('test','owner','key','{digest}'); \
-         INSERT INTO input_members VALUES('{digest}',7),('{digest}',{value}); \
-         INSERT INTO input_rows VALUES(7,'file','held','hash'),(5,'file','orphan','hash');"
-    ));
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", text(&digest)), ("members", text("[7]"))]);
+    s5_prune_b_insert(&raw, "input_links", &[("scope", text("test")), ("owner", text("owner")), ("key", text("key")), ("digest", text(&digest))]);
+    for position in [TypedValue::Int(7), s5_prune_b_value(value)] {
+        s5_prune_b_insert(&raw, "input_members", &[("digest", text(&digest)), ("position", position)]);
+    }
+    for (position, name) in [(7, "held"), (5, "orphan")] {
+        s5_prune_b_insert(&raw, "input_rows", &[("position", TypedValue::Int(position)), ("kind", text("file")), ("name", text(name)), ("hash", text("hash"))]);
+    }
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune_all(&s5_prune_b_request()).unwrap();
     let rows = snapshot(&raw, "input_rows", &["position", "name"]);
@@ -2104,14 +2107,11 @@ s5_prune_b_rework_member_cases!(
 );
 
 fn s5_prune_b_rework_link(value: &str) {
-    let (dir, raw) = fixture();
+    let (dir, raw) = fixture_with_relaxed(Some(("input_links", Some("digest"))));
     let digest = cjin_rows::program_hash(b"[]");
-    s5_prune_b_sql(&dir, &format!(
-        "DROP TABLE input_links; CREATE TABLE input_links(scope TEXT,owner TEXT,key TEXT,digest); \
-         CREATE UNIQUE INDEX prune_fixture_input_links ON input_links(scope,owner,key); \
-         INSERT INTO input_sets VALUES('{digest}','[]'); \
-         INSERT INTO input_links VALUES('test','owner','key',{value});"
-    ));
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", text(&digest)), ("members", text("[]"))]);
+    s5_prune_b_insert(&raw, "input_links", &[("scope", text("test")), ("owner", text("owner")),
+        ("key", text("key")), ("digest", s5_prune_b_value(value))]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune_all(&s5_prune_b_request()).unwrap();
     assert!(snapshot(&raw, "input_links", &["scope"]).is_empty());
@@ -2136,9 +2136,9 @@ s5_prune_b_rework_link_cases!(
 fn s5_prune_b_rework_set(linked: bool) {
     let (dir, raw) = fixture();
     let digest = cjin_rows::program_hash(b"[]");
-    s5_prune_b_sql(&dir, &format!("INSERT INTO input_sets VALUES('{digest}',X'FF');"));
+    s5_prune_b_insert(&raw, "input_sets", &[("digest", text(&digest)), ("members", TypedValue::Blob(vec![0xff]))]);
     if linked {
-        s5_prune_b_sql(&dir, &format!("INSERT INTO input_links VALUES('test','owner','key','{digest}');"));
+        s5_prune_b_insert(&raw, "input_links", &[("scope", text("test")), ("owner", text("owner")), ("key", text("key")), ("digest", text(&digest))]);
     }
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune_all(&s5_prune_b_request()).unwrap();
@@ -2159,10 +2159,14 @@ fn s5_prune_b_rework_set_unlinked() { s5_prune_b_rework_set(false); }
 #[test]
 fn s5_prune_b_rework_history_unparseable_invocation() {
     let (dir, raw) = fixture();
-    s5_prune_b_sql(&dir,
-        "INSERT INTO invocations VALUES('not-hex','caller','kind','reason',0,0,0,0,0); \
-         INSERT INTO findings VALUES('old-event','event','test','[]','message',10);"
-    );
+    s5_prune_b_insert(&raw, "invocations", &[("id", text("not-hex")), ("caller", text("caller")),
+        ("kind", text("kind")), ("reason", text("reason")), ("picked", TypedValue::Int(0)),
+        ("answered", TypedValue::Int(0)), ("ran", TypedValue::Int(0)), ("refused", TypedValue::Int(0)), ("seconds", TypedValue::Int(0))]);
+    let mut finding = row("findings");
+    finding.insert("id".into(), text("old-event"));
+    finding.insert("kind".into(), text("event"));
+    let cells: Vec<_> = finding.iter().map(|(name, value)| (name.as_str(), value.clone())).collect();
+    s5_prune_b_insert(&raw, "findings", &cells);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.start_call(&CallStart { pid: 1, started_ms: 1000, folder: dir.path().join("work"), commit: None, kind: CallKind::Prove }).unwrap();
     store.prune_all(&s5_prune_b_request()).unwrap();
@@ -2175,13 +2179,11 @@ fn s5_prune_b_rework_history_unparseable_invocation() {
 }
 
 fn s5_prune_b_rework_empty(table: &str) {
-    let (dir, raw) = fixture();
+    let (dir, raw) = fixture_with_relaxed(Some((table, None)));
     if table == "input_rows" {
-        s5_prune_b_relax(&dir, "input_rows", "position");
-        s5_prune_b_sql(&dir, "INSERT INTO input_rows VALUES(NULL,'file','damaged','hash');");
+        s5_prune_b_insert(&raw, "input_rows", &[("position", TypedValue::Null), ("kind", text("file")), ("name", text("damaged")), ("hash", text("hash"))]);
     } else {
-        s5_prune_b_relax(&dir, "input_sets", "digest");
-        s5_prune_b_sql(&dir, "INSERT INTO input_sets VALUES(NULL,'[]');");
+        s5_prune_b_insert(&raw, "input_sets", &[("digest", TypedValue::Null), ("members", text("[]"))]);
     }
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune_all(&s5_prune_b_request()).unwrap();
@@ -2269,9 +2271,8 @@ ff_reads_serial_case!(ff_reads_clear_blob_serial, TypedValue::Blob(vec![0xff]), 
 
 #[test]
 fn ff_prune_removes_unlinked_scope_damaged_link() {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_links", "scope,owner,key");
-    s5_prune_b_sql(&dir, "INSERT INTO input_links VALUES(NULL,'owner','key','no-such-set');");
+    let (dir, raw) = fixture_with_relaxed(Some(("input_links", None)));
+    s5_prune_b_insert(&raw, "input_links", &[("scope", TypedValue::Null), ("owner", text("owner")), ("key", text("key")), ("digest", text("no-such-set"))]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune_all(&s5_prune_b_request()).unwrap();
     assert!(snapshot(&raw, "input_links", &["scope", "owner", "key", "digest"]).is_empty());
@@ -2284,9 +2285,8 @@ fn ff_prune_removes_unlinked_scope_damaged_link() {
 
 #[test]
 fn ff_prune_removes_damaged_program_before_relearning() {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "test_programs", "test,program");
-    s5_prune_b_sql(&dir, "INSERT INTO test_programs VALUES('test',NULL);");
+    let (dir, raw) = fixture_with_relaxed(Some(("test_programs", None)));
+    s5_prune_b_insert(&raw, "test_programs", &[("test", text("test")), ("program", TypedValue::Null)]);
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune_all(&s5_prune_b_request()).unwrap();
     assert!(snapshot(&raw, "test_programs", &["test", "program"]).is_empty());
@@ -2301,9 +2301,8 @@ fn ff_prune_removes_damaged_program_before_relearning() {
 
 #[test]
 fn ff_readers_reach_set_with_no_readable_listed_position() {
-    let (dir, raw) = fixture();
-    s5_prune_b_relax(&dir, "input_rows", "position");
-    s5_prune_b_sql(&dir, "INSERT INTO input_rows VALUES('bad','wt','a.rs','h');");
+    let (dir, raw) = fixture_with_relaxed(Some(("input_rows", None)));
+    s5_prune_b_insert(&raw, "input_rows", &[("position", text("bad")), ("kind", text("wt")), ("name", text("a.rs")), ("hash", text("h"))]);
     let digest = followup_set(&raw, "[4]", &[4]);
     followup_link(&raw, "test", "owner", text("key"), &digest);
     followup_registration(&raw, "owner", "key");

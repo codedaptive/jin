@@ -4,6 +4,7 @@ mod digest_env;
 mod digest_set_aside;
 pub(crate) mod digested_rows;
 mod env_digest_pending;
+mod env_rewrite_notice;
 mod fate;
 mod known_schema;
 mod later_steps;

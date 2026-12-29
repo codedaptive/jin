@@ -131,23 +131,28 @@ fn sweep_orphans_continues_after_a_full_page_of_readable_digests() {
     assert_eq!(next, ["links", "0"]);
     assert_eq!(store.env_scans.load(Ordering::Relaxed), 1);
     assert_eq!(store.deleted.load(Ordering::Relaxed), 1);
-    assert_eq!(unread.len(), CHUNK + 1);
+    let removed: Vec<_> = unread.iter().filter(|met| met.unread.reason == "its digest cannot be read").collect();
+    assert_eq!(removed.len(), 1);
+    assert_eq!(removed[0].key, [
+        Some(Text("inputs".into())),
+        Some(Text("input_sets".into())),
+        Some(TypedValue::Blob(CHUNK.to_be_bytes().to_vec())),
+    ]);
+    assert_eq!(removed[0].unread, Unread {
+        kind: UnreadKind::InputRecord,
+        name: "the store's input sets".into(),
+        reason: "its digest cannot be read".into(),
+    });
 }
 
 #[test]
 fn sweep_orphans_does_not_repeat_a_page_when_deletes_remove_nothing() {
     let store = DamagedSets { zero_delete: true, ..DamagedSets::default() };
     let mut unread = Vec::new();
-    let mut cursor = Vec::new();
-    let mut seen = Vec::new();
-    for _ in 0..3 {
-        let Some(next) = sweep_orphans(&store, &cursor, &mut unread).unwrap() else { return };
-        if next.len() == 2 && next[0] == "links" { return }
-        assert!(!seen.contains(&next), "sets page cursor repeated: {next:?}");
-        seen.push(next.clone());
-        cursor = next;
-    }
-    panic!("sets sweep did not finish or advance beyond the unreadable page");
+    let cursor = sweep_orphans(&store, &[], &mut unread).unwrap();
+    assert_eq!(cursor, Some(vec!["links".into(), "0".into()]));
+    assert_eq!(store.deleted.load(Ordering::Relaxed), 0);
+    assert!(unread.is_empty());
 }
 
 #[test]
