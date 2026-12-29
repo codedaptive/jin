@@ -54,6 +54,7 @@ fn trace_helper() {
             assert!(fs::read("denied.txt").is_err());
         }
         Ok("native rename") => native_rename_helper(),
+        Ok("native read") => native_read_helper(),
         Ok("remove rename") => {
             fs::remove_file("removed.txt").unwrap();
             fs::rename("from.txt", "to.txt").unwrap();
@@ -211,15 +212,83 @@ struct NativeRename {
     name: [u16; 1],
 }
 
+#[repr(C)]
+struct NativeString {
+    length: u16,
+    maximum_length: u16,
+    buffer: *const u16,
+}
+
+#[repr(C)]
+struct NativeAttributes {
+    length: u32,
+    root: *mut std::ffi::c_void,
+    name: *const NativeString,
+    attributes: u32,
+    security: *mut std::ffi::c_void,
+    quality: *mut std::ffi::c_void,
+}
+
 #[link(name = "ntdll")]
 extern "system" {
     fn NtSetInformationFile(file: *mut std::ffi::c_void, io: *mut std::ffi::c_void,
         information: *mut std::ffi::c_void, length: u32, class: u32) -> i32;
+    fn NtOpenFile(file: *mut *mut std::ffi::c_void, access: u32, attributes: *const NativeAttributes,
+        io: *mut std::ffi::c_void, share: u32, options: u32) -> i32;
 }
 
 #[link(name = "kernel32")]
 extern "system" {
     fn GetFinalPathNameByHandleW(file: *mut std::ffi::c_void, name: *mut u16, length: u32, flags: u32) -> u32;
+}
+
+fn native_read_helper() {
+    use std::io::Read;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle};
+
+    let folder = fs::OpenOptions::new().read(true).custom_flags(0x0200_0000).open(".").unwrap();
+    let mut buffer = vec![0u16; 32768];
+    // SAFETY: the folder is open and the buffer has the stated capacity.
+    let length = unsafe { GetFinalPathNameByHandleW(folder.as_raw_handle(), buffer.as_mut_ptr(), buffer.len() as u32, 2) };
+    assert!(length > 0 && (length as usize) < buffer.len(), "native folder: {}", std::io::Error::last_os_error());
+    let native = format!("{}\\native-read.txt", String::from_utf16(&buffer[..length as usize]).unwrap());
+    assert!(native.starts_with(r"\Device\HarddiskVolume"), "native file: {native}");
+    drop(folder);
+    let name: Vec<u16> = native.encode_utf16().collect();
+    let bytes = u16::try_from(name.len() * 2).unwrap();
+    let string = NativeString { length: bytes, maximum_length: bytes, buffer: name.as_ptr() };
+    let attributes = NativeAttributes {
+        length: std::mem::size_of::<NativeAttributes>() as u32, root: std::ptr::null_mut(), name: &string,
+        attributes: 0x40, security: std::ptr::null_mut(), quality: std::ptr::null_mut(),
+    };
+    let mut handle = std::ptr::null_mut();
+    let mut io = [0usize; 2];
+    // SAFETY: the name, attributes, output handle and IO status block remain valid throughout the call.
+    let status = unsafe { NtOpenFile(&mut handle, 0x0010_0001, &attributes, io.as_mut_ptr().cast(), 7, 0x60) };
+    assert_eq!(status, 0, "NtOpenFile: {status:#x}");
+    // SAFETY: a successful NtOpenFile returned an owned file handle, transferred to File for closing.
+    let mut file = unsafe { fs::File::from_raw_handle(handle) };
+    let mut contents = Vec::new();
+    file.read_to_end(&mut contents).unwrap();
+    assert_eq!(contents, b"native read fixture");
+    drop(file);
+    fs::write("native-read-result.txt", native).unwrap();
+}
+
+#[test]
+fn native_device_read_is_kept_unresolved() {
+    let dir = TempDir::new();
+    fs::write(dir.path("native-read.txt"), b"native read fixture").unwrap();
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "trace_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("JIN_TRACE_HELPER".into(), "native read".into()));
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    assert!(traced.unseen.is_empty(), "{:?}", traced.unseen);
+    let native = fs::read_to_string(dir.path("native-read-result.txt")).unwrap();
+    let expected = Path::new(&native);
+    assert!(traced.read.contains(expected), "native read missing: {native:?}, reads: {:?}", traced.read);
+    assert!(traced.unresolved.contains(expected), "native read not marked: {native:?}, unresolved: {:?}", traced.unresolved);
 }
 
 fn native_rename_helper() {

@@ -3,6 +3,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::device_name::is_device;
+use super::is_native_device::is_native_device;
 use super::process_report::ProcessReport;
 use super::resolve_against::resolve_against;
 use crate::{ReadKind, UnseenWhy};
@@ -98,38 +99,17 @@ impl ProcessReport {
         if from.is_empty() || to == Some("") {
             return;
         }
+        let Some(from) = self.resolve(cwd, from) else { return };
         if let Some(to) = to {
-            let Some(from) = self.rename_side(cwd, from) else { return };
-            let Some(to) = self.rename_side(cwd, to) else { return };
+            let Some(to) = self.resolve(cwd, to) else { return };
             self.renamed.insert(
-                tracked_rename(to, key, &mut self.unresolved_rename_to),
-                tracked_rename(from, key, &mut self.unresolved_rename_from),
+                tracked_key(to, key, &mut self.unresolved_rename_to),
+                tracked_key(from, key, &mut self.unresolved_rename_from),
             );
-        } else if let Some(from) = self.resolve(cwd, from) {
+        } else {
             self.removed.insert(tracked_key(from, key, &mut self.unresolved_removed));
         }
     }
-
-    fn rename_side(&mut self, cwd: Option<&str>, named: &str) -> Option<PathBuf> {
-        let path = Path::new(named);
-        if has_native_device_prefix(path) {
-            return Some(plain_path::plain(path));
-        }
-        self.resolve(cwd, named)
-    }
-}
-
-fn tracked_rename(path: PathBuf, key: Key, unresolved: &mut BTreeSet<PathBuf>) -> PathBuf {
-    if !has_native_device_prefix(&path) {
-        return tracked_key(path, key, unresolved);
-    }
-    unresolved.insert(path.clone());
-    path
-}
-
-fn has_native_device_prefix(path: &Path) -> bool {
-    const PREFIX: &[u8] = br"\Device\";
-    path.as_os_str().as_encoded_bytes().get(..PREFIX.len()).is_some_and(|lead| lead.eq_ignore_ascii_case(PREFIX))
 }
 
 fn tracked_key(path: PathBuf, key: Key, unresolved: &mut BTreeSet<PathBuf>) -> PathBuf {
@@ -141,6 +121,9 @@ fn tracked_key(path: PathBuf, key: Key, unresolved: &mut BTreeSet<PathBuf>) -> P
 }
 
 fn key_form(path: PathBuf, key: Key) -> (PathBuf, bool) {
+    if is_native_device(&path) {
+        return (path, true);
+    }
     match path.as_os_str().as_encoded_bytes() {
         [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic() => {}
         [b'\\', b'\\', ..] | [b'/', b'/', ..] | [b'\\', b'?', b'?', b'\\', ..] => {}

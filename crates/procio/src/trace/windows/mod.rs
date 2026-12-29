@@ -1,5 +1,6 @@
 pub(crate) mod collect_trace;
 pub(crate) mod device_name;
+pub(crate) mod is_native_device;
 pub(crate) mod parse_report;
 pub(crate) mod process_report;
 pub(crate) mod resolve_against;
@@ -28,6 +29,8 @@ mod device_name_tests;
 mod file_change;
 #[cfg(test)]
 mod file_change_tests;
+#[cfg(test)]
+mod is_native_device_tests;
 #[cfg(test)]
 #[path = "../../../tracelib/windows/open_kind.rs"]
 mod open_kind;

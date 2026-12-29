@@ -1,7 +1,12 @@
 use std::path::{Path, PathBuf};
 
+use super::is_native_device::is_native_device;
+
 pub(crate) fn resolve_against(cwd: Option<&str>, named: &str) -> PathBuf {
     let named = plain_path::plain(Path::new(named));
+    if is_native_device(&named) {
+        return named;
+    }
     let path = named.to_string_lossy();
     if root(&path).is_some() {
         return named;
@@ -42,7 +47,7 @@ fn root(path: &str) -> Option<&str> {
     }
     let start = if path.starts_with(r"\\") || path.starts_with("//") {
         2
-    } else if path.starts_with(r"\Device\") || path.starts_with(r"\??\") {
+    } else if is_native_device(Path::new(path)) || path.starts_with(r"\??\") {
         1
     } else {
         return None;

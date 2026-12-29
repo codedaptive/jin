@@ -117,11 +117,44 @@ fn parse_report_keeps_reads_and_names_under_reserved_parents() {
 }
 
 #[test]
-fn rootless_windows_path_is_kept_unkeyed_on_every_host() {
-    let actual = parse_report("path\t\\Device\\HarddiskVolume1\\file.txt\n", |_, _| {
-        (PathBuf::from("key-was-called"), true)
-    });
-    assert_eq!(actual, report(None, &[(r"\Device\HarddiskVolume1\file.txt", Open)], &[], &[]));
+fn parse_report_keeps_native_device_reads_unresolved_without_keying() {
+    let cases = [
+        ("canonical", "", r"\Device\HarddiskVolume1\file.txt"),
+        ("mixed case with cwd", "cwd\tC:\\work\n", r"\dEvIcE\HarddiskVolume3\file.txt"),
+        ("bare without cwd", "", r"\Device\"),
+        ("bare with cwd", "cwd\tC:\\work\n", r"\Device\"),
+    ];
+    let mut failures = Vec::new();
+    for (name, cwd, path) in cases {
+        let actual = parse_report(&format!("{cwd}path\t{path}\n"), |_, _| ("key-was-called".into(), true));
+        let mut expected = report(None, &[(path, Open)], &[], &[]);
+        expected.unresolved.insert(path.into());
+        if actual != expected {
+            failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn parse_report_keeps_native_device_removes_unresolved_without_keying() {
+    let cases = [
+        ("canonical", "", r"\Device\HarddiskVolume1\gone.txt"),
+        ("mixed case with cwd", "cwd\tC:\\work\n", r"\dEvIcE\HarddiskVolume3\gone.txt"),
+        ("bare without cwd", "", r"\Device\"),
+        ("bare with cwd", "cwd\tC:\\work\n", r"\Device\"),
+    ];
+    let mut failures = Vec::new();
+    for (name, cwd, path) in cases {
+        let actual = parse_report(&format!("{cwd}remove\t{path}\n"), |_, _| ("key-was-called".into(), true));
+        let mut expected = report(None, &[], &[], &[]);
+        expected.removed.insert(path.into());
+        expected.unresolved_removed.insert(path.into());
+        if actual != expected {
+            failures.push(format!("{name}: expected {expected:?}, got {actual:?}"));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
 #[test]
