@@ -10,12 +10,10 @@ fn check_add_met_faults(case: u8) {
     let t1 = t0 + Duration::from_secs(1);
     let t2 = t0 + Duration::from_secs(2);
     if case >= 5 {
-        let (cause, launched, expected, store, receipt_written) = match case {
-            5 => ("store unusable for this call: disk I/O error", false, "store not ready, nothing run: disk I/O error", true, None),
-            6 | 9 | 11 => ("store unusable for this call: disk I/O error", true, "store not ready, nothing run: disk I/O error", true, None),
-            10 | 13 => ("store unusable for this call: disk I/O error", true, "store not ready, results not kept: disk I/O error", true, Some(false)),
-            8 => ("cargo: build: wait failed", true, "cargo: build: wait failed", false, None),
-            12 => ("store unusable for this call: disk I/O error", false, "store not ready, results not kept: disk I/O error", true, Some(false)),
+        let (cause, expected, store, receipt_written) = match case {
+            5 | 9 | 11 => ("store unusable for this call: disk I/O error", "store not ready, nothing run: disk I/O error", true, None),
+            10 | 12 | 13 => ("store unusable for this call: disk I/O error", "store not ready, results not kept: disk I/O error", true, Some(false)),
+            8 => ("cargo: build: wait failed", "cargo: build: wait failed", false, None),
             _ => unreachable!(),
         };
         let fault = if store {
@@ -53,7 +51,7 @@ fn check_add_met_faults(case: u8) {
         if case == 12 {
             report.receipt_to_write = true;
         }
-        add_met_faults(&mut report, vec![fault], None, launched);
+        add_met_faults(&mut report, vec![fault], None);
         assert_eq!(report.receipt_written, receipt_written);
         assert_eq!(report.findings, vec![expected]);
         return;
@@ -75,7 +73,7 @@ fn check_add_met_faults(case: u8) {
         vec![]
     };
     let mut report = Report::default();
-    add_met_faults(&mut report, input, stopped, false);
+    add_met_faults(&mut report, input, stopped);
     assert_eq!(report.faults, expected_faults);
     assert_eq!(report.late_faults, expected_late);
     assert_eq!(report.findings, if has_fault { vec!["cargo: build: wait failed"] } else { vec![] });
@@ -93,13 +91,12 @@ cases! {
     at_stop: 2,
     no_stop: 3,
     no_faults: 4,
-    store_unusable_before_launch: 5,
-    store_unusable_after_launch_without_finished_work: 6,
-    non_store_fault_after_launch: 8,
+    store_unusable_without_finished_work: 5,
+    non_store_fault_keeps_cause: 8,
     store_unusable_after_untracked_run: 9,
     store_unusable_after_saveable_run: 10,
     store_unusable_with_only_learn_pending: 11,
-    store_unusable_with_receipt_and_no_launch: 12,
+    store_unusable_with_receipt_to_write: 12,
     store_unusable_with_result_id_and_empty_reads: 13,
 }
 
@@ -110,7 +107,7 @@ fn check_met_order(added: [(&str, &str, &str, u64); 2], kept: &[usize], findings
         .collect();
     let expected: Vec<_> = kept.iter().map(|index| faults[*index].fault.clone()).collect();
     let mut report = Report::default();
-    add_met_faults(&mut report, faults, Some(t0 + Duration::from_secs(2)), false);
+    add_met_faults(&mut report, faults, Some(t0 + Duration::from_secs(2)));
     assert_eq!(report.faults, expected);
     assert_eq!(report.findings, findings);
 }

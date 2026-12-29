@@ -70,7 +70,7 @@ impl Store for Counting<'_> {
         None
     }
 
-    read!(first_commit() -> Option<String>);
+    read!(first_commit() -> FirstCommit);
 }
 
 impl Receipts for Counting<'_> {

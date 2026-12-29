@@ -177,7 +177,7 @@ fn proven_missing_before_later_signal_remains_not_proven() {
     assert_eq!(report.exit, 1, "{text}");
     let stop = report.stop_line.as_deref().unwrap_or_default();
     assert!(stop.starts_with("not proven: zone:a "), "{text}");
-    assert_eq!(report.findings.iter().filter(|line| line.as_str() == told).count(), 1, "{text}");
+    assert_eq!(report.shown_findings().filter(|line| line.as_str() == told).count(), 1, "{text}");
     assert_eq!(text.lines().last(), Some(stop), "{text}");
     assert!(stand_ins::in_order(&text, &[told, stop]), "{text}");
     assert!(text.lines().filter(|line| line.starts_with(told)).all(|line| !line.contains("Repeat the same command.")), "{text}");

@@ -50,9 +50,9 @@ impl cjin_store::Store for MissingStore<'_> {
         self.inner.set_aside()
     }
 
-    fn first_commit(&self) -> Result<Option<String>, String> {
+    fn first_commit(&self) -> Result<cjin_store::FirstCommit, String> {
         let mut answer = None;
         self.read(|store| answer.insert(store.first_commit()).clone());
-        answer.unwrap_or_else(|| self.said().map_or(Ok(None), Err))
+        answer.unwrap_or_else(|| self.said().map_or(Ok(cjin_store::FirstCommit::None), Err))
     }
 }

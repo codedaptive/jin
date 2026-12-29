@@ -3,7 +3,7 @@ use ccsrv_db::{
     persistence_kit::{ColumnDeclaration as C, SchemaDeclaration, TableDeclaration, TypedValue},
     Db, OpenMode,
 };
-use cjin_store::{CallKind, CallStart, History, Holder, Observations, SavedRun, Store};
+use cjin_store::{CallKind, CallStart, FirstCommit, History, Holder, Observations, SavedRun, Store};
 use cjin_store_db::{open_store, store_path};
 use std::path::Path;
 
@@ -52,7 +52,7 @@ fn run() -> SavedRun<'static> {
 }
 
 #[test]
-fn unreadable_environment_value_is_preserved_and_named() {
+fn blob_environment_value_is_digested_and_named() {
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
     let path = store_path(dir.path(), "proof");
@@ -75,10 +75,74 @@ fn unreadable_environment_value_is_preserved_and_named() {
     let rows = sql.read(|rows| rows.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
     let value = |name: &str| rows.iter().find(|row| row.get("name") == Some(&TypedValue::Text(name.into())))
         .and_then(|row| row.get("value"));
-    assert_eq!(value("broken"), Some(&TypedValue::Blob(vec![0xff])));
-    assert_eq!(value("readable"), Some(&TypedValue::Text(cjin_rows::env_digest(Some(b"abc")))));
+    assert_eq!(value("broken"), Some(&TypedValue::Text("a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89".into())));
+    assert_eq!(value("readable"), Some(&TypedValue::Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
     let lines: Vec<_> = store.unread_calls().iter().map(ToString::to_string).collect();
-    assert!(lines.iter().any(|line| line == "the store's environment values: a stored record cannot be read (its value cannot be read); it is left as it is."), "{lines:?}");
+    assert_eq!(lines.iter().filter(|line| line.contains("the store's environment values") && line.contains("its value is not text")).count(), 1, "{lines:?}");
+}
+
+#[test]
+fn opening_a_store_digests_blob_caller_env_bytes_and_names_the_record_once() {
+    use TypedValue::{Blob, Text};
+
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    let path = store_path(dir.path(), "proof");
+    let db = raw(&path, OpenMode::Write);
+    db.write(|rows| {
+        rows.insert("env_digest_pending", [("slot".into(), TypedValue::Int(0))].into()).map_err(Db::kit)?;
+        rows.insert("receipt_caller_env", [
+            ("receipt".into(), Text("receipt".into())),
+            ("name".into(), Text("CALLER_VALUE".into())),
+            ("value".into(), Blob(vec![0xff, 0, b'a'])),
+        ].into()).map_err(Db::kit)?;
+        Ok(())
+    }).unwrap();
+    drop(db);
+
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "the store's environment values");
+    let db = raw(&path, OpenMode::Write);
+    let rows = db.read(|rows| rows.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].get("name"), Some(&Text("CALLER_VALUE".into())));
+    assert_eq!(rows[0].get("value"), Some(&Text("f9789675a25a87605b0d60387568e25cda7b568653ecdc42e9248588dc70acd5".into())));
+}
+
+#[test]
+fn absent_caller_environment_values_are_preserved_without_digesting() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+    let path = store_path(dir.path(), "proof");
+    let sql = raw(&path, OpenMode::Write);
+    let cases = [
+        ("absent_text", TypedValue::Text("-".into())),
+        ("absent_blob", TypedValue::Blob(b"-".to_vec())),
+    ];
+    sql.write(|rows| {
+        rows.insert("env_digest_pending", [("slot".into(), TypedValue::Int(0))].into()).map_err(Db::kit)?;
+        for (name, value) in &cases {
+            rows.insert("receipt_caller_env", [
+                ("receipt".into(), TypedValue::Text("receipt".into())),
+                ("name".into(), TypedValue::Text((*name).into())),
+                ("value".into(), value.clone()),
+            ].into()).map_err(Db::kit)?;
+        }
+        Ok(())
+    }).unwrap();
+    drop(sql);
+
+    let _store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let sql = raw(&path, OpenMode::ReadOnly);
+    let rows = sql.read(|rows| rows.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
+    assert_eq!(rows.len(), cases.len());
+    for (name, expected) in &cases {
+        let value = rows.iter().find(|row| row.get("name") == Some(&TypedValue::Text((*name).into())))
+            .and_then(|row| row.get("value"));
+        assert_eq!(value, Some(expected), "{name}");
+    }
 }
 
 #[test]
@@ -98,7 +162,7 @@ fn unreadable_first_commit_is_preserved_and_named_once() {
     let rows = sql.read(|rows| rows.query("store_identity", None, &[], None, None).map_err(Db::kit)).unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].get("first_commit"), Some(&TypedValue::Blob(vec![0xff])));
-    assert_eq!(store.first_commit(), Ok(None));
+    assert_eq!(store.first_commit(), Ok(FirstCommit::Unreadable("its first commit cannot be read".into())));
     let lines: Vec<_> = store.unread_calls().iter().map(ToString::to_string).collect();
     assert_eq!(lines.iter().filter(|line| *line == "the store's first commit: a stored record cannot be read (its first commit cannot be read); it is left as it is.").count(), 1, "{lines:?}");
 }

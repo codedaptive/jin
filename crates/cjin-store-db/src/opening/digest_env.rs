@@ -1,3 +1,4 @@
+use super::digested_rows::digested_value_cell;
 use super::env_digest_pending::env_digest_pending;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, LEFT_AS_IT_IS};
@@ -75,13 +76,24 @@ fn rewrite_values(
         store.delete(table, &filter).map_err(Db::kit)?;
     }
     let columns = keys(key);
+    let owner = "the store's environment values";
     for mut row in rows {
-        match row.text_in(column, "value").map(digest) {
+        let replacement = match (table, column, row.get(column)) {
+            ("receipt_caller_env", "value", Some(cell @ (TypedValue::Text(_) | TypedValue::Blob(_)))) => {
+                let Some(hash) = digested_value_cell(cell) else { continue };
+                if matches!(cell, TypedValue::Blob(_)) {
+                    unmet.push(unread_stored(table, identity(&row, key), owner,
+                        "its value is replaced by its digest.", "its value is not text"));
+                }
+                Ok(hash)
+            }
+            _ => row.text_in(column, "value").map(|value| TypedValue::Text(digest(value))),
+        };
+        match replacement {
             Ok(hash) => {
-                row.values.insert(column.into(), TypedValue::Text(hash));
+                row.values.insert(column.into(), hash);
             }
             Err(reason) => {
-                let owner = "the store's environment values";
                 unmet.push(unread_stored(table, identity(&row, key), owner, LEFT_AS_IT_IS, &reason));
                 if !key.contains(&column) {
                     continue;

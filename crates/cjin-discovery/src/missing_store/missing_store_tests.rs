@@ -52,7 +52,16 @@ fn first_commit_unusable_marks_the_store() {
     assert_eq!(Unusable::of(&again).map(|problem| problem.reason), store.unusable_reason());
 }
 
-pub(super) struct FirstCommitFailure(pub(super) String);
+pub(super) enum FirstCommitAnswer {
+    Value(FirstCommit),
+    Failure(String),
+}
+
+impl From<&str> for FirstCommitAnswer {
+    fn from(error: &str) -> Self { Self::Failure(error.into()) }
+}
+
+pub(super) struct FirstCommitFailure(pub(super) FirstCommitAnswer);
 
 macro_rules! unused_methods {
     ($(fn $name:ident(&self $(, $arg:ident: $arg_type:ty)*) -> $result:ty;)*) => {
@@ -62,7 +71,12 @@ macro_rules! unused_methods {
 
 impl Store for FirstCommitFailure {
     fn set_aside(&self) -> Option<SetAside> { None }
-    fn first_commit(&self) -> Result<Option<String>, String> { Err(self.0.clone()) }
+    fn first_commit(&self) -> Result<FirstCommit, String> {
+        match &self.0 {
+            FirstCommitAnswer::Value(value) => Ok(value.clone()),
+            FirstCommitAnswer::Failure(error) => Err(error.clone()),
+        }
+    }
 }
 
 impl Receipts for FirstCommitFailure {
@@ -152,6 +166,27 @@ impl History for FirstCommitFailure {
         fn read_window(&self, _total: Duration) -> bool;
         fn unclosed_calls(&self) -> Result<Vec<OpenCall>, String>;
     }
+}
+
+macro_rules! first_commit_value_rows {
+    ($($name:ident: $value:expr, $expected:expr;)*) => {
+        $(#[test]
+        fn $name() {
+            let inner = FirstCommitFailure(FirstCommitAnswer::Value($value));
+            let store = MissingStore::new(&inner);
+            assert_eq!(store.first_commit(), Ok($expected));
+            assert!(!store.unusable());
+            assert_eq!(store.unusable_reason(), None);
+            assert_eq!(store.first_commit(), Ok($expected));
+            assert!(!store.unusable());
+        })*
+    };
+}
+
+first_commit_value_rows! {
+    first_commit_none_passes_through: FirstCommit::None, FirstCommit::None;
+    first_commit_id_passes_through: FirstCommit::Id("abc123".into()), FirstCommit::Id("abc123".into());
+    first_commit_unreadable_passes_through_without_latching: FirstCommit::Unreadable("damaged row".into()), FirstCommit::Unreadable("damaged row".into());
 }
 
 macro_rules! first_commit_rows {

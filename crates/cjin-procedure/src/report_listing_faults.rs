@@ -1,6 +1,6 @@
 use cjin_report::{LateFault, Report};
 
-pub(crate) fn report_listing_faults(report: &mut Report, refused: &cjin_discovery::Refused, launched: bool) {
+pub(crate) fn report_listing_faults(report: &mut Report, refused: &cjin_discovery::Refused) {
     for line in cjin_discovery::unkept_lines(refused) {
         report.keep_first_unkept_line(line);
         report.add_finding(line.to_owned());
@@ -14,7 +14,7 @@ pub(crate) fn report_listing_faults(report: &mut Report, refused: &cjin_discover
             report.add_late_fault(LateFault { fault: m.fault.clone(), met: m.met });
             report.add_finding(m.cause.clone());
         } else {
-            crate::add_met_faults::add_met_faults(report, [m.clone()], cjin_discovery::work_stopped_at(true), launched);
+            crate::add_met_faults::add_met_faults(report, [m.clone()], cjin_discovery::work_stopped_at(true));
         }
     }
 }

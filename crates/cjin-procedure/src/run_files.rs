@@ -56,7 +56,7 @@ impl Run<'_> {
             return Ok(Vec::new());
         }
         launch.exclusive = world.runners.prepare(&to_run, self.ask.jobs.max(1))
-            .map_err(|error| crate::prepare_error::prepare_error(error, report, self.proved.launched != 0))
+            .map_err(|error| crate::prepare_error::prepare_error(error, report))
             .inspect_err(|fault| prepare_stop(fault, report))?;
         let (runners, config, permit) = (world.runners, world.config, world.permit);
         let ignored = self.ignored.clone();

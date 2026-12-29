@@ -68,7 +68,7 @@ pub(crate) fn attempt(
     let ended = walked.or_else(|error| crate::walk_stop::walk_stop(world, state, error, cut, wait_cut, report));
     if let Some(fault) = temp {
         state.placement_causes.push(fault.cause.clone());
-        crate::add_met_faults::add_met_faults(report, [fault], cjin_discovery::work_stopped_at(true), state.proved.launched != 0);
+        crate::add_met_faults::add_met_faults(report, [fault], cjin_discovery::work_stopped_at(true));
     }
     ended?;
     report.total_unknown = report.total_unknown || incomplete;

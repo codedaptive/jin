@@ -24,6 +24,5 @@ pub(crate) mod schema_versions;
 mod set_aside;
 pub(crate) mod store_path;
 mod unread_first_commit;
-mod unread_first_commit_id;
 mod value_tables;
 pub(crate) mod version_set;

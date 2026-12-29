@@ -20,5 +20,7 @@ mod build_reads;
 pub use build_reads::BuildReads;
 mod set_aside;
 pub use set_aside::SetAside;
+mod first_commit;
+pub use first_commit::FirstCommit;
 mod store;
 pub use store::Store;

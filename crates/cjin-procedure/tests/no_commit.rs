@@ -21,7 +21,7 @@ macro_rules! no_call {
 
 impl Store for NoStore {
     no_call!(set_aside() -> Option<SetAside>);
-    no_call!(first_commit() -> Result<Option<String>, String>);
+    no_call!(first_commit() -> Result<FirstCommit, String>);
 }
 
 impl Receipts for NoStore {

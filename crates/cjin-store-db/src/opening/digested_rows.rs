@@ -13,36 +13,37 @@ pub(super) fn digested_rows(store: &dyn RowStore, table: &str, column: &str) -> 
     for row in store.query(table, filter.as_ref(), &[], None, None).map_err(Db::kit)? {
         let digested = match (&filter, row.get(column)) {
             (Some(_), Some(cell)) => digested_value_cell(cell),
-            (None, Some(TypedValue::Text(text))) => digested_block(text)?,
+            (None, Some(TypedValue::Text(text))) => digested_block(text)?.map(TypedValue::Text),
             _ => continue,
         };
         if let Some(digested) = digested {
             let mut new = row.values.clone();
-            new.insert(column.into(), TypedValue::Text(digested));
+            new.insert(column.into(), digested);
             changed.push((row.values, new));
         }
     }
     Ok(changed)
 }
 
-fn digested_value_cell(cell: &TypedValue) -> Option<String> {
-    match cell {
-        TypedValue::Text(value) => digested_value(value.as_bytes()),
-        TypedValue::Blob(bytes) => digested_value(bytes),
-        _ => None,
-    }
+pub(super) fn digested_value_cell(cell: &TypedValue) -> Option<TypedValue> {
+    let bytes: &[u8] = match cell {
+        TypedValue::Text(value) => value.as_bytes(),
+        TypedValue::Blob(bytes) => bytes,
+        _ => return None,
+    };
+    present_value(bytes).map(|value| TypedValue::Text(env_digest(Some(value))))
 }
 
-fn digested_value(bytes: &[u8]) -> Option<String> {
-    (bytes != ABSENT.as_bytes()).then(|| env_digest(Some(bytes)))
+fn present_value(bytes: &[u8]) -> Option<&[u8]> {
+    (bytes != ABSENT.as_bytes()).then_some(bytes)
 }
 
 fn digested_block(text: &str) -> Result<Option<String>, DbError> {
     let Ok(mut rows) = crate::reads::decode_rows::decode_rows(text) else { return Ok(None) };
     let mut changed = false;
     for row in rows.iter_mut().filter(|row| row.kind == ENV) {
-        if let Some(digested) = digested_value(row.hash.as_bytes()) {
-            row.hash = digested;
+        if let Some(bytes) = present_value(row.hash.as_bytes()) {
+            row.hash = env_digest(Some(bytes));
             changed = true;
         }
     }

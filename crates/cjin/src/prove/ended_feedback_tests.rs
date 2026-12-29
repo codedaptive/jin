@@ -15,7 +15,7 @@ struct WriteFails;
 
 impl Store for WriteFails {
     fn set_aside(&self) -> Option<SetAside> { None }
-    fn first_commit(&self) -> Result<Option<String>, String> { unreachable!() }
+    fn first_commit(&self) -> Result<FirstCommit, String> { unreachable!() }
 }
 impl Receipts for WriteFails {
     fn save_receipt(&self, _: &Receipt) -> Result<String, String> { unreachable!() }

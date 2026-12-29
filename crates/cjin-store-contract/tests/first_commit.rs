@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::OpenMode::{ReadOnly, Write};
-use cjin_store::{OpenError, SetAside, Store};
+use cjin_store::{FirstCommit, History, OpenError, SetAside, Store};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::collections::BTreeMap;
@@ -20,8 +20,38 @@ fn creation_records_the_first_commit() {
     let built = Memory::default().with_first_commit(A);
     let opened = Memory::default().open_as(A, A).unwrap();
     for (name, store) in [("database", &db as &dyn Store), ("builder", &built), ("open", &opened)] {
-        assert_eq!(store.first_commit(), Ok(Some(A.to_string())), "{name}");
+        assert_eq!(store.first_commit(), Ok(FirstCommit::Id(A.to_string())), "{name}");
     }
+}
+
+#[test]
+fn unreadable_first_commit_is_not_none_or_adopted() {
+    let mut failed = Vec::new();
+    for (name, short) in [(SHORT, true), (A, false)] {
+        let result = std::panic::catch_unwind(|| {
+            let dir = tempfile::tempdir().unwrap();
+            let original = open_store(dir.path(), name, A, Write).unwrap();
+            let path = store_path(dir.path(), name);
+            let sql = Connection::open(&path).unwrap();
+            assert_eq!(sql.execute("UPDATE store_identity SET first_commit=X'ff' WHERE slot=0", []).unwrap(), 1);
+            assert_eq!(original.first_commit(), Ok(FirstCommit::Unreadable("its first commit cannot be read".into())), "{name}");
+            drop(original);
+            if short {
+                assert_eq!(open_store(dir.path(), name, A, Write).err(), Some(OpenError::NotThisRepository {
+                    path: path.clone(), recorded: "Jin cannot identify (its first commit cannot be read)".into(), asked: A.into(),
+                }), "{name}");
+            } else {
+                let db = open_store(dir.path(), name, A, Write).unwrap();
+                assert_eq!(db.first_commit(), Ok(FirstCommit::Unreadable("its first commit cannot be read".into())), "{name}");
+                let lines: Vec<_> = db.unread_calls().iter().map(ToString::to_string).collect();
+                assert_eq!(lines.iter().filter(|line| *line == "the store's first commit: a stored record cannot be read (its first commit cannot be read); it is left as it is.").count(), 1, "{name}: {lines:?}");
+            }
+            let bytes: Vec<u8> = sql.query_row("SELECT first_commit FROM store_identity WHERE slot=0", [], |row| row.get(0)).unwrap();
+            assert_eq!(bytes, [0xff], "{name}");
+        });
+        if result.is_err() { failed.push(name); }
+    }
+    assert!(failed.is_empty(), "failed cases: {failed:?}");
 }
 
 #[test]
@@ -32,7 +62,7 @@ fn matching_short_name_opens_the_recorded_repository() {
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let db = open_store(dir.path(), SHORT, A, Write).unwrap();
     for (name, store) in [("memory", &reopened as &dyn Store), ("database", &db)] {
-        assert_eq!(store.first_commit(), Ok(Some(A.to_string())), "{name}");
+        assert_eq!(store.first_commit(), Ok(FirstCommit::Id(A.to_string())), "{name}");
     }
 }
 
@@ -47,7 +77,7 @@ fn mismatched_short_name_is_refused_without_changing_the_store() {
         assert_eq!(error, OpenError::NotThisRepository {
             path: PathBuf::from(SHORT), recorded: A.into(), asked: asked.into(),
         });
-        assert_eq!(memory.first_commit(), Ok(Some(A.to_string())));
+        assert_eq!(memory.first_commit(), Ok(FirstCommit::Id(A.to_string())));
 
         for held in [false, true] {
             for (mode_label, mode) in [("write", Write), ("read-only", ReadOnly)] {
@@ -72,7 +102,7 @@ fn mismatched_short_name_is_refused_without_changing_the_store() {
                 }, "{label}");
                 assert_stored_files_unchanged(&before, &files_in(dir.path()), &label);
                 let db = open_store(dir.path(), SHORT, A, ReadOnly).unwrap();
-                assert_eq!(db.first_commit(), Ok(Some(A.to_string())), "{label}");
+                assert_eq!(db.first_commit(), Ok(FirstCommit::Id(A.to_string())), "{label}");
                 drop(db);
                 drop(writer);
             }
@@ -156,7 +186,9 @@ fn newer_schema_refuses_another_repository_without_writing() {
 
 #[test]
 fn first_write_adopts_an_idless_store() {
-    let memory = Memory::default().open_as(SHORT, C).unwrap();
+    let memory = Memory::default();
+    assert_eq!(memory.first_commit(), Ok(FirstCommit::None), "memory before adoption");
+    let memory = memory.open_as(SHORT, C).unwrap();
     let dir = tempfile::tempdir().unwrap();
     drop(open_store(dir.path(), SHORT, A, Write).unwrap());
     let sql = Connection::open(store_path(dir.path(), SHORT)).unwrap();
@@ -164,7 +196,7 @@ fn first_write_adopts_an_idless_store() {
     drop(sql);
     let db = open_store(dir.path(), SHORT, C, Write).unwrap();
     for (name, store) in [("memory", &memory as &dyn Store), ("database", &db)] {
-        assert_eq!(store.first_commit(), Ok(Some(C.to_string())), "{name}");
+        assert_eq!(store.first_commit(), Ok(FirstCommit::Id(C.to_string())), "{name}");
     }
 }
 
@@ -177,7 +209,7 @@ fn read_only_open_does_not_adopt_an_idless_database() {
     drop(sql);
     for attempt in ["first", "later"] {
         let db = open_store(dir.path(), SHORT, C, ReadOnly).unwrap();
-        assert_eq!(db.first_commit(), Ok(None), "{attempt}");
+        assert_eq!(db.first_commit(), Ok(FirstCommit::None), "{attempt}");
     }
 }
 
@@ -189,10 +221,10 @@ fn full_id_name_does_not_check_or_replace_a_recorded_id() {
     assert_eq!(sql.execute("UPDATE store_identity SET first_commit=?1 WHERE slot=0", [B]).unwrap(), 1);
     drop(sql);
     let db = open_store(dir.path(), A, A, Write).unwrap();
-    assert_eq!(db.first_commit(), Ok(Some(B.to_string())));
+    assert_eq!(db.first_commit(), Ok(FirstCommit::Id(B.to_string())));
     drop(db);
     let db = open_store(dir.path(), A, A, ReadOnly).unwrap();
-    assert_eq!(db.first_commit(), Ok(Some(B.to_string())));
+    assert_eq!(db.first_commit(), Ok(FirstCommit::Id(B.to_string())));
 }
 
 #[test]
@@ -209,7 +241,7 @@ fn version_fifteen_without_identity_is_set_aside_and_new_store_adopts() {
     assert!(matches!(open_store(dir.path(), SHORT, A, ReadOnly), Err(OpenError::Missing(path)) if path == new));
     let db = open_store(dir.path(), SHORT, A, Write).unwrap();
     assert_eq!(db.set_aside(), Some(SetAside { old: old.clone(), new: new.clone() }));
-    assert_eq!(db.first_commit(), Ok(Some(A.to_string())));
+    assert_eq!(db.first_commit(), Ok(FirstCommit::Id(A.to_string())));
     drop(db);
     assert_eq!(std::fs::read(&old).unwrap(), before);
     let sql = Connection::open(&new).unwrap();
@@ -269,7 +301,7 @@ fn mismatched_short_name_is_refused_for_set_aside_without_changing_any_file() {
             sql.execute_batch("UPDATE _storagekit_migrations SET version=10 WHERE kit_id='ccjin'; DROP TABLE store_identity; DROP TABLE IF EXISTS env_digest_pending;").unwrap();
             drop(sql);
             let db = open_store(dir.path(), SHORT, A, Write).unwrap();
-            assert_eq!(db.first_commit(), Ok(Some(A.to_string())));
+            assert_eq!(db.first_commit(), Ok(FirstCommit::Id(A.to_string())));
             drop(db);
             assert!(new.exists(), "{label}");
             std::fs::remove_file(dir.path().join("aaaaaaaaaaaa.set-aside-lock")).unwrap();

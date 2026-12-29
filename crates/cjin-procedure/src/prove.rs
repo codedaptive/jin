@@ -122,7 +122,7 @@ pub fn prove_within(world: &World, ask: &Ask, report: &mut Report, bound: &Bound
     if crate::exit_one::exit_one(report) {
         report.exit = 1;
     }
-    let result = crate::drain_faults_left::drain_faults_left(world, report, result, ask.plan, proved.launched != 0);
+    let result = crate::drain_faults_left::drain_faults_left(world, report, result, ask.plan);
     report.told = cjin_runner::stop_requested();
     (proved, result)
 }

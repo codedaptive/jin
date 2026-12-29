@@ -53,7 +53,7 @@ impl Store for FailingStore {
     fn set_aside(&self) -> Option<SetAside> {
         None
     }
-    fn first_commit(&self) -> Result<Option<String>, String> {
+    fn first_commit(&self) -> Result<FirstCommit, String> {
         self.check("first_commit", false)?; self.memory.first_commit()
     }
 }

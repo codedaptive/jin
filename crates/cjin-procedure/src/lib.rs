@@ -624,7 +624,6 @@ mod unplaced_left_out;
 #[cfg(test)]
 mod unplaced_left_out_tests;
 mod unproven_without_commit;
-mod unread_lines;
 mod unread_records;
 mod unreadable_hold;
 mod unreadable_lines;
@@ -682,6 +681,5 @@ pub use saving_prune::saving_prune;
 pub use prove::{prove, prove_on_clock, prove_within};
 pub use proven::{proven, proven_on_clock};
 pub use undeclared_test_file::undeclared_test_file;
-pub use unread_lines::unread_lines;
 pub use unread_records::unread_records;
 pub use world::{Runners, World};

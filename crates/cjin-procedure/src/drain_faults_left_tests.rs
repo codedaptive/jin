@@ -28,7 +28,7 @@ fn scratch_faults_left_are_carried_once_or_ranked_against_the_stop() {
         }
         let fault = ToolFault::new("no-temp-folder", "retry");
         let faults = ["/tmp/x: denied", "/tmp/y: denied"].map(|cause| MetFault { fault: fault.clone(), cause: cause.into(), met });
-        let result = finish_faults(&mut report, Ok(()), faults.into_iter(), stop, false, false);
+        let result = finish_faults(&mut report, Ok(()), faults.into_iter(), stop, false);
         if carried {
             assert_eq!(result, Err(RunFault::Failed("4:/tmp/x: denied\ntool fault: no-temp-folder; slower path: retry".into())), "{name}");
             let Err(RunFault::Failed(text)) = result else { unreachable!() };
@@ -61,7 +61,7 @@ fn a_stop_ending_exits_one_over_a_tool_fault_and_unknown_work() {
         if met {
             report.add_fault(ToolFault::from_text(fault).unwrap());
         }
-        let ended = finish_faults(&mut report, result.clone(), std::iter::empty(), None, false, false);
+        let ended = finish_faults(&mut report, result.clone(), std::iter::empty(), None, false);
         assert_eq!(ended, result, "{name}");
         assert_eq!(report.exit, expected, "{name}");
     }
@@ -88,7 +88,7 @@ fn check_met_order(case: u8) {
         _ => unreachable!(),
     };
     let mut report = Report::default();
-    let result = finish_faults(&mut report, Ok(()), faults.into_iter(), None, false, false);
+    let result = finish_faults(&mut report, Ok(()), faults.into_iter(), None, false);
     assert_eq!(result, expected_result);
     assert_eq!(report.findings, expected_findings);
 }

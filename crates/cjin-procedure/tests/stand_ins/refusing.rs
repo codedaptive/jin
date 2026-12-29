@@ -56,7 +56,7 @@ impl Store for Refusing<'_> {
         self.12.clone()
     }
 
-    fn first_commit(&self) -> Result<Option<String>, String> {
+    fn first_commit(&self) -> Result<FirstCommit, String> {
         check_unusable!(self);
         self.0.first_commit()
     }

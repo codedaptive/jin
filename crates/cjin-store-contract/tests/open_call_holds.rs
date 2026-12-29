@@ -3,7 +3,7 @@ mod support;
 use ccsrv_db::OpenMode::Write;
 use cjin_receipt::{HeldTest, Receipt};
 use cjin_rows::{Row, WT};
-use cjin_store::{CallKind, History, Holder, Live, Observations, Prune, Receipts, Store, Unusable};
+use cjin_store::{CallKind, FirstCommit, History, Holder, Live, Observations, Prune, Receipts, Store, Unusable};
 use cjin_store_db::{open_store, store_path};
 use rusqlite::Connection;
 use std::time::{Duration, Instant, SystemTime};
@@ -180,7 +180,7 @@ fn adopting_first_commit_does_not_open_a_call() {
     let store = store_memory::Memory::default();
     store.start_call(&start(7, 70, "/work/first")).unwrap();
     let adopted = store.open_as("aaaaaaaaaaaa", "aaaaaaaaaaaa1111111111111111111111111111").unwrap();
-    assert_eq!(adopted.first_commit().unwrap().as_deref(), Some("aaaaaaaaaaaa1111111111111111111111111111"));
+    assert_eq!(adopted.first_commit(), Ok(FirstCommit::Id("aaaaaaaaaaaa1111111111111111111111111111".into())));
     assert!(adopted.unclosed_calls().unwrap().is_empty());
 }
 

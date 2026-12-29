@@ -1,6 +1,6 @@
 // codechi:test zit
 use ccsrv_db::{Db, OpenMode, persistence_kit::{Column, ColumnDeclaration as C, SchemaDeclaration, StoragePredicate, TableDeclaration, TypedValue}};
-use cjin_store::{OpenError, SetAside, Store};
+use cjin_store::{FirstCommit, OpenError, SetAside, Store};
 use cjin_store_db::{open_store as db_open, store_path};
 use std::{collections::BTreeMap, path::Path};
 
@@ -37,13 +37,13 @@ fn identity(path: &Path, value: Option<&str>) {
 
 #[test]
 fn adopt_first_commit() {
-    for (label, mode, expected) in [("write", OpenMode::Write, Some(C_ID)), ("read-only", OpenMode::ReadOnly, None)] {
+    for (label, mode, expected) in [("write", OpenMode::Write, FirstCommit::Id(C_ID.into())), ("read-only", OpenMode::ReadOnly, FirstCommit::None)] {
         let dir = tempfile::tempdir().unwrap();
         drop(db_open(dir.path(), SHORT, A, OpenMode::Write).unwrap());
         let path = store_path(dir.path(), SHORT);
         identity(&path, None);
         let db = db_open(dir.path(), SHORT, C_ID, mode).unwrap();
-        assert_eq!(db.first_commit(), Ok(expected.map(str::to_string)), "{label}");
+        assert_eq!(db.first_commit(), Ok(expected), "{label}");
     }
     let dir = tempfile::tempdir().unwrap();
     drop(db_open(dir.path(), SHORT, A, OpenMode::Write).unwrap());
@@ -51,7 +51,7 @@ fn adopt_first_commit() {
     assert_eq!(db_open(dir.path(), SHORT, B, OpenMode::Write).err(), Some(OpenError::NotThisRepository {
         path, recorded: A.into(), asked: B.into(),
     }), "refused");
-    assert_eq!(db_open(dir.path(), SHORT, A, OpenMode::ReadOnly).unwrap().first_commit(), Ok(Some(A.into())), "retained");
+    assert_eq!(db_open(dir.path(), SHORT, A, OpenMode::ReadOnly).unwrap().first_commit(), Ok(FirstCommit::Id(A.into())), "retained");
 }
 
 #[test]
@@ -59,13 +59,13 @@ fn probe_first_commit() {
     let dir = tempfile::tempdir().unwrap();
     drop(db_open(dir.path(), A, A, OpenMode::Write).unwrap());
     identity(&store_path(dir.path(), A), Some(B));
-    assert_eq!(db_open(dir.path(), A, A, OpenMode::Write).unwrap().first_commit(), Ok(Some(B.into())), "full name skips check");
+    assert_eq!(db_open(dir.path(), A, A, OpenMode::Write).unwrap().first_commit(), Ok(FirstCommit::Id(B.into())), "full name skips check");
     drop(db_open(dir.path(), SHORT, A, OpenMode::Write).unwrap());
     let path = store_path(dir.path(), SHORT);
     assert_eq!(db_open(dir.path(), SHORT, B, OpenMode::Write).err(), Some(OpenError::NotThisRepository {
         path, recorded: A.into(), asked: B.into(),
     }), "short name refused");
-    assert_eq!(db_open(dir.path(), SHORT, A, OpenMode::ReadOnly).unwrap().first_commit(), Ok(Some(A.into())), "short name retained");
+    assert_eq!(db_open(dir.path(), SHORT, A, OpenMode::ReadOnly).unwrap().first_commit(), Ok(FirstCommit::Id(A.into())), "short name retained");
 }
 
 #[test]
@@ -73,9 +73,9 @@ fn recorded_first_commit() {
     let dir = tempfile::tempdir().unwrap();
     drop(db_open(dir.path(), SHORT, A, OpenMode::Write).unwrap());
     let path = store_path(dir.path(), SHORT);
-    for (label, value) in [("absent", None), ("present", Some(B))] {
+    for (label, value, expected) in [("absent", None, FirstCommit::None), ("present", Some(B), FirstCommit::Id(B.into()))] {
         identity(&path, value);
-        assert_eq!(db_open(dir.path(), SHORT, B, OpenMode::ReadOnly).unwrap().first_commit(), Ok(value.map(str::to_string)), "{label}");
+        assert_eq!(db_open(dir.path(), SHORT, B, OpenMode::ReadOnly).unwrap().first_commit(), Ok(expected), "{label}");
     }
 }
 
@@ -86,7 +86,7 @@ fn open_store() {
     assert_eq!(db_open(dir.path(), SHORT, A, OpenMode::ReadOnly).err(), Some(OpenError::Missing(path.clone())), "missing");
     let db = db_open(dir.path(), SHORT, A, OpenMode::Write).unwrap();
     assert!(path.exists(), "write creates store");
-    assert_eq!(db.first_commit(), Ok(Some(A.into())), "created identity");
+    assert_eq!(db.first_commit(), Ok(FirstCommit::Id(A.into())), "created identity");
 }
 
 #[test]
@@ -98,7 +98,7 @@ fn set_aside() {
     drop(raw(&old, 20, OpenMode::Write));
     let db = db_open(dir.path(), A, A, OpenMode::Write).unwrap();
     assert_eq!(db.set_aside(), Some(SetAside { old, new: dir.path().join(format!("{A}.2.db")) }), "older schema");
-    assert_eq!(db.first_commit(), Ok(Some(A.into())), "identity in current store");
+    assert_eq!(db.first_commit(), Ok(FirstCommit::Id(A.into())), "identity in current store");
 }
 
 #[test]

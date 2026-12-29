@@ -5,7 +5,7 @@ use cjin_runner::MetFault;
 use std::time::Instant;
 
 pub(crate) fn add_met_faults(
-    report: &mut Report, faults: impl IntoIterator<Item = MetFault>, stopped: Option<Instant>, _launched: bool,
+    report: &mut Report, faults: impl IntoIterator<Item = MetFault>, stopped: Option<Instant>,
 ) {
     let faults: Vec<_> = faults.into_iter().collect();
     for mut m in cjin_runner::met_in_order(&faults).into_iter().cloned() {
