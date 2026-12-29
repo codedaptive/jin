@@ -59,7 +59,7 @@ fn link_holders_uses_only_listed_positions_and_names_damage_under_readable_owner
         ("shared damaged row", Int(9), None, vec!["u", "t"], BTreeSet::from([
             ("test".to_owned(), "t".to_owned(), "k".to_owned()),
             ("test".to_owned(), "u".to_owned(), "k".to_owned()),
-        ]), vec![bad_hash, (identity, "u", "its hash cannot be read")]),
+        ]), vec![bad_hash]),
     ] {
         let mut input = values(&[("kind", "wt"), ("name", "a.rs")], &[("position", 3)]);
         input.insert("hash".into(), hash);
@@ -166,11 +166,101 @@ fn non_text_link_digests_make_their_holders_readers_of_every_change() {
     }
 }
 
+fn damaged_input_with_links(links: Vec<Values>) -> Inputs {
+    let digest = program_hash(b"[3]");
+    let mut input = values(&[("kind", "wt"), ("name", "a.rs")], &[("position", 3)]);
+    input.insert("hash".into(), TypedValue::Int(9));
+    let mut rows = vec![
+        ("input_rows", input),
+        ("input_members", values(&[("digest", &digest)], &[("position", 3)])),
+        ("input_sets", values(&[("digest", &digest), ("members", "[3]")], &[])),
+    ];
+    rows.extend(links.into_iter().map(|mut link| {
+        link.insert("digest".into(), TypedValue::Text(digest.clone()));
+        ("input_links", link)
+    }));
+    Inputs(rows)
+}
+
+#[test]
+fn damaged_input_with_unreadable_owner_is_named_under_input_sets() {
+    let mut link = values(&[("scope", "test"), ("key", "k")], &[]);
+    link.insert("owner".into(), TypedValue::Blob(vec![0xff]));
+    let (_, unread) = link_holders(&damaged_input_with_links(vec![link]), "wt", "a.rs", None).unwrap();
+    let rows: Vec<_> = unread.iter().filter(|item| item.key.get(1) == Some(&Some(TypedValue::Text("input_rows".into()))))
+        .map(|item| (item.unread.name.as_str(), item.unread.reason.as_str())).collect();
+    assert_eq!(rows, [("the store's input sets", "its hash cannot be read")]);
+}
+
+#[test]
+fn shared_damaged_input_prefers_a_readable_test_over_a_group_and_unkeyable_link() {
+    let group = values(&[("scope", "group"), ("owner", "a"), ("key", "k")], &[]);
+    let test = values(&[("scope", "test"), ("owner", "z"), ("key", "k")], &[]);
+    let mut unkeyable = values(&[("owner", "a"), ("key", "k")], &[]);
+    unkeyable.insert("scope".into(), TypedValue::Blob(vec![0xff]));
+    let (holders, unread) = link_holders(&damaged_input_with_links(vec![group, test, unkeyable]), "wt", "a.rs", None).unwrap();
+    assert_eq!(holders, BTreeSet::from([
+        ("group".into(), "a".into(), "k".into()), ("test".into(), "z".into(), "k".into()),
+    ]));
+    let rows: Vec<_> = unread.iter().filter(|item| item.key.get(1) == Some(&Some(TypedValue::Text("input_rows".into()))))
+        .map(|item| (item.unread.name.as_str(), item.unread.reason.as_str())).collect();
+    assert_eq!(rows, [("z", "its hash cannot be read")]);
+}
+
+#[test]
+fn damaged_input_with_unreadable_scope_uses_the_last_fallback() {
+    let mut link = values(&[("owner", "build:cargo:x"), ("key", "k")], &[]);
+    link.insert("scope".into(), TypedValue::Blob(vec![0xff]));
+    let (_, unread) = link_holders(&damaged_input_with_links(vec![link]), "wt", "a.rs", None).unwrap();
+    let rows: Vec<_> = unread.iter().filter(|item| item.key.get(1) == Some(&Some(TypedValue::Text("input_rows".into()))))
+        .map(|item| (item.unread.name.as_str(), item.unread.reason.as_str())).collect();
+    assert_eq!(rows, [("the store's input sets", "its hash cannot be read")]);
+}
+
 #[test]
 fn matching_positions_does_not_alias_a_blob_position_to_zero() {
     let mut row = values(&[("kind", "wt"), ("name", "a.rs"), ("hash", "h")], &[]);
     row.insert("position".into(), TypedValue::Blob(vec![0xff]));
-    let (positions, damaged) = super::matching_positions(&Inputs(vec![("input_rows", row)]), "wt", "a.rs", None).unwrap();
+    let (positions, damaged, unplaced) =
+        super::matching_positions(&Inputs(vec![("input_rows", row)]), "wt", "a.rs", None).unwrap();
     assert!(positions.is_empty(), "{positions:?}");
     assert!(damaged.is_empty(), "{damaged:?}");
+    let identity = vec![
+        Some(TypedValue::Blob(vec![0xff])), Some(TypedValue::Text("wt".into())),
+        Some(TypedValue::Text("a.rs".into())), Some(TypedValue::Text("h".into())),
+    ];
+    assert_eq!(unplaced, [(identity, "its position cannot be read".to_owned())]);
+}
+
+#[test]
+fn unplaced_inputs_are_each_named_under_the_best_owner_of_all_missing_positions() {
+    use TypedValue::{Blob, Text};
+    let (first, second) = (program_hash(b"[4]"), program_hash(b"[5]"));
+    let group = ("group", "a", first.as_str());
+    let test = ("test", "z", second.as_str());
+    for (case, links, expected) in [
+        ("several owners", vec![group, test], "z"),
+        ("one owner", vec![group], "a"),
+        ("no owner", vec![], "the store's input sets"),
+    ] {
+        let mut rows = vec![
+            ("input_members", values(&[("digest", &first)], &[("position", 4)])),
+            ("input_members", values(&[("digest", &second)], &[("position", 5)])),
+            ("input_sets", values(&[("digest", &first), ("members", "[4]")], &[])),
+            ("input_sets", values(&[("digest", &second), ("members", "[5]")], &[])),
+        ];
+        for (position, hash) in [(0xfe, "h"), (0xff, "h"), (0xfd, "other")] {
+            let mut input = values(&[("kind", "wt"), ("name", "a.rs"), ("hash", hash)], &[]);
+            input.insert("position".into(), Blob(vec![position]));
+            rows.push(("input_rows", input));
+        }
+        for (scope, owner, digest) in links {
+            rows.push(("input_links", values(&[("scope", scope), ("owner", owner), ("key", "k"), ("digest", digest)], &[])));
+        }
+        let (_, unread) = link_holders(&Inputs(rows), "wt", "a.rs", Some("h")).unwrap();
+        let actual: Vec<_> = unread.iter().filter(|item| item.key.get(1) == Some(&Some(Text("input_rows".into()))))
+            .map(|item| (item.key[2].clone(), item.unread.name.as_str(), item.unread.reason.as_str())).collect();
+        let named = [0xfe, 0xff].map(|position| (Some(Blob(vec![position])), expected, "its position cannot be read"));
+        assert_eq!(actual, named, "{case}");
+    }
 }

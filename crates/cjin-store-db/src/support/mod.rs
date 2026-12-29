@@ -2,6 +2,7 @@ pub(crate) mod among;
 pub(crate) mod among_ints;
 pub(crate) mod chunk;
 mod damaged;
+pub(crate) mod digested_value_cell;
 mod for_digest;
 mod for_position;
 mod history;

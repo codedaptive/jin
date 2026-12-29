@@ -2,7 +2,7 @@ mod adopt_first_commit;
 pub(crate) mod backend_error;
 mod digest_env;
 mod digest_set_aside;
-mod digested_rows;
+pub(crate) mod digested_rows;
 mod env_digest_pending;
 mod fate;
 mod known_schema;

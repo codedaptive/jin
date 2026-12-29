@@ -14,7 +14,7 @@ fn receipt(state: &str) -> Receipt {
 }
 
 #[test]
-fn latest_receipt_skips_a_damaged_sequence_and_next_save_uses_the_readable_maximum() {
+fn damaged_sequence_masks_latest_receipt_and_next_save_uses_the_readable_maximum() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let (a, b, c) = (receipt("a"), receipt("b"), receipt("c"));
@@ -22,7 +22,7 @@ fn latest_receipt_skips_a_damaged_sequence_and_next_save_uses_the_readable_maxim
     let b_id = db.save_receipt(&b).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE receipt_states SET sequence=X'ff' WHERE id=?1", [&b_id]).unwrap(), 1);
-    assert_eq!(db.latest_receipt("zone:a", "zut").unwrap(), Some(a));
+    assert_eq!(db.latest_receipt("zone:a", "zut").unwrap(), None);
     let unread = db.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
     assert_eq!(unread[0].kind, UnreadKind::Receipt);
@@ -41,7 +41,7 @@ fn latest_receipt_skips_a_damaged_sequence_and_next_save_uses_the_readable_maxim
 }
 
 #[test]
-fn receipt_for_skips_a_damaged_sequence_and_receipt_by_id_is_missing() {
+fn damaged_sequence_masks_receipt_for_and_receipt_by_id_is_missing() {
     let dir = tempfile::tempdir().unwrap();
     let db = open_store(dir.path(), "proof", "proof", Write).unwrap();
     let (a, b) = (receipt("a"), receipt("b"));
@@ -49,7 +49,7 @@ fn receipt_for_skips_a_damaged_sequence_and_receipt_by_id_is_missing() {
     let b_id = db.save_receipt(&b).unwrap();
     let sql = Connection::open(store_path(dir.path(), "proof")).unwrap();
     assert_eq!(sql.execute("UPDATE receipts SET sequence='broken' WHERE id=?1", [&b_id]).unwrap(), 1);
-    assert_eq!(db.receipt_for("zone:a", "zut", "code").unwrap(), Some(a));
+    assert_eq!(db.receipt_for("zone:a", "zut", "code").unwrap(), None);
     let unread = db.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
     assert_eq!(unread[0].kind, UnreadKind::Receipt);

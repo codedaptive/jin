@@ -14,7 +14,7 @@ pub(super) fn sweep_blocks(
     let rows = store.query_projected(TABLE, &["id"], None, &order, Some(CHUNK), Some(kept)).map_err(Db::kit)?;
     let mut ids = Vec::with_capacity(rows.len());
     for row in &rows {
-        match row.number_in("id", "id") {
+        match row.int_in("id", "id") {
             Ok(id) => ids.push(id),
             Err(reason) => {
                 let identity = vec![row.get("id").cloned()];

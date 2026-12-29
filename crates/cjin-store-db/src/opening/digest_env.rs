@@ -1,7 +1,7 @@
-use super::digested_rows::digested_value_cell;
 use super::env_digest_pending::env_digest_pending;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, LEFT_AS_IT_IS};
+use crate::support::digested_value_cell::digested_value_cell;
 use crate::support::predicates::{eq, keys, values};
 use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, StorageRow, TypedValue};
 use ccsrv_db::{Db, DbError};

@@ -3,7 +3,7 @@ use ccsrv_db::{
     Db, OpenMode,
 };
 use cjin_rows::program_hash;
-use cjin_store::{History, Newest, Paths, RegistrationIndex};
+use cjin_store::{History, Newest, Paths, RegistrationIndex, UnreadKind};
 use cjin_store_db::{open_store, store_path};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -176,7 +176,10 @@ fn tests_for_paths_does_not_turn_damaged_members_or_positions_into_holders() {
             assert_eq!(unread[0].name, "the store's input sets", "{case}");
             assert_eq!(unread[0].reason, "its digest cannot be read", "{case}");
         } else {
-            assert!(unread.is_empty(), "{case}: {unread:?}");
+            assert_eq!(unread.len(), 1, "{case}: {unread:?}");
+            assert_eq!(unread[0].kind, UnreadKind::InputRecord, "{case}");
+            assert_eq!(unread[0].name, "the store's input sets", "{case}");
+            assert_eq!(unread[0].reason, "its position cannot be read", "{case}");
         }
     }
 }
@@ -205,7 +208,7 @@ fn tests_for_paths_names_links_with_unreadable_identity() {
         }).unwrap();
         let holders = db.tests_for_paths("a.rs", None).unwrap();
         let mut expected = BTreeSet::from([("t".into(), "k".into()), ("u".into(), "k".into())]);
-        if column != "owner" {
+        if column == "key" {
             expected.insert(("t".into(), "lost".into()));
             expected.insert(("t".into(), "other".into()));
         }
@@ -213,7 +216,7 @@ fn tests_for_paths_names_links_with_unreadable_identity() {
         assert_eq!(db.tests_for_paths("a.rs", None).unwrap(), holders, "{column}");
         let unread = db.unread_calls();
         assert_eq!(unread.len(), 1, "{column}: {unread:?}");
-        assert_eq!(unread[0].name, if column == "owner" { "the store's input links" } else { "t" }, "{column}");
+        assert_eq!(unread[0].name, if column == "key" { "t" } else { "the store's input links" }, "{column}");
         assert_eq!(unread[0].reason, format!("its {column} cannot be read"), "{column}");
     }
 }
@@ -235,12 +238,11 @@ fn tests_for_paths_reports_both_damaged_link_columns_once() {
         store.insert("input_links", link).map_err(Db::kit)?;
         Ok(())
     }).unwrap();
-    let expected = BTreeSet::from([("t".into(), "lost".into())]);
-    assert_eq!(db.tests_for_paths("a.rs", None).unwrap(), expected);
-    assert_eq!(db.tests_for_paths("a.rs", None).unwrap(), expected);
+    assert!(db.tests_for_paths("a.rs", None).unwrap().is_empty());
+    assert!(db.tests_for_paths("a.rs", None).unwrap().is_empty());
     let unread = db.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
-    assert_eq!(unread[0].name, "t");
+    assert_eq!(unread[0].name, "the store's input links");
     assert!(unread[0].reason.contains("its scope cannot be read"), "{unread:?}");
     assert!(unread[0].reason.contains("its key cannot be read"), "{unread:?}");
 }

@@ -1,7 +1,8 @@
+use crate::support::digested_value_cell::digested_value_cell;
 use crate::support::predicates::{eq, Values};
 use ccsrv_db::persistence_kit::{RowStore, TypedValue};
 use ccsrv_db::{Db, DbError};
-use cjin_rows::{env_digest, ABSENT, ENV};
+use cjin_rows::ENV;
 
 pub(super) fn digested_rows(store: &dyn RowStore, table: &str, column: &str) -> Result<Vec<(Values, Values)>, DbError> {
     let filter = match table {
@@ -25,25 +26,12 @@ pub(super) fn digested_rows(store: &dyn RowStore, table: &str, column: &str) -> 
     Ok(changed)
 }
 
-pub(super) fn digested_value_cell(cell: &TypedValue) -> Option<TypedValue> {
-    let bytes: &[u8] = match cell {
-        TypedValue::Text(value) => value.as_bytes(),
-        TypedValue::Blob(bytes) => bytes,
-        _ => return None,
-    };
-    present_value(bytes).map(|value| TypedValue::Text(env_digest(Some(value))))
-}
-
-fn present_value(bytes: &[u8]) -> Option<&[u8]> {
-    (bytes != ABSENT.as_bytes()).then_some(bytes)
-}
-
 fn digested_block(text: &str) -> Result<Option<String>, DbError> {
     let Ok(mut rows) = crate::reads::decode_rows::decode_rows(text) else { return Ok(None) };
     let mut changed = false;
     for row in rows.iter_mut().filter(|row| row.kind == ENV) {
-        if let Some(bytes) = present_value(row.hash.as_bytes()) {
-            row.hash = env_digest(Some(bytes));
+        if let Some(TypedValue::Text(hash)) = digested_value_cell(&TypedValue::Text(row.hash.clone())) {
+            row.hash = hash;
             changed = true;
         }
     }

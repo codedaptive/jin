@@ -1,8 +1,7 @@
-use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{self, Bitmap, Bool, Int, Null, Text, Timestamp}};
+use ccsrv_db::persistence_kit::{StorageRow, TypedValue::{self, Int, Null, Text}};
 
 pub(crate) trait TypedRow {
     fn int_in(&self, column: &str, name: &str) -> Result<i64, String>;
-    fn number_in(&self, column: &str, name: &str) -> Result<i64, String>;
     fn text_in(&self, column: &str, name: &str) -> Result<&str, String>;
 }
 
@@ -10,14 +9,6 @@ impl TypedRow for StorageRow {
     fn int_in(&self, column: &str, name: &str) -> Result<i64, String> {
         match self.get(column) {
             Some(Int(value)) => Ok(*value),
-            other => Err(unread(other, name)),
-        }
-    }
-
-    fn number_in(&self, column: &str, name: &str) -> Result<i64, String> {
-        match self.get(column) {
-            Some(Int(value) | Timestamp(value) | Bitmap(value)) => Ok(*value),
-            Some(Bool(value)) => Ok(i64::from(*value)),
             other => Err(unread(other, name)),
         }
     }

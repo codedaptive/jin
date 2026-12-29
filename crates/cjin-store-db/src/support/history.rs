@@ -46,7 +46,7 @@ impl History for Database {
             for row in rows {
                 match pending(&row) {
                     Ok(entry) => { out.insert(test.clone(), entry); }
-                    Err(reason) => self.meet(vec![unread_stored("findings", vec![row.get("id").cloned()], test, NOT_SHOWN, &reason)]),
+                    Err(reason) => self.meet(vec![unread_stored("findings", vec![row.get("id").cloned()], &finding_owner(&row), NOT_SHOWN, &reason)]),
                 }
             }
         }
@@ -118,7 +118,7 @@ impl History for Database {
 }
 
 fn pending(row: &StorageRow) -> Result<(String, Vec<cjin_rows::Row>), String> {
-    let inputs = decode_rows(row.text_in("files", "files")?).map_err(|_| "its files cannot be decoded")?;
+    let inputs = decode_rows(row.text_in("test", "test").and(row.text_in("files", "files"))?).map_err(|_| "its files cannot be decoded")?;
     Ok((row.text_in("message", "message")?.into(), inputs))
 }
 

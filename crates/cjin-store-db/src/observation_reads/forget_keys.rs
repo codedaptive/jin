@@ -5,6 +5,7 @@ use crate::Database;
 use crate::support::set_cache::SetCache;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow};
 use crate::calls::readable_call::TypedRow;
+use crate::calls::unmet::{unread_stored, LEFT_AS_IT_IS};
 use ccsrv_db::{Db, DbError};
 use cjin_store::Forgetting;
 
@@ -19,9 +20,21 @@ impl Database {
         if forgetting.leaves_unread() {
             let lost = self.registrations_where(store, test, &mut SetCache::default())?
                 .unreadable_inputs.remove(test).unwrap_or_default();
-            return mark_rows(store, &self.rows_to_clear(store, test, keys.iter()
-                .map(|key| Ok((lost.contains(key), rows_of(key)?)))
-                .collect::<Result<_, DbError>>()?)?, forgetting);
+            let mut groups = Vec::with_capacity(keys.len());
+            let mut unread = Vec::new();
+            for key in keys {
+                let mut rows = rows_of(key)?;
+                rows.retain(|row| match row.int_in("serial", "serial") {
+                    Ok(_) => true,
+                    Err(why) => {
+                        unread.push(unread_stored("observations", vec![row.get("id").cloned()], test, LEFT_AS_IT_IS, &why));
+                        false
+                    }
+                });
+                groups.push((lost.contains(key), rows));
+            }
+            self.meet(unread);
+            return mark_rows(store, &self.rows_to_clear(store, test, groups)?, forgetting);
         }
         let mut count = 0;
         for key in keys {

@@ -506,7 +506,71 @@ macro_rules! caller_env_case {
     };
 }
 caller_env_case!(s5_d7_caller_env_name, "name");
-caller_env_case!(s5_d8_caller_env_value, "value");
+
+macro_rules! caller_env_read_order {
+    ($name:ident, $mode:expr, $env_first:expr, $reader:literal) => {
+        #[test]
+        fn $name() {
+            let (dir, raw) = fixture();
+            let receipt = proof("absent");
+            let writer = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            writer.save_receipt_with_config(&receipt, &Default::default(), "settings").unwrap();
+            drop(writer);
+            let mut values = row("receipt_caller_env");
+            values.insert("receipt".into(), text(&receipt.id()));
+            values.insert("value".into(), TypedValue::Blob(b"private-caller-secret".to_vec()));
+            plant_row(&raw, "receipt_caller_env", values).unwrap();
+            let store = open_store(dir.path(), "proof", "proof", $mode).unwrap();
+            let digest = "8527d348cad2e72f8469c660a8f0b7fbc37ee6ab8f893220808735ffb6731af5";
+            let expected: cjin_store::CallerEnv = [("ENV".into(), cjin_store::CallerEnvValue::Digest(digest.into()))].into();
+            let read_env = || assert_eq!(store.caller_env_of_receipt(&receipt.id()), Ok(Some(expected.clone())));
+            let read_receipt = || match $reader {
+                "receipt" => assert_eq!(store.receipt(&receipt.id()), Ok(Some(receipt.clone()))),
+                "receipt_for" => assert_eq!(store.receipt_for("repo", "zut", "code"), Ok(Some(receipt.clone()))),
+                "latest_receipt" => assert_eq!(store.latest_receipt("repo", "zut"), Ok(Some(receipt.clone()))),
+                "config" => assert_eq!(store.config_digest_of_receipt(&receipt.id()), Ok(Some("settings".into()))),
+                _ => unreachable!(),
+            };
+            if $env_first { read_env(); read_receipt(); } else { read_receipt(); read_env(); }
+            read_receipt();
+            read_env();
+            let unread = store.unread_calls();
+            assert_eq!(unread.len(), 1, "{unread:?}");
+            assert!(unread[0].reason.contains("value"), "{unread:?}");
+            let reported = format!("{unread:?} {}", unread[0]);
+            assert!(!reported.contains("private-caller-secret"));
+            assert!(!reported.contains(digest));
+            let stored = || {
+                let rows = snapshot(&raw, "receipt_caller_env", &["receipt", "name", "value"]);
+                rows.into_iter().find(|row| row.get("name") == Some(&text("ENV"))).unwrap()["value"].clone()
+            };
+            let persisted = if matches!($mode, OpenMode::Write) { text(digest) }
+                else { TypedValue::Blob(b"private-caller-secret".to_vec()) };
+            assert_eq!(stored(), persisted);
+            drop(store);
+            let reopened = open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap();
+            assert_eq!(reopened.caller_env_of_receipt(&receipt.id()), Ok(Some(expected)));
+            assert_eq!(stored(), persisted);
+        }
+    };
+}
+
+caller_env_read_order!(caller_env_receipt_first_write, OpenMode::Write, false, "receipt");
+caller_env_read_order!(caller_env_env_first_write, OpenMode::Write, true, "receipt");
+caller_env_read_order!(caller_env_receipt_first_read_only, OpenMode::ReadOnly, false, "receipt");
+caller_env_read_order!(caller_env_env_first_read_only, OpenMode::ReadOnly, true, "receipt");
+caller_env_read_order!(caller_env_receipt_for_first_write, OpenMode::Write, false, "receipt_for");
+caller_env_read_order!(caller_env_env_before_receipt_for_write, OpenMode::Write, true, "receipt_for");
+caller_env_read_order!(caller_env_receipt_for_first_read_only, OpenMode::ReadOnly, false, "receipt_for");
+caller_env_read_order!(caller_env_env_before_receipt_for_read_only, OpenMode::ReadOnly, true, "receipt_for");
+caller_env_read_order!(caller_env_latest_first_write, OpenMode::Write, false, "latest_receipt");
+caller_env_read_order!(caller_env_env_before_latest_write, OpenMode::Write, true, "latest_receipt");
+caller_env_read_order!(caller_env_latest_first_read_only, OpenMode::ReadOnly, false, "latest_receipt");
+caller_env_read_order!(caller_env_env_before_latest_read_only, OpenMode::ReadOnly, true, "latest_receipt");
+caller_env_read_order!(caller_env_config_first_write, OpenMode::Write, false, "config");
+caller_env_read_order!(caller_env_env_before_config_write, OpenMode::Write, true, "config");
+caller_env_read_order!(caller_env_config_first_read_only, OpenMode::ReadOnly, false, "config");
+caller_env_read_order!(caller_env_env_before_config_read_only, OpenMode::ReadOnly, true, "config");
 
 #[test]
 fn s5_rework_unreadable_hash_in_shared_env_input_rows_makes_each_test_missing() {
@@ -535,7 +599,7 @@ fn s5_rework_unreadable_hash_in_shared_env_input_rows_makes_each_test_missing() 
 }
 
 #[test]
-fn s5_rework_prune_removes_unlinked_unreadable_receipt_env() {
+fn s5_rework_prune_retains_linked_receipt_and_digests_env() {
     let (dir, raw) = fixture();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let receipt = proof("absent");
@@ -545,9 +609,41 @@ fn s5_rework_prune_removes_unlinked_unreadable_receipt_env() {
     env.insert("value".into(), TypedValue::Blob(vec![0xff]));
     plant_row(&raw, "receipt_caller_env", env).unwrap();
     store.prune_all(&Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }).unwrap();
-    let rows = raw.read(|s| s.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
-    assert!(rows.is_empty(), "{rows:?}");
-    assert_eq!(store.receipt(&receipt.id()), Ok(None));
+    assert_eq!(snapshot(&raw, "receipts", &["id"]), vec![Values::from([
+        ("id".into(), text(&receipt.id())),
+    ])]);
+    assert_eq!(snapshot(&raw, "receipt_caller_env", &["receipt", "name", "value"]), vec![Values::from([
+        ("receipt".into(), text(&receipt.id())), ("name".into(), text("ENV")),
+        ("value".into(), text("a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89")),
+    ])]);
+    assert_eq!(store.receipt(&receipt.id()), Ok(Some(receipt)));
+}
+
+#[test]
+fn s5_rework_prune_removes_env_for_absent_receipt_owners() {
+    let (dir, raw) = fixture();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let digest = "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89";
+    for (owner, value) in [
+        ("orphan-blob", TypedValue::Blob(vec![0xff])),
+        ("orphan-digest", text(digest)),
+        ("orphan-read", TypedValue::Blob(vec![0xff])),
+    ] {
+        let mut env = row("receipt_caller_env");
+        env.insert("receipt".into(), text(owner));
+        env.insert("value".into(), value);
+        plant_row(&raw, "receipt_caller_env", env).unwrap();
+    }
+    assert_eq!(store.caller_env_of_receipt("orphan-read"), Ok(None));
+    let rows = snapshot(&raw, "receipt_caller_env", &["receipt", "name", "value"]);
+    assert!(rows.iter().any(|row| row.get("receipt") == Some(&text("orphan-read"))
+        && row.get("value") == Some(&text(digest))), "{rows:?}");
+    assert!(rows.iter().any(|row| row.get("receipt") == Some(&text("orphan-blob"))
+        && row.get("value") == Some(&TypedValue::Blob(vec![0xff]))), "{rows:?}");
+    assert!(rows.iter().any(|row| row.get("receipt") == Some(&text("orphan-digest"))
+        && row.get("value") == Some(&text(digest))), "{rows:?}");
+    store.prune_all(&Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }).unwrap();
+    assert!(snapshot(&raw, "receipt_caller_env", &["receipt", "name", "value"]).is_empty());
 }
 
 #[test]
@@ -671,7 +767,7 @@ fn followup_tests_for_paths_keeps_test_with_unreadable_direct_key() {
     for _ in 0..2 {
         assert_eq!(store.tests_for_paths("src/a.rs", Some("file-hash")).unwrap(), expected);
         assert_eq!(store.unread_calls(), vec![cjin_store::Unread {
-            kind: UnreadKind::StoredRecord { meaning: "it is missing." },
+            kind: UnreadKind::InputRecord,
             name: "reader".into(), reason: "its key cannot be read".into(),
         }]);
     }
@@ -707,6 +803,74 @@ fn followup_tests_for_paths_keeps_test_with_unreadable_link_key() {
     }
 }
 
+macro_rules! followup_scope_damage {
+    ($name:ident, $owner:expr, $link_reason:expr) => {
+        #[test]
+        fn $name() {
+            let (dir, raw) = fixture();
+            followup_registration(&raw, "reader", "test-key");
+            followup_insert(&raw, "input_rows", &[
+                ("position", TypedValue::Int(1)), ("kind", text(cjin_rows::WT)),
+                ("name", text("src/a.rs")), ("hash", TypedValue::Blob(vec![0xff])),
+            ]);
+            let digest = followup_set(&raw, "[1]", &[1]);
+            followup_insert(&raw, "input_links", &[
+                ("scope", TypedValue::Blob(vec![0xff])), ("owner", $owner),
+                ("key", text("test-key")), ("digest", text(&digest)),
+            ]);
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            let registrations = store.registrations_of(&["reader".into()]).unwrap();
+            assert!(!registrations.by_test.get("reader").is_some_and(|keys| keys.contains_key("test-key")));
+            assert!(store.unread_calls().is_empty());
+            assert!(store.tests_for_paths("src/a.rs", None).unwrap().is_empty());
+            let unread = store.unread_calls();
+            assert_eq!(unread.len(), 2, "{unread:?}");
+            assert!(unread.iter().any(|u| u.name == "the store's input links"
+                && u.kind == (UnreadKind::StoredRecord { meaning: "it is missing." })
+                && u.reason == $link_reason), "{unread:?}");
+            assert!(unread.iter().any(|u| u.name == "the store's input sets" && u.kind == UnreadKind::InputRecord
+                && u.reason == "its hash cannot be read"), "{unread:?}");
+        }
+    };
+}
+
+followup_scope_damage!(followup_tests_for_paths_scope_damage_attributes_input, text("reader"),
+    "its scope cannot be read");
+followup_scope_damage!(followup_tests_for_paths_scope_and_owner_damage_use_fallback, TypedValue::Blob(vec![0xfe]),
+    "its owner cannot be read; its scope cannot be read");
+
+macro_rules! followup_merged_link {
+    ($name:ident, $direct_first:expr) => {
+        #[test]
+        fn $name() {
+            let (dir, raw) = fixture();
+            for key in ["z-key", "a-key"] { followup_registration(&raw, "reader", key); }
+            let damaged = TypedValue::Blob(vec![0xff]);
+            followup_insert(&raw, "paths", &[
+                ("kind", text(cjin_rows::WT)), ("name", text("src/a.rs")),
+                ("hash", text("file-hash")), ("test", text("reader")), ("key", damaged.clone()),
+            ]);
+            followup_insert(&raw, "input_rows", &[
+                ("position", TypedValue::Int(1)), ("kind", text(cjin_rows::WT)),
+                ("name", text("src/a.rs")), ("hash", text("file-hash")),
+            ]);
+            let digest = followup_set(&raw, "[1]", &[1]);
+            followup_link(&raw, "test", "reader", damaged, &digest);
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            if !$direct_first { store.registrations_of(&["reader".into()]).unwrap(); }
+            assert_eq!(store.tests_for_paths("src/a.rs", None).unwrap(),
+                [("reader".into(), "a-key".into()), ("reader".into(), "z-key".into())].into());
+            if $direct_first { store.registrations_of(&["reader".into()]).unwrap(); }
+            assert_eq!(store.unread_calls(), vec![cjin_store::Unread {
+                kind: UnreadKind::InputRecord, name: "reader".into(), reason: "its key cannot be read".into(),
+            }]);
+        }
+    };
+}
+
+followup_merged_link!(followup_tests_for_paths_direct_then_link_merges_damage, true);
+followup_merged_link!(followup_tests_for_paths_link_then_direct_merges_damage, false);
+
 #[test]
 fn followup_groups_of_names_damaged_direct_member_of_linked_group() {
     let (dir, raw) = fixture();
@@ -722,8 +886,12 @@ fn followup_groups_of_names_damaged_direct_member_of_linked_group() {
         ("position", TypedValue::Int(2)), ("kind", text(cjin_rows::GROUP)),
         ("name", text("group-one")), ("hash", text("group-key")),
     ]);
-    let members = followup_set(&raw, "[1]", &[1]);
-    let group = followup_set(&raw, "[2]", &[2]);
+    followup_insert(&raw, "input_rows", &[
+        ("position", TypedValue::Int(3)), ("kind", text(cjin_rows::WT)),
+        ("name", text("src/b.rs")), ("hash", TypedValue::Blob(vec![0xff])),
+    ]);
+    let members = followup_set(&raw, "[1,3]", &[1, 3]);
+    let group = followup_set(&raw, "[2,3]", &[2, 3]);
     followup_link(&raw, "group", "group-one", text("group-key"), &members);
     followup_link(&raw, "test", "reader", text("test-key"), &group);
     followup_registration(&raw, "reader", "test-key");
@@ -731,11 +899,15 @@ fn followup_groups_of_names_damaged_direct_member_of_linked_group() {
     let wanted = [("group-one".into(), "group-key".into())];
     for _ in 0..2 {
         let groups = store.groups_of(&wanted).unwrap();
-        assert_eq!(groups.get(&wanted[0]), Some(&vec![cjin_rows::Row::new(cjin_rows::WT, "src/a.rs", "file-hash")]));
+        assert!(!groups.contains_key(&wanted[0]));
+        let registrations = store.registrations_of(&["reader".into()]).unwrap();
+        assert!(registrations.missing.get("reader").is_some_and(|keys| keys.contains_key("test-key")));
         let unread = store.unread_calls();
-        assert_eq!(unread.len(), 1, "{unread:?}");
-        assert_eq!(unread[0].name, "reader");
-        assert_eq!(unread[0].reason, "its member_hash cannot be read");
+        assert_eq!(unread.len(), 2, "{unread:?}");
+        assert!(unread.iter().all(|found| found.name == "reader"), "{unread:?}");
+        let mut reasons: Vec<_> = unread.iter().map(|found| found.reason.as_str()).collect();
+        reasons.sort_unstable();
+        assert_eq!(reasons, ["its hash cannot be read", "its member_hash cannot be read"]);
     }
 }
 
@@ -1050,6 +1222,7 @@ macro_rules! orphan_inventory_save {
             }
             assert!(store.unread_calls().is_empty());
             let saved = store.inventories_of("source").unwrap();
+            assert_eq!(saved.iter().map(|item| item.key.as_str()).collect::<Vec<_>>(), ["new-key"]);
             let saved = saved.iter().find(|item| item.key == "new-key").unwrap();
             assert_eq!(saved.rows, inputs);
             if $failed {
@@ -1141,7 +1314,7 @@ save_build_read_damage!(s5_rework_save_build_reads_blob, TypedValue::Blob(vec![0
 save_build_read_damage!(s5_rework_save_build_reads_json, text("["));
 
 macro_rules! build_writes_case {
-    ($name:ident, $value:expr) => {
+    ($name:ident, $value:expr, $line:literal) => {
         #[test]
         fn $name() {
             let (dir, raw) = fixture();
@@ -1150,15 +1323,27 @@ macro_rules! build_writes_case {
             let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             assert_eq!(store.build_writes("unit"), Ok(None));
             assert_eq!(store.build_writes("unit"), Ok(None));
-            build_named_once(&store, "the build writes of unit", "it is missing, so its writes are traced again.");
+            assert_eq!(store.unread_calls().iter().map(ToString::to_string).collect::<Vec<_>>(), vec![$line]);
+            store.prune(&s5_prune_b_request()).unwrap();
+            assert_eq!(store.unread_calls().iter().map(ToString::to_string).collect::<Vec<_>>(), vec![$line]);
         }
     };
 }
-build_writes_case!(s5_d13_build_writes_blob, TypedValue::Blob(vec![0xff]));
-build_writes_case!(s5_d13_build_writes_json, text("["));
+build_writes_case!(s5_d13_build_writes_blob, TypedValue::Blob(vec![0xff]),
+    "the build writes of unit: a stored record cannot be read (its files cannot be read); a build record is missing, so that build is made again.");
+build_writes_case!(s5_d13_build_writes_json, text("["),
+    "the build writes of unit: a stored record cannot be read (its files cannot be parsed); a build record is missing, so that build is made again.");
+
+#[test]
+fn build_writes_never_saved_is_silent() {
+    let (dir, _raw) = fixture();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    assert_eq!(store.build_writes("never-saved"), Ok(None));
+    assert!(store.unread_calls().is_empty());
+}
 
 macro_rules! save_build_writes_damage {
-    ($name:ident, $damage:expr) => {
+    ($name:ident, $damage:expr, $line:literal) => {
         #[test]
         fn $name() {
             let (dir, raw) = fixture();
@@ -1169,12 +1354,14 @@ macro_rules! save_build_writes_damage {
             let rows = raw.read(|s| s.query("build_writes", None, &[], None, None).map_err(Db::kit)).unwrap();
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].get("files"), Some(&damage));
-            build_named_once(&store, "the build writes of unit", "it is missing, so its writes are traced again.");
+            assert_eq!(store.unread_calls().iter().map(ToString::to_string).collect::<Vec<_>>(), vec![$line]);
         }
     };
 }
-save_build_writes_damage!(s5_rework_save_build_writes_blob, TypedValue::Blob(vec![0xff]));
-save_build_writes_damage!(s5_rework_save_build_writes_json, text("["));
+save_build_writes_damage!(s5_rework_save_build_writes_blob, TypedValue::Blob(vec![0xff]),
+    "the build writes of unit: a stored record cannot be read (its files cannot be read); a build record is missing, so that build is made again.");
+save_build_writes_damage!(s5_rework_save_build_writes_json, text("["),
+    "the build writes of unit: a stored record cannot be read (its files cannot be parsed); a build record is missing, so that build is made again.");
 
 macro_rules! prune_build_writes_damage {
     ($name:ident, $damage:expr) => {
@@ -1442,7 +1629,7 @@ s2b_pending_case!(s2b_pending_files_json, "files", text("["));
 s2b_pending_case!(s2b_pending_message, "message", TypedValue::Blob(vec![0xff]));
 
 #[test]
-fn s2b_pending_uses_requested_test_not_stored_test_cell() {
+fn s2b_pending_unreadable_test_cell_is_missing_and_named() {
     let (dir, raw) = fixture();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.save_pending("bad", "original", &[]).unwrap();
@@ -1451,10 +1638,13 @@ fn s2b_pending_uses_requested_test_not_stored_test_cell() {
         .map(|_| ()).map_err(Db::kit)).unwrap();
     let before = snapshot(&raw, "findings", &["id", "kind", "test", "files", "message", "time"]);
     let answer = store.pending_of(&["bad".into()]).unwrap();
-    assert_eq!(answer.get("bad"), Some(&("original".into(), vec![])));
-    assert!(!answer.contains_key(""));
+    assert!(answer.is_empty());
     assert_eq!(snapshot(&raw, "findings", &["id", "kind", "test", "files", "message", "time"]), before);
-    assert!(store.unread_calls().is_empty());
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "the store's findings");
+    assert_eq!(unread[0].kind, UnreadKind::StoredRecord { meaning: "it is not shown." });
+    assert!(unread[0].reason.contains("test"), "{unread:?}");
 }
 
 #[test]
@@ -1708,7 +1898,7 @@ s5_prune_b_link_cases!(
 );
 
 #[test]
-fn s5_prune_b_rework_member_position_removes_unheld_row() {
+fn s5_prune_b_rework_member_position_keeps_linked_member() {
     let (dir, raw) = fixture();
     s5_prune_b_relax(&dir, "input_members", "digest,position");
     let digest = cjin_rows::program_hash(b"[]");
@@ -1722,9 +1912,13 @@ fn s5_prune_b_rework_member_position_removes_unheld_row() {
     store.prune(&s5_prune_b_request()).unwrap();
     let rows = snapshot(&raw, "input_rows", &["position", "name"]);
     assert!(rows.is_empty(), "{rows:?}");
-    assert!(snapshot(&raw, "input_members", &["digest", "position"]).is_empty());
+    let members = snapshot(&raw, "input_members", &["digest", "position"]);
+    assert_eq!(members.len(), 1, "{members:?}");
+    assert_eq!(members[0].get("position"), Some(&TypedValue::Null));
     let unread = store.unread_calls();
-    assert_eq!(unread.iter().filter(|item| item.reason.contains("position")).count(), 1, "{unread:?}");
+    let found: Vec<_> = unread.iter().filter(|item| item.reason.contains("position")).collect();
+    assert_eq!(found.len(), 1, "{unread:?}");
+    assert_eq!(found[0].name, "owner");
 }
 
 fn s5_prune_b_keys(table: &str, keys: &str, insert: &str, column: &str) {
@@ -1734,7 +1928,7 @@ fn s5_prune_b_keys(table: &str, keys: &str, insert: &str, column: &str) {
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune(&s5_prune_b_request()).unwrap();
     let rows = snapshot(&raw, table, &[column]);
-    if matches!(table, "groups" | "row_hashes") {
+    if matches!(table, "groups" | "row_hashes" | "test_programs") {
         assert!(rows.is_empty(), "{table}: {rows:?}");
     } else {
         assert_eq!(rows.len(), 1, "{table}: {rows:?}");
@@ -1860,8 +2054,8 @@ fn s5_prune_b_rework_member(value: &str) {
     assert_eq!(rows.len(), 1, "{rows:?}");
     assert_eq!(rows[0].get("name"), Some(&text("held")));
     let members = snapshot(&raw, "input_members", &["digest", "position"]);
-    assert_eq!(members.len(), 1, "{members:?}");
-    assert_eq!(members[0].get("position"), Some(&TypedValue::Int(7)));
+    assert_eq!(members.len(), 2, "{members:?}");
+    assert!(members.iter().any(|member| member.get("position") == Some(&TypedValue::Int(7))));
     let unread = store.unread_calls();
     let found: Vec<_> = unread.iter().filter(|item| item.reason.contains("position")).collect();
     assert_eq!(found.len(), 1, "{unread:?}");
@@ -1972,3 +2166,128 @@ fn s5_prune_b_rework_empty_member_predicate() { s5_prune_b_rework_empty("input_r
 
 #[test]
 fn s5_prune_b_rework_empty_link_predicate() { s5_prune_b_rework_empty("input_sets"); }
+
+#[test]
+fn ff_reads_receipt_with_non_text_state_id_is_missing_and_named() {
+    let (dir, raw) = fixture();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let receipt = proof("absent");
+    store.save_receipt(&receipt).unwrap();
+    let which = StoragePredicate::Eq(Column::new("receipt_states", "id"), text(&receipt.id()));
+    raw.write(|s| s.update("receipt_states", [("id".into(), TypedValue::Blob(vec![0xff]))].into(), &which)
+        .map(|_| ()).map_err(Db::kit)).unwrap();
+    let states = snapshot(&raw, "receipt_states", &["id", "node", "level"]);
+    assert_eq!(states.len(), 1);
+    assert_eq!(states[0].get("id"), Some(&TypedValue::Blob(vec![0xff])));
+    for _ in 0..2 {
+        assert_eq!(store.receipt(&receipt.id()), Ok(None));
+    }
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "repo zut code");
+    assert_eq!(unread[0].kind, UnreadKind::Receipt);
+    assert!(unread[0].reason.contains("id"), "{unread:?}");
+}
+
+#[test]
+fn ff_reads_receipt_for_names_text_sequence_before_readable_receipt() {
+    let (dir, raw) = fixture();
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    let damaged = proof("damaged-result");
+    let readable = proof("readable-result");
+    store.save_receipt(&damaged).unwrap();
+    store.save_receipt(&readable).unwrap();
+    let which = StoragePredicate::Eq(Column::new("receipts", "id"), text(&damaged.id()));
+    raw.write(|s| s.update("receipts", [("sequence".into(), text("not-an-integer"))].into(), &which)
+        .map(|_| ()).map_err(Db::kit)).unwrap();
+    for _ in 0..2 {
+        assert_eq!(store.receipt_for("repo", "zut", "code"), Ok(None));
+    }
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "repo zut code");
+    assert_eq!(unread[0].kind, UnreadKind::Receipt);
+    assert!(unread[0].reason.contains("sequence"), "{unread:?}");
+}
+
+macro_rules! ff_reads_serial_case {
+    ($name:ident, $damage:expr, $operation:expr) => {
+        #[test]
+        fn $name() {
+            let (dir, raw) = s3_serial_fixture($damage);
+            let columns = &["id", "test", "key", "outcome", "forgotten", "time", "caller", "versions", "build", "reason", "serial"];
+            let before = snapshot(&raw, "observations", columns);
+            let damaged = before.iter().find(|row| row.get("id") == Some(&text("a-damaged"))).unwrap();
+            let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+            assert_eq!(($operation)(&store), Ok(1));
+            assert_eq!(($operation)(&store), Ok(0));
+            let after = snapshot(&raw, "observations", columns);
+            assert!(after.contains(damaged), "{after:?}");
+            assert!(after.iter().any(|row| row.get("id") == Some(&text("z-zero")) && row.get("forgotten") == Some(&TypedValue::Int(1))), "{after:?}");
+            let unread = store.unread_calls();
+            assert_eq!(unread.len(), 1, "{unread:?}");
+            assert_eq!(unread[0].name, "test");
+            assert_eq!(unread[0].kind, UnreadKind::StoredRecord { meaning: "it is left as it is." });
+            assert!(unread[0].reason.contains("serial"), "{unread:?}");
+        }
+    };
+}
+
+ff_reads_serial_case!(ff_reads_forget_text_serial, text("not-an-integer"), |store: &cjin_store_db::Database| store.forget_test("test", &["key".into()], None));
+ff_reads_serial_case!(ff_reads_clear_text_serial, text("not-an-integer"), |store: &cjin_store_db::Database| store.clear_tests(&["test".into()]));
+ff_reads_serial_case!(ff_reads_forget_blob_serial, TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database| store.forget_test("test", &["key".into()], None));
+ff_reads_serial_case!(ff_reads_clear_blob_serial, TypedValue::Blob(vec![0xff]), |store: &cjin_store_db::Database| store.clear_tests(&["test".into()]));
+
+#[test]
+fn ff_prune_removes_unlinked_scope_damaged_link() {
+    let (dir, raw) = fixture();
+    s5_prune_b_relax(&dir, "input_links", "scope,owner,key");
+    s5_prune_b_sql(&dir, "INSERT INTO input_links VALUES(NULL,'owner','key','no-such-set');");
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    store.prune_all(&s5_prune_b_request()).unwrap();
+    assert!(snapshot(&raw, "input_links", &["scope", "owner", "key", "digest"]).is_empty());
+    let unread = store.unread_calls();
+    let found: Vec<_> = unread.iter().filter(|item| item.reason.contains("scope")).collect();
+    assert_eq!(found.len(), 1, "{unread:?}");
+    assert_eq!(found[0].name, "the store's input sets");
+    assert_eq!(found[0].kind, UnreadKind::InputRecord);
+}
+
+#[test]
+fn ff_prune_removes_damaged_program_before_relearning() {
+    let (dir, raw) = fixture();
+    s5_prune_b_relax(&dir, "test_programs", "test,program");
+    s5_prune_b_sql(&dir, "INSERT INTO test_programs VALUES('test',NULL);");
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    store.prune_all(&s5_prune_b_request()).unwrap();
+    assert!(snapshot(&raw, "test_programs", &["test", "program"]).is_empty());
+    let unread = store.unread_calls();
+    let found: Vec<_> = unread.iter().filter(|item| item.name == "test" && item.reason.contains("program")).collect();
+    assert_eq!(found.len(), 1, "{unread:?}");
+    assert_eq!(found[0].kind, UnreadKind::StoredRecord { meaning: "the prune removed it." });
+    store.learn_program("test", "program").unwrap();
+    assert_eq!(store.programs("test").unwrap(), ["program".into()].into());
+    assert_eq!(snapshot(&raw, "test_programs", &["test", "program"]).len(), 1);
+}
+
+#[test]
+fn ff_readers_reach_set_with_no_readable_listed_position() {
+    let (dir, raw) = fixture();
+    s5_prune_b_relax(&dir, "input_rows", "position");
+    s5_prune_b_sql(&dir, "INSERT INTO input_rows VALUES('bad','wt','a.rs','h');");
+    let digest = followup_set(&raw, "[4]", &[4]);
+    followup_link(&raw, "test", "owner", text("key"), &digest);
+    followup_registration(&raw, "owner", "key");
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
+    for _ in 0..2 {
+        assert!(store.readers(cjin_rows::WT, "a.rs").unwrap().contains(&("owner".into(), "key".into())));
+        let unread = store.unread_calls();
+        assert_eq!(unread.len(), 2, "{unread:?}");
+        for reason in ["its members cannot be read", "its position cannot be read"] {
+            let found: Vec<_> = unread.iter().filter(|item| item.reason == reason).collect();
+            assert_eq!(found.len(), 1, "{unread:?}");
+            assert_eq!(found[0].name, "owner");
+            assert_eq!(found[0].kind, UnreadKind::InputRecord);
+        }
+    }
+}

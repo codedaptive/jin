@@ -10,13 +10,9 @@ pub(super) fn link_identity(row: &StorageRow) -> Result<Identity, DbError> {
     let cells = ["scope", "owner", "key", "digest"].map(|c| row.text_in(c, c).map(str::to_owned));
     let damage: Vec<&str> = cells.iter().filter_map(|cell| cell.as_ref().err()).map(String::as_str).collect();
     let reason = damage.join("; ");
-    let [mut scope, owner, key, digest] = cells.map(Result::ok);
-    let digest = digest.filter(|_| scope.is_some() && owner.is_some() && key.is_some());
+    let [scope, owner, key, digest] = cells.map(Result::ok);
     if reason.is_empty() {
         return Ok((scope, owner, key, digest, Vec::new()));
-    }
-    if owner.is_some() && scope.is_none() {
-        scope = Some("test".into());
     }
     let identity = ["scope", "owner", "key"].map(|c| row.get(c).cloned()).into();
     let unread = match (&scope, &owner) {

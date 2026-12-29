@@ -1,6 +1,7 @@
 use crate::support::among::among;
 use crate::support::chunk::CHUNK;
 use crate::support::predicates::eq;
+use crate::reads::normalize_caller_env::normalize_caller_env;
 use crate::reads::receipt_of::receipt_of;
 use crate::reads::standing::standing;
 use crate::calls::readable_call::TypedRow;
@@ -27,8 +28,10 @@ pub(super) fn held_results(store: &dyn RowStore, test: &str, unread: &mut Vec<Un
         let states: HashMap<_, _> = store.query("receipt_states", Some(&which), &[], None, None).map_err(Db::kit)?
             .into_iter().filter_map(|state| Some((state.text_in("id", "id").ok()?.to_owned(), state))).collect();
         let which = among("receipt_caller_env", "receipt", chunk);
+        let mut stored = store.query("receipt_caller_env", Some(&which), &[], None, None).map_err(Db::kit)?;
+        normalize_caller_env(store, &mut stored, true, unread)?;
         let mut env = HashMap::<String, Vec<_>>::new();
-        for row in store.query("receipt_caller_env", Some(&which), &[], None, None).map_err(Db::kit)? {
+        for row in stored {
             if let Ok(id) = row.text_in("receipt", "id") {
                 env.entry(id.to_owned()).or_default().push(row);
             }

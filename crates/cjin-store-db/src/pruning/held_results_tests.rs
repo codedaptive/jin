@@ -66,10 +66,10 @@ fn only_readable_receipts_hold_results() {
         ("no states row", id(), node(), entries(), None, vec![], Some((id(), "zone:a zut c1", "it has no file states"))),
         ("no states row, bad JSON tests", id(), node(), Text("[{".into()), None, vec![], Some((id(), "zone:a zut c1", "it has no file states"))),
         ("blob state id", id(), node(), entries(), Some(blob()), vec![], Some((id(), "zone:a zut c1", "it has no file states"))),
-        ("blob caller env", id(), node(), entries(), Some(id()), vec![], Some((id(), "zone:a zut c1", "its caller environment value cannot be read"))),
+        ("int caller env", id(), node(), entries(), Some(id()), vec![], Some((id(), "zone:a zut c1", "its caller environment value cannot be read"))),
     ] {
         let mut unread = Vec::new();
-        let caller_env = (case == "blob caller env").then(blob);
+        let caller_env = (case == "int caller env").then_some(TypedValue::Int(1));
         let held = held_results(&Linked { link, node, tests, state_id, caller_env }, "t1", &mut unread).unwrap();
         let actual_held: Vec<&str> = held.iter().map(String::as_str).collect();
         if actual_held != expected_held {

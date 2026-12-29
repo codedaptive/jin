@@ -6,7 +6,7 @@ mod unread_stored;
 pub(crate) use unread_stored::unread_stored;
 #[path = "left_as_it_is.rs"]
 mod left_as_it_is;
-pub(crate) use left_as_it_is::{BUILT_AGAIN, LEFT_AS_IT_IS, LISTED_AGAIN, MISSING, NOT_SHOWN, TRACED_AGAIN};
+pub(crate) use left_as_it_is::{BUILT_AGAIN, LEFT_AS_IT_IS, LISTED_AGAIN, MISSING, MISSING_BUILD_RECORD, NOT_SHOWN};
 #[path = "prune_removed.rs"]
 mod prune_removed;
 pub(crate) use prune_removed::PRUNE_REMOVED;

@@ -3,7 +3,7 @@ use ccsrv_db::{
     persistence_kit::{ColumnDeclaration as C, SchemaDeclaration, TableDeclaration, TypedValue},
     Db, OpenMode,
 };
-use cjin_store::{CallKind, CallStart, FirstCommit, History, Holder, Observations, SavedRun, Store};
+use cjin_store::{CallKind, CallStart, FirstCommit, History, Holder, Observations, Receipts, SavedRun, Store};
 use cjin_store_db::{open_store, store_path};
 use std::path::Path;
 
@@ -110,6 +110,64 @@ fn opening_a_store_digests_blob_caller_env_bytes_and_names_the_record_once() {
     assert_eq!(rows[0].get("name"), Some(&Text("CALLER_VALUE".into())));
     assert_eq!(rows[0].get("value"), Some(&Text("f9789675a25a87605b0d60387568e25cda7b568653ecdc42e9248588dc70acd5".into())));
 }
+
+macro_rules! live_blob_caller_env_case {
+    ($name:ident, $mode:expr, $rewritten:expr) => {
+        #[test]
+        fn $name() {
+            let dir = tempfile::tempdir().unwrap();
+            drop(open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap());
+            let path = store_path(dir.path(), "proof");
+            let sql = raw(&path, OpenMode::Write);
+            let pending = sql.read(|rows| rows.query("env_digest_pending", None, &[], None, None).map_err(Db::kit)).unwrap();
+            assert!(pending.is_empty(), "{pending:?}");
+            sql.write(|rows| {
+                rows.insert("receipt_caller_env", [
+                    ("receipt".into(), TypedValue::Text("receipt".into())),
+                    ("name".into(), TypedValue::Text("ENV".into())),
+                    ("value".into(), TypedValue::Blob(vec![0xff])),
+                ].into()).map_err(Db::kit)?;
+                Ok(())
+            }).unwrap();
+            drop(sql);
+
+            let store = open_store(dir.path(), "proof", "proof", $mode).unwrap();
+            let sql = raw(&path, OpenMode::ReadOnly);
+            let value = || {
+                let rows = sql.read(|rows| rows.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
+                assert_eq!(rows.len(), 1);
+                rows[0].get("value").cloned()
+            };
+            assert_eq!(value(), Some(TypedValue::Blob(vec![0xff])));
+            assert!(store.unread_calls().is_empty());
+            assert_eq!(store.caller_env_of_receipt("receipt"), Ok(None));
+            let expected = if $rewritten {
+                TypedValue::Text("a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89".into())
+            } else {
+                TypedValue::Blob(vec![0xff])
+            };
+            assert_eq!(value(), Some(expected.clone()));
+            let unread = store.unread_calls();
+            assert_eq!(unread.len(), 1, "{unread:?}");
+            assert_eq!(unread[0].reason.matches("its value is not text").count(), 1, "{unread:?}");
+            assert_eq!(store.caller_env_of_receipt("receipt"), Ok(None));
+            assert_eq!(value(), Some(expected));
+            assert_eq!(store.unread_calls(), unread);
+            if !$rewritten {
+                let another = open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap();
+                assert!(another.unread_calls().is_empty());
+                assert_eq!(another.caller_env_of_receipt("receipt"), Ok(None));
+                let unread_again = another.unread_calls();
+                assert_eq!(unread_again.len(), 1, "{unread_again:?}");
+                assert!(unread_again[0].reason.contains("its value is not text"), "{unread_again:?}");
+                assert_eq!(value(), Some(TypedValue::Blob(vec![0xff])));
+            }
+        }
+    };
+}
+
+live_blob_caller_env_case!(live_blob_caller_env_write, OpenMode::Write, true);
+live_blob_caller_env_case!(live_blob_caller_env_read_only, OpenMode::ReadOnly, false);
 
 #[test]
 fn absent_caller_environment_values_are_preserved_without_digesting() {

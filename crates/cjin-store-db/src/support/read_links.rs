@@ -21,12 +21,13 @@ pub(super) fn read_links(
         key.zip(row.text_in("key", "key").ok()).is_none_or(|(wanted, held)| wanted == held)
     }) {
         let (_, _, row_key, digest, damage) = link_identity(row)?;
-        unread.extend(damage);
+        let digest = digest.filter(|_| row_key.is_some());
         let missing = match (row_key, key) {
             (Some(one), _) => vec![one],
             (None, Some(wanted)) => vec![wanted.to_owned()],
             (None, None) => registered.iter().cloned().collect(),
         };
+        unread.extend(damage.into_iter().map(|one| (missing.first().cloned(), one)));
         for one in missing {
             let known = links.entry(one).or_default();
             if digest.is_some() {
@@ -34,7 +35,11 @@ pub(super) fn read_links(
             }
         }
     }
-    Ok((links.into_iter().map(|(key, digest)| (owner.to_owned(), key, digest)).collect(), unread))
+    unread.sort_by(|(first, one), (second, other)| {
+        (first.is_none(), first, &one.unread.reason).cmp(&(second.is_none(), second, &other.unread.reason))
+    });
+    let links = links.into_iter().map(|(key, digest)| (owner.to_owned(), key, digest)).collect();
+    Ok((links, unread.into_iter().map(|(_, one)| one).collect()))
 }
 
 #[cfg(test)]

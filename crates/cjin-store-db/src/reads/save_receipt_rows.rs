@@ -3,6 +3,7 @@ use super::disputed::disputed;
 use super::list_cell::list_cell;
 use super::newest_readable::newest_readable;
 use super::next_sequence::next_sequence;
+use super::normalize_caller_env::normalize_caller_env;
 use super::receipt_of::receipt_of;
 use super::standing::standing;
 use crate::calls::readable_call::TypedRow;
@@ -33,7 +34,8 @@ impl Database {
             }
             let scope = [("node", receipt.node.as_str()), ("level", &receipt.level), ("code", &receipt.code)];
             let metadata = eq("receipt_caller_env", "receipt", &id);
-            let stored = store.query("receipt_caller_env", Some(&metadata), &[], None, None).map_err(Db::kit)?;
+            let mut stored = store.query("receipt_caller_env", Some(&metadata), &[], None, None).map_err(Db::kit)?;
+            normalize_caller_env(store, &mut stored, true, unread)?;
             if let Err(reason) = Self::read_receipt_metadata(stored) {
                 let owner = StorageRow { values: values(&[("id", &id), scope[0], scope[1], scope[2]], &[]) };
                 unread.push(unread_receipt(&owner, "id", &reason));

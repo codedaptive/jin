@@ -1,7 +1,7 @@
 use super::Walk;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::row_match::row_match;
-use crate::calls::unmet::{unread_input, unread_stored, Unmet, LEFT_AS_IT_IS, PRUNE_REMOVED};
+use crate::calls::unmet::{unread_input, unread_stored, Unmet, PRUNE_REMOVED};
 use crate::support::chunk::CHUNK;
 use crate::support::owner_words::owner_words;
 use crate::support::predicates::eq;
@@ -64,7 +64,7 @@ fn read_key<'a, const N: usize>(
         }
         "test_programs" => {
             let owner = row.text_in("test", "test").unwrap_or("the store's test programs");
-            unread_stored(table, identity, owner, LEFT_AS_IT_IS, &reason)
+            unread_stored(table, identity, owner, PRUNE_REMOVED, &reason)
         }
         _ => unread_stored(table, identity, "the store's input hashes", PRUNE_REMOVED, &reason),
     });

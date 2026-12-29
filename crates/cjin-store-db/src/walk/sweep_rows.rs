@@ -5,10 +5,13 @@ use crate::support::among_ints::among_ints;
 use crate::support::chunk::CHUNK;
 use crate::support::input_owners::InputOwners;
 use crate::support::owner_words::owner_words;
-use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate::{self, And, Gt, Gte, IsNull, Lte, Or}, StorageRow, TypedValue::{self, Int, Text}};
+use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate::{self, And, Gt, IsNull, Lte, Or}, TypedValue::{self, Int}};
 use ccsrv_db::{Db, DbError};
 use cjin_rows::GROUP;
 use std::collections::{HashMap, HashSet};
+
+mod held_member;
+use held_member::held_member;
 
 const SETS: &str = InputOwners::FALLBACK;
 
@@ -22,7 +25,7 @@ pub(super) fn sweep_rows(
     let rows = store.query("input_rows", which.as_ref(), &order, Some(CHUNK), None).map_err(Db::kit)?;
     let mut ids = Vec::with_capacity(rows.len());
     for row in &rows {
-        match row.number_in("position", "position") {
+        match row.int_in("position", "position") {
             Ok(id) => ids.push(id),
             Err(reason) => {
                 store.delete("input_rows", &row_match("input_rows", row)).map_err(Db::kit)?;
@@ -49,20 +52,25 @@ fn held(
     let range = after.map(|id| Gt(position.clone(), Int(id))).into_iter()
         .chain(upto.map(|id| Lte(position.clone(), Int(id))))
         .collect();
-    let which = Or(vec![And(range), IsNull(position.clone()), Gte(position, Text(String::new()))]);
+    let which = if after.is_none() { Or(vec![And(range), IsNull(position)]) } else { And(range) };
     let members = store.query_projected("input_members", &["digest", "position"], Some(&which), &[], None, None)
         .map_err(Db::kit)?;
     let mut positions = HashSet::new();
     let mut damaged = Vec::new();
     for member in &members {
-        match (member.text_in("digest", "digest"), member.number_in("position", "position")) {
+        match (member.text_in("digest", "digest"), member.int_in("position", "position")) {
             (Ok(_), Ok(id)) => {
                 positions.insert(id);
             }
             (Err(reason), Ok(id)) => damaged.push((id, member.get("digest").cloned(), reason)),
             (digest, Err(reason)) => {
+                let name = InputOwners::for_digest(store, member.get("digest"))?;
+                if !held_member(store, digest.as_ref().ok().copied())? {
+                    store.delete("input_members", &row_match("input_members", member)).map_err(Db::kit)?;
+                }
                 let reasons: Vec<_> = digest.err().into_iter().chain([reason]).collect();
-                remove_member(store, member, &reasons.join("; "), unread)?;
+                let identity = ["digest", "position"].map(|column| member.get(column).cloned());
+                name_member(unread, identity.into(), &name, &reasons.join("; "));
             }
         }
     }
@@ -72,14 +80,13 @@ fn held(
     Ok(positions)
 }
 
-fn remove_member(
-    store: &dyn RowStore, member: &StorageRow, reason: &str, unread: &mut Vec<Unmet>,
-) -> Result<(), DbError> {
-    let name = InputOwners::for_digest(store, member.get("digest"))?;
-    store.delete("input_members", &row_match("input_members", member)).map_err(Db::kit)?;
-    let identity = ["digest", "position"].map(|column| member.get(column).cloned());
-    unread.push(unread_input("input_members", identity.into(), &name, reason));
-    Ok(())
+fn name_member(unread: &mut Vec<Unmet>, identity: Vec<Option<TypedValue>>, owner: &str, reason: &str) {
+    let finding = unread_input("input_members", identity, owner, reason);
+    if let Some(prior) = unread.iter_mut().find(|item| item.key == finding.key) {
+        prior.unread.name = finding.unread.name;
+    } else {
+        unread.push(finding);
+    }
 }
 
 fn sweep_damaged(
@@ -96,12 +103,7 @@ fn sweep_damaged(
     for (id, raw, reason) in damaged {
         let owner = linked.get(&id).or_else(|| groups.get(&id)).map_or(InputOwners::FALLBACK, String::as_str);
         let identity = vec![raw.clone(), Some(TypedValue::Int(id))];
-        let finding = unread_input("input_members", identity, owner, &reason);
-        if let Some(prior) = unread.iter_mut().find(|item| item.key == finding.key) {
-            prior.unread.name = finding.unread.name;
-        } else {
-            unread.push(finding);
-        }
+        name_member(unread, identity, owner, &reason);
         let Some(value) = raw.filter(|_| !linked.contains_key(&id)) else {
             held.insert(id);
             continue;

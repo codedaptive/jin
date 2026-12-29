@@ -6,8 +6,8 @@ use crate::Database;
 use ccsrv_db::persistence_kit::{RowStore, StorageRow, TypedValue::Text};
 use ccsrv_db::{Db, DbError};
 use cjin_rows::{Row, GROUP};
+use cjin_store::Paths;
 use std::collections::{BTreeSet, HashMap};
-use cjin_store::*;
 
 impl Paths for Database {
     fn groups_of(&self, wanted: &[(String, String)]) -> Result<HashMap<(String, String), Vec<Row>>, String> {
@@ -120,9 +120,7 @@ fn reader_of(row: &StorageRow, target: &str) -> Result<(String, String), Unmet> 
             return unread_stored("paths", path.into(), target, MISSING, reason);
         };
         let link = vec![Some(Text("test".into())), Some(Text(test.into())), row.get("key").cloned()];
-        let mut missing = unread_input("input_links", link, test, reason);
-        missing.unread.kind = UnreadKind::StoredRecord { meaning: MISSING };
-        missing
+        unread_input("input_links", link, test, reason)
     })
 }
 

@@ -1,6 +1,7 @@
+use super::lookup_receipt::lookup_receipt;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unread_receipt::unread_receipt;
-use crate::support::predicates::{all_eq, eq};
+use crate::support::predicates::eq;
 use crate::Database;
 use cjin_store::{CallerEnv, Receipt, Receipts};
 
@@ -33,8 +34,9 @@ impl Receipts for Database {
     }
 
     fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
-        let which = all_eq("receipts", &[("node", node), ("level", level), ("code", code)]);
-        Ok(self.read_receipt("receipt_for", which)?.map(|(receipt, ..)| receipt))
+        Ok(self.read_selected_receipt("receipt_for", |store, unread| {
+            lookup_receipt(store, "receipts", &[("node", node), ("level", level), ("code", code)], unread)
+        })?.map(|(receipt, ..)| receipt))
     }
 
     fn latest_receipt(&self, node: &str, level: &str) -> Result<Option<Receipt>, String> {

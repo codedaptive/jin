@@ -48,7 +48,7 @@ fn sweep_findings(store: &dyn RowStore, cutoff: i64, unread: &mut Vec<Unmet>) ->
     let mut events = Vec::new();
     for row in &rows {
         let id = row.text_in("id", "id");
-        let time = row.number_in("time", "time");
+        let time = row.int_in("time", "time");
         let event = match &id {
             Ok(key) => key.contains('-'),
             Err(_) => true,

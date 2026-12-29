@@ -1,29 +1,31 @@
-use super::among::among;
-use super::among_ints::among_ints;
-use super::chunk::CHUNK;
-use super::input_owners::InputOwners;
-use super::input_row::input_row;
-use super::link_identity::link_identity;
-use super::owner_words::owner_words;
-use super::predicates::all_eq;
+use super::{among::among, among_ints::among_ints, chunk::CHUNK, input_owners::InputOwners, input_row::input_row};
+use super::{link_identity::link_identity, owner_words::owner_words, predicates::all_eq, ranked_owner::ranked_owner};
 use super::registered_keys::registered_keys;
-use crate::calls::readable_call::TypedRow;
-use crate::calls::unmet::{unread_input, Unmet};
-use ccsrv_db::persistence_kit::{Column, RowStore, StoragePredicate, TypedValue};
-use ccsrv_db::{Db, DbError};
-use std::collections::{BTreeSet, HashMap};
+use crate::calls::{readable_call::TypedRow, unmet::{unread_input, Unmet}};
+use ccsrv_db::{persistence_kit::{Column, RowStore, StoragePredicate, TypedValue}, Db, DbError};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod include;
 mod include_listed;
+mod include_missing;
 
 const LINK_COLUMNS: [&str; 4] = ["scope", "owner", "key", "digest"];
 type Holders = BTreeSet<(String, String, String)>;
-type DamagedRows = HashMap<i64, (Vec<Option<TypedValue>>, String)>;
+type Damage = (Vec<Option<TypedValue>>, String);
+type DamagedRows = HashMap<i64, Option<Damage>>;
+
+#[derive(Clone, Eq, Ord, PartialEq, PartialOrd)]
+enum Attribution {
+    Ranked(bool, String, String),
+    Keyless(String, String),
+    Fallback,
+}
 
 #[derive(Default)]
 struct IndexedDigests {
     digests: BTreeSet<String>,
     damaged: DamagedRows,
+    unplaced: Vec<Damage>,
     damaged_by_digest: HashMap<String, Vec<i64>>,
 }
 
@@ -31,7 +33,7 @@ pub(super) fn link_holders(
     store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>,
 ) -> Result<(Holders, Vec<Unmet>), DbError> {
     let mut unread = Vec::new();
-    let mut named = BTreeSet::new();
+    let mut named = BTreeMap::new();
     let mut out = Holders::new();
     let index = indexed_digests(store, kind, name, hash, &mut unread)?;
     let digests: Vec<&str> = index.digests.iter().map(String::as_str).collect();
@@ -40,20 +42,43 @@ pub(super) fn link_holders(
         for link in store.query_projected("input_links", &LINK_COLUMNS, Some(&which), &[], None, None).map_err(Db::kit)? {
             let (scope, owner, key, digest, damage) = link_identity(&link)?;
             unread.extend(damage);
-            let (Some(scope), Some(owner)) = (scope, owner) else { continue };
             if let Some(positions) = digest.as_ref().and_then(|id| index.damaged_by_digest.get(id)) {
-                named.extend(positions.iter().map(|&position| (position, scope.clone(), owner.clone())));
+                name_positions(&mut named, positions, ranked_owner(&link), owner.as_deref().zip(scope.as_deref()));
             }
-            let key = key.filter(|_| link.text_in("scope", "scope").is_ok());
+            let (Some(scope), Some(owner)) = (scope, owner) else { continue };
             let keys = held_keys(store, &scope, &owner, key)?;
             out.extend(keys.into_iter().map(|key| (scope.clone(), owner.clone(), key)));
         }
     }
-    for (position, scope, owner) in named {
-        let (identity, reason) = &index.damaged[&position];
-        unread.push(unread_input("input_rows", identity.clone(), &owner_words(&scope, &owner), reason));
-    }
+    name_damaged(named, &index, &mut unread);
     Ok((out, unread))
+}
+
+fn name_positions(
+    named: &mut BTreeMap<i64, Attribution>, positions: &[i64], rank: Option<(bool, &str, &str)>, pair: Option<(&str, &str)>,
+) {
+    let candidate = match (rank, pair) {
+        (Some((other, owner, scope)), _) => Attribution::Ranked(other, owner.into(), scope.into()),
+        (None, Some((owner, scope))) if !owner.is_empty() && !scope.is_empty() => Attribution::Keyless(owner.into(), scope.into()),
+        _ => Attribution::Fallback,
+    };
+    for &position in positions {
+        let best = named.entry(position).or_insert(Attribution::Fallback);
+        if candidate < *best { best.clone_from(&candidate); }
+    }
+}
+
+fn name_damaged(named: BTreeMap<i64, Attribution>, index: &IndexedDigests, unread: &mut Vec<Unmet>) {
+    let inferred = named.iter().filter(|(position, _)| index.damaged[*position].is_none())
+        .map(|(_, best)| best).min().cloned().unwrap_or(Attribution::Fallback);
+    let placed = named.into_iter().filter_map(|(position, best)| Some((index.damaged[&position].as_ref()?, best)));
+    for ((identity, reason), best) in placed.chain(index.unplaced.iter().map(|damage| (damage, inferred.clone()))) {
+        let words = match best {
+            Attribution::Ranked(_, owner, scope) | Attribution::Keyless(owner, scope) => owner_words(&scope, &owner),
+            Attribution::Fallback => InputOwners::FALLBACK.into(),
+        };
+        unread.push(unread_input("input_rows", identity.clone(), &words, reason));
+    }
 }
 
 fn held_keys(store: &dyn RowStore, scope: &str, owner: &str, key: Option<String>) -> Result<BTreeSet<String>, DbError> {
@@ -75,8 +100,8 @@ fn non_text_digests(table: &str) -> [StoragePredicate; 3] {
 
 fn indexed_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>, unread: &mut Vec<Unmet>)
     -> Result<IndexedDigests, DbError> {
-    let (positions, damaged) = matching_positions(store, kind, name, hash)?;
-    let mut index = IndexedDigests { damaged, ..IndexedDigests::default() };
+    let (positions, damaged, unplaced) = matching_positions(store, kind, name, hash)?;
+    let mut index = IndexedDigests { damaged, unplaced, ..IndexedDigests::default() };
     let columns = ["digest", "position"];
     for chunk in positions.chunks(CHUNK) {
         let which = among_ints("input_members", "position", chunk);
@@ -96,23 +121,28 @@ fn indexed_digests(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&s
 }
 
 fn matching_positions(store: &dyn RowStore, kind: &str, name: &str, hash: Option<&str>)
-    -> Result<(Vec<i64>, DamagedRows), DbError> {
+    -> Result<(Vec<i64>, DamagedRows, Vec<Damage>), DbError> {
     let columns = ["position", "kind", "name", "hash"];
     let which = all_eq("input_rows", &[("kind", kind), ("name", name)]);
-    let mut positions = Vec::new();
-    let mut damaged = DamagedRows::new();
+    let (mut positions, mut damaged, mut unplaced) = (Vec::new(), DamagedRows::new(), Vec::<Damage>::new());
     for row in store.query_projected("input_rows", &columns, Some(&which), &[], None, None).map_err(Db::kit)? {
         if hash.is_some_and(|wanted| row.text_in("hash", "hash").is_ok_and(|stored| stored != wanted)) {
             continue;
         }
-        let Ok(position) = row.int_in("position", "position") else { continue };
-        if usize::try_from(position).is_err() { continue; }
+        let damage = input_row(&row).err().map(|reason| (columns.map(|c| row.get(c).cloned()).into(), reason));
+        let Some(position) = row.int_in("position", "position").ok().filter(|&p| usize::try_from(p).is_ok()) else {
+            unplaced.extend(damage);
+            continue;
+        };
         positions.push(position);
-        if let Err(reason) = input_row(&row) {
-            damaged.insert(position, (columns.map(|c| row.get(c).cloned()).into(), reason));
-        }
+        if damage.is_some() { damaged.insert(position, damage); }
     }
-    Ok((positions, damaged))
+    if !unplaced.is_empty() {
+        let placed = positions.len();
+        include_missing::include_missing(store, &mut positions)?;
+        damaged.extend(positions[placed..].iter().map(|&position| (position, None)));
+    }
+    Ok((positions, damaged, unplaced))
 }
 
 #[cfg(test)]

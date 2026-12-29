@@ -1,34 +1,36 @@
-use crate::calls::readable_call::TypedRow;
-use crate::calls::row_match::row_match;
-use crate::calls::unmet::{unread_input, unread_stored, Unmet, PRUNE_REMOVED};
-use crate::support::among::among;
-use crate::support::chunk::CHUNK;
-use crate::support::owner_words::owner_words;
-use crate::support::predicates::all_eq;
-use crate::pruning::live::live;
-use crate::pruning::sweep_sets::sweep_sets;
+use crate::calls::{readable_call::TypedRow, row_match::row_match, unmet::{unread_input, unread_stored, Unmet, PRUNE_REMOVED}};
+use crate::support::{among::among, chunk::CHUNK, owner_words::owner_words, predicates::all_eq};
+use crate::pruning::{live::live, sweep_sets::sweep_sets};
 use super::name_unread_members::name_unread_members;
-use ccsrv_db::persistence_kit::{Column, OrderClause, RowStore, StoragePredicate::{Gt, Gte, IsNull, Lt, Or}, StorageRow, TypedValue::{Blob, Text}};
-use ccsrv_db::{Db, DbError};
+use sweep_damaged_links::sweep_damaged_links;
+use ccsrv_db::{Db, DbError, persistence_kit::{Column, OrderClause, RowStore, StoragePredicate::{self, Gt, Gte, IsNull, Lt, Or}, StorageRow, TypedValue::{Blob, Text}}};
 use cjin_rows::{old_startup_runner, Row, GROUP};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+mod sweep_damaged_links;
 const SETS: &str = "the store's input sets";
 
 pub(super) fn sweep_orphans(
     store: &dyn RowStore, after: &[String], unread: &mut Vec<Unmet>,
 ) -> Result<Option<Vec<String>>, DbError> {
-    if after.is_empty() {
-        sweep_receipt_env(store, unread)?;
-    }
+    let link_cursor = |kept: usize| vec!["links".to_owned(), kept.to_string()];
+    let last_digest = match after {
+        [] => { sweep_receipt_env(store, unread)?; None }
+        [last] => Some(last),
+        [_, kept] => return Ok(sweep_damaged_links(store, kept.parse().unwrap_or(0), unread)?.map(link_cursor)),
+        _ => None,
+    };
     let digest = Column::new("input_sets", "digest");
-    let which = after.first().map(|last| Gt(digest.clone(), Text(last.clone())));
+    let which = last_digest.map(|last| Gt(digest.clone(), Text(last.clone())));
     let order = [OrderClause::ascending(digest)];
     let sets = store.query_projected("input_sets", &["digest", "members"], which.as_ref(), &order, Some(CHUNK), None)
         .map_err(Db::kit)?;
     let digests = readable_digests(store, &sets, unread)?;
-    let next = (sets.len() == CHUNK)
-        .then(|| digests.last().or_else(|| after.first()).cloned().into_iter().collect());
+    let next = match (sets.len(), digests.last().or(last_digest)) {
+        (CHUNK, Some(last)) => vec![last.clone()],
+        (CHUNK, None) => vec!["sets".into(), "prefix".into(), "deleted".into()],
+        _ => link_cursor(0),
+    };
     let mut links = links_by_digest(store, &digests, unread)?;
     let mut orphans = BTreeMap::new();
     for digest in digests {
@@ -40,7 +42,7 @@ pub(super) fn sweep_orphans(
     if !orphans.is_empty() {
         sweep_sets(store, orphans, unread)?;
     }
-    Ok(next)
+    Ok(Some(next))
 }
 
 fn readable_digests(store: &dyn RowStore, sets: &[StorageRow], unread: &mut Vec<Unmet>) -> Result<Vec<String>, DbError> {
@@ -61,14 +63,8 @@ fn links_by_digest(
     store: &dyn RowStore, digests: &[String], unread: &mut Vec<Unmet>,
 ) -> Result<HashMap<String, Vec<StorageRow>>, DbError> {
     const TABLE: &str = "input_links";
-    let column = Column::new(TABLE, "digest");
     let wanted: Vec<_> = digests.iter().map(String::as_str).collect();
-    let which = Or(vec![
-        among(TABLE, "digest", &wanted),
-        IsNull(column.clone()),
-        Lt(column.clone(), Text(String::new())),
-        Gte(column, Blob(Vec::new())),
-    ]);
+    let which = Or(vec![among(TABLE, "digest", &wanted), unreadable(Column::new(TABLE, "digest"))]);
     let rows = store.query_projected(TABLE, &["digest", "scope", "owner", "key"], Some(&which), &[], None, None)
         .map_err(Db::kit)?;
     let mut links: HashMap<_, Vec<_>> = HashMap::new();
@@ -79,6 +75,10 @@ fn links_by_digest(
         }
     }
     Ok(links)
+}
+
+fn unreadable(column: Column) -> StoragePredicate {
+    Or(vec![IsNull(column.clone()), Lt(column.clone(), Text(String::new())), Gte(column, Blob(Vec::new()))])
 }
 
 fn remove_link(store: &dyn RowStore, link: &StorageRow, reason: &str, unread: &mut Vec<Unmet>) -> Result<(), DbError> {
@@ -125,11 +125,22 @@ fn unread_link(link: &StorageRow, reason: &str) -> Unmet {
 fn sweep_receipt_env(store: &dyn RowStore, unread: &mut Vec<Unmet>) -> Result<(), DbError> {
     const TABLE: &str = "receipt_caller_env";
     const KEY: [&str; 2] = ["receipt", "name"];
+    let mut owners = BTreeSet::new();
     for row in store.query_projected(TABLE, &KEY, None, &[], None, None).map_err(Db::kit)? {
-        let Err(reason) = row.text_in("receipt", "receipt") else { continue };
+        let reason = match row.text_in("receipt", "receipt") {
+            Ok(owner) => { owners.insert(owner.to_owned()); continue }
+            Err(reason) => reason,
+        };
         store.delete(TABLE, &row_match(TABLE, &row)).map_err(Db::kit)?;
-        let identity = KEY.map(|name| row.get(name).cloned());
-        unread.push(unread_stored(TABLE, identity.into(), "the store's environment values", PRUNE_REMOVED, &reason));
+        let identity = KEY.map(|name| row.get(name).cloned()).into();
+        unread.push(unread_stored(TABLE, identity, "the store's environment values", PRUNE_REMOVED, &reason));
+    }
+    for chunk in owners.iter().map(String::as_str).collect::<Vec<_>>().chunks(CHUNK) {
+        let held = store.query_projected("receipts", &["id"], Some(&among("receipts", "id", chunk)), &[], None, None).map_err(Db::kit)?;
+        let held: HashSet<_> = held.iter().filter_map(|row| row.text_in("id", "id").ok()).collect();
+        for owner in chunk.iter().filter(|owner| !held.contains(*owner)) {
+            store.delete(TABLE, &all_eq(TABLE, &[("receipt", *owner)])).map_err(Db::kit)?;
+        }
     }
     Ok(())
 }

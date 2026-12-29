@@ -27,11 +27,11 @@ fn damaged_hash_is_named_as_removed_without_filling_in_a_name() {
 }
 
 #[test]
-fn damaged_program_is_named_as_kept_under_its_test() {
+fn damaged_program_is_named_as_removed_under_its_test() {
     let row = StorageRow::from_pairs([("test", Text("suite".into())), ("program", Null)]);
     let mut unread = Vec::new();
     assert_eq!(read_key("test_programs", ["test", "program"], &row, &mut unread), [Some("suite"), None]);
     assert_eq!(unread.len(), 1);
-    assert_eq!(unread[0].unread.kind, StoredRecord { meaning: "it is left as it is." });
+    assert_eq!(unread[0].unread.kind, StoredRecord { meaning: "the prune removed it." });
     assert_eq!(unread[0].unread.name, "suite");
 }

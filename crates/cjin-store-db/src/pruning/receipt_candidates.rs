@@ -3,6 +3,7 @@ use crate::calls::live_holders::LiveHolders;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::Unmet;
 use crate::calls::unread_receipt::unread_receipt;
+use crate::reads::normalize_caller_env::normalize_caller_env;
 use crate::reads::receipt_of::receipt_of;
 use crate::reads::standing::standing;
 use crate::support::predicates::{all_eq, eq};
@@ -27,7 +28,7 @@ pub(super) fn receipt_candidates(
             Some(state) => Some(state),
             None => by_id(store, "receipt_states", &id)?,
         };
-        match judge(store, &id, &row, state.as_ref())? {
+        match judge(store, &id, &row, state.as_ref(), unread)? {
             Ok((code, sequence)) if same_scope => ranked.push((id, code, sequence)),
             Ok(_) => continue,
             Err(reason) => {
@@ -73,7 +74,7 @@ fn unmatched_states(
 ) -> Result<(), DbError> {
     for (id, state) in states {
         if let Some(row) = by_id(store, "receipts", &id)? {
-            if let Err(reason) = judge(store, &id, &row, Some(&state))? {
+            if let Err(reason) = judge(store, &id, &row, Some(&state), unread)? {
                 unread.push(unread_receipt(&row, "id", &reason));
                 damaged.push(id);
             }
@@ -96,10 +97,11 @@ fn by_id(store: &dyn RowStore, table: &str, id: &str) -> Result<Option<StorageRo
 }
 
 fn judge(
-    store: &dyn RowStore, id: &str, row: &StorageRow, state: Option<&StorageRow>,
+    store: &dyn RowStore, id: &str, row: &StorageRow, state: Option<&StorageRow>, unread: &mut Vec<Unmet>,
 ) -> Result<Result<(String, i64), String>, DbError> {
     let which = eq("receipt_caller_env", "receipt", id);
-    let env = store.query("receipt_caller_env", Some(&which), &[], None, None).map_err(Db::kit)?;
+    let mut env = store.query("receipt_caller_env", Some(&which), &[], None, None).map_err(Db::kit)?;
+    normalize_caller_env(store, &mut env, true, unread)?;
     Ok(match (rank(row, state), Database::read_receipt_metadata(env)) {
         (Ok(ranked), Ok(_)) => Ok(ranked),
         (ranked, metadata) => Err([ranked.err(), metadata.err()].into_iter().flatten().collect::<Vec<_>>().join("; ")),
