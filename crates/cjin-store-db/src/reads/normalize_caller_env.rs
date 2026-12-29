@@ -14,7 +14,7 @@ pub(crate) fn normalize_caller_env(store: &dyn RowStore, rows: &mut [StorageRow]
         if name == CONFIG_DIGEST {
             continue;
         }
-        let receipt = receipt.clone();
+        let (receipt, name) = (receipt.clone(), name.clone());
         let Some(hash) = super::read_caller_env::blob_digest(row.get("value")) else { continue };
         row.values.insert("value".into(), hash);
         let meaning = if writable {
@@ -23,7 +23,8 @@ pub(crate) fn normalize_caller_env(store: &dyn RowStore, rows: &mut [StorageRow]
         } else {
             LEFT_AS_IT_IS
         };
-        unread.push(unread_stored(TABLE, vec![Some(receipt)], "the store's environment values", meaning, "its value is not text"));
+        let identity = vec![Some(receipt), Some(TypedValue::Text(name.clone()))];
+        unread.push(unread_stored(TABLE, identity, &name, meaning, "its value is not text"));
     }
     Ok(())
 }

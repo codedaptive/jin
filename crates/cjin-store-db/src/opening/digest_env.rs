@@ -76,13 +76,16 @@ fn rewrite_values(
         store.delete(table, &filter).map_err(Db::kit)?;
     }
     let columns = keys(key);
-    let owner = "the store's environment values";
     for mut row in rows {
+        let owner = || match (table, row.get("name")) {
+            ("receipt_caller_env", Some(TypedValue::Text(name))) => name.as_str(),
+            _ => "the store's environment values",
+        };
         let replacement = match (table, column, row.get(column)) {
             ("receipt_caller_env", "value", Some(cell @ (TypedValue::Text(_) | TypedValue::Blob(_)))) => {
                 let Some(hash) = digested_value_cell(cell) else { continue };
                 if matches!(cell, TypedValue::Blob(_)) {
-                    unmet.push(unread_stored(table, identity(&row, key), owner,
+                    unmet.push(unread_stored(table, identity(&row, key), owner(),
                         "its value is replaced by its digest.", "its value is not text"));
                 }
                 Ok(hash)
@@ -94,7 +97,7 @@ fn rewrite_values(
                 row.values.insert(column.into(), hash);
             }
             Err(reason) => {
-                unmet.push(unread_stored(table, identity(&row, key), owner, LEFT_AS_IT_IS, &reason));
+                unmet.push(unread_stored(table, identity(&row, key), owner(), LEFT_AS_IT_IS, &reason));
                 if !key.contains(&column) {
                     continue;
                 }

@@ -516,13 +516,19 @@ macro_rules! caller_env_read_order {
             let writer = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
             writer.save_receipt_with_config(&receipt, &Default::default(), "settings").unwrap();
             drop(writer);
-            let mut values = row("receipt_caller_env");
-            values.insert("receipt".into(), text(&receipt.id()));
-            values.insert("value".into(), TypedValue::Blob(b"private-caller-secret".to_vec()));
-            plant_row(&raw, "receipt_caller_env", values).unwrap();
+            for name in ["ENV", "SECOND_ENV"] {
+                let mut values = row("receipt_caller_env");
+                values.insert("receipt".into(), text(&receipt.id()));
+                values.insert("name".into(), text(name));
+                values.insert("value".into(), TypedValue::Blob(b"private-caller-secret".to_vec()));
+                plant_row(&raw, "receipt_caller_env", values).unwrap();
+            }
             let store = open_store(dir.path(), "proof", "proof", $mode).unwrap();
             let digest = "8527d348cad2e72f8469c660a8f0b7fbc37ee6ab8f893220808735ffb6731af5";
-            let expected: cjin_store::CallerEnv = [("ENV".into(), cjin_store::CallerEnvValue::Digest(digest.into()))].into();
+            let expected: cjin_store::CallerEnv = [
+                ("ENV".into(), cjin_store::CallerEnvValue::Digest(digest.into())),
+                ("SECOND_ENV".into(), cjin_store::CallerEnvValue::Digest(digest.into())),
+            ].into();
             let read_env = || assert_eq!(store.caller_env_of_receipt(&receipt.id()), Ok(Some(expected.clone())));
             let read_receipt = || match $reader {
                 "receipt" => assert_eq!(store.receipt(&receipt.id()), Ok(Some(receipt.clone()))),
@@ -535,22 +541,35 @@ macro_rules! caller_env_read_order {
             read_receipt();
             read_env();
             let unread = store.unread_calls();
-            assert_eq!(unread.len(), 1, "{unread:?}");
-            assert!(unread[0].reason.contains("value"), "{unread:?}");
-            let reported = format!("{unread:?} {}", unread[0]);
-            assert!(!reported.contains("private-caller-secret"));
-            assert!(!reported.contains(digest));
-            let stored = || {
+            assert_eq!(unread.len(), 2, "{unread:?}");
+            for name in ["ENV", "SECOND_ENV"] {
+                let matching: Vec<_> = unread.iter().filter(|item| item.name == name).collect();
+                assert_eq!(matching.len(), 1, "{unread:?}");
+                assert!(matching[0].reason.contains("value"), "{unread:?}");
+                let reported = format!("{matching:?} {}", matching[0]);
+                assert!(!reported.contains("private-caller-secret"));
+                assert!(!reported.contains(digest));
+            }
+            let stored = |name: &str| {
                 let rows = snapshot(&raw, "receipt_caller_env", &["receipt", "name", "value"]);
-                rows.into_iter().find(|row| row.get("name") == Some(&text("ENV"))).unwrap()["value"].clone()
+                rows.into_iter().find(|row| row.get("name") == Some(&text(name))).unwrap()["value"].clone()
             };
             let persisted = if matches!($mode, OpenMode::Write) { text(digest) }
                 else { TypedValue::Blob(b"private-caller-secret".to_vec()) };
-            assert_eq!(stored(), persisted);
+            for name in ["ENV", "SECOND_ENV"] { assert_eq!(stored(name), persisted); }
             drop(store);
             let reopened = open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap();
             assert_eq!(reopened.caller_env_of_receipt(&receipt.id()), Ok(Some(expected)));
-            assert_eq!(stored(), persisted);
+            for name in ["ENV", "SECOND_ENV"] { assert_eq!(stored(name), persisted); }
+            let unread_again = reopened.unread_calls();
+            if matches!($mode, OpenMode::ReadOnly) {
+                assert_eq!(unread_again.len(), 2, "{unread_again:?}");
+                for name in ["ENV", "SECOND_ENV"] {
+                    assert_eq!(unread_again.iter().filter(|item| item.name == name).count(), 1, "{unread_again:?}");
+                }
+            } else {
+                assert!(unread_again.is_empty(), "{unread_again:?}");
+            }
         }
     };
 }
@@ -624,13 +643,14 @@ fn s5_rework_prune_removes_env_for_absent_receipt_owners() {
     let (dir, raw) = fixture();
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let digest = "a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89";
-    for (owner, value) in [
-        ("orphan-blob", TypedValue::Blob(vec![0xff])),
-        ("orphan-digest", text(digest)),
-        ("orphan-read", TypedValue::Blob(vec![0xff])),
+    for (owner, name, value) in [
+        ("orphan-blob", "BLOB", TypedValue::Blob(vec![0xff])),
+        ("orphan-digest", "DIGEST", text(digest)),
+        ("orphan-read", "READ", TypedValue::Blob(vec![0xff])),
     ] {
         let mut env = row("receipt_caller_env");
         env.insert("receipt".into(), text(owner));
+        env.insert("name".into(), text(name));
         env.insert("value".into(), value);
         plant_row(&raw, "receipt_caller_env", env).unwrap();
     }
@@ -642,8 +662,17 @@ fn s5_rework_prune_removes_env_for_absent_receipt_owners() {
         && row.get("value") == Some(&TypedValue::Blob(vec![0xff]))), "{rows:?}");
     assert!(rows.iter().any(|row| row.get("receipt") == Some(&text("orphan-digest"))
         && row.get("value") == Some(&text(digest))), "{rows:?}");
+    drop(store);
+    let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     store.prune_all(&Prune { versions: vec![], live: Some(Live { folders: vec![], commits: vec![] }) }).unwrap();
     assert!(snapshot(&raw, "receipt_caller_env", &["receipt", "name", "value"]).is_empty());
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 3, "{unread:?}");
+    assert!(unread.iter().all(|item| item.kind == UnreadKind::StoredRecord { meaning: "the prune removed it." }
+        && item.reason.contains("receipt")), "{unread:?}");
+    let mut names: Vec<_> = unread.iter().map(|item| item.name.as_str()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["BLOB", "DIGEST", "READ"]);
 }
 
 #[test]

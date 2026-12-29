@@ -78,7 +78,7 @@ fn blob_environment_value_is_digested_and_named() {
     assert_eq!(value("broken"), Some(&TypedValue::Text("a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89".into())));
     assert_eq!(value("readable"), Some(&TypedValue::Text("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into())));
     let lines: Vec<_> = store.unread_calls().iter().map(ToString::to_string).collect();
-    assert_eq!(lines.iter().filter(|line| line.contains("the store's environment values") && line.contains("its value is not text")).count(), 1, "{lines:?}");
+    assert_eq!(lines.iter().filter(|line| line.starts_with("broken: ") && line.contains("its value is not text")).count(), 1, "{lines:?}");
 }
 
 #[test]
@@ -103,7 +103,7 @@ fn opening_a_store_digests_blob_caller_env_bytes_and_names_the_record_once() {
     let store = open_store(dir.path(), "proof", "proof", OpenMode::Write).unwrap();
     let unread = store.unread_calls();
     assert_eq!(unread.len(), 1, "{unread:?}");
-    assert_eq!(unread[0].name, "the store's environment values");
+    assert_eq!(unread[0].name, "CALLER_VALUE");
     let db = raw(&path, OpenMode::Write);
     let rows = db.read(|rows| rows.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
     assert_eq!(rows.len(), 1);
@@ -122,45 +122,62 @@ macro_rules! live_blob_caller_env_case {
             let pending = sql.read(|rows| rows.query("env_digest_pending", None, &[], None, None).map_err(Db::kit)).unwrap();
             assert!(pending.is_empty(), "{pending:?}");
             sql.write(|rows| {
-                rows.insert("receipt_caller_env", [
-                    ("receipt".into(), TypedValue::Text("receipt".into())),
-                    ("name".into(), TypedValue::Text("ENV".into())),
-                    ("value".into(), TypedValue::Blob(vec![0xff])),
-                ].into()).map_err(Db::kit)?;
+                for receipt in ["receipt", "another-receipt"] {
+                    rows.insert("receipt_caller_env", [
+                        ("receipt".into(), TypedValue::Text(receipt.into())),
+                        ("name".into(), TypedValue::Text("ENV".into())),
+                        ("value".into(), TypedValue::Blob(vec![0xff])),
+                    ].into()).map_err(Db::kit)?;
+                }
                 Ok(())
             }).unwrap();
             drop(sql);
 
             let store = open_store(dir.path(), "proof", "proof", $mode).unwrap();
             let sql = raw(&path, OpenMode::ReadOnly);
-            let value = || {
+            let value = |receipt: &str| {
                 let rows = sql.read(|rows| rows.query("receipt_caller_env", None, &[], None, None).map_err(Db::kit)).unwrap();
-                assert_eq!(rows.len(), 1);
-                rows[0].get("value").cloned()
+                assert_eq!(rows.len(), 2);
+                rows.iter().find(|row| row.get("receipt") == Some(&TypedValue::Text(receipt.into())))
+                    .and_then(|row| row.get("value")).cloned()
             };
-            assert_eq!(value(), Some(TypedValue::Blob(vec![0xff])));
+            for receipt in ["receipt", "another-receipt"] {
+                assert_eq!(value(receipt), Some(TypedValue::Blob(vec![0xff])));
+            }
             assert!(store.unread_calls().is_empty());
-            assert_eq!(store.caller_env_of_receipt("receipt"), Ok(None));
             let expected = if $rewritten {
                 TypedValue::Text("a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89".into())
             } else {
                 TypedValue::Blob(vec![0xff])
             };
-            assert_eq!(value(), Some(expected.clone()));
+            for receipt in ["receipt", "another-receipt"] {
+                assert_eq!(store.caller_env_of_receipt(receipt), Ok(None));
+                assert_eq!(value(receipt), Some(expected.clone()));
+            }
             let unread = store.unread_calls();
-            assert_eq!(unread.len(), 1, "{unread:?}");
-            assert_eq!(unread[0].reason.matches("its value is not text").count(), 1, "{unread:?}");
-            assert_eq!(store.caller_env_of_receipt("receipt"), Ok(None));
-            assert_eq!(value(), Some(expected));
+            assert_eq!(unread.len(), 2, "{unread:?}");
+            for item in &unread {
+                assert_eq!(item.name, "ENV");
+                assert_eq!(item.reason.matches("its value is not text").count(), 1, "{unread:?}");
+            }
+            for receipt in ["receipt", "another-receipt"] {
+                assert_eq!(store.caller_env_of_receipt(receipt), Ok(None));
+                assert_eq!(value(receipt), Some(expected.clone()));
+            }
             assert_eq!(store.unread_calls(), unread);
             if !$rewritten {
                 let another = open_store(dir.path(), "proof", "proof", OpenMode::ReadOnly).unwrap();
                 assert!(another.unread_calls().is_empty());
-                assert_eq!(another.caller_env_of_receipt("receipt"), Ok(None));
+                for receipt in ["receipt", "another-receipt"] {
+                    assert_eq!(another.caller_env_of_receipt(receipt), Ok(None));
+                    assert_eq!(value(receipt), Some(TypedValue::Blob(vec![0xff])));
+                }
                 let unread_again = another.unread_calls();
-                assert_eq!(unread_again.len(), 1, "{unread_again:?}");
-                assert!(unread_again[0].reason.contains("its value is not text"), "{unread_again:?}");
-                assert_eq!(value(), Some(TypedValue::Blob(vec![0xff])));
+                assert_eq!(unread_again.len(), 2, "{unread_again:?}");
+                for item in &unread_again {
+                    assert_eq!(item.name, "ENV");
+                    assert!(item.reason.contains("its value is not text"), "{unread_again:?}");
+                }
             }
         }
     };

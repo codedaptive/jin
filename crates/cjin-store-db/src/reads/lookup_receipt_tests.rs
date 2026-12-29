@@ -106,8 +106,13 @@ fn damage_under_each_prefix_blocks_unless_older_and_is_always_named() {
 
 #[test]
 fn unreadable_sequences_block_on_damaged_and_exact_rows() {
-    for other in [row("x", Null, text("l"), text("c"), Null), exact("x", text("later"))] {
-        let (found, unread) = look(vec![exact("found", Int(5)), other]);
+    for rows in [
+        vec![exact("found", Int(5)), row("x", Null, text("l"), text("c"), Null)],
+        vec![exact("found", Int(5)), exact("x", text("later"))],
+        vec![exact("found", Int(5)), exact("x", Null)],
+        vec![exact("x", Null)],
+    ] {
+        let (found, unread) = look(rows);
         assert_eq!((found, unread.len()), (None, 1));
     }
 }

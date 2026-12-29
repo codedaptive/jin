@@ -1,5 +1,5 @@
 // codechi:test zut
-use super::{sweep_orphans, sweep_receipt_env, unread_link, StorageRow};
+use super::{sweep_orphans, unread_link, StorageRow};
 use crate::support::chunk::CHUNK;
 use ccsrv_db::persistence_kit::{OrderClause, RowHandle, RowStore, StoragePredicate, StorageResult, TypedValue};
 use ccsrv_db::persistence_kit::TypedValue::{Null, Text};
@@ -11,12 +11,14 @@ use std::sync::Mutex;
 type Values = BTreeMap<String, TypedValue>;
 
 #[derive(Default)]
-struct DamagedSets {
-    deleted: AtomicUsize,
-    env_scans: AtomicUsize,
-    env_owners: usize,
-    asked: Mutex<Vec<usize>>,
-    swept: Mutex<Vec<TypedValue>>,
+pub(super) struct DamagedSets {
+    pub(super) deleted: AtomicUsize,
+    pub(super) env_scans: AtomicUsize,
+    pub(super) env_owners: usize,
+    pub(super) asked: Mutex<Vec<usize>>,
+    pub(super) swept: Mutex<Vec<(TypedValue, TypedValue)>>,
+    pub(super) mixed: bool,
+    pub(super) zero_delete: bool,
 }
 
 impl RowStore for DamagedSets {
@@ -27,6 +29,7 @@ impl RowStore for DamagedSets {
         match table {
             "receipt_caller_env" => {
                 assert_eq!(columns, ["receipt", "name"]);
+                assert!(which.is_none());
                 self.env_scans.fetch_add(1, Ordering::Relaxed);
                 Ok((0..self.env_owners).flat_map(|i| ["A", "B"].map(|name| StorageRow::from_pairs([
                     ("receipt", Text(format!("r{i:04}"))),
@@ -42,26 +45,69 @@ impl RowStore for DamagedSets {
                     .map(|id| StorageRow::from_pairs([("id", id.clone())])).collect())
             }
             "input_sets" => {
-                let start = self.deleted.load(Ordering::Relaxed) + offset.unwrap_or(0);
-                let end = (start + limit.unwrap_or(CHUNK + 1)).min(CHUNK + 1);
-                Ok((start..end).map(|i| StorageRow::from_pairs([
-                    ("digest", TypedValue::Blob(i.to_be_bytes().to_vec())),
-                    ("members", Text("[]".into())),
-                ])).collect())
+                let deleted = self.deleted.load(Ordering::Relaxed);
+                let rows = (0..CHUNK + 1).filter_map(|i| {
+                    let digest = if self.mixed && i < CHUNK {
+                        Text(format!("d{i:04}"))
+                    } else {
+                        if i - if self.mixed { CHUNK } else { 0 } < deleted { return None }
+                        TypedValue::Blob(i.to_be_bytes().to_vec())
+                    };
+                    let selected = match (which, &digest) {
+                        (None, _) => true,
+                        (Some(StoragePredicate::Gt(_, Text(bound))), Text(value)) => value > bound,
+                        (Some(StoragePredicate::Gt(_, Text(_))), TypedValue::Blob(_)) => true,
+                        _ => panic!("unexpected input_sets predicate {which:?}"),
+                    };
+                    selected.then(|| StorageRow::from_pairs([
+                        ("digest", digest), ("members", Text("[]".into())),
+                    ]))
+                });
+                Ok(rows.skip(offset.unwrap_or(0)).take(limit.unwrap_or(CHUNK + 1)).collect())
             }
-            "input_links" => Ok(Vec::new()),
+            "input_links" => {
+                let digests = match which {
+                    Some(StoragePredicate::Or(parts)) => match &parts[0] {
+                        StoragePredicate::In(_, digests) => digests.clone(),
+                        _ => panic!("links are selected by digest"),
+                    },
+                    Some(StoragePredicate::Eq(_, digest)) => vec![digest.clone()],
+                    _ => panic!("links are selected by digest"),
+                };
+                Ok(digests.into_iter().map(|digest| StorageRow::from_pairs([
+                    ("digest", digest.clone()), ("scope", Text("test".into())),
+                    ("owner", Text("owner".into())), ("key", digest),
+                ])).collect())
+            },
             _ => panic!("unexpected table {table}"),
         }
     }
 
     fn delete(&self, table: &str, which: &StoragePredicate) -> StorageResult<usize> {
         if table == "receipt_caller_env" {
-            let StoragePredicate::And(parts) = which else { panic!("env rows go by owner") };
-            let [StoragePredicate::Eq(_, owner)] = parts.as_slice() else { panic!("env rows go by owner alone") };
-            self.swept.lock().unwrap().push(owner.clone());
-            return Ok(2);
+            let StoragePredicate::And(parts) = which else { panic!("env rows go by key") };
+            let values: Vec<_> = parts.iter().map(|part| match part {
+                StoragePredicate::Eq(_, value) => value,
+                _ => panic!("env rows go by key"),
+            }).collect();
+            let mut swept = self.swept.lock().unwrap();
+            let before = swept.len();
+            for i in 0..self.env_owners {
+                for name in ["A", "B"] {
+                    let owner = Text(format!("r{i:04}"));
+                    let name = Text(name.into());
+                    if values.iter().all(|value| **value == owner || **value == name)
+                        && !swept.contains(&(owner.clone(), name.clone())) {
+                        swept.push((owner, name));
+                    }
+                }
+            }
+            return Ok(swept.len() - before);
         }
         assert_eq!(table, "input_sets");
+        let StoragePredicate::And(parts) = which else { panic!("sets are deleted by their cells") };
+        assert!(parts.iter().any(|part| matches!(part, StoragePredicate::Eq(_, TypedValue::Blob(_)))));
+        if self.zero_delete { return Ok(0) }
         self.deleted.fetch_add(1, Ordering::Relaxed);
         Ok(1)
     }
@@ -74,27 +120,34 @@ impl RowStore for DamagedSets {
 }
 
 #[test]
-fn sweep_orphans_continues_after_a_full_page_of_unreadable_digests() {
-    let store = DamagedSets::default();
+fn sweep_orphans_continues_after_a_full_page_of_readable_digests() {
+    let store = DamagedSets { mixed: true, ..DamagedSets::default() };
     let mut unread = Vec::new();
     let cursor = sweep_orphans(&store, &[], &mut unread).unwrap().unwrap();
-    assert_eq!(store.deleted.load(Ordering::Relaxed), CHUNK);
-    assert!(!cursor.is_empty(), "a full page must not restart the walk");
+    assert_eq!(cursor, ["d0399"]);
+    assert_eq!(store.deleted.load(Ordering::Relaxed), 0);
     assert_eq!(store.env_scans.load(Ordering::Relaxed), 1);
-    sweep_orphans(&store, &cursor, &mut unread).unwrap();
+    let next = sweep_orphans(&store, &cursor, &mut unread).unwrap().unwrap();
+    assert_eq!(next, ["links", "0"]);
     assert_eq!(store.env_scans.load(Ordering::Relaxed), 1);
-    assert_eq!(store.deleted.load(Ordering::Relaxed), CHUNK + 1);
+    assert_eq!(store.deleted.load(Ordering::Relaxed), 1);
     assert_eq!(unread.len(), CHUNK + 1);
 }
 
 #[test]
-fn sweep_receipt_env_asks_owners_once_in_batches_and_removes_only_absent_ones() {
-    let store = DamagedSets { env_owners: CHUNK + 1, ..DamagedSets::default() };
+fn sweep_orphans_does_not_repeat_a_page_when_deletes_remove_nothing() {
+    let store = DamagedSets { zero_delete: true, ..DamagedSets::default() };
     let mut unread = Vec::new();
-    sweep_receipt_env(&store, &mut unread).unwrap();
-    assert_eq!(*store.asked.lock().unwrap(), [CHUNK, 1]);
-    assert_eq!(*store.swept.lock().unwrap(), [Text("r0000".into()), Text("r0400".into())]);
-    assert!(unread.is_empty());
+    let mut cursor = Vec::new();
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        let Some(next) = sweep_orphans(&store, &cursor, &mut unread).unwrap() else { return };
+        if next.len() == 2 && next[0] == "links" { return }
+        assert!(!seen.contains(&next), "sets page cursor repeated: {next:?}");
+        seen.push(next.clone());
+        cursor = next;
+    }
+    panic!("sets sweep did not finish or advance beyond the unreadable page");
 }
 
 #[test]

@@ -17,21 +17,24 @@ pub(super) fn lookup_receipt(
         let terms = scope[..len].iter().map(|(field, value)| eq(table, field, value));
         StoragePredicate::And(std::iter::once(kept.clone()).chain(terms).chain(last).collect())
     };
-    let before = unread.len();
-    let found = newest_readable(store, table, Some(&prefix(scope.len(), None)), unread)?;
-    let mut blocked = unread.len() > before;
+    let exact = prefix(scope.len(), None);
+    let found = newest_readable(store, table, Some(&exact), &mut Vec::new())?;
     let newest = found.as_ref().and_then(|row| row.int_in("sequence", "sequence").ok());
     let order = [OrderClause::ascending(Column::new(table, "id"))];
-    for (at, (field, _)) in scope.iter().enumerate() {
-        let which = prefix(at, Some(non_text(table, field)));
+    let damaged = scope.iter().enumerate().map(|(at, (field, _))| prefix(at, Some(non_text(table, field))));
+    let mut blocked = false;
+    for which in std::iter::once(exact.clone()).chain(damaged) {
         for offset in (0..).step_by(CHUNK) {
             let rows = store.query(table, Some(&which), &order, Some(CHUNK), Some(offset)).map_err(Db::kit)?;
             for row in &rows {
                 let sequence = row.int_in("sequence", "sequence");
-                blocked |= !sequence.as_ref().is_ok_and(|&older| Some(older) < newest);
+                let older = sequence.as_ref().is_ok_and(|&older| Some(older) < newest);
                 let reasons: Vec<_> = scope.iter().filter_map(|(field, _)| row.text_in(field, field).err())
                     .chain(sequence.err()).collect();
-                unread.push(unread_receipt(row, "id", &reasons.join("; ")));
+                if !reasons.is_empty() {
+                    blocked |= !older;
+                    unread.push(unread_receipt(row, "id", &reasons.join("; ")));
+                }
             }
             if rows.len() < CHUNK {
                 break;

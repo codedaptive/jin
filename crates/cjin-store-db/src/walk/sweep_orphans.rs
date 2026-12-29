@@ -1,13 +1,15 @@
-use crate::calls::{readable_call::TypedRow, row_match::row_match, unmet::{unread_input, unread_stored, Unmet, PRUNE_REMOVED}};
+use crate::calls::{readable_call::TypedRow, row_match::row_match, unmet::{unread_input, Unmet}};
 use crate::support::{among::among, chunk::CHUNK, owner_words::owner_words, predicates::all_eq};
 use crate::pruning::{live::live, sweep_sets::sweep_sets};
 use super::name_unread_members::name_unread_members;
 use sweep_damaged_links::sweep_damaged_links;
+use sweep_receipt_env::sweep_receipt_env;
 use ccsrv_db::{Db, DbError, persistence_kit::{Column, OrderClause, RowStore, StoragePredicate::{self, Gt, Gte, IsNull, Lt, Or}, StorageRow, TypedValue::{Blob, Text}}};
 use cjin_rows::{old_startup_runner, Row, GROUP};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 mod sweep_damaged_links;
+mod sweep_receipt_env;
 const SETS: &str = "the store's input sets";
 
 pub(super) fn sweep_orphans(
@@ -25,10 +27,13 @@ pub(super) fn sweep_orphans(
     let order = [OrderClause::ascending(digest)];
     let sets = store.query_projected("input_sets", &["digest", "members"], which.as_ref(), &order, Some(CHUNK), None)
         .map_err(Db::kit)?;
-    let digests = readable_digests(store, &sets, unread)?;
-    let next = match (sets.len(), digests.last().or(last_digest)) {
-        (CHUNK, Some(last)) => vec![last.clone()],
-        (CHUNK, None) => vec!["sets".into(), "prefix".into(), "deleted".into()],
+    let (digests, removed) = readable_digests(store, &sets, unread)?;
+    let next = match (sets.len(), digests.last(), removed) {
+        (CHUNK, Some(last), _) => vec![last.clone()],
+        (CHUNK, None, 1..) => last_digest.map_or_else(
+            || vec!["sets".into(), "prefix".into(), "deleted".into()],
+            |last| vec![last.clone()],
+        ),
         _ => link_cursor(0),
     };
     let mut links = links_by_digest(store, &digests, unread)?;
@@ -45,18 +50,24 @@ pub(super) fn sweep_orphans(
     Ok(Some(next))
 }
 
-fn readable_digests(store: &dyn RowStore, sets: &[StorageRow], unread: &mut Vec<Unmet>) -> Result<Vec<String>, DbError> {
+fn readable_digests(
+    store: &dyn RowStore, sets: &[StorageRow], unread: &mut Vec<Unmet>,
+) -> Result<(Vec<String>, usize), DbError> {
     let mut digests = Vec::with_capacity(sets.len());
+    let mut removed = 0;
     for set in sets {
         match set.text_in("digest", "digest") {
             Ok(digest) => digests.push(digest.to_owned()),
             Err(reason) => {
-                store.delete("input_sets", &row_match("input_sets", set)).map_err(Db::kit)?;
-                unread.push(unread_input("input_sets", vec![set.get("digest").cloned()], SETS, &reason));
+                let deleted = store.delete("input_sets", &row_match("input_sets", set)).map_err(Db::kit)?;
+                if deleted > 0 {
+                    removed += deleted;
+                    unread.push(unread_input("input_sets", vec![set.get("digest").cloned()], SETS, &reason));
+                }
             }
         }
     }
-    Ok(digests)
+    Ok((digests, removed))
 }
 
 fn links_by_digest(
@@ -120,29 +131,6 @@ fn unread_link(link: &StorageRow, reason: &str) -> Unmet {
         _ => SETS.to_owned(),
     };
     unread_input("input_links", identity.into(), &name, reason)
-}
-
-fn sweep_receipt_env(store: &dyn RowStore, unread: &mut Vec<Unmet>) -> Result<(), DbError> {
-    const TABLE: &str = "receipt_caller_env";
-    const KEY: [&str; 2] = ["receipt", "name"];
-    let mut owners = BTreeSet::new();
-    for row in store.query_projected(TABLE, &KEY, None, &[], None, None).map_err(Db::kit)? {
-        let reason = match row.text_in("receipt", "receipt") {
-            Ok(owner) => { owners.insert(owner.to_owned()); continue }
-            Err(reason) => reason,
-        };
-        store.delete(TABLE, &row_match(TABLE, &row)).map_err(Db::kit)?;
-        let identity = KEY.map(|name| row.get(name).cloned()).into();
-        unread.push(unread_stored(TABLE, identity, "the store's environment values", PRUNE_REMOVED, &reason));
-    }
-    for chunk in owners.iter().map(String::as_str).collect::<Vec<_>>().chunks(CHUNK) {
-        let held = store.query_projected("receipts", &["id"], Some(&among("receipts", "id", chunk)), &[], None, None).map_err(Db::kit)?;
-        let held: HashSet<_> = held.iter().filter_map(|row| row.text_in("id", "id").ok()).collect();
-        for owner in chunk.iter().filter(|owner| !held.contains(*owner)) {
-            store.delete(TABLE, &all_eq(TABLE, &[("receipt", *owner)])).map_err(Db::kit)?;
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
