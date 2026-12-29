@@ -11,6 +11,7 @@ cjin-outcome = { path = "../cjin-outcome" }
 cjin-rows = { path = "../cjin-rows" }
 cjin-runner = { path = "../cjin-runner" }
 cjin-tracer = { path = "../cjin-tracer" }
+plain-path = { path = "../plain-path" }
 read-regular = { path = "../read-regular" }
 
 [target.'cfg(windows)'.dependencies]

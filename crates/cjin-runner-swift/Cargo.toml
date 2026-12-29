@@ -5,7 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+plain-path = { path = "../plain-path" }
 procio = { path = "../procio" }
+read-regular = { path = "../read-regular" }
 serde_json = "1"
 cjin-cases = { path = "../cjin-cases" }
 cjin-execution = { path = "../cjin-execution" }

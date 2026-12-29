@@ -39,7 +39,7 @@ impl Drop for UnlockCopies {
 #[test]
 fn a_stale_swift_target_that_cannot_be_removed_is_an_internal_fault() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let source = "app/Tests/ATests/A.swift";
     let tracked = tree(&top, &[("app/Package.swift", "package\n"), (source, "test A\n")]);
     git(&top, &["init", "-q"]);

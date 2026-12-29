@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 #[test]
 fn a_swift_listing_stopped_at_the_bound_is_left_pending() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = tree(&top, &[
         ("app/Package.swift", "import PackageDescription\n"),
         ("app/Sources/A/A.swift", "let value = 1\n"),

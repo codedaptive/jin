@@ -47,8 +47,8 @@ fn populate(report: &mut Traced, target: &Path, targets: &mut Targets) {
     let Ok(message) = serde_json::from_str::<serde_json::Value>(line) else { return };
     let Some(binary) = message["executable"].as_str() else { return };
     let template = Path::new(binary).ancestors().nth(2).unwrap();
-    let from = template.canonicalize().unwrap();
-    let to = target.canonicalize().unwrap();
+    let from = plain_path::canonical(template, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+    let to = plain_path::canonical(target, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     if template != target && from != to && targets.populated.insert((from.clone(), to.clone())) {
         merge_folder(template, target).unwrap();
     }

@@ -297,7 +297,7 @@ fn cwd_env_add_and_env_remove_apply() {
     let out = run(&cmd).unwrap();
     assert_eq!(out.code, Some(0));
     #[cfg(unix)]
-    assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{}\nyes\nunset\n", fs::canonicalize(&dir.0).unwrap().display()));
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("{}\nyes\nunset\n", dir.canonical().display()));
     #[cfg(windows)]
     {
         let text = unix_text(&String::from_utf8(out.stdout).unwrap());

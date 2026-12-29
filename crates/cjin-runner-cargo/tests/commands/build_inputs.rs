@@ -35,7 +35,7 @@ fn script_run_storing(read: &str, expected: Option<&str>, stored: &[cjin_rows::R
     let foreign = json!({"reason":"build-script-executed","package_id":"b","out_dir":alias.join("debug/build/b/abc/out")});
     let mut build = fresh.clone();
     build.output.push_str(&format!("\n{message}\n{out}\n{foreign}"));
-    let real = image.canonicalize().unwrap();
+    let real = plain_path::canonical(&image, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     build.processes.insert(1, Process {
         image: "rustc".into(), paths: [(real.with_extension("d"), WT)].into(), parent: 0, ..Default::default()
     });

@@ -44,7 +44,7 @@ fn procio_reports_whether_the_program_started() {
 #[test]
 fn returns_exit_output_and_opened_path() {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let path = dir.join("input");
     std::fs::write(&path, "value\n").unwrap();
     let result = Traced {
@@ -68,7 +68,7 @@ fn real_process_reports_ownership_of_the_read() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().parent().unwrap();
     check(&Procio, root, "LICENSE", "MIT License");
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     std::fs::write(dir.join("second"), "separate\n").unwrap();
     let next = check(&Procio, &dir, "second", "separate");
     assert!(!next.reads.contains(&root.join("LICENSE")), "sibling trace leaked into this run");
@@ -105,7 +105,7 @@ fn a_live_child_does_not_change_the_exit_code() {
 #[test]
 fn a_successful_write_open_is_also_a_content_read() {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let path = dir.join("output");
     let fake = tracer_fake::Fake::new([Traced {
         code: Some(0),
@@ -128,7 +128,7 @@ fn a_successful_write_open_is_also_a_content_read() {
 #[test]
 fn process_reads_keep_a_child_separate_from_its_parent() {
     let dir = tempfile::tempdir().unwrap();
-    let dir = dir.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(dir.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let (a, b) = (dir.join("a"), dir.join("b"));
     for file in [&a, &b] {
         std::fs::write(file, "value\n").unwrap();
@@ -155,7 +155,7 @@ fn a_refused_read_is_still_a_read() {
     use std::os::unix::fs::PermissionsExt;
 
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let path = dir.join("denied");
     std::fs::write(&path, "value\n").unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
@@ -181,7 +181,7 @@ fn a_refused_read_is_still_a_read() {
 #[test]
 fn writes_land_only_on_the_writing_process() {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let a = dir.join("a");
     let out = dir.join("out");
     std::fs::write(&a, "value\n").unwrap();
@@ -214,7 +214,7 @@ fn writes_land_only_on_the_writing_process() {
 #[test]
 fn only_successful_exclusive_creation_is_scratch() {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let new = dir.join("new");
     let old = dir.join("old");
     std::fs::write(&old, "before").unwrap();

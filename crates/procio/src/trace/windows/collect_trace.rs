@@ -1,5 +1,3 @@
-//! `collect_trace`: the traced run's answer from the reports of the processes the library saw.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -30,9 +28,16 @@ pub(crate) fn collect_trace(
         .into_iter()
         .filter(|pid| !reports.iter().any(|(seen, _)| seen == pid))
         .map(|pid| Unseen {
-            program: programs.remove(&pid).unwrap_or_else(|| PathBuf::from(format!("process {pid}"))),
+            program: programs.get(&pid).cloned().unwrap_or_else(|| PathBuf::from(format!("process {pid}"))),
             why: UnseenWhy::NotInjected,
         })
+        .chain(reports.iter().filter_map(|(pid, report)| {
+            Some(Unseen {
+                why: report.read_loss.clone()?,
+                program: report.image.clone().or_else(|| programs.get(pid).cloned())
+                    .unwrap_or_else(|| PathBuf::from(format!("process {pid}"))),
+            })
+        }))
         .collect();
     (read, unseen)
 }

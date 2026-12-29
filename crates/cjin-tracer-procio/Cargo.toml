@@ -7,7 +7,9 @@ publish.workspace = true
 [dependencies]
 cjin-rows = { path = "../cjin-rows" }
 cjin-tracer = { path = "../cjin-tracer" }
+plain-path = { path = "../plain-path" }
 procio = { path = "../procio" }
+read-regular = { path = "../read-regular" }
 
 [dev-dependencies]
 tempfile = "3"

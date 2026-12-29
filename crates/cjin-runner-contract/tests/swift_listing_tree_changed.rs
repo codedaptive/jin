@@ -16,7 +16,7 @@ fn listing_rejects_a_manifest_rewritten_during_listing() {
     for (rewrite, fail) in [(false, false), (true, false), (true, true)] {
         let row = std::panic::catch_unwind(|| {
             let tmp = tempfile::tempdir().unwrap();
-            let top = tmp.path().canonicalize().unwrap();
+            let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
             let tracked = tree(&top, &[
                 ("app/Package.swift", "import PackageDescription\n"),
                 ("app/Sources/A/A.swift", "let value = 1\n"),

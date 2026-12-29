@@ -32,8 +32,8 @@ fn closure_keys_selects_units_in_order() {
     ];
     let mut failures = Vec::new();
     for (case, links, expected) in cases {
-        let keys: Vec<String> = expected.iter().map(|&i| key(&units[i].message, top, target)).collect();
-        let actual = closure_keys(&units[0].message, &units, links, top, target);
+        let keys: Vec<String> = expected.iter().map(|&i| key(&units[i].message, top, target).unwrap()).collect();
+        let actual = closure_keys(&units[0].message, &units, links, top, target).unwrap();
         if actual != keys {
             failures.push(format!("{case}: got {actual:?}, expected {keys:?}"));
         }

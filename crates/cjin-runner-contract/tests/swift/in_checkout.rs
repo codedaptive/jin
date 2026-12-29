@@ -9,7 +9,7 @@ const FALLBACK: &str = "Swift builds use Jin's state folder";
 
 fn run_from_checkout(worktree: bool, ignored: bool) {
     let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().canonicalize().unwrap();
+    let home = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let first = home.join("first");
     let state = home.join("state");
     fs::create_dir(&first).unwrap();

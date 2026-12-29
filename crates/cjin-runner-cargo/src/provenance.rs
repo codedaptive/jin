@@ -22,11 +22,11 @@ impl Cargo<'_> {
         let evaluator = self.ctx.evaluator;
         let mut owners = BTreeMap::new();
         for (&pid, process) in &trace.processes {
-            if let Some(index) = owner(units, process) {
+            if let Some(index) = owner(units, process)? {
                 owners.insert(pid, index);
             }
         }
-        let writes = unit_writes(&owners, trace, units.len(), evaluator.top());
+        let writes = unit_writes(&owners, trace, units.len(), evaluator.top())?;
         let mut paths = vec![BTreeMap::new(); units.len()];
         for (&pid, process) in &trace.processes {
             let mut parent = pid;
@@ -35,12 +35,12 @@ impl Cargo<'_> {
                 if let Some(&index) = owners.get(&parent) {
                     let inputs = &mut paths[index];
                     for (path, &kind) in &process.paths {
-                        inputs.entry(path.clone()).and_modify(|k| {
+                        inputs.entry(crate::cargo_path(path, plain_path::key)?).and_modify(|k| {
                             if kind == WT || *k == cjin_rows::STAT { *k = kind; }
                         }).or_insert(kind);
                     }
                     if process.image.is_absolute() {
-                        inputs.insert(process.image.clone(), WT);
+                        inputs.insert(crate::cargo_path(&process.image, plain_path::key)?, WT);
                     }
                     break;
                 }
@@ -51,7 +51,7 @@ impl Cargo<'_> {
         let mut seen = vec![BTreeMap::new(); units.len()];
         let target = Path::new(meta["target_directory"].as_str().ok_or_else(|| String::from("missing target directory"))?);
         for (index, (unit, mut kinds)) in units.iter().zip(paths).enumerate() {
-            let identity = key(&unit.message, evaluator.top(), target);
+            let identity = key(&unit.message, evaluator.top(), target)?;
             let prior = self.store.build_reads(store, &identity, &unit.hash);
             let prior = prior.filter(|rows| !rows.is_empty()
                 && rows.iter().all(|r| super::stored_current::stored_current(evaluator, self.ctx.tracked, r)));

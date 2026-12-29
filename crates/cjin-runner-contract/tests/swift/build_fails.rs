@@ -10,7 +10,7 @@ fn a_failed_swift_build_stops_the_listing_with_the_builds_errors() {
         ("kill -9 $$\n", "1:", Some("signal SIGKILL")),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let tracked = tree(&top, &[
             ("app/Package.swift", "import PackageDescription\n"),
             ("app/Sources/A/A.swift", "let value: Int = \"bad\"\n"),

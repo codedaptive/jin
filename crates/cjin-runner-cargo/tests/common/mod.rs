@@ -31,7 +31,7 @@ pub fn rerun_with_cargo(test: &str) -> bool {
 }
 
 pub fn one_package(root: &Path) -> (PathBuf, PathBuf, String) {
-    let root = root.canonicalize().unwrap();
+    let root = plain_path::canonical(root, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let top = root.join("a");
     let state = root.join("state");
     fs::create_dir_all(top.join(".cargo")).unwrap();

@@ -16,7 +16,7 @@ mod fake;
 #[test]
 fn swift_list_records_evaluator_states_for_covered_source_files() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let source = "app/Tests/ATests/ATests.swift";
     let tracked = fake::tree(&top, &[("app/Package.swift", "package\n"), (source, "x")]);
     let described = r#"{"dependencies": [], "products": [], "targets": [

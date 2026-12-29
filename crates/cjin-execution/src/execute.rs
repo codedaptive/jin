@@ -73,7 +73,8 @@ pub fn execute(
         programs: &mut run.programs, rows: &mut derived, built: &mut built, changed: &mut changed, refusal: &mut refusal,
         inputs_not_known: &mut notes,
     });
-    notes.extend(interpreters.iter().map(|image|
+    let unknown_bases = causes.iter().filter_map(|entry| entry.strip_suffix(" (UnknownBase)").map(std::path::Path::new));
+    notes.extend(interpreters.iter().map(|image| image.as_path()).chain(unknown_bases).map(|image|
         super::interpreter_note::interpreter_note(image, &ids, &file, &ctx.config.feedback.per_case)));
     if !notes.is_empty() {
         built.extend(super::widest_cover::widest_cover(ctx).map_err(super::cover_fault::cover_fault)?);

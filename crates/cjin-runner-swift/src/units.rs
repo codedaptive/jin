@@ -14,7 +14,7 @@ pub fn units(top: &Path, roots: &[String], program: Option<&str>, scratch: &Path
                 .filter_map(|d| found.places.iter().find(|p| &p.name == d)).map(|p| p.folder.clone()).collect();
             for (product, identity) in &place.products {
                 for (_, path) in manifest::locals_for(&found.locals, product, identity.as_deref()) {
-                    let Some(local) = inside_top(top, path) else { continue };
+                    let Some(local) = inside_top(top, Path::new(path))? else { continue };
                     let other = match dumped(top, &local, program, scratch, &mut read) {
                         Ok(other) => other,
                         Err(RunFault::Failed(_)) => continue,

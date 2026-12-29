@@ -16,7 +16,7 @@ use std::time::Instant;
 #[test]
 fn a_swift_run_after_the_bound_has_passed_launches_nothing() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let visible = tree(&top, &[
         ("app/Package.swift", "import PackageDescription\n"),
         ("app/Sources/A/A.swift", "let value = 1\n"),

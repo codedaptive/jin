@@ -1,6 +1,7 @@
 use super::{cache_parent::cache_parent, directory::directory, settled_events::settled_events};
 use super::Execution;
 use cjin_rows::{Row, LIST, OUT, STAT, WT};
+use read_regular::PathKind;
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
@@ -47,8 +48,12 @@ pub(super) fn edited(
                         return (!same).then(|| row.name.clone());
                     }
                 }
-                if row.kind == WT && unchanged_rewrite(ctx, rewrites, row, run, started) {
-                    return None;
+                if row.kind == WT {
+                    match unchanged_rewrite(ctx, rewrites, row, run, started) {
+                        Ok(true) => return None,
+                        Ok(false) => {}
+                        Err(_) => return Some(row.name.clone()),
+                    }
                 }
                 if super::named_by_events::named_by_events(row, &changes) {
                     return Some(row.name.clone());
@@ -65,21 +70,31 @@ pub(super) fn edited(
 
 fn unchanged_rewrite(
     ctx: &Execution<'_>, rewrites: Option<&crate::Rewrites>, row: &Row, run: &cjin_tracer::Traced, started: SystemTime,
-) -> bool {
-    let Some(rewrites) = rewrites.filter(|rewrites| !rewrites.made.is_empty()) else { return false };
+) -> std::io::Result<bool> {
+    let Some(rewrites) = rewrites.filter(|rewrites| !rewrites.made.is_empty()) else { return Ok(false) };
+    let absent = |e: &std::io::Error| PathKind::from(e) == PathKind::Absent;
     let path = ctx.evaluator.top().join(&row.name);
-    let real = cjin_runner::resolved(&path);
+    let real = match plain_path::canonical(&path, absent) {
+        Ok(real) => real,
+        Err(_) if row.hash.starts_with(cjin_rows::UNREADABLE) => return Ok(false),
+        Err(error) => return Err(error),
+    };
     let Some((found, record)) = rewrites.made.get_key_value(&path).or_else(|| rewrites.made.get_key_value(&real))
     else {
-        return false;
+        return Ok(false);
     };
-    let Some(current) = (rewrites.stamp)(found.as_path()).filter(|current| current == record) else { return false };
+    let Some(current) = (rewrites.stamp)(found.as_path()).filter(|current| current == record) else { return Ok(false) };
     if rewrites.modes.get(&row.name) != Some(&current.mode) {
-        return false;
+        return Ok(false);
     }
-    let others = run.processes.values().flat_map(|process| &process.writes).chain(&run.writes)
-        .any(|write| *write == path || cjin_runner::resolved(write) == real);
-    crate::same_bytes(rewrites.before.recorded(&row.name, started), &ctx.evaluator.now(WT, &row.name).hash, others)
+    let mut others = false;
+    for write in run.processes.values().flat_map(|process| &process.writes).chain(&run.writes) {
+        if *write == path || plain_path::canonical(write, absent)? == real {
+            others = true;
+            break;
+        }
+    }
+    Ok(crate::same_bytes(rewrites.before.recorded(&row.name, started), &ctx.evaluator.now(WT, &row.name).hash, others))
 }
 
 pub(super) fn parent(name: &str) -> &str {

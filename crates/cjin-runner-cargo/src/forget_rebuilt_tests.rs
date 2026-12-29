@@ -15,13 +15,13 @@ fn forget_rebuilt_keeps_unselected_harnesses() {
             "reason": "compiler-artifact", "target": {"name": root, "kind": ["lib"]},
             "profile": {"test": true}, "executable": path
         });
-        let producer = Producer::new(root, workspace, &message, &path, dir.path(), dir.path());
-        artifacts.files.insert(path.canonicalize().unwrap(), (stamp(&path).unwrap(), producer));
+        let producer = Producer::new(root, workspace, &message, &path, dir.path(), dir.path()).unwrap();
+        artifacts.files.insert(crate::cargo_path(&path, plain_path::canonical).unwrap(), (stamp(&path).unwrap(), producer));
     }
 
     artifacts.forget_rebuilt(&ws, &["b".into()]);
 
     for (root, kept) in [("a", true), ("c", true), ("b", false)] {
-        assert_eq!(artifacts.files.contains_key(&dir.path().join(root).canonicalize().unwrap()), kept, "root {root}");
+        assert_eq!(artifacts.files.contains_key(&crate::cargo_path(&dir.path().join(root), plain_path::canonical).unwrap()), kept, "root {root}");
     }
 }

@@ -1,14 +1,15 @@
 // codechi:test zut
 use super::left_out_member;
 use cjin_cases::ToolFault;
+use read_regular::PathShape;
 use std::path::Path;
 
 fn left_out_member_row(text: &str, exists: bool, expected: bool) {
     let seen = std::time::Instant::now();
     let result = left_out_member(text, Path::new("/w/top"), |path| {
         assert_eq!(path, Path::new("/w/top/w/b/Cargo.toml"));
-        exists
-    }, seen);
+        if exists { PathShape::Regular } else { PathShape::Absent }
+    }, seen).unwrap();
     if expected {
         let met = result.unwrap();
         assert_eq!(met.met, seen);
@@ -39,15 +40,23 @@ rows! {
     unrelated_error: ("error: failed to parse manifest", false, false),
 }
 
+#[test]
+fn unreadable_manifest_is_not_left_out() {
+    for shape in [PathShape::Unreadable, PathShape::Special] {
+        let failure = left_out_member(MISSING_MEMBER, Path::new("/w/top"), |_| shape, std::time::Instant::now()).unwrap_err();
+        assert!(failure.contains("Cargo.toml"), "{shape:?}");
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn canonical_member_under_symlinked_top() {
     let dir = tempfile::tempdir().unwrap();
-    let real = dir.path().canonicalize().unwrap().join("real");
+    let real = crate::cargo_path(dir.path(), plain_path::canonical).unwrap().join("real");
     std::fs::create_dir_all(real.join("top")).unwrap();
     std::os::unix::fs::symlink(&real, dir.path().join("link")).unwrap();
     let top = dir.path().join("link/top");
     let error = format!("error: failed to load manifest for workspace member `{}`", real.join("top/w/b").display());
-    let result = left_out_member(&error, &top, |_| false, std::time::Instant::now());
+    let result = left_out_member(&error, &top, |_| PathShape::Absent, std::time::Instant::now()).unwrap();
     assert_eq!(result.as_ref().map(|m| m.fault.clone()), Some(ToolFault::new("left-out", "prove in a folder that holds it: w/b/Cargo.toml")), "{result:?}");
 }

@@ -47,7 +47,7 @@ impl Cargo<'_> {
             code = trace.code;
             stop = trace.stop;
             if names.len() > 1 {
-                named = super::case_reads::case_reads(trace.named, names, self.ctx.evaluator.top());
+                named = super::case_reads::case_reads(trace.named, names, self.ctx.evaluator.top())?;
             }
             registration = self.outputs.lock().unwrap_or_else(|e| e.into_inner()).register(self, cases, &launched, trace, &mut used);
             Ok(())

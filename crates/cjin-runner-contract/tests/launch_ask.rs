@@ -111,7 +111,7 @@ fn pytest_run_file_asks_before_starting_python() {
     use std::{fs, os::unix::fs::PermissionsExt};
     for accepted in [false, true] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         fs::create_dir_all(top.join("sample")).unwrap();
         fs::write(top.join("sample/test_a.py"), "def test_a(): pass\n").unwrap();
         let program = top.join("python");
@@ -158,7 +158,7 @@ fn swift_run_file_asks_after_build_before_starting_test() {
         (true, false, true, 0, false, 0),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let tracked = tree(&top, &[("app/Package.swift", ""), ("app/Tests/ATests/T.swift", "")]);
         let (program, log) = driver(&top, &[Answer {
             root: "app",

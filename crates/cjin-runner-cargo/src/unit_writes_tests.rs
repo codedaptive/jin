@@ -27,7 +27,7 @@ fn unit_writes_names_what_each_units_processes_wrote_under_top() {
     let mut failed = Vec::new();
     for (name, processes, expected) in rows {
         let trace = Traced { processes: processes.into_iter().collect(), ..Default::default() };
-        let got = unit_writes(&owners, &trace, 2, top);
+        let got = unit_writes(&owners, &trace, 2, top).unwrap();
         let expected: Vec<Vec<String>> = expected.iter().map(|files| files.iter().map(|f| f.to_string()).collect()).collect();
         if got != expected {
             failed.push(format!("{name}: got {got:?}, expected {expected:?}"));

@@ -31,7 +31,7 @@ fn shell(script: &str) -> Cmd {
 #[test]
 fn traced_exit_first_seen_after_the_own_limit_is_over_limit() {
     let dir = TempDir::new();
-    let root = fs::canonicalize(&dir.0).unwrap();
+    let root = dir.canonical();
     let mut run_spec = spec(shell("sleep 1.5; exit 0"), &root, "output.log");
     run_spec.limit = Some(Duration::from_secs(1));
     run_spec.tick = Duration::from_secs(3);
@@ -116,7 +116,7 @@ fn traced_term_at_signal_helper() {
 #[test]
 fn traces_reads_from_the_whole_process_tree() {
     let dir = TempDir::new();
-    let root = fs::canonicalize(&dir.0).unwrap();
+    let root = dir.canonical();
     for name in ["a", "b", "c"] {
         fs::write(root.join(name), name).unwrap();
     }
@@ -151,7 +151,7 @@ fn forbidden_inner_run() {
 #[test]
 fn forbidden_trace_reports_the_program_and_runs_untraced() {
     let dir = TempDir::new();
-    let root = fs::canonicalize(&dir.0).unwrap();
+    let root = dir.canonical();
     fs::write(root.join("a"), "a").unwrap();
     let mut cmd = Cmd::new(std::env::current_exe().unwrap());
     cmd.args = ["--exact", "forbidden_inner_run", "--nocapture", "--test-threads=1"]
@@ -169,7 +169,7 @@ fn forbidden_trace_reports_the_program_and_runs_untraced() {
 #[test]
 fn traced_run_still_enforces_the_limit() {
     let dir = TempDir::new();
-    let root = fs::canonicalize(&dir.0).unwrap();
+    let root = dir.canonical();
     let mut run_spec = spec(shell("sleep 30"), &root, "output.log");
     run_spec.limit = Some(Duration::from_secs(1));
     let traced = run_traced(&run_spec, &CleanRun::default());

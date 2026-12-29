@@ -10,13 +10,13 @@ fn tool(original: &Path, copy: &str) -> ReportRecord {
 #[test]
 fn denial_keeps_the_reason_and_resolves_the_original() {
     let expected = ReportRecord::Tool { pid: 7, original: "/w/tool".into(), copy: Err("cannot sign".into()) };
-    assert_eq!(parse_report(b"D7\0cannot sign\0/w\0tool\0", false), (vec![expected], true));
+    assert_eq!(parse_report(b"D7\0cannot sign\0/w\0tool\0", false), (vec![expected], true, false));
 }
 
 #[test]
 fn hardened_launch_pairs_image_with_installed_path() {
     let expected = tool(Path::new("/w/tool"), "/tools/.hardened/key/tool");
-    assert_eq!(parse_report(b"Y7\0/tools/.hardened/key/tool\0/w\0tool\0", false), (vec![expected], true));
+    assert_eq!(parse_report(b"Y7\0/tools/.hardened/key/tool\0/w\0tool\0", false), (vec![expected], true, false));
 }
 
 #[test]

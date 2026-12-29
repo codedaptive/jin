@@ -305,6 +305,7 @@ dependencies = [
  "cjin-runner",
  "cjin-tracer",
  "cjin-tree",
+ "plain-path",
  "read-regular",
  "tempfile",
  "tracer-fake",
@@ -435,6 +436,7 @@ dependencies = [
  "cjin-rows",
  "cjin-ting",
  "libc",
+ "plain-path",
  "procio",
  "read-regular",
  "tempfile",
@@ -455,7 +457,9 @@ dependencies = [
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "plain-path",
  "procio",
+ "read-regular",
  "serde_json",
  "store-memory",
  "tempfile",
@@ -480,7 +484,9 @@ dependencies = [
  "cjin-ting",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "plain-path",
  "procio",
+ "read-regular",
  "runner-fake",
  "store-memory",
  "tempfile",
@@ -511,7 +517,9 @@ dependencies = [
  "cjin-runner",
  "cjin-ting",
  "cjin-tracer-procio",
+ "plain-path",
  "procio",
+ "read-regular",
  "serde_json",
  "tempfile",
  "ting-fake",
@@ -593,6 +601,8 @@ dependencies = [
  "cjin-rows",
  "cjin-tracer",
  "cjin-tracer-procio",
+ "plain-path",
+ "read-regular",
  "tempfile",
  "tracer-fake",
 ]
@@ -603,7 +613,9 @@ version = "2.0.15"
 dependencies = [
  "cjin-rows",
  "cjin-tracer",
+ "plain-path",
  "procio",
+ "read-regular",
  "tempfile",
 ]
 
@@ -710,6 +722,7 @@ dependencies = [
 name = "deny-access"
 version = "2.0.15"
 dependencies = [
+ "plain-path",
  "read-regular",
 ]
 
@@ -1349,6 +1362,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
+name = "plain-path"
+version = "2.0.15"
+
+[[package]]
 name = "polyval"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1431,6 +1448,7 @@ name = "procio"
 version = "2.0.15"
 dependencies = [
  "libc",
+ "plain-path",
  "read-regular",
  "windows-sys 0.61.2",
 ]

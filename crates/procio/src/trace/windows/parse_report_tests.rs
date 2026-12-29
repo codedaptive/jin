@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use crate::trace::windows::parse_report::parse_report;
 use crate::trace::windows::process_report::ProcessReport;
 use crate::ReadKind::{self, Create, List, Open, Probe, Write};
+use crate::UnseenWhy::{ReadLost, UnknownBase};
 
 fn report(
     image: Option<&str>,
@@ -12,6 +13,7 @@ fn report(
 ) -> ProcessReport {
     ProcessReport {
         image: image.map(PathBuf::from),
+        read_loss: None,
         read: read.iter().map(|(path, kind)| (PathBuf::from(path), *kind)).collect(),
         named: Default::default(),
         children: children.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
@@ -21,6 +23,7 @@ fn report(
 
 #[test]
 fn parse_report_reads_each_line_kind() {
+    let lost = |why| ProcessReport { read_loss: Some(why), ..Default::default() };
     let cases = [
         (
             "named reads grouped by thread without adding reads",
@@ -51,10 +54,19 @@ fn parse_report_reads_each_line_kind() {
             "cwd\tC:\\one\npath\ta.txt\ncwd\tD:\\two\npath\tb.txt\npath\t\\\\?\\C:\\abs.txt\n",
             report(None, &[(r"C:\one\a.txt", Open), (r"D:\two\b.txt", Open), (r"C:\abs.txt", Open)], &[], &[]),
         ),
+        ("drive-relative device", "cwd\tC:\\work\npath\tc:nul\n", report(None, &[], &[], &[])),
         ("a relative nul adds no read", "cwd\tC:\\work\npath\tnul\n", report(None, &[], &[], &[])),
         ("a device with an extension adds no read", "path\tC:\\work\\NUL.txt\n", report(None, &[], &[], &[])),
         ("a near miss is still read", "cwd\tC:\\work\npath\tnul1\n", report(None, &[(r"C:\work\nul1", Open)], &[], &[])),
-        ("path before any cwd", "path\trel.txt\n", report(None, &[("rel.txt", Open)], &[], &[])),
+        ("path before any cwd", "path\trel.txt\n", lost(UnknownBase)),
+        ("a device-named parent does not filter the path", "path\tnul\\file.txt\n", lost(UnknownBase)),
+        ("drive-relative without cwd", "path\tD:rel.txt\n", lost(UnknownBase)),
+        ("drive-relative on unknown drive", "cwd\tC:\\work\npath\tD:rel.txt\n", lost(UnknownBase)),
+        ("rooted without cwd", "path\t\\top\\file\n", lost(UnknownBase)),
+        ("named path without cwd", "named\tthread\trel.txt\n", lost(UnknownBase)),
+        ("an empty path is not a relative name", "path\t\n", lost(ReadLost)),
+        ("unknown base survives a later loss", "path\trel.txt\npath\t\n", lost(UnknownBase)),
+        ("unknown base after another loss", "path\t\npath\trel.txt\n", lost(UnknownBase)),
         ("a listed folder", "cwd\tC:\\work\nlist\tsrc\n", report(None, &[(r"C:\work\src", List)], &[], &[])),
         ("a probed path", "cwd\tC:\\work\nprobe\ta.txt\n", report(None, &[(r"C:\work\a.txt", Probe)], &[], &[])),
         ("a created path", "create\tC:\\new.txt\n", report(None, &[(r"C:\new.txt", Create)], &[], &[])),
@@ -119,14 +131,20 @@ fn parse_report_reads_each_line_kind() {
         ("null", Some("null")),
         ("cnul", Some("cnul")),
         ("nulx", Some("nulx")),
-        (r"C:\nul\file.txt", Some(r"C:\nul\file.txt")),
-        ("", Some("")),
-        ("C:\\work\\", Some(r"C:\work")),
+        (r"C:\nulx\file.txt", Some(r"C:\nulx\file.txt")),
+        ("C:\\work\\", Some(r"C:\work\")),
         (r"C:\work\src\main.rs", Some(r"C:\work\src\main.rs")),
     ] {
-        let read = expected_read.map(|path| (path, Open));
+        let expected_path = expected_read.map(|path| {
+            if path.starts_with(['\\', '/']) || path.as_bytes().get(1) == Some(&b':') {
+                path.to_owned()
+            } else {
+                format!(r"C:\work\{path}")
+            }
+        });
+        let read = expected_path.as_deref().map(|path| (path, Open));
         let expected = report(None, read.as_slice(), &[], &[]);
-        let actual = parse_report(&format!("path\t{path}\n"));
+        let actual = parse_report(&format!("cwd\tC:\\work\npath\t{path}\n"));
         if actual != expected {
             failures.push(format!("{path:?}: expected {expected:?}, got {actual:?}"));
         }

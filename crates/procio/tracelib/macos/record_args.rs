@@ -71,11 +71,8 @@ fn record_file(config: &Config, start: Option<&[u8]>, path: &[u8]) {
         return;
     }
     let base = match start {
-        Some(start) if !absolute => Some(start.to_vec()),
+        Some(start) if !absolute => start.to_vec(),
         _ => path_base(AT_FDCWD, &path),
     };
-    match base {
-        Some(base) => write_read(config, b'R', &base, path.as_bytes()),
-        None => config.lost(),
-    }
+    write_read(config, b'R', &base, path.as_bytes());
 }

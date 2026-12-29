@@ -13,7 +13,7 @@ use std::{collections::BTreeSet, fs, path::{Path, PathBuf}, time::{Duration, UNI
 use store_memory::Memory;
 
 fn fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf, String) {
-    let root = root.canonicalize().unwrap();
+    let root = plain_path::canonical(root, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let a = root.join("a");
     let b = root.join("b");
     let state = root.join("state");

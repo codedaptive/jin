@@ -42,7 +42,7 @@ fn producer(name: &str) -> Producer {
         "target": {"kind": ["lib"], "name": name, "src_path": "/work/a/src/lib.rs"},
         "profile": {"test": false}, "filenames": [path.to_string_lossy()],
     });
-    Producer::new("a", Path::new("/work"), &message, &path, Path::new("/work"), Path::new("/work/target"))
+    Producer::new("a", Path::new("/work"), &message, &path, Path::new("/work"), Path::new("/work/target")).unwrap()
 }
 
 #[test]
@@ -69,7 +69,7 @@ fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
     let mut artifacts = Artifacts::default();
     let mut registered = producer("a");
     registered.closure.push(producer("s").unit);
-    artifacts.add(&binary, registered);
+    artifacts.add(&binary, registered).unwrap();
     let mut failures = Vec::new();
     for (case, reads, saved_for, saved, asked, name, count, want) in rows {
         let memory = Memory::default();
@@ -80,7 +80,7 @@ fn a_registered_binary_reads_the_outputs_its_unit_last_wrote() {
         };
         let cargo = Cargo::new(ctx);
         let cargo = if reads { cargo.with_build_reads(&memory) } else { cargo };
-        let written = artifacts.written(&cargo, &dir.path().join(asked));
+        let written = artifacts.written(&cargo, &dir.path().join(asked)).unwrap();
         let before = BeforeRun::new(&written, taken);
         let got = before.recorded(name, taken + Duration::from_secs(1));
         if written.len() != count || got != want {
@@ -120,7 +120,7 @@ fn each_call_reads_the_saved_outputs_bytes_again() {
     let binary = dir.path().join("binary");
     std::fs::write(&binary, b"binary").unwrap();
     let mut artifacts = Artifacts::default();
-    artifacts.add(&binary, producer("a"));
+    artifacts.add(&binary, producer("a")).unwrap();
     let memory = Memory::default();
     memory.save_build_writes(&producer("a").unit, &[out.into()]).unwrap();
     let source = Changing(AtomicUsize::new(0));
@@ -129,8 +129,8 @@ fn each_call_reads_the_saved_outputs_bytes_again() {
         tracer: &tracer, tools: None, events: None, permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
     };
     let cargo = Cargo::new(ctx).with_build_reads(&memory);
-    let first = artifacts.written(&cargo, &binary);
-    let second = artifacts.written(&cargo, &binary);
+    let first = artifacts.written(&cargo, &binary).unwrap();
+    let second = artifacts.written(&cargo, &binary).unwrap();
     assert_eq!(BeforeRun::new(&first, taken).recorded(out, started), Recorded::Hash("h1"));
     assert_eq!(BeforeRun::new(&second, taken).recorded(out, started), Recorded::Hash("h2"));
 }

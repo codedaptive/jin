@@ -65,8 +65,10 @@ fn link() {
     std::os::unix::fs::symlink(&file, &file_link).expect("file symlink");
     std::os::unix::fs::symlink(&folder, &folder_link).expect("folder symlink");
     let folder_link_slash = scratch.path().join("folder-link/");
+    let folder_link_dot = folder_link.join(".");
     let rows = [
         ("folder on folder link with trailing slash", &folder_link_slash, false),
+        ("folder on folder link with a final dot", &folder_link_dot, false),
         ("file on file link", &file_link, true),
         ("folder on folder link", &folder_link, false),
         ("file on folder link", &folder_link, true),

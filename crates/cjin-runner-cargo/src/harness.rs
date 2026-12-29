@@ -1,5 +1,7 @@
 use super::{artifacts::Artifacts, dep_rows, validated_copy, Cargo, CargoBuild, DepRows, Row, RunError, TestCase, TestKind};
 use cjin_runner::Ending;
+use crate::cargo_path;
+use plain_path::canonical;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -29,8 +31,8 @@ impl CargoBuild {
 }
 
 impl Artifacts {
-    fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path) -> Result<(), String> {
-        if !self.staged.contains_key(binary) {
+    fn stage(&mut self, runner: &Cargo, build: &CargoBuild, binary: &Path, image: &Path) -> Result<(), String> {
+        if !self.staged.contains_key(image) {
             let compiled = match dep_rows(&[binary.with_extension("d")], &build.workspace, &build.target_dir, runner.ctx.evaluator, runner.ctx.tracked) {
                 DepRows::Read(rows) => Some(rows),
                 DepRows::Unknown(_) => None,
@@ -41,7 +43,7 @@ impl Artifacts {
                 Err(e) => return Err(format!("{}: {e}", binary.display())),
             };
             let copy = validated_copy(runner, binary)?;
-            self.staged.insert(binary.to_owned(), Harness { copy, compiled, built });
+            self.staged.insert(image.to_owned(), Harness { copy, compiled, built });
         }
         Ok(())
     }
@@ -78,14 +80,15 @@ impl Artifacts {
                     exclusive.insert(case.id.clone());
                 }
             }
-            let dir = cjin_runner::resolved(&build.target_dir);
+            let dir = cargo_path(&build.target_dir, canonical)?;
             if self.locks.get(&dir).is_some_and(Option::is_some) {
                 continue;
             }
             if kind == "doc" {
                 docs.insert(dir, case.id.clone());
             } else {
-                self.stage(runner, build, build.binary(root, kind, target)?)?;
+                let binary = build.binary(root, kind, target)?;
+                self.stage(runner, build, binary, &cargo_path(binary, canonical)?)?;
             }
         }
         self.locks.retain(|dir, last_use| {
@@ -106,11 +109,12 @@ impl Artifacts {
         }
         let binary = build.binary(root, kind, target)?;
         let missing = || Self::build_output_missing(binary, &build.target_dir);
-        if !self.files.contains_key(&cjin_runner::resolved(binary)) {
+        let image = cargo_path(binary, canonical)?;
+        if !self.files.contains_key(&image) {
             return Err(missing());
         }
-        self.stage(runner, build, binary)?;
-        let staged = self.staged.get(binary).ok_or_else(missing)?;
+        self.stage(runner, build, binary, &image)?;
+        let staged = self.staged.get(&image).ok_or_else(missing)?;
         let inputs = self.harness(runner, binary)?;
         if build.unknown.is_some() || staged.compiled.is_none() || inputs.is_none() {
             self.unknown.insert(case.id.clone(), binary.display().to_string());

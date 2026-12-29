@@ -5,7 +5,6 @@ use cjin_tracer::Tracer;
 use cjin_tracer_procio::Procio;
 use std::env;
 use std::fs;
-use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
@@ -34,13 +33,7 @@ fn trace_helper() {
 #[test]
 fn process_reads_keep_a_child_separate_from_its_parent() {
     let tmp = tempfile::tempdir().unwrap();
-    let canonical = tmp.path().canonicalize().unwrap();
-    let text = canonical.to_string_lossy();
-    let plain = text.strip_prefix(r"\\?\").unwrap_or(&text);
-    let dir = match plain.strip_prefix(r"UNC\") {
-        Some(unc) => PathBuf::from(format!(r"\\{unc}")),
-        None => PathBuf::from(plain),
-    };
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let (a, b) = (dir.join("a"), dir.join("b"));
     fs::write(&a, "parent").unwrap();
     fs::write(&b, "child").unwrap();

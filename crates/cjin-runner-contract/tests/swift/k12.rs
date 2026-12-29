@@ -14,7 +14,7 @@ fn xctest(class: &str, test: &str, end: &str) -> String {
 #[test]
 fn r82_a_test_is_listed_built_and_run_through_its_runner_roots_manifest_never_a_nested_one() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = tree(&top, &[
         ("app/Package.swift", "// the package\n"),
         ("app/packages/libs/L/Package.swift", "// a package that does not build alone\n"),
@@ -82,7 +82,7 @@ fn aliased(top: &std::path::Path, run: &str) -> (String, std::path::PathBuf, std
 #[test]
 fn what_a_swift_target_is_built_from_leaves_out_what_it_excludes_and_follows_product_aliases() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let (program, _, tracked) = aliased(&top, &xctest("ATests.ATests", "testA", "passed"));
     let (runner_config, jin) = config(&["app"], &program);
     let state = top.join("state");
@@ -104,7 +104,7 @@ fn what_a_swift_target_is_built_from_leaves_out_what_it_excludes_and_follows_pro
 #[test]
 fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let run = "echo '\u{100784}  Test bad() started.'\necho '\u{100784}  Test gone() started.'\n\
         echo '\u{100884}  Test bad() recorded an issue at ATests.swift:3:20: Expectation failed: only_bad'\n\
         echo '\u{100884}  Test bad() failed after 0.001 seconds with 1 issue.'\nkill -9 $$\n";
@@ -131,7 +131,7 @@ fn a_swift_testing_failure_said_before_the_run_was_killed_is_kept() {
 #[test]
 fn a_swift_failure_is_kept_for_the_code_built_when_a_source_changes_during_the_run() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let source = top.join("app/Sources/A/A.swift");
     let run = format!("echo '// later' >> '{}'\n{}exit 1\n", source.display(), xctest("ATests.ATests", "testA", "failed"));
     let (program, _, tracked) = aliased(&top, &run);
@@ -166,7 +166,7 @@ fn an_untraced_swift_run_is_pending_when_a_declared_outside_file_it_is_built_fro
         ("undeclared source edited", "../elsewhere", "Sources/KitCore/K.swift", "echo '// later' >>", false),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let base = tmp.path().canonicalize().unwrap();
+        let base = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let (top, ext) = (base.join("repo"), base.join("ext"));
         let tracked = tree(&top, &[
             ("app/Package.swift", "// the package\n"),

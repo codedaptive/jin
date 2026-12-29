@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 #[test]
 fn a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     for changed in ["scratch", "neighbor"] {
         let mut trace = report();
         trace.reads.insert(top.join("scratch"));
@@ -20,7 +20,7 @@ fn a_created_name_cannot_hide_a_tracked_replacement_or_a_sibling_edit() {
 #[test]
 fn creation_cannot_hide_another_change_in_the_same_listing() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     std::fs::create_dir(top.join("dir")).unwrap();
     std::fs::write(top.join("dir/other"), "old").unwrap();
     let mut trace = report();
@@ -38,7 +38,7 @@ fn creation_cannot_hide_another_change_in_the_same_listing() {
 #[test]
 fn a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     std::fs::create_dir_all(top.join("lib/dan")).unwrap();
     let cache = "lib/dan/__pycache__";
     let file = format!("{cache}/pool.cpython-315.pyc");
@@ -76,7 +76,7 @@ fn a_bytecode_write_explains_the_package_timestamp_but_not_a_sibling_edit() {
 #[test]
 fn another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     std::fs::create_dir(top.join("pkg")).unwrap();
     tracer_fake::settle(&top, None);
     let events = WatchedChanges { written: ["pkg/__pycache__".into(), "pkg".into()].into(), named: ["pkg/__pycache__".into(), "pkg".into()].into(), lost: false };
@@ -89,7 +89,7 @@ fn another_workers_first_bytecode_cache_does_not_invalidate_a_directory_probe() 
 #[test]
 fn created_programs_and_temp_descendants_never_register_but_a_neighbor_does() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let mut trace = report();
     let root = Path::new("/private/tmp/cj-123-4");
     let child = root.join("pytest/test_case/tools/bash");

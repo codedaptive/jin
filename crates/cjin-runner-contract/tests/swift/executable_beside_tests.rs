@@ -7,7 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 #[test]
 fn swift_tests_find_the_executable_products_beside_the_test_bundle() {
     let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().canonicalize().unwrap();
+    let home = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let first = home.join("first");
     let state = home.join("state");
     fs::create_dir(&first).unwrap();

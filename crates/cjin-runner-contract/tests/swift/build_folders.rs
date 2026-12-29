@@ -16,7 +16,7 @@ fn swift_builds_in_separate_folders_and_reuses_the_base_cache() {
     assert!(swift.status.success(), "real swift is not available: {}", String::from_utf8_lossy(&swift.stderr));
 
     let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().canonicalize().unwrap();
+    let home = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let first = home.join("first");
     let second = home.join("second");
     let state = home.join("state");

@@ -20,12 +20,25 @@ fn only_external_sources_use_the_callers_wrapper() {
     ] {
         let args = ["ccjin", "rustc"].into_iter().chain(flags.split_whitespace()).map(OsString::from).collect();
         let routed = rustc_argv(args, Path::new("/repo/workspace"), Path::new(top), caller.into(), |p| {
-            match p.to_str()? {
-                "/alias" => Some(PathBuf::from("/repo")),
-                "/outside/link.rs" => Some(PathBuf::from("/repo/member/lib.rs")),
-                _ => None,
-            }
-        });
+            let paths = [
+                ("/alias", "/repo"),
+                ("/outside/link.rs", "/repo/member/lib.rs"),
+                ("/repo/workspace/../../repo-ext/lib.rs", "/repo-ext/lib.rs"),
+            ];
+            Ok(paths.into_iter().find(|(from, _)| Path::new(from) == p)
+                .map_or_else(|| p.to_owned(), |(_, to)| PathBuf::from(to)))
+        }).unwrap();
         assert_eq!(routed, expected.split_whitespace().collect::<Vec<_>>(), "{case}");
+    }
+}
+
+#[test]
+fn unreadable_source_or_top_prevents_routing() {
+    for denied in ["/repo/member/lib.rs", "/repo"] {
+        let args = ["ccjin", "rustc", "member/lib.rs"].map(OsString::from).into();
+        let result = rustc_argv(args, Path::new("/repo"), Path::new("/repo"), "cache".into(), |path| {
+            if path == Path::new(denied) { Err(denied.to_owned()) } else { Ok(path.to_owned()) }
+        });
+        assert_eq!(result, Err(denied.to_owned()), "{denied}");
     }
 }

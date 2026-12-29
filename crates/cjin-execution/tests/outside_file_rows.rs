@@ -49,7 +49,7 @@ fn declared_outside_file_is_covered_once_and_tracks_bytes() {
     let outside = tempfile::tempdir().unwrap();
     let file = outside.path().join("a.bin");
     std::fs::write(&file, b"before").unwrap();
-    let name = file.canonicalize().unwrap().to_string_lossy().into_owned();
+    let name = plain_path::canonical(&file, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap().to_string_lossy().into_owned();
     let config = cjin_cases::JinConfig { outside: vec![name.clone()], ..Default::default() };
     let evaluator = Evaluator::new(top.path()).with_outside(&config.outside, None);
     let ctx = Execution {

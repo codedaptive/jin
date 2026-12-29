@@ -13,10 +13,6 @@ pub(crate) fn record_access(kind: u8, dirfd: c_int, path: *const c_char) {
         }
         // SAFETY: a non-null path given to a path call is a NUL-terminated string, alive for the call.
         let path = unsafe { CStr::from_ptr(path) };
-        if let Some(base) = path_base(dirfd, path) {
-            write_read(config, kind, &base, path.to_bytes());
-        } else {
-            config.lost();
-        }
+        write_read(config, kind, &path_base(dirfd, path), path.to_bytes());
     });
 }

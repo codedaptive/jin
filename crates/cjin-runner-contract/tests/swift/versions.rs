@@ -8,7 +8,7 @@ const TEST: &str = "app/Tests/LTests/LTests.swift";
 
 fn check_swift_versions(version: Option<&str>, expected: Option<&[(&str, &str)]>) {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let visible = tree(&top, &[
         ("app/Package.swift", "package\n"),
         ("app/Sources/L/L.swift", "public func l() -> Int { 1 }\n"),

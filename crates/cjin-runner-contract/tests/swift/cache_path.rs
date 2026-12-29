@@ -7,7 +7,7 @@ const FETCH: &str = "prev=\nfor arg in \"$@\"; do\n  if [ \"$prev\" = --cache-pa
 #[test]
 fn two_folders_pass_one_cache_path_under_the_state_that_outlives_the_run() {
     let tmp = tempfile::tempdir().unwrap();
-    let base = tmp.path().canonicalize().unwrap();
+    let base = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let state = base.join("state");
     let want = state.join("swift").join("package-cache");
     for folder in ["a", "b"] {

@@ -38,7 +38,7 @@ pub(super) fn settled() {
 pub(super) fn fixture() -> Option<std::path::PathBuf> {
     let Some(dir) = env::var_os("JIN_COMMANDS_FIXTURE") else {
         let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().canonicalize().unwrap();
+        let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let top = dir.join("work");
         let output = std::process::Command::new(env::current_exe().unwrap())
             .args(["--exact", std::thread::current().name().unwrap()])

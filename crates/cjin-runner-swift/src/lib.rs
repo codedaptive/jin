@@ -77,6 +77,7 @@ use cjin_execution::Execution;
 use cjin_rows::{Row, WT};
 use cjin_runner::{RunError, RunFault, StepFault, TestRun};
 use cjin_ting::{Ting, TingError};
+use read_regular::PathKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -189,10 +190,12 @@ impl<'a> Swift<'a> {
             (described, dump)
         };
         let package = Package::from_describe(top, root, &described)?.with_manifest(&manifest::manifest(top, root, &dump)?);
-        if !self.planning && package.targets.iter().all(|target| {
-            package.sources(&target.name, self.ctx.tracked, |file| on_disk(top, file)).1.iter()
-                .all(|file| self.ctx.evaluator.declared_outside(&top.join(file)))
-        }) {
+        let mut keep = !self.planning;
+        for target in &package.targets {
+            keep = keep && package.sources(&target.name, self.ctx.tracked, |file| on_disk(top, file))?.1.iter()
+                .all(|file| self.ctx.evaluator.declared_outside(&top.join(file)));
+        }
+        if keep {
             let saved = serde_json::json!({"manifest": manifest_hash, "describe": described, "dump": dump});
             if let Some(folder) = kept.parent() {
                 let _ = std::fs::create_dir_all(folder).and_then(|_| std::fs::write(&kept, saved.to_string()));
@@ -207,7 +210,7 @@ impl<'a> Swift<'a> {
         let declared = |file: &String| self.ctx.evaluator.declared_outside(&top.join(file));
         let pins = |root: &str| Some(cjin_cases::path_join(root, "Package.resolved")).filter(declared);
         let disk = |file: &str| on_disk(top, file);
-        let (members, extra) = package.sources(target, self.ctx.tracked, disk);
+        let (members, extra) = package.sources(target, self.ctx.tracked, disk)?;
         let mut untracked = BTreeSet::from_iter(extra);
         let mut files = BTreeSet::from_iter(members);
         files.extend(pins(&package.root));
@@ -217,7 +220,7 @@ impl<'a> Swift<'a> {
         while let Some((from, products)) = todo.pop() {
             for (product, identity) in products {
                 for (_, path) in from.locals_for(&product, identity.as_deref()) {
-                    let (root, outside) = match self.inside(path) {
+                    let (root, outside) = match inside_top(top, Path::new(path))? {
                         Some(root) => (root, false),
                         None => (path.clone(), true),
                     };
@@ -229,7 +232,7 @@ impl<'a> Swift<'a> {
                     let Some(targets) = local.product(&product).cloned() else { continue };
                     for name in targets {
                         if seen.insert((root.clone(), name.clone())) {
-                            let (mut got, extra) = local.sources(&name, self.ctx.tracked, disk);
+                            let (mut got, extra) = local.sources(&name, self.ctx.tracked, disk)?;
                             untracked.extend(extra);
                             if outside {
                                 got.retain(|f| declared(f));
@@ -256,11 +259,6 @@ impl<'a> Swift<'a> {
         rows.sort();
         rows.dedup();
         Ok((rows, untracked))
-    }
-
-    /// `path` (absolute, as a package description gives a local package) relative to the top, when inside it.
-    fn inside(&self, path: &str) -> Option<String> {
-        inside_top(self.ctx.evaluator.top(), path)
     }
 }
 
@@ -352,9 +350,10 @@ fn manifest_hash(top: &Path, root: &str) -> String {
     manifest_state::manifest_state(std::fs::read(top.join(root).join("Package.swift")))
 }
 
-/// `path` (absolute) relative to `top`, when inside it.
-fn inside_top(top: &Path, path: &str) -> Option<String> {
-    let top = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
-    let path = Path::new(path).canonicalize().ok()?;
-    Some(path.strip_prefix(&top).ok()?.to_string_lossy().replace('\\', "/"))
+fn inside_top(top: &Path, path: &Path) -> Result<Option<String>, String> {
+    let real = |path: &Path| {
+        plain_path::canonical(path, |e| PathKind::from(e) == PathKind::Absent)
+            .map_err(|e| format!("{}: unreadable: {e}", path.display()))
+    };
+    Ok(real(path)?.strip_prefix(real(top)?).ok().map(|rest| rest.to_string_lossy().replace('\\', "/")))
 }

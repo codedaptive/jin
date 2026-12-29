@@ -100,7 +100,6 @@ mod refused_by_stop;
 #[cfg(test)] mod refused_by_stop_tests;
 mod first_end;
 mod version_question;
-mod resolved;
 mod chain; mod root_key; mod runner;
 mod uncollected; mod uncollected_build;
 mod mark_unreadable; mod unreadable_kind;
@@ -133,7 +132,6 @@ pub use self::{
     mark_unreadable::mark_unreadable,
     merged::run_bounded_merged, names_per_list::NAMES_PER_LIST, origin_mark::ORIGIN,
     past_bound::past_bound, pipes::Pipes, protected_untraced::protected_untraced, refused_by_stop::refused_by_stop,
-    resolved::resolved,
     root_key::root_key, rows_current::rows_current, run_bounded::run_bounded, run_build::run_build, run_error::RunError,
     run_folder::RunFolder, run_judged::run_judged, run_listing::run_listing, run_reason::run_reason, runner::Runner,
     scripted_wait::ScriptedWait, set_limits::set_limits, signal_name::signal_name, slow_test::slow_test,

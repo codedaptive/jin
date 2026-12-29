@@ -30,7 +30,7 @@ fn classify_own_package_build_outputs() {
 #[test]
 fn classify_cross_package_build_outputs() {
     let root = tempfile::tempdir().unwrap();
-    let target = root.path().canonicalize().unwrap().join("target");
+    let target = crate::cargo_path(root.path(), plain_path::canonical).unwrap().join("target");
     let build = target.join("debug/build");
     let meta = json!({"target_directory": target, "packages": [
         {"id":"a", "source":null}, {"id":"b", "source":null},

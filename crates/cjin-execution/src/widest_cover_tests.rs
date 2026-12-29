@@ -64,7 +64,7 @@ fn declared_outside_entry_is_covered_once_by_its_declared_name() {
     ] {
         let top = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
-        let top = top.path().canonicalize().unwrap();
+        let top = plain_path::canonical(top.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let declared = outside.path().join(entry);
         std::fs::write(outside.path().join(initial), b"a").unwrap();
         #[cfg(unix)]

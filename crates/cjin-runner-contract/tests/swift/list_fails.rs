@@ -11,7 +11,7 @@ fn failed_listing_stops_its_root_and_preserves_other_roots() {
         ("bound", "echo 'was stopped at the bound --within gave this invocation' >&2; exit 1", "was stopped at the bound"),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let tracked = tree(&top, &[
             ("app/Package.swift", "import PackageDescription\n"),
             ("app/Sources/A/A.swift", "public struct A {}\n"),

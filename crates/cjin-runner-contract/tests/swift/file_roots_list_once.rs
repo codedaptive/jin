@@ -36,7 +36,7 @@ impl Ting for CountingTing {
 #[test]
 fn one_swift_instance_lists_file_roots_of_one_target_once() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = tree(&top, &[
         ("app/Package.swift", "package\n"),
         ("app/Tests/ATests/A.swift", "test A\n"),
@@ -101,7 +101,7 @@ const RESTORED_ID: &str = "r:app/Tests/ATests/A.swift::ATests.ATests/testA";
 
 fn after_restoring_file(check: impl FnOnce(&Swift<'_>, &TestCase, &RunnerConfig, &dyn Fn() -> (usize, usize))) {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let root = RESTORED_ROOT;
     let tracked = tree(&top, &[("app/Package.swift", "package\n"), (root, "test A\n")]);
     let described = r#"{"dependencies": [], "products": [], "targets": [
@@ -156,7 +156,7 @@ fn a_changed_file_during_a_run_is_listed_afresh() {
 #[test]
 fn one_swift_instance_lists_afresh_when_another_targets_file_changes() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let root_a = "app/Tests/ATests/A.swift";
     let root_b = "app/Tests/BTests/B.swift";
     let tracked = tree(&top, &[("app/Package.swift", "package\n"), (root_a, "test A\n"), (root_b, "test B\n")]);

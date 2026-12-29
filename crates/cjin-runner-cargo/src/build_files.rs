@@ -1,7 +1,8 @@
 mod read_checks;
 
 use super::compilation::Compilation;
-use cjin_runner::resolved;
+use crate::cargo_path;
+use plain_path::canonical;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -14,6 +15,7 @@ pub(super) struct BuildFiles {
     directories: BTreeSet<PathBuf>,
     outputs: BTreeMap<PathBuf, Option<usize>>,
     generated: Vec<(Value, PathBuf, Producer)>,
+    pinned: [PathBuf; 3],
 }
 
 enum Producer {
@@ -37,7 +39,7 @@ fn producer(id: &Value, meta: &Value, units: &[Compilation]) -> Producer {
 
 impl BuildFiles {
     pub(super) fn new(meta: &Value, output: &str, units: &[Compilation]) -> Result<Self, String> {
-        let target = resolved(Path::new(meta["target_directory"].as_str().ok_or("no cargo target directory")?));
+        let target = cargo_path(Path::new(meta["target_directory"].as_str().ok_or("no cargo target directory")?), canonical)?;
         let mut search = BTreeSet::new();
         let mut outputs = BTreeMap::new();
         let mut generated = Vec::new();
@@ -45,17 +47,17 @@ impl BuildFiles {
             if m["reason"] == "build-script-executed" {
                 for path in m["linked_paths"].as_array().into_iter().flatten().filter_map(Value::as_str) {
                     let dir = path.strip_prefix("native=").unwrap_or(path);
-                    search.insert(resolved(Path::new(dir)));
+                    search.insert(cargo_path(Path::new(dir), canonical)?);
                 }
                 if let Some(dir) = m["out_dir"].as_str() {
                     let id = &m["package_id"];
-                    generated.push((id.clone(), resolved(Path::new(dir)), producer(id, meta, units)));
+                    generated.push((id.clone(), cargo_path(Path::new(dir), canonical)?, producer(id, meta, units)));
                 }
             } else if m["reason"] == "compiler-artifact" {
                 let owner = units.iter().position(|u| u.message == m);
                 let names = m["filenames"].as_array().into_iter().flatten().filter_map(Value::as_str);
                 for name in names.chain(m["executable"].as_str()) {
-                    let file = resolved(Path::new(name));
+                    let file = cargo_path(Path::new(name), canonical)?;
                     if outputs.insert(file.clone(), owner).is_some_and(|prev| prev != owner) {
                         return Err(format!("ambiguous Cargo output {}", file.display()));
                     }
@@ -65,7 +67,8 @@ impl BuildFiles {
         search.extend(outputs.keys().filter_map(|file| file.parent()).filter(|d| d.ends_with("out")).map(Path::to_owned));
         let directories = outputs.keys().chain(generated.iter().map(|(_, dir, _)| dir))
             .flat_map(|path| path.ancestors().skip(1)).map(Path::to_owned).collect();
-        Ok(Self { target, outputs, generated, directories, search })
+        let pinned = super::pinned_dirs::pinned_dirs(cfg!(windows), |key| std::env::var(key).ok())?;
+        Ok(Self { target, outputs, generated, directories, search, pinned })
     }
 
     fn generated_by(&self, file: &Path, kind: &str) -> Result<&[usize], String> {
@@ -85,9 +88,8 @@ impl BuildFiles {
         let mut own = BTreeSet::new();
         let mut stems = BTreeSet::new();
         let deps = self.target.join("debug/deps");
-        for p in kinds.keys().filter(|p| p.extension().is_some_and(|e| e == "d")) {
-            let file = resolved(p);
-            if unit.owns(&file) {
+        for file in kinds.keys().filter(|p| p.extension().is_some_and(|e| e == "d")) {
+            if unit.owns(file) {
                 stems.insert(file.with_extension(""));
                 if let Some(dir) = file.parent().filter(|d| d.ends_with("out") && d.starts_with(self.target.join("debug/build"))) {
                     own.insert(dir.to_owned());
@@ -95,31 +97,30 @@ impl BuildFiles {
             }
         }
         let mut unknown = BTreeSet::new();
-        kinds.retain(|path, kind| {
-            let file = resolved(path);
-            if (checks.declared)(path) || (checks.declared)(&file) {
+        kinds.retain(|file, kind| {
+            if (checks.declared)(file) {
                 return true;
             }
             if !file.starts_with(&self.target) {
-                return !super::pinned_elsewhere::pinned_elsewhere(path);
+                return !self.pinned.iter().any(|dir| file.starts_with(dir));
             }
-            if *kind == cjin_rows::LIST && (self.search.contains(&file) || file == deps) {
+            if *kind == cjin_rows::LIST && (self.search.contains(file) || *file == deps) {
                 return false;
             }
-            if *kind == cjin_rows::STAT && (self.directories.contains(&file) || own.iter().any(|p| p.starts_with(&file))) {
+            if *kind == cjin_rows::STAT && (self.directories.contains(file) || own.iter().any(|p| p.starts_with(file))) {
                 return false;
             }
-            let owners = if let Some(owner) = self.outputs.get(&file) {
+            let owners = if let Some(owner) = self.outputs.get(file) {
                 Ok(owner.as_slice())
-            } else if own_output(unit, &file, &own, &stems) {
+            } else if own_output(unit, file, &own, &stems) {
                 return false;
             } else {
-                self.generated_by(&file, kind)
+                self.generated_by(file, kind)
             };
             match owners {
-                _ if (checks.absent)(&file) => {}
+                _ if (checks.absent)(file) => {}
                 Ok(indices) if *kind != cjin_rows::STAT => dependencies.extend(indices.iter().copied().filter(|&i| i != index)),
-                Err(read) if !(checks.unreadable)(&file, kind) => { unknown.insert(read); }
+                Err(read) if !(checks.unreadable)(file, kind) => { unknown.insert(read); }
                 _ => {}
             }
             false

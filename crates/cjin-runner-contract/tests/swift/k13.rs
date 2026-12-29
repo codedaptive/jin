@@ -44,7 +44,7 @@ fn a_silent_single_run_is_gone_only_when_no_longer_listed() {
         ("", Some(bound), "exit 3\n", Expected::Fatal),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         package(&top, false, list, run, |runner, config| {
             if let Some(hook) = hook {
                 fs::write(top.join("fake-swift/list.sh"), hook).unwrap();
@@ -70,7 +70,7 @@ fn case(id: &str, runner: &RunnerConfig) -> TestCase {
 
 fn kept(run: &str, names: &[&str]) -> Vec<Option<TestRun>> {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let mut out = None;
     package(&top, false, "", &format!("{run}kill -9 $$\n"), |runner, config| {
         let cases: Vec<TestCase> = names.iter().map(|name| case(name, config)).collect();
@@ -88,13 +88,10 @@ fn said(line: &str) -> String {
     format!("printf '%s\\n' '\u{100884}  {}'\n", line.replace('\'', "'\\''"))
 }
 
-/// k13 review, list one (ruling 69): what a test target covers is what SwiftPM builds it from. A file added where its
-/// manifest's list of sources does not reach (a Swift file beside them, a note) leaves it as it was; a source added
-/// where the list reaches changes it.
 #[test]
 fn a_file_swiftpm_does_not_build_leaves_what_its_target_covers_as_it_was() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let run = "echo \"Test Case '-[ATests.ATests testT]' started.\"\necho \"Test Case '-[ATests.ATests testT]' passed (0.001 seconds).\"\n";
     let covered = || {
         let mut members = Vec::new();
@@ -159,7 +156,7 @@ fn a_parameterised_failure_said_without_its_full_name_is_kept() {
 fn swift_skip_does_not_explain_a_nonzero_exit() {
     for ending in ["", "exit 1\n"] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let run = format!(r#"echo "Test Case '-[ATests.ATests testA]' started."
 echo "Test Case '-[ATests.ATests testA]' passed (0.001 seconds)."
 echo "Test Case '-[ATests.ATests testS]' started."
@@ -179,7 +176,7 @@ echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
         });
     }
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let run = r#"echo "Test Case '-[ATests.ATests testS]' started."
 echo "Test Case '-[ATests.ATests testS]' skipped (0.001 seconds)."
 exit 1

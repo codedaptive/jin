@@ -18,8 +18,8 @@ impl Cargo<'_> {
                 cjin_runner::MetFault { fault: cjin_cases::ToolFault::internal(), cause: format!("{}: {e}", parent.display()), met }
             })?),
         }.path();
-        outputs.locks.entry(dir.canonicalize().map_err(|e| cjin_runner::MetFault {
-            met: std::time::Instant::now(), fault: cjin_cases::ToolFault::internal(), cause: format!("{}: {e}", dir.display()),
+        outputs.locks.entry(crate::cargo_path(dir, plain_path::canonical).map_err(|cause| cjin_runner::MetFault {
+            met: std::time::Instant::now(), fault: cjin_cases::ToolFault::internal(), cause,
         })?).or_default();
         if let Some(target) = meta["target_directory"].as_str() {
             self.product_target.lock().unwrap_or_else(|e| e.into_inner())

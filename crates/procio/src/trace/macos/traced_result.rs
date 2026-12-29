@@ -1,10 +1,7 @@
-//! `traced_result`: what a traced run read and which of its programs were not seen, from its report files.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use crate::trace::macos::report_record::ReportRecord;
-use crate::trace::macos::resolve_read::resolve_read;
 use crate::under_protected_folder::under_protected_folder;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
@@ -37,52 +34,20 @@ pub(crate) fn traced_result(
     for (owner, records) in reports {
         for (index, record) in records.iter().enumerate() {
             match record {
-                ReportRecord::Read { base, path, kind } => {
-                    let resolved = resolve_read(base, path);
-                    let strongest = kinds.get(&resolved).map_or(*kind, |k| (*k).max(*kind));
-                    kinds.insert(resolved.clone(), strongest);
-                    read.insert(resolved);
+                ReportRecord::Read { path, kind } => {
+                    kinds.entry(path.clone()).and_modify(|k| *k = (*k).max(*kind)).or_insert(*kind);
+                    read.insert(path.clone());
                 }
                 ReportRecord::Protected(program) => note(program.clone(), UnseenWhy::Protected),
                 ReportRecord::Exec { pid, .. } | ReportRecord::Tool { pid, .. } => {
-                    let missed = if *pid == *owner {
-                        match records[index + 1..].iter().find(|r| {
-                            !matches!(r, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_))
-                        }) {
-                            Some(ReportRecord::ExecFailed) => {
-                                if let ReportRecord::Exec { program, base, .. } = record {
-                                    let path = resolve_read(base, program);
-                                    if under_protected_folder(&path) {
-                                        kinds.entry(path.clone()).or_insert(crate::ReadKind::Probe);
-                                        read.insert(path);
-                                    }
-                                }
-                                continue;
-                            }
-                            Some(ReportRecord::Start { .. }) => false,
-                            _ => true,
+                    let later = &records[index + 1..];
+                    match launch(reports, *pid, *owner, record, later) {
+                        Launch::Probe(path) => {
+                            kinds.entry(path.clone()).or_insert(crate::ReadKind::Probe);
+                            read.insert(path);
                         }
-                    } else {
-                        !reports.iter().any(|(other, records)| other == pid && records.iter().any(|record| matches!(record, ReportRecord::Start { .. })))
-                    };
-                    if let ReportRecord::Tool { original, copy, .. } = record {
-                        if missed {
-                            let reason = copy.as_ref().err().cloned()
-                                .unwrap_or_else(|| "the signed copy did not load the tracer".into());
-                            note(original.clone(), UnseenWhy::TracerCannotStart(Some(reason)));
-                        }
-                        continue;
-                    }
-                    let ReportRecord::Exec { program, base, .. } = record else { continue };
-                    let program = resolve_read(base, program);
-                    if under_protected_folder(&program) {
-                        note(program, UnseenWhy::Protected);
-                    } else if let Some(sandbox) = tool_sandbox(reports, *pid, *owner).filter(|_| missed) {
-                        note(sandbox, UnseenWhy::Protected);
-                    } else if missed {
-                        let absent = pid != owner && records[index + 1..].contains(&ReportRecord::NoStart(*pid))
-                            && !reports.iter().any(|(other, _)| other == pid);
-                        note(program, if absent { UnseenWhy::NotInjected } else { UnseenWhy::ReadLost });
+                        Launch::Unseen(program, why) => note(program, why),
+                        Launch::Seen => {}
                     }
                 }
                 ReportRecord::Named { .. } | ReportRecord::Start { .. } | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
@@ -90,6 +55,57 @@ pub(crate) fn traced_result(
         }
     }
     (read, kinds, unseen)
+}
+
+enum Launch {
+    Probe(PathBuf),
+    Unseen(PathBuf, UnseenWhy),
+    Seen,
+}
+
+fn launch(
+    reports: &[(u32, Vec<ReportRecord>)], pid: u32, owner: u32, record: &ReportRecord, later: &[ReportRecord],
+) -> Launch {
+    let missed = if pid == owner {
+        match later.iter().find(|r| {
+            !matches!(r, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_))
+        }) {
+            Some(ReportRecord::ExecFailed) => return match record {
+                ReportRecord::Exec { program, .. } if under_protected_folder(program) => Launch::Probe(program.clone()),
+                _ => Launch::Seen,
+            },
+            Some(ReportRecord::Start { .. }) => false,
+            _ => true,
+        }
+    } else {
+        !reports.iter().any(|(other, records)| {
+            *other == pid && records.iter().any(|r| matches!(r, ReportRecord::Start { .. }))
+        })
+    };
+    match record {
+        ReportRecord::Tool { original, copy, .. } if missed => {
+            let reason = copy.as_ref().err().cloned().unwrap_or_else(|| "the signed copy did not load the tracer".into());
+            Launch::Unseen(original.clone(), UnseenWhy::TracerCannotStart(Some(reason)))
+        }
+        ReportRecord::Exec { program, .. } if under_protected_folder(program) => {
+            Launch::Unseen(program.clone(), UnseenWhy::Protected)
+        }
+        ReportRecord::Exec { program, .. } if missed => {
+            missing_exec(reports, pid, owner, program, later)
+        }
+        _ => Launch::Seen,
+    }
+}
+
+fn missing_exec(
+    reports: &[(u32, Vec<ReportRecord>)], pid: u32, owner: u32, program: &Path, later: &[ReportRecord],
+) -> Launch {
+    if let Some(sandbox) = tool_sandbox(reports, pid, owner) {
+        return Launch::Unseen(sandbox, UnseenWhy::Protected);
+    }
+    let absent = pid != owner && later.contains(&ReportRecord::NoStart(pid))
+        && !reports.iter().any(|(other, _)| *other == pid);
+    Launch::Unseen(program.to_path_buf(), if absent { UnseenWhy::NotInjected } else { UnseenWhy::ReadLost })
 }
 
 const TOOL_SANDBOXES: [&str; 1] = ["/usr/bin/sandbox-exec"];

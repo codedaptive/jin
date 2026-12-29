@@ -1,23 +1,22 @@
 use std::ffi::OsString;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 pub(super) fn rustc_argv(
     args: Vec<OsString>,
     cwd: &Path,
     top: &Path,
     caller: OsString,
-    canonical: impl Fn(&Path) -> Option<PathBuf>,
-) -> Vec<OsString> {
+    canonical: impl Fn(&Path) -> Result<PathBuf, String>,
+) -> Result<Vec<OsString>, String> {
     let mut command: Vec<_> = args.into_iter().skip(1).collect();
     if caller.is_empty() {
-        return command;
+        return Ok(command);
     }
-    let Some(source) = root_source(&command) else { return command };
-    let resolve = |path: &Path| canonical(path).unwrap_or_else(|| normalized(path));
-    if !resolve(&cwd.join(source)).starts_with(resolve(top)) {
+    let Some(source) = root_source(&command) else { return Ok(command) };
+    if !canonical(&cwd.join(source))?.starts_with(canonical(top)?) {
         command.insert(0, caller);
     }
-    command
+    Ok(command)
 }
 
 fn root_source(command: &[OsString]) -> Option<&Path> {
@@ -33,16 +32,4 @@ fn root_source(command: &[OsString]) -> Option<&Path> {
         }
     }
     None
-}
-
-fn normalized(path: &Path) -> PathBuf {
-    let mut result = PathBuf::new();
-    for part in path.components() {
-        if part == Component::ParentDir {
-            result.pop();
-        } else {
-            result.push(part);
-        }
-    }
-    result
 }

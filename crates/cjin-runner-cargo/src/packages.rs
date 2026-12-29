@@ -10,10 +10,10 @@ pub fn packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec
 }
 
 fn found_packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, Vec<String>)>, cjin_runner::StepFault> {
-    let canonical = top.canonicalize().unwrap_or_else(|_| top.to_path_buf());
-    let relative = |folder: &Path| -> Option<String> {
-        let rest = folder.strip_prefix(&canonical).or_else(|_| folder.strip_prefix(top)).ok()?;
-        Some(rest.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+    let canonical = crate::cargo_path(top, plain_path::canonical)?;
+    let relative = |folder: &Path| -> Result<Option<String>, String> {
+        let folder = crate::cargo_path(folder, plain_path::canonical)?;
+        Ok(folder.strip_prefix(&canonical).ok().map(|rest| rest.to_string_lossy().replace('\\', "/")))
     };
     let mut found: BTreeMap<String, (String, Vec<String>)> = BTreeMap::new();
     let mut workspaces = Vec::new();
@@ -26,9 +26,10 @@ fn found_packages(top: &Path, roots: &[String]) -> Result<Vec<(String, String, V
         workspaces.push(workspace);
         for package in meta["packages"].as_array().into_iter().flatten() {
             let (Some(name), Some(manifest)) = (package["name"].as_str(), package["manifest_path"].as_str()) else { continue };
-            let Some(folder) = relative(Path::new(manifest).parent().unwrap_or(Path::new(""))) else { continue };
-            let mut deps: Vec<String> = package["dependencies"].as_array().into_iter().flatten()
-                .filter_map(|dep| dep["path"].as_str()).filter_map(|path| relative(Path::new(path))).collect();
+            let Some(folder) = relative(Path::new(manifest).parent().unwrap_or(Path::new("")))? else { continue };
+            let mut deps = package["dependencies"].as_array().into_iter().flatten()
+                .filter_map(|dep| dep["path"].as_str()).filter_map(|path| relative(Path::new(path)).transpose())
+                .collect::<Result<Vec<_>, _>>()?;
             deps.sort();
             deps.dedup();
             found.insert(folder, (name.to_string(), deps));

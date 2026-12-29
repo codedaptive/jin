@@ -10,7 +10,7 @@ use std::fs;
 #[test]
 fn cut_short_placement_lists_the_test_at_its_target() {
     let dir = tempfile::tempdir().unwrap();
-    let top = dir.path().canonicalize().unwrap();
+    let top = plain_path::canonical(dir.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     fs::create_dir_all(top.join("pkg/src")).unwrap();
     for (file, text) in [
         ("pkg/Cargo.toml", "[package]\nname = 'pkg'\nversion = '0.1.0'\nedition = '2021'\n[workspace]\n"),

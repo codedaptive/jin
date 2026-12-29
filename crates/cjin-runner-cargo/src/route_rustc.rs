@@ -8,7 +8,14 @@ pub fn route_rustc(args: Vec<OsString>) -> i32 {
         return 1;
     };
     let caller = env::var_os("CJIN_CALLER_RUSTC_WRAPPER").unwrap_or_default();
-    let mut argv = rustc_argv(args, &cwd, Path::new(&top), caller, |path| path.canonicalize().ok()).into_iter();
+    let command = match rustc_argv(args, &cwd, Path::new(&top), caller, |path| crate::cargo_path(path, plain_path::canonical)) {
+        Ok(command) => command,
+        Err(error) => {
+            eprintln!("{error}");
+            return 1;
+        }
+    };
+    let mut argv = command.into_iter();
     let Some(program) = argv.next() else { return 1 };
     let mut cmd = procio::Cmd::new(program);
     cmd.args = argv.collect();

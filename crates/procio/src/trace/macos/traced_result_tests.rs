@@ -12,11 +12,11 @@ fn start(ppid: u32) -> ReportRecord {
 }
 
 fn read(base: &str, path: &str) -> ReportRecord {
-    ReportRecord::Read { base: PathBuf::from(base), path: PathBuf::from(path), kind: crate::ReadKind::Open }
+    ReportRecord::Read { path: Path::new(base).join(path), kind: crate::ReadKind::Open }
 }
 
 fn exec(pid: u32, program: &str, base: &str) -> ReportRecord {
-    ReportRecord::Exec { pid, program: PathBuf::from(program), base: PathBuf::from(base) }
+    ReportRecord::Exec { pid, program: Path::new(base).join(program) }
 }
 
 fn tool(pid: u32, original: &str) -> ReportRecord {

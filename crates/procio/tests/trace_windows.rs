@@ -16,14 +16,8 @@ use std::process::Command;
 use std::time::Duration;
 
 fn normalized(path: &Path) -> String {
-    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let text = path.to_string_lossy();
-    let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
-    if let Some(unc) = text.strip_prefix(r"UNC\") {
-        format!(r"\\{unc}").to_lowercase()
-    } else {
-        text.to_lowercase()
-    }
+    use read_regular::PathKind;
+    plain_path::key(path, |e| PathKind::from(e) == PathKind::Absent).unwrap().to_string_lossy().to_lowercase()
 }
 
 fn spec(mut cmd: Cmd, dir: &TempDir) -> RunSpec {

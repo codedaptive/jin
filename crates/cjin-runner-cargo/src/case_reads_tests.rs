@@ -26,7 +26,7 @@ fn case_reads_matches_labels_and_preserves_name_order() {
     let mut failures = Vec::new();
     for (label, names, expected) in cases {
         let expected: Vec<BTreeSet<String>> = expected.iter().map(|paths| paths.iter().map(|path| (*path).to_owned()).collect()).collect();
-        let actual = case_reads(&named, names, &top);
+        let actual = case_reads(&named, names, &top).unwrap();
         if actual != expected {
             failures.push(format!("{label}: expected {expected:?}, got {actual:?}"));
         }
@@ -42,11 +42,11 @@ fn case_reads_resolves_a_symlinked_top() {
     std::fs::create_dir(&real).unwrap();
     let link = temp.path().join("link");
     std::os::unix::fs::symlink(&real, &link).unwrap();
-    let canonical = real.canonicalize().unwrap();
+    let canonical = crate::cargo_path(&real, plain_path::canonical).unwrap();
     let named: BTreeMap<_, BTreeSet<_>> = [(
         "case_one".to_owned(),
         [canonical.join("src").join("a.rs"), canonical.join("b.rs")].into_iter().collect(),
     )].into_iter().collect();
     let expected: Vec<BTreeSet<String>> = vec![["b.rs".to_owned(), "src/a.rs".to_owned()].into_iter().collect()];
-    assert_eq!(case_reads(&named, &["case_one"], &link), expected);
+    assert_eq!(case_reads(&named, &["case_one"], &link).unwrap(), expected);
 }

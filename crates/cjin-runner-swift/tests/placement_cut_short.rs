@@ -14,7 +14,7 @@ mod fake;
 #[test]
 fn list_cut_short_placement_as_target_and_complete_placement_as_file() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = fake::tree(&top, &[
         ("app/Package.swift", "package\n"),
         ("app/Tests/ATests/ATests.swift", "test A\n"),
@@ -42,6 +42,7 @@ fn list_cut_short_placement_as_target_and_complete_placement_as_file() {
     };
     let runner = Swift::new(ctx, Some(&ting));
     let id = "r:app/Tests/ATests/::ATests.ATests/testA";
+    tracer_fake::settle(&top, Some(&state));
     let listed = runner.list(&runner_config, "app").unwrap();
     assert_eq!(listed.tests, [id, "r:app/Tests/ATests/More.swift::ATests.ATests/testB"]);
     let case = TestCase::parse(id, &runner_config).unwrap();

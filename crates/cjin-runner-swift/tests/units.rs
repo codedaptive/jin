@@ -1,8 +1,5 @@
 // codechi:test zit
 #![cfg(unix)]
-//! `cjin init`'s build units of a Swift package (k11 review): a product of a local package named without its package
-//! (`.byName`), and one named with a package whose identity is written in another case, both resolve to the local
-//! package's targets.
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
@@ -11,7 +8,7 @@ fn local_products_by_name_and_by_identity_in_any_case_resolve_to_their_targets()
     let made = std::env::temp_dir().join(format!("cjin-swift-units-{}", std::process::id()));
     let _ = fs::remove_dir_all(&made);
     fs::create_dir_all(&made).unwrap();
-    let top = made.canonicalize().unwrap();
+    let top = plain_path::canonical(&made, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     for folder in ["Sources/App", "Sources/Tool", "Kit/Sources/KitCore"] {
         fs::create_dir_all(top.join(folder)).unwrap();
     }
@@ -39,15 +36,12 @@ fn local_products_by_name_and_by_identity_in_any_case_resolve_to_their_targets()
     let _ = fs::remove_dir_all(&made);
 }
 
-/// k12 review, list two: a product named under the alias its package is given (`.package(name: "Fancy", path:)`, so
-/// the manifest names package `Fancy`, whose identity is `kitdir`), with a module alias, and whose name is not its
-/// target's, resolves to the target the package exports it from.
 #[test]
 fn a_product_named_under_its_packages_alias_resolves_to_the_target_it_exports() {
     let made = std::env::temp_dir().join(format!("cjin-swift-alias-{}", std::process::id()));
     let _ = fs::remove_dir_all(&made);
     fs::create_dir_all(&made).unwrap();
-    let top = made.canonicalize().unwrap();
+    let top = plain_path::canonical(&made, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     for folder in ["Sources/App", "kitdir/Sources/KitCore"] {
         fs::create_dir_all(top.join(folder)).unwrap();
     }

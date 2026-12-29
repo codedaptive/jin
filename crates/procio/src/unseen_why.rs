@@ -1,5 +1,3 @@
-//! `UnseenWhy`: why the tracer could not watch a program.
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UnseenWhy {
     Protected,
@@ -8,4 +6,5 @@ pub enum UnseenWhy {
     TracerCannotStart(Option<String>),
     Compat32,
     ReadLost,
+    UnknownBase,
 }

@@ -14,7 +14,7 @@ fn reads(paths: &[&str]) -> BTreeSet<PathBuf> {
 fn seen(pid: u32, read: &[&str], children: &[(u32, &str)], unseen: &[(u32, &str)]) -> (u32, ProcessReport) {
     let processes = |list: &[(u32, &str)]| list.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect();
     let read = read.iter().map(|path| (PathBuf::from(path), ReadKind::Open)).collect();
-    let report = ProcessReport { image: None, read, named: Default::default(), children: processes(children), unseen: processes(unseen) };
+    let report = ProcessReport { read, children: processes(children), unseen: processes(unseen), ..Default::default() };
     (pid, report)
 }
 
@@ -26,6 +26,25 @@ fn not_injected(programs: &[&str]) -> Vec<Unseen> {
 fn collect_trace_unions_reads_and_names_each_process_not_seen() {
     let cases = [
         ("root with no report: the injection failed", vec![], vec![], reads(&[]), not_injected(&[APP])),
+        (
+            "unreadable parent loses the read, not the process",
+            vec![(100, ProcessReport { read_loss: Some(UnseenWhy::ReadLost), ..Default::default() })],
+            vec![],
+            reads(&[]),
+            vec![Unseen { program: APP.into(), why: UnseenWhy::ReadLost }],
+        ),
+        (
+            "an unknown base names the reporting program and keeps its other reads",
+            vec![(100, ProcessReport {
+                image: Some(APP.into()),
+                read_loss: Some(UnseenWhy::UnknownBase),
+                read: [(PathBuf::from(r"C:\a"), ReadKind::Open)].into(),
+                ..Default::default()
+            })],
+            vec![(100, Some(PathBuf::from(r"C:\job.exe")))],
+            reads(&[r"C:\a"]),
+            vec![Unseen { program: APP.into(), why: UnseenWhy::UnknownBase }],
+        ),
         (
             "a report's unseen child",
             vec![seen(100, &[r"C:\a"], &[], &[(200, r"C:\x86\old.exe")])],

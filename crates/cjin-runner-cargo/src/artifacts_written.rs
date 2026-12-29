@@ -5,14 +5,14 @@ use cjin_rows::{Row, WT};
 use std::path::Path;
 
 impl Artifacts {
-    pub(super) fn written(&self, runner: &Cargo, binary: &Path) -> Vec<Row> {
-        let Some(store) = runner.reads else { return Vec::new() };
-        let Some((_, producer)) = self.files.get(&cjin_runner::resolved(binary)) else { return Vec::new() };
-        units(producer)
+    pub(super) fn written(&self, runner: &Cargo, binary: &Path) -> Result<Vec<Row>, String> {
+        let Some(store) = runner.reads else { return Ok(Vec::new()) };
+        let Some((_, producer)) = self.files.get(&crate::cargo_path(binary, plain_path::canonical)?) else { return Ok(Vec::new()) };
+        Ok(units(producer)
             .into_iter()
             .flat_map(|unit| runner.store.build_writes(store, unit))
             .map(|name| runner.ctx.evaluator.now(WT, &name))
-            .collect()
+            .collect())
     }
 }
 

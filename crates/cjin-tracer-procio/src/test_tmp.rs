@@ -12,11 +12,13 @@ pub(crate) fn test_tmp(base: &Path) -> (u64, io::Result<(PathBuf, PathBuf)>) {
             Err(error) => return (n, Err(error)),
             Ok(true) => {}
         }
-        #[cfg(unix)]
-        let real = tmp.canonicalize().unwrap_or_else(|_| tmp.clone());
-        #[cfg(not(unix))]
-        let real = tmp.clone();
-        return (n, Ok((tmp, real)));
+        match plain_path::canonical(&tmp, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent) {
+            Ok(real) => return (n, Ok((plain_path::plain(&tmp), real))),
+            Err(error) => {
+                let _ = std::fs::remove_dir(&tmp);
+                return (n, Err(error));
+            }
+        }
     }
 }
 

@@ -15,7 +15,7 @@ use std::fs;
 #[test]
 fn swift_missing_after_build_names_the_test_command_and_slower_path() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let visible = tree(&top, &[("app/Package.swift", ""), ("app/Tests/ATests/T.swift", "")]);
     let (program, _) = driver(&top, &[Answer {
         root: "app",

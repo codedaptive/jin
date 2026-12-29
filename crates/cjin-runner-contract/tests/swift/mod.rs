@@ -169,7 +169,7 @@ fn a_listed_id_no_test_target_explains_refuses_the_listing() {
 #[test]
 fn what_a_swift_target_is_built_from_follows_swiftpm() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let files: [(&str, &str); 9] = [
         ("app/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(\n    name: \"app\",\n    \
             dependencies: [.package(path: \"../b\"), .package(path: \"../c\")],\n    targets: [\n        .target(name: \"A\", dependencies: \
@@ -240,7 +240,7 @@ fn what_a_swift_target_is_built_from_follows_swiftpm() {
 #[test]
 fn swift_keeps_a_reported_failure_when_the_run_ends_early() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let files: [(&str, &str); 3] = [
         ("app/Package.swift", "// swift-tools-version:5.9\nimport PackageDescription\n\nlet package = Package(name: \"app\", targets: \
             [.target(name: \"A\"), .testTarget(name: \"ATests\", dependencies: [\"A\"])])\n"),

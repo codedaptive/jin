@@ -80,7 +80,8 @@ fn stored_file_of_starts_no_program() {
         return stored_file::check(Path::new(&driver));
     }
     let tmp = tempfile::tempdir().unwrap();
-    let driver = tmp.path().canonicalize().unwrap().join("driver");
+    let driver = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent)
+        .unwrap().join("driver");
     fs::write(&driver, "#!/bin/sh\n: > \"$0.started\"\n").unwrap();
     fs::set_permissions(&driver, fs::Permissions::from_mode(0o700)).unwrap();
     let output = Command::new(env::current_exe().unwrap())

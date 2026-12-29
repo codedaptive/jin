@@ -4,17 +4,16 @@ use std::path::PathBuf;
 
 #[test]
 fn processes_keep_the_strongest_kind_per_pid() {
-    let base = PathBuf::from("/work");
-    let path = base.join("script");
-    let read = |kind| ReportRecord::Read { base: base.clone(), path: "script".into(), kind };
-    let exec = || ReportRecord::Exec { pid: 1, program: "script".into(), base: base.clone() };
+    let path = PathBuf::from("/work/script");
+    let read = |kind| ReportRecord::Read { path: path.clone(), kind };
+    let exec = || ReportRecord::Exec { pid: 1, program: path.clone() };
     let tool = || ReportRecord::Tool { pid: 1, original: path.clone(), copy: Ok("/copy".into()) };
     let rows = [
         ("write then exec", vec![(1, vec![read(ReadKind::Write), exec()])], 1, Some(ReadKind::Write)),
         ("create then tool", vec![(1, vec![read(ReadKind::Create), tool()])], 1, Some(ReadKind::Create)),
         ("exec alone", vec![(1, vec![exec()])], 1, Some(ReadKind::Open)),
         ("separate pids", vec![(1, vec![read(ReadKind::Write)]), (2, vec![ReportRecord::Exec {
-            pid: 2, program: "script".into(), base: base.clone(),
+            pid: 2, program: path.clone(),
         }])], 2, Some(ReadKind::Open)),
     ];
     for (label, reports, pid, expected) in rows {
@@ -25,7 +24,7 @@ fn processes_keep_the_strongest_kind_per_pid() {
 #[test]
 fn image_is_the_program_the_process_last_became() {
     let start = |exe: &str| ReportRecord::Start { ppid: 1, exe: exe.into() };
-    let exec = |pid, base: &str, program: &str| ReportRecord::Exec { pid, program: program.into(), base: base.into() };
+    let exec = |pid, base: &str, program: &str| ReportRecord::Exec { pid, program: PathBuf::from(base).join(program) };
     let rows = [
         ("exec of an untraced program", vec![exec(7, "", "/bin/cp")], "/bin/cp"),
         ("exec of a traced program", vec![

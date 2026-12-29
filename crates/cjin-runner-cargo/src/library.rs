@@ -87,11 +87,11 @@ fn originals<'a>(message: &'a serde_json::Value, trace: Option<&cjin_tracer::Tra
     let Some(published) = find(std::env::consts::DLL_SUFFIX) else { return Ok(None) };
     let Some(dir) = published.parent().filter(|p| p.ends_with("debug")) else { return Ok(None) };
     let stem = published.file_stem().and_then(|s| s.to_str()).ok_or("invalid macro name")?;
-    let dir = cjin_runner::resolved(dir);
+    let dir = crate::cargo_path(dir, plain_path::canonical)?;
     let mut candidates = std::collections::BTreeSet::new();
     for process in trace.processes.values().filter(|p| p.image.file_stem().is_some_and(|s| s == "cargo")) {
         for path in process.paths.keys().filter(|p| p.extension() == published.extension()) {
-            let path = cjin_runner::resolved(path);
+            let path = crate::cargo_path(path, plain_path::key)?;
             let Some(hash) = path.file_stem().and_then(|s| s.to_str())
                 .and_then(|s| super::compilation::suffix(s, stem)) else { continue };
             let Ok(relative) = path.strip_prefix(&dir) else { continue };

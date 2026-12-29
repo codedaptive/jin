@@ -1,8 +1,4 @@
-//! `make_scratch_home`: make a new, empty home folder for one clean run.
-//!
-//! No sibling unit tests: it makes real folders, which a unit test may not. It is proved by the integration tests
-//! in `tests/run_clean_home.rs`.
-
+use read_regular::PathKind;
 use std::fs::{self, DirBuilder};
 use std::io;
 #[cfg(unix)]
@@ -36,11 +32,10 @@ pub(crate) fn make_scratch_home() -> Result<PathBuf, NoTempFolder> {
         message: error.to_string(),
     };
     builder.create(&home).map_err(fault)?;
-    if let Err(error) = builder.create(home.join("tmp")) {
-        note_removal(&home, fs::remove_dir(&home));
-        return Err(fault(error));
-    }
-    #[cfg(unix)]
-    let home = home.canonicalize().unwrap_or(home);
-    Ok(home)
+    plain_path::canonical(&home, |e| PathKind::from(e) == PathKind::Absent)
+        .and_then(|folder| builder.create(folder.join("tmp")).map(|()| folder))
+        .map_err(|error| {
+            note_removal(&home, fs::remove_dir(&home));
+            fault(error)
+        })
 }

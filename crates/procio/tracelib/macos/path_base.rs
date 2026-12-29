@@ -6,20 +6,16 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use crate::hook_open::open;
 use crate::sys::{fcntl, AT_FDCWD, F_GETPATH, MAXPATHLEN, O_CLOEXEC, O_EVTONLY};
 
-/// Empty for an absolute `path`; for a relative one, the current folder when `dirfd` is `AT_FDCWD`, else the folder
-/// `dirfd` is open on. None when that folder cannot be read: the record is skipped.
-pub(crate) fn path_base(dirfd: c_int, path: &CStr) -> Option<Vec<u8>> {
+pub(crate) fn path_base(dirfd: c_int, path: &CStr) -> Vec<u8> {
     if path.to_bytes().first() == Some(&b'/') {
-        return Some(Vec::new());
+        return Vec::new();
     }
-    // getcwd can call our stat and open hooks. Ask the kernel for the path of
-    // a temporary descriptor instead, just as for an explicit directory fd.
     let cwd;
     let dirfd = if dirfd == AT_FDCWD {
         // SAFETY: the path is terminated and these flags need no mode argument.
         let fd = unsafe { open(c".".as_ptr(), O_EVTONLY | O_CLOEXEC) };
         if fd < 0 {
-            return None;
+            return Vec::new();
         }
         // SAFETY: this call owns the newly opened descriptor.
         cwd = unsafe { OwnedFd::from_raw_fd(fd) };
@@ -27,7 +23,7 @@ pub(crate) fn path_base(dirfd: c_int, path: &CStr) -> Option<Vec<u8>> {
     } else {
         dirfd
     };
-    descriptor_path(dirfd)
+    descriptor_path(dirfd).unwrap_or_default()
 }
 
 /// The kernel resolves symlinks without calling back into the interposed stat hooks.

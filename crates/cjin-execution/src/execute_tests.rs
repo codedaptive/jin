@@ -415,6 +415,27 @@ fn execute_refuses_a_run_whose_declared_outside_file_changed() {
     assert!(mismatches.is_empty(), "{mismatches:?}");
 }
 
+fn execute_rewrite(
+    evaluator: &(dyn RowSource + Sync), started: SystemTime, trace: Traced,
+    events: impl Fn(SystemTime) -> cjin_rows::WatchedChanges + Sync, rows: Vec<Row>, rewrites: crate::Rewrites,
+) -> Result<super::TestRun, Box<super::Refused>> {
+    let tracer = Fake::new([Traced { code: Some(0), output: "1 passed in 0.01s".into(), ..trace }]);
+    let ctx = Execution {
+        config: &Default::default(), tracked: &BTreeSet::new(), evaluator,
+        state: evaluator.top(), tracer: &tracer, tools: None, events: Some(&events),
+        permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+    };
+    let case = TestCase {
+        id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
+    };
+    let command = Command {
+        program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(),
+        args: vec![], cwd: evaluator.top().into(), env: vec![], rows, graph: None, grace: Duration::ZERO,
+        untracked: Vec::new(), rewrites: Some(rewrites),
+    };
+    execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {})
+}
+
 #[test]
 fn execute_accepts_only_unchanged_build_rewrites() {
     const NAME: &str = "target/debug/build/x/build-script-build";
@@ -434,6 +455,7 @@ fn execute_accepts_only_unchanged_build_rewrites() {
         ("mode changed", false, "none", "fixed", true, 5, Some(crate::Written { mode: 0o600, ..record }), false),
         ("other writer", false, "process", "fixed", true, 5, Some(record), false),
         ("other flat writer", false, "flat", "fixed", true, 5, Some(record), false),
+        ("writer that cannot be resolved", false, "unreadable", "fixed", true, 5, Some(record), false),
         ("different bytes", false, "none", "other", true, 5, Some(record), false),
         ("not made by build", false, "none", "fixed", false, 5, Some(record), false),
         ("record not before start", false, "none", "fixed", true, 10, Some(record), false),
@@ -443,43 +465,33 @@ fn execute_accepts_only_unchanged_build_rewrites() {
             let path = top.join(NAME);
             let source = Source {
                 top: top.into(), reads: vec![Row::new(WT, NAME, "fixed")],
-                changed: [NAME.to_owned()].into(), ..Default::default()
+                changed: if writer == "unreadable" { BTreeSet::new() } else { [NAME.to_owned()].into() },
+                ..Default::default()
             };
             let processes = if writer == "process" {
                 [(1, cjin_tracer::Process { writes: [path.clone()].into(), ..Default::default() })].into()
             } else { BTreeMap::new() };
-            let writes = if writer == "flat" { [path.clone()].into() } else { BTreeSet::new() };
-            let tracer = Fake::new([Traced {
-                code: Some(0), output: "1 passed in 0.01s".into(), processes, writes, ..Default::default()
-            }]);
+            let writes = match writer {
+                "flat" => [path.clone()].into(),
+                "unreadable" => [top.join("bad\0name")].into(),
+                _ => BTreeSet::new(),
+            };
             let events = |_| cjin_rows::WatchedChanges {
                 written: if event { [NAME.to_owned()].into() } else { BTreeSet::new() }, ..Default::default()
             };
-            let ctx = Execution {
-                config: &Default::default(), tracked: &BTreeSet::new(), evaluator: &source,
-                state: top, tracer: &tracer, tools: None, events: Some(&events),
-                permit: &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+            let rewrites = crate::Rewrites {
+                before: cjin_rows::BeforeRun::new(&[Row::new(WT, NAME, hash)], at(taken)),
+                modes: match label {
+                    "mode changed from before the run" => [(NAME.to_owned(), 0o600)].into(),
+                    "no before-run mode" => BTreeMap::new(),
+                    _ => [(NAME.to_owned(), record.mode)].into(),
+                },
+                made: if made { [(path, record)].into() } else { BTreeMap::new() },
+                locks: BTreeMap::new(),
+                stamp: Box::new(move |_| current),
             };
-            let case = TestCase {
-                id: "p:test".into(), runner: "p".into(), kind: TestKind::Pytest { node: "test.py::test".into() },
-            };
-            let command = Command {
-                program: "python".into(), tool_run: true, cases: 1, ids: vec![case.id.clone()], file: case.file(), args: vec![], cwd: top.into(), env: vec![], rows: vec![],
-                graph: None, grace: Duration::ZERO, untracked: Vec::new(),
-                rewrites: Some(crate::Rewrites {
-                    before: cjin_rows::BeforeRun::new(&[Row::new(WT, NAME, hash)], at(taken)),
-                    modes: match label {
-                        "mode changed from before the run" => [(NAME.to_owned(), 0o600)].into(),
-                        "no before-run mode" => BTreeMap::new(),
-                        _ => [(NAME.to_owned(), record.mode)].into(),
-                    },
-                    made: if made { [(path, record)].into() } else { BTreeMap::new() },
-                    locks: BTreeMap::new(),
-                    stamp: Box::new(move |_| current),
-                }),
-            };
-            let result = execute(&ctx, &case, started, command, |_| Ok(()), &|_| {}, &|_| {}, &|_| {});
-            match result {
+            let trace = Traced { processes, writes, ..Default::default() };
+            match execute_rewrite(&source, started, trace, events, vec![], rewrites) {
                 Ok(_) if accepted => {}
                 Err(refused) if !accepted => match refused.error {
                     RunError { ending: Ending::Pending { message, .. }, .. } => assert!(message.contains(NAME), "{label}: {message}"),
@@ -492,6 +504,40 @@ fn execute_accepts_only_unchanged_build_rewrites() {
         if result.is_err() { failed.push(label); }
     }
     assert!(failed.is_empty(), "failed rows: {failed:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn execute_keeps_a_stable_unreadable_input_during_build_rewrites() {
+    const NAME: &str = "input";
+    let root = tempfile::tempdir().unwrap();
+    let input = root.path().join(NAME);
+    let source = cjin_evaluator::Evaluator::new(root.path());
+    let started = SystemTime::UNIX_EPOCH + Duration::from_secs(10);
+    let run = |row| {
+        let record = crate::Written { changed: started, identity: (1, 7), size: 5, mode: 0o644 };
+        let rewrites = crate::Rewrites {
+            before: cjin_rows::BeforeRun::new(&[], SystemTime::UNIX_EPOCH), modes: BTreeMap::new(),
+            made: [(root.path().join("target/build-script-build"), record)].into(), locks: BTreeMap::new(),
+            stamp: Box::new(move |_| Some(record)),
+        };
+        execute_rewrite(&source, started, Traced::default(), |_| Default::default(), vec![row], rewrites)
+            .map_err(|refused| refused.error.ending)
+    };
+    std::fs::write(&input, b"data").unwrap();
+    let readable = source.now(WT, NAME);
+    std::fs::remove_file(&input).unwrap();
+    std::os::unix::fs::symlink(NAME, &input).unwrap();
+    source.forget();
+    let unreadable = source.now(WT, NAME);
+    let lost = run(readable);
+    let stable = run(unreadable.clone());
+    std::fs::remove_file(&input).unwrap();
+    std::fs::write(&input, b"data").unwrap();
+    for (label, result) in [("became unreadable", lost), ("became readable", run(unreadable))] {
+        assert!(matches!(&result, Err(Ending::Pending { changed: Some(path), .. }) if path == NAME), "{label}: {result:?}");
+    }
+    assert!(stable.unwrap().rows.contains(&Row::new(WT, NAME, cjin_rows::UNREADABLE)));
 }
 
 #[test]
@@ -929,6 +975,38 @@ fn execute_preserves_worktree_reads_for_refused_and_untracked_runs() {
         }, "{reason}: {:?}", refused.error);
         assert!(refused.inputs.iter().any(|row| row.kind == WT && row.name == "bin/codeteam-land"), "{reason}");
     }
+}
+
+#[test]
+fn unknown_base_keeps_the_run_with_wide_cover() {
+    let mut failed = Vec::new();
+    for (unseen, wide) in [("/repo/bin/child (UnknownBase)", true), ("/repo/bin/child (ReadLost)", false)] {
+        let result = std::panic::catch_unwind(|| {
+            let trace = Traced { unseen: vec![unseen.into()], ..Default::default() };
+            let (result, notes, faults) = classify_run(2, Some(0), "1 passed in 0.01s", vec![], trace, |_| Ok(()));
+            assert!(matches!(faults.as_slice(), [fault] if fault.contains(unseen)
+                && fault.contains("p:test") && fault.contains("p:other")), "{unseen}: {faults:?}");
+            if wide {
+                assert!(matches!(notes.as_slice(), [note] if note.contains("/repo/bin/child")
+                    && note.contains("inputs not known") && note.contains("p:test") && note.contains("p:other")),
+                    "{unseen}: {notes:?}");
+            } else {
+                assert!(notes.is_empty(), "{unseen}: {notes:?}");
+            }
+            let run = result.map_err(|refused| refused.error).unwrap();
+            assert_eq!(run.outcome, "pass", "{unseen}");
+            assert!(run.rows.contains(&Row::new(WT, "bin/codeteam-land", "absent")), "{unseen}");
+            for (kind, name) in [
+                (WT, "src/a.rs"), (WT, "docs/b.md"), (cjin_rows::LIST, "."),
+                (cjin_rows::LIST, "src"), (cjin_rows::LIST, "docs"),
+            ] {
+                let row = Row::new(kind, name, "fixed");
+                assert_eq!(run.group.iter().any(|(_, _, rows)| rows.contains(&row)), wide, "{unseen}: {row:?}");
+            }
+        });
+        if result.is_err() { failed.push(unseen); }
+    }
+    assert!(failed.is_empty(), "failed rows: {failed:?}");
 }
 
 #[test]

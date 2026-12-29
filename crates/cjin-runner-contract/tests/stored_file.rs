@@ -10,7 +10,7 @@ use std::{fs, path::Path};
 
 pub fn check(driver: &Path) {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     fs::create_dir_all(top.join("a/src")).unwrap();
     fs::write(top.join("a/Cargo.toml"), "[package]\nname='a'\nversion='0.1.0'\n").unwrap();
     fs::write(top.join("a/src/lib.rs"), "#[test] fn t() {}\n").unwrap();

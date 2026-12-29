@@ -9,7 +9,7 @@ use std::time::Duration;
 #[test]
 fn a_child_owns_only_the_directory_it_successfully_created() {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let new = dir.join("new");
     let old = dir.join("old");
     std::fs::create_dir(&old).unwrap();
@@ -29,7 +29,7 @@ fn a_child_owns_only_the_directory_it_successfully_created() {
 #[test]
 fn ordinary_creates_survive_rewrites_and_removal_but_overwrites_are_not_creates() {
     let tmp = tempfile::tempdir().unwrap();
-    let dir = tmp.path().canonicalize().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let new = dir.join("new");
     let old = dir.join("old");
     std::fs::write(&old, "before").unwrap();

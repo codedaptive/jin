@@ -27,7 +27,8 @@ impl Cargo<'_> {
                 |error, seen| crate::workspace_fault::workspace_fault(top, locked, error, seen))?;
             let ended = SystemTime::now();
             let written = cjin_execution::record_written(
-                trace.processes.values().flat_map(|process| &process.writes).map(|path| cjin_runner::resolved(path)),
+                trace.processes.values().flat_map(|process| &process.writes)
+                    .map(|path| crate::cargo_path(path, plain_path::canonical)).collect::<Result<BTreeSet<_>, _>>()?,
             );
             self.made.lock().unwrap_or_else(|e| e.into_inner())
                 .extend(written.into_iter().map(|(path, record)| (path, (ended, record))));

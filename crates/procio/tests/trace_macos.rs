@@ -131,7 +131,7 @@ fn codesign(args: &[&str], path: &std::path::Path) {
 #[test]
 fn library_validated_child_is_protected() {
     let files = TempDir::new();
-    let copy = fs::canonicalize(&files.0).unwrap().join("validated-test");
+    let copy = files.canonical().join("validated-test");
     fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
     codesign(&["-f", "-s", "-", "-o", "library"], &copy);
     let mut cmd = helper_cmd("library validated");
@@ -147,7 +147,7 @@ fn traced_run_sees_the_program_and_its_child() {
     for marked in [false, true] {
         let files = TempDir::new();
         let logs = TempDir::new();
-        let dir = fs::canonicalize(&files.0).unwrap();
+        let dir = files.canonical();
         let tools = dir.join("tools");
         fs::create_dir(&tools).unwrap();
         let mut cmd = helper_cmd("parent");
@@ -197,7 +197,7 @@ fn traced_run_names_its_trace_folder_with_process_start() {
 fn traced_run_records_a_read_of_a_missing_file() {
     let files = TempDir::new();
     let logs = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
+    let dir = files.canonical();
     let missing = dir.join("missing.txt");
     let mut cmd = helper_cmd("missing");
     cmd.env.push(("JIN_TRACE_MISSING".into(), missing.clone().into_os_string()));
@@ -229,7 +229,7 @@ fn protected_program_is_named_never_an_empty_answer() {
 #[test]
 fn a_signed_arm64e_program_runs_traced_without_crashing() {
     let files = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
+    let dir = files.canonical();
     let program = dir.join("mkdir");
     fs::copy("/bin/mkdir", &program).unwrap();
     codesign(&["--force", "--sign", "-"], &program);
@@ -279,7 +279,7 @@ fn a_protected_program_never_runs_another_file_of_its_name_from_the_tools_folder
     ];
     for (row, put) in place {
         let files = TempDir::new();
-        let dir = fs::canonicalize(&files.0).unwrap();
+        let dir = files.canonical();
         let tools = dir.join("tools");
         fs::create_dir(&tools).unwrap();
         put(&tools.join("cp"));
@@ -327,7 +327,7 @@ fn an_untraced_program_a_test_starts_reads_the_files_its_arguments_name() {
     let mut wrong = Vec::new();
     for (row, unseen, argv, read, not_read) in rows {
         let files = TempDir::new();
-        let dir = fs::canonicalize(&files.0).unwrap();
+        let dir = files.canonical();
         let tools = dir.join("tools");
         fs::create_dir(&tools).unwrap();
         fs::create_dir(dir.join("folder")).unwrap();
@@ -374,7 +374,7 @@ fn a_system_tool_whose_copy_cannot_be_prepared_is_protected() {
     use std::os::unix::fs::PermissionsExt;
 
     let files = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
+    let dir = files.canonical();
     let tools = dir.join("tools");
     fs::create_dir(&tools).unwrap();
     fs::write(dir.join("from"), "cloned").unwrap();
@@ -399,7 +399,7 @@ fn a_hardened_program_with_no_cause_whose_copy_cannot_be_prepared_is_protected()
     use std::os::unix::fs::PermissionsExt;
 
     let files = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
+    let dir = files.canonical();
     let tools = dir.join("tools");
     fs::create_dir(&tools).unwrap();
     let copy = dir.join("hardened-test");
@@ -422,7 +422,7 @@ fn a_hardened_program_with_no_cause_whose_copy_cannot_be_prepared_is_protected()
 #[test]
 fn a_hardened_program_a_test_starts_runs_as_itself_untraced_and_no_copy_is_made() {
     let files = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
+    let dir = files.canonical();
     let tools = dir.join("tools");
     fs::create_dir(&tools).unwrap();
     let copy = dir.join("hardened-test");
@@ -447,7 +447,7 @@ fn signed_copies(tools: &std::path::Path, name: &str) -> usize {
 
 fn cp_under(system_tools: &str) -> (TempDir, PathBuf, TracedRun) {
     let files = TempDir::new();
-    let dir = fs::canonicalize(&files.0).unwrap();
+    let dir = files.canonical();
     let tools = dir.join("tools");
     fs::create_dir(&tools).unwrap();
     fs::write(dir.join("from"), "cloned").unwrap();

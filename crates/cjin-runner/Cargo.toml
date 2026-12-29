@@ -18,4 +18,5 @@ read-regular = { path = "../read-regular" }
 libc = "0.2"
 
 [dev-dependencies]
+plain-path = { path = "../plain-path" }
 tempfile = "3"

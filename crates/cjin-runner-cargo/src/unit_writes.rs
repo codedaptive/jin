@@ -1,16 +1,21 @@
-use cjin_runner::resolved;
+use crate::cargo_path;
+use plain_path::canonical;
 use cjin_tracer::Traced;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-pub(super) fn unit_writes(owners: &BTreeMap<u32, usize>, trace: &Traced, count: usize, top: &Path) -> Vec<Vec<String>> {
-    let real = resolved(top);
+pub(super) fn unit_writes(owners: &BTreeMap<u32, usize>, trace: &Traced, count: usize, top: &Path) -> Result<Vec<Vec<String>>, String> {
+    let real = cargo_path(top, canonical)?;
     let mut writes = vec![BTreeSet::new(); count];
     for (&pid, process) in &trace.processes {
         let Some(index) = unit_of(owners, trace, pid) else { continue };
-        writes[index].extend(process.writes.iter().filter_map(|path| named(&resolved(path), top, &real)));
+        for path in &process.writes {
+            if let Ok(rest) = cargo_path(path, canonical)?.strip_prefix(&real) {
+                writes[index].insert(rest.to_string_lossy().replace('\\', "/"));
+            }
+        }
     }
-    writes.into_iter().map(|files| files.into_iter().collect()).collect()
+    Ok(writes.into_iter().map(|files| files.into_iter().collect()).collect())
 }
 
 fn unit_of(owners: &BTreeMap<u32, usize>, trace: &Traced, pid: u32) -> Option<usize> {
@@ -23,11 +28,6 @@ fn unit_of(owners: &BTreeMap<u32, usize>, trace: &Traced, pid: u32) -> Option<us
         parent = trace.processes.get(&parent)?.parent;
     }
     None
-}
-
-fn named(path: &Path, top: &Path, real: &Path) -> Option<String> {
-    let rest = path.strip_prefix(top).or_else(|_| path.strip_prefix(real)).ok()?;
-    Some(rest.to_string_lossy().replace('\\', "/"))
 }
 
 #[cfg(test)]

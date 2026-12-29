@@ -8,7 +8,7 @@ impl Cargo<'_> {
         let ctx = &self.ctx;
         let taken = std::time::SystemTime::now();
         ctx.evaluator.forget();
-        let before = self.before_rows(case);
+        let before = self.before_rows(case)?;
         let modes = before.iter().filter(|row| row.kind == WT)
             .filter_map(|row| {
                 cjin_execution::read_written(&ctx.evaluator.top().join(&row.name)).map(|written| (row.name.clone(), written.mode))

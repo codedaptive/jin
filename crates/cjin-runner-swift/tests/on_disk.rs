@@ -10,7 +10,7 @@ fn resources(top: &Path, path: &str) -> Vec<String> {
     });
     let package = Package::from_describe(top, "", &description.to_string()).unwrap();
     let tracked = ["Package.swift".to_string(), "tracked".to_string()].into();
-    package.sources("Core", &tracked, |file| on_disk(top, file)).1
+    package.sources("Core", &tracked, |file| on_disk(top, file)).unwrap().1
 }
 
 #[test]

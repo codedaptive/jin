@@ -34,5 +34,6 @@ fn procio_makes_the_run_scratch_tmpdir_under_the_callers_tmpdir() {
         None,
     );
     assert_eq!(run.code, Some(0), "{}", run.why);
-    assert!(run.output.starts_with(&format!("{}/cj-", dir.canonicalize().unwrap().display())), "{}", run.output);
+    let base = plain_path::canonical(&dir, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+    assert!(run.output.starts_with(&format!("{}/cj-", base.display())), "{}", run.output);
 }

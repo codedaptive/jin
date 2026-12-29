@@ -1,11 +1,10 @@
 // codechi:test zit
-//! A parent can reap a child before the next child even starts.
 use super::*;
 
 #[test]
 fn a_hundred_short_children_keep_every_read_and_start() {
     let logs = TempDir::new();
-    let dir = logs.0.canonicalize().unwrap();
+    let dir = logs.canonical();
     let mut cmd = helper_cmd("burst");
     cmd.env.push(("BURST_DIR".into(), dir.clone().into()));
     for i in 0..100 {

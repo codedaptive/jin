@@ -1,3 +1,4 @@
+use crate::cargo_path;
 use cjin_rows::RowSource;
 use cjin_rows::{Row, WT};
 use std::collections::BTreeSet;
@@ -7,9 +8,11 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
     -> Result<Option<Vec<Row>>, String> {
     let text = match std::fs::read_to_string(dep_info) {
         Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) if read_regular::PathKind::from(&e) == read_regular::PathKind::Absent => return Ok(None),
         Err(e) => return Err(format!("{}: {e}", dep_info.display())),
     };
+    let top = cargo_path(evaluator.top(), plain_path::canonical)?;
+    let target_dir = cargo_path(target_dir, plain_path::canonical)?;
     let mut rows = Vec::new();
     for line in text.lines() {
         let Some((target, deps)) = line.split_once(": ") else { continue };
@@ -17,12 +20,12 @@ pub(super) fn rows_from_dep_info(dep_info: &Path, base: &Path, target_dir: &Path
             continue;
         }
         for dep in split_escaped(deps) {
-            let path = normalize(&base.join(&dep));
+            let path = cargo_path(&base.join(dep), plain_path::key)?;
             let declared = evaluator.declared_outside(&path);
-            if !declared && (crate::build_output::build_output(&path, evaluator.top(), target_dir, tracked) || evaluator.private(&path)) {
+            if !declared && (crate::build_output::build_output(&path, &top, &target_dir, tracked) || evaluator.private(&path)) {
                 continue;
             }
-            if let Ok(rel) = path.strip_prefix(evaluator.top()) {
+            if let Ok(rel) = path.strip_prefix(&top) {
                 rows.push(evaluator.now(WT, &rel.to_string_lossy().replace('\\', "/")));
             } else if declared && path.is_file() {
                 rows.push(evaluator.now(cjin_rows::OUT, &path.to_string_lossy()));
@@ -49,21 +52,6 @@ fn split_escaped(deps: &str) -> Vec<String> {
     }
     if !current.is_empty() {
         out.push(current);
-    }
-    out
-}
-
-/// `path` with `.` and `..` resolved by name.
-fn normalize(path: &Path) -> std::path::PathBuf {
-    let mut out = std::path::PathBuf::new();
-    for part in path.components() {
-        match part {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other.as_os_str()),
-        }
     }
     out
 }

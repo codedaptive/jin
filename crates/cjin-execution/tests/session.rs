@@ -74,7 +74,7 @@ fn edit_after_begin_leaves_the_test_pending() {
 fn an_event_counts_only_when_the_file_changed_after_the_start() {
     for (label, written_after_start) in [("written before the start", false), ("written after the start", true)] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         std::fs::create_dir(top.join("sub")).unwrap();
         let file = top.join("sub/x");
         std::fs::write(&file, "before").unwrap();
@@ -100,7 +100,7 @@ fn an_event_counts_only_when_the_file_changed_after_the_start() {
 fn a_link_counts_when_its_target_changed_after_the_start() {
     for (label, written_after_start) in [("target written before the start", false), ("target written after the start", true)] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let target = top.join("t");
         std::fs::write(&target, "before").unwrap();
         std::fs::create_dir(top.join("sub")).unwrap();
@@ -126,7 +126,7 @@ fn a_link_counts_when_its_target_changed_after_the_start() {
 #[test]
 fn a_link_to_a_missing_target_counts() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     std::fs::create_dir(top.join("sub")).unwrap();
     std::os::unix::fs::symlink("../missing", top.join("sub/link")).unwrap();
     tracer_fake::settle(&top, None);

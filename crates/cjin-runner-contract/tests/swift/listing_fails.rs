@@ -12,7 +12,7 @@ fn failed_swift_learn_calls_stop_the_listing_and_leave_other_roots_running() {
         ("dump-package in places", true, false, true, Some("dump-package")),
     ] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let tracked = tree(&top, &[
             ("app/Package.swift", "import PackageDescription\n"),
             ("good/Package.swift", "import PackageDescription\n"),
@@ -68,7 +68,7 @@ fn failed_swift_learn_calls_stop_the_listing_and_leave_other_roots_running() {
 #[test]
 fn undescribable_local_dependency_stops_the_listing() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = tree(&top, &[
         ("app/Package.swift", "import PackageDescription\n"),
         ("app/Sources/A/A.swift", "public struct A {}\n"),
@@ -100,7 +100,7 @@ fn undescribable_local_dependency_stops_the_listing() {
 #[test]
 fn unplaced_listed_name_stays_listing_incomplete() {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = tree(&top, &[
         ("app/Package.swift", "import PackageDescription\n"),
         ("app/Sources/A/A.swift", "public struct A {}\n"),
@@ -132,7 +132,7 @@ fn missing_swift_is_a_tool_fault_at_each_learn_site() {
     let mut failures = Vec::new();
     for (places, command) in [(false, "describe"), (true, "dump-package")] {
         let tmp = tempfile::tempdir().unwrap();
-        let top = tmp.path().canonicalize().unwrap();
+        let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
         let tracked = tree(&top, &[("app/Package.swift", "import PackageDescription\n")]);
         let missing = top.join("no-swift/swift").to_string_lossy().into_owned();
         let (config, jin) = config(&["app"], &missing);

@@ -19,15 +19,20 @@ fn a_package_description_gives_each_target_its_module_and_what_it_is_built_from(
     assert_eq!(package.test_module("My_CoreTests").map(|t| t.name.as_str()), Some("My-CoreTests"));
     let tracked = ["pkg/Package.swift", "pkg/Package.resolved", "pkg/Sources/My-Core/a.swift",
         "pkg/Sources/My-Core/data.json", "pkg/Tests/My-CoreTests/t.swift", "README.md"].map(String::from).into();
-    let (members, untracked) = package.sources("My-CoreTests", &tracked, |path| match path {
+    let (members, untracked) = package.sources("My-CoreTests", &tracked, |path| Ok(match path {
         "pkg/Sources/My-Core/new.swift" => vec![path.to_string()],
         "pkg/assets" => ["pkg/assets/icon", "pkg/assets/.build/output", "pkg/assets/target/data", "pkg/assets/.swiftpm/x"]
             .map(String::from).into(),
         _ => Vec::new(),
-    });
+    })).unwrap();
     assert_eq!(untracked, ["pkg/Sources/My-Core/new.swift", "pkg/assets/icon"]);
     assert_eq!(members, ["pkg/Package.swift", "pkg/Sources/My-Core/a.swift", "pkg/Sources/My-Core/data.json",
         "pkg/Tests/My-CoreTests/t.swift"]);
+    let unreadable = package.sources("My-CoreTests", &tracked, |path| match path {
+        "pkg/assets" => Err("unreadable".into()),
+        _ => Ok(Vec::new()),
+    });
+    assert!(unreadable.is_err(), "an unreadable resource cannot be left out");
     assert_eq!(package.products_of("My-CoreTests"), ["Money"]);
     assert_eq!(package.locals, [("money".to_string(), "/elsewhere/Money".to_string())]);
     assert_eq!(package.product("Lib"), Some(&vec!["My-Core".to_string()]));

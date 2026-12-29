@@ -25,7 +25,7 @@ fn described(sources: &str) -> String {
 
 fn with_runner(saved: bool, check: impl FnOnce(&Swift<'_>, &TestCase)) {
     let tmp = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
+    let top = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
     let tracked = tree(&top, &[
         ("app/Package.swift", "package\n"),
         ("app/Tests/ATests/ATests.swift", "test A\n"),
