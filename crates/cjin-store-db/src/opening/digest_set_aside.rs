@@ -1,6 +1,6 @@
 use super::{digested_rows::digested_rows, env_digest_pending::env_digest_pending, schema::schema, value_tables::value_tables};
 use crate::line::{create_store, holds_table};
-use super::{open_error::open_error, schema_versions::ENV_DIGEST, set_aside_notices::set_aside_notices};
+use super::{open_error::open_error, schema_versions::ENV_DIGEST};
 use crate::calls::unmet::Unmet;
 use ccsrv_db::persistence_kit::{Column, RowStore, SchemaDeclaration, StoragePredicate, TableDeclaration};
 use ccsrv_db::{Db, DbError, OpenMode};
@@ -39,9 +39,7 @@ fn digest_values(old: &Path, version: i32) -> Result<(Option<Db>, Vec<Unmet>), D
         let mut holding = Vec::new();
         let mut notices = Vec::new();
         for (table, column) in &tables {
-            let rows = digested_rows(store, &table.name, column)?;
-            if !rows.is_empty() {
-                notices.extend(set_aside_notices(store, table, column, &rows)?);
+            if !digested_rows(store, table, column, Some(&mut notices))?.is_empty() {
                 holding.push(table.name.clone());
             }
         }
@@ -70,7 +68,7 @@ fn open(
 }
 
 fn replace(store: &dyn RowStore, table: &TableDeclaration, column: &str) -> Result<(), DbError> {
-    let rows = digested_rows(store, &table.name, column)?;
+    let rows = digested_rows(store, table, column, None)?;
     if table.primary_key.iter().any(|key| key == column) {
         for (old, _) in &rows {
             let same = table.primary_key.iter()
@@ -78,8 +76,9 @@ fn replace(store: &dyn RowStore, table: &TableDeclaration, column: &str) -> Resu
             store.delete(&table.name, &StoragePredicate::And(same)).map_err(Db::kit)?;
         }
     }
-    for (_, new) in rows {
-        store.upsert(&table.name, new, &table.primary_key).map_err(Db::kit)?;
+    for (mut values, digest) in rows {
+        values.insert(column.into(), digest);
+        store.upsert(&table.name, values, &table.primary_key).map_err(Db::kit)?;
     }
     Ok(())
 }

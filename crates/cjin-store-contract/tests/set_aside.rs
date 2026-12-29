@@ -559,6 +559,75 @@ fn old_stores_are_set_aside_with_only_env_values_digested() {
     assert!(failed.is_empty(), "failed cases: {}", failed.join(", "));
 }
 
+#[test]
+fn old_stores_name_missing_environment_value_without_changing_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = store_path(dir.path(), "proof");
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
+    let sql = Connection::open(&old).unwrap();
+    sql.execute_batch("DROP TABLE inventory_rows;
+        CREATE TABLE inventory_rows (source TEXT NOT NULL, key TEXT NOT NULL, kind TEXT NOT NULL,
+            name TEXT NOT NULL, hash TEXT, PRIMARY KEY (source, key, kind, name));
+        INSERT INTO inventory_rows VALUES ('legacy', 'k', 'env', 'MISSING_VARIABLE', NULL);").unwrap();
+    drop(sql);
+    mark_version(&old, 10);
+
+    let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let sql = Connection::open(&old).unwrap();
+    let row: (String, String, String, String, Value) = sql.query_row(
+        "SELECT source, key, kind, name, hash FROM inventory_rows", [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+    ).unwrap();
+    assert_eq!(row, ("legacy".into(), "k".into(), "env".into(), "MISSING_VARIABLE".into(), Value::Null));
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].kind, UnreadKind::StoredRecord { meaning: "it is left as it is." });
+    assert!(unread[0].reason.contains("no value"), "{unread:?}");
+    assert!(!unread[0].to_string().contains("unset"));
+}
+
+#[test]
+fn old_stores_keep_encoded_rows_as_a_blob_and_name_only_the_value_rewritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = store_path(dir.path(), "proof");
+    seed_line_store(&old, 10, false);
+    let sql = Connection::open(&old).unwrap();
+    let data = format!(r#"[["file","src/a.rs","unchanged"],["env","A","{RAW}"],["env","B","-"]]"#);
+    sql.execute("INSERT INTO input_blocks (id, data) VALUES (77, ?1)", [data.as_bytes()]).unwrap();
+    drop(sql);
+
+    let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let sql = Connection::open(&old).unwrap();
+    let saved: Value = sql.query_row("SELECT data FROM input_blocks WHERE id=77", [], |row| row.get(0)).unwrap();
+    assert_eq!(saved, Value::Blob(data.replace(RAW, DIGEST).into_bytes()));
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].name, "input block 77");
+    assert_eq!(unread[0].kind, UnreadKind::EnvDigestRewritten { variable: "A".into() });
+}
+
+#[test]
+fn old_stores_name_undecodable_blob_without_changing_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = store_path(dir.path(), "proof");
+    drop(open_store(dir.path(), "proof", "proof", Write).unwrap());
+    let sql = Connection::open(&old).unwrap();
+    sql.execute("INSERT INTO input_blocks (id, data) VALUES (?1, ?2)",
+        rusqlite::params![77, vec![0xff_u8, 0xfe]]).unwrap();
+    drop(sql);
+    mark_version(&old, 10);
+
+    let store = open_store(dir.path(), "proof", "proof", Write).unwrap();
+    let sql = Connection::open(&old).unwrap();
+    let row: (i64, Value) = sql.query_row("SELECT id, data FROM input_blocks", [],
+        |row| Ok((row.get(0)?, row.get(1)?))).unwrap();
+    assert_eq!(row, (77, Value::Blob(vec![0xff, 0xfe])));
+    let unread = store.unread_calls();
+    assert_eq!(unread.len(), 1, "{unread:?}");
+    assert_eq!(unread[0].kind, UnreadKind::StoredRecord { meaning: "it is left as it is." });
+    assert!(matches!(unread[0].reason.as_str(), "its rows cannot be read" | "its rows cannot be decoded"), "{unread:?}");
+}
+
 fn assert_failed_rewrites<'a>(error: &'a OpenError, expected: &[&str]) -> &'a OpenError {
     let OpenError::WithUnread { error: fault, .. } = error else { panic!("expected rewrite feedback") };
     let mut owners = Vec::new();

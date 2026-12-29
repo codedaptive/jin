@@ -1,4 +1,4 @@
-use super::decode_rows::decode_rows;
+use super::decode_row_cell::decode_row_cell;
 use super::list_cell::list_cell;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, BUILT_AGAIN, MISSING, MISSING_BUILD_RECORD};
@@ -106,10 +106,7 @@ fn stored_build(
 ) -> Result<Stored<(Vec<Row>, String)>, DbError> {
     let rows = store.query("crate_builds", Some(which), &[], Some(1), None).map_err(Db::kit)?;
     let Some(row) = rows.first() else { return Ok(Stored::Absent) };
-    let reads = row.text_in("reads", "rows").and_then(|text| {
-        decode_rows(text).map_err(|_| "its rows cannot be decoded".to_owned())
-    });
-    match (reads, row.text_in("time", "time")) {
+    match (decode_row_cell(row, "reads"), row.text_in("time", "time")) {
         (Ok(reads), Ok(time)) => Ok(Stored::Readable((reads, time.to_owned()))),
         (reads, time) => {
             let reason = [reads.err(), time.err()].into_iter().flatten().collect::<Vec<_>>().join("; ");

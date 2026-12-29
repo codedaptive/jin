@@ -97,6 +97,22 @@ fn an_absent_value_in_a_row_with_no_owner_column_names_the_variable_alone() {
 }
 
 #[test]
+fn a_normalized_value_names_the_escaped_variable_under_its_column_owner() {
+    for (table, column, owner, variable, expected) in [
+        ("groups", "name", "group-owner", "member", "group-owner"),
+        ("inventory_rows", "source", "cargo:root", "name", "the cargo listing of root"),
+        ("registration_rows", "test", "registered", "name", "registered"),
+        ("paths", "test", "path-owner", "name", "path-owner"),
+    ] {
+        let row = row(&[(column, owner), (variable, "A; B\nC")], &[]);
+        let notice = env_rewrite_notice(&REFUSING, table, &row, vec![], NORMALIZED, None).unwrap().unwrap();
+        assert_eq!(notice.unread.kind, StoredRecord { meaning: NORMALIZED }, "{table}");
+        assert_eq!(notice.unread.name, expected, "{table}");
+        assert_eq!(notice.unread.reason, "A\\u{3b} B\\nC", "{table}");
+    }
+}
+
+#[test]
 fn an_unreadable_name_is_named_once_under_its_owner_with_every_reason() {
     for (label, table, row, owner) in [
         ("a group", "groups", row(&[("name", "group-owner")], &["member"]), "group-owner"),

@@ -102,6 +102,24 @@ fn an_unreadable_value_stays_as_read_and_is_named() {
 }
 
 #[test]
+fn a_null_or_missing_inventory_value_is_damage_not_unset() {
+    for value in [None, Some(TypedValue::Null)] {
+        let mut row = Values::from([("name".into(), Text("VARIABLE".into()))]);
+        if let Some(cell) = value {
+            row.insert("hash".into(), cell);
+        }
+        let store = Holds(row, Mutex::default());
+        let mut unmet = vec![];
+        rewrite_values(&store, "inventory_rows", "hash", &["source", "key", "kind", "name"], &mut unmet).unwrap();
+        assert_eq!(unmet.len(), 1);
+        assert_eq!(unmet[0].unread.name, "VARIABLE");
+        assert_eq!(unmet[0].unread.reason, "it has no value");
+        assert_eq!(unmet[0].unread.kind, cjin_store::UnreadKind::StoredRecord { meaning: "it is left as it is." });
+        assert!(store.1.into_inner().unwrap().upserted.is_empty());
+    }
+}
+
+#[test]
 fn a_blob_sentinel_is_normalized_except_in_caller_env() {
     for (table, column, count) in [("input_rows", "hash", 1), ("receipt_caller_env", "value", 0)] {
         let (store, mut unmet) = (holds(column, Blob(b"-".to_vec())), vec![]);

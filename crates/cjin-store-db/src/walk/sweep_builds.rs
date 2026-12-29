@@ -1,7 +1,7 @@
 use crate::calls::readable_call::TypedRow;
 use crate::calls::row_match::row_match;
 use crate::calls::unmet::{unread_stored, Unmet, PRUNE_REMOVED};
-use crate::reads::decode_rows::decode_rows;
+use crate::reads::decode_row_cell::decode_row_cell;
 use crate::support::predicates::all_eq;
 use ccsrv_db::persistence_kit::{RowStore, StoragePredicate, StorageRow};
 use ccsrv_db::{Db, DbError};
@@ -21,9 +21,7 @@ fn removable_build(row: &StorageRow, cutoff: &str, unread: &mut Vec<Unmet>) -> O
     let unit = row.text_in("unit", "unit");
     let artifact = row.text_in("artifact", "artifact");
     let time = row.text_in("time", "time");
-    let reads = row.text_in("reads", "rows").and_then(|text| {
-        decode_rows(text).map_err(|_| "its rows cannot be decoded".to_owned())
-    });
+    let reads = decode_row_cell(row, "reads");
     if let (Ok(unit), Ok(artifact), Ok(time), Ok(_)) = (&unit, &artifact, &time, &reads) {
         return (*time < cutoff).then(|| all_eq("crate_builds", &[("unit", unit), ("artifact", artifact)]));
     }

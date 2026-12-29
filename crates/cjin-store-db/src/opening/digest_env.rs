@@ -1,9 +1,10 @@
 use super::env_digest_pending::env_digest_pending;
 use super::env_digest_rewritten::env_digest_rewritten;
-use super::env_rewrite_notice::env_rewrite_notice;
+use super::env_rewrite_notice::{env_rewrite_notice, NORMALIZED};
 use super::env_rewrite_owner::env_rewrite_owner;
 use super::env_variable::env_variable;
 use super::rewrite_env_blocks::rewrite_env_blocks;
+use super::row_key_cells::row_key_cells;
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, Unmet, LEFT_AS_IT_IS};
 use crate::support::digested_value_cell::digested_value_cell;
@@ -15,7 +16,6 @@ use cjin_rows::{ENV, UNSET};
 const PENDING: &str = "env_digest_pending";
 const REWRITE: i64 = 0;
 const VACUUM: i64 = 1;
-const NORMALIZED: &str = "its absent value is normalized to unset.";
 
 pub(super) fn digest_env(db: &Db, notices: &mut Vec<Unmet>) -> Result<(), DbError> {
     let (vacuum, unmet) = match db.read(env_digest_pending)? {
@@ -71,10 +71,6 @@ fn value_digest(row: &StorageRow, column: &str) -> Result<Option<TypedValue>, St
     Ok(cell.and_then(digested_value_cell))
 }
 
-fn identity(row: &StorageRow, key: &[&str]) -> Vec<Option<TypedValue>> {
-    key.iter().map(|column| row.get(column).cloned()).collect()
-}
-
 fn rewrite_values(
     store: &dyn RowStore, table: &str, column: &str, key: &[&str], unmet: &mut Vec<Unmet>,
 ) -> Result<(), DbError> {
@@ -104,17 +100,17 @@ fn rewrite_value(
     if let Ok(Some(hash)) = replacement {
         let owner = env_rewrite_owner(store, table, row)?;
         row.values.insert(column.into(), hash);
-        unmet.push(env_digest_rewritten(table, identity(row, key), &owner, env_variable(table, row)));
+        unmet.push(env_digest_rewritten(table, row_key_cells(row, key), &owner, env_variable(table, row)));
         return Ok(true);
     }
     let normalize = replacement.is_ok() && table != "receipt_caller_env";
-    let stored = row.clone();
+    let stored = normalize.then(|| row.clone());
     if normalize {
         row.values.insert(column.into(), TypedValue::Text(UNSET.into()));
     }
     let disposition = if normalize { NORMALIZED } else { LEFT_AS_IT_IS };
     let reason = replacement.as_ref().err().map(String::as_str);
-    unmet.extend(env_rewrite_notice(store, table, &stored, identity(row, key), disposition, reason)?);
+    unmet.extend(env_rewrite_notice(store, table, stored.as_ref().unwrap_or(row), row_key_cells(row, key), disposition, reason)?);
     Ok(normalize)
 }
 

@@ -1,6 +1,9 @@
 mod budgeted;
 mod build_reads;
 mod clear_doomed;
+pub(crate) mod decode_row_cell;
+#[cfg(test)]
+mod decode_row_cell_tests;
 pub(crate) mod decode_rows;
 mod decode_states;
 pub(crate) mod delete_receipt;
