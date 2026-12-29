@@ -46,6 +46,8 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
                     processes: Default::default(),
                     read: BTreeSet::new(),
                     unresolved: BTreeSet::new(),
+                    removed: BTreeSet::new(),
+                    renamed: Default::default(),
                     kinds: Default::default(),
                     unseen: Vec::new(),
                 },
@@ -67,12 +69,14 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
     });
     let reports = read_reports(&folder.join("reports"));
     remove_entry(&folder, true);
-    let (mut read, unresolved, mut unseen) = match root {
+    let (mut read, unresolved, mut unseen, removed, renamed) = match root {
         Some(pid) => collect_trace(&reports, &joined, (pid, program)),
         None => (
             BTreeSet::new(),
             BTreeSet::new(),
             vec![Unseen { program: program.to_path_buf(), why: UnseenWhy::NotInjected }],
+            BTreeSet::new(),
+            Default::default(),
         ),
     };
     let mut processes = std::collections::BTreeMap::<u32, crate::process_reads::ProcessReads>::new();
@@ -90,11 +94,13 @@ pub(crate) fn run_traced_windows(spec: &RunSpec, clean: &CleanRun) -> Measured<T
         process.image = owner.image.unwrap_or_default();
         process.paths = owner.read;
         process.unresolved = owner.unresolved;
+        process.removed = owner.removed;
+        process.renamed = owner.renamed;
         process.named = owner.named;
         if Some(pid) == root {
             process.parent = std::process::id();
         }
     }
     unseen.extend(watch_unseen);
-    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen }, other_load }
+    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen, removed, renamed }, other_load }
 }

@@ -53,6 +53,12 @@ fn trace_helper() {
         Ok("denied") => {
             assert!(fs::read("denied.txt").is_err());
         }
+        Ok("remove rename") => {
+            fs::remove_file("removed.txt").unwrap();
+            fs::rename("from.txt", "to.txt").unwrap();
+            assert!(fs::remove_file("missing.txt").is_err());
+            assert!(fs::rename("missing-from.txt", "missing-to.txt").is_err());
+        }
         Ok("kinds") => {
             assert_eq!(fs::read_dir("listed").unwrap().count(), 1);
             assert!(fs::metadata("statted.txt").unwrap().is_file());
@@ -194,6 +200,25 @@ fn traced_job_stop_grace_helper() {
         assert_eq!(traced.report.outcome, Outcome::Told);
         assert!(!dir.path("done").exists(), "child survived the kill boundary");
     }
+}
+
+#[test]
+fn traced_run_records_removes_and_renames() {
+    let dir = TempDir::new();
+    for name in ["removed.txt", "from.txt"] { fs::write(dir.path(name), b"data").unwrap(); }
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "trace_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("JIN_TRACE_HELPER".into(), "remove rename".into()));
+    let traced = run_traced(&spec(cmd, &dir), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    assert!(traced.unseen.is_empty(), "{:?}", traced.unseen);
+    let removed: BTreeSet<_> = traced.removed.iter().map(|p| normalized(p)).collect();
+    let renamed: BTreeMap<_, _> = traced.renamed.iter().map(|(to, from)| (normalized(to), normalized(from))).collect();
+    assert_eq!(removed, [normalized(&dir.path("removed.txt"))].into());
+    assert_eq!(renamed, [(normalized(&dir.path("to.txt")), normalized(&dir.path("from.txt")))].into());
+    assert!(traced.processes.values().any(|p| p.removed.iter().any(|path| normalized(path) == normalized(&dir.path("removed.txt")))));
+    assert!(traced.processes.values().any(|p| p.renamed.iter().any(|(to, from)|
+        normalized(to) == normalized(&dir.path("to.txt")) && normalized(from) == normalized(&dir.path("from.txt")))));
 }
 
 #[test]

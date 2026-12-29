@@ -20,11 +20,9 @@ pub(crate) fn parse_report(text: &str, key: Key) -> ProcessReport {
             (Some(kind @ ("child" | "unseen")), Some(pid), Some(image)) => {
                 report.process(kind, pid, cwd, image, key);
             }
-            (Some("named"), Some(thread), path) => {
-                if let Some(path) = path.filter(|p| !p.is_empty()).and_then(|p| report.read_path(cwd, p, key)) {
-                    report.named.entry(thread.to_owned()).or_default().insert(path);
-                }
-            }
+            (Some("remove"), Some(path), None) => report.change(cwd, path, None, key),
+            (Some("rename"), Some(from), Some(to)) => report.change(cwd, from, Some(to), key),
+            (Some("named"), Some(thread), Some(path)) => report.named_read(cwd, thread, path, key),
             (Some(kind), Some(named), _) => report.access(cwd, kind, named, key),
             _ => {}
         }
@@ -44,6 +42,15 @@ impl ProcessReport {
         } else {
             let image = self.key(image, key);
             self.children.push((pid, image));
+        }
+    }
+
+    fn named_read(&mut self, cwd: Option<&str>, thread: &str, name: &str, key: Key) {
+        if name.is_empty() {
+            return;
+        }
+        if let Some(path) = self.read_path(cwd, name, key) {
+            self.named.entry(thread.to_owned()).or_default().insert(path);
         }
     }
 
@@ -85,16 +92,34 @@ impl ProcessReport {
         None
     }
 
-    fn key(&mut self, path: PathBuf, key: Key) -> PathBuf {
-        match path.as_os_str().as_encoded_bytes() {
-            [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic() => {}
-            [b'\\', b'\\', ..] | [b'/', b'/', ..] | [b'\\', b'?', b'?', b'\\', ..] => {}
-            _ => return path,
+    fn change(&mut self, cwd: Option<&str>, from: &str, to: Option<&str>, key: Key) {
+        if from.is_empty() || to == Some("") {
+            return;
         }
-        let (path, unresolved) = key(&path, |e| PathKind::from(e) == PathKind::Absent);
+        let mut changed = |name: &str| self.resolve(cwd, name).map(|path| key_form(path, key).0);
+        let Some(from) = changed(from) else { return };
+        if let Some(to) = to {
+            let Some(to) = changed(to) else { return };
+            self.renamed.insert(to, from);
+        } else {
+            self.removed.insert(from);
+        }
+    }
+
+    fn key(&mut self, path: PathBuf, key: Key) -> PathBuf {
+        let (path, unresolved) = key_form(path, key);
         if unresolved {
             self.unresolved.insert(path.clone());
         }
         path
     }
+}
+
+fn key_form(path: PathBuf, key: Key) -> (PathBuf, bool) {
+    match path.as_os_str().as_encoded_bytes() {
+        [letter, b':', b'\\' | b'/', ..] if letter.is_ascii_alphabetic() => {}
+        [b'\\', b'\\', ..] | [b'/', b'/', ..] | [b'\\', b'?', b'?', b'\\', ..] => {}
+        _ => return (path, false),
+    }
+    key(&path, |e| PathKind::from(e) == PathKind::Absent)
 }

@@ -8,4 +8,6 @@ pub struct Process {
     pub paths: BTreeMap<PathBuf, &'static str>,
     pub writes: BTreeSet<PathBuf>,
     pub unresolved: BTreeSet<PathBuf>,
+    pub removed: BTreeSet<PathBuf>,
+    pub renamed: BTreeMap<PathBuf, PathBuf>,
 }

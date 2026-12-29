@@ -27,6 +27,8 @@ pub struct Traced {
     pub reads: BTreeSet<PathBuf>,
     pub kinds: BTreeMap<PathBuf, &'static str>,
     pub unresolved: BTreeSet<PathBuf>,
+    pub removed: BTreeSet<PathBuf>,
+    pub renamed: BTreeMap<PathBuf, PathBuf>,
     pub programs: BTreeMap<PathBuf, String>,
     pub unseen: Vec<String>,
 }

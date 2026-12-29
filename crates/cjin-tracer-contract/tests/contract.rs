@@ -179,6 +179,33 @@ fn a_refused_read_is_still_a_read() {
 
 #[cfg(unix)]
 #[test]
+fn removes_and_renames_are_recorded_on_unix() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+    let removed = dir.join("removed");
+    let from = dir.join("from");
+    let to = dir.join("to");
+    std::fs::write(&removed, "remove").unwrap();
+    std::fs::write(&from, "rename").unwrap();
+    #[cfg(target_os = "macos")]
+    for name in ["rm", "mv"] {
+        let copy = dir.join(name);
+        std::fs::copy(Path::new("/bin").join(name), &copy).unwrap();
+        assert!(std::process::Command::new("/usr/bin/codesign").args(["-f", "-s", "-"]).arg(copy).status().unwrap().success());
+    }
+    let script = if cfg!(target_os = "macos") { "./rm removed && ./mv from to" } else { "rm removed && mv from to" };
+    let tools = cfg!(target_os = "macos").then(|| Path::new("/opt/homebrew/bin"));
+    let run = Procio.trace(OsStr::new("bash"), &["-c".into(), script.into()], &dir, &[], &[], Duration::from_secs(30), tools);
+    assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
+    assert!(run.unseen.is_empty(), "{:?}", run.unseen);
+    assert!(run.removed.contains(&removed), "{:?}", run.removed);
+    assert_eq!(run.renamed.get(&to), Some(&from));
+    assert!(run.processes.values().any(|p| p.removed.contains(&removed)));
+    assert!(run.processes.values().any(|p| p.renamed.get(&to) == Some(&from)));
+}
+
+#[cfg(unix)]
+#[test]
 fn writes_land_only_on_the_writing_process() {
     let tmp = tempfile::tempdir().unwrap();
     let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();

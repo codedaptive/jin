@@ -19,6 +19,8 @@ mod aarch64_regs;
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64", test))]
 mod arch;
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod change;
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod get_regs;
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod hand_off;
@@ -40,6 +42,8 @@ mod read_lost;
 mod read_tracee_path;
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 mod record_call;
+#[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
+mod recorded;
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64", test))]
 mod resolve_traced_path;
 #[cfg(target_os = "linux")]

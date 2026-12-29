@@ -32,9 +32,9 @@ pub(crate) fn parse_report(bytes: &[u8], requested: bool) -> (Vec<ReportRecord>,
 
 fn field_count(kind: u8) -> Option<usize> {
     match kind {
-        b'S' => Some(2),
+        b'S' | b'U' => Some(2),
         b'X' | b'B' => Some(3),
-        b'Y' | b'D' => Some(4),
+        b'Y' | b'D' | b'M' => Some(4),
         b'N' => Some(1),
         b'F' => Some(0),
         _ => read_kind(kind).map(|_| 2),
@@ -62,6 +62,13 @@ fn record(records: &mut Vec<ReportRecord>, kind: u8, fields: &[&[u8]], requested
             let ppid = pid(parent)?;
             observed(records, Path::new(""), path(exe), ReadKind::Open, |exe| ReportRecord::Start { ppid, exe })?;
         }
+        (b'U', [base, name]) => records.push(ReportRecord::Remove {
+            path: resolve_read(path(base), path(name))?.0,
+        }),
+        (b'M', [from_base, from, to_base, to]) => records.push(ReportRecord::Rename {
+            from: resolve_read(path(from_base), path(from))?.0,
+            to: resolve_read(path(to_base), path(to))?.0,
+        }),
         (_, [base, read]) => {
             let kind = read_kind(kind).ok_or(UnseenWhy::ReadLost)?;
             let (path, unresolved) = resolve_read(path(base), path(read))?;

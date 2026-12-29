@@ -40,7 +40,8 @@ pub(crate) fn traced_result(
                         Launch::Seen => {}
                     }
                 }
-                ReportRecord::Named { .. } | ReportRecord::Start { .. } | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
+                ReportRecord::Remove { .. } | ReportRecord::Rename { .. } | ReportRecord::Named { .. }
+                | ReportRecord::Start { .. } | ReportRecord::NoStart(_) | ReportRecord::ExecFailed => {}
             }
         }
     }
@@ -67,7 +68,8 @@ fn launch(
 ) -> Launch {
     let missed = if pid == owner {
         match later.iter().find(|r| {
-            !matches!(r, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_))
+            !matches!(r, ReportRecord::Read { .. } | ReportRecord::Named { .. } | ReportRecord::NoStart(_)
+                | ReportRecord::Remove { .. } | ReportRecord::Rename { .. })
         }) {
             Some(ReportRecord::ExecFailed) => return match record {
                 ReportRecord::Exec { program, .. } if under_protected_folder(program) => Launch::Probe(program.clone()),

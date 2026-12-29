@@ -3668,7 +3668,9 @@ folders comes through the rows source, as rules 8.4, 8.5 and 12.2 say:
   one. Each gives the kind of what it names when the system gave one, and none otherwise.
 - **The end look.** Asked whether a file the run read, a folder it listed or the folder of a path it read as absent
   changed during the run (rule 12.2), it takes the run's own evidence from the trace: the names the run made, those
-  it removed, and each rename as the name it went to and the name it came from. An untraced run gives no evidence,
+  it removed, and each rename as the name it went to and the name it came from. A rename that leaves a new name at
+  its source, such as a Linux whiteout, also made that name, so it is among the names the run made, as any file the
+  run created is. An untraced run gives no evidence,
   and then every folder that moved has changed. The evidence explains a move only as rule 12.2 says; the source
   never takes a name as the run's own for any other reason.
 - **What the walk passes over.** It gives the one answer to whether a path, or any folder above it, is one the walk
@@ -3805,7 +3807,9 @@ judges paths in, and every zone that compares a path with the repository's takes
   named read of such a path is kept under that form as unreadable (rule 4.25), and a write to it is named by it; it is
   never dropped, and never a read the trace lost (rule 11.5), since the trace saw it. A caller that is not reading a
   trace may still take the error instead. Inside or outside the repository is judged on the plain form first (rule
-  8.1), so such a path outside it and not declared gives no row at all.
+  8.1), so such a path outside it and not declared gives no row at all. A name the trace shows the run made, removed
+  or renamed is kept the same way, under that form and saying it did not resolve, each side of a rename apart. Such
+  a name is not the run's own in any folder, so it explains no folder's move at the end of the run (rule 12.2).
 - **A relative path with no known folder.** A traced path that is relative, where the trace does not give the folder
   it was named in, is never resolved against Jin's own folder or any other. It is kept apart, and the run is one whose
   trace missed a read (rule 11.5): its result is inputs not known.

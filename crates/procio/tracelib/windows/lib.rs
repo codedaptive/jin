@@ -1,13 +1,3 @@
-//! jin_trace: Jin's learning tracer for Windows (spec s8, "A learning run"). procio loads this library into the
-//! run's program while it is still suspended; it then records each path the process opens, reads, lists or asks
-//! about, and loads itself into each process that process starts through a hooked CreateProcess, in a report file
-//! per process that procio reads after the run (the format is `Report`'s). It hooks by patching import address tables:
-//! every loaded module's but its own, and each module's loaded later (through LdrLoadDll). A cdylib with no crate
-//! dependencies, compiled by procio's build.rs with the same rustc for the target, and embedded in procio.
-//!
-//! No unit tests: every file here runs only inside a Windows process (and the library is built without a test
-//! harness); proved by the Windows ZIT crates/procio/tests/trace_windows.rs.
-
 #![deny(unsafe_op_in_unsafe_fn)]
 
 mod create_file_w;
@@ -15,6 +5,7 @@ mod create_process_a;
 mod create_process_w;
 mod exiting;
 mod ffi;
+mod file_change;
 mod find_first_file_ex_w;
 mod get_file_attributes_ex_w;
 mod handle_is_folder;
@@ -31,6 +22,7 @@ mod nt_query_attributes_file;
 mod nt_query_directory_file;
 mod nt_query_directory_file_ex;
 mod nt_query_full_attributes_file;
+mod nt_set_information_file;
 mod object_path;
 mod open_kind;
 mod open_report;

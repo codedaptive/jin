@@ -1,5 +1,3 @@
-//! sys: the libSystem calls and constants the library uses itself and does not interpose.
-
 use std::ffi::{c_char, c_int};
 
 extern "C" {

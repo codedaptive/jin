@@ -13,6 +13,12 @@ pub(super) fn processes(reports: &[(u32, Vec<ReportRecord>)]) -> BTreeMap<u32, P
                 ReportRecord::Named { thread, path } => {
                     process.named.entry(thread.clone()).or_default().insert(path.clone());
                 }
+                ReportRecord::Remove { path } => {
+                    process.removed.insert(path.clone());
+                }
+                ReportRecord::Rename { from, to } => {
+                    process.renamed.insert(to.clone(), from.clone());
+                }
                 ReportRecord::Read { path, kind, unresolved } => {
                     if *unresolved {
                         process.unresolved.insert(path.clone());

@@ -8,6 +8,8 @@ mod outcome_traced;
 #[cfg(test)]
 mod outcome_traced_tests;
 mod procio_in;
+#[cfg(test)]
+mod procio_in_tests;
 mod start_fault;
 #[cfg(test)]
 mod start_fault_tests;

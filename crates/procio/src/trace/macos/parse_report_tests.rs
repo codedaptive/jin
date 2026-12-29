@@ -27,6 +27,13 @@ fn parse_report_reads_each_kind_and_stops_at_a_bad_record() {
         ]),
         ("absolute read", b"R\0/jin-fixture/hosts\0", vec![read("/jin-fixture/hosts")]),
         ("exec", b"X42\0tool\0/w\0", vec![exec(42, "/w/tool")]),
+        ("remove absent", b"U/w\0gone\0", vec![ReportRecord::Remove { path: "/w/gone".into() }]),
+        ("rename absent source", b"M/w\0before\0/w\0after\0", vec![ReportRecord::Rename {
+            from: "/w/before".into(), to: "/w/after".into(),
+        }]),
+        ("rename between directories", b"M/src\0before\0/dst\0after\0", vec![ReportRecord::Rename {
+            from: "/src/before".into(), to: "/dst/after".into(),
+        }]),
         ("exec failed", b"F", vec![ReportRecord::ExecFailed]),
         (
             "a process that execs appends a second start",

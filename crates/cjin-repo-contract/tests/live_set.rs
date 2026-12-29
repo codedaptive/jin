@@ -32,31 +32,37 @@ fn live_set_contains_existing_worktrees_and_local_branch_tips() {
     git(&top, &["worktree", "add", "-q", "--detach", missing.to_str().unwrap(), "main"]);
     std::fs::remove_dir_all(&missing).unwrap();
     git(&top, &["worktree", "add", "-q", "--detach", detached.to_str().unwrap(), &tagged]);
+    #[cfg(unix)]
+    let (alias, target) = {
+        let alias = dir.path().join("worktree alias");
+        std::os::unix::fs::symlink(&linked, &alias).unwrap();
+        let admin = std::path::PathBuf::from(git(&linked, &["rev-parse", "--absolute-git-dir"]));
+        std::fs::write(admin.join("gitdir"), format!("{}\n", alias.join(".git").to_str().unwrap())).unwrap();
+        let record = format!("worktree {}", alias.to_str().unwrap());
+        let listing = git(&top, &["worktree", "list", "--porcelain", "-z"]);
+        assert!(listing.split('\0').any(|field| field == record), "no {record:?} in {listing:?}");
+        let target = alias.canonicalize().unwrap();
+        assert_eq!(target, linked.canonicalize().unwrap());
+        assert_ne!(alias, target);
+        (alias, target)
+    };
 
     let expected = LiveSet {
         folders: [worktree_top(&top).unwrap(), worktree_top(&linked).unwrap(), worktree_top(&detached).unwrap()].into(),
         commits: [git(&top, &["rev-parse", "main"]), git(&top, &["rev-parse", "feature"])].into(),
     };
     #[cfg(windows)]
-    let expected_spelling: std::collections::BTreeSet<std::ffi::OsString> = {
-        use std::os::windows::ffi::{OsStrExt, OsStringExt};
-        let unc = r"\\?\UNC\".encode_utf16().collect::<Vec<_>>();
-        let verbatim = r"\\?\".encode_utf16().collect::<Vec<_>>();
-        [&top, &linked, &detached].into_iter().map(|path| {
-            let canonical = path.canonicalize().unwrap();
-            let wide = canonical.as_os_str().encode_wide().collect::<Vec<_>>();
-            let plain = if let Some(rest) = wide.strip_prefix(unc.as_slice()) {
-                r"\\".encode_utf16().chain(rest.iter().copied()).collect::<Vec<_>>()
-            } else if let Some(rest) = wide.strip_prefix(verbatim.as_slice()) {
-                rest.to_vec()
-            } else {
-                wide
-            };
-            std::ffi::OsString::from_wide(&plain)
-        }).collect()
-    };
+    let expected_spelling: std::collections::BTreeSet<std::ffi::OsString> = [&top, &linked, &detached]
+        .into_iter()
+        .map(|path| plain_path::plain(&path.canonicalize().unwrap()).into_os_string())
+        .collect();
     for from in [&top, &linked] {
         let answer = Git.live_set(from).unwrap();
+        #[cfg(unix)]
+        {
+            let folders = &answer.as_ref().unwrap().folders;
+            assert!(folders.contains(&target) && !folders.contains(&alias), "from {}: {folders:?}", from.display());
+        }
         assert_eq!(answer, Some(expected.clone()), "from {}", from.display());
         #[cfg(windows)]
         assert_eq!(

@@ -13,6 +13,8 @@ mod hook_getattrlist;
 mod hook_init;
 mod hook_open;
 mod hook_posix_spawn;
+mod hook_remove;
+mod hook_rename;
 mod hook_stat;
 mod in_place;
 mod init;
@@ -56,13 +58,20 @@ struct Interpose {
     original: *const (),
 }
 
-// SAFETY: the table holds code addresses only; dyld reads it at load and nothing writes it, so sharing it between
-// threads is sound.
 unsafe impl Sync for Interpose {}
 
 #[used]
 #[link_section = "__DATA,__interpose"]
-static INTERPOSE: [Interpose; 20] = [
+static INTERPOSE: [Interpose; 26] = [
+    Interpose { replacement: hook_remove::hook_unlink as *const (), original: sys::unlink as *const () },
+    Interpose { replacement: hook_remove::hook_unlinkat as *const (), original: hook_remove::unlinkat as *const () },
+    Interpose { replacement: hook_remove::hook_rmdir as *const (), original: hook_remove::rmdir as *const () },
+    Interpose { replacement: hook_rename::hook_rename as *const (), original: hook_rename::rename as *const () },
+    Interpose { replacement: hook_rename::hook_renameat as *const (), original: hook_rename::renameat as *const () },
+    Interpose {
+        replacement: hook_rename::hook_renameatx_np as *const (),
+        original: hook_rename::renameatx_np as *const (),
+    },
     Interpose {
         replacement: hook_addchdir::hook_addchdir as *const (),
         original: hook_addchdir::posix_spawn_file_actions_addchdir_np as *const (),

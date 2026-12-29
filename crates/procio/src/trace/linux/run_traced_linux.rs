@@ -74,7 +74,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
                     tracer_fault: None,
                     no_temp_folder: Some(fault),
                 };
-                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unresolved, unseen }, other_load: None };
+                return Measured { run: TracedRun { report, processes, read, kinds: Default::default(), unresolved, removed: Default::default(), renamed: Default::default(), unseen }, other_load: None };
             }
         }
     } else {
@@ -126,5 +126,7 @@ fn traced(spec: &RunSpec, clean: &CleanRun) -> Measured<TracedRun> {
     let after = read_machine_cpu();
     let other_load = other_load(before.as_ref(), after.as_ref(), cpu, wall);
     let report = RunReport { outcome, wall, cpu, seen, start_failed, ended_by_jin, tracer_fault, no_temp_folder: None };
-    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen }, other_load }
+    let removed = processes.values().flat_map(|p| p.removed.iter().cloned()).collect();
+    let renamed = processes.values().flat_map(|p| p.renamed.iter()).map(|(to, from)| (to.clone(), from.clone())).collect();
+    Measured { run: TracedRun { report, processes, read, kinds, unresolved, removed, renamed, unseen }, other_load }
 }

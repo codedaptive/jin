@@ -19,6 +19,8 @@ fn report(
         image: image.map(PathBuf::from),
         read_loss: None,
         unresolved: Default::default(),
+        removed: Default::default(),
+        renamed: Default::default(),
         read: read.iter().map(|(path, kind)| (PathBuf::from(path), *kind)).collect(),
         named: Default::default(),
         children: children.iter().map(|(pid, image)| (*pid, PathBuf::from(image))).collect(),
@@ -29,6 +31,25 @@ fn report(
 #[cfg(not(windows))]
 fn key(path: &Path, _: fn(&std::io::Error) -> bool) -> (PathBuf, bool) {
     (path.to_path_buf(), path.to_string_lossy().contains(r"\nul\"))
+}
+
+#[test]
+fn parse_report_keeps_keyed_removes_and_renames_out_of_reads() {
+    let cases = [
+        ("remove", "remove\tC:\\alias\\gone\n", vec![r"D:\real\gone"], vec![]),
+        ("rename", "rename\tC:\\alias\\before\tC:\\alias\\after\n", vec![],
+            vec![(r"D:\real\after", r"D:\real\before")]),
+        ("relative", "cwd\tC:\\alias\nremove\tgone\nrename\tbefore\tafter\n",
+            vec![r"D:\real\gone"], vec![(r"D:\real\after", r"D:\real\before")]),
+    ];
+    for (label, text, removed, renamed) in cases {
+        let actual = parse_report(text, |path, _| (path.to_string_lossy().replace(r"C:\alias", r"D:\real").into(), true));
+        assert_eq!(actual.removed, removed.into_iter().map(PathBuf::from).collect(), "{label}");
+        assert_eq!(actual.renamed, renamed.into_iter().map(|(to, from)| (to.into(), from.into())).collect(), "{label}");
+        assert!(actual.read.is_empty(), "{label}");
+        assert!(actual.unresolved.is_empty(), "{label}");
+        assert_eq!(actual.read_loss, None, "{label}");
+    }
 }
 
 #[test]

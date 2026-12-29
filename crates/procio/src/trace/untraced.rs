@@ -20,7 +20,7 @@ pub(crate) fn untraced(spec: &RunSpec, clean: &crate::CleanRun, reason: Option<S
     Measured { run: TracedRun {
         #[cfg(target_os = "macos")]
         tool_copies: Default::default(),
-        report, processes: Default::default(), read: BTreeSet::new(), kinds: Default::default(), unresolved: Default::default(), unseen }, other_load }
+        report, processes: Default::default(), read: BTreeSet::new(), kinds: Default::default(), unresolved: Default::default(), removed: Default::default(), renamed: Default::default(), unseen }, other_load }
 }
 
 #[cfg(test)]

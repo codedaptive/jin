@@ -23,12 +23,31 @@ fn not_injected(programs: &[&str]) -> Vec<Unseen> {
 }
 
 #[test]
+fn collect_trace_unions_removes_and_renames_across_processes() {
+    let mut root = seen(100, &[], &[], &[]);
+    let mut child = seen(200, &[], &[], &[]);
+    root.1.removed = reads(&[r"C:\gone-a"]);
+    root.1.renamed = [(r"C:\after-a".into(), r"C:\before-a".into())].into();
+    child.1.removed = reads(&[r"C:\gone-b"]);
+    child.1.renamed = [(r"C:\after-b".into(), r"C:\before-b".into())].into();
+    let (read, unresolved, unseen, removed, renamed) = collect_trace(&[root, child], &[], (100, Path::new(APP)));
+    assert_eq!(removed, reads(&[r"C:\gone-a", r"C:\gone-b"]));
+    assert_eq!(renamed, [
+        (PathBuf::from(r"C:\after-a"), PathBuf::from(r"C:\before-a")),
+        (PathBuf::from(r"C:\after-b"), PathBuf::from(r"C:\before-b")),
+    ].into());
+    assert!(read.is_empty());
+    assert!(unresolved.is_empty());
+    assert!(unseen.is_empty());
+}
+
+#[test]
 fn collect_trace_keeps_unresolved_reads_across_processes() {
     let mut root = seen(100, &[r"C:\a", r"C:\b"], &[], &[]);
     let mut child = seen(200, &[r"C:\b", r"C:\c", r"C:\d"], &[], &[]);
     root.1.unresolved = reads(&[r"C:\b"]);
     child.1.unresolved = reads(&[r"C:\c"]);
-    let (read, unresolved, unseen) = collect_trace(&[root, child], &[], (100, Path::new(APP)));
+    let (read, unresolved, unseen, ..) = collect_trace(&[root, child], &[], (100, Path::new(APP)));
     assert_eq!(unresolved, reads(&[r"C:\b", r"C:\c"]));
     assert!(unresolved.is_subset(&read));
     assert!(unseen.is_empty());
@@ -118,7 +137,7 @@ fn collect_trace_unions_reads_and_names_each_process_not_seen() {
         ),
     ];
     for (name, reports, job, expected_read, expected_unseen) in cases {
-        let (read, unresolved, unseen) = collect_trace(&reports, &job, (100, Path::new(APP)));
+        let (read, unresolved, unseen, ..) = collect_trace(&reports, &job, (100, Path::new(APP)));
         assert_eq!(read, expected_read, "{name}: read");
         assert!(unresolved.is_empty(), "{name}: unresolved");
         assert_eq!(unseen, expected_unseen, "{name}: unseen");

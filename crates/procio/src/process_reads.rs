@@ -8,4 +8,6 @@ pub struct ProcessReads {
     pub image: PathBuf,
     pub paths: BTreeMap<PathBuf, crate::ReadKind>,
     pub unresolved: BTreeSet<PathBuf>,
+    pub removed: BTreeSet<PathBuf>,
+    pub renamed: BTreeMap<PathBuf, PathBuf>,
 }

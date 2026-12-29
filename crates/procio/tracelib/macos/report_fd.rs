@@ -17,10 +17,9 @@ use crate::record_bytes::record_bytes;
 use crate::sys::unlink;
 use crate::trace_env::INTACT;
 
-/// The pid changes after a fork. The device and inode tell a reused descriptor from ours.
 pub(crate) struct Report {
     pub(crate) folder: PathBuf,
-    marker: CString,
+    pub(crate) marker: CString,
     fd: AtomicI32,
     pid: AtomicU32,
     dev: AtomicU64,

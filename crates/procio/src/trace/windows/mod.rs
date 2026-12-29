@@ -24,6 +24,11 @@ mod collect_trace_tests;
 #[cfg(test)]
 mod device_name_tests;
 #[cfg(test)]
+#[path = "../../../tracelib/windows/file_change.rs"]
+mod file_change;
+#[cfg(test)]
+mod file_change_tests;
+#[cfg(test)]
 #[path = "../../../tracelib/windows/open_kind.rs"]
 mod open_kind;
 #[cfg(test)]

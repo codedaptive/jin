@@ -4,6 +4,8 @@ use std::path::PathBuf;
 pub(crate) enum ReportRecord {
     Start { ppid: u32, exe: PathBuf },
     Read { path: PathBuf, kind: crate::ReadKind, unresolved: bool },
+    Remove { path: PathBuf },
+    Rename { from: PathBuf, to: PathBuf },
     Named { thread: String, path: PathBuf },
     Exec { pid: u32, program: PathBuf },
     Tool { pid: u32, original: PathBuf, copy: Result<PathBuf, String> },

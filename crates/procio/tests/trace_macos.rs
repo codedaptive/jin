@@ -48,6 +48,23 @@ fn helper_reads_files() {
         Ok("reap") => startup::reap(),
         Ok("park") => std::thread::sleep(Duration::from_secs(10)),
         Ok("truncate") => startup::truncate(),
+        Ok("remove rename") => {
+            let root = PathBuf::from(std::env::var_os("JIN_MUTATION_ROOT").unwrap());
+            fs::remove_file(root.join("removed")).unwrap();
+            fs::remove_dir(root.join("removed-dir")).unwrap();
+            fs::rename(root.join("from"), root.join("to")).unwrap();
+            fs::remove_file(root.join(".jin-intact")).unwrap();
+            assert!(fs::remove_file(root.join("missing")).is_err());
+            assert!(fs::rename(root.join("missing-from"), root.join("missing-to")).is_err());
+        },
+        Ok("renameatx") => {
+            use std::os::unix::ffi::OsStrExt;
+            let root = PathBuf::from(std::env::var_os("JIN_MUTATION_ROOT").unwrap());
+            let from = std::ffi::CString::new(root.join("from").as_os_str().as_bytes()).unwrap();
+            let to = std::ffi::CString::new(root.join("to").as_os_str().as_bytes()).unwrap();
+            let flags = std::env::var("JIN_RENAME_FLAGS").unwrap().parse::<u32>().unwrap();
+            assert_eq!(unsafe { libc::renameatx_np(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), flags) }, 0);
+        }
         Ok("substitutions") => nested_macos::substitutions(),
         Ok("script") => nested_macos::script_run(),
         Ok("inherit") => {
@@ -140,6 +157,57 @@ fn library_validated_child_is_protected() {
     let result = run_traced(&spec(cmd, &files), &CleanRun::default());
     assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
     assert_eq!(result.unseen, [Unseen { program: copy, why: UnseenWhy::Protected }]);
+}
+
+macro_rules! renameatx_rows {
+    ($(($name:ident, $flags:expr, $swap:expr)),* $(,)?) => {$ (
+        #[test]
+        fn $name() {
+            let files = TempDir::new();
+            let root = files.canonical();
+            fs::write(root.join("from"), b"first").unwrap();
+            if $swap { fs::write(root.join("to"), b"second").unwrap(); }
+            let mut cmd = helper_cmd("renameatx");
+            cmd.env.push(("JIN_MUTATION_ROOT".into(), root.clone().into_os_string()));
+            cmd.env.push(("JIN_RENAME_FLAGS".into(), $flags.to_string().into()));
+            let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+            assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+            assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+            let renamed = if $swap {
+                [(root.join("to"), root.join("from")), (root.join("from"), root.join("to"))].into()
+            } else {
+                [(root.join("to"), root.join("from"))].into()
+            };
+            let removed: BTreeSet<_> = [].into();
+            assert_eq!(result.removed, removed);
+            assert_eq!(result.renamed, renamed);
+            assert!(result.processes.values().any(|p| p.removed == removed && p.renamed == renamed));
+        }
+    )*};
+}
+
+renameatx_rows!((traced_renameatx_swap, 2u32, true), (traced_renameatx_excl, 4u32, false));
+
+#[test]
+fn traced_run_records_removes_and_renames() {
+    let files = TempDir::new();
+    let root = files.canonical();
+    for name in ["removed", "from", ".jin-intact"] { fs::write(root.join(name), b"data").unwrap(); }
+    fs::create_dir(root.join("removed-dir")).unwrap();
+    let mut cmd = helper_cmd("remove rename");
+    cmd.env.push(("JIN_MUTATION_ROOT".into(), root.clone().into_os_string()));
+    let result = run_traced(&spec(cmd, &files), &CleanRun::default());
+    assert_eq!(result.report.outcome, Outcome::Exited { code: 0 });
+    assert!(result.unseen.is_empty(), "{:?}", result.unseen);
+    let removed: BTreeSet<_> = [root.join("removed"), root.join("removed-dir"), root.join(".jin-intact")].into();
+    assert_eq!(result.removed, removed);
+    assert_eq!(result.renamed, [(root.join("to"), root.join("from"))].into());
+    assert!(result.processes.values().any(|p| p.removed == removed));
+    assert!(result.processes.values().any(|p| p.renamed.get(&root.join("to")) == Some(&root.join("from"))));
+    for path in [root.join("removed"), root.join("removed-dir"), root.join("from"), root.join("to")] {
+        assert!(!result.read.contains(&path));
+        assert!(!result.kinds.contains_key(&path));
+    }
 }
 
 #[test]

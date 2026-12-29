@@ -114,6 +114,63 @@ fn traced_term_at_signal_helper() {
 }
 
 #[test]
+#[ignore]
+fn mutation_helper() {
+    if std::env::var_os("PROCIO_EXCHANGE").is_some() {
+        let from = std::ffi::CString::new("from").unwrap();
+        let to = std::ffi::CString::new("to").unwrap();
+        assert_eq!(unsafe { libc::renameat2(libc::AT_FDCWD, from.as_ptr(), libc::AT_FDCWD, to.as_ptr(), 2) }, 0);
+        return;
+    }
+    fs::remove_file("removed").unwrap();
+    fs::remove_dir("removed-dir").unwrap();
+    fs::rename("from", "to").unwrap();
+    assert!(fs::remove_file("missing").is_err());
+    assert!(fs::rename("missing-from", "missing-to").is_err());
+}
+
+#[test]
+fn traced_run_records_removes_and_renames() {
+    let dir = TempDir::new();
+    let root = dir.canonical();
+    for name in ["removed", "from"] { fs::write(root.join(name), b"data").unwrap(); }
+    fs::create_dir(root.join("removed-dir")).unwrap();
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "mutation_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    let traced = run_traced(&spec(cmd, &root, "output.log"), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    assert!(traced.unseen.is_empty(), "{:?}", traced.unseen);
+    let removed: BTreeSet<_> = [root.join("removed"), root.join("removed-dir")].into();
+    assert_eq!(traced.removed, removed);
+    assert_eq!(traced.renamed, [(root.join("to"), root.join("from"))].into());
+    assert!(traced.processes.values().any(|p| p.removed == removed));
+    assert!(traced.processes.values().any(|p| p.renamed.get(&root.join("to")) == Some(&root.join("from"))));
+    for path in [root.join("removed"), root.join("removed-dir"), root.join("from"), root.join("to")] {
+        assert!(!traced.read.contains(&path));
+        assert!(!traced.kinds.contains_key(&path));
+    }
+}
+
+#[test]
+fn traced_renameat2_exchange() {
+    let dir = TempDir::new();
+    let root = dir.canonical();
+    fs::write(root.join("from"), b"first").unwrap();
+    fs::write(root.join("to"), b"second").unwrap();
+    let mut cmd = Cmd::new(std::env::current_exe().unwrap());
+    cmd.args = ["--exact", "mutation_helper", "--ignored", "--nocapture"].into_iter().map(Into::into).collect();
+    cmd.env.push(("PROCIO_EXCHANGE".into(), "1".into()));
+    let traced = run_traced(&spec(cmd, &root, "output.log"), &CleanRun::default());
+    assert_eq!(traced.report.outcome, Outcome::Exited { code: 0 });
+    assert!(traced.unseen.is_empty(), "{:?}", traced.unseen);
+    let renamed = [(root.join("to"), root.join("from")), (root.join("from"), root.join("to"))].into();
+    let removed: BTreeSet<_> = [].into();
+    assert_eq!(traced.removed, removed);
+    assert_eq!(traced.renamed, renamed);
+    assert!(traced.processes.values().any(|p| p.removed == removed && p.renamed == renamed));
+}
+
+#[test]
 fn failed_creating_open_keeps_unresolved_read() {
     let dir = TempDir::new();
     let root = dir.canonical();

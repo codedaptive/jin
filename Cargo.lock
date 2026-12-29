@@ -401,6 +401,7 @@ dependencies = [
  "cjin-repo-git",
  "cjin-rows",
  "cjin-runner",
+ "plain-path",
  "repo-fake",
  "tempfile",
 ]

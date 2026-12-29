@@ -14,7 +14,7 @@ pub(crate) struct Tracer {
     pub(crate) named_reads: bool,
     pub(crate) groups: HashMap<i32, u32>,
     pub(crate) processes: std::collections::BTreeMap<u32, crate::process_reads::ProcessReads>,
-    pub(crate) pending: HashMap<i32, (PathBuf, crate::ReadKind)>,
+    pub(crate) pending: HashMap<i32, crate::trace::linux::change::Change>,
     pub(crate) tracees: HashMap<i32, bool>,
     pub(crate) read: BTreeSet<PathBuf>,
     pub(crate) kinds: std::collections::BTreeMap<PathBuf, crate::ReadKind>,

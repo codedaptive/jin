@@ -22,6 +22,25 @@ fn processes_keep_the_strongest_kind_per_pid() {
 }
 
 #[test]
+fn processes_keep_removes_and_renames_with_their_pid() {
+    for (label, records, removed, renamed) in [
+        ("remove", vec![ReportRecord::Remove { path: "/w/gone".into() }],
+            vec!["/w/gone"], vec![]),
+        ("rename", vec![ReportRecord::Rename { from: "/w/before".into(), to: "/w/after".into() }],
+            vec![], vec![("/w/after", "/w/before")]),
+    ] {
+        let result = processes(&[(1, records), (2, vec![])]);
+        let first = &result[&1];
+        assert_eq!(first.removed, removed.into_iter().map(PathBuf::from).collect(), "{label}");
+        assert_eq!(first.renamed, renamed.into_iter().map(|(to, from)| (to.into(), from.into())).collect(), "{label}");
+        assert!(first.paths.is_empty(), "{label}");
+        assert!(first.unresolved.is_empty(), "{label}");
+        assert!(result[&2].removed.is_empty(), "{label}");
+        assert!(result[&2].renamed.is_empty(), "{label}");
+    }
+}
+
+#[test]
 fn unresolved_reads_stay_with_their_process_and_thread() {
     let path = PathBuf::from("/w/loop/child");
     let reports = [

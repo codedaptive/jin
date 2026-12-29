@@ -5,11 +5,13 @@ use super::process_report::ProcessReport;
 use crate::unseen::Unseen;
 use crate::unseen_why::UnseenWhy;
 
+type Collected = (BTreeSet<PathBuf>, BTreeSet<PathBuf>, Vec<Unseen>, BTreeSet<PathBuf>, BTreeMap<PathBuf, PathBuf>);
+
 pub(crate) fn collect_trace(
     reports: &[(u32, ProcessReport)],
     job: &[(u32, Option<PathBuf>)],
     root: (u32, &Path),
-) -> (BTreeSet<PathBuf>, BTreeSet<PathBuf>, Vec<Unseen>) {
+) -> Collected {
     let read = reports.iter().flat_map(|(_, report)| report.read.keys().cloned()).collect();
     let unresolved = reports.iter().flat_map(|(_, report)| report.unresolved.iter().cloned()).collect();
     let started = || reports.iter().flat_map(|(_, report)| report.children.iter().chain(&report.unseen));
@@ -40,5 +42,8 @@ pub(crate) fn collect_trace(
             })
         }))
         .collect();
-    (read, unresolved, unseen)
+    let removed = reports.iter().flat_map(|(_, report)| report.removed.iter().cloned()).collect();
+    let renamed = reports.iter().flat_map(|(_, report)| &report.renamed)
+        .map(|(to, from)| (to.clone(), from.clone())).collect();
+    (read, unresolved, unseen, removed, renamed)
 }

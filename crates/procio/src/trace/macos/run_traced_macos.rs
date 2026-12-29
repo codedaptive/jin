@@ -1,8 +1,3 @@
-//! `run_traced_macos`: a clean run with the tracer library loaded into every process it starts.
-//!
-//! No sibling unit tests: it starts a real program and makes and removes real folders. Its pure parts
-//! (`trace_env`, `parse_report`, `traced_result`) have their own; it is proved by the ZIT `tests/trace_macos.rs`.
-
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder};
 use std::io;
@@ -84,7 +79,12 @@ pub(crate) fn run_traced_macos(spec: &RunSpec, clean: &CleanRun) -> Measured<Tra
         }
     }
     remove_entry(&folder, true);
-    Measured { run: TracedRun { report, processes, read, kinds, unresolved, unseen, tool_copies }, other_load }
+    let removed = processes.values().flat_map(|p| p.removed.iter().cloned()).collect();
+    let renamed = processes.values().flat_map(|p| p.renamed.iter()).map(|(to, from)| (to.clone(), from.clone())).collect();
+    Measured {
+        run: TracedRun { report, processes, read, kinds, removed, renamed, unresolved, unseen, tool_copies },
+        other_load,
+    }
 }
 
 fn make_trace_folder() -> io::Result<PathBuf> {

@@ -1,13 +1,10 @@
-//! Decode open flags at entry while the tracee's arguments are available.
 use super::{arch::Arch, syscall_regs::SyscallRegs};
 use crate::{ReadKind, UnseenWhy};
 use std::os::unix::fs::FileExt;
 
-/// A write or creation still needs a successful return at the exit stop.
 pub(super) fn read_kind_of(pid: i32, arch: Arch, regs: &SyscallRegs, path: &std::path::Path) -> Result<ReadKind, UnseenWhy> {
     let [_, second, third, ..] = regs.args;
     let flags = if regs.nr == 437 {
-        // openat2 takes a pointer to open_how, whose first field is a u64.
         let mut bytes = [0; 8];
         std::fs::File::open(format!("/proc/{pid}/mem"))
             .and_then(|f| f.read_exact_at(&mut bytes, third)).map_err(|_| UnseenWhy::ReadLost)?;
@@ -15,7 +12,6 @@ pub(super) fn read_kind_of(pid: i32, arch: Arch, regs: &SyscallRegs, path: &std:
     } else {
         third
     };
-    // The tracee is stopped before the open. A failed syscall never confirms a creation.
     let create = || path.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
     Ok(match arch {
         #[cfg(any(target_arch = "x86_64", test))]
@@ -23,15 +19,15 @@ pub(super) fn read_kind_of(pid: i32, arch: Arch, regs: &SyscallRegs, path: &std:
             4 | 6 | 21 | 262 | 269 | 332 | 439 => ReadKind::Probe,
             217 => ReadKind::List,
             2 => open(second, 0o200000, create),
-            83 | 258 => ReadKind::Create, // mkdir, mkdirat
-            85 => if create() { ReadKind::Create } else { ReadKind::Write }, // creat
+            83 | 258 => ReadKind::Create,
+            85 => if create() { ReadKind::Create } else { ReadKind::Write },
             257 | 437 => open(flags, 0o200000, create),
             _ => ReadKind::Open,
         },
         #[cfg(any(target_arch = "aarch64", test))]
         Arch::Aarch64 => match regs.nr {
             48 | 79 | 291 | 439 => ReadKind::Probe,
-            34 => ReadKind::Create, // mkdirat
+            34 => ReadKind::Create,
             61 => ReadKind::List,
             56 | 437 => open(flags, 0o40000, create),
             _ => ReadKind::Open,

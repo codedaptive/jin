@@ -26,8 +26,35 @@ fn trace_helper() {
         Ok("child") => {
             fs::read("b").unwrap();
         }
+        Ok("remove rename") => {
+            fs::remove_file("removed.txt").unwrap();
+            fs::rename("from.txt", "to.txt").unwrap();
+        }
         other => panic!("unexpected helper mode: {other:?}"),
     }
+}
+
+#[test]
+fn removes_and_renames_are_recorded_on_windows() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = plain_path::canonical(tmp.path(), |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent).unwrap();
+    let removed = dir.join("removed.txt");
+    let from = dir.join("from.txt");
+    let to = dir.join("to.txt");
+    fs::write(&removed, b"data").unwrap();
+    fs::write(&from, b"data").unwrap();
+    let run = Procio.trace(
+        env::current_exe().unwrap().as_os_str(), &HELPER.map(String::from), &dir, &[],
+        &[("JIN_TRACE_HELPER".into(), "remove rename".into())], Duration::from_secs(60), None,
+    );
+    assert_eq!(run.code, Some(0), "{} {}", run.why, run.output);
+    assert!(run.unseen.is_empty(), "{:?}", run.unseen);
+    let key = |path: &std::path::Path| plain_path::key(path, |e| read_regular::PathKind::from(e) == read_regular::PathKind::Absent)
+        .unwrap().to_string_lossy().to_lowercase();
+    assert!(run.removed.iter().any(|path| key(path) == key(&removed)), "{:?}", run.removed);
+    assert!(run.renamed.iter().any(|(dst, src)| key(dst) == key(&to) && key(src) == key(&from)));
+    assert!(run.processes.values().any(|p| p.removed.iter().any(|path| key(path) == key(&removed))));
+    assert!(run.processes.values().any(|p| p.renamed.iter().any(|(dst, src)| key(dst) == key(&to) && key(src) == key(&from))));
 }
 
 #[test]

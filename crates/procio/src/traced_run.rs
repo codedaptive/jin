@@ -12,6 +12,8 @@ pub struct TracedRun {
     pub read: BTreeSet<PathBuf>,
     pub kinds: BTreeMap<PathBuf, crate::ReadKind>,
     pub unresolved: BTreeSet<PathBuf>,
+    pub removed: BTreeSet<PathBuf>,
+    pub renamed: BTreeMap<PathBuf, PathBuf>,
     pub unseen: Vec<Unseen>,
     #[cfg(target_os = "macos")]
     pub tool_copies: BTreeMap<PathBuf, Result<String, String>>,
