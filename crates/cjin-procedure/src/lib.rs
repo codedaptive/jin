@@ -111,6 +111,8 @@ mod declared_level;
 mod declared_levels;
 mod distinct_reasons;
 mod group_reasons;
+mod missing_receipt_lines;
+mod missing_record_line;
 mod missing_record_lines;
 mod record_reasons;
 mod unread;

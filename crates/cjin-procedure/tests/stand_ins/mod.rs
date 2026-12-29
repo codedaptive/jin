@@ -399,7 +399,8 @@ impl Repo {
         self.proven_with(&self.refusing(), level, zone)
     }
 
-    fn proven_with(&self, store: &(dyn cjin_store::Store + Sync), level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>) {
+    #[allow(dead_code)]
+    pub fn proven_with(&self, store: &(dyn cjin_store::Store + Sync), level: &str, zone: Option<&str>) -> (Report, Result<(), RunFault>) {
         let mut report = Report::default();
         let result = self.with_store(store, None, |world| cjin_procedure::proven(world, level, zone, Some("HEAD"), &mut report));
         (report, result)

@@ -11,22 +11,31 @@ pub struct Counting<'a> {
     holds: Mutex<Vec<(Vec<String>, Vec<String>, Vec<(String, String)>)>>,
     refuse: bool,
     refuse_from: Option<&'static str>,
+    unread_receipt: Option<(String, String, String)>,
+    unread: Mutex<Vec<Unread>>,
 }
 
 impl<'a> Counting<'a> {
     #[allow(dead_code)]
     pub fn new(memory: &'a Memory) -> Self {
-        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: false, refuse_from: None }
+        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: false, refuse_from: None,
+            unread_receipt: None, unread: Mutex::default() }
     }
 
     #[allow(dead_code)]
     pub fn refusing(memory: &'a Memory) -> Self {
-        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: true, refuse_from: None }
+        Self { refuse: true, ..Self::new(memory) }
     }
 
     #[allow(dead_code)]
     pub fn refusing_from(memory: &'a Memory, call: &'static str) -> Self {
-        Self { memory, writes: Mutex::default(), holds: Mutex::default(), refuse: false, refuse_from: Some(call) }
+        Self { refuse_from: Some(call), ..Self::new(memory) }
+    }
+
+    #[allow(dead_code)]
+    pub fn with_unread_receipt(mut self, node: &str, level: &str, reason: &str) -> Self {
+        self.unread_receipt = Some((node.into(), level.into(), reason.into()));
+        self
     }
 
     fn record(&self, call: &str) -> bool {
@@ -75,7 +84,15 @@ impl Store for Counting<'_> {
 
 impl Receipts for Counting<'_> {
     read!(receipt(id: &str) -> Option<Receipt>);
-    read!(receipt_for(node: &str, level: &str, code: &str) -> Option<Receipt>);
+    fn receipt_for(&self, node: &str, level: &str, code: &str) -> Result<Option<Receipt>, String> {
+        if let Some((_, _, reason)) = self.unread_receipt.as_ref().filter(|(n, l, _)| n == node && l == level) {
+            let entry = Unread { kind: UnreadKind::Receipt, name: format!("{node} {level} {code}"), reason: reason.clone() };
+            let mut unread = self.unread.lock().unwrap();
+            if !unread.contains(&entry) { unread.push(entry); }
+            return Ok(None);
+        }
+        self.memory.receipt_for(node, level, code)
+    }
     read!(latest_receipt(node: &str, level: &str) -> Option<Receipt>);
     read!(latest_states(node: &str, level: &str) -> Option<States>);
     read!(caller_env_of_receipt(id: &str) -> Option<CallerEnv>);
@@ -141,7 +158,9 @@ impl History for Counting<'_> {
     read!(findings() -> Vec<(String, String)>);
     read!(unclosed_calls() -> Vec<OpenCall>);
     fn unread_calls(&self) -> Vec<Unread> {
-        self.memory.unread_calls()
+        let mut unread = self.memory.unread_calls();
+        unread.extend(self.unread.lock().unwrap().iter().cloned());
+        unread
     }
     record!(save_pending(test: &str, reason: &str, inputs: &[Row]) -> ());
     record!(clear_pending(tests: &[&str]) -> ());

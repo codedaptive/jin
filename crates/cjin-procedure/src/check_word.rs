@@ -11,10 +11,11 @@ impl Walk<'_> {
     ) -> Result<WalkStep, RunFault> {
         if cjin_runner::stop_requested() { return Ok(WalkStep::Told); }
         self.bounded.at(id, word);
-        let receipt = if cjin_rows::never_equal(code) { None } else {
+        let lookup = !cjin_rows::never_equal(code);
+        let receipt = if lookup {
             self.world.store.receipt_for(id, word, code).map_err(|e| format!("4:{e}"))?
-        };
-        let (why, unread) = match check_one(self.world, self.store, &self.scope, id, word, receipt.as_ref(), now, &self.unsettled) {
+        } else { None };
+        let (why, mut unread) = match check_one(self.world, self.store, &self.scope, id, word, receipt.as_ref(), now, &self.unsettled) {
             Ok(checked) => checked,
             Err(RunFault::Stopped(RunStop::Ended | RunStop::Refused, _)) => {
                 report.told = true;
@@ -26,6 +27,9 @@ impl Walk<'_> {
             }
         };
         if self.store.unusable() { return Ok(WalkStep::Told); }
+        if lookup && receipt.is_none() {
+            unread = crate::missing_receipt_lines::missing_receipt_lines(id, word, code, &self.world.store.unread_calls());
+        }
         for line in unread {
             report.add_unread_line(line);
         }
