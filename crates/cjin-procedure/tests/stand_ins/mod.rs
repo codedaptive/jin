@@ -1220,7 +1220,7 @@ impl Runner for Fakes<'_> {
         let (ignored, tests) = tests.into_iter().partition(|id| self.ignored.contains(id));
         let uncollected = self.uncollected.iter().filter(|(source, _, _)| source == &key)
             .map(|(_, path, unreadable)| Uncollected { path: path.clone(), output: "ImportError".into(), unreadable: *unreadable }).collect();
-        Ok(Discovery { ignored, rows, tests, uncollected, roles })
+        Ok(Discovery { ignored, rows, tests, uncollected, roles, evidence: Default::default() })
     }
 
     fn run_file(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
