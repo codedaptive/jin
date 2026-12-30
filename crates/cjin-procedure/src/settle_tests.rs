@@ -15,7 +15,8 @@ fn run(start: Instant, test: &str, stage: &str) -> Ran {
         result_id: format!("result-{test}"), output: String::new(), rows: Vec::new(), reads: Vec::new(),
         compiled: Default::default(), why: Vec::new(), duration_ms: None, file_duration_ms: None,
         started: UNIX_EPOCH + Duration::from_millis(30), started_monotonic: start,
-        ended_at: UNIX_EPOCH + Duration::from_millis(37), evidence: Default::default(),
+        ended_at: UNIX_EPOCH + Duration::from_millis(37), ended_monotonic: start + Duration::from_millis(7),
+        evidence: Default::default(),
         tests_left: Vec::new(), staged_run: Some(stage.into()),
     }
 }
@@ -24,13 +25,17 @@ fn run(start: Instant, test: &str, stage: &str) -> Ran {
 fn settle_deadline_uses_the_last_end_even_when_runs_return_out_of_order() {
     let origin = Instant::now();
     let at = |ms| origin + Duration::from_millis(ms);
-    let runs = [run(at(40), "a", "r1"), run(at(10), "b", "r2")];
+    let mut runs = [run(at(10), "a", "r1"), run(at(40), "b", "r2")];
+    runs[0].ended_monotonic = at(70);
+    runs[0].ended_at = UNIX_EPOCH + Duration::from_millis(20);
+    runs[1].ended_monotonic = at(47);
+    runs[1].ended_at = UNIX_EPOCH + Duration::from_millis(90);
     for (name, ran, listing, window, expected) in [
         ("nothing", &runs[..0], None, 1000, None),
         ("listing only", &runs[..0], Some(at(20)), 1000, Some(at(1020))),
-        ("run last", &runs[..], Some(at(44)), 1000, Some(at(1047))),
-        ("listing last", &runs[..], Some(at(50)), 1000, Some(at(1050))),
-        ("no delay", &runs[..], None, 0, Some(at(47))),
+        ("run last", &runs[..], Some(at(60)), 1000, Some(at(1070))),
+        ("listing last", &runs[..], Some(at(80)), 1000, Some(at(1080))),
+        ("no delay", &runs[..], None, 0, Some(at(70))),
     ] {
         assert_eq!(settle_deadline(ran, listing, Duration::from_millis(window)), expected, "{name}");
     }

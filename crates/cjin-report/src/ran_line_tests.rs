@@ -9,7 +9,7 @@ pub(crate) fn row(outcome: &str) -> Ran {
         output: String::new(), rows: vec![], reads: vec![], compiled: Default::default(), why: vec![],
         duration_ms: Some(125), file_duration_ms: None,
         started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
-        ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), tests_left: vec![], staged_run: None,
+        ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), tests_left: vec![], staged_run: None,
     }
 }
 

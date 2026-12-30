@@ -29,6 +29,7 @@ macro_rules! saved_work_rows {
                 started: std::time::UNIX_EPOCH,
                 started_monotonic: std::time::Instant::now(),
                 ended_at: std::time::UNIX_EPOCH,
+                ended_monotonic: std::time::Instant::now(),
                 evidence: Default::default(),
                 tests_left: vec![],
                 staged_run: None,

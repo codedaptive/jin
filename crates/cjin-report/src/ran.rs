@@ -18,6 +18,7 @@ pub struct Ran {
     pub started: SystemTime,
     pub started_monotonic: Instant,
     pub ended_at: SystemTime,
+    pub ended_monotonic: Instant,
     pub evidence: cjin_rows::RunEvidence,
     pub tests_left: Vec<String>,
     pub staged_run: Option<String>,

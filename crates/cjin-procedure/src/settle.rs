@@ -79,9 +79,7 @@ mod settle_tests;
 fn settle_deadline(ran: &[Ran], listing_end: Option<Instant>, window: Duration) -> Option<Instant> {
     let mut latest = listing_end;
     for run in ran {
-        let elapsed = run.ended_at.duration_since(run.started).ok()?;
-        let end = run.started_monotonic.checked_add(elapsed)?;
-        latest = latest.max(Some(end));
+        latest = latest.max(Some(run.ended_monotonic));
     }
     latest?.checked_add(window)
 }
