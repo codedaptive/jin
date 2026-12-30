@@ -2259,7 +2259,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
 | A program's output after it has exited | 2 seconds (rule 10.12) | What was read is its whole output. |
 | The report of the mark that closes a run's reports, with `watch = true` (rule 2.8) | 5 seconds (rule 12.2) | The run is not kept: its tests are left to run, and the call exits 5 on the line that names the late reports, unless something outranks it (rule 9.1). It is never `cannot-watch`, since the next call may get its reports in time. |
-| The settle window after a call's last run or listing, with a `[watch]` mode other than `"off"` (rule 2.8) | `settle_ms`, 1000 ms unless set, one deadline per call (rule 12.2), never cut by `--within`: a call the bound ended waits it out after the cut, so it may end up to `settle_ms` past the bound | Jin judges the call's runs on the reports it has taken. A later report is not taken and ends nothing; there is no late line. |
+| The settle window after a call's last run or listing, with a `[watch]` mode other than `"off"` (rule 2.8) | `settle_ms`, 1000 ms unless set, one deadline per call (rule 12.2), never cut by `--within`: a call the bound ended waits it out after the cut, so it may end up to `settle_ms` past the bound | Jin judges the call's runs and listings on the reports it has taken. A later report is not taken and ends nothing; there is no late line. |
 | A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. Two calls are not this: when git does not name the live folders and branches, `prune` ends as `store-not-ready` and removes nothing (rule 9.29), and the prune a saving call makes prunes nothing and is never a fault (rule 12.5). |
 | Reading the store | 60 seconds altogether in a call, then one more window, up to 300 seconds altogether with the first (rules 7.8, 12.3) | The store is not ready for the rest of the call: the tool fault `store-not-ready` (rule 7.8). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
@@ -2916,9 +2916,9 @@ asks the system for no reports, makes no mark, never ends a call as `cannot-watc
 learns what changed during a run from the look at its end alone (below), with the run's trace. With `watch = true`,
 Jin also learns of writes, and of names added or removed, from the system's reports. What this rule says of those
 reports, the mark that closes them, their deadline, `cannot-watch` and the late line holds only then; the look at the
-end of a run holds in both. A call that runs no test, such as `prove --plan`, watches nothing in any mode, since
-the reports serve only to judge a run. Jin learns of them from the system's reports for the repository's top folder and for each declared `outside` folder (rule 8.4), and for each
-folder a link the walk followed leads to. A call that runs tests and cannot get those reports for one of them, though
+end of a run holds in both. A call asked to run no test, such as `prove --plan`, watches nothing in any mode, since
+the reports serve only to judge the runs, and the listings they need, of a call asked to run tests. Jin learns of them from the system's reports for the repository's top folder and for each declared `outside` folder (rule 8.4), and for each
+folder a link the walk followed leads to. A call asked to run tests that cannot get those reports for one of them, though
 it can read and list it, ends as the tool fault `cannot-watch`, naming the folder and the error the system gave:
 without them a name that came and went would go unseen, and a run not kept would promise a repeat that cannot help.
 Jin judges a run only once every report through the run's end has reached it. Those reports come with no end of their
@@ -2937,10 +2937,10 @@ no change to any run, even where the temp folder lies inside the repository.
 A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says of them holds only with one.
 - **Which calls watch.** Jin resolves the table once per call: its `mode` and `settle_ms`, and for `prove` any `mode`
   or `settle_ms` that `[watch.prove]` sets in their place, so `prove` can watch, or not, apart from the rest. `scope`
-  says which calls the table's own mode serves: `"prove"` only `prove`, `"all"` every call that runs tests. A call
-  outside the scope, a call that runs no test, and the mode `"off"` watch nothing and wait for nothing, as by default.
-  Whether a call runs tests is fixed by what was asked, at its start, never by what it then launches: `prove --plan`
-  runs none, while a `prove` that lists a root and then finds no test to launch still watches, and settles its
+  says which calls the table's own mode serves: `"prove"` only `prove`, `"all"` every call asked to run tests. A call
+  outside the scope, a call asked to run no test, and the mode `"off"` watch nothing and wait for nothing, as by
+  default. What a call is asked is fixed at its start, never by what it then launches: `prove --plan` is asked to run
+  none, while a `prove` that lists a root and then finds no test to launch still watches, and settles its
   listings.
 - **`"files"`.** Jin takes the system's reports of each path written, added or removed, for the folders listed above
   for `watch = true`. A report counts as it does with `watch = true`: a write to a file the run read, or a name added
@@ -2951,8 +2951,8 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   whole evidence, Jin judges each such listing as the look at the end judges the folder: names that differ from the
   call's walk, other than the run's own, are a change, and so is a file the run read that now has other bytes, or a
   path it read as absent that is now there. A report alone is no change.
-- **The settle window.** These modes make no mark. Jin starts taking reports before the first run it judges, and
-  takes them while every run goes on. After the call's last run or listing ends, Jin takes the reports that reach it
+- **The settle window.** These modes make no mark. Jin starts taking reports before the first run or listing it
+  judges, and takes them while every run and listing goes on. After the call's last run or listing ends, Jin takes the reports that reach it
   until one deadline, `settle_ms` after that end, by a clock that never goes back. Then it judges the call's runs and
   listings on what it has taken. A call that made neither has nothing to settle and waits for nothing. The deadline is one per call, never one per test, file or job, and no report moves it. With `settle_ms = 0`,
   Jin takes only what has already reached it. A report that comes after the deadline is not taken and ends nothing.
