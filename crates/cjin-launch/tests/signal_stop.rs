@@ -42,7 +42,7 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
     let mut launch = Launch::default();
     let launched = Mutex::new(Vec::new());
     launch.files = files_of(&cases);
-    let result = launch.run(&db, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+    let result = launch.run(&db, &db, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let id = &unit[0].id;
         launched.lock().unwrap().push(id.clone());
         if id == "second" {
@@ -56,7 +56,10 @@ fn launch_keeps_finished_results_and_stops_the_running_tree() {
                 return Err(RunError::from(Ending::Bounded { message: told_to_stop(id), stop }).with_kept(vec![None]));
             }
         }
-        Ok(vec![TestRun { reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+        Ok(vec![TestRun {
+            started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(),
+            ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
+            reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
             duration_ms: Some(1), file_duration_ms: None, leftovers: vec![], rows: vec![Row::new(WT, id, "h")], group: None,
             untracked: vec![], fault: None }])
     });

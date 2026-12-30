@@ -6,7 +6,7 @@ pub(crate) fn refused(cases: &[&TestCase], early: &Reports, refused: cjin_execut
     if !refused.error.started || matches!(refused.error.ending, Ending::Fatal(_)) {
         return refused.into_error();
     }
-    let Some(mut reported) = early_with_rows(cases, early, refused.inputs.clone()) else {
+    let Some(mut reported) = refused.launched.as_ref().and_then(|ran| early_with_rows(cases, early, ran, refused.inputs.clone())) else {
         return refused.into_error();
     };
     for slot in &mut reported.kept {

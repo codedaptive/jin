@@ -27,11 +27,13 @@ fn after_learning_row(row: u8) {
     let fault = MetFault::new("cargo", "cargo test", "wait failed", "internal", Instant::now());
     let other = MetFault::new("cargo", "cargo test", "other", "internal", fault.met);
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: None, why: "wait failed".into(), output: "test a ... ok\ntest b ... FAILED\n".into(),
         duration_ms: Some(30), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     };
     let reported = |outcome: &str, output: &str, fault: Option<MetFault>| TestRun {
+        started: run.started, started_monotonic: run.started_monotonic, ended_at: run.ended_at, evidence: run.evidence.clone(),
         leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(cjin_rows::Reason::Reported),
         fault, why: String::new(), output: output.into(), duration_ms: None, file_duration_ms: Some(30),
         rows: vec![], group: None, untracked: vec![],
@@ -93,6 +95,7 @@ fn learn_inputs_widens_and_does_not_learn_an_untold_program() {
         let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
         let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
         let mut run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
             fault: None, why: String::new(), output: String::new(), duration_ms: Some(0), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
@@ -128,6 +131,7 @@ fn keep_failures_widens_a_passing_run_with_an_untold_program() {
         let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
         let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
         let mut run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None, fault: None,
             why: String::new(), output: "test one ... ok\ntest result: ok. 1 passed; 0 failed".into(), duration_ms: Some(0), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
@@ -151,6 +155,7 @@ fn learn_inputs_widens_when_an_owned_program_has_no_metadata() {
         let config = RunnerConfig { name: "r".into(), kind: "cargo".into(), roots: vec!["a".into()], program: None };
         let case = TestCase::parse("r:a/test/suite::one", &config).unwrap();
         let mut run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None, fault: None,
             why: String::new(), output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
         };
@@ -172,6 +177,7 @@ fn fatal_prepare_row(untold: bool) {
         let cases = ["a", "b"].map(|name| TestCase::parse(&format!("r:a/test/suite::{name}"), &config).unwrap());
         let fault = MetFault::new("test", "test suite", "run-fault", "internal", Instant::now());
         let mut run = TestRun { leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             fault: (!untold).then_some(fault.clone()), why: String::new(),
             output: "test a ... ok\ntest b ... FAILED\ntest result: FAILED. 1 passed; 1 failed; 0 ignored".into(),
             duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None, untracked: vec![] };
@@ -222,6 +228,7 @@ fatal_prepare_rows! {
 #[test]
 fn reported_copies_do_not_carry_the_run_fault() {
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: Some(MetFault::new("cargo", "cargo test", "wait failed", "internal", Instant::now())),
         why: "wait failed".into(), output: String::new(), duration_ms: Some(12000), file_duration_ms: None,

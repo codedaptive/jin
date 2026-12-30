@@ -732,6 +732,27 @@ fn classify_run_with(
 }
 
 #[test]
+fn execute_stamps_the_end_before_classifying_and_carries_the_traced_evidence() {
+    let entered = std::cell::Cell::new(SystemTime::UNIX_EPOCH);
+    let trace = Traced {
+        created: [PathBuf::from("/scratch/made")].into(), removed: [PathBuf::from("/scratch/gone")].into(),
+        ..Default::default()
+    };
+    let before = SystemTime::now();
+    let (result, _, _) = classify_run(1, Some(0), "1 passed in 0.01s", vec![], trace, |_| {
+        entered.set(SystemTime::now());
+        Ok(())
+    });
+    let run = result.map_err(|r| r.error).unwrap();
+    assert!(before <= run.ended_at && run.ended_at <= entered.get());
+    assert_eq!(run.started, SystemTime::UNIX_EPOCH);
+    assert_eq!(run.evidence, cjin_rows::RunEvidence {
+        created: [PathBuf::from("/scratch/made")].into(), removed: [PathBuf::from("/scratch/gone")].into(),
+        ..Default::default()
+    });
+}
+
+#[test]
 fn execute_keeps_the_measured_process_time_before_splitting() {
     for (cases, wall, expected) in [(1, Duration::ZERO, 0), (2, Duration::from_micros(12_345), 12)] {
         let trace = Traced { wall, ..Default::default() };

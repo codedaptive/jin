@@ -24,6 +24,7 @@ fn unscanned_without_early_reports(faulted: bool) {
         TestCase { id: "pytest:b".into(), runner: "pytest".into(), kind: TestKind::Pytest { node: "b".into() } },
     ];
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: faulted.then(|| fault.clone()), why: "wait failed".into(), output: String::new(), duration_ms: Some(30), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],
@@ -56,12 +57,18 @@ fn unscanned_keeps_early_reports(grouped: bool, faulted: bool) {
     ];
     let early = Reports::from([("b".into(), ("fail".into(), "failure".into(), 7, Default::default()))]);
     let input_fault = faulted.then_some(fault);
+    let epoch = std::time::SystemTime::UNIX_EPOCH;
+    let (started, ended_at) = (epoch + std::time::Duration::from_secs(1), epoch + std::time::Duration::from_secs(2));
+    let started_monotonic = Instant::now();
+    let evidence = cjin_rows::RunEvidence { created: std::collections::BTreeSet::from(["made".into()]), ..Default::default() };
     let run = TestRun {
+        started, started_monotonic, ended_at, evidence: evidence.clone(),
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: input_fault.clone(), why: "wait failed".into(), output: String::new(), duration_ms: Some(30), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],
     };
     let expected = TestRun {
+        started, started_monotonic, ended_at, evidence,
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(cjin_rows::Reason::Reported),
         fault: None, why: String::new(),
         output: "failure\n\nJin: scan failed, so this result keeps only the inputs the tracer saw, without pytest's own records of them.".into(),

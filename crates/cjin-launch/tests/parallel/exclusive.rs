@@ -9,7 +9,8 @@ fn nested_builds_run_alone_between_two_parallel_groups() {
     let completed = AtomicUsize::new(0);
     let mut report = Report::default();
     launch.files = files_of(&cases());
-    launch.run(&Memory::default(), "host", &cases(), &mut report, 4, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+    let db = Memory::default();
+    launch.run(&db, &db, "host", &cases(), &mut report, 4, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let case = unit[0];
         match case.id.as_str() {
             "p:2" => assert_eq!(completed.load(SeqCst), 2),
@@ -39,7 +40,8 @@ fn a_partial_parallel_group_cannot_start_the_following_exclusive_test() {
     let launched = std::sync::Mutex::new(Vec::new());
     let mut report = Report::default();
     launch.files = files_of(&cases());
-    let result = launch.run(&Memory::default(), "host", &cases(), &mut report, 2, &permit, |_| (".".to_string(), None), |unit| {
+    let db = Memory::default();
+    let result = launch.run(&db, &db, "host", &cases(), &mut report, 2, &permit, |_| (".".to_string(), None), |unit| {
         permit.start(unit)?;
         permit.started();
         launched.lock().unwrap().push(unit[0].id.clone());
@@ -59,7 +61,7 @@ fn an_untraceable_child_keeps_its_reason_and_later_tests_run() {
         let db = Memory::default();
         let mut report = Report::default();
         let message = "xcodebuild (NotInjected)";
-        Launch { files: files_of(&cases()), ..Launch::default() }.run(&db, "host", &cases(), &mut report, jobs, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+        Launch { files: files_of(&cases()), ..Launch::default() }.run(&db, &db, "host", &cases(), &mut report, jobs, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
             let case = unit[0];
             if case.id == "p:2" {
                 return Err(RunError::from(Ending::Pending {

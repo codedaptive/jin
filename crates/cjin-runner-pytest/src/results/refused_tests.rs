@@ -12,6 +12,7 @@ fn refused_selects_fatal_early_or_pending() {
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
     });
     let early = Reports::from([("test_a.py::test_one".into(), ("fail".into(), "failed".into(), 5, Default::default()))]);
+    let clock = std::time::Instant::now();
     let pending = || RunError::from(Ending::Pending {
         message: "refused".into(), fault: None, tracer_fault: false, unkept: None,
         retry_on_change: None, reads: vec![],
@@ -19,7 +20,16 @@ fn refused_selects_fatal_early_or_pending() {
     let not_started = RunError::from(Ending::NotStarted { message: "not launched".into() });
     let stopped = RunError::from(Ending::Bounded { message: "told to stop".into(), stop: cjin_runner::StopKind::Ended })
         .with_fault(Some(MetFault::new("pytest", "pytest", "wait failed", "internal", std::time::Instant::now())));
+    let epoch = std::time::SystemTime::UNIX_EPOCH;
+    let launched = || TestRun {
+        started: epoch + std::time::Duration::from_secs(1), started_monotonic: clock,
+        ended_at: epoch + std::time::Duration::from_secs(2),
+        evidence: cjin_rows::RunEvidence { created: std::collections::BTreeSet::from(["made".into()]), ..Default::default() },
+        leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
+        output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
+    };
     let kept = vec![Some(TestRun {
+        started: launched().started, started_monotonic: clock, ended_at: launched().ended_at, evidence: launched().evidence,
         reason: Some(Reason::Reported),
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
         output: "failed".into(), duration_ms: Some(5), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
@@ -36,7 +46,7 @@ fn refused_selects_fatal_early_or_pending() {
         ("early failure", early, pending(), RunError::from(Ending::Partial).with_kept(kept)),
     ] {
         let actual = refused(&cases.each_ref(), &reports, Refused {
-            error, inputs: vec![Row::new(WT, "left/out.rs", "hash")],
+            error, inputs: vec![Row::new(WT, "left/out.rs", "hash")], launched: Some(launched()),
         });
         assert_eq!(actual, expected, "{label}");
     }
@@ -66,6 +76,12 @@ fn refused_keeps_the_pending_reason_and_only_reported_failures_and_errors() {
         };
         let actual = refused(&cases.each_ref(), &reports, Refused {
             error: RunError::from(pending(vec![])).with_fault(fault.clone()), inputs: inputs.clone(),
+            launched: Some(TestRun {
+                started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+                ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+                leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
+                output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
+            }),
         });
         assert_eq!(actual.ending, pending(inputs.clone()), "{label}");
         assert_eq!(actual.faults, fault.as_slice(), "{label}");

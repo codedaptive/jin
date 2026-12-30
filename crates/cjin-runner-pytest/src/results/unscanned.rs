@@ -3,7 +3,7 @@ use cjin_cases::TestCase;
 use cjin_runner::{Ending, RunError, TestRun};
 
 pub(crate) fn unscanned(cases: &[&TestCase], early: &Reports, run: &TestRun, error: &str) -> Option<RunError> {
-    let Some(RunError { ending: Ending::Partial, kept, .. }) = super::early(cases, early) else {
+    let Some(RunError { ending: Ending::Partial, kept, .. }) = super::early(cases, early, run) else {
         return run.fault.clone().map(|fault| RunError::unfinished(fault, vec![None; cases.len()]));
     };
     let note = format!("\n\nJin: {error}, so this result keeps only the inputs the tracer saw, without pytest's own records of them.");

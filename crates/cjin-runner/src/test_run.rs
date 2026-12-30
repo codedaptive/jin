@@ -14,6 +14,10 @@ pub struct TestRun {
     pub rows: Vec<Row>,
     pub group: Option<(String, String, Vec<Row>)>,
     pub untracked: Vec<String>,
+    pub started: std::time::SystemTime,
+    pub started_monotonic: std::time::Instant,
+    pub ended_at: std::time::SystemTime,
+    pub evidence: cjin_rows::RunEvidence,
 }
 
 impl TestRun {

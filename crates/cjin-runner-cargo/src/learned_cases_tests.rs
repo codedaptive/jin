@@ -22,6 +22,7 @@ fn learned_cases_row(faulted: bool, output: &str, expected: &[&str]) {
         kind: TestKind::Cargo { root: "crate".into(), kind: "lib".into(), target: "crate".into(), name: name.into() },
     });
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
         fault: faulted.then(|| MetFault::new("cargo", "cargo test", "wait failed", "internal", std::time::Instant::now())),
         why: String::new(), output: output.into(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![],

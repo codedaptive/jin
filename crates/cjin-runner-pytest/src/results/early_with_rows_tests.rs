@@ -14,7 +14,13 @@ fn early_with_rows_keeps_reads_only_for_reported_cases() {
         (Reports::new(), None),
     ] {
         let rows = vec![Row::new(WT, "bin/codeteam-land", "-")];
-        let actual = early_with_rows(&cases.each_ref(), &early, rows).map(|error| {
+        let launched = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+            ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+            leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
+            output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
+        };
+        let actual = early_with_rows(&cases.each_ref(), &early, &launched, rows).map(|error| {
             let RunError { ending: Ending::Partial, kept, .. } = error else { panic!("{error:?}") };
             kept.into_iter().map(|run| run.map(|test| (test.outcome, test.rows))).collect::<Vec<_>>()
         });

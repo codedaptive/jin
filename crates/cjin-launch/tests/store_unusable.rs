@@ -14,6 +14,159 @@ use store_memory::Memory;
 mod files_of;
 use files_of::files_of;
 
+mod watch_modes {
+    use super::*;
+    use cjin_rows::WatchMode;
+    use std::sync::Mutex;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[derive(Debug, PartialEq, Eq)]
+    struct Batch {
+        tests: Vec<String>,
+        ended_at: SystemTime,
+        runner: String,
+        root: String,
+        tools: Vec<(String, String)>,
+        files: Vec<(String, String, i64)>,
+        replaced: Vec<(String, Vec<String>)>,
+        kept: Vec<String>,
+    }
+
+    #[derive(Default)]
+    struct Settlement(Mutex<Vec<Batch>>);
+
+    impl RunSettlement for Settlement {
+        fn save_runs_unsettled(&self, batch: UnsettledRun<'_>) -> Result<Vec<String>, String> {
+            let ids = batch.runs.iter().map(|run| format!("staged:{}", run.test)).collect();
+            self.0.lock().unwrap().push(Batch {
+                tests: batch.runs.iter().map(|run| run.test.to_string()).collect(),
+                ended_at: batch.ended_at,
+                runner: batch.runner.into(),
+                root: batch.root.into(),
+                tools: batch.tools.to_vec(),
+                files: batch.files.iter().map(|file|
+                    (file.source.into(), file.file.into(), file.duration_ms)).collect(),
+                replaced: batch.replaced.to_vec(),
+                kept: batch.kept.to_vec(),
+            });
+            Ok(ids)
+        }
+
+        fn withdraw_run(&self, _: &[String]) -> Result<(), String> { panic!("unexpected withdrawal") }
+        fn settle_call(&self) -> Result<(), String> { panic!("unexpected settlement") }
+        fn save_listing_unsettled(&self, _: UnsettledListing<'_>) -> Result<String, String> { panic!("unexpected listing") }
+        fn withdraw_listing(&self, _: &str) -> Result<(), String> { panic!("unexpected listing withdrawal") }
+    }
+
+    fn cases(names: &[&str]) -> Vec<(TestCase, Vec<String>)> {
+        names.iter().map(|name| {
+            let node = format!("tests/test_watch.py::test_{name}");
+            (TestCase { id: format!("py:{node}"), runner: "py".into(), kind: TestKind::Pytest { node } }, vec![])
+        }).collect()
+    }
+
+    fn run_mode(mode: Option<WatchMode>, staged: bool) {
+        let store = FailingStore::new("never", String::new());
+        let settlement = Settlement::default();
+        let cases = cases(&["a", "b", "c", "d"]);
+        let mut report = Report::default();
+        let mut launch = Launch { files: files_of(&cases), ..Launch::default() };
+        if let Some(mode) = mode { launch.watch = mode; }
+        let result = launch.run(
+            &store, &settlement, "test", &cases, &mut report, 1,
+            &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+            |case| (if case.id.ends_with("test_b") || case.id.ends_with("test_d") { "root-b" } else { "root-a" }.into(),
+                Some(vec![("pytest".into(), "8.3".into())])),
+            |unit| Ok(unit.iter().map(|case| {
+                let mut run = passed();
+                run.ended_at = UNIX_EPOCH + Duration::from_secs(if case.id.ends_with("test_a") { 200 } else { 100 });
+                run.file_duration_ms = Some(240);
+                run
+            }).collect()),
+        );
+        assert!(result.is_ok(), "{result:?}");
+        let ids: Vec<_> = report.ran.iter().map(|ran| (ran.case.id.clone(), ran.result_id.clone())).collect();
+        assert_eq!(ids.iter().map(|(test, _)| test).collect::<Vec<_>>(),
+            cases.iter().map(|(case, _)| &case.id).collect::<Vec<_>>());
+        let batches = settlement.0.lock().unwrap();
+        if staged {
+            let expected = |names: &[usize], seconds, root: &str| Batch {
+                tests: names.iter().map(|&i| cases[i].0.id.clone()).collect(),
+                ended_at: UNIX_EPOCH + Duration::from_secs(seconds),
+                runner: "py".into(), root: root.into(), tools: vec![("pytest".into(), "8.3".into())],
+                files: vec![(format!("py:{root}"), "tests/test_watch.py".into(), 240)],
+                replaced: vec![], kept: vec![],
+            };
+            assert_eq!(batches.as_slice(), [
+                expected(&[1, 3], 100, "root-b"),
+                expected(&[2], 100, "root-a"),
+                expected(&[0], 200, "root-a"),
+            ]);
+            assert!(store.observations_of(&cases.iter().map(|(case, _)| case.id.clone()).collect::<Vec<_>>()).unwrap().is_empty());
+            for (test, id) in &ids {
+                assert_eq!(id, &format!("staged:{test}"));
+                assert!(store.observation_of(id).unwrap().is_none());
+            }
+        } else {
+            assert!(batches.is_empty());
+            for (test, id) in &ids {
+                assert!(!id.is_empty(), "{test}");
+                assert_eq!(&store.observation_of(id).unwrap().unwrap().test, test);
+            }
+        }
+    }
+
+    macro_rules! mode_case {
+        ($name:ident, $mode:expr, $staged:expr) => {
+            #[test]
+            fn $name() { run_mode($mode, $staged); }
+        };
+    }
+    mode_case!(default_saves_immediately, None, false);
+    mode_case!(off_saves_immediately, Some(WatchMode::Off), false);
+    mode_case!(legacy_saves_immediately, Some(WatchMode::Legacy), false);
+    mode_case!(files_stages_runs, Some(WatchMode::Files), true);
+    mode_case!(directories_stages_runs, Some(WatchMode::Directories), true);
+
+    fn refused_latch(mode: WatchMode) {
+        let store = FailingStore::new("save_pending", ReadOnlyRefusal::new("save_pending").to_string());
+        let settlement = Settlement::default();
+        let cases = cases(&["a", "b"]);
+        let mut report = Report::default();
+        let mut launch = Launch { watch: mode, files: files_of(&cases), ..Launch::default() };
+        let result = launch.run(
+            &store, &settlement, "test", &cases, &mut report, 1,
+            &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+            |_| ("root-a".into(), None),
+            |_| {
+                let mut completed = passed();
+                completed.ended_at = UNIX_EPOCH + Duration::from_secs(100);
+                Err(RunError::from(Ending::Pending {
+                    retry_on_change: Some(vec![Row::new(WT, "file", "after")]),
+                    message: "edited".into(), unkept: Some(Unkept::Changed("x".into())),
+                    tracer_fault: false, fault: None, reads: Vec::new(),
+                }).with_kept(vec![Some(completed), None]))
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(store.calls.load(SeqCst), 1);
+        assert!(settlement.0.lock().unwrap().is_empty());
+        assert_eq!(report.ran.len(), 1);
+        assert_eq!(report.ran[0].case.id, cases[0].0.id);
+        assert!(report.ran[0].result_id.is_empty());
+        assert_eq!(report.pending.iter().map(|(case, _)| &case.id).collect::<Vec<_>>(), vec![&cases[1].0.id]);
+    }
+
+    macro_rules! refused_case {
+        ($name:ident, $mode:expr) => {
+            #[test]
+            fn $name() { refused_latch($mode); }
+        };
+    }
+    refused_case!(files_refused_latch_stages_nothing, WatchMode::Files);
+    refused_case!(directories_refused_latch_stages_nothing, WatchMode::Directories);
+}
+
 struct FailingStore {
     memory: Memory,
     failure: &'static str,
@@ -242,6 +395,8 @@ impl History for FailingStore {
 
 fn passed() -> TestRun {
     TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None,
         input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
@@ -261,7 +416,7 @@ fn a_runner_that_shuts_the_permit_mid_batch_leaves_later_units_pending_and_names
     let mut report = Report::default();
     let calls = AtomicUsize::new(0);
     let result = Launch { files: files_of(&cases), ..Launch::default() }.run(
-        &store, "test", &cases, &mut report, 1, &permit, |_| (".".into(), None), |unit| {
+        &store, &store, "test", &cases, &mut report, 1, &permit, |_| (".".into(), None), |unit| {
             calls.fetch_add(1, SeqCst);
             permit.start(unit)?;
             permit.started();
@@ -289,7 +444,7 @@ fn exercise(store: &(dyn Store + Sync), mode: &str) -> (Result<(), RunFault>, Re
     let mut report = Report::default();
     let first_attempt = AtomicBool::new(true);
     let launches = AtomicUsize::new(0);
-    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(store, "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(store, &Memory::default(), "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         launches.fetch_add(1, SeqCst);
         if unit[0].id == "py:tests/test_a.py::test_a" {
             let learned = mode == "learn_always" || (mode == "learn_program" && first_attempt.swap(false, SeqCst));
@@ -328,7 +483,7 @@ fn read_only_refusal_outranks_later_ended_run() {
     let mut report = Report::default();
     let b_started = AtomicBool::new(false);
     launch.files = files_of(&cases);
-    let result = launch.run(&store, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+    let result = launch.run(&store, &store.memory, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         let is_b = unit[0].id == "py:tests/test_b.py::test_b";
         if is_b { b_started.store(true, SeqCst); }
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -365,13 +520,13 @@ fn a_store_that_failed_in_one_level_keeps_every_later_level_from_launching() {
     let first = [case("a")];
     let mut report = Report::default();
     let result = Launch { files: files_of(&first), ..Launch::default() }
-        .run(&store, "test", &first, &mut report, 1, &permit, |_| (".".into(), None), run);
+        .run(&store, &store.memory, "test", &first, &mut report, 1, &permit, |_| (".".into(), None), run);
     assert_eq!(result, Err(RunFault::Failed(ReadOnlyRefusal::new("save_runs_made_with").to_string())));
     let shut = permit.shut_at().expect("the failed write shut the permit");
     let second = [case("b")];
     let mut report = Report::default();
     let result = Launch { files: files_of(&second), ..Launch::default() }
-        .run(&store, "test", &second, &mut report, 1, &permit, |_| (".".into(), None), run);
+        .run(&store, &store.memory, "test", &second, &mut report, 1, &permit, |_| (".".into(), None), run);
     assert_eq!(result, Ok(()));
     assert_eq!(*launched.lock().unwrap(), ["py:tests/test_a.py::test_a"]);
     assert_eq!(permit.count(), 1);
@@ -400,7 +555,7 @@ fn write_refusal_before_bound_keeps_the_later_bound() {
     let mut report = Report::default();
     let b_started = AtomicBool::new(false);
     let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
-    let result = launch.run(&store, "test", &cases, &mut report, 2, &permit, |_| (".".into(), None), |unit| {
+    let result = launch.run(&store, &store.memory, "test", &cases, &mut report, 2, &permit, |_| (".".into(), None), |unit| {
         let is_b = unit[0].id == "py:tests/test_b.py::test_b";
         if is_b { b_started.store(true, SeqCst); }
         while if is_b { cjin_runner::Permit::shut_at(&permit).is_none() } else { !b_started.load(SeqCst) } {
@@ -507,7 +662,7 @@ fn run_finishes_tests_already_running_after_read_only_refusal() {
     let b_started = AtomicBool::new(false);
     let launches = AtomicUsize::new(0);
     let mut report = Report::default();
-    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, &store.memory, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         launches.fetch_add(1, SeqCst);
         let is_a = unit[0].id == "py:tests/test_a.py::test_a";
         if !is_a { b_started.store(true, SeqCst); }
@@ -551,7 +706,7 @@ fn run_writes_nothing_after_another_unit_shut_the_store() {
             let b_runs = AtomicUsize::new(0);
             let launches = AtomicUsize::new(0);
             let mut report = Report::default();
-            let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+            let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&store, &store.memory, "test", &cases, &mut report, 2, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
                 launches.fetch_add(1, SeqCst);
                 let is_a = unit[0].id == a;
                 if !is_a && (method == "save_pending" || b_runs.fetch_add(1, SeqCst) + 2 == learned_launches) {
@@ -597,7 +752,7 @@ fn failed_versioned_save_keeps_earlier_ids_and_stops_later_groups() {
         (TestCase { id: id.into(), runner: "py".into(), kind }, vec![])
     });
     let mut report = Report::default();
-    Launch { files: files_of(&cases), ..Launch::default() }.run(&store, "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+    Launch { files: files_of(&cases), ..Launch::default() }.run(&store, &store.memory, "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
         |case| (if case.id == "first" { ".".to_string() } else { case.id.clone() }, None),
         |unit| Ok(unit.iter().map(|_| passed()).collect()),
     ).unwrap();

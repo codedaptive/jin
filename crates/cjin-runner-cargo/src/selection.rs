@@ -100,15 +100,12 @@ impl Cargo<'_> {
         }
     }
 
-    fn keep_refused(refused: Refused, registration: Result<(), cjin_runner::StepFault>, failures: Vec<Option<(String, String)>>) -> RunError {
-        let kept = if failures.iter().any(Option::is_some) {
-            Self::reported(&TestRun {
-                leftovers: Vec::new(), input_gap: 0, outcome: String::new(), reason: None, fault: None,
-                why: String::new(), output: String::new(), duration_ms: None, file_duration_ms: None,
-                rows: refused.inputs.clone(), group: None, untracked: Vec::new(),
-            }, failures)
-        } else {
-            vec![None; failures.len()]
+    fn keep_refused(mut refused: Refused, registration: Result<(), cjin_runner::StepFault>, failures: Vec<Option<(String, String)>>) -> RunError {
+        let kept = match refused.launched.take() {
+            Some(ran) if failures.iter().any(Option::is_some) => {
+                Self::reported(&TestRun { rows: refused.inputs.clone(), ..ran }, failures)
+            }
+            _ => vec![None; failures.len()],
         };
         let mut error = refused.into_error();
         if let Err(step) = registration {

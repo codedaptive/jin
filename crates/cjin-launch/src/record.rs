@@ -40,7 +40,8 @@ fn left_out_reads(runs: &[Completed], launch: &Launch) -> Vec<(TestCase, String)
 
 #[allow(clippy::too_many_arguments)]
 pub(super) fn record(
-    launch: &Launch, db: &dyn Store, platform: &str, report: &mut Report, mut runs: Vec<Completed>,
+    launch: &Launch, db: &dyn Store, settlement: &dyn RunSettlement, platform: &str,
+    report: &mut Report, mut runs: Vec<Completed>,
     read_left_out: &mut Vec<(TestCase, String)>, gate: WriteGate<'_>, versions: &Versions<'_>,
 ) {
     if runs.is_empty() { return; }
@@ -50,7 +51,7 @@ pub(super) fn record(
         return;
     }
     let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
-    let mut ids = publish(launch, db, platform, &mut clean, gate, versions).into_iter();
+    let mut ids = publish(launch, db, settlement, platform, &mut clean, gate, versions).into_iter();
     save_findings(launch, db, report, &runs, gate);
     for done in runs {
         let id = if done.run.untracked.is_empty() {
@@ -71,8 +72,8 @@ mod untracked_runs;
 #[path = "error_finding.rs"]
 mod error_finding;
 
-fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Completed],
-    gate: WriteGate<'_>, versions: &Versions<'_>) -> Vec<String> {
+fn publish(launch: &Launch, db: &dyn Store, settlement: &dyn RunSettlement, platform: &str,
+    runs: &mut [&mut Completed], gate: WriteGate<'_>, versions: &Versions<'_>) -> Vec<String> {
     if runs.is_empty() { return Vec::new(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
@@ -89,9 +90,9 @@ fn publish(launch: &Launch, db: &dyn Store, platform: &str, runs: &mut [&mut Com
     }).collect();
     let saved = runs.iter().zip(&keys).map(|(done, key)| {
         let measured = launch.files.get(&done.case.id).map(String::as_str).zip(done.run.file_duration_ms);
-        (done.case, done.saved(platform, key), measured)
+        (done.case, done.saved(platform, key), measured, done.run.ended_at)
     });
-    save_made_with::save_made_with(db, saved, gate, versions)
+    save_made_with::save_made_with(db, settlement, launch.watch, saved, gate, versions)
 }
 
 fn save_findings(launch: &Launch, db: &dyn Store, report: &mut Report, runs: &[Completed], (latch, permit): WriteGate<'_>) {

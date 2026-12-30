@@ -18,13 +18,15 @@ fn case(file: &str, name: &str) -> (TestCase, Vec<String>) {
 
 fn passed() -> TestRun {
     TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     }
 }
 
 #[test]
-fn config_from_text_per_case_controls_launch_run_grouping_for_plain_files() {
+fn settings_from_named_per_case_controls_launch_run_grouping_for_plain_files() {
     let rows = [
         (
             "unlisted files stay grouped",
@@ -62,7 +64,8 @@ fn config_from_text_per_case_controls_launch_run_grouping_for_plain_files() {
         let calls = Mutex::new(Vec::new());
         let mut report = Report::default();
         launch.files = files_of(&cases);
-        launch.run(&Memory::default(), "rit", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+        let db = Memory::default();
+        launch.run(&db, &db, "rit", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
             |_| (".".into(), None), |group| {
                 calls.lock().unwrap().push(group.iter().map(|case| case.id.clone()).collect::<Vec<_>>());
                 Ok(group.iter().map(|_| passed()).collect())

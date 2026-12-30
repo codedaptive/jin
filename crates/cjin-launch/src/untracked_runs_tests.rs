@@ -14,6 +14,8 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
     let runs = [(&first, "pass"), (&clean, "pass"), (&last, "fail")]
         .into_iter().map(|(case, outcome)| Completed {
             case, why: &[], run: TestRun {
+                started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+                ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
                 reason: None, input_gap: usize::from(case != &clean), outcome: outcome.into(),
                 why: String::new(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
                 leftovers: if case == &last { vec!["out.txt".into()] } else { vec![] },
@@ -21,7 +23,7 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
                 untracked: if case == &clean { vec![] } else { vec!["a/new.rs".into()] }, fault: None,
             },
         }).collect();
-    record(&Launch::default(), &db, "host", &mut report, runs, &mut vec![], (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
+    record(&Launch::default(), &db, &db, "host", &mut report, runs, &mut vec![], (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)),&|_| (".".to_string(), None));
     let saved = db.observations_of(&[first.id.clone(), clean.id.clone(), last.id.clone()]).unwrap();
     assert_eq!(saved.len(), 1);
     let ((test, _), history) = saved.iter().next().unwrap();

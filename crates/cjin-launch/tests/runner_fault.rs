@@ -13,6 +13,8 @@ use files_of::files_of;
 
 fn passed() -> TestRun {
     TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
     }
@@ -44,7 +46,8 @@ fn a_tool_fault_at_one_runners_launch_ends_only_that_runners_launches() {
         let mut report = Report::default();
         let permit = Allowance::new(&Unbounded, &ChecksPassed);
         let calls = Mutex::new(Vec::new());
-        let result = launch.run(&Memory::default(), "test", &cases, &mut report, 1, &permit,
+        let db = Memory::default();
+        let result = launch.run(&db, &db, "test", &cases, &mut report, 1, &permit,
             |_| (".".into(), None), |unit| {
                 calls.lock().unwrap().push(unit[0].file());
                 if unit[0].runner == "p" {

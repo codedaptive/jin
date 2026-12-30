@@ -8,6 +8,8 @@ use std::collections::BTreeSet;
 fn refused_partial_names_a_left_out_group_member() {
     let launch = Launch { left_out: BTreeSet::from(["src/hidden.rs".into()]), ..Launch::default() };
     let kept = TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None,
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
         output: String::new(), duration_ms: Some(1), file_duration_ms: None, rows: vec![],
@@ -29,6 +31,8 @@ fn refused_partial_names_a_left_out_group_member() {
 fn refused_keeps_a_pending_reason_or_kept_failure_over_a_left_out_read() {
     let launch = Launch { left_out: BTreeSet::from(["src/hidden.rs".into()]), ..Launch::default() };
     let failed = TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None,
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
         output: String::new(), duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,

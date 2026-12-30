@@ -5,6 +5,32 @@ use cjin_runner::Unkept;
 use std::cell::RefCell;
 
 #[test]
+fn missing_group_results_keep_their_offsets_through_retries_and_the_final_part() {
+    let cases = ["a", "b", "c"].map(|id| TestCase {
+        id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
+    });
+    let mut replies = [
+        Err(RunError::from(Ending::Partial).with_kept(vec![None, None])),
+        Err(RunError::from(Ending::Partial).with_kept(vec![None])),
+        Ok(vec![]),
+        Err(RunError::from(Ending::Partial)),
+    ].into_iter();
+    let mut calls = Vec::new();
+    let mut saved = Vec::new();
+    let pending = run_unit(&cases.each_ref(), || true, |_| true, || panic!("unexpected stop"), |unit| {
+        calls.push((unit[0].id.clone(), unit.len()));
+        replies.next()
+    }, |batch, _| { saved.extend(batch); true });
+    assert!(pending.is_empty());
+    assert_eq!(calls, [("a".to_owned(), 3), ("a".to_owned(), 1), ("b".to_owned(), 1), ("c".to_owned(), 1)]);
+    assert!(matches!(saved.as_slice(), [
+        (0, Some(Err(RunError { ending: Ending::Unknown { .. }, .. }))),
+        (1, Some(Err(RunError { ending: Ending::Unknown { .. }, .. }))),
+        (2, Some(Err(RunError { ending: Ending::Partial, .. }))),
+    ]));
+}
+
+#[test]
 fn run_unit_saves_each_run_before_the_next_launch() {
     run_unit_row(None);
 }
@@ -31,7 +57,9 @@ fn run_unit_row(selected: Option<&str>) {
     let cases = ["a", "b", "c"].map(|id| TestCase {
         id: id.into(), runner: "p".into(), kind: TestKind::Pytest { node: id.into() },
     });
+    let started_monotonic = std::time::Instant::now();
     let run = |outcome: &str| TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic, ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None,
         input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,

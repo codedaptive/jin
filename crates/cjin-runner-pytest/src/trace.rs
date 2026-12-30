@@ -75,7 +75,8 @@ impl Pytest<'_> {
                     cut = Some(kind);
                 }
                 scans::read(&scans, trace, &mut reports, ctx, &mut versions).or_else(|error| {
-                    if results::early(cases, &results::read_failed(&failed)).is_none() {
+                    let seen = results::read_failed(&failed);
+                    if !cases.iter().any(|case| matches!(&case.kind, TestKind::Pytest { node } if seen.contains_key(node))) {
                         return Err(error);
                     }
                     reports.clear();

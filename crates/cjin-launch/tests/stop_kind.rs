@@ -6,7 +6,7 @@ use cjin_runner::{Ending, MetFault, RunError, RunFault, StopKind, TestRun};
 use cjin_runner::{Allowance, ChecksPassed, Permit, Unbounded};
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Barrier, Mutex};
-use std::time::Instant;
+use std::time::{Instant, UNIX_EPOCH};
 use store_memory::Memory;
 
 #[path = "support/files_of.rs"]
@@ -44,7 +44,8 @@ fn launch_run(row: Row) {
     let permit = Allowance::new(if row.one_launch { &limit } else { &Unbounded }, &ChecksPassed);
     let barrier = (row.jobs == 2).then(|| Barrier::new(2));
     launch.files = files_of(&cases);
-    let result = launch.run(&Memory::default(), "test", &cases, &mut report, row.jobs, &permit, |_| (".".to_string(), None), |group| {
+    let db = Memory::default();
+    let result = launch.run(&db, &db, "test", &cases, &mut report, row.jobs, &permit, |_| (".".to_string(), None), |group| {
         permit.start(group)?;
         permit.started();
         if let Some(barrier) = &barrier { barrier.wait(); }
@@ -52,6 +53,7 @@ fn launch_run(row: Row) {
             return Err(error.clone());
         }
         Ok(group.iter().map(|_| TestRun {
+            started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
             leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
         }).collect())
@@ -88,7 +90,9 @@ macro_rules! rows {
 fn bounded_kept_runs_preserve_late_fault() {
     let met = Instant::now();
     let fault = MetFault::new("swift", "swift test", "wait failed", "tool-failed", met);
+    let started_monotonic = Instant::now();
     let run = |outcome: &str| TestRun {
+        started: UNIX_EPOCH, started_monotonic, ended_at: UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };
@@ -108,7 +112,8 @@ fn bounded_kept_runs_preserve_late_fault() {
             }).collect();
             let script = Mutex::new(script.into_iter());
             let mut report = Report::default();
-            let _ = Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1,
+            let db = Memory::default();
+            let _ = Launch { files: files_of(&cases), ..Launch::default() }.run(&db, &db, "test", &cases, &mut report, 1,
                 &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| script.lock().unwrap().next().unwrap());
             assert_eq!(report.ran.len(), expected_ran, "{label}: saved runs");
             assert_eq!(report.late_faults.len(), 1, "{label}: late fault count");
@@ -128,13 +133,15 @@ fn pytest_file_cut_keeps_reported_failure_and_pending_sibling() {
     let permit = Allowance::new(&Unbounded, &ChecksPassed);
     let groups = Mutex::new(Vec::new());
     let mut report = Report::default();
+    let db = Memory::default();
     let result = Launch { files: files_of(&cases), ..Launch::default() }.run(
-        &Memory::default(), "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+        &db, &db, "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
             groups.lock().unwrap().push(group.iter().map(|case| case.id.clone()).collect::<Vec<_>>());
             permit.start(group)?;
             permit.started();
             Err(RunError::from(Ending::Bounded { message: "file cut".into(), stop: StopKind::Bound }).with_kept(vec![
                 Some(TestRun {
+                    started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
                     reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: String::new(),
                     leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
                     untracked: vec![], fault: None,
@@ -167,7 +174,7 @@ fn changed_input_keeps_reported_failure_and_pending_sibling() {
     let calls = AtomicUsize::new(0);
     let mut report = Report::default();
     let result = Launch { files: files_of(&cases), ..Launch::default() }.run(
-        &db, "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None),
+        &db, &db, "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None),
         #[expect(clippy::result_large_err, reason = "Launch::run requires RunError by value")]
         |group| {
             assert_eq!(group.iter().map(|case| case.id.as_str()).collect::<Vec<_>>(), ["first", "second"]);
@@ -179,6 +186,7 @@ fn changed_input_keeps_reported_failure_and_pending_sibling() {
                 unkept: Some(Unkept::Changed("tests/test_same.py".into())),
                 retry_on_change: Some(vec![]), reads: vec![],
             }).with_kept(vec![Some(TestRun {
+                started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
                 reason: None, input_gap: 0, outcome: "fail".into(), why: String::new(), output: String::new(),
                 leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
                 untracked: vec![], fault: None,

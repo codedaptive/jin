@@ -30,7 +30,8 @@ fn fatal_is_ranked_by_when_it_was_met() {
                 let fault = MetFault::new("pytest", "pytest", "runner failed", "internal", met);
                 let error = RunError { faults: vec![fault], ..RunError::from(Ending::Fatal("4:runner failed".into())) };
                 let line = error.fatal_line().unwrap();
-                let result = launch.run(&Memory::default(), "test", &cases, &mut report, 1, &permit,
+                let db = Memory::default();
+                let result = launch.run(&db, &db, "test", &cases, &mut report, 1, &permit,
                     |_| (".".into(), None), |_| {
                         std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
                         Err(error.clone())
@@ -70,7 +71,8 @@ fn a_fatal_without_a_met_fault_keeps_the_moment_the_runner_handed_it_back() {
     let publishing = std::sync::atomic::AtomicBool::new(false);
     let returned = std::sync::Mutex::new(None);
     let text = "4:runner failed\ntool fault: internal; slower path: the tests run by their own tool, without Jin";
-    let result = launch.run(&Memory::default(), "test", &cases, &mut report, 2, &permit,
+    let db = Memory::default();
+    let result = launch.run(&db, &db, "test", &cases, &mut report, 2, &permit,
         |_| {
             publishing.store(true, std::sync::atomic::Ordering::SeqCst);
             std::thread::sleep(deadline.saturating_duration_since(Instant::now()) + Duration::from_millis(50));
@@ -79,6 +81,8 @@ fn a_fatal_without_a_met_fault_keeps_the_moment_the_runner_handed_it_back() {
         |unit| {
             if unit[0].runner == "a" {
                 return Ok(vec![cjin_runner::TestRun {
+                    started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(),
+                    ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
                     reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
                     leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
                 }]);

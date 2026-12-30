@@ -25,6 +25,7 @@ pub fn execute(
     super::refuse_launch::refuse_launch(&case.id, &rows)?;
     let begun = std::time::Instant::now();
     let mut run = ctx.tracer.trace(&program, &args, &cwd, &keep, &env, limit + grace, ctx.tools);
+    let ran = super::launched_run::launched_run(&run, started, begun, (std::time::SystemTime::now(), std::time::Instant::now()));
     if let Some(met) = super::no_temp_folder::no_temp_folder(&run) {
         return Err(super::not_started_fault::not_started_fault(met));
     }
@@ -45,7 +46,7 @@ pub fn execute(
     }
     if let Some(stop) = late.as_ref().map(|_| ended.unwrap_or(cjin_runner::StopKind::Bound)).or(cut.filter(|_| cases < 2 || run.refused)) {
         let error = super::stop_error::stop_error(&case.id, limit, stop, cases, run.refused, late);
-        return Err(Box::new(Refused { error, inputs: ctx.read_rows(&run).rows }));
+        return Err(Box::new(Refused { error, inputs: ctx.read_rows(&run).rows, launched: Some(ran) }));
     }
     let stop = cut.map(Stop::Cut);
     ctx.register_utilities(&mut run, &mut rows);
@@ -78,7 +79,7 @@ pub fn execute(
     notes.extend(interpreters.iter().map(|image| image.as_path()).chain(unknown_bases).map(|image|
         super::interpreter_note::interpreter_note(image, &ids, &file, &ctx.config.feedback.per_case)));
     if !notes.is_empty() {
-        built.extend(super::widest_cover::widest_cover(ctx).map_err(super::cover_fault::cover_fault)?);
+        built.extend(super::widest_cover::widest_cover(ctx).map_err(|fault| super::cover_fault::cover_fault(fault, Some(ran.clone())))?);
     }
     let mut read = ctx.read_rows(&run);
     read.rows.extend(derived);
@@ -99,7 +100,7 @@ pub fn execute(
     }
     if let Some(error) = held.filter(|_| mark.is_some() || !stopped || stop.is_some()) {
         let error = super::held_error::held_error(&case.id, limit, cases, error, cut, fault, mark);
-        return Err(Box::new(Refused { error, inputs }));
+        return Err(Box::new(Refused { error, inputs, launched: Some(ran) }));
     }
     let leftovers = read.outputs.into_iter()
         .filter(|name| ctx.evaluator.now(cjin_rows::STAT, name).hash != cjin_rows::ABSENT)
@@ -129,10 +130,10 @@ pub fn execute(
     rows.sort();
     rows.dedup_by(|a, b| a.kind == b.kind && a.name == b.name);
     if let Some(file) = lost {
-        return Err(Box::new(Refused { error: RunError::file_not_found(&case.id, &file), inputs }));
+        return Err(Box::new(Refused { error: RunError::file_not_found(&case.id, &file), inputs, launched: Some(ran) }));
     }
     if missing {
-        return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs }));
+        return Err(Box::new(Refused { error: RunError::gone(&case.id), inputs, launched: Some(ran) }));
     }
     for note in notes { inputs_not_known(&note); }
     untracked.extend(read.untracked);
@@ -140,7 +141,7 @@ pub fn execute(
     untracked.dedup();
     Ok(TestRun {
         reason, fault, input_gap: 0, leftovers, outcome, why, output: run.output,
-        duration_ms: i64::try_from(run.wall.as_millis()).ok(), file_duration_ms: None, rows, group, untracked,
+        duration_ms: i64::try_from(run.wall.as_millis()).ok(), file_duration_ms: None, rows, group, untracked, ..ran
     })
 }
 

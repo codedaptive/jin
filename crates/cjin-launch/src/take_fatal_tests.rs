@@ -59,6 +59,8 @@ fn take_fatal_keeps_a_failed_build() {
 fn take_reports_a_finished_run_from_a_fatal() {
     let case = TestCase { id: "p:t".into(), runner: "p".into(), kind: TestKind::Pytest { node: "t".into() } };
     let run = cjin_runner::TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
     };

@@ -26,6 +26,7 @@ fn ended_row(refused: bool, failed: bool, fatal: Option<&str>) {
         call.missing::<()>(Err("read failed".into()));
     }
     let runs = vec![TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: None,
         fault: None, why: String::new(), output: "finished".into(), duration_ms: Some(0), file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![],

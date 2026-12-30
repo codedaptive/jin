@@ -9,7 +9,10 @@ use std::time::Instant;
 fn a_cut_leaves_the_run_as_it_was() {
     let wt = |name: &str, hash: &str| Row::new("wt", name, hash);
     let group = |hash: &str| Row::new("group", "build:cargo:p", hash);
+    let clock = Instant::now();
     let run = |rows: Vec<Row>, group: Option<(&str, Vec<Row>)>| TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock, ended_at: std::time::SystemTime::UNIX_EPOCH,
+        evidence: Default::default(),
         reason: None, output: String::new(), outcome: "passed".into(), duration_ms: Some(1), file_duration_ms: None, why: String::new(),
         leftovers: vec![], input_gap: 0, rows, untracked: vec![], fault: None,
         group: group.map(|(hash, members)| ("build:cargo:p".into(), hash.into(), members)),

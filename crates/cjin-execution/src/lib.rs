@@ -21,6 +21,7 @@ mod interpreters;
 mod into_error;
 mod kept_listing;
 mod late_start;
+mod launched_run;
 #[cfg(test)]
 #[path = "late_start_tests.rs"]
 mod late_start_tests;

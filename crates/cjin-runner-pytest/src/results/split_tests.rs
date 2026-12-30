@@ -15,6 +15,7 @@ fn split_keeps_reported_results_after_a_failed_wait() {
     ] {
         let row = std::panic::catch_unwind(|| {
             let run = TestRun {
+                started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
                 leftovers: vec![], input_gap: 0, outcome: "pass".into(), reason: Some(Unclear), why: "wait failed".into(),
                 output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
                 untracked: vec![], fault: Some(fault.clone()),
@@ -49,7 +50,12 @@ fn faulted_stray_row(second: &str, expected: [Option<&str>; 2]) {
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
     });
     let fault = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", std::time::Instant::now());
+    let epoch = std::time::SystemTime::UNIX_EPOCH;
+    let (started, ended_at) = (epoch + std::time::Duration::from_secs(1), epoch + std::time::Duration::from_secs(2));
+    let started_monotonic = std::time::Instant::now();
+    let evidence = cjin_rows::RunEvidence { created: BTreeSet::from(["made".into()]), ..Default::default() };
     let run = TestRun {
+        started, started_monotonic, ended_at, evidence: evidence.clone(),
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: Some(Unclear), why: "wait failed".into(),
         output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: vec![], fault: Some(fault.clone()),
@@ -63,6 +69,7 @@ fn faulted_stray_row(second: &str, expected: [Option<&str>; 2]) {
     assert_eq!(kept.iter().map(|r| r.as_ref().map(|r| r.outcome.as_str())).collect::<Vec<_>>(), expected);
     if let Some(failure) = &kept[1] {
         assert_eq!(failure, &TestRun {
+            started, started_monotonic, ended_at, evidence,
             leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(Reported), why: String::new(),
             output: "b output".into(), duration_ms: Some(1), file_duration_ms: Some(8), rows: vec![], group: None, untracked: vec![], fault: None,
         });
@@ -75,6 +82,7 @@ fn split_partial_subtracts_discarded_pass_time() {
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
     });
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: Some(Exit(1)), why: String::new(),
         output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: vec![], fault: None,
@@ -109,6 +117,7 @@ fn split_own_time_row(count: usize, duration_ms: Option<i64>, first_ms: i64, exp
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
     });
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: Some(Reported), outcome: "pass".into(), output: String::new(), why: String::new(),
         duration_ms, file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
     };
@@ -125,6 +134,7 @@ fn split_single_limit_without_own_time() {
         id: "pytest:one".into(), runner: "pytest".into(), kind: TestKind::Pytest { node: "one".into() },
     };
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: Some(Reason::Limit), outcome: "error".into(), output: String::new(), why: String::new(),
         duration_ms: Some(61_000), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![],
         group: None, untracked: vec![], fault: None,
@@ -162,6 +172,7 @@ fn split_reasons() {
     ] {
         let limit = reason == Reason::Limit;
         let run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: outcome.into(), reason: Some(reason), why: "slow".into(),
             output: "ModuleNotFoundError: No module named 'pytest'\n".into(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
             untracked: Vec::new(), fault: None,
@@ -206,6 +217,7 @@ fn split_reasons() {
         assert_eq!(actual, expected, "{reports:?} {outcome} {stop:?}");
     }
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: Some(Exit(1)), why: String::new(),
         output: String::new(), duration_ms: Some(10), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
@@ -228,6 +240,7 @@ fn split_words_a_cut_run_by_its_kind() {
         (StopKind::Bound, None, cjin_runner::stop_text(StopKind::Bound, "pytest:one")),
     ] {
         let run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             reason: Some(Unclear), outcome: "error".into(), output: String::new(), why: String::new(),
             duration_ms, file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
@@ -253,6 +266,7 @@ fn split_error_rows_give_the_error_line_and_keep_the_output() {
         (1, "fail", "Traceback:\nno details", "pytest reported an error; see the output"),
     ] {
         let run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             reason: Some(Exit(1)), outcome: outcome.into(), output: String::new(), why: "file run failed".into(),
             duration_ms: Some(2), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
@@ -277,6 +291,7 @@ fn split_stores_a_reported_skip_as_skipped() {
     };
     for (ran, code) in [("error", 1), ("pass", 0)] {
         let run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             reason: Some(Exit(code)), outcome: ran.into(), output: String::new(), why: "file run failed".into(),
             duration_ms: Some(1), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };
@@ -294,6 +309,7 @@ fn split_keeps_a_reported_failure_before_a_bound_cut() {
         id: format!("pytest:{node}"), runner: "pytest".into(), kind: TestKind::Pytest { node: node.into() },
     });
     let run = TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
         reason: Some(Unclear), outcome: "error".into(), output: String::new(), why: String::new(),
         duration_ms: Some(10), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![],
         group: None, untracked: vec![], fault: None,
@@ -318,6 +334,7 @@ fn split_keeps_a_complete_run_that_ended_as_the_bound_passed() {
     });
     for ended_early in [false, true] {
         let run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             reason: Some(Reported), outcome: "pass".into(), output: String::new(), why: String::new(),
             duration_ms: Some(2), file_duration_ms: None, input_gap: 0, leftovers: vec![], rows: vec![], group: None, untracked: vec![], fault: None,
         };

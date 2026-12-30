@@ -25,6 +25,8 @@ fn given(cases: &[(TestCase, Vec<String>)]) -> Launch {
 
 fn passed(_: &&TestCase) -> TestRun {
     TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
@@ -52,7 +54,8 @@ fn file_runs_are_not_split_at_the_argument_limit() {
         }
         let calls = Mutex::new(Vec::new());
         let permit = Allowance::new(&cjin_runner::Unbounded, &ChecksPassed);
-        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
+        let db = Memory::default();
+        launch.run(&db, &db, "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
             permit.start(group)?;
             permit.started();
             calls.lock().unwrap().push(group.len());
@@ -83,7 +86,8 @@ fn a_cargo_folder_target_groups_by_the_given_file_of_its_cases() {
         launch.per_case.extend(per_case.map(String::from));
         let calls = Mutex::new(Vec::new());
         let permit = Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
-        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
+        let db = Memory::default();
+        launch.run(&db, &db, "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
             permit.start(group)?;
             permit.started();
             calls.lock().unwrap().push(group.len());
@@ -106,7 +110,8 @@ fn launch_keeps_the_given_order_whatever_the_stored_durations() {
         }
         let calls = Mutex::new(Vec::new());
         let permit = Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
-        launch.run(&Memory::default(), "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
+        let db = Memory::default();
+        launch.run(&db, &db, "test", &cases, &mut Report::default(), 1, &permit, |_| (".".to_string(), None), |group| {
             permit.start(group)?;
             permit.started();
             calls.lock().unwrap().push(group[0].file());
@@ -127,7 +132,8 @@ fn the_first_file_in_to_run_takes_the_first_launch_whatever_it_needs() {
         let mut report = Report::default();
         let budget = FirstBudget(AtomicBool::new(false));
         let permit = Allowance::new(&budget, &ChecksPassed);
-        let result = launch.run(&Memory::default(), "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+        let db = Memory::default();
+        let result = launch.run(&db, &db, "test", &cases, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
             permit.start(group)?;
             permit.started();
             calls.lock().unwrap().push(group[0].file());
@@ -152,7 +158,8 @@ fn a_failed_build_leaves_the_bound_on_launch_only_when_not_returned() {
         let mut launch = given(files);
         launch.roots = [("p:a.py::test_0", "A"), ("p:b.py::test_0", "B")]
             .into_iter().map(|(id, root)| (id.into(), root.into())).collect();
-        let result = launch.run(&Memory::default(), "test", files, &mut Report::default(), 1, &permit,
+        let db = Memory::default();
+        let result = launch.run(&db, &db, "test", files, &mut Report::default(), 1, &permit,
             |_| (".".into(), None), |unit| {
                 if unit[0].file() == "a.py" {
                     return Err(RunError::from(Ending::Fatal("1:build failed".into())));
@@ -187,7 +194,8 @@ fn a_failed_build_leaves_the_first_launch_to_the_next_file() {
     let mut report = Report::default();
     let permit = Allowance::new(&ZeroBudget, &ChecksPassed);
     let calls = Mutex::new(Vec::new());
-    let result = launch.run(&Memory::default(), "test", &cases, &mut report, 1, &permit,
+    let db = Memory::default();
+    let result = launch.run(&db, &db, "test", &cases, &mut report, 1, &permit,
         |_| (".".into(), None), |unit| {
             calls.lock().unwrap().push(unit[0].file());
             if unit[0].file() == "a.py" {

@@ -32,6 +32,8 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
             vec![(a.clone(), "left".into()), (b.clone(), "left".into())], vec![], 1, vec![]),
         ("partial failure", vec![a.clone(), b.clone()], BTreeSet::new(),
             RunError::from(Ending::Partial).with_kept(vec![Some(TestRun {
+                started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+                ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
                 reason: None,
                 leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
                 output: "failed".into(), duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
@@ -53,7 +55,7 @@ fn run_names_every_test_of_a_refused_unit_that_read_left_out() {
         let ids: Vec<_> = cases.iter().map(|case| case.id.clone()).collect();
         let units: Vec<_> = cases.into_iter().map(|case| (case, vec![])).collect();
         launch.files = files_of(&units);
-        launch.run(&db, "host", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| {
+        launch.run(&db, &db, "host", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |_| {
             calls.fetch_add(1, Ordering::SeqCst);
             Err(error.clone())
         }).unwrap();

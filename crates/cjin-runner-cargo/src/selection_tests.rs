@@ -4,6 +4,15 @@ use cjin_execution::{Refused, Stop};
 use cjin_runner::{Ending, MetFault, RunError, StepFault, StopKind, TestRun};
 use std::time::Instant;
 
+fn launched() -> TestRun {
+    TestRun {
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: Instant::now(),
+        ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+        leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
+        output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
+    }
+}
+
 #[test]
 fn mark_fault_preserves_reads_and_the_failure_after_an_exit() {
     let output = "test a ... ok\ntest b ... FAILED\ntest result: FAILED. 1 passed; 1 failed\n";
@@ -13,10 +22,18 @@ fn mark_fault_preserves_reads_and_the_failure_after_an_exit() {
     let error = RunError::from(Ending::Pending {
         message: mark.cause.clone(), fault: None, tracer_fault: false, unkept: None, retry_on_change: None, reads: vec![],
     }).with_fault(Some(mark.clone()));
-    let result = Cargo::keep_refused(Refused { error, inputs: inputs.clone() }, Ok(()), failures);
+    let ran = TestRun {
+        ended_at: std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(2),
+        evidence: cjin_rows::RunEvidence { created: std::collections::BTreeSet::from(["made".into()]), ..Default::default() },
+        ..launched()
+    };
+    let refused = Refused { error, inputs: inputs.clone(), launched: Some(ran.clone()) };
+    let result = Cargo::keep_refused(refused, Ok(()), failures);
     assert!(matches!(result.ending, Ending::Pending { reads, .. } if reads == inputs));
     assert_eq!(result.faults, [mark]);
     let [None, Some(failed)] = result.kept.as_slice() else { panic!("{:?}", result.kept) };
+    assert_eq!((failed.started, failed.started_monotonic, failed.ended_at), (ran.started, ran.started_monotonic, ran.ended_at));
+    assert_eq!(failed.evidence, ran.evidence);
     assert_eq!(failed.rows, inputs);
     assert_eq!(failed.outcome, "fail");
     assert_eq!(failed.reason, Some(cjin_rows::Reason::Reported));
@@ -32,7 +49,8 @@ fn registration_fault_keeps_priority_and_cut_failure_without_the_pass() {
         message: mark.cause.clone(), fault: None, tracer_fault: false, unkept: None, retry_on_change: None, reads: vec![],
     }).with_fault(Some(mark.clone()));
     let failures = Cargo::refused_failures(None, Some(Stop::Cut(StopKind::Bound)), "test a ... ok\ntest b ... FAILED\n", &["a", "b"]);
-    let result = Cargo::keep_refused(Refused { error, inputs: vec![] }, Err(StepFault::Tool(first.clone())), failures);
+    let refused = Refused { error, inputs: vec![], launched: Some(launched()) };
+    let result = Cargo::keep_refused(refused, Err(StepFault::Tool(first.clone())), failures);
     assert_eq!(result.ending, Ending::Fatal(first.cause.clone()));
     assert_eq!(result.faults, [first, mark]);
     let [None, Some(failed)] = result.kept.as_slice() else { panic!("{:?}", result.kept) };
@@ -58,7 +76,7 @@ fn registration_stop_outranks_unkept_but_a_plain_bound_does_not() {
         let pending = Ending::Pending {
             message: "refused".into(), fault, tracer_fault: false, unkept, retry_on_change: None, reads: vec![],
         };
-        let refused = Refused { error: RunError::from(pending.clone()).with_fault(met.cloned()), inputs: vec![] };
+        let refused = Refused { error: RunError::from(pending.clone()).with_fault(met.cloned()), inputs: vec![], launched: None };
         let step = StepFault::Run(RunFault::Stopped(stop, "register".into()));
         let result = Cargo::keep_refused(refused, Err(step), vec![]);
         let expected = if promote { Ending::Bounded { message: "register".into(), stop } } else { pending };
@@ -101,6 +119,7 @@ fn keep_finished_row(selected: &str) {
     ] {
         if label != selected { continue; }
         let run = TestRun {
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
             fault: run_fault, why: "wait failed".into(), output: output.into(), duration_ms: Some(30), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],

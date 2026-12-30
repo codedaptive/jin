@@ -23,6 +23,8 @@ fn pytest(name: &str) -> (TestCase, Vec<String>) {
 
 fn passed() -> TestRun {
     TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
@@ -38,7 +40,8 @@ fn r91_under_a_bound_a_files_untimed_tests_run_together_for_every_runner() {
     ] {
         let mut report = Report::default();
         let sizes = Mutex::new(Vec::new());
-        Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
+        let db = Memory::default();
+        Launch { files: files_of(&cases), ..Launch::default() }.run(&db, &db, "test", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
             sizes.lock().unwrap().push(group.len());
             Ok(group.iter().map(|_| passed()).collect())
         }).unwrap();

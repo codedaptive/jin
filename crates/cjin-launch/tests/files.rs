@@ -36,7 +36,8 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
     launch.files = files_of(&units);
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
+    let db = Memory::default();
+    launch.run(&db, &db, "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.len());
         if group.len() > 1 { return Err(RunError::unknown(&group[0].id)); }
         Ok(vec![passed()])
@@ -47,6 +48,8 @@ fn configured_cases_and_incomplete_file_reports_use_individual_launches() {
 
 fn passed() -> TestRun {
     TestRun {
+        started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None,
         untracked: Vec::new(), fault: None,
@@ -60,7 +63,8 @@ fn time_running_out_during_a_retry_keeps_a_later_completed_file_with_its_own_id(
     let budget = LimitBudget(AtomicUsize::new(3));
     let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
     let both = std::sync::Barrier::new(2);
-    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&Memory::default(), "host", &cases, &mut report, 2, &permit, |_| (".".to_string(), None), |group| {
+    let db = Memory::default();
+    let result = Launch { files: files_of(&cases), ..Launch::default() }.run(&db, &db, "host", &cases, &mut report, 2, &permit, |_| (".".to_string(), None), |group| {
         permit.start(group)?;
         permit.started();
         if group.len() == 2 {
@@ -90,7 +94,7 @@ fn an_edit_in_a_file_leaves_every_test_its_run_held_and_the_launches_go_on() {
     let mut launch = Launch::default();
     let calls = Mutex::new(Vec::new());
     launch.files = files_of(&cases);
-    launch.run(&db, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
+    launch.run(&db, &db, "host", &cases, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |unit| {
         calls.lock().unwrap().push(unit.len());
         if unit.contains(&reader) {
             return Err(RunError::from(Ending::Pending {
@@ -135,7 +139,8 @@ fn r61_a_launch_needs_its_stored_durations_and_a_file_with_none_needs_no_time() 
     let permit = Allowance::new(&budget, &cjin_runner::ChecksPassed);
     assert!(permit.start(&[]).is_ok());
     budget.0.lock().unwrap().clear();
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+    let db = Memory::default();
+    launch.run(&db, &db, "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
         permit.start(group)?;
         asks.lock().unwrap().push((
             group.iter().map(|case| case.id.clone()).collect::<Vec<_>>(),
@@ -159,7 +164,8 @@ fn a_failure_a_grouped_run_reported_is_kept_when_the_group_is_retried_one_by_one
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
     launch.files = files_of(&units);
-    launch.run(&Memory::default(), "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
+    let db = Memory::default();
+    launch.run(&db, &db, "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
         if group.len() > 1 {
             return Err(RunError::from(Ending::Partial).with_kept(vec![Some(TestRun { outcome: "fail".into(), ..passed() }), None]));
@@ -193,7 +199,7 @@ fn grouped_unknown_does_not_blame_a_case_when_the_bound_stops_retries() {
     let permit = Allowance::new(&budget, &ChecksPassed);
     let calls = Mutex::new(Vec::new());
     let result = Launch { files: files_of(&units), ..Launch::default() }.run(
-        &store, "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), unknown_once_started(&permit, &calls),
+        &store, &store, "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), unknown_once_started(&permit, &calls),
     );
     assert!(matches!(result, Err(RunFault::Stopped(StopKind::PassedOver, _))));
     assert_eq!(calls.into_inner().unwrap(), [2]);
@@ -214,7 +220,8 @@ fn a_reported_failure_is_kept_when_the_bound_stops_the_retries() {
     let budget = LimitBudget(AtomicUsize::new(1));
     let permit = Allowance::new(&budget, &ChecksPassed);
     launch.files = files_of(&units);
-    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
+    let db = Memory::default();
+    let result = launch.run(&db, &db, "test", &units, &mut report, 1, &permit, |_| (".".to_string(), None), |group| {
         permit.start(group)?;
         permit.started();
         if group.len() > 1 {
@@ -244,7 +251,7 @@ fn a_cargo_file_over_the_limit_with_nothing_kept_is_retried_one_by_one() {
     let mut report = Report::default();
     let calls = Mutex::new(Vec::new());
     launch.files = files_of(&units);
-    launch.run(&db, "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
+    launch.run(&db, &db, "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
         calls.lock().unwrap().push(group.iter().map(|c| c.id.clone()).collect::<Vec<_>>());
         if group.len() > 1 { return Err(RunError::unknown(&group[0].id)); }
         if group[0].id == ids[0] {
@@ -277,7 +284,8 @@ fn a_reported_failure_is_kept_after_a_fatal_retry_before_it() {
     let mut launch = Launch::default();
     let mut report = Report::default();
     launch.files = files_of(&units);
-    let result = launch.run(&Memory::default(), "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
+    let db = Memory::default();
+    let result = launch.run(&db, &db, "test", &units, &mut report, 1, &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed), |_| (".".to_string(), None), |group| {
         if group.len() > 1 {
             return Err(RunError::from(Ending::Partial).with_kept(vec![None, Some(TestRun { outcome: "fail".into(), ..passed() })]));
         }

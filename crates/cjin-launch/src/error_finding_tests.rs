@@ -14,6 +14,8 @@ fn error_finding_names_the_runners_file_of_an_errored_case() {
         ("fail", None),
     ] {
         let run = TestRun {
+            started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
+            ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
             reason: None, input_gap: 0, outcome: outcome.into(), why: "did not build".into(), output: String::new(),
             leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![], group: None, untracked: Vec::new(), fault: None,
         };

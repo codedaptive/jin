@@ -4,6 +4,8 @@ use cjin_rows::Reason;
 use cjin_runner::{Ending, MetFault, RunError, StopKind, TestRun};
 use cjin_store::*;
 use crate::WriteGate;
+use std::{collections::BTreeMap, sync::{Arc, Mutex, PoisonError}, time::{Instant, SystemTime}};
+type Times = (SystemTime, Instant, SystemTime);
 
 pub(crate) struct Left {
     pub read_left_out: Vec<(TestCase, String)>,
@@ -15,7 +17,8 @@ pub(crate) struct Left {
     pub build_failed: Option<String>,
     pub result: Result<(), crate::failure::Failure>,
     pub scoped: Vec<crate::failure::Failure>,
-    pub returned: std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, std::time::Instant>>>,
+    pub returned: Arc<Mutex<BTreeMap<String, Instant>>>,
+    pub missing_times: Arc<Mutex<BTreeMap<usize, Times>>>,
 }
 
 impl Default for Left {
@@ -23,7 +26,7 @@ impl Default for Left {
         Left {
             read_left_out: Vec::new(), faults: Faults::new(), pending_faults: Vec::new(), tracer_fault: false,
             stopped: 0, stop: Default::default(), build_failed: None, result: Ok(()),
-            scoped: Vec::new(), returned: Default::default(),
+            scoped: Vec::new(), returned: Default::default(), missing_times: Default::default(),
         }
     }
 }
@@ -49,12 +52,12 @@ impl Left {
                 Ok(None)
             }
             Err(RunError { ending: Ending::Learned(programs), .. }) => {
-                super::learn_programs(db, case, &programs, (latch, permit));
+                super::learn_programs::learn_programs(db, case, &programs, (latch, permit));
                 if latch.can_write(permit) { Self::unseen_every_run(case, &programs, report); }
                 else { pending(report, why.to_vec()); }
                 Ok(None)
             }
-            Err(RunError { ending: Ending::Unknown { reason, message }, .. }) => Ok(Some(Self::unknown(case, reason, &message, report))),
+            Err(RunError { ending: Ending::Unknown { reason, message }, .. }) => Ok(self.unknown(case, why, reason, &message, report)),
             Err(RunError { ending: Ending::FileNotFound { file, message }, .. }) => {
                 pending(report, vec![message.clone()]);
                 Self::finding(report, message);
@@ -63,17 +66,10 @@ impl Left {
                 report.add_fault(fault);
                 Ok(None)
             }
-            Err(RunError { ending: Ending::Gone { message }, .. }) => {
-                Self::finding(report, message);
-                Ok(None)
-            }
-            Err(RunError { ending: Ending::Partial, kept, .. }) => Ok(Some(kept.into_iter().next().flatten()
-                .filter(|run| run.outcome == "fail")
-                .unwrap_or_else(|| Self::unknown(case, Reason::Unclear, "", report)))),
-            Err(RunError { ending: Ending::NotStarted { .. }, .. }) => {
-                pending(report, why.to_vec());
-                Ok(None)
-            }
+            Err(RunError { ending: Ending::Gone { message }, .. }) => { Self::finding(report, message); Ok(None) }
+            Err(RunError { ending: Ending::Partial, kept, .. }) => Ok(kept.into_iter().next().flatten()
+                .filter(|run| run.outcome == "fail").or_else(|| self.unknown(case, why, Reason::Unclear, "", report))),
+            Err(RunError { ending: Ending::NotStarted { .. }, .. }) => { pending(report, why.to_vec()); Ok(None) }
             Err(RunError { ending: Ending::Bounded { message, stop }, faults, .. }) => {
                 pending(report, why.to_vec());
                 self.stopped += 1;
@@ -136,14 +132,19 @@ impl Left {
         if !report.findings.contains(&message) { report.findings.push(message); }
     }
 
-    fn unknown(case: &TestCase, reason: Reason, message: &str, report: &mut Report) -> TestRun {
+    pub(crate) fn occurrence(case: &TestCase) -> usize { std::ptr::from_ref(case).addr() }
+
+    fn unknown(&self, case: &TestCase, why: &[String], reason: Reason, message: &str, report: &mut Report) -> Option<TestRun> {
         Self::finding(report, format!("unknown test {}", case.id));
-        TestRun {
+        let Some((started, started_monotonic, ended_at)) = self.missing_times.lock().unwrap_or_else(PoisonError::into_inner)
+            .remove(&Self::occurrence(case)) else { report.pending.push((case.clone(), why.to_vec())); return None; };
+        Some(TestRun {
+            started, started_monotonic, ended_at, evidence: Default::default(),
             outcome: "error".into(), reason: Some(reason),
             why: "the runner gave no result for it, so it is an error and never a pass".into(),
             output: cjin_runner::UnknownMessage::output(message).to_string(),
             duration_ms: None, file_duration_ms: None, rows: vec![], group: None, leftovers: vec![], input_gap: 0,
             untracked: Vec::new(), fault: None,
-        }
+        })
     }
 }

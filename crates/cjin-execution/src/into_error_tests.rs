@@ -21,6 +21,6 @@ fn into_error_preserves_refusals_and_attaches_pending_inputs() {
         ("bounded", RunError::from(Ending::Bounded { message: "bound".into(), stop: StopKind::Bound }).with_kept(vec![None]),
             RunError::from(Ending::Bounded { message: "bound".into(), stop: StopKind::Bound }).with_kept(vec![None])),
     ] {
-        assert_eq!(Refused { error, inputs: inputs.clone() }.into_error(), expected, "{label}");
+        assert_eq!(Refused { error, inputs: inputs.clone(), launched: None }.into_error(), expected, "{label}");
     }
 }

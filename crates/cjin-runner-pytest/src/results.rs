@@ -6,7 +6,7 @@ mod refused;
 mod split;
 mod unscanned;
 
-pub(super) use early::early;
+use early::early;
 pub(super) use early_with_rows::early_with_rows;
 use error_why::error_why;
 pub(super) use read_failed::read_failed;

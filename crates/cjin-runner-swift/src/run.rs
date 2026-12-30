@@ -3,7 +3,7 @@ use crate::finished::finished;
 use crate::reported::reported;
 use cjin_rows::{Reason, DECL, ENV};
 use cjin_runner::{wait_watched, Ending, RunFault, StepFault, Waited};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 impl Swift<'_> {
     pub(crate) fn run_untraced(&self, cases: &[&TestCase]) -> Result<Vec<TestRun>, RunError> {
@@ -40,17 +40,18 @@ impl Swift<'_> {
         self.note(UNTRACED);
         let mut rows = vec![ctx.evaluator.now(DECL, "platform")];
         rows.extend(ctx.config.caller_env.iter().map(|var| ctx.evaluator.now(ENV, var)));
-        let started = Instant::now();
+        let (started, started_monotonic) = (SystemTime::now(), Instant::now());
         let (limit, by_bound) = cjin_runner::test_limit(cases.len());
         let (mut child, mut family) = spawn_test::spawn_test(&cmd, cases, ctx.permit, cjin_runner::deadline())?;
         let pipes = cjin_runner::Pipes::take(&mut child);
         let limited_at = Instant::now() + limit;
         let waited = wait_watched(&mut child, &mut family, limited_at)?;
+        let ended_at = SystemTime::now();
         let status = match &waited {
             Waited::Exited(status) => Some(*status),
             Waited::Limit | Waited::Told | Waited::Bound => None,
         };
-        let wall = i64::try_from(started.elapsed().as_millis()).ok();
+        let wall = i64::try_from(started_monotonic.elapsed().as_millis()).ok();
         let drained = pipes.drain();
         crate::note_held::note_held(&swift, status.is_some(), &drained);
         let output = format!("{}{}", String::from_utf8_lossy(&drained.stdout), String::from_utf8_lossy(&drained.stderr));
@@ -77,6 +78,7 @@ impl Swift<'_> {
         let base = TestRun {
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
             duration_ms: wall, file_duration_ms: None, rows, group, untracked: untracked.into_iter().collect(), fault: None,
+            started, started_monotonic, ended_at, evidence: Default::default(),
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));
