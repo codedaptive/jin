@@ -2239,7 +2239,7 @@ the program has exited, Jin reads its output for at most 2 seconds more, and und
 10.13 Every wait has a deadline. Past it, Jin takes the slower path the table names, and never waits on. Where the
 wait is on a program Jin started, Jin stops that program with every process it started (as rule 10.10 does for a
 test). Output read after a program exits is the one exception (rule 10.12): that program has already ended. Under
-`--within`, each deadline is cut to the time the bound leaves (rule 10.3).
+`--within`, each deadline is cut to the time the bound leaves (rule 10.3), except the settle window below.
 
 | What waits | Deadline | Past it |
 | --- | --- | --- |
@@ -2252,7 +2252,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
 | A program's output after it has exited | 2 seconds (rule 10.12) | What was read is its whole output. |
 | The report of the mark that closes a run's reports, with `watch = true` (rule 2.8) | 5 seconds (rule 12.2) | The run is not kept: its tests are left to run, and the call exits 5 on the line that names the late reports, unless something outranks it (rule 9.1). It is never `cannot-watch`, since the next call may get its reports in time. |
-| The settle window after a call's last run, with a `[watch]` mode other than `"off"` (rule 2.8) | `settle_ms`, 1000 ms unless set, one deadline per call (rule 12.2) | Jin judges the call's runs on the reports it has taken. A later report is not taken and ends nothing; there is no late line. |
+| The settle window after a call's last run, with a `[watch]` mode other than `"off"` (rule 2.8) | `settle_ms`, 1000 ms unless set, one deadline per call (rule 12.2), never cut by `--within`: a call the bound ended waits it out after the cut, so it may end up to `settle_ms` past the bound | Jin judges the call's runs on the reports it has taken. A later report is not taken and ends nothing; there is no late line. |
 | A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. Two calls are not this: when git does not name the live folders and branches, `prune` ends as `store-not-ready` and removes nothing (rule 9.29), and the prune a saving call makes prunes nothing and is never a fault (rule 12.5). |
 | Reading the store | 60 seconds altogether in a call, then one more window, up to 300 seconds altogether with the first (rules 7.8, 12.3) | The store is not ready for the rest of the call: the tool fault `store-not-ready` (rule 7.8). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
