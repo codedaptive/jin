@@ -104,7 +104,8 @@ place it is.
   overwrites a settings file that is there.
 - **The Code Chi place is ccutillib's.** Jin finds `.code-chi/jin.toml`, and reads it as a TOML table, only through
   ccutillib's config-file interface. That interface names that one path and never searches. Jin has no locator or
-  reader of its own for that path. The path is absent only where rule 4.25 calls a path absent: not found, or under
+  reader of its own for that path's settings: only `init`'s edit reads its text, to edit it (rule 9.9). The path is
+  absent only where rule 4.25 calls a path absent: not found, or under
   a path that is not a folder, as where `.code-chi` is a file. That holds whether the interface says so as a missing
   file or as the error for it, such as a "not a directory" error. Any other error the interface gives in reading is
   never taken as the file being absent. A file the interface cannot read, or cannot decode as TOML, is `bad-config`, and its line names the file and the
@@ -1547,8 +1548,10 @@ cjin init [--undeclared]
 9.9 `init` drafts the zone map and tells the reader how to finish it. With no `jin.toml` in either place (rule 2.8),
 it creates `.code-chi/jin.toml`, making the `.code-chi` folder when there is none, never `jin.toml` at the top. With
 one, it adds to it where it is. `init` writes with its own edit of the file's text, which keeps comments and
-formatting, at the path ccutillib names for the Code Chi place or at the legacy path. It never writes through
-ccutillib, which replaces a whole file. It creates a file only where none is, and never replaces one that appeared
+formatting, at the path ccutillib names for the Code Chi place or at the legacy path. To edit the Code Chi file, it
+reads that file's text at that path, for the edit alone. The settings Jin acts on still come only from ccutillib's
+read (rule 2.8). It writes the edit back only while the file's text is still what it read; when the text changed in
+the meantime, it changes nothing and says so. It never writes through ccutillib, which replaces a whole file. It creates a file only where none is, and never replaces one that appeared
 while it worked. The file it creates holds
 the `levels` line and the `[[runner]]` tables it can detect at the repository root: a Cargo workspace or package
 (`Cargo.toml`), a Python project (`pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini` or `tox.ini`) and a Swift
