@@ -102,9 +102,16 @@ place it is.
   `init` writes it (rule 9.9), and only by adding what is missing. Moving it to the Code Chi place is the
   repository's own explicit step, such as `git mv jin.toml .code-chi/jin.toml`. Jin never does it, and never
   overwrites a settings file that is there.
-- **Found and read through ccutillib.** Jin finds the file in the two places above, and reads its bytes, only through
-  ccutillib's config-file interface. It has no locator or reader of its own beside it. Jin never asks that interface
-  to move, write or merge the file.
+- **The Code Chi place is ccutillib's.** Jin finds `.code-chi/jin.toml` and reads its bytes only through ccutillib's
+  config-file interface, which names that one path and never searches. Jin has no locator of its own for it. An
+  error that interface gives in reading is never taken as the file being absent: a path Jin cannot read is
+  `bad-config`, as below. The legacy `jin.toml` is not a Code Chi path, so Jin reads it at its one path with its own
+  reader, as before 2.1. The check for both places, and every check of what the file holds, are Jin's own. Jin never
+  writes through that interface (rule 9.9).
+- **`CJIN_CONFIG`,** when set and not empty, names the one settings file Jin reads in place of both places, for
+  tests and tools. A relative value is taken from the folder the call runs in. Jin then looks at neither place and
+  makes no check for both. Every other rule here holds for that file: paths in it stay relative to the repository's
+  top folder, and reading it never changes it. `init` adds to it, or creates it, where it names.
 - **Its defaults and checks are Jin's own,** in either place: this table, `bad-config` and `old-config` (rule 2.9).
   The line naming what to fix names the file by its path under the top folder, such as
   `.code-chi/jin.toml: [limits] test: "5 min" is not a time such as "5m"`. A path in either place that Jin cannot read
@@ -1535,7 +1542,10 @@ cjin init [--undeclared]
 
 9.9 `init` drafts the zone map and tells the reader how to finish it. With no `jin.toml` in either place (rule 2.8),
 it creates `.code-chi/jin.toml`, making the `.code-chi` folder when there is none, never `jin.toml` at the top. With
-one, it adds to it where it is. The file it creates holds
+one, it adds to it where it is. `init` writes with its own edit of the file's text, which keeps comments and
+formatting, at the path ccutillib names for the Code Chi place or at the legacy path. It never writes through
+ccutillib, which replaces a whole file. It creates a file only where none is, and never replaces one that appeared
+while it worked. The file it creates holds
 the `levels` line and the `[[runner]]` tables it can detect at the repository root: a Cargo workspace or package
 (`Cargo.toml`), a Python project (`pyproject.toml`, `setup.py`, `setup.cfg`, `pytest.ini` or `tox.ini`) and a Swift
 package (`Package.swift`), one table for each it finds. It never changes runner tables that exist. With no `levels`,
