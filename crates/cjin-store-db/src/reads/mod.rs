@@ -34,6 +34,14 @@ mod receipts;
 mod save_receipt_rows;
 pub(crate) mod standing;
 mod stored;
+mod stored_build;
+mod stored_files;
+mod unread_build;
 mod update_fault_records;
 pub(crate) mod upsert_findings;
 mod write_caller_env;
+
+use stored::Stored;
+use stored_build::stored_build;
+use stored_files::stored_files;
+use unread_build::unread_build;

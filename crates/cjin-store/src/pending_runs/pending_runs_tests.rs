@@ -1,5 +1,4 @@
-use super::PendingRuns;
-use crate::{SavedRun, StagedRun, UnsettledListing, UnsettledListingOutcome, UnsettledRun};
+use crate::{PendingRuns, SavedRun, StagedRun, UnsettledListing, UnsettledListingOutcome, UnsettledRun};
 use std::time::{Duration, UNIX_EPOCH};
 
 pub(super) fn stage(pending: &mut PendingRuns, root: &str, elapsed: Duration, count: usize) -> StagedRun {

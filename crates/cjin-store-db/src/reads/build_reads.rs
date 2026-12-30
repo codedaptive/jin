@@ -1,5 +1,5 @@
 use super::build_record::BuildRecord;
-use super::stored::{stored_build, stored_files, Stored};
+use super::{stored_build, stored_files, Stored};
 use crate::calls::readable_call::TypedRow;
 use crate::calls::unmet::{unread_stored, MISSING};
 use crate::support::predicates::{all_eq, eq, keys, values};

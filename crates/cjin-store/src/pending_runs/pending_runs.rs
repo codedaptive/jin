@@ -2,8 +2,6 @@ use crate::{PendingBatch, PendingListing, StagedRun, UnsettledListing, Unsettled
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-mod publication_order;
-
 const STAGED_RUN: &str = "staged-run-";
 const STAGED_RESULT: &str = "staged-result-";
 const STAGED_LISTING: &str = "staged-listing-";
@@ -12,8 +10,8 @@ const STAGED_LISTING: &str = "staged-listing-";
 pub struct PendingRuns {
     active: bool,
     staged: u64,
-    batches: InEndOrder<PendingBatch>,
-    listings: InEndOrder<PendingListing>,
+    pub(super) batches: InEndOrder<PendingBatch>,
+    pub(super) listings: InEndOrder<PendingListing>,
 }
 
 impl PendingRuns {
@@ -63,8 +61,8 @@ impl PendingRuns {
     }
 }
 
-struct InEndOrder<T> {
-    orders: Vec<(SystemTime, u64)>,
+pub(super) struct InEndOrder<T> {
+    pub(super) orders: Vec<(SystemTime, u64)>,
     items: Vec<T>,
 }
 
@@ -94,7 +92,3 @@ fn new_id(prefix: &str) -> String {
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_nanos());
     format!("{prefix}{nanos:016x}-{:08x}-{n:016x}", std::process::id())
 }
-
-#[cfg(test)]
-#[path = "pending_runs_tests.rs"]
-mod tests;

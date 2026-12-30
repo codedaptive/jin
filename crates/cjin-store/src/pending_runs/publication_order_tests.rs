@@ -1,4 +1,4 @@
-use crate::pending_runs::tests::{list, stage};
+use super::pending_runs_tests::{list, stage};
 use crate::{PendingPublication, PendingRuns};
 use std::time::Duration;
 

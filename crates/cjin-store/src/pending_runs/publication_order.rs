@@ -17,7 +17,3 @@ impl PendingRuns {
         })
     }
 }
-
-#[cfg(test)]
-#[path = "publication_order_tests.rs"]
-mod tests;

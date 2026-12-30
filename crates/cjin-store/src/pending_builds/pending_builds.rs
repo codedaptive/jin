@@ -2,8 +2,6 @@ use crate::{UnsettledBuildReads, UnsettledBuildWrites};
 use cjin_rows::Row;
 use std::time::SystemTime;
 
-mod read_stamp;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingBuilds {
     pub ended_at: SystemTime,
@@ -24,7 +22,3 @@ impl PendingBuilds {
         }
     }
 }
-
-#[cfg(test)]
-#[path = "pending_builds_tests.rs"]
-mod tests;

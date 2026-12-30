@@ -1,6 +1,6 @@
 use super::BuildRecord;
 use crate::calls::unmet::Unmet;
-use crate::reads::stored::{stored_build, stored_files, Stored};
+use crate::reads::{stored_build, stored_files, Stored};
 use crate::support::predicates::{all_eq, keys, values};
 use ccsrv_db::persistence_kit::RowStore;
 use ccsrv_db::{Db, DbError};

@@ -40,11 +40,7 @@ impl BuildReads for Memory {
     }
 }
 
-#[path = "apply_builds.rs"]
-mod apply_builds;
-pub(super) use apply_builds::apply_builds;
-
-fn write_build_reads(
+pub(super) fn write_build_reads(
     state: &mut State, unit: &str, artifact: &str, rows: &[Row], stamp: impl FnOnce(Option<&str>) -> String,
 ) -> bool {
     let key = (unit.into(), artifact.into());
@@ -57,7 +53,7 @@ fn write_build_reads(
     true
 }
 
-fn write_build_writes(state: &mut State, unit: &str, files: &[String]) -> bool {
+pub(super) fn write_build_writes(state: &mut State, unit: &str, files: &[String]) -> bool {
     if state.build_writes.get(unit).is_some_and(|prior| prior == files) {
         return false;
     }

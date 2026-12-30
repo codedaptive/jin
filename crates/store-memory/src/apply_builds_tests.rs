@@ -1,4 +1,4 @@
-use super::{apply_builds, PendingBuilds, State};
+use super::{apply_builds::apply_builds, PendingBuilds, State};
 use cjin_rows::{Row, WT};
 use std::time::{Duration, UNIX_EPOCH};
 

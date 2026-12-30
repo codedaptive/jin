@@ -1,3 +1,5 @@
+mod apply_builds;
+#[cfg(test)] mod apply_builds_tests;
 mod build_reads;
 mod add_run;
 mod age_findings;
