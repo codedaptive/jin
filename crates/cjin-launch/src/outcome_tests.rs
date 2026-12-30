@@ -89,20 +89,21 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
     let started = std::time::UNIX_EPOCH + std::time::Duration::from_secs(20);
     let started_monotonic = std::time::Instant::now();
     let ended_at = started + std::time::Duration::from_millis(1);
+    let ended_monotonic = started_monotonic + std::time::Duration::from_millis(1);
     let kept = |output: &str| Some(TestRun {
-        started, started_monotonic, ended_at, evidence: Default::default(), build_records: Default::default(),
+        started, started_monotonic, ended_at, ended_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "fail".into(), output: output.into(), duration_ms: Some(1), file_duration_ms: None,
         why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let pass = || Some(TestRun {
-        started, started_monotonic, ended_at, evidence: Default::default(), build_records: Default::default(),
+        started, started_monotonic, ended_at, ended_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: Vec::new(), fault: None,
     });
     let unknown = |reason| Some(TestRun {
-        started, started_monotonic, ended_at, evidence: Default::default(), build_records: Default::default(),
+        started, started_monotonic, ended_at, ended_monotonic, evidence: Default::default(), build_records: Default::default(),
         reason: Some(reason), outcome: "error".into(), output: String::new(), duration_ms: None, file_duration_ms: None,
         why: "the runner gave no result for it, so it is an error and never a pass".into(),
         rows: vec![], group: None, leftovers: vec![], input_gap: 0,
@@ -126,7 +127,7 @@ fn take_distinguishes_missing_ambiguous_and_gone_results() {
         let db = Memory::default();
         let latch = Latch::default();
         for _ in 0..2 {
-            left.missing_times.lock().unwrap().insert(Left::occurrence(&case), (started, started_monotonic, ended_at));
+            left.missing_times.lock().unwrap().insert(Left::occurrence(&case), (started, started_monotonic, ended_at, ended_monotonic));
             report.pending.clear();
             let result = left.take(&db, &case, &["time bound".into()], Some(Err(error.clone())), &mut report, (&latch, &Allowance::new(&Unbounded, &ChecksPassed))).unwrap();
             let expected_pending = if pending { vec![(case.clone(), vec!["time bound".into()])] } else { vec![] };
@@ -156,8 +157,8 @@ fn take_keeps_independent_callback_windows_for_two_occurrences_of_the_same_id() 
     let start = UNIX_EPOCH + Duration::from_secs(10);
     let at = Instant::now();
     let step = Duration::from_secs(1);
-    let early = (start, at, start + step);
-    let late = (start + step, at + step, start + 2 * step);
+    let early = (start, at, start + step, at + step);
+    let late = (start + step, at + step, start + 2 * step, at + 2 * step);
     left.missing_times.lock().unwrap().extend([
         (Left::occurrence(&first), early), (Left::occurrence(&second), late),
     ]);
@@ -170,7 +171,7 @@ fn take_keeps_independent_callback_windows_for_two_occurrences_of_the_same_id() 
     ] {
         let run = left.take(&db, case, &[], Some(Err(error)), &mut report, (&latch, &permit)).unwrap().unwrap();
         assert_eq!(run.outcome, "error");
-        assert_eq!((run.started, run.started_monotonic, run.ended_at), window);
+        assert_eq!((run.started, run.started_monotonic, run.ended_at, run.ended_monotonic), window);
     }
     report.findings.clear();
     let untimed = Some(Err(RunError::unknown(&first.id)));
@@ -186,7 +187,7 @@ fn take_ranks_failed_wait_faults_and_leaves_unreported_cases_pending() {
     let message = "pytest: pytest: wait failed: no result; the next call runs it";
     let run = TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic: fault.met,
-        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+        ended_at: std::time::UNIX_EPOCH, ended_monotonic: fault.met, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "pass".into(), output: String::new(), duration_ms: Some(1), file_duration_ms: None,
         why: String::new(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: vec![], fault: Some(fault.clone()),
@@ -303,7 +304,7 @@ fn take_returns_a_pending_kept_failure_and_keeps_its_fault_context() {
     let carried = cjin_runner::MetFault::new("pytest", "pytest", "wait failed", "internal", at);
     let failed = TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic: at,
-        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+        ended_at: std::time::UNIX_EPOCH, ended_monotonic: at, evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Reported), outcome: "fail".into(), output: "boom".into(), duration_ms: Some(1), file_duration_ms: None,
         why: "assertion failed".into(), rows: vec![], group: None, leftovers: vec![], input_gap: 0,
         untracked: vec![], fault: None,

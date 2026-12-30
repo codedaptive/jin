@@ -22,8 +22,11 @@ fn split_part_keeps_reported_results_after_a_failed_wait() {
         ("three tests", 3, false, "running 3 tests\ntest a ... ok\ntest b ... ok\ntest c ... ok\n\ntest result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.00s\n", vec![Some("pass"), Some("pass"), Some("pass")]),
     ] {
         let row = std::panic::catch_unwind(|| {
+            let clock = std::time::Instant::now();
             let run = TestRun {
-                started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+                started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+                ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+                evidence: Default::default(), build_records: Default::default(),
                 reason: Some(Reason::Unclear), output: output.into(),
                 outcome: "pass".into(), duration_ms: Some(12000), file_duration_ms: None, why: "wait failed".into(), leftovers: vec![], input_gap: 0,
                 rows: vec![], group: None, untracked: vec![], fault: faulted.then_some(fault.clone()),
@@ -68,8 +71,11 @@ fn unfinished_reasons() {
         (Reason::Unclear, None, "test a ... ok", Some(Stop::Cut(cjin_runner::StopKind::Ended)), [Some(Reason::Reported), None]),
         (Reason::Signal("SIGSEGV".into()), None, "test a ... ok", Some(Stop::Cut(cjin_runner::StopKind::Bound)), [Some(Reason::Reported), None]),
     ] {
+        let clock = std::time::Instant::now();
         let run = TestRun {
-            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+            ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+            evidence: Default::default(), build_records: Default::default(),
             reason: Some(reason), output: output.into(), outcome: "error".into(), duration_ms: Some(30000), file_duration_ms: None,
             why: String::new(), leftovers: vec![], input_gap: 0, rows: vec![], group: None,
             untracked: Vec::new(), fault: None,
@@ -100,8 +106,11 @@ fn unfinished_reasons() {
         id: format!("rs:p/unit/lib::{name}"), runner: "rs".into(),
         kind: TestKind::Cargo { root: "p".into(), kind: "unit".into(), target: "lib".into(), name: name.into() },
     });
+    let clock = std::time::Instant::now();
     let run = TestRun {
-        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+        ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+        evidence: Default::default(), build_records: Default::default(),
         reason: Some(Reason::Limit), output: "test a ... FAILED\ntest b ... FAILED\ntest c ... ".into(),
         outcome: "error".into(), duration_ms: Some(12000), file_duration_ms: None, why: String::new(), leftovers: vec![], input_gap: 0,
         rows: vec![], group: None, untracked: Vec::new(), fault: None,

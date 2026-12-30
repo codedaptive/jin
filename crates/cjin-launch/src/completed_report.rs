@@ -20,6 +20,7 @@ impl Completed<'_> {
             rows: run.rows, reads, compiled, why: why.to_vec(),
             duration_ms: run.duration_ms, file_duration_ms: run.file_duration_ms,
             started: run.started, started_monotonic: run.started_monotonic, ended_at: run.ended_at,
+            ended_monotonic: run.ended_monotonic,
             evidence: run.evidence, tests_left, staged_run,
         });
     }

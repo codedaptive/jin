@@ -3,9 +3,12 @@ use cjin_rows::Reason;
 use cjin_runner::{past_limit, TestRun};
 
 fn ended(outcome: &str) -> TestRun {
+    let clock = std::time::Instant::now();
     TestRun {
         build_records: Default::default(),
-        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+        ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+        evidence: Default::default(),
         leftovers: Vec::new(), reason: None, input_gap: 0, outcome: outcome.into(), why: String::new(), output: "only_bad".into(),
         duration_ms: Some(45_000), file_duration_ms: None, rows: Vec::new(), group: None,
         untracked: Vec::new(), fault: None,

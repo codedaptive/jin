@@ -17,7 +17,7 @@ fn early_with_rows_keeps_reads_only_for_reported_cases() {
         let launched = TestRun {
             build_records: Default::default(),
             started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
-            ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+            ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
             output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
         };

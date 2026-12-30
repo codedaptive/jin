@@ -96,7 +96,7 @@ fn launch_reports_every_unkept_test_and_keeps_the_first_batch_line() {
                 } else {
                     Ok(unit.iter().map(|_| TestRun {
                         started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
-                        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+                        ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
                         reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(),
                         output: String::new(), duration_ms: Some(1), file_duration_ms: None, leftovers: vec![], rows: vec![],
                         group: None, fault: None, untracked: Vec::new(),

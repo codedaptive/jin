@@ -10,9 +10,12 @@ fn configured_limits_apply_once() {
         (35_000, "pass", Reason::Reported, ""),
         (50_000, "error", Reason::Limit, "it took 50.0 s, past the 45 s limit on one test, though its file's run finished: the test is slow. Make it faster, or split it; slower path: [limits] test = \"2m\" in jin.toml"),
     ] {
+        let clock = std::time::Instant::now();
         let mut run = TestRun {
             build_records: Default::default(),
-            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+            ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+            evidence: Default::default(),
             leftovers: Vec::new(), reason: Some(Reason::Reported), input_gap: 0, outcome: "pass".into(),
             why: String::new(), output: "only_bad".into(), duration_ms: Some(own_ms), file_duration_ms: None, rows: Vec::new(), group: None,
             untracked: Vec::new(), fault: None,

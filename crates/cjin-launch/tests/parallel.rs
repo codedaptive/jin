@@ -38,7 +38,7 @@ fn response(case: &TestCase) -> Result<TestRun, RunError> {
 fn completed(case: &TestCase) -> TestRun {
     TestRun {
         started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
-        ended_at: std::time::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+        ended_at: std::time::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(), build_records: Default::default(),
         reason: None, input_gap: 0,
         outcome: if case.id == "p:4" { "fail" } else { "pass" }.into(),
         output: case.id.clone(), why: String::new(), duration_ms: Some(1), file_duration_ms: None,

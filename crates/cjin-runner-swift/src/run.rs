@@ -46,7 +46,7 @@ impl Swift<'_> {
         let pipes = cjin_runner::Pipes::take(&mut child);
         let limited_at = Instant::now() + limit;
         let waited = wait_watched(&mut child, &mut family, limited_at)?;
-        let ended_at = SystemTime::now();
+        let (ended_at, ended_monotonic) = (SystemTime::now(), Instant::now());
         let status = match &waited {
             Waited::Exited(status) => Some(*status),
             Waited::Limit | Waited::Told | Waited::Bound => None,
@@ -79,7 +79,7 @@ impl Swift<'_> {
             build_records: Default::default(),
             leftovers: Vec::new(), reason: None, input_gap: 0, outcome: "error".into(), why: String::new(), output: String::new(),
             duration_ms: wall, file_duration_ms: None, rows, group, untracked: untracked.into_iter().collect(), fault: None,
-            started, started_monotonic, ended_at, evidence: Default::default(),
+            started, started_monotonic, ended_at, ended_monotonic, evidence: Default::default(),
         };
         let mut ended = xctest(&output, &module);
         ended.extend(testing(&xml));

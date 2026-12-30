@@ -109,9 +109,12 @@ fn fake_tool_versions_follow_a_run() {
         (Some(vec![("tool".into(), "1.2.3".into())]), Some(&[("tool", "1.2.3")][..])),
         (None, None),
     ] {
+        let clock = std::time::Instant::now();
         let result = TestRun {
             build_records: Default::default(),
-            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+            ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+            evidence: Default::default(),
             reason: None, input_gap: 0, leftovers: vec![], outcome: "pass".into(), why: String::new(),
             output: String::new(), duration_ms: Some(0), file_duration_ms: None, rows: vec![], group: None, untracked: vec![], fault: None,
         };
@@ -148,9 +151,12 @@ fn faults_left_drains_each_recorded_bound_fault_once() {
 fn fake_lists_and_runs_one_case() {
     let config = config("pytest");
     let row = Row::new(DECL, "platform", cjin_evaluator::platform());
+    let clock = std::time::Instant::now();
     let result = TestRun {
         build_records: Default::default(),
-        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+        ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+        evidence: Default::default(),
         reason: None, input_gap: 0,
         leftovers: vec![],
         outcome: "pass".into(),

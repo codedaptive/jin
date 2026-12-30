@@ -48,9 +48,10 @@ impl Launch {
             let started_monotonic = Instant::now();
             let outcome = run(unit);
             let ended_at = SystemTime::now();
+            let ended_monotonic = Instant::now();
             if !matches!(&outcome, Ok(runs) if runs.len() == unit.len()) {
                 missing_times.lock().unwrap_or_else(PoisonError::into_inner).extend(
-                    unit.iter().map(|case| (outcome::Left::occurrence(case), (started, started_monotonic, ended_at))),
+                    unit.iter().map(|case| (outcome::Left::occurrence(case), (started, started_monotonic, ended_at, ended_monotonic))),
                 );
             }
             outcome

@@ -24,14 +24,15 @@ fn refused_selects_fatal_early_or_pending() {
     let launched = || TestRun {
         build_records: Default::default(),
         started: epoch + std::time::Duration::from_secs(1), started_monotonic: clock,
-        ended_at: epoch + std::time::Duration::from_secs(2),
+        ended_at: epoch + std::time::Duration::from_secs(2), ended_monotonic: clock + std::time::Duration::from_secs(1),
         evidence: cjin_rows::RunEvidence { created: std::collections::BTreeSet::from(["made".into()]), ..Default::default() },
         leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
         output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     };
     let kept = vec![Some(TestRun {
         build_records: Default::default(),
-        started: launched().started, started_monotonic: clock, ended_at: launched().ended_at, evidence: launched().evidence,
+        started: launched().started, started_monotonic: clock, ended_at: launched().ended_at,
+        ended_monotonic: launched().ended_monotonic, evidence: launched().evidence,
         reason: Some(Reason::Reported),
         leftovers: vec![], input_gap: 0, outcome: "fail".into(), why: String::new(),
         output: "failed".into(), duration_ms: Some(5), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")], group: None,
@@ -81,7 +82,7 @@ fn refused_keeps_the_pending_reason_and_only_reported_failures_and_errors() {
             launched: Some(TestRun {
                 build_records: Default::default(),
                 started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
-                ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(),
+                ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: std::time::Instant::now(), evidence: Default::default(),
                 leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
                 output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
             }),

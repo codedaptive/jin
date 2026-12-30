@@ -10,8 +10,10 @@ fn first_clean_member_alone_gets_the_prebuild_before_the_runtime_rebuild() {
     let runtime = BuildRecords {
         reads: vec![("runtime".into(), "bin".into(), vec![])], writes: vec![("runtime".into(), vec![])],
     };
+    let clock = Instant::now();
     let run = TestRun {
-        started: SystemTime::UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: SystemTime::UNIX_EPOCH,
+        started: SystemTime::UNIX_EPOCH, started_monotonic: clock,
+        ended_at: SystemTime::UNIX_EPOCH, ended_monotonic: clock,
         evidence: Default::default(), leftovers: vec![], input_gap: 0, outcome: "fail".into(), reason: None,
         fault: None, why: String::new(), output: String::new(), duration_ms: None, file_duration_ms: None,
         rows: vec![], group: None, untracked: vec![], build_records: BuildRecords::default(),

@@ -2,12 +2,14 @@
 use super::Cargo;
 use cjin_execution::{Refused, Stop};
 use cjin_runner::{Ending, MetFault, RunError, StepFault, StopKind, TestRun};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-fn launched() -> TestRun {
+fn launched(elapsed: Duration) -> TestRun {
+    let clock = Instant::now();
     TestRun {
-        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: Instant::now(),
-        ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+        started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+        ended_at: std::time::SystemTime::UNIX_EPOCH + elapsed, ended_monotonic: clock + elapsed,
+        evidence: Default::default(), build_records: Default::default(),
         leftovers: vec![], input_gap: 0, outcome: String::new(), reason: None, fault: None, why: String::new(),
         output: String::new(), duration_ms: None, file_duration_ms: None, rows: vec![], group: None, untracked: vec![],
     }
@@ -23,9 +25,8 @@ fn mark_fault_preserves_reads_and_the_failure_after_an_exit() {
         message: mark.cause.clone(), fault: None, tracer_fault: false, unkept: None, retry_on_change: None, reads: vec![],
     }).with_fault(Some(mark.clone()));
     let ran = TestRun {
-        ended_at: std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(2),
         evidence: cjin_rows::RunEvidence { created: std::collections::BTreeSet::from(["made".into()]), ..Default::default() },
-        ..launched()
+        ..launched(Duration::from_secs(2))
     };
     let refused = Refused { error, inputs: inputs.clone(), launched: Some(ran.clone()) };
     let result = Cargo::keep_refused(refused, Ok(()), failures);
@@ -33,6 +34,7 @@ fn mark_fault_preserves_reads_and_the_failure_after_an_exit() {
     assert_eq!(result.faults, [mark]);
     let [None, Some(failed)] = result.kept.as_slice() else { panic!("{:?}", result.kept) };
     assert_eq!((failed.started, failed.started_monotonic, failed.ended_at), (ran.started, ran.started_monotonic, ran.ended_at));
+    assert_eq!(failed.ended_monotonic, ran.started_monotonic + Duration::from_secs(2));
     assert_eq!(failed.evidence, ran.evidence);
     assert_eq!(failed.rows, inputs);
     assert_eq!(failed.outcome, "fail");
@@ -49,7 +51,7 @@ fn registration_fault_keeps_priority_and_cut_failure_without_the_pass() {
         message: mark.cause.clone(), fault: None, tracer_fault: false, unkept: None, retry_on_change: None, reads: vec![],
     }).with_fault(Some(mark.clone()));
     let failures = Cargo::refused_failures(None, Some(Stop::Cut(StopKind::Bound)), "test a ... ok\ntest b ... FAILED\n", &["a", "b"]);
-    let refused = Refused { error, inputs: vec![], launched: Some(launched()) };
+    let refused = Refused { error, inputs: vec![], launched: Some(launched(Duration::ZERO)) };
     let result = Cargo::keep_refused(refused, Err(StepFault::Tool(first.clone())), failures);
     assert_eq!(result.ending, Ending::Fatal(first.cause.clone()));
     assert_eq!(result.faults, [first, mark]);
@@ -118,8 +120,11 @@ fn keep_finished_row(selected: &str) {
         ("tool fault keeps finished", 2, &["a", "b"][..], Some(f2.clone()), "test a ... FAILED\n", None, false, None, "tool"),
     ] {
         if label != selected { continue; }
+        let clock = Instant::now();
         let run = TestRun {
-            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: std::time::Instant::now(), ended_at: std::time::SystemTime::UNIX_EPOCH, evidence: Default::default(), build_records: Default::default(),
+            started: std::time::SystemTime::UNIX_EPOCH, started_monotonic: clock,
+            ended_at: std::time::SystemTime::UNIX_EPOCH, ended_monotonic: clock,
+            evidence: Default::default(), build_records: Default::default(),
             leftovers: vec![], input_gap: 0, outcome: "error".into(), reason: None,
             fault: run_fault, why: "wait failed".into(), output: output.into(), duration_ms: Some(30), file_duration_ms: None,
             rows: vec![], group: None, untracked: vec![],
