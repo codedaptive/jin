@@ -2259,7 +2259,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | `init`'s wait for Ting to catch up | 30 seconds (rule 7.7) | The tool fault `ting-not-ready`. |
 | A program's output after it has exited | 2 seconds (rule 10.12) | What was read is its whole output. |
 | The report of the mark that closes a run's reports, with `watch = true` (rule 2.8) | 5 seconds (rule 12.2) | The run is not kept: its tests are left to run, and the call exits 5 on the line that names the late reports, unless something outranks it (rule 9.1). It is never `cannot-watch`, since the next call may get its reports in time. |
-| The settle window after a call's last run, with a `[watch]` mode other than `"off"` (rule 2.8) | `settle_ms`, 1000 ms unless set, one deadline per call (rule 12.2), never cut by `--within`: a call the bound ended waits it out after the cut, so it may end up to `settle_ms` past the bound | Jin judges the call's runs on the reports it has taken. A later report is not taken and ends nothing; there is no late line. |
+| The settle window after a call's last run or listing, with a `[watch]` mode other than `"off"` (rule 2.8) | `settle_ms`, 1000 ms unless set, one deadline per call (rule 12.2), never cut by `--within`: a call the bound ended waits it out after the cut, so it may end up to `settle_ms` past the bound | Jin judges the call's runs on the reports it has taken. A later report is not taken and ends nothing; there is no late line. |
 | A call to git | 60 seconds | The tool fault `git`, naming the git command. The slower path is the same command once git answers. Two calls are not this: when git does not name the live folders and branches, `prune` ends as `store-not-ready` and removes nothing (rule 9.29), and the prune a saving call makes prunes nothing and is never a fault (rule 12.5). |
 | Reading the store | 60 seconds altogether in a call, then one more window, up to 300 seconds altogether with the first (rules 7.8, 12.3) | The store is not ready for the rest of the call: the tool fault `store-not-ready` (rule 7.8). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
@@ -2939,6 +2939,9 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   or `settle_ms` that `[watch.prove]` sets in their place, so `prove` can watch, or not, apart from the rest. `scope`
   says which calls the table's own mode serves: `"prove"` only `prove`, `"all"` every call that runs tests. A call
   outside the scope, a call that runs no test, and the mode `"off"` watch nothing and wait for nothing, as by default.
+  Whether a call runs tests is fixed by what was asked, at its start, never by what it then launches: `prove --plan`
+  runs none, while a `prove` that lists a root and then finds no test to launch still watches, and settles its
+  listings.
 - **`"files"`.** Jin takes the system's reports of each path written, added or removed, for the folders listed above
   for `watch = true`. A report counts as it does with `watch = true`: a write to a file the run read, or a name added
   to or removed from a folder it listed, is a change even when it is undone by the run's end.
@@ -2949,9 +2952,9 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   call's walk, other than the run's own, are a change, and so is a file the run read that now has other bytes, or a
   path it read as absent that is now there. A report alone is no change.
 - **The settle window.** These modes make no mark. Jin starts taking reports before the first run it judges, and
-  takes them while every run goes on. After the call's last run ends, Jin takes the reports that reach it until one
-  deadline, `settle_ms` after that end, by a clock that never goes back. Then it judges the call's runs on what it has
-  taken. The deadline is one per call, never one per test, file or job, and no report moves it. With `settle_ms = 0`,
+  takes them while every run goes on. After the call's last run or listing ends, Jin takes the reports that reach it
+  until one deadline, `settle_ms` after that end, by a clock that never goes back. Then it judges the call's runs and
+  listings on what it has taken. A call that made neither has nothing to settle and waits for nothing. The deadline is one per call, never one per test, file or job, and no report moves it. With `settle_ms = 0`,
   Jin takes only what has already reached it. A report that comes after the deadline is not taken and ends nothing.
   These modes have no late line, since the look at the end of each run has already judged what lasted. The wait is no
   part of any test's or file's time (rule 10.6). A call the bound ends (rule 10.5) still waits out its window after
@@ -2970,11 +2973,14 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
 - **What settling is.** Until its call settles them, a run's results are the call's own and touch nothing else. A
   root's listing the call made is kept and settled the same way, as is everything below said of results. So is each
   build record (rule 12.5) a run or listing of the call made: a later call answers from it in place of a traced
-  build, so it settles with the run or listing that made it, and goes when that one is not kept.
+  build, so it settles with the run or listing that made it, and goes when that one is not kept. So does a listing's
+  note (rule 15.15), since a later call reads its roles and takes the newest note as deciding: it settles with its
+  listing, and when that listing is not kept the note goes with it and the note before stays the newest.
   - They replace no stored result, register no test, let no receipt be written and end no hold. Every earlier result,
     answer and hold stands.
   - They are no record the stored history gives (rule 15.6).
-  - Each keeps the time its run ended.
+  - Each keeps the time its run ended. A listing's is the moment its attempt returned, whether it ended well or as a
+    kept failure.
 
   Settling is the one moment they are saved, as rules 12.3, 12.5 and 15.6 mean a save, and it is what a call does
   before it ends (rule 10.5). Results that settle together are saved in the order their runs ended, by the time as
@@ -4065,7 +4071,8 @@ roles of its files (rule 15.11) when it ended well. The newest note of a root de
 - **A listing that failed** is noted with no roles, also when it is not kept as a failure (rule 11.6) and when its
   state cannot be read. Such a note never answers as a kept failure; it only stands as the newest. A listing past
   its own limit (`listing-timeout`) is such a listing. One the bound or a stop cut did not end, so it is not noted,
-  and the note before it stays the newest.
+  and the note before it stays the newest. Under a `[watch]` mode other than `"off"`, a note settles with its
+  listing, and goes with a listing not kept, so again the note before it stays the newest (rule 12.2).
 - **A listing that ended well at a state that cannot be read** is noted with its roles, since they are the files'
   roles now, but never answers (rule 11.6).
 - **No older note stands in** for a newest one that failed, holds no roles, or cannot be read: the roles `tests-for`
