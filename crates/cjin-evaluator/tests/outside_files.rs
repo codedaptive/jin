@@ -5,21 +5,20 @@ use std::fs;
 
 #[test]
 fn outside_files_lists_declared_members() {
-    let cases: &[(&str, &[&str], &[&str], &[&str], bool)] = &[
-        ("nested", &["ext/a/b.bin"], &["ext"], &["ext/a/b.bin"], false),
-        ("private state", &["ext/state/secret", "ext/sibling"], &["ext"], &["ext/sibling"], false),
+    let cases: &[(&str, &[&str], &[&str], &[&str])] = &[
+        ("nested", &["ext/a/b.bin"], &["ext"], &["ext/a/b.bin"]),
+        ("private state", &["ext/state/secret", "ext/sibling"], &["ext"], &["ext/sibling"]),
         ("caches and dots", &[
             "ext/__pycache__/x", "ext/.pytest_cache/x", "ext/target/x", "ext/.hidden/x", "ext/.git/x",
         ], &["ext"], &[
             "ext/.git/x", "ext/.hidden/x", "ext/.pytest_cache/x", "ext/__pycache__/x", "ext/target/x",
-        ], false),
-        ("overlapping folders", &["ext/sub/a.bin"], &["ext", "ext/sub"], &["ext/sub/a.bin"], false),
-        ("file and folder", &["ext/a.bin"], &["ext", "ext/a.bin"], &["ext/a.bin"], false),
-        ("absent declaration", &["ext/a.bin"], &["ext/a.bin", "missing"], &["ext/a.bin", "missing"], false),
-        ("walk again", &["ext/a.bin"], &["ext"], &["ext/a.bin", "ext/new.bin"], true),
+        ]),
+        ("overlapping folders", &["ext/sub/a.bin"], &["ext", "ext/sub"], &["ext/sub/a.bin"]),
+        ("file and folder", &["ext/a.bin"], &["ext", "ext/a.bin"], &["ext/a.bin"]),
+        ("absent declaration", &["ext/a.bin"], &["ext/a.bin", "missing"], &["ext/a.bin", "missing"]),
     ];
     let mut failures = Vec::new();
-    for (label, files, declarations, expected, refresh) in cases {
+    for (label, files, declarations, expected) in cases {
         let tmp = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         let top = tmp.path().canonicalize().unwrap();
@@ -32,10 +31,6 @@ fn outside_files_lists_declared_members() {
         }
         let entries: Vec<String> = declarations.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
         let evaluator = Evaluator::new(&top).excluding(root.join("ext/state")).with_outside(&entries, None);
-        if *refresh {
-            fs::write(root.join("ext/new.bin"), b"hello\n").unwrap();
-            evaluator.walk_outside_again();
-        }
         let actual = evaluator.outside_files();
         let wanted: Vec<String> = expected.iter().map(|name| root.join(name).to_string_lossy().into_owned()).collect();
         if actual != wanted {

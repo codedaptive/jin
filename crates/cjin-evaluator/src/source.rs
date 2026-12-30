@@ -23,10 +23,6 @@ impl RowSource for Evaluator {
         self.cache.lock().unwrap_or_else(|e| e.into_inner()).remove(&std::thread::current().id());
     }
 
-    fn walk_outside_again(&self) {
-        self.walk_outside()
-    }
-
     fn outside_files(&self) -> Vec<String> {
         self.outside_files.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }

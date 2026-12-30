@@ -29,10 +29,6 @@ impl RowSource for BoundedRows<'_> {
         self.rows.forget()
     }
 
-    fn walk_outside_again(&self) {
-        self.rows.walk_outside_again()
-    }
-
     fn outside_files(&self) -> Vec<String> {
         self.rows.outside_files()
     }

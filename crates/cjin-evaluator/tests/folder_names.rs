@@ -208,28 +208,6 @@ fn a_real_file_added_in_a_declared_outside_folder_is_a_change() {
 }
 
 #[test]
-fn walking_outside_again_refreshes_the_folder_row_after_a_new_name() {
-    let tmp = tempfile::tempdir().unwrap();
-    let outside = tempfile::tempdir().unwrap();
-    let top = tmp.path().canonicalize().unwrap();
-    let ext = outside.path().canonicalize().unwrap();
-    let file = ext.join("data.bin");
-    std::fs::write(&file, "data").unwrap();
-    let name = ext.to_string_lossy().into_owned();
-    let evaluator = Evaluator::new(&top).with_outside(&[name.clone()], None);
-    let folder_hash = || {
-        evaluator.rows_from_reads(&[file.clone()].into(), &Default::default(), &Default::default(), &Default::default(), &Default::default())
-            .rows.into_iter().find(|row| row.kind == OUT && row.name == name).unwrap().hash
-    };
-    let first = folder_hash();
-    std::fs::write(ext.join("new.bin"), "new").unwrap();
-    let before_hook = folder_hash();
-    evaluator.walk_outside_again();
-    let after_hook = folder_hash();
-    assert_eq!((before_hook == first, after_hook != first), (true, true));
-}
-
-#[test]
 fn a_folder_event_with_no_name_change_is_not_a_change() {
     let tmp = tempfile::tempdir().unwrap();
     let top = tmp.path().canonicalize().unwrap();

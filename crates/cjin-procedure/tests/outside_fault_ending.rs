@@ -27,7 +27,6 @@ impl RowSource for Faulted<'_> {
     }
     fn declared_outside(&self, path: &Path) -> bool { self.rows.declared_outside(path) }
     fn forget(&self) { self.rows.forget() }
-    fn walk_outside_again(&self) { self.rows.walk_outside_again() }
     fn outside_files(&self) -> Vec<String> { self.rows.outside_files() }
     fn outside_fault(&self) -> Option<String> {
         assert!(self.may_ask, "forget asked for outside paths with nothing stored");

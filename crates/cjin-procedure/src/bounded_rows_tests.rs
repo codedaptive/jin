@@ -11,7 +11,6 @@ use std::time::{Duration, SystemTime};
 pub(super) struct Rows {
     calls: AtomicUsize,
     list_calls: AtomicUsize,
-    walks: AtomicUsize,
     evidence: Mutex<Vec<Option<RunEvidence>>>,
     outside_fault: Option<String>,
     ticks: AtomicU64,
@@ -35,10 +34,6 @@ impl RowSource for Rows {
     }
 
     fn forget(&self) {}
-
-    fn walk_outside_again(&self) {
-        self.walks.fetch_add(1, Ordering::SeqCst);
-    }
 
     fn outside_files(&self) -> Vec<String> {
         vec!["/outside/a".into(), "/outside/b".into()]
@@ -110,15 +105,6 @@ fn passed_over_is_forwarded_to_the_source() {
         }
     }
     assert!(failures.is_empty(), "failed rows (path, expected, actual): {failures:?}");
-}
-
-#[test]
-fn walk_outside_again_is_forwarded_to_the_source() {
-    let rows = Rows::default();
-    let clock = || Duration::from_secs(rows.ticks.load(Ordering::SeqCst));
-    let bounded = BoundedRows::new(&rows, &clock, CHECK_BUDGET);
-    bounded.walk_outside_again();
-    assert_eq!(rows.walks.load(Ordering::SeqCst), 1);
 }
 
 #[test]
