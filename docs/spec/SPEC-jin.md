@@ -2254,7 +2254,7 @@ test). Output read after a program exits is the one exception (rule 10.12): that
 | Reading the store | 60 seconds altogether in a call, then one more window, up to 300 seconds altogether with the first (rules 7.8, 12.3) | The store is not ready for the rest of the call: the tool fault `store-not-ready` (rule 7.8). |
 | One write to the store | 60 seconds | The same (rule 12.3). |
 | Checking stored results, receipts and listings against the folder before the first launch, a listing's walk of the folders under its root included (rule 11.6) | 60 seconds of checking altogether in a call | Every result, receipt and listing already confirmed stands, and is used as if the check had finished: the check is never thrown away. Only what is not yet checked is missing, for the rest of the call: its tests run fresh where they are picked, a test whose unchecked newest result is or may be a failure, error or dispute is picked (rule 6.7), no receipt answers from it (rule 12.3), and a listing not checked is made afresh. Nothing checks it later in the call; the next call checks it afresh. The run goes on. The output says once how many stored results the call had to check, how many were checked, the seconds of checking this deadline counted, and which node and level the check had reached. Each time this deadline is reached it is written to the fault log as `check-deadline` (rule 13.5), and the exit code does not change. The acceptance suite holds a case with a store of 100,000 results whose check ends without reaching this deadline. Two readings are not part of this check and are never cut short by it: the declared `outside` files read as they are now (rule 8.2), since every check and every new result is compared against them, and the look for gone files and gone tests a listing makes when it failed (rule 11.6) or was not kept because a file changed while it ran (rules 11.1 and 12.2), since it runs only after such a listing and what it finds can decide the exit or which tests are named as left. Neither reading is a wait (rule 15.10), so neither has a deadline of its own; `--within` bounds them as it bounds the call. |
-| Writing the answer to standard output | 60 seconds altogether in a call, whatever `--within` says, since the work it bounds is done | The tool fault `output-blocked`, unless a stop outranks it (rule 9.1). Jin stops writing, and says so once on standard error and in the fault log (rule 13.5). Results are saved as each run ends (rule 12.2), so the same command answers from them without running the tests again. A reader that closes its end is not this: Jin stops writing and exits as the call would have, with no fault, as when the answer is cut short by `head`. A stop signal while writing is rule 10.10's stop. |
+| Writing the answer to standard output | 60 seconds altogether in a call, whatever `--within` says, since the work it bounds is done | The tool fault `output-blocked`, unless a stop outranks it (rule 9.1). Jin stops writing, and says so once on standard error and in the fault log (rule 13.5). Results are saved as each run ends, or under a `[watch]` mode when the call settles them, before it writes its answer (rule 12.2), so the same command answers from them without running the tests again. A reader that closes its end is not this: Jin stops writing and exits as the call would have, with no fault, as when the answer is cut short by `head`. A stop signal while writing is rule 10.10's stop. |
 | The whole call | Only `--within` (rules 10.1 to 10.3) | Exit 5, or the tool fault `no-progress` (rule 10.5). |
 
 [Bob]
@@ -2881,7 +2881,8 @@ has nothing to clear (rule 9.27), and `proven` holds no node (rule 9.7). The fir
 nothing from before it is carried. [answer]
 
 12.2 Results are saved as each run of a test file ends, before a retry of any of its tests (rule 5.10) and before the
-next part of a Cargo file split under rule 10.9.
+next part of a Cargo file split under rule 10.9. Under a `[watch]` mode other than `"off"` they are only kept for the
+call then, and are saved when the call settles them (below).
 
 Where Jin must run a test again to establish what a newly discovered program was built from, the first run supplies
 no pass. A failure it reported is kept (rule 4.21). Where no run would tell, because nothing says what the program
@@ -2944,8 +2945,9 @@ A `[watch]` table (rule 2.8) gives the other modes, and what this paragraph says
   Jin takes only what has already reached it. A report that comes after the deadline is not taken and ends nothing.
   These modes have no late line, since the look at the end of each run has already judged what lasted. The wait is no
   part of any test's or file's time (rule 10.6).
-- **Results before the deadline.** Jin saves each run's results as the run ends, as in every mode, but under these
-  modes they are unsettled until the call's deadline has passed and its reports are judged. An unsettled result
+- **Results before the deadline.** Jin keeps each run's results for the call as the run ends, but under these modes
+  that is no save: they are unsettled until the call's deadline has passed and its reports are judged, and are saved
+  only when the call settles them (below). An unsettled result
   answers no other call. A taken report that is a change to a run's inputs leaves that run not kept, as one during
   which a file changed: its results are withdrawn before they settle, its tests are left to run, and the call exits 5
   on the line that names the file. When a report is taken does not say when its change was made, so a report counts
