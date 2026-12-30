@@ -5,6 +5,7 @@ use cjin_rows::registration_key;
 pub(super) struct Completed<'a> {
     pub case: &'a TestCase,
     pub why: &'a [String],
+    pub tests_left: Vec<String>,
     pub run: TestRun,
 }
 
@@ -43,24 +44,26 @@ pub(super) fn record(
     launch: &Launch, db: &dyn Store, settlement: &dyn RunSettlement, platform: &str,
     report: &mut Report, mut runs: Vec<Completed>,
     read_left_out: &mut Vec<(TestCase, String)>, gate: WriteGate<'_>, versions: &Versions<'_>,
-) {
-    if runs.is_empty() { return; }
+) -> Vec<StagedRun> {
+    if runs.is_empty() { return Vec::new(); }
     let dropped = left_out_reads(&runs, launch);
     if !dropped.is_empty() {
         read_left_out.extend(dropped);
-        return;
+        return Vec::new();
     }
     let mut clean: Vec<_> = runs.iter_mut().filter(|done| done.run.untracked.is_empty()).collect();
-    let mut ids = publish(launch, db, settlement, platform, &mut clean, gate, versions).into_iter();
+    let (ids, staged_ids, staged) = publish(launch, db, settlement, platform, &mut clean, gate, versions);
+    let mut positions = ids.into_iter().zip(staged_ids);
     save_findings(launch, db, report, &runs, gate);
     for done in runs {
-        let id = if done.run.untracked.is_empty() {
-            ids.next().unwrap_or_default()
+        let (id, staged_run) = if done.run.untracked.is_empty() {
+            positions.next().unwrap_or_default()
         } else {
-            String::new()
+            Default::default()
         };
-        done.report(launch, report, id);
+        done.report(launch, report, id, staged_run);
     }
+    staged
 }
 
 #[path = "completed_report.rs"]
@@ -73,14 +76,15 @@ mod untracked_runs;
 mod error_finding;
 
 fn publish(launch: &Launch, db: &dyn Store, settlement: &dyn RunSettlement, platform: &str,
-    runs: &mut [&mut Completed], gate: WriteGate<'_>, versions: &Versions<'_>) -> Vec<String> {
-    if runs.is_empty() { return Vec::new(); }
+    runs: &mut [&mut Completed], gate: WriteGate<'_>, versions: &Versions<'_>)
+    -> (Vec<String>, Vec<Option<String>>, Vec<StagedRun>) {
+    if runs.is_empty() { return Default::default(); }
     for done in runs.iter_mut() {
         let file = launch.file(done.case);
         let candidate = done.run.input_gap > 0 || launch.candidates.contains(&file);
         done.run.rows.push(cjin_rows::Row::isolation(&file, &launch.per_case, candidate));
     }
-    if !gate.0.can_write(gate.1) { return Vec::new(); }
+    if !gate.0.can_write(gate.1) { return Default::default(); }
     let keys: Vec<_> = runs.iter().map(|done| {
         let mut key = registration_key(&done.run.rows);
         if matches!(done.case.kind, cjin_cases::TestKind::Cargo { .. }) {

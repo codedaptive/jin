@@ -36,9 +36,11 @@ mod watch_modes {
     struct Settlement(Mutex<Vec<Batch>>);
 
     impl RunSettlement for Settlement {
-        fn save_runs_unsettled(&self, batch: UnsettledRun<'_>) -> Result<Vec<String>, String> {
-            let ids = batch.runs.iter().map(|run| format!("staged:{}", run.test)).collect();
-            self.0.lock().unwrap().push(Batch {
+        fn save_runs_unsettled(&self, batch: UnsettledRun<'_>) -> Result<StagedRun, String> {
+            let result_ids = batch.runs.iter().map(|run| format!("staged:{}", run.test)).collect();
+            let mut batches = self.0.lock().unwrap();
+            let id = format!("staged-run:{}", batches.len());
+            batches.push(Batch {
                 tests: batch.runs.iter().map(|run| run.test.to_string()).collect(),
                 ended_at: batch.ended_at,
                 runner: batch.runner.into(),
@@ -49,10 +51,10 @@ mod watch_modes {
                 replaced: batch.replaced.to_vec(),
                 kept: batch.kept.to_vec(),
             });
-            Ok(ids)
+            Ok(StagedRun { id, result_ids })
         }
 
-        fn withdraw_run(&self, _: &[String]) -> Result<(), String> { panic!("unexpected withdrawal") }
+        fn withdraw_run(&self, _: &str) -> Result<(), String> { panic!("unexpected withdrawal") }
         fn settle_call(&self) -> Result<(), String> { panic!("unexpected settlement") }
         fn save_listing_unsettled(&self, _: UnsettledListing<'_>) -> Result<String, String> { panic!("unexpected listing") }
         fn withdraw_listing(&self, _: &str) -> Result<(), String> { panic!("unexpected listing withdrawal") }

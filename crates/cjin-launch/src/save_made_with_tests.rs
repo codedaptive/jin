@@ -1,7 +1,7 @@
 // codechi:test zut
 use super::*;
 use cjin_cases::TestKind;
-use cjin_store::{History, Live, Observations, Prune, UnsettledListing};
+use cjin_store::{CallKind, CallStart, History, Live, Observations, Prune, StagedRun, UnsettledListing};
 use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
 use store_memory::Memory;
@@ -11,6 +11,14 @@ fn saved(case: &TestCase) -> SavedRun<'_> {
         test: &case.id, key: "key", rows: &[], duration_ms: Some(1), platform: "host",
         outcome: "pass", reason: None, output: "", caller: "cjin", group: None,
     }
+}
+
+fn started() -> Memory {
+    let db = Memory::default();
+    db.start_call(&CallStart {
+        pid: 123, started_ms: 1000, folder: "/repo".into(), commit: None, kind: CallKind::Prove,
+    }).unwrap();
+    db
 }
 
 #[test]
@@ -40,7 +48,7 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
             (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(seconds))
         });
         let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
-        let ids = save_made_with(&db, &db, WatchMode::Off, runs, (&crate::Latch::default(), &permit), &|case| {
+        let (ids, ..) = save_made_with(&db, &db, WatchMode::Off, runs, (&crate::Latch::default(), &permit), &|case| {
             let (_, root, version) = cases.iter().find(|(c, ..)| c.id == case.id).unwrap();
             ((*root).into(), version.map(|version| vec![("compiler".into(), version.into())]))
         });
@@ -55,37 +63,79 @@ fn save_made_with_preserves_order_and_scopes_versions_to_runner_and_root() {
     }
 }
 
-#[derive(Default)]
-struct Staged(Mutex<Vec<(SystemTime, String, usize)>>);
+#[derive(Debug, PartialEq, Eq)]
+struct Captured {
+    ended_at: SystemTime,
+    tests: Vec<String>,
+    staged: StagedRun,
+}
 
-impl RunSettlement for Staged {
-    fn save_runs_unsettled(&self, batch: UnsettledRun<'_>) -> Result<Vec<String>, String> {
-        self.0.lock().unwrap().push((batch.ended_at, batch.runner.into(), batch.runs.len()));
-        Ok(batch.runs.iter().map(|run| run.test.into()).collect())
+struct RecordingSettlement<'a> {
+    db: &'a Memory,
+    calls: Mutex<Vec<Captured>>,
+}
+
+impl RunSettlement for RecordingSettlement<'_> {
+    fn save_runs_unsettled(&self, batch: UnsettledRun<'_>) -> Result<StagedRun, String> {
+        let staged = self.db.save_runs_unsettled(batch)?;
+        self.calls.lock().unwrap().push(Captured {
+            ended_at: batch.ended_at,
+            tests: batch.runs.iter().map(|run| run.test.into()).collect(),
+            staged: staged.clone(),
+        });
+        Ok(staged)
     }
 
-    fn withdraw_run(&self, _: &[String]) -> Result<(), String> { unreachable!() }
-    fn settle_call(&self) -> Result<(), String> { unreachable!() }
-    fn save_listing_unsettled(&self, _: UnsettledListing<'_>) -> Result<String, String> { unreachable!() }
-    fn withdraw_listing(&self, _: &str) -> Result<(), String> { unreachable!() }
+    fn withdraw_run(&self, id: &str) -> Result<(), String> { self.db.withdraw_run(id) }
+    fn settle_call(&self) -> Result<(), String> { self.db.settle_call() }
+    fn save_listing_unsettled(&self, listing: UnsettledListing<'_>) -> Result<String, String> {
+        self.db.save_listing_unsettled(listing)
+    }
+    fn withdraw_listing(&self, id: &str) -> Result<(), String> { self.db.withdraw_listing(id) }
 }
 
-#[test]
-fn staging_orders_by_end_then_first_runner_at_the_same_root() {
-    let early = UNIX_EPOCH;
-    let late = early + Duration::from_micros(1);
-    let cases = [
-        ("a", "cargo", late), ("b", "swift", early), ("c", "cargo", early), ("d", "swift", early),
-    ].map(|(id, runner, end)| {
-        let kind = TestKind::Pytest { node: id.into() };
-        (TestCase { id: id.into(), runner: runner.into(), kind }, end)
+fn check_save_made_with(mode: WatchMode, staged_mode: bool) {
+    let db = started();
+    let recording = RecordingSettlement { db: &db, calls: Mutex::new(Vec::new()) };
+    let cases = ["late", "early"].map(|id| TestCase {
+        id: id.into(), runner: "cargo".into(), kind: TestKind::Pytest { node: id.into() },
     });
-    let staged = Staged::default();
     let permit = cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed);
-    save_made_with(&Memory::default(), &staged, WatchMode::Files,
-        cases.iter().map(|(case, end)| (case, saved(case), None, *end)),
-        (&crate::Latch::default(), &permit), &|_| (".".into(), None));
-    assert_eq!(staged.0.into_inner().unwrap(), [
-        (early, "swift".into(), 2), (early, "cargo".into(), 1), (late, "cargo".into(), 1),
-    ]);
+    let (ids, staged_ids, linked) = save_made_with(&db, &recording, mode,
+        cases.iter().zip([2, 1]).map(|(case, second)| {
+            (case, saved(case), None, UNIX_EPOCH + Duration::from_secs(second))
+        }), (&crate::Latch::default(), &permit), &|_| (".".into(), None));
+    let calls = recording.calls.lock().unwrap();
+    if staged_mode {
+        assert_eq!(calls.len(), 2, "{mode:?}");
+        assert_eq!(calls[0].ended_at, UNIX_EPOCH + Duration::from_secs(1));
+        assert_eq!(calls[1].ended_at, UNIX_EPOCH + Duration::from_secs(2));
+        assert_eq!(calls[0].tests, ["early"]);
+        assert_eq!(calls[1].tests, ["late"]);
+        assert_eq!(ids, [calls[1].staged.result_ids[0].clone(), calls[0].staged.result_ids[0].clone()]);
+        assert_ne!(calls[0].staged.id, calls[1].staged.id);
+        assert_eq!(linked, [calls[0].staged.clone(), calls[1].staged.clone()]);
+        assert_eq!(staged_ids, [Some(calls[1].staged.id.clone()), Some(calls[0].staged.id.clone())]);
+        assert!(db.observations_of(&["late".into(), "early".into()]).unwrap().is_empty());
+        drop(calls);
+        recording.settle_call().unwrap();
+    } else {
+        assert!(calls.is_empty(), "{mode:?}");
+        assert!(linked.is_empty(), "{mode:?}");
+        assert_eq!(staged_ids, [None, None], "{mode:?}");
+    }
+    let tests: Vec<_> = ids.iter().map(|id| db.observation_of(id).unwrap().unwrap().test).collect();
+    assert_eq!(tests, ["late", "early"], "{mode:?}");
 }
+
+macro_rules! watch_case {
+    ($name:ident, $mode:expr, $staged:expr) => {
+        #[test]
+        fn $name() { check_save_made_with($mode, $staged); }
+    };
+}
+
+watch_case!(save_made_with_off, WatchMode::Off, false);
+watch_case!(save_made_with_legacy, WatchMode::Legacy, false);
+watch_case!(save_made_with_files, WatchMode::Files, true);
+watch_case!(save_made_with_directories, WatchMode::Directories, true);

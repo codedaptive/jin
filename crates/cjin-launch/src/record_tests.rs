@@ -16,7 +16,7 @@ fn saved_preserves_measured_and_unmeasured_duration() {
         (Some(0), None, Some(0)),
         (Some(1500), None, Some(1500)),
     ] {
-        let done = Completed { case: &case, why: &[], run: TestRun {
+        let done = Completed { case: &case, why: &[], tests_left: vec![], run: TestRun {
             started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
             reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
             leftovers: vec![], duration_ms: duration, file_duration_ms: file_duration,
@@ -60,7 +60,7 @@ fn record_keeps_and_reports_each_run_with_its_reason_except_for_left_out_reads()
                 let (rows, group) = if grouped && case == &a {
                     (vec![], Some(("build".into(), "hash".into(), vec![row])))
                 } else { (vec![row], None) };
-                Completed { case, why: &[], run: TestRun {
+                Completed { case, why: &[], tests_left: vec![], run: TestRun {
                     started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
                     reason: if case == &a { reason.clone() } else { None }, input_gap: 0, outcome: if case == &a || outcome != "skipped" { outcome } else { "pass" }.into(), why: String::new(), output: if case == &a { output } else { "" }.into(),
                     leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows, group,
@@ -115,8 +115,8 @@ fn record_stores_a_skip_as_the_newest_record_over_a_pass_on_the_same_code() {
             leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "pair.py", "hash")],
             group: None, untracked: Vec::new(), fault: None,
         };
-        record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
-            &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
+        record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], tests_left: vec![], run }],
+            &mut omitted,(&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
     }
     let observations = db.observations_of(std::slice::from_ref(&case.id)).unwrap();
     assert_eq!(observations.len(), 1);
@@ -146,7 +146,7 @@ fn record_reports_skip_text_only_under_the_cases_runner_kind() {
         let db = Memory::default();
         let mut report = Report::default();
         let mut omitted = Vec::new();
-        let runs = vec![Completed { case: &case, why: &[], run: TestRun {
+        let runs = vec![Completed { case: &case, why: &[], tests_left: vec![], run: TestRun {
             started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
             reason: Some(Reason::Exit(1)), input_gap: 0, outcome: "error".into(), why: String::new(),
             output: "the test was skipped when run, so it proves nothing".into(),
@@ -176,7 +176,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
         group: None, untracked: Vec::new(), fault: None,
     };
-    record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
+    record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], tests_left: vec![], run }],
         &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
 
     let launch = Launch { left_out: BTreeSet::from(["left/out.rs".to_string()]), ..Launch::default() };
@@ -188,7 +188,7 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
         leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
         group: None, untracked: Vec::new(), fault: None,
     };
-    record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], run }],
+    record(&launch, &db, &db, "host", &mut report, vec![Completed { case: &case, why: &[], tests_left: vec![], run }],
         &mut omitted, (&Latch::default(), &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed)), &|_| (".".to_string(), None));
 
     assert_eq!(omitted, vec![(case.clone(), "left/out.rs".to_string())]);
@@ -202,4 +202,44 @@ fn record_leaves_out_a_skip_that_read_a_left_out_path() {
     assert_eq!(history.len(), 1);
     let Some(cjin_store::Recorded::Read(newest)) = history.last() else { panic!("newest record not readable") };
     assert_eq!(newest.outcome, "pass");
+}
+
+#[test]
+fn launch_keeps_one_staged_run_per_recorded_run_and_none_for_a_dropped_one() {
+    let case = TestCase {
+        id: "p:pair.py::A".into(), runner: "p".into(),
+        kind: TestKind::Pytest { node: "pair.py::A".into() },
+    };
+    let db = Memory::default();
+    db.start_call(&cjin_store::CallStart {
+        pid: 123, started_ms: 1000, folder: "/repo".into(), commit: None, kind: cjin_store::CallKind::Prove,
+    }).unwrap();
+    let mut launch = Launch {
+        watch: cjin_rows::WatchMode::Files,
+        files: [(case.id.clone(), case.file())].into_iter().collect(),
+        ..Launch::default()
+    };
+    let mut report = Report::default();
+    let cases = [(case.clone(), vec!["new test".to_string()])];
+    for left_out in [BTreeSet::new(), BTreeSet::new(), BTreeSet::from(["left/out.rs".to_string()])] {
+        launch.left_out = left_out;
+        launch.run(&db, &db, "host", &cases, &mut report, 1,
+            &cjin_runner::Allowance::new(&cjin_runner::Unbounded, &cjin_runner::ChecksPassed),
+            |_| (".".to_string(), None),
+            |_| Ok(vec![TestRun {
+                started: UNIX_EPOCH, started_monotonic: Instant::now(), ended_at: UNIX_EPOCH, evidence: Default::default(),
+                reason: None, input_gap: 0, outcome: "pass".into(), why: String::new(), output: String::new(),
+                leftovers: vec![], duration_ms: Some(1), file_duration_ms: None, rows: vec![Row::new(WT, "left/out.rs", "hash")],
+                group: None, untracked: Vec::new(), fault: None,
+            }])).unwrap();
+    }
+    assert_eq!(launch.read_left_out, [(case.clone(), "left/out.rs".to_string())]);
+    let reported: Vec<_> = report.ran.iter().map(|ran| vec![ran.result_id.clone()]).collect();
+    let staged: Vec<_> = launch.staged_runs.iter().map(|staged| staged.result_ids.clone()).collect();
+    assert_eq!(staged.len(), 2);
+    assert_eq!(staged, reported);
+    assert_ne!(staged[0], staged[1]);
+    assert_ne!(launch.staged_runs[0].id, launch.staged_runs[1].id);
+    let linked: Vec<_> = report.ran.iter().map(|ran| ran.staged_run.as_deref()).collect();
+    assert_eq!(linked, [Some(launch.staged_runs[0].id.as_str()), Some(launch.staged_runs[1].id.as_str())]);
 }

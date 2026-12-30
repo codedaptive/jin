@@ -1,6 +1,6 @@
 use crate::{
-    failed_roots, failures, latch::Latch, learn_programs::learn_programs, noted, outcome, ranked, record, refused,
-    run_watched, schedule, unkept_line, Launch, LEARNING,
+    attempt_left::AttemptLeft, failed_roots, failures, latch::Latch, learn_programs::learn_programs, noted, outcome,
+    ranked, record, refused, run_watched, schedule, unkept_line, Launch, LEARNING,
 };
 use cjin_cases::TestCase;
 use cjin_report::Report;
@@ -32,6 +32,7 @@ impl Launch {
         let mut left = outcome::Left::default();
         let mut handled = vec![false; cases.len()];
         let mut read_left_out = Vec::new();
+        let mut staged_runs = Vec::new();
         let this = &*self;
         let latch = Latch::default();
         let learn = |unit: &[&TestCase], programs: &[String]| {
@@ -41,6 +42,7 @@ impl Launch {
         let failed = failed_roots::FailedRoots::new(&this.roots);
         let returned = left.returned.clone();
         let missing_times = left.missing_times.clone();
+        let attempts = AttemptLeft::default();
         let timed = |unit: &[&TestCase]| {
             let started = SystemTime::now();
             let started_monotonic = Instant::now();
@@ -55,9 +57,13 @@ impl Launch {
         };
         let stop = schedule::schedule(|unit| failed.contains(unit[0]), &units, jobs, &this.exclusive, permit,
             cjin_runner::deadline(), cjin_runner::stop_requested_at, &met,
-            |unit: &[&TestCase]| noted::noted(&returned, unit, failed.attempt(unit[0], || {
-                refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || timed(unit)))
-            })),
+            |unit: &[&TestCase]| {
+                let outcome = noted::noted(&returned, unit, failed.attempt(unit[0], || {
+                    refused::refused(this, run_watched::run_watched(&this.file(unit[0]), || timed(unit)))
+                }));
+                attempts.note(unit, &outcome);
+                outcome
+            },
             learn, LEARNING, |unit, batch, late| {
             outcome::Left::late(late, report);
             let start = starts[unit];
@@ -70,7 +76,7 @@ impl Launch {
                 if !go_on {
                     if let Some(Ok(run)) = attempt {
                         handled[start + offset] = true;
-                        completed.push(record::Completed { case, why, run });
+                        completed.push(record::Completed { case, why, tests_left: attempts.take(case), run });
                     }
                     continue;
                 }
@@ -79,7 +85,7 @@ impl Launch {
                     failed.note(case, &line);
                 }
                 match left.take(db, case, why, attempt, report, (&latch, permit)) {
-                    Ok(Some(run)) => completed.push(record::Completed { case, why, run }),
+                    Ok(Some(run)) => completed.push(record::Completed { case, why, tests_left: attempts.take(case), run }),
                     Ok(None) => {}
                     Err(()) => go_on = false,
                 }
@@ -88,10 +94,11 @@ impl Launch {
                 report.keep_first_unkept_line(&line);
                 outcome::Left::finding(report, line);
             }
-            record::record(this, db, settlement, platform, report, completed, &mut read_left_out, (&latch, permit), &versions);
+            staged_runs.extend(record::record(this, db, settlement, platform, report, completed, &mut read_left_out, (&latch, permit), &versions));
             go_on && left.result.is_ok()
         });
         self.launched += permit.count().saturating_sub(before);
+        self.staged_runs.extend(staged_runs);
         report.pending.extend(cases.iter().zip(&handled).filter(|(_, done)| !**done).map(|(case, _)| case.clone()));
         report.remaining = report.pending.len();
         self.read_left_out.extend(read_left_out.into_iter().chain(left.read_left_out));

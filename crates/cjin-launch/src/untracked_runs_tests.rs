@@ -13,7 +13,7 @@ fn untracked_runs_count_in_order_but_only_clean_runs_are_saved() {
     let mut report = Report::default();
     let runs = [(&first, "pass"), (&clean, "pass"), (&last, "fail")]
         .into_iter().map(|(case, outcome)| Completed {
-            case, why: &[], run: TestRun {
+            case, why: &[], tests_left: vec![], run: TestRun {
                 started: std::time::UNIX_EPOCH, started_monotonic: std::time::Instant::now(),
                 ended_at: std::time::UNIX_EPOCH, evidence: Default::default(),
                 reason: None, input_gap: usize::from(case != &clean), outcome: outcome.into(),

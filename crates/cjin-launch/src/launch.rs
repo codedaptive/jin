@@ -1,6 +1,6 @@
 use cjin_cases::TestCase;
 use cjin_runner::MetFault;
-use cjin_store::{Faults, RunnerKinds};
+use cjin_store::{Faults, RunnerKinds, StagedRun};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Default)]
@@ -23,4 +23,5 @@ pub struct Launch {
     pub launched: usize,
     pub stopped: usize,
     pub end: Option<cjin_runner::RunFault>,
+    pub staged_runs: Vec<StagedRun>,
 }

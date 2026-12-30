@@ -1,3 +1,4 @@
+mod attempt_left;
 mod can_write;
 mod failed_roots;
 mod failure;
